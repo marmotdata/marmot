@@ -39,19 +39,20 @@ curl -X PUT https://marmot.example.com/api/v1/ingestion/schedules/<pipeline-id> 
   -H "Content-Type: application/json" -d @-
 ```
 
-It works for PostgreSQL, TimescaleDB, CockroachDB, MySQL, MariaDB, ClickHouse, DuckDB, SQLite and Google BigQuery sources that answer queries. Marmot looks only at tables somebody queried in the last 30 days:
+It works for PostgreSQL, TimescaleDB, CockroachDB, MySQL, MariaDB, ClickHouse, DuckDB, SQLite and Google BigQuery sources that answer queries. Trino sources aren't checked, since Marmot can't tell how much a Trino query will read. Marmot starts with the tables that were queried most in the last 30 days, then takes those that most foreign keys point to, that most views, models and dashboards are built from and that have the most rows. For each it counts:
 
 - how many rows have no value in each column;
 - the values of up to five columns whose name ends in a word for a category, such as `order_status` or `currency`, or whose type lists its values, when there are at most 50. A value is kept only if at least 10 rows share it.
 
-A table or column that's marked or recognized as sensitive is never read, and neither is a table about people, such as `patients`, or with a word like `customer` or `user` in its name. What was counted is no longer shown once a column is marked, changes type or goes, and is deleted at the latest by the next run. Turning `check_tables` off deletes it too. Every count carries its source and the day it was made and is dropped after 30 days. Anyone who can see the table can see them.
+A table or column that's marked or recognized as sensitive is never read. In a table with `customer`, `user`, `member`, `contact`, `employee` or `subscriber` in its name, such as `customer_orders`, only columns that name a category, such as `status`, `type` or `plan`, are read, and a value is kept only if at least 50 rows share it. Tables about health, pay, staff matters or other people, such as `patients`, aren't read at all. What was counted is no longer shown once a column is marked, changes type or goes, and is deleted at the latest by the next run. Turning `check_tables` off deletes it too. Every count carries its source and the day it was made and is dropped after 30 days. Anyone who can see the table can see them.
 
-Partitioned PostgreSQL tables and their partitions aren't checked. Neither are ClickHouse tables that keep several versions of a row, such as those of ReplacingMergeTree.
+A partitioned PostgreSQL table is checked as one table, and its partitions aren't checked on their own. ClickHouse tables that keep several versions of a row, such as those of ReplacingMergeTree, aren't checked.
 
 | Bound | Value |
 | --- | --- |
-| Tables in one run | 20; those not checked for longest go first, then the most queried |
-| How often a table is checked | At most once a day |
+| Tables in one run | 20; those never checked go first, then those not checked for longest |
+| Tables in one source | 200 |
+| How often a table is checked | At most once a day, or about once a month if nobody queries it |
 | Statements at a time | One, stopped after 10 seconds |
 | Time for one run | 5 minutes |
 | Rows in a table | 5 million |
