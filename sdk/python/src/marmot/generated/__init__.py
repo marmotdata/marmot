@@ -35,6 +35,7 @@ __all__ = [
     "ModelsApi",
     "NotificationsApi",
     "OwnersApi",
+    "PagesApi",
     "PipelineToolsApi",
     "PipelinesApi",
     "PluginsApi",
@@ -124,6 +125,8 @@ __all__ = [
     "AssetsWithSchemasResponse",
     "AssistantAction",
     "AssistantChangeDisplay",
+    "AssistantChart",
+    "AssistantChartOther",
     "AssistantClearResult",
     "AssistantConversation",
     "AssistantConversationDetail",
@@ -133,6 +136,7 @@ __all__ = [
     "AssistantFieldChange",
     "AssistantMessage",
     "AssistantPageContext",
+    "AssistantQueryCard",
     "AssistantRenameRequest",
     "AssistantSendRequest",
     "AssistantSettings",
@@ -224,6 +228,16 @@ __all__ = [
     "CreateTermRequest",
     "CreateUserInput",
     "CurrentUser",
+    "DataPage",
+    "DataPageChangeRequest",
+    "DataPageEdit",
+    "DataPageError",
+    "DataPageList",
+    "DataPageMade",
+    "DataPageMakeRequest",
+    "DataPagePart",
+    "DataPagePartEdit",
+    "DataPageSummary",
     "DataProduct",
     "DataProductAssetsResult",
     "DataProductFacets",
@@ -672,6 +686,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.api.models_api import ModelsApi as ModelsApi
     from marmot.generated.api.notifications_api import NotificationsApi as NotificationsApi
     from marmot.generated.api.owners_api import OwnersApi as OwnersApi
+    from marmot.generated.api.pages_api import PagesApi as PagesApi
     from marmot.generated.api.pipeline_tools_api import PipelineToolsApi as PipelineToolsApi
     from marmot.generated.api.pipelines_api import PipelinesApi as PipelinesApi
     from marmot.generated.api.plugins_api import PluginsApi as PluginsApi
@@ -825,6 +840,10 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.assistant_change_display import (
         AssistantChangeDisplay as AssistantChangeDisplay,
     )
+    from marmot.generated.models.assistant_chart import AssistantChart as AssistantChart
+    from marmot.generated.models.assistant_chart_other import (
+        AssistantChartOther as AssistantChartOther,
+    )
     from marmot.generated.models.assistant_clear_result import (
         AssistantClearResult as AssistantClearResult,
     )
@@ -849,6 +868,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.assistant_message import AssistantMessage as AssistantMessage
     from marmot.generated.models.assistant_page_context import (
         AssistantPageContext as AssistantPageContext,
+    )
+    from marmot.generated.models.assistant_query_card import (
+        AssistantQueryCard as AssistantQueryCard,
     )
     from marmot.generated.models.assistant_rename_request import (
         AssistantRenameRequest as AssistantRenameRequest,
@@ -1051,6 +1073,20 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.create_term_request import CreateTermRequest as CreateTermRequest
     from marmot.generated.models.create_user_input import CreateUserInput as CreateUserInput
     from marmot.generated.models.current_user import CurrentUser as CurrentUser
+    from marmot.generated.models.data_page import DataPage as DataPage
+    from marmot.generated.models.data_page_change_request import (
+        DataPageChangeRequest as DataPageChangeRequest,
+    )
+    from marmot.generated.models.data_page_edit import DataPageEdit as DataPageEdit
+    from marmot.generated.models.data_page_error import DataPageError as DataPageError
+    from marmot.generated.models.data_page_list import DataPageList as DataPageList
+    from marmot.generated.models.data_page_made import DataPageMade as DataPageMade
+    from marmot.generated.models.data_page_make_request import (
+        DataPageMakeRequest as DataPageMakeRequest,
+    )
+    from marmot.generated.models.data_page_part import DataPagePart as DataPagePart
+    from marmot.generated.models.data_page_part_edit import DataPagePartEdit as DataPagePartEdit
+    from marmot.generated.models.data_page_summary import DataPageSummary as DataPageSummary
     from marmot.generated.models.data_product import DataProduct as DataProduct
     from marmot.generated.models.data_product_assets_result import (
         DataProductAssetsResult as DataProductAssetsResult,
@@ -1886,6 +1922,7 @@ else:
         "ModelsApi": ".api.models_api",
         "NotificationsApi": ".api.notifications_api",
         "OwnersApi": ".api.owners_api",
+        "PagesApi": ".api.pages_api",
         "PipelineToolsApi": ".api.pipeline_tools_api",
         "PipelinesApi": ".api.pipelines_api",
         "PluginsApi": ".api.plugins_api",
@@ -1975,6 +2012,8 @@ else:
         "AssetsWithSchemasResponse": ".models.assets_with_schemas_response",
         "AssistantAction": ".models.assistant_action",
         "AssistantChangeDisplay": ".models.assistant_change_display",
+        "AssistantChart": ".models.assistant_chart",
+        "AssistantChartOther": ".models.assistant_chart_other",
         "AssistantClearResult": ".models.assistant_clear_result",
         "AssistantConversation": ".models.assistant_conversation",
         "AssistantConversationDetail": ".models.assistant_conversation_detail",
@@ -1984,6 +2023,7 @@ else:
         "AssistantFieldChange": ".models.assistant_field_change",
         "AssistantMessage": ".models.assistant_message",
         "AssistantPageContext": ".models.assistant_page_context",
+        "AssistantQueryCard": ".models.assistant_query_card",
         "AssistantRenameRequest": ".models.assistant_rename_request",
         "AssistantSendRequest": ".models.assistant_send_request",
         "AssistantSettings": ".models.assistant_settings",
@@ -2075,6 +2115,16 @@ else:
         "CreateTermRequest": ".models.create_term_request",
         "CreateUserInput": ".models.create_user_input",
         "CurrentUser": ".models.current_user",
+        "DataPage": ".models.data_page",
+        "DataPageChangeRequest": ".models.data_page_change_request",
+        "DataPageEdit": ".models.data_page_edit",
+        "DataPageError": ".models.data_page_error",
+        "DataPageList": ".models.data_page_list",
+        "DataPageMade": ".models.data_page_made",
+        "DataPageMakeRequest": ".models.data_page_make_request",
+        "DataPagePart": ".models.data_page_part",
+        "DataPagePartEdit": ".models.data_page_part_edit",
+        "DataPageSummary": ".models.data_page_summary",
         "DataProduct": ".models.data_product",
         "DataProductAssetsResult": ".models.data_product_assets_result",
         "DataProductFacets": ".models.data_product_facets",

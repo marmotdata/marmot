@@ -78,6 +78,8 @@ __all__ = [
     "AssetsWithSchemasResponse",
     "AssistantAction",
     "AssistantChangeDisplay",
+    "AssistantChart",
+    "AssistantChartOther",
     "AssistantClearResult",
     "AssistantConversation",
     "AssistantConversationDetail",
@@ -87,6 +89,7 @@ __all__ = [
     "AssistantFieldChange",
     "AssistantMessage",
     "AssistantPageContext",
+    "AssistantQueryCard",
     "AssistantRenameRequest",
     "AssistantSendRequest",
     "AssistantSettings",
@@ -178,6 +181,16 @@ __all__ = [
     "CreateTermRequest",
     "CreateUserInput",
     "CurrentUser",
+    "DataPage",
+    "DataPageChangeRequest",
+    "DataPageEdit",
+    "DataPageError",
+    "DataPageList",
+    "DataPageMade",
+    "DataPageMakeRequest",
+    "DataPagePart",
+    "DataPagePartEdit",
+    "DataPageSummary",
     "DataProduct",
     "DataProductAssetsResult",
     "DataProductFacets",
@@ -675,6 +688,8 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.assets_with_schemas_response import AssetsWithSchemasResponse
     from marmot.generated.models.assistant_action import AssistantAction
     from marmot.generated.models.assistant_change_display import AssistantChangeDisplay
+    from marmot.generated.models.assistant_chart import AssistantChart
+    from marmot.generated.models.assistant_chart_other import AssistantChartOther
     from marmot.generated.models.assistant_clear_result import AssistantClearResult
     from marmot.generated.models.assistant_conversation import AssistantConversation
     from marmot.generated.models.assistant_conversation_detail import AssistantConversationDetail
@@ -684,6 +699,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.assistant_field_change import AssistantFieldChange
     from marmot.generated.models.assistant_message import AssistantMessage
     from marmot.generated.models.assistant_page_context import AssistantPageContext
+    from marmot.generated.models.assistant_query_card import AssistantQueryCard
     from marmot.generated.models.assistant_rename_request import AssistantRenameRequest
     from marmot.generated.models.assistant_send_request import AssistantSendRequest
     from marmot.generated.models.assistant_settings import AssistantSettings
@@ -793,6 +809,16 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.create_term_request import CreateTermRequest
     from marmot.generated.models.create_user_input import CreateUserInput
     from marmot.generated.models.current_user import CurrentUser
+    from marmot.generated.models.data_page import DataPage
+    from marmot.generated.models.data_page_change_request import DataPageChangeRequest
+    from marmot.generated.models.data_page_edit import DataPageEdit
+    from marmot.generated.models.data_page_error import DataPageError
+    from marmot.generated.models.data_page_list import DataPageList
+    from marmot.generated.models.data_page_made import DataPageMade
+    from marmot.generated.models.data_page_make_request import DataPageMakeRequest
+    from marmot.generated.models.data_page_part import DataPagePart
+    from marmot.generated.models.data_page_part_edit import DataPagePartEdit
+    from marmot.generated.models.data_page_summary import DataPageSummary
     from marmot.generated.models.data_product import DataProduct
     from marmot.generated.models.data_product_assets_result import DataProductAssetsResult
     from marmot.generated.models.data_product_facets import DataProductFacets
@@ -1301,6 +1327,8 @@ else:
         "AssetsWithSchemasResponse": ".assets_with_schemas_response",
         "AssistantAction": ".assistant_action",
         "AssistantChangeDisplay": ".assistant_change_display",
+        "AssistantChart": ".assistant_chart",
+        "AssistantChartOther": ".assistant_chart_other",
         "AssistantClearResult": ".assistant_clear_result",
         "AssistantConversation": ".assistant_conversation",
         "AssistantConversationDetail": ".assistant_conversation_detail",
@@ -1310,6 +1338,7 @@ else:
         "AssistantFieldChange": ".assistant_field_change",
         "AssistantMessage": ".assistant_message",
         "AssistantPageContext": ".assistant_page_context",
+        "AssistantQueryCard": ".assistant_query_card",
         "AssistantRenameRequest": ".assistant_rename_request",
         "AssistantSendRequest": ".assistant_send_request",
         "AssistantSettings": ".assistant_settings",
@@ -1401,6 +1430,16 @@ else:
         "CreateTermRequest": ".create_term_request",
         "CreateUserInput": ".create_user_input",
         "CurrentUser": ".current_user",
+        "DataPage": ".data_page",
+        "DataPageChangeRequest": ".data_page_change_request",
+        "DataPageEdit": ".data_page_edit",
+        "DataPageError": ".data_page_error",
+        "DataPageList": ".data_page_list",
+        "DataPageMade": ".data_page_made",
+        "DataPageMakeRequest": ".data_page_make_request",
+        "DataPagePart": ".data_page_part",
+        "DataPagePartEdit": ".data_page_part_edit",
+        "DataPageSummary": ".data_page_summary",
         "DataProduct": ".data_product",
         "DataProductAssetsResult": ".data_product_assets_result",
         "DataProductFacets": ".data_product_facets",
