@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS asset_facts (
     PRIMARY KEY (asset_id, schema_name, field_path, kind, source)
 );
 
+-- For deleting what is too old and all that is of one source.
+CREATE INDEX IF NOT EXISTS idx_asset_facts_source ON asset_facts (source, measured_at);
+
 -- Whether Marmot measures a source's tables after a pipeline run. NULL is nobody having chosen, which the server's own default then decides.
 ALTER TABLE ingestion_schedules ADD COLUMN IF NOT EXISTS check_tables BOOLEAN;
 
