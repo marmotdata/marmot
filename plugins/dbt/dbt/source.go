@@ -134,6 +134,8 @@ type ManifestNode struct {
 	Materialized string                 `json:"materialized"`
 	Group        loose[string]          `json:"group"`
 
+	Constraints loose[[]constraint] `json:"constraints"`
+
 	// SourceName and SourceMeta are what a source table's own source is called and says.
 	SourceName loose[string]                 `json:"source_name"`
 	SourceMeta loose[map[string]interface{}] `json:"source_meta"`
@@ -146,6 +148,12 @@ type ManifestNode struct {
 	TestMetadata loose[*TestMetadata] `json:"test_metadata"`
 	AttachedNode loose[string]        `json:"attached_node"`
 	ColumnName   loose[string]        `json:"column_name"`
+}
+
+// constraint is what a model's contract says of a column, or of the columns it names.
+type constraint struct {
+	Type    string   `json:"type"`
+	Columns []string `json:"columns"`
 }
 
 // loose is a field that stays empty when it has a form nobody knows, so that reading more of the artifacts never fails a run.
@@ -167,6 +175,7 @@ type TestMetadata struct {
 }
 
 type NodeColumn struct {
+	Constraints loose[[]constraint]    `json:"constraints"`
 	Name        string                 `json:"name"`
 	Description string                 `json:"description"`
 	Meta        map[string]interface{} `json:"meta"`
@@ -407,7 +416,8 @@ func (s *Source) loadArtifacts(ctx context.Context) error {
 	if s.config.IncludeRunResults || s.config.IncludeFacts {
 		runResultsData, err := s.readArtifact(ctx, "run_results.json")
 		if err != nil {
-			if s.config.IncludeRunResults || !errors.Is(err, os.ErrNotExist) {
+			s.testsUnknown = !errors.Is(err, os.ErrNotExist)
+			if s.config.IncludeRunResults || s.testsUnknown {
 				log.Warn().Err(err).Msg("Failed to read run_results.json, continuing without it")
 			}
 		} else {

@@ -53,8 +53,8 @@ const factSource = "dbt"
 type tableFacts struct {
 	// unique and filled hold the day each column's unique and not_null test last passed.
 	unique, filled map[string]string
-	// meant are the columns written down as unique, whether or not a test shows them to be.
-	meant      map[string]bool
+	// meant is how far each column is written down as unique, whether or not a test shows it to be: in some rows or in all.
+	meant      map[string]int
 	keys       []uniqueKey
 	references []reference
 	values     []acceptedValues
@@ -70,19 +70,32 @@ type reference struct {
 	table string
 }
 
+const (
+	inSomeRows = iota + 1
+	inAllRows
+)
+
 // facts is what the project's tests, metrics, exposures and owners say of each warehouse table, as metadata by the table's MRN.
 func (s *Source) facts() map[string]map[string]any {
 	tables := map[string]*tableFacts{}
 	at := func(mrn string) *tableFacts {
 		if tables[mrn] == nil {
-			tables[mrn] = &tableFacts{unique: map[string]string{}, filled: map[string]string{}, meant: map[string]bool{}}
+			tables[mrn] = &tableFacts{unique: map[string]string{}, filled: map[string]string{}, meant: map[string]int{}}
 		}
 		return tables[mrn]
 	}
 
+	replaced := s.replacedTests()
 	for _, id := range slices.Sorted(maps.Keys(s.manifest.Nodes)) {
-		if node := s.manifest.Nodes[id]; node.ResourceType == "test" && node.TestMetadata.V != nil {
-			s.readTest(node, at)
+		node := s.manifest.Nodes[id]
+		if node.ResourceType == "test" && node.TestMetadata.V != nil {
+			s.readTest(node, at, replaced)
+		} else if mrn, ok := s.tableMRN(id); ok {
+			for _, c := range contractKeys(node) {
+				if column, ok := s.column(id, c); ok {
+					at(mrn).meant[column] = inAllRows
+				}
+			}
 		}
 	}
 	s.readOwners(at)
@@ -91,41 +104,84 @@ func (s *Source) facts() map[string]map[string]any {
 
 	out := make(map[string]map[string]any, len(tables))
 	for mrn, t := range tables {
-		out[mrn] = t.metadata(tables)
+		out[mrn] = t.metadata(mrn, tables)
+	}
+	return out
+}
+
+// contractKeys are the columns a model's contract makes a key each on its own.
+func contractKeys(node ManifestNode) []string {
+	var out []string
+	single := func(c constraint) bool { return c.Type == "primary_key" || c.Type == "unique" }
+	for _, c := range node.Constraints.V {
+		if single(c) && len(c.Columns) == 1 {
+			out = append(out, c.Columns[0])
+		}
+	}
+	for name, column := range node.Columns {
+		if slices.ContainsFunc(column.Constraints.V, single) {
+			out = append(out, cmp.Or(column.Name, name))
+		}
+	}
+	return out
+}
+
+// replacedTests are the kinds of test for which the project or a package has a macro that dbt's own test calls in place of its own. The test still names dbt's macro.
+func (s *Source) replacedTests() map[string]bool {
+	out := map[string]bool{}
+	for id := range s.manifest.Macros {
+		parts := strings.SplitN(id, ".", 3)
+		if len(parts) != 3 || parts[1] == "dbt" || strings.HasPrefix(parts[1], "dbt_") {
+			continue
+		}
+		if _, kind, ok := strings.Cut(parts[2], "__test_"); ok {
+			out[kind] = true
+		}
 	}
 	return out
 }
 
 // readTest adds what one generic test says of its table. A test that fails, is switched off or looks at only some of the rows says nothing.
-func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts) {
+func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts, replaced map[string]bool) {
 	kind, args := test.TestMetadata.V.Name, test.TestMetadata.V.Kwargs
+	own := s.testedNode(test)
+	mrn, ok := s.tableMRN(own)
+	if !ok {
+		return
+	}
+	named, _ := args["column_name"].(string)
+	column, known := s.column(own, cmp.Or(test.ColumnName.V, named))
+
+	// Whoever's test it is and however it ends, it tells which column its author holds to be a key.
+	extent := inSomeRows
+	if wholeTable(test, column) {
+		extent = inAllRows
+	}
+	switch kind {
+	case "unique", "expect_column_values_to_be_unique":
+		if known {
+			at(mrn).meant[column] = max(extent, at(mrn).meant[column])
+		}
+	case "unique_combination_of_columns":
+		if names, _ := args["combination_of_columns"].([]any); len(names) == 1 {
+			name, _ := names[0].(string)
+			if c, ok := s.column(own, name); ok {
+				at(mrn).meant[c] = max(extent, at(mrn).meant[c])
+			}
+		}
+	}
+
 	switch namespace := test.TestMetadata.V.Namespace; {
 	case namespace == "" || namespace == "dbt":
 	case namespace == "dbt_utils" && kind == "unique_combination_of_columns":
 	default:
 		return
 	}
-	own := s.testedNode(test)
-	mrn, ok := s.tableMRN(own)
-	if !ok {
-		return
-	}
 	// A project's own test of a built-in name runs in its place, and only its macro tells.
-	if slices.ContainsFunc(test.DependsOn.Macros, func(macro string) bool {
+	if replaced[kind] || slices.ContainsFunc(test.DependsOn.Macros, func(macro string) bool {
 		return strings.HasSuffix(macro, ".test_"+kind) && !strings.HasPrefix(macro, "macro.dbt.") && !strings.HasPrefix(macro, "macro.dbt_utils.")
 	}) {
 		return
-	}
-	named, _ := args["column_name"].(string)
-	column, known := s.column(own, cmp.Or(test.ColumnName.V, named))
-	names, _ := args["combination_of_columns"].([]any)
-	if kind == "unique" && known {
-		at(mrn).meant[column] = true
-	} else if len(names) == 1 {
-		name, _ := names[0].(string)
-		if c, ok := s.column(own, name); ok {
-			at(mrn).meant[c] = true
-		}
 	}
 	tested, ok := s.standing(test)
 	if !ok || !wholeTable(test, column) {
@@ -134,6 +190,7 @@ func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts) {
 
 	switch kind {
 	case "unique_combination_of_columns":
+		names, _ := args["combination_of_columns"].([]any)
 		var columns []string
 		for _, n := range names {
 			name, _ := n.(string)
@@ -174,7 +231,7 @@ func (s *Source) readTest(test ManifestNode, at func(string) *tableFacts) {
 }
 
 // metadata is the facts in the form an asset carries them.
-func (t *tableFacts) metadata(tables map[string]*tableFacts) map[string]any {
+func (t *tableFacts) metadata(mrn string, tables map[string]*tableFacts) map[string]any {
 	out := map[string]any{}
 
 	keys := t.keys
@@ -195,8 +252,7 @@ func (t *tableFacts) metadata(tables map[string]*tableFacts) map[string]any {
 
 	var references []foreignKey
 	for _, r := range t.references {
-		// A test that every customer has an order runs from the key to the column that points to it, which is no reference of the customers.
-		if target := tables[r.table]; t.meant[r.Columns[0]] && (target == nil || !target.meant[r.ReferencedColumns[0]]) {
+		if t.reversed(mrn, r, tables[r.table]) {
 			continue
 		}
 		references = append(references, r.foreignKey)
@@ -227,6 +283,18 @@ func (t *tableFacts) metadata(tables map[string]*tableFacts) map[string]any {
 		out["owners"], out["owners_from"] = t.owners, t.ownersFrom
 	}
 	return out
+}
+
+// reversed reports whether a test runs from a key to the column that points to it, such as one that every customer has an order, which makes no customer point to an order. Where tests run both ways, the side less written down as unique is the one that points, and neither is when that can't be told.
+func (t *tableFacts) reversed(mrn string, r reference, target *tableFacts) bool {
+	from, to, both := t.meant[r.Columns[0]], 0, false
+	if target != nil {
+		to = target.meant[r.ReferencedColumns[0]]
+		both = slices.ContainsFunc(target.references, func(back reference) bool {
+			return back.table == mrn && back.Columns[0] == r.ReferencedColumns[0] && back.ReferencedColumns[0] == r.Columns[0]
+		})
+	}
+	return from == inAllRows && to != inAllRows || both && from != inAllRows && from >= to
 }
 
 // earlier is the earlier of two days, or none when either is unknown.
@@ -431,6 +499,10 @@ func (s *Source) column(id, name string) (string, bool) {
 		}
 		// Which of two that differ only in case a bare name means depends on the warehouse.
 		return "", false
+	}
+	if !quoted && slices.Contains([]string{"Snowflake", "Oracle"}, s.getProviderName()) {
+		// These read a bare name in capitals, where a quoted one keeps its spelling.
+		return strings.ToUpper(name), plainColumn.MatchString(name)
 	}
 	return name, quoted || plainColumn.MatchString(name)
 }

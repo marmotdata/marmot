@@ -178,7 +178,7 @@ func (s *Source) expression(m metric) string {
 		how += " where " + where[0]
 	}
 	// On one line a comment would swallow what follows it.
-	if slices.ContainsFunc([]string{"{{", "--", "/*", "#"}, func(mark string) bool { return strings.Contains(how, mark) }) {
+	if slices.ContainsFunc([]string{"{{", "{%", "--", "/*", "//", "#"}, func(mark string) bool { return strings.Contains(how, mark) }) {
 		return ""
 	}
 	return how
