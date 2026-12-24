@@ -5823,9 +5823,11 @@ search:
 | `search.elasticsearch.tls.key_path`             | Path to client private key for mutual TLS              | -       |
 | `search.elasticsearch.tls.insecure_skip_verify` | Skip server certificate verification; development only | `false` |
 
-### If Elasticsearch is down at startup
+### If Elasticsearch is down
 
-Marmot checks Elasticsearch once, when it starts. If the cluster isn't reachable, it logs an error and searches with PostgreSQL only until you restart it.
+Marmot remembers that Elasticsearch missed changes and runs one reindex by itself, usually within a minute of Elasticsearch answering again. Text search returns an error until then. If a reindex fails, Marmot waits longer before each new attempt, up to an hour.
+
+Marmot decides whether to use Elasticsearch once, when it starts. If the cluster isn't reachable then, it logs an error and searches with PostgreSQL only until you restart it.
 
 ### Shards and replicas
 
@@ -5841,22 +5843,15 @@ search:
     replicas: 1
 ```
 
-They only apply when Marmot creates the index. To change them later, delete the index and let Marmot recreate it, or use the Elasticsearch split and shrink APIs.
+They only apply when Marmot creates the index. To change them later, delete the index, which Marmot makes and fills again within a few minutes, or use the Elasticsearch split and shrink APIs.
 
 ### Index existing data
 
-When you add Elasticsearch to an instance that already has data, set `reindex_on_start` to fill the index when Marmot starts:
+Marmot fills the index by itself, about a minute after it starts, when you add Elasticsearch to an instance that already has data and after an upgrade that needs it. The log says when a reindex starts and ends.
 
-```yaml
-search:
-  elasticsearch:
-    enabled: true
-    addresses:
-      - "http://localhost:9200"
-    reindex_on_start: true
-```
+To run one yourself, open **Settings → System** and, under **Search index**, select **Reindex search**. To run one at every start, set `reindex_on_start` to `true`.
 
-Or open **Settings → System** and, under **Search index**, select **Reindex search**.
+If you run several servers and upgrade them one after another, reindex once yourself when the last one is upgraded, because the earlier release can save entries without the new search fields.
 
 ### Next steps
 
