@@ -45,6 +45,7 @@ func TestStartRunAs_StoresTheConfigWithItsSecretsMasked(t *testing.T) {
 }
 
 func TestStartRunAs_DropsTheConfigOfAnUnknownPlugin(t *testing.T) {
+	t.Parallel()
 	repo := &createOnlyRepo{}
 
 	_, err := (&service{repo: repo}).StartRunAs(context.Background(), "p", "runsecrets-unregistered", "someone", "", plugin.RawPluginConfig{"password": "hunter2"})
@@ -54,6 +55,7 @@ func TestStartRunAs_DropsTheConfigOfAnUnknownPlugin(t *testing.T) {
 }
 
 func TestRedactJobRunConfig_KeepsOnlyTheSettingsEveryPluginShares(t *testing.T) {
+	t.Parallel()
 	run := &JobRun{Config: map[string]interface{}{
 		"host": "db.internal", "user": "svc", "password": plugin.SensitiveMask,
 		"tags": []string{"pg"}, "filter": map[string]interface{}{"include": []string{"^a"}},

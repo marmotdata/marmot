@@ -21,6 +21,7 @@ func (h *indexHeard) OnEntityChanged(_ context.Context, _, id string) {
 func (h *indexHeard) OnEntityDeleted(_ context.Context, _, id string) { h.gone = append(h.gone, id) }
 
 func TestIndex_KeptAssetsStayFindableAndRemovedOnesLeave(t *testing.T) {
+	t.Parallel()
 	removals := map[string]func(*lossEnv){
 		"remove_all": func(e *lossEnv) { e.destroy(t, "user:1") },
 		"destroy": func(e *lossEnv) {
@@ -78,6 +79,7 @@ func TestIndex_KeptAssetsStayFindableAndRemovedOnesLeave(t *testing.T) {
 
 // Jira lists no project while Confluence is read, as the Atlassian plugin names it: projects and issues.
 func TestEmptyProduct_WhenItsLastProjectIsReallyGone(t *testing.T) {
+	t.Parallel()
 	parts := []NotReadInput{{Type: "Project", Reason: "Jira listed no projects."}, {Type: "Issue", Reason: "Jira listed no projects."}}
 	wiki := func() sent { return things([]string{"space/w", "page/p"}, [2]string{"space/w", "page/p"}) }
 	both := func() sent {

@@ -100,6 +100,7 @@ func pve1Only() harvest {
 }
 
 func TestAnUnreadPartIsKeptForAsLongAsItIsUnread(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
 
@@ -127,6 +128,7 @@ func TestAnUnreadPartIsKeptForAsLongAsItIsUnread(t *testing.T) {
 }
 
 func TestWhatWasReadStillGoesWhileAnotherPartIsUnread(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
 	r := e.harvest(t, harvest{assets: []CreateAssetInput{lab("node", "pve1"), lab("storage", "nas")}, edges: []LineageInput{edge("CONTAINS", pve1, nas)}}, off)
@@ -135,6 +137,7 @@ func TestWhatWasReadStillGoesWhileAnotherPartIsUnread(t *testing.T) {
 }
 
 func TestAGuestThatMovedOffAnUnreadNode(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
 	e.harvest(t, pve1Only(), off)
@@ -153,6 +156,7 @@ func TestAGuestThatMovedOffAnUnreadNode(t *testing.T) {
 }
 
 func TestLeftHolders(t *testing.T) {
+	t.Parallel()
 	pool, pool2, pve3 := labMRN("pool", "a"), labMRN("pool", "b"), labMRN("node", "pve3")
 	for name, tc := range map[string]struct{ before, now, left []string }{
 		"found where it was":                 {[]string{pve1}, []string{pve1}, nil},
@@ -170,6 +174,7 @@ func TestLeftHolders(t *testing.T) {
 }
 
 func TestATypeThatWasNotRead(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
 	without := harvest{assets: []CreateAssetInput{lab("node", "pve1"), lab("node", "pve2"), lab("storage", "nas")}, edges: []LineageInput{edge("CONTAINS", pve1, nas), edge("CONTAINS", pve2, nas)}}
@@ -184,6 +189,7 @@ func TestATypeThatWasNotRead(t *testing.T) {
 
 // A client that lost the right to read the policy leaves the policy out and names it, since sending it without its rules would replace them.
 func TestAnAssetThatWasNotReadKeepsItsDetails(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	policyMRN := labMRN("policy", "acl")
 	withRules := func(rules string) harvest {
@@ -209,6 +215,7 @@ func TestAnAssetThatWasNotReadKeepsItsDetails(t *testing.T) {
 }
 
 func TestAnUnreadPartOnTheFirstRunOnlyWarns(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	r := e.harvest(t, pve1Only(), off)
 	assert.Equal(t, []string{pve2Off}, r.Warnings)
@@ -219,6 +226,7 @@ func TestAnUnreadPartOnTheFirstRunOnlyWarns(t *testing.T) {
 }
 
 func TestAParentAFilterLeavesOutStillKeepsWhatItHeld(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	guests := harvest{assets: []CreateAssetInput{lab("vm", "20"), lab("vm", "101")}}
 	e.harvest(t, guests)
@@ -227,6 +235,7 @@ func TestAParentAFilterLeavesOutStillKeepsWhatItHeld(t *testing.T) {
 }
 
 func TestAPersonCanDeleteAnAssetOfAnUnreadPart(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
 	require.NoError(t, e.assets.Delete(context.Background(), mustID(t, e.assets, vm101)))
@@ -239,6 +248,7 @@ func TestAPersonCanDeleteAnAssetOfAnUnreadPart(t *testing.T) {
 
 // A plugin names every guest the source still lists on a node that is off, and one of them may be new.
 func TestTheWarningTellsKnownFromGuessed(t *testing.T) {
+	t.Parallel()
 	newGuest := NotReadInput{Under: labMRN("vm", "300"), Reason: pve2Off}
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
@@ -255,6 +265,7 @@ func TestTheWarningTellsKnownFromGuessed(t *testing.T) {
 
 // A guest that moved to a node after the last run and before that node went off is still known under the node it left.
 func TestAGuestNamedByItselfStaysWhenItsNewNodeIsOff(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
 	moved := harvest{assets: []CreateAssetInput{lab("node", "pve1"), lab("storage", "nas")}, edges: []LineageInput{edge("CONTAINS", pve1, nas)}}
@@ -263,6 +274,7 @@ func TestAGuestNamedByItselfStaysWhenItsNewNodeIsOff(t *testing.T) {
 }
 
 func TestAnUnreadTypeKeepsWhatADeletedAssetHeld(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
 	require.NoError(t, e.assets.Delete(context.Background(), mustID(t, e.assets, vm101)))
@@ -277,6 +289,7 @@ func TestAnUnreadTypeKeepsWhatADeletedAssetHeld(t *testing.T) {
 }
 
 func TestARunThatReadNothingFails(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
 	ctx := context.Background()
@@ -299,6 +312,7 @@ func TestARunThatReadNothingFails(t *testing.T) {
 }
 
 func TestAnotherPipelinesAssetIsJudgedByEachPipelineAlone(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
 	e.pipeline = "other"
@@ -313,6 +327,7 @@ func TestAnotherPipelinesAssetIsJudgedByEachPipelineAlone(t *testing.T) {
 }
 
 func TestTheFirstRunOfAnOwnerTakesOverTheUnreadPart(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.owner = ""
 	e.harvest(t, homelab())
@@ -326,6 +341,7 @@ func TestTheFirstRunOfAnOwnerTakesOverTheUnreadPart(t *testing.T) {
 }
 
 func TestAZoneSetWhileAPartIsUnread(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
 	zoned := pve1Only()
@@ -342,6 +358,7 @@ func TestAZoneSetWhileAPartIsUnread(t *testing.T) {
 }
 
 func TestTermsStayWhileAPartIsUnread(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	full := homelab()
 	full.terms = []GlossaryTermInput{{Name: "Guest", Definition: "A machine that runs on a node."}}
@@ -428,6 +445,7 @@ func TestAScheduledRunThatFindsNothingSaysWhy(t *testing.T) {
 
 // A pipeline that sent no namespaces before has no link that says what is in one. A type it can't read there is kept all the same.
 func TestAnUnreadTypeUnderAHolderNoEarlierRunNamed(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	k8s := func(kind, name string) (string, CreateAssetInput) {
 		m := "mrn://asset/" + strings.ToLower(kind) + "/kubernetes/" + name
@@ -462,6 +480,7 @@ func TestAnUnreadTypeUnderAHolderNoEarlierRunNamed(t *testing.T) {
 
 // A setting that shows namespaces is turned on in the same run in which some of what is in the namespaces can't be read.
 func TestWhatHoldsAnAssetIsNewInThisRun(t *testing.T) {
+	t.Parallel()
 	flat := things([]string{"cluster/c", "deployment/a", "deployment/b", "pod/a1", "pod/loose"}, [2]string{"cluster/c", "deployment/a"}, [2]string{"deployment/a", "pod/a1"})
 	namespaces := func() sent {
 		return things([]string{"cluster/c", "namespace/x", "namespace/y"}, [2]string{"cluster/c", "namespace/x"}, [2]string{"cluster/c", "namespace/y"})
@@ -494,6 +513,7 @@ func TestWhatHoldsAnAssetIsNewInThisRun(t *testing.T) {
 
 // The setting is turned on while a node is off and not listed, and the next run lists it.
 func TestAHolderThatIsNewAndNotListedYet(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"node/c", "vm/1", "vm/2"}))
 	e.ok(t, things([]string{"vm/1", "host/a"}, [2]string{"host/a", "vm/1"}), NotReadInput{Under: at("host/b"), Reason: "b is off."})
@@ -507,6 +527,7 @@ func TestAHolderThatIsNewAndNotListedYet(t *testing.T) {
 
 // Once Marmot has recorded which namespace holds an asset, another namespace that can't be read does not keep it.
 func TestAnAssetKnownToBeElsewhereIsNotKept(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"namespace/x", "namespace/y", "pod/x1", "pod/y1"}, [2]string{"namespace/x", "pod/x1"}, [2]string{"namespace/y", "pod/y1"}))
 	r := e.ok(t, things([]string{"namespace/x", "namespace/y"}), NotReadInput{Under: at("namespace/y"), Type: "pod", Reason: "The pods of y can't be read."})
@@ -516,6 +537,7 @@ func TestAnAssetKnownToBeElsewhereIsNotKept(t *testing.T) {
 
 // A person deleted the guest, and then the guests of two nodes can't be read. Its disk may be on either.
 func TestAnUnreadTypeUnderAHolderKeepsWhatADeletedAssetHeld(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "vm/1", "disk/1"}, [2]string{"vm/1", "disk/1"}))
 	require.NoError(t, e.assets.Delete(context.Background(), mustID(t, e.assets, at("vm/1"))))
@@ -528,6 +550,7 @@ func TestAnUnreadTypeUnderAHolderKeepsWhatADeletedAssetHeld(t *testing.T) {
 
 // A node that joins while it is off may hold anything but what was on a node the run read.
 func TestANewNodeThatIsOffKeepsWhatWasOnNoNodeThatWasRead(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "node/a", "node/b", "vm/1", "vm/2", "pool/p"}, [2]string{"node/a", "vm/1"}, [2]string{"node/b", "vm/2"}, [2]string{"cluster/c", "pool/p"}))
 	now := func() sent { return things([]string{"cluster/c", "node/a", "node/c"}) }
@@ -540,6 +563,7 @@ func TestANewNodeThatIsOffKeepsWhatWasOnNoNodeThatWasRead(t *testing.T) {
 
 // Marmot never learned which namespace holds pod y1. Keeping it for the whole of x in one run does not tell that it is in x.
 func TestAnAssetKeptAsAGuessIsNotTakenForPlaced(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "pod/x1", "pod/y1"}))
 	noPodsOfY := NotReadInput{Under: at("namespace/y"), Type: "pod", Reason: "The pods of y can't be read."}
@@ -551,6 +575,7 @@ func TestAnAssetKeptAsAGuessIsNotTakenForPlaced(t *testing.T) {
 
 // The pods of x can't be read in the run that first shows namespaces, and x itself can't be read in the next.
 func TestAnAssetKeptAsAGuessStaysWhenItsHolderIsUnreadNext(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "pod/x1"}))
 	e.ok(t, things([]string{"cluster/c", "namespace/x", "namespace/y"}, [2]string{"cluster/c", "namespace/x"}, [2]string{"cluster/c", "namespace/y"}),
@@ -562,6 +587,7 @@ func TestAnAssetKeptAsAGuessStaysWhenItsHolderIsUnreadNext(t *testing.T) {
 
 // Namespaces are hidden for one run in which deployments can't be read. The deployment of x keeps its place and pod x1 is sent without one. When namespaces are shown again x itself can't be read.
 func TestAnAssetSentWithoutItsHolderStaysWhenThatIsUnreadNext(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "namespace/x", "namespace/y", "deployment/x", "pod/x1"},
 		[2]string{"cluster/c", "namespace/x"}, [2]string{"cluster/c", "namespace/y"}, [2]string{"namespace/x", "deployment/x"}, [2]string{"namespace/x", "pod/x1"}))
@@ -573,6 +599,7 @@ func TestAnAssetSentWithoutItsHolderStaysWhenThatIsUnreadNext(t *testing.T) {
 
 // A login that was never let into a kind of asset would otherwise bring the same warning on every run.
 func TestAKindThePipelineNeverHadBringsNoWarning(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.harvest(t, homelab())
 	pools := NotReadInput{Type: "pool", Reason: "The pools could not be listed."}

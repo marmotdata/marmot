@@ -176,6 +176,7 @@ func allTables(edit ...func(*CreateAssetInput)) []CreateAssetInput {
 }
 
 func TestTester_WordsOutliveEveryWayOfWithdrawing(t *testing.T) {
+	t.Parallel()
 	stays := whTable("stays")
 	send := func(r wordsRun) func(*wordsEnv) { return func(e *wordsEnv) { e.run(r, allTables()...) } }
 	for name, route := range map[string]struct {
@@ -261,6 +262,7 @@ func TestTester_WordsOutliveEveryWayOfWithdrawing(t *testing.T) {
 }
 
 func TestTester_WordsOutliveACommunityPlugin(t *testing.T) {
+	t.Parallel()
 	const source = "acme/warehouse"
 	e := newWordsEnv(t)
 	e.svc.(*service).SetCommunityApprovals(approvals{source: pluginsdk.Permissions{}})
@@ -283,6 +285,7 @@ func TestTester_WordsOutliveACommunityPlugin(t *testing.T) {
 }
 
 func TestTester_ACommunityPluginGetsATaggedAssetBack(t *testing.T) {
+	t.Parallel()
 	const source = "acme/warehouse"
 	e := newWordsEnv(t)
 	e.svc.(*service).SetCommunityApprovals(approvals{source: pluginsdk.Permissions{}})
@@ -311,6 +314,7 @@ func (e *wordsEnv) describe(m string) string {
 }
 
 func TestTester_TheWarningComesOnceWhileRunsFail(t *testing.T) {
+	t.Parallel()
 	// One asset or link that fails marks the whole run of marmot ingest as failed, so this can go on for weeks.
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("new"))
@@ -324,6 +328,7 @@ func TestTester_TheWarningComesOnceWhileRunsFail(t *testing.T) {
 }
 
 func TestTester_TheWarningComesOnceForAnAttachOnlyPipeline(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	contract := whTable("old")
 	contract.AttachOnly = true
@@ -340,6 +345,7 @@ func TestTester_TheWarningComesOnceForAnAttachOnlyPipeline(t *testing.T) {
 }
 
 func TestTester_TheWarningComesWhenAPersonAlsoTagged(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("new"))
 	id := e.describe(*whTable("old").MRN)
@@ -349,6 +355,7 @@ func TestTester_TheWarningComesWhenAPersonAlsoTagged(t *testing.T) {
 }
 
 func TestTester_ARunDoesNotListAKeptAssetAsDeleted(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("new"))
 	e.describe(*whTable("old").MRN)
@@ -359,6 +366,7 @@ func TestTester_ARunDoesNotListAKeptAssetAsDeleted(t *testing.T) {
 // --- entries nobody wrote on ---
 
 func TestTester_WhatNobodyWroteOnGoes(t *testing.T) {
+	t.Parallel()
 	for name, write := range map[string]func(e *wordsEnv, id string){
 		"a tag put on and taken off": func(e *wordsEnv, id string) {
 			_, err := e.assets.AddTag(e.t.Context(), id, "x")
@@ -439,6 +447,7 @@ func TestTester_TwoPipelinesThatStopAtOnceLeaveNothing(t *testing.T) {
 }
 
 func TestTester_WordsSavedWhileTheRunDeletes(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("new"))
 	e.assets.SetNotificationObserver(savesMeanwhile{e})
@@ -449,6 +458,7 @@ func TestTester_WordsSavedWhileTheRunDeletes(t *testing.T) {
 // --- merging ---
 
 func TestTester_AMergeKeepsWhatBothSidesSay(t *testing.T) {
+	t.Parallel()
 	note := func(e *wordsEnv, m, about string, certified bool) string {
 		id := e.find(m).ID
 		in := assetdetail.FieldAnnotationInput{Path: "total", Description: &about}
@@ -488,6 +498,7 @@ func TestTester_AMergeKeepsWhatBothSidesSay(t *testing.T) {
 }
 
 func TestTester_AMergeEitherWayAndTheRunsAfterIt(t *testing.T) {
+	t.Parallel()
 	for _, way := range []string{"old into new", "new into old"} {
 		t.Run(way, func(t *testing.T) {
 			e := newWordsEnv(t)
@@ -520,6 +531,7 @@ func TestTester_AMergeEitherWayAndTheRunsAfterIt(t *testing.T) {
 }
 
 func TestTester_AMergeThatFailsChangesNothing(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("new"))
 	from := e.find(*whTable("old").MRN).ID
@@ -540,6 +552,7 @@ func TestTester_AMergeThatFailsChangesNothing(t *testing.T) {
 // --- moves ---
 
 func TestTester_AKeptAssetGoesAlongWhenItsPluginRenamesIt(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("stays"))
 	old := e.find(*whTable("old").MRN)

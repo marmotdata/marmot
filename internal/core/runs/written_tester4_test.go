@@ -77,6 +77,7 @@ func (e *wordsEnv) pair(id string, a, b func(string) error) error {
 }
 
 func TestTester4_AKeptAssetStillTakesTagsOffAndOn(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, taggedTable("old", "raw"), whTable("new"))
 	id := e.describe(*whTable("old").MRN)

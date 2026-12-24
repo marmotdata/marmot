@@ -72,6 +72,7 @@ func process(t *testing.T, service Service, pipeline string, assets []CreateAsse
 }
 
 func TestProcessEntities_WritesAnEdgeWhoseOtherEndArrivedAfterTheFirstRun(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
 	service, lineageService := newTestService(t, pool)
@@ -102,6 +103,7 @@ func TestProcessEntities_WritesAnEdgeWhoseOtherEndArrivedAfterTheFirstRun(t *tes
 }
 
 func TestProcessEntities_WritesAnEdgeAgainAfterItIsDeletedOutOfBand(t *testing.T) {
+	t.Parallel()
 	// The checkpoint records what a run did, not what the catalog holds. An
 	// edge removed by hand, or lost with a restore, has to come back on the
 	// next run of the pipeline that declared it.

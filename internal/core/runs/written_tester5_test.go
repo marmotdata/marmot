@@ -15,6 +15,7 @@ import (
 // The fifth round, by the same tester: a tag is taken off in one statement over every writer that has it.
 
 func TestTester5_TakingATagOff(t *testing.T) {
+	t.Parallel()
 	odd := []string{`say "hi"`, `back\slash`, `{a,b}`, `42`, `null`, `prix élevé ✓`, `a:b/c`, ` padded `, `UPPER`}
 	hand := asset.ContributionFields{Name: ptr("old"), Type: "Table", Tags: append([]string{"all", "hand"}, odd...), Metadata: map[string]any{"contact": "ana"}, ExternalLinks: []asset.ExternalLink{{Name: "Wiki", URL: "https://example.com"}}}
 	setup := func(t *testing.T) (*wordsEnv, string) {

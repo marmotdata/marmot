@@ -32,6 +32,7 @@ func noPods() sent {
 }
 
 func TestHolders_NewNamespacesThenThePartIsNamedInAnotherWay(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		first  sent
 		part   NotReadInput
@@ -60,6 +61,7 @@ func TestHolders_NewNamespacesThenThePartIsNamedInAnotherWay(t *testing.T) {
 }
 
 func TestHolders_LinksAppearWhileTheOnlyNamespaceWithPodsIsUnread(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	// An older plugin version sent the namespaces, but not what is inside them.
 	e.ok(t, things([]string{"cluster/c", "ns/a", "ns/b", "pod/2"}))
@@ -68,6 +70,7 @@ func TestHolders_LinksAppearWhileTheOnlyNamespaceWithPodsIsUnread(t *testing.T) 
 }
 
 func TestHolders_OneGroupingReplacesAnother(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "pool/p", "vm/1"}, [2]string{"pool/p", "vm/1"}))
 	// Pools are no longer sent and nodes are, in a run that can't read node b.
@@ -76,6 +79,7 @@ func TestHolders_OneGroupingReplacesAnother(t *testing.T) {
 }
 
 func TestHolders_ANewFolderInsideAFolder(t *testing.T) {
+	t.Parallel()
 	for name, part := range map[string]NotReadInput{"folder": {Under: at("folder/sub"), Reason: "No access."}, "type": {Under: at("folder/sub"), Type: "dash", Reason: "No access."}} {
 		t.Run(name, func(t *testing.T) {
 			e := newTrial(t)
@@ -88,6 +92,7 @@ func TestHolders_ANewFolderInsideAFolder(t *testing.T) {
 }
 
 func TestHolders_AGuessStaysAGuessInTheWarning(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, flatPods())
 	for run := range 3 {
@@ -105,6 +110,7 @@ type kube struct {
 }
 
 func TestHoldersModel(t *testing.T) {
+	t.Parallel()
 	seeds, steps, first := size("NOTREAD_SEEDS", 3), size("NOTREAD_STEPS", 15), size("NOTREAD_FIRST", 1)
 	runs, partly := 0, 0
 	for seed := first; seed < first+seeds; seed++ {
@@ -266,6 +272,7 @@ func TestHoldersModel(t *testing.T) {
 }
 
 func TestHolders_AGuessForOneNamespaceDoesNotTakeAPodFromAnother(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, flatPods())
 	nsA := NotReadInput{Under: at("ns/a"), Reason: "The namespace a can't be read."}
@@ -277,6 +284,7 @@ func TestHolders_AGuessForOneNamespaceDoesNotTakeAPodFromAnother(t *testing.T) {
 }
 
 func TestHolders_NamespacesThatWereHiddenSinceAreNotKnown(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "ns/a", "ns/b", "pod/1", "pod/2"}, [2]string{"ns/a", "pod/1"}, [2]string{"ns/b", "pod/2"}))
 	// A setting hides the namespaces, in a run that reads everything.
@@ -287,6 +295,7 @@ func TestHolders_NamespacesThatWereHiddenSinceAreNotKnown(t *testing.T) {
 
 // The rule as its commit states it: kept unless earlier runs told that it is inside another holder of that type.
 func TestHolders_ARegionNeverShownKeepsWhatIsOnlyKnownByItsNamespace(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "ns/a", "ns/b", "pod/1", "pod/2"}, [2]string{"ns/a", "pod/1"}, [2]string{"ns/b", "pod/2"}))
 	e.ok(t, podsOfA(), NotReadInput{Under: at("region/y"), Reason: "The region y can't be read."})

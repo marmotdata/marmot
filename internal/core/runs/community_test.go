@@ -99,6 +99,7 @@ func (f communityFixture) get(t *testing.T, m string) *asset.Asset {
 }
 
 func TestACommunityPluginsRunIsRefusedUntilItIsApproved(t *testing.T) {
+	t.Parallel()
 	f := newCommunityFixture(t, nil)
 	_, _, err := f.run(t, "p", "alice/foo", batch{assets: []CreateAssetInput{pgTable("orders")}})
 	require.ErrorIs(t, err, ErrCommunityNotAllowed)
@@ -111,6 +112,7 @@ func TestACommunityPluginsRunIsRefusedUntilItIsApproved(t *testing.T) {
 
 // A batch that names another plugin than the one the run was started for is refused, so a push cannot pass a community plugin's entities off as a core plugin's or the other way round.
 func TestABatchMustNameTheRunsOwnSource(t *testing.T) {
+	t.Parallel()
 	f := newCommunityFixture(t, approvals{"alice/foo": {}})
 	ctx := context.Background()
 	run, err := f.svc.StartRunAs(ctx, "p", "alice/foo", "tester", "", plugin.RawPluginConfig{})
@@ -125,6 +127,7 @@ func TestABatchMustNameTheRunsOwnSource(t *testing.T) {
 
 // A community plugin may not change an asset a core plugin describes, not even to add a tag.
 func TestACommunityPluginCannotWriteACorePluginsAsset(t *testing.T) {
+	t.Parallel()
 	f := newCommunityFixture(t, approvals{"alice/foo": {}})
 	f.mustRun(t, "shop-pg", "postgresql", batch{assets: []CreateAssetInput{pgTable("orders", "finance")}})
 
@@ -151,6 +154,7 @@ func TestACommunityPluginCannotWriteACorePluginsAsset(t *testing.T) {
 
 // A community plugin owns what it creates, at the community rank; another community plugin cannot take it over, and a core plugin that later finds the same asset ranks above it.
 func TestACommunityPluginOwnsWhatItCreates(t *testing.T) {
+	t.Parallel()
 	f := newCommunityFixture(t, approvals{"alice/foo": {}, "bob/bar": {}})
 	own := pgTable("widgets", "from-alice")
 	r := f.mustRun(t, "p", "alice/foo", batch{assets: []CreateAssetInput{own}})
@@ -171,6 +175,7 @@ func TestACommunityPluginOwnsWhatItCreates(t *testing.T) {
 }
 
 func TestLineageBetweenTwoForeignAssetsIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newCommunityFixture(t, approvals{"alice/foo": {}})
 	f.mustRun(t, "shop-pg", "postgresql", batch{assets: []CreateAssetInput{pgTable("orders"), pgTable("customers")}})
 	orders, customers := *pgTable("orders").MRN, *pgTable("customers").MRN
@@ -197,6 +202,7 @@ func TestLineageBetweenTwoForeignAssetsIsRefused(t *testing.T) {
 
 // PreviousMRNs lets a plugin move its own assets to a new MRN, never another system's.
 func TestPreviousMRNsCannotTakeOverAnotherSourcesAsset(t *testing.T) {
+	t.Parallel()
 	f := newCommunityFixture(t, approvals{"alice/foo": {}})
 	f.mustRun(t, "shop-pg", "postgresql", batch{assets: []CreateAssetInput{pgTable("orders")}})
 	victim := f.get(t, *pgTable("orders").MRN)
@@ -222,6 +228,7 @@ func TestPreviousMRNsCannotTakeOverAnotherSourcesAsset(t *testing.T) {
 }
 
 func TestACommunityPluginCannotEditAForeignGlossaryTerm(t *testing.T) {
+	t.Parallel()
 	f := newCommunityFixture(t, approvals{"alice/foo": allCapabilities})
 	ctx := context.Background()
 	_, err := f.glossary.SyncTerms(ctx, "postgresql", []glossary.TermInput{{Name: "Customer", Definition: "A paying customer"}})
@@ -258,6 +265,7 @@ func TestACommunityPluginCannotEditAForeignGlossaryTerm(t *testing.T) {
 }
 
 func TestUndeclaredSectionsRefuseTheBatch(t *testing.T) {
+	t.Parallel()
 	f := newCommunityFixture(t, approvals{"alice/foo": {}})
 	mine := pgTable("accounts")
 	for name, b := range map[string]batch{
@@ -281,6 +289,7 @@ func TestUndeclaredSectionsRefuseTheBatch(t *testing.T) {
 
 // Documentation, statistics and run history attach only to assets the plugin's own pipeline describes.
 func TestDeclaredSectionsOnlyReachOwnedAssets(t *testing.T) {
+	t.Parallel()
 	f := newCommunityFixture(t, approvals{"alice/foo": allCapabilities})
 	f.mustRun(t, "shop-pg", "postgresql", batch{assets: []CreateAssetInput{pgTable("orders")}})
 	foreign, mine := *pgTable("orders").MRN, pgTable("report")
@@ -303,6 +312,7 @@ func TestDeclaredSectionsOnlyReachOwnedAssets(t *testing.T) {
 }
 
 func TestACommunityPluginCannotRebindAForeignHostsZone(t *testing.T) {
+	t.Parallel()
 	f := newCommunityFixture(t, approvals{"alice/foo": allCapabilities, "bob/bar": allCapabilities})
 	ctx := context.Background()
 	core, err := f.svc.StartRunAs(ctx, "shop-pg", "postgresql", "tester", "", plugin.RawPluginConfig{})
@@ -331,6 +341,7 @@ func TestACommunityPluginCannotRebindAForeignHostsZone(t *testing.T) {
 
 // Text from a community plugin loses the characters a reader cannot see before it is stored.
 func TestACommunityPluginsTextIsCleanedBeforeItIsStored(t *testing.T) {
+	t.Parallel()
 	f := newCommunityFixture(t, approvals{"alice/foo": {}})
 	description := "Sales\u202Etxt.exe\u200B data\U000E0041\U000E0042"
 	mine := pgTable("sales\u2066report", "pii\u200D", "line\nbreak")

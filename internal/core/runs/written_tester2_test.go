@@ -21,6 +21,7 @@ import (
 // The second round, by the same tester: the row lock, the second look, tags on assets no source describes and what the observers hear.
 
 func TestTester2_AnAttachOnlyPipelineLeavesAKeptAssetAlone(t *testing.T) {
+	t.Parallel()
 	for _, w := range humanWords {
 		t.Run(w.name, func(t *testing.T) {
 			e := newWordsEnv(t)
@@ -37,6 +38,7 @@ func TestTester2_AnAttachOnlyPipelineLeavesAKeptAssetAlone(t *testing.T) {
 }
 
 func TestTester2_ASourcesTagsDoNotBecomeAPersons(t *testing.T) {
+	t.Parallel()
 	tagged := whTable("old")
 	tagged.Tags = []string{"raw"}
 	e := newWordsEnv(t)
@@ -60,6 +62,7 @@ func TestTester2_ASourcesTagsDoNotBecomeAPersons(t *testing.T) {
 }
 
 func TestTester2_AKeptAssetTakesAnyNewSource(t *testing.T) {
+	t.Parallel()
 	for name, send := range map[string]func(e *wordsEnv, id string){
 		"another pipeline": func(e *wordsEnv, _ string) { e.run(wordsRun{pipeline: "q"}, whTable("old")) },
 		"Terraform": func(e *wordsEnv, id string) {
@@ -110,6 +113,7 @@ func (s savesMeanwhile) OnAssetDeleted(ctx context.Context, a *asset.Asset) {
 }
 
 func TestTester2_NobodyHearsOfADeletionThatDoesNotHappen(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("gone"), whTable("new"))
 	old := e.find(*whTable("old").MRN).ID
@@ -122,6 +126,7 @@ func TestTester2_NobodyHearsOfADeletionThatDoesNotHappen(t *testing.T) {
 }
 
 func TestTester2_EveryDeletionIsHeardOnce(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("new"))
 	e.run(wordsRun{pipeline: "q"}, whTable("old"), whTable("new"))
@@ -276,6 +281,7 @@ func TestTester2_AMergeWhileARunWithdraws(t *testing.T) {
 
 // A deletion that fails half-way must be found again by whoever tries next.
 func TestTester2_ADeletionThatFailsIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	fault := func(e *wordsEnv, on bool) {
 		if !on {
 			e.exec(`DROP TRIGGER stuck ON assets`)
@@ -305,6 +311,7 @@ func TestTester2_ADeletionThatFailsIsTriedAgain(t *testing.T) {
 }
 
 func TestTester2_DeletingAPipelineAnswersWithTheWarning(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{owner: "user:1"}, whTable("old"), whTable("new"))
 	e.run(wordsRun{owner: "user:2"}, whTable("old"), whTable("new"))

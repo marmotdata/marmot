@@ -11,6 +11,7 @@ import (
 // By the tester of "not read": can the warning say something false?
 
 func TestWarningTry_EveryCount(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		known, guessed int
 		want           string
@@ -37,6 +38,7 @@ func TestWarningTry_EveryCount(t *testing.T) {
 }
 
 func TestWarningTry_KnownAndGuessedInEitherOrder(t *testing.T) {
+	t.Parallel()
 	b, unknown := NotReadInput{Under: at("node/b"), Reason: "R."}, NotReadInput{Under: at("node/new"), Reason: "R."}
 	for _, parts := range [][]NotReadInput{{b, unknown}, {unknown, b}} {
 		e := newTrial(t)
@@ -52,6 +54,7 @@ func TestWarningTry_KnownAndGuessedInEitherOrder(t *testing.T) {
 }
 
 func TestWarningTry_AnAssetKnownElsewhereMayNotBelongToANewNode(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"node/a", "node/b", "vm/1"}, [2]string{"node/b", "vm/1"}))
 	r := e.ok(t, things([]string{"node/a"}), NotReadInput{Under: at("node/b"), Reason: "The node b is off."}, NotReadInput{Under: at("node/new"), Reason: "The node new is off."})
@@ -59,6 +62,7 @@ func TestWarningTry_AnAssetKnownElsewhereMayNotBelongToANewNode(t *testing.T) {
 }
 
 func TestWarningTry_MoreThanTwentyReasons(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	had := []string{"node/a", "node/b"}
 	var parts []NotReadInput
@@ -75,6 +79,7 @@ func TestWarningTry_MoreThanTwentyReasons(t *testing.T) {
 }
 
 func TestRead_TheWarningWhenEverythingKnownThereHasMoved(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "node/a", "node/b", "vm/1", "pool/p"}, [2]string{"node/b", "vm/1"}, [2]string{"cluster/c", "pool/p"}))
 	r := e.ok(t, things([]string{"cluster/c", "node/a", "node/b", "vm/1"}, [2]string{"node/a", "vm/1"}), NotReadInput{Under: at("node/b"), Reason: "The node b is off."})
@@ -83,6 +88,7 @@ func TestRead_TheWarningWhenEverythingKnownThereHasMoved(t *testing.T) {
 }
 
 func TestRead_TheWarningDoesNotOfferWhatHoldsThePart(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "node/a", "node/b", "vm/1"}, [2]string{"cluster/c", "node/a"}, [2]string{"cluster/c", "node/b"}, [2]string{"node/b", "vm/1"}))
 	r := e.ok(t, things([]string{"cluster/c", "node/a"}, [2]string{"cluster/c", "node/a"}), NotReadInput{Under: at("vm/1"), Reason: "The guest 1 can't be read."})

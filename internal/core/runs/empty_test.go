@@ -81,6 +81,7 @@ func (e *notReadEnv) byMRN(t *testing.T, m string) *asset.Asset {
 }
 
 func TestAContainerFoundEmptyKeepsWhatItHeld(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		sends harvest
 		gone  []string
@@ -153,6 +154,7 @@ func contains(list []string, m string) bool {
 }
 
 func TestDeletingTheEmptiedContainerSaysThatItIsGone(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	ctx := context.Background()
 	e.emptyRun(t, server())
@@ -176,6 +178,7 @@ func TestDeletingTheEmptiedContainerSaysThatItIsGone(t *testing.T) {
 }
 
 func TestWhatTheFilterLeavesOutIsNotKept(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	ctx := context.Background()
 	e.emptyRun(t, server())
@@ -198,6 +201,7 @@ func TestWhatTheFilterLeavesOutIsNotKept(t *testing.T) {
 }
 
 func TestAnEmptiedContainerInOnePipelineLeavesTheOthersAlone(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.emptyRun(t, server())
 	e.pipeline = "second"
@@ -212,6 +216,7 @@ func TestAnEmptiedContainerInOnePipelineLeavesTheOthersAlone(t *testing.T) {
 }
 
 func TestWhatIsMissingFromASourceReadInFullIsGone(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.emptyRun(t, server())
 	e.emptyRun(t, only(shop, crm))
@@ -231,6 +236,7 @@ func sending(ctx context.Context, assets []CreateAssetInput) context.Context {
 
 // A login that lost every right sees an empty source, where a real removal nearly always leaves a container.
 func TestASourceReadInFullAndFoundEmptyKeepsEverything(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	e.harvest(t, server())
 	for range 2 {
@@ -246,6 +252,7 @@ func TestASourceReadInFullAndFoundEmptyKeepsEverything(t *testing.T) {
 
 // A write that fails says nothing about the source, which still has the asset.
 func TestAnAssetThatCouldNotBeUpdatedStays(t *testing.T) {
+	t.Parallel()
 	e := newNotReadEnv(t)
 	ctx := context.Background()
 	e.harvest(t, server())

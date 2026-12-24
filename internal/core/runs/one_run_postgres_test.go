@@ -154,6 +154,7 @@ func TestOnlyOneOfManyRunsAskedForAtOnceIsMade(t *testing.T) {
 }
 
 func TestARunWhoseServerStoppedHoldsUpNoOther(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	ctx := t.Context()
 	svc := NewScheduleService(NewSchedulePostgresRepository(e.pool))
@@ -270,6 +271,7 @@ func TestARunEndedByAnotherServerStopsAndWritesNothing(t *testing.T) {
 }
 
 func TestRenewingTellsAnEndedRunFromADeletedOne(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	svc := NewScheduleService(NewSchedulePostgresRepository(e.pool))
 	p, err := svc.CreateSchedule(t.Context(), "renewed", "postgresql", map[string]any{}, "", true, false, false, nil)
@@ -300,6 +302,7 @@ func (o *told) IngestionFinished(_ context.Context, run *plugin.Run) {
 }
 
 func TestARunThatDiedLongAgoIsEndedWithoutAWord(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	ctx, heard := t.Context(), &told{}
 	svc := NewScheduleService(NewSchedulePostgresRepository(e.pool))

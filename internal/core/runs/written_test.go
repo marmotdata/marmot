@@ -46,6 +46,7 @@ var peoplesWords = map[string]string{
 }
 
 func TestAnAssetPeopleWroteOnOutlivesItsLastPipeline(t *testing.T) {
+	t.Parallel()
 	for name, write := range peoplesWords {
 		t.Run(name, func(t *testing.T) {
 			env, db := newWrittenEnv(t)
@@ -89,6 +90,7 @@ func TestAnAssetPeopleWroteOnOutlivesItsLastPipeline(t *testing.T) {
 }
 
 func TestAnAssetOnlyMachinesWroteOnGoes(t *testing.T) {
+	t.Parallel()
 	for name, write := range map[string]string{
 		"nothing":                       `SELECT $1::text`,
 		"a blank description":           `UPDATE assets SET user_description = '  ' WHERE id = $1`,
@@ -113,6 +115,7 @@ func TestAnAssetOnlyMachinesWroteOnGoes(t *testing.T) {
 }
 
 func TestAnAssetStaysWhileItCannotBeToldWhetherPeopleWroteOnIt(t *testing.T) {
+	t.Parallel()
 	env, db := newWrittenEnv(t)
 	env.run(t, "p", []CreateAssetInput{tableAt(oldTable)}, nil)
 	_, err := db.Exec(t.Context(), `ALTER TABLE asset_field_annotations RENAME COLUMN asset_id TO hidden`)
@@ -127,6 +130,7 @@ func TestAnAssetStaysWhileItCannotBeToldWhetherPeopleWroteOnIt(t *testing.T) {
 }
 
 func TestTheWarningNamesAFewOfMany(t *testing.T) {
+	t.Parallel()
 	env, db := newWrittenEnv(t)
 	var many []CreateAssetInput
 	for i := range 9 {
@@ -142,6 +146,7 @@ func TestTheWarningNamesAFewOfMany(t *testing.T) {
 }
 
 func TestAMergeCarriesOverWhatPeopleWrote(t *testing.T) {
+	t.Parallel()
 	env, db := newWrittenEnv(t)
 	ctx := context.Background()
 	_, err := db.Exec(ctx, writtenFixture)
@@ -183,6 +188,7 @@ func TestAMergeCarriesOverWhatPeopleWrote(t *testing.T) {
 }
 
 func TestAKeptAssetStaysInSearchWhenOnlyMentioned(t *testing.T) {
+	t.Parallel()
 	env, db := newWrittenEnv(t)
 	env.run(t, "p", []CreateAssetInput{tableAt(oldTable)}, nil)
 	id := env.find(t, oldTable).ID
@@ -195,6 +201,7 @@ func TestAKeptAssetStaysInSearchWhenOnlyMentioned(t *testing.T) {
 }
 
 func TestAPersonsLinkOutlivesTheRulesOwn(t *testing.T) {
+	t.Parallel()
 	env, db := newWrittenEnv(t)
 	_, err := db.Exec(t.Context(), writtenFixture)
 	require.NoError(t, err)
@@ -218,6 +225,7 @@ func TestAPersonsLinkOutlivesTheRulesOwn(t *testing.T) {
 }
 
 func TestAKeptAssetStaysAsItWasWhenAPersonWritesMore(t *testing.T) {
+	t.Parallel()
 	env, db := newWrittenEnv(t)
 	tagged := tableAt(oldTable)
 	tagged.Tags = []string{"raw"}

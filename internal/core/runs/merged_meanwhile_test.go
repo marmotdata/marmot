@@ -28,6 +28,7 @@ func (o *onChange) OnEntityChanged(_ context.Context, _, id string) {
 func (*onChange) OnEntityDeleted(context.Context, string, string) {}
 
 func TestARunGoesOnWithTheAssetItsOwnWasMergedInto(t *testing.T) {
+	t.Parallel()
 	described := func(name, what string) CreateAssetInput {
 		in := whTable(name)
 		in.Description = ptr(what)

@@ -16,6 +16,7 @@ import (
 )
 
 func TestMalformedIDsAreNotFound(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 

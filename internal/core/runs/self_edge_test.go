@@ -10,6 +10,7 @@ import (
 
 // A table can have a foreign key to its own rows, such as an employee's manager. The plugin sends it as an edge from the table to itself, which the run leaves out without calling it a failure.
 func TestProcessEntities_LeavesOutAnEdgeFromAnAssetToItself(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	self := LineageInput{Source: ordersMRN, Target: "mrn://table/postgresql/orders", Type: "FOREIGN_KEY"}
 

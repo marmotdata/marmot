@@ -53,6 +53,7 @@ var (
 )
 
 func TestConnectionStopsAtACertificate(t *testing.T) {
+	t.Parallel()
 	source, ctx := homeServer(t), context.Background()
 	config := plugin.RawPluginConfig{}
 
@@ -76,6 +77,7 @@ func TestConnectionStopsAtACertificate(t *testing.T) {
 }
 
 func TestCompareCertificate(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
 	config := func(fingerprint string) map[string]interface{} {
 		return map[string]interface{}{pluginsdk.CertificateFingerprintField: fingerprint}
@@ -115,6 +117,7 @@ func TestCompareCertificate(t *testing.T) {
 
 // A release before this one kept only the setting, so what was trusted then is known, though not who trusted it.
 func TestEmptyingKeepsWhatAnOlderReleaseTrusted(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 	empty := map[string]interface{}{pluginsdk.CertificateFingerprintField: ""}
@@ -137,6 +140,7 @@ func TestEmptyingKeepsWhatAnOlderReleaseTrusted(t *testing.T) {
 }
 
 func TestCheckCertificateField(t *testing.T) {
+	t.Parallel()
 	for _, value := range []interface{}{nil, "", oneFingerprint, strings.ToLower(oneFingerprint)} {
 		assert.NoError(t, CheckCertificateField(map[string]interface{}{pluginsdk.CertificateFingerprintField: value}), "%q", value)
 	}
@@ -146,6 +150,7 @@ func TestCheckCertificateField(t *testing.T) {
 }
 
 func TestAPipelineSaysWhoTrustedItsCertificate(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 	config := func(fingerprint string) map[string]interface{} {

@@ -18,6 +18,7 @@ import (
 
 // The filter left the namespace b out with its links, and is lifted in the run that can't read b.
 func TestHolders2_AFilterOnTheNamespaceIsLiftedWhileItIsUnread(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "ns/a", "pod/1", "pod/2"}, [2]string{"cluster/c", "ns/a"}, [2]string{"ns/a", "pod/1"}))
 	e.ok(t, podsOfA(), nsB)
@@ -25,6 +26,7 @@ func TestHolders2_AFilterOnTheNamespaceIsLiftedWhileItIsUnread(t *testing.T) {
 }
 
 func TestHolders2_ANodeRenamedInTheSourceWhileItIsOff(t *testing.T) {
+	t.Parallel()
 	off := NotReadInput{Under: at("node/b2"), Reason: "The node b2 is off."}
 	guest := NotReadInput{Under: at("vm/1"), Reason: off.Reason}
 	before := func() sent {
@@ -52,6 +54,7 @@ func TestHolders2_ANodeRenamedInTheSourceWhileItIsOff(t *testing.T) {
 }
 
 func TestHolders2_AZoneAndNamespacesAppearInOneUnreadRun(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.as(t, "lab", "user:1", flatPods(), plugin.StatusCompleted)
 	b := NotReadInput{Under: inZone(at("ns/b"), "home"), Reason: "The namespace b can't be read."}
@@ -71,6 +74,7 @@ func TestHolders2_AZoneAndNamespacesAppearInOneUnreadRun(t *testing.T) {
 }
 
 func TestHolders2_AGuessOfOnePipelineAndAReadOfAnother(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, flatPods())
 	e.as(t, "other", "schedule:2", flatPods(), plugin.StatusCompleted)
@@ -87,6 +91,7 @@ func TestHolders2_AGuessOfOnePipelineAndAReadOfAnother(t *testing.T) {
 }
 
 func TestHolders2Model(t *testing.T) {
+	t.Parallel()
 	seeds, steps, first := size("NOTREAD_SEEDS", 3), size("NOTREAD_STEPS", 15), size("NOTREAD_FIRST", 1)
 	runs, partly := 0, 0
 	for seed := first; seed < first+seeds; seed++ {
@@ -274,6 +279,7 @@ func TestHolders2Model(t *testing.T) {
 
 // Cut down from seed 110 of TestHoldersModel. A setting hides namespaces while b is unread, so b's links stay remembered; that says nothing about a pod that was read without its namespace.
 func TestHolders2_NamespacesAreHiddenWhileOneIsUnreadAndThenAnotherIs(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	inC := func(s sent, pods ...string) sent {
 		for _, p := range pods {
@@ -289,6 +295,7 @@ func TestHolders2_NamespacesAreHiddenWhileOneIsUnreadAndThenAnotherIs(t *testing
 
 // Namespaces appear while b is unread, and the pods sit in deployments the run did read. That a pod is in a deployment does not say which namespace it is in once the part is named in another way.
 func TestHolders2_APodInsideSomethingThatWasReadIsStillAGuess(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	dep := [2]string{"app/x", "pod/2"}
 	e.ok(t, things([]string{"cluster/c", "app/x", "pod/1", "pod/2"}, dep))

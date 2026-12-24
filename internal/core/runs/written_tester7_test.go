@@ -134,6 +134,7 @@ func TestTester7_ATagOnTheKeptAssetBetweenTheStepsOfAMerge(t *testing.T) {
 
 // The page is saved in two steps, finding the asset and writing the page, and the merge can finish in between.
 func TestTester7_APageForAnAssetThatHasJustGone(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("new"))
 	repo := docs.NewPostgresRepository(e.db)

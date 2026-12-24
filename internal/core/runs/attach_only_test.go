@@ -93,6 +93,7 @@ var (
 )
 
 func TestAttachOnly_SkipsAnAssetTheCatalogDoesNotHold(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	e.run(t, warehousePipeline, []CreateAssetInput{tableInput("customers")}, nil)
 
@@ -119,6 +120,7 @@ func TestAttachOnly_SkipsAnAssetTheCatalogDoesNotHold(t *testing.T) {
 }
 
 func TestAttachOnly_AttachesToAnAssetAnotherPipelineHolds(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	description := "Orders placed in the shop"
 	native := tableInput("orders")
@@ -145,6 +147,7 @@ func TestAttachOnly_AttachesToAnAssetAnotherPipelineHolds(t *testing.T) {
 }
 
 func TestAttachOnly_WithdrawsLikeAnyContributionWhenNoLongerSent(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	e.run(t, warehousePipeline, []CreateAssetInput{tableInput("orders")}, nil)
 	e.run(t, contractsPipeline, []CreateAssetInput{contractFor("orders"), contractFor("customers")}, nil)
@@ -160,6 +163,7 @@ func TestAttachOnly_WithdrawsLikeAnyContributionWhenNoLongerSent(t *testing.T) {
 }
 
 func TestAttachOnly_DoesNotKeepAnAssetItsOwnPluginStoppedFinding(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	e.run(t, warehousePipeline, []CreateAssetInput{tableInput("orders"), tableInput("customers")}, nil)
 	e.run(t, contractsPipeline, []CreateAssetInput{contractFor("orders")}, nil)
@@ -177,6 +181,7 @@ func TestAttachOnly_DoesNotKeepAnAssetItsOwnPluginStoppedFinding(t *testing.T) {
 }
 
 func TestAttachOnly_SkipsAnAssetHeldOnlyAsALineageStub(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	ctx := context.Background()
 	name := "orders"
@@ -197,6 +202,7 @@ func TestAttachOnly_SkipsAnAssetHeldOnlyAsALineageStub(t *testing.T) {
 }
 
 func TestAttachOnly_NeverMovesAnAssetFromAPreviousMRN(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	e.run(t, warehousePipeline, []CreateAssetInput{tableInput("orders_old")}, nil)
 	oldMRN := "mrn://asset/table/postgresql/orders_old"

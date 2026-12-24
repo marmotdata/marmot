@@ -12,6 +12,7 @@ import (
 
 // A pipeline stored with a setting whose name its plugin would read differently fails its run with a plain message, before the plugin gets anything.
 func TestAStoredPipelineWithAMisreadNameFailsPlainly(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 	path := filepath.Join(t.TempDir(), "fakequerier")

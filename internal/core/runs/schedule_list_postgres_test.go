@@ -85,6 +85,7 @@ func TestSearchSchedulesFiltersAndCounts(t *testing.T) {
 }
 
 func TestScheduleDetailsKeepAndClear(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 
@@ -113,6 +114,7 @@ func TestScheduleDetailsKeepAndClear(t *testing.T) {
 }
 
 func TestJobRunPhasesAndClaim(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 
@@ -150,6 +152,7 @@ func TestJobRunPhasesAndClaim(t *testing.T) {
 }
 
 func TestScheduleCarriesItsCreatorsName(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 

@@ -62,6 +62,7 @@ var linkShapes = []struct {
 }
 
 func TestCrossPluginLink_AppearsOnTheLinkingPluginsNextRunAfterTheTarget(t *testing.T) {
+	t.Parallel()
 	for _, shape := range linkShapes {
 		t.Run(shape.name, func(t *testing.T) {
 			e := newAttachEnv(t)
@@ -85,6 +86,7 @@ func TestCrossPluginLink_AppearsOnTheLinkingPluginsNextRunAfterTheTarget(t *test
 }
 
 func TestCrossPluginLink_IsThereAtOnceWhenTheTargetCameFirst(t *testing.T) {
+	t.Parallel()
 	for _, shape := range linkShapes {
 		t.Run(shape.name, func(t *testing.T) {
 			e := newAttachEnv(t)
@@ -102,6 +104,7 @@ func TestCrossPluginLink_IsThereAtOnceWhenTheTargetCameFirst(t *testing.T) {
 }
 
 func TestCrossPluginLink_AloneGoesWithItsTargetAndComesBackWithIt(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	e.runSource(t, "docker", []CreateAssetInput{host})
 	e.runSource(t, "proxmox", []CreateAssetInput{guest}, guestRunsHost)
@@ -122,6 +125,7 @@ func TestCrossPluginLink_AloneGoesWithItsTargetAndComesBackWithIt(t *testing.T) 
 }
 
 func TestCrossPluginLink_WithAnAttachOnlyAssetGoesOnTheLinkingPluginsNextRun(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	e.runSource(t, "docker", []CreateAssetInput{host})
 	e.runSource(t, "proxmox", []CreateAssetInput{guest, hostNote()}, guestRunsHost)
@@ -144,6 +148,7 @@ func TestCrossPluginLink_WithAnAttachOnlyAssetGoesOnTheLinkingPluginsNextRun(t *
 
 // A zone is part of the name, so a link built without one does not reach a host whose pipeline has one.
 func TestCrossPluginLink_MissesATargetInAZoneItDoesNotName(t *testing.T) {
+	t.Parallel()
 	e := newAttachEnv(t)
 	zoned := mrn.Asset("Host", "Docker", "media").WithZone("home").String()
 	e.runSource(t, "docker", []CreateAssetInput{linkedAsset(zoned, "Host", "Docker", nil)})
@@ -157,6 +162,7 @@ func TestCrossPluginLink_MissesATargetInAZoneItDoesNotName(t *testing.T) {
 }
 
 func TestCrossPluginLink_WaitingIsToldApartFromAFailure(t *testing.T) {
+	t.Parallel()
 	const brokenMRN = "mrn://asset/host/docker/broken"
 	broken := linkedAsset(brokenMRN, "Host", "Docker", nil)
 	broken.Providers = nil

@@ -71,6 +71,7 @@ func (f glossaryFixture) person(t *testing.T) []glossary.OwnerInput {
 }
 
 func TestARunRemovesTheTermsItNoLongerSends(t *testing.T) {
+	t.Parallel()
 	f := newGlossaryFixture(t)
 	f.mustRun(t, "glossary", "glossaryfile", batch{terms: terms("Revenue", "Churn")})
 
@@ -86,6 +87,7 @@ func TestARunRemovesTheTermsItNoLongerSends(t *testing.T) {
 }
 
 func TestARunNeverRemovesATermAPersonCreated(t *testing.T) {
+	t.Parallel()
 	f := newGlossaryFixture(t)
 	ctx := context.Background()
 	owners := f.person(t)
@@ -108,6 +110,7 @@ func TestARunNeverRemovesATermAPersonCreated(t *testing.T) {
 }
 
 func TestARunNeverRemovesATermAnotherPipelineSends(t *testing.T) {
+	t.Parallel()
 	f := newGlossaryFixture(t)
 	f.mustRun(t, "finance", "glossaryfile", batch{terms: terms("Revenue")})
 	f.mustRun(t, "sales", "datahub", batch{terms: terms("Revenue")})
@@ -121,6 +124,7 @@ func TestARunNeverRemovesATermAnotherPipelineSends(t *testing.T) {
 
 // An asset a person has edited keeps a manual contribution and outlives the pipelines that found it; a term a person has edited does the same.
 func TestARunKeepsAnImportedTermAPersonEdited(t *testing.T) {
+	t.Parallel()
 	f := newGlossaryFixture(t)
 	ctx := context.Background()
 	f.mustRun(t, "glossary", "glossaryfile", batch{terms: terms("Revenue", "Churn")})
@@ -137,6 +141,7 @@ func TestARunKeepsAnImportedTermAPersonEdited(t *testing.T) {
 
 // A failed run never sends its batch. One whose glossary write fails part way removes nothing either, since it cannot tell which terms it still sends.
 func TestARunWhoseGlossaryWriteFailsRemovesNothing(t *testing.T) {
+	t.Parallel()
 	f := newGlossaryFixture(t)
 	f.mustRun(t, "glossary", "glossaryfile", batch{terms: terms("Revenue", "Churn")})
 
@@ -149,6 +154,7 @@ func TestARunWhoseGlossaryWriteFailsRemovesNothing(t *testing.T) {
 
 // A run that succeeds and sends no assets withdraws the pipeline from every asset it found before; one that sends no terms does the same to terms.
 func TestASuccessfulRunWithNoTermsRemovesThePipelinesTerms(t *testing.T) {
+	t.Parallel()
 	f := newGlossaryFixture(t)
 	customers := []CreateAssetInput{pgTable("customers")}
 	f.mustRun(t, "glossary", "glossaryfile", batch{assets: customers, terms: terms("Revenue")})
@@ -167,6 +173,7 @@ func TestASuccessfulRunWithNoTermsRemovesThePipelinesTerms(t *testing.T) {
 
 // Removing a term does what deleting it in Marmot does: the term alone is deleted and a child stays, still pointing at it.
 func TestRemovingAParentTermLeavesItsChildren(t *testing.T) {
+	t.Parallel()
 	f := newGlossaryFixture(t)
 	ctx := context.Background()
 	f.mustRun(t, "glossary", "glossaryfile", batch{terms: []GlossaryTermInput{
@@ -185,6 +192,7 @@ func TestRemovingAParentTermLeavesItsChildren(t *testing.T) {
 }
 
 func TestDestroyingAPipelineRemovesItsTerms(t *testing.T) {
+	t.Parallel()
 	f := newGlossaryFixture(t)
 	f.mustRun(t, "glossary", "glossaryfile", batch{terms: terms("Revenue", "Shared")})
 	f.mustRun(t, "other", "datahub", batch{terms: terms("Shared")})
@@ -198,6 +206,7 @@ func TestDestroyingAPipelineRemovesItsTerms(t *testing.T) {
 
 // An owner's first run takes over the earlier baseline without removing anything, as it does for assets, and the next run removes as usual.
 func TestAnOwnersFirstRunRemovesNoTerms(t *testing.T) {
+	t.Parallel()
 	f := newGlossaryFixture(t)
 	ctx := context.Background()
 	legacy, err := f.svc.StartRunAs(ctx, "glossary", "glossaryfile", "tester", "", plugin.RawPluginConfig{})
@@ -214,6 +223,7 @@ func TestAnOwnersFirstRunRemovesNoTerms(t *testing.T) {
 }
 
 func TestATermLinksToRelatedTermsAndExistingAssets(t *testing.T) {
+	t.Parallel()
 	f := newGlossaryFixture(t)
 	ctx := context.Background()
 	f.mustRun(t, "warehouse", "postgresql", batch{assets: []CreateAssetInput{pgTable("customers")}})
@@ -258,6 +268,7 @@ func TestATermLinksToRelatedTermsAndExistingAssets(t *testing.T) {
 
 // A community plugin links only its own terms and the assets its own pipelines describe.
 func TestACommunityPluginLinksOnlyWhatItOwns(t *testing.T) {
+	t.Parallel()
 	f := newCommunityFixture(t, approvals{"alice/foo": allCapabilities})
 	ctx := context.Background()
 	_, err := f.glossary.SyncTerms(ctx, "postgresql", []glossary.TermInput{{Name: "Customer", Definition: "A paying customer"}})

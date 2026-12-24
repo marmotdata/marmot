@@ -587,6 +587,7 @@ func size(name string, otherwise int) int {
 }
 
 func TestModel_WhatMustBeInTheCatalog(t *testing.T) {
+	t.Parallel()
 	seeds, steps, first := size("NOTREAD_SEEDS", 4), size("NOTREAD_STEPS", 40), size("NOTREAD_FIRST", 1)
 	runs, unread, masked, longer := 0, 0, 0, 0
 	for seed := first; seed < first+seeds; seed++ {

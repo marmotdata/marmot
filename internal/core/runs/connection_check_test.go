@@ -31,6 +31,7 @@ func named(name, assetType string) asset.Asset {
 }
 
 func TestConnectionTestCountsWhatTheSourceCanSee(t *testing.T) {
+	t.Parallel()
 	source := fakeSource{discover: func(context.Context) (*plugin.DiscoveryResult, error) {
 		return &plugin.DiscoveryResult{
 			Assets:  []asset.Asset{named("orders", "Table"), named("order_totals", "View"), named("shop", "Database")},
@@ -50,6 +51,7 @@ func TestConnectionTestCountsWhatTheSourceCanSee(t *testing.T) {
 }
 
 func TestConnectionTestReportsThePluginError(t *testing.T) {
+	t.Parallel()
 	source := fakeSource{discover: func(context.Context) (*plugin.DiscoveryResult, error) {
 		return nil, errors.New("password authentication failed for user marmot")
 	}}
@@ -62,6 +64,7 @@ func TestConnectionTestReportsThePluginError(t *testing.T) {
 }
 
 func TestConnectionTestShowsThePluginsWordsWithoutGRPCs(t *testing.T) {
+	t.Parallel()
 	refused := status.Error(codes.Unknown, "connecting to Redis: connection refused")
 	for want, err := range map[string]error{
 		"connecting to Redis: connection refused":                     refused,
@@ -73,6 +76,7 @@ func TestConnectionTestShowsThePluginsWordsWithoutGRPCs(t *testing.T) {
 }
 
 func TestConnectionTestStopsAtTheTimeout(t *testing.T) {
+	t.Parallel()
 	source := fakeSource{discover: func(ctx context.Context) (*plugin.DiscoveryResult, error) {
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -88,6 +92,7 @@ func TestConnectionTestStopsAtTheTimeout(t *testing.T) {
 }
 
 func TestConnectionTestTimeout(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, DefaultConnectionTestTimeout, ConnectionTestTimeout(pluginsdk.Meta{}), "a plugin that asks for nothing gets the default")
 	assert.Equal(t, 2*time.Minute, ConnectionTestTimeout(pluginsdk.Meta{ConnectionTestTimeoutSeconds: 120}))
 	assert.Equal(t, MaxConnectionTestTimeout, ConnectionTestTimeout(pluginsdk.Meta{ConnectionTestTimeoutSeconds: 3600}), "capped")
@@ -104,6 +109,7 @@ func TestConnectionTestSaysThatItFoundNothing(t *testing.T) {
 }
 
 func TestConnectionTestSaysWhatItCouldNotRead(t *testing.T) {
+	t.Parallel()
 	source := fakeSource{discover: func(context.Context) (*plugin.DiscoveryResult, error) {
 		return &plugin.DiscoveryResult{Assets: []asset.Asset{named("pve1", "Node")}, NotRead: []plugin.NotRead{{Type: "Tunnel", Reason: "The token can't read tunnels."}, {Type: "Tunnel Route", Reason: "The token can't read tunnels."}}}, nil
 	}}

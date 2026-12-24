@@ -91,6 +91,7 @@ func indexSlash(a string) int {
 }
 
 func TestUnread_DisksOfAClusterStayWhenTheirGuestMigratesInsideTheCluster(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "node/a", "node/b", "vm/1", "disk/1"},
 		[2]string{"cluster/c", "node/a"}, [2]string{"cluster/c", "node/b"}, [2]string{"node/a", "vm/1"}, [2]string{"vm/1", "disk/1"}))
@@ -103,6 +104,7 @@ func TestUnread_DisksOfAClusterStayWhenTheirGuestMigratesInsideTheCluster(t *tes
 }
 
 func TestUnread_DisksOfANodeStayWhenTheirGuestMigratesToIt(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"node/a", "node/b", "vm/1", "disk/1"}, [2]string{"node/a", "vm/1"}, [2]string{"vm/1", "disk/1"}))
 	e.ok(t, things([]string{"node/a", "node/b", "vm/1"}, [2]string{"node/b", "vm/1"}),
@@ -111,6 +113,7 @@ func TestUnread_DisksOfANodeStayWhenTheirGuestMigratesToIt(t *testing.T) {
 }
 
 func TestUnread_AnUnreadTypeStaysWhenTheFolderAboveItGoes(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "pool/p", "vm/1"}, [2]string{"cluster/c", "pool/p"}, [2]string{"pool/p", "vm/1"}))
 	part := NotReadInput{Under: at("cluster/c"), Type: "vm", Reason: "The token can't read guests."}
@@ -121,6 +124,7 @@ func TestUnread_AnUnreadTypeStaysWhenTheFolderAboveItGoes(t *testing.T) {
 }
 
 func TestUnread_AnUnreadTypeStaysAfterAPersonDeletesTheFolderAboveIt(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "pool/p", "vm/1"}, [2]string{"cluster/c", "pool/p"}, [2]string{"pool/p", "vm/1"}))
 	require.NoError(t, e.assets.Delete(context.Background(), mustID(t, e.assets, at("pool/p"))))
@@ -131,6 +135,7 @@ func TestUnread_AnUnreadTypeStaysAfterAPersonDeletesTheFolderAboveIt(t *testing.
 }
 
 func TestUnread_AnUnreadNodeKeepsItsLinkToAStorageANewNodeAlsoShares(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"node/a", "node/b", "storage/nas"}, [2]string{"node/a", "storage/nas"}, [2]string{"node/b", "storage/nas"}))
 	e.ok(t, things([]string{"node/a", "node/c", "storage/nas"}, [2]string{"node/a", "storage/nas"}, [2]string{"node/c", "storage/nas"}),
@@ -161,6 +166,7 @@ func zoned(s sent, zone string) sent {
 }
 
 func TestUnread_OnePersonsSecondSystemNeverRemovesTheFirst(t *testing.T) {
+	t.Parallel()
 	full := func() sent { return things([]string{"node/a", "node/b", "vm/1"}, [2]string{"node/b", "vm/1"}) }
 	partly := func() sent { return things([]string{"node/a"}) }
 	for name, part := range map[string]*NotReadInput{
@@ -187,6 +193,7 @@ func TestUnread_OnePersonsSecondSystemNeverRemovesTheFirst(t *testing.T) {
 }
 
 func TestUnread_APersonSetsAZoneWhileANodeIsOff(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	full := func() sent { return things([]string{"node/a", "node/b", "vm/1"}, [2]string{"node/b", "vm/1"}) }
 	e.as(t, "lab", "user:1", full(), plugin.StatusCompleted)
@@ -206,6 +213,7 @@ func TestUnread_APersonSetsAZoneWhileANodeIsOff(t *testing.T) {
 
 // The first system may still run without a zone after the second one was given its own.
 func TestUnread_ASecondSystemWithAZoneNeverRemovesTheFirstWithoutOne(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	first := func() sent { return things([]string{"node/x", "vm/9"}, [2]string{"node/x", "vm/9"}) }
 	e.as(t, "lab", "user:1", first(), plugin.StatusCompleted)
@@ -222,6 +230,7 @@ func TestUnread_ASecondSystemWithAZoneNeverRemovesTheFirstWithoutOne(t *testing.
 }
 
 func TestUnread_TwoOwnersInheritOneBaselineWithAPartUnread(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	full := func() sent { return things([]string{"node/a", "node/b", "vm/1"}, [2]string{"node/b", "vm/1"}) }
 	off := NotReadInput{Under: at("node/b"), Reason: "The node b is off."}
@@ -236,6 +245,7 @@ func TestUnread_TwoOwnersInheritOneBaselineWithAPartUnread(t *testing.T) {
 }
 
 func TestUnread_FailedAndCancelledRunsBetweenUnreadOnes(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	full := things([]string{"node/a", "node/b", "vm/1"}, [2]string{"node/b", "vm/1"})
 	full.docs = []DocumentationInput{{AssetMRN: at("vm/1"), Content: "notes", Type: "notes"}}
@@ -252,6 +262,7 @@ func TestUnread_FailedAndCancelledRunsBetweenUnreadOnes(t *testing.T) {
 }
 
 func TestUnread_CyclesAndSelfReferences(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"node/x", "node/a", "node/b", "vm/1"}, [2]string{"node/a", "node/b"}, [2]string{"node/b", "node/a"}, [2]string{"node/b", "vm/1"}))
 	for range 2 {
@@ -265,6 +276,7 @@ func TestUnread_CyclesAndSelfReferences(t *testing.T) {
 }
 
 func TestUnread_DestroyingAPipelineRemovesWhatItKept(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"node/a", "node/b", "vm/1"}, [2]string{"node/b", "vm/1"}))
 	e.ok(t, things([]string{"node/a"}), NotReadInput{Under: at("node/b"), Reason: "off."})
@@ -276,6 +288,7 @@ func TestUnread_DestroyingAPipelineRemovesWhatItKept(t *testing.T) {
 }
 
 func TestUnread_AWaitingLinkOfAnUnreadPart(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	full := things([]string{"node/a", "node/b", "vm/1"}, [2]string{"node/b", "vm/1"})
 	full.edges = append(full.edges, edge("DEPENDS_ON", at("db/x"), at("vm/1")))
@@ -290,6 +303,7 @@ func TestUnread_AWaitingLinkOfAnUnreadPart(t *testing.T) {
 }
 
 func TestUnread_AnUnreadGuestAPersonRenamed(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	full := things([]string{"node/a", "node/b", "vm/1", "disk/1"}, [2]string{"node/b", "vm/1"}, [2]string{"vm/1", "disk/1"})
 	full.docs = []DocumentationInput{{AssetMRN: at("vm/1"), Content: "notes", Type: "notes"}}
@@ -312,6 +326,7 @@ func TestUnread_AnUnreadGuestAPersonRenamed(t *testing.T) {
 }
 
 func TestUnread_AnUnreadTypeStaysWhenAnotherPluginNamesTheTypeOtherwise(t *testing.T) {
+	t.Parallel()
 	for _, first := range []string{"lab", "other"} {
 		t.Run(first+" first", func(t *testing.T) {
 			e := newTrial(t)
@@ -332,6 +347,7 @@ func TestUnread_AnUnreadTypeStaysWhenAnotherPluginNamesTheTypeOtherwise(t *testi
 }
 
 func TestUnread_UnderIsWrittenInOtherLetterCase(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "node/b", "vm/1"}, [2]string{"cluster/c", "node/b"}, [2]string{"node/b", "vm/1"}))
 	e.ok(t, things([]string{"cluster/c"}), NotReadInput{Under: "mrn://asset/Node/Proxmox/b", Reason: "off."}, NotReadInput{Type: "VM", Reason: "x."})
@@ -340,6 +356,7 @@ func TestUnread_UnderIsWrittenInOtherLetterCase(t *testing.T) {
 }
 
 func TestUnread_AWithdrawnAssetAnotherPipelineKeepsDoesNotComeBackThroughTheUnreadPart(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	full := func() sent { return things([]string{"node/a", "node/b", "vm/1"}, [2]string{"node/b", "vm/1"}) }
 	off := NotReadInput{Under: at("node/b"), Reason: "off."}
@@ -371,6 +388,7 @@ func placed(t *testing.T, e *trial) {
 }
 
 func TestUnread_APlaceDoesNotKeepALinkAnotherPipelineStopsSending(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	placed(t, e)
 	other := func(s sent) { e.as(t, "other", "schedule:2", s, plugin.StatusCompleted) }
@@ -383,6 +401,7 @@ func TestUnread_APlaceDoesNotKeepALinkAnotherPipelineStopsSending(t *testing.T) 
 }
 
 func TestUnread_DestroyingAPipelineLeavesALinkItOnlyRemembered(t *testing.T) {
+	t.Parallel()
 	for _, by := range []string{"another pipeline", "a person"} {
 		t.Run(by, func(t *testing.T) {
 			e := newTrial(t)
@@ -403,6 +422,7 @@ func TestUnread_DestroyingAPipelineLeavesALinkItOnlyRemembered(t *testing.T) {
 }
 
 func TestUnread_AGuestOfAnOffNodeSeenOnlyThroughANewPool(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	off := NotReadInput{Under: at("node/b"), Reason: "The node b is off."}
 	e.ok(t, things([]string{"node/a", "node/b", "vm/1"}, [2]string{"node/b", "vm/1"}))
@@ -413,6 +433,7 @@ func TestUnread_AGuestOfAnOffNodeSeenOnlyThroughANewPool(t *testing.T) {
 }
 
 func TestUnread_APlaceUnderAnAssetThePipelineOnlyLinksTo(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.as(t, "other", "schedule:2", things([]string{"cluster/c"}), plugin.StatusCompleted)
 	e.ok(t, things([]string{"node/x", "pool/p", "vm/1"}, [2]string{"cluster/c", "pool/p"}, [2]string{"pool/p", "vm/1"}))
@@ -423,6 +444,7 @@ func TestUnread_APlaceUnderAnAssetThePipelineOnlyLinksTo(t *testing.T) {
 }
 
 func TestUnread_PlacesOverManyRunsThenRead(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.ok(t, things([]string{"cluster/c", "pool/p", "vm/1", "vm/2", "disk/1"}, [2]string{"cluster/c", "pool/p"}, [2]string{"pool/p", "vm/1"}, [2]string{"pool/p", "vm/2"}, [2]string{"vm/1", "disk/1"}))
 	for i := range 6 {

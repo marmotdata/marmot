@@ -117,6 +117,7 @@ func shopLost() sent {
 }
 
 func TestLoss_ARunThatFindsNothingKeepsThePipelinesTerms(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{terms: terms("Revenue", "Churn")}, sent{})
 	require.True(t, e.termLive(t, "Revenue"))
@@ -126,6 +127,7 @@ func TestLoss_ARunThatFindsNothingKeepsThePipelinesTerms(t *testing.T) {
 }
 
 func TestLoss_ARunThatFindsNothingKeepsLinksAndDocumentsOnOthersAssets(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{pipeline: "other"}, things([]string{"table/a", "table/b"}))
 	e.go_(t, lossRun{}, sent{
@@ -142,6 +144,7 @@ func TestLoss_ARunThatFindsNothingKeepsLinksAndDocumentsOnOthersAssets(t *testin
 
 // The same, for a pipeline that also has an asset of its own, which is kept.
 func TestLoss_ARunThatFindsNothingKeepsLinksBetweenOthersAssetsBesidesItsOwn(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{pipeline: "other"}, things([]string{"table/a", "table/b"}))
 	s := things([]string{"job/j"})
@@ -158,6 +161,7 @@ func TestLoss_ARunThatFindsNothingKeepsLinksBetweenOthersAssetsBesidesItsOwn(t *
 }
 
 func TestLoss_IDsWordsLinksDocumentsAndTermsAcrossManyLostRuns(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	ctx := context.Background()
 	full := shopFull()
@@ -198,6 +202,7 @@ func TestLoss_IDsWordsLinksDocumentsAndTermsAcrossManyLostRuns(t *testing.T) {
 }
 
 func TestLoss_ACommunityPluginsFailedUpdateLosesNothing(t *testing.T) {
+	t.Parallel()
 	f := newCommunityFixture(t, approvals{"alice/foo": allCapabilities})
 	ctx := context.Background()
 	pool := f.svc.(*service).repo.(*PostgresRepository).db
@@ -222,6 +227,7 @@ func TestLoss_ACommunityPluginsFailedUpdateLosesNothing(t *testing.T) {
 
 // The schema is another pipeline's asset; this pipeline only links through it.
 func TestLoss_NestedThingsBelowAnAssetThePipelineOnlyLinksTo(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{pipeline: "other"}, things([]string{"schema/s"}))
 	e.go_(t, lossRun{}, things([]string{"db/shop", "table/a", "db/crm"}, [2]string{"db/shop", "schema/s"}, [2]string{"schema/s", "table/a"}))
@@ -232,6 +238,7 @@ func TestLoss_NestedThingsBelowAnAssetThePipelineOnlyLinksTo(t *testing.T) {
 
 // The filter starts to leave the schema out while the database can't be read.
 func TestLoss_BelowAHolderTheFilterLeavesOut(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{}, shopFull())
 	config := plugin.RawPluginConfig{"filter": map[string]any{"exclude": []string{"^s$"}}}
@@ -243,6 +250,7 @@ func TestLoss_BelowAHolderTheFilterLeavesOut(t *testing.T) {
 
 // Everything the run sent was unusable, so it found nothing.
 func TestLoss_ARunWhoseAssetsAreAllUnusable(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{}, shopFull())
 	bad := lab("db", "shop")
@@ -253,6 +261,7 @@ func TestLoss_ARunWhoseAssetsAreAllUnusable(t *testing.T) {
 
 // A run that has only something to add to another source's asset, which isn't there.
 func TestLoss_ARunThatOnlySendsAttachOnlyAssets(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{}, shopFull())
 	attach := lab("bucket", "x")
@@ -263,6 +272,7 @@ func TestLoss_ARunThatOnlySendsAttachOnlyAssets(t *testing.T) {
 
 // firstOwned runs an earlier owner's full run, then the new owner's runs, and drops table/a for good at the end.
 func TestLoss_TheFirstRunOfAnOwnerFindsADatabaseEmpty(t *testing.T) {
+	t.Parallel()
 	dropped := things([]string{"db/shop", "schema/s", "table/b", "db/crm", "table/c"},
 		[2]string{"db/shop", "schema/s"}, [2]string{"schema/s", "table/b"}, [2]string{"db/crm", "table/c"})
 	for name, owners := range map[string][2]string{"ownerless": {"none", "schedule:1"}, "zone": {"user:1", "user:1/work"}} {
@@ -314,6 +324,7 @@ func TestLoss_TheFirstRunOfAnOwnerFindsADatabaseEmpty(t *testing.T) {
 
 // A table moves out of a schema that stays unread into another, and is then really dropped from there. A move into a container of another type, such as from a schema to a database that has none, isn't told from being in both, so there it stays until the old one can be read.
 func TestRubbish_WhatMovedOutOfAnUnreadHolderGoesWhenDropped(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	crm := func(tables ...string) sent {
 		s := things([]string{"db/shop", "db/crm", "schema/s2", "table/c"}, [2]string{"db/crm", "schema/s2"}, [2]string{"schema/s2", "table/c"})
@@ -332,6 +343,7 @@ func TestRubbish_WhatMovedOutOfAnUnreadHolderGoesWhenDropped(t *testing.T) {
 }
 
 func TestLoss_APersonsWordThatItIsGoneOutlivesAFailedRun(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{}, shopFull())
 	e.go_(t, lossRun{}, shopLost())
@@ -342,6 +354,7 @@ func TestLoss_APersonsWordThatItIsGoneOutlivesAFailedRun(t *testing.T) {
 }
 
 func TestDeleted_AKeptTableDoesNotComeBack(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{}, shopFull())
 	e.go_(t, lossRun{}, shopLost())
@@ -355,6 +368,7 @@ func TestDeleted_AKeptTableDoesNotComeBack(t *testing.T) {
 
 // The database is deleted while the source is fine, for another reason than that its tables are gone. The run after finds it unreadable.
 func TestDeleted_AContainerDeletedThenReadWellThenLost(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{}, shopFull())
 	e.remove(t, "db/shop")
@@ -364,6 +378,7 @@ func TestDeleted_AContainerDeletedThenReadWellThenLost(t *testing.T) {
 }
 
 func TestLoss_AMergedContainerStillKeepsWhatItHeld(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	ctx := context.Background()
 	e.go_(t, lossRun{}, shopFull())
@@ -382,6 +397,7 @@ func TestLoss_AMergedContainerStillKeepsWhatItHeld(t *testing.T) {
 
 // An upgrade gives every asset a new MRN in the same run that can't read the database.
 func TestLoss_AnUpgradeThatChangesMRNsWhileADatabaseIsUnread(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	ctx := context.Background()
 	e.go_(t, lossRun{}, shopFull())
@@ -415,6 +431,7 @@ func TestLoss_AnUpgradeThatChangesMRNsWhileADatabaseIsUnread(t *testing.T) {
 }
 
 func TestLoss_AnUnreadPartAndAnEmptiedContainerInOneRun(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{}, shopFull())
 	for range 3 {
@@ -427,6 +444,7 @@ func TestLoss_AnUnreadPartAndAnEmptiedContainerInOneRun(t *testing.T) {
 }
 
 func TestLoss_CyclesAndSharedChildren(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	full := things([]string{"db/x", "db/y", "group/g", "group/h", "table/t", "db/z"},
 		[2]string{"db/x", "group/g"}, [2]string{"group/g", "group/h"}, [2]string{"group/h", "group/g"}, [2]string{"db/x", "db/x"},
@@ -444,6 +462,7 @@ func TestLoss_CyclesAndSharedChildren(t *testing.T) {
 
 // By design: only containers found empty are covered. This records what still goes.
 func TestByDesign_WhatTheRuleDoesNotCover(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		sends sent
 		gone  []string
@@ -472,6 +491,7 @@ func TestByDesign_WhatTheRuleDoesNotCover(t *testing.T) {
 
 // Not new: it is the same with everything read in full.
 func TestRubbish_WhatOnlyAFailedRunWrote(t *testing.T) {
+	t.Parallel()
 	for _, full := range []bool{false, true} {
 		e := newLossEnv(t)
 		e.go_(t, lossRun{full: full}, shopFull())
@@ -486,6 +506,7 @@ func TestRubbish_WhatOnlyAFailedRunWrote(t *testing.T) {
 
 // An ordinary day: the last table of a schema is dropped, or a setting that leaves tables out is turned on.
 func TestNag_TheLastTableDroppedWarnsOnEveryRun(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	ctx := context.Background()
 	e.go_(t, lossRun{}, shopFull())
@@ -585,6 +606,7 @@ type reader struct {
 }
 
 func TestModel_NothingTheSourceStillHasIsLost(t *testing.T) {
+	t.Parallel()
 	seeds, steps := 5, 40
 	if n, err := strconv.Atoi(os.Getenv("EMPTY_SEEDS")); err == nil {
 		seeds = n

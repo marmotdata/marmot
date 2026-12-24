@@ -33,6 +33,7 @@ func taggedTable(name string, tags ...string) CreateAssetInput {
 }
 
 func TestTester3_ACommunityPluginGetsAnAssetTaggedOnItsPageBack(t *testing.T) {
+	t.Parallel()
 	const source = "acme/warehouse"
 	acme := wordsRun{source: source, owner: "schedule:1"}
 	for _, kept := range []bool{false, true} {
@@ -55,6 +56,7 @@ func TestTester3_ACommunityPluginGetsAnAssetTaggedOnItsPageBack(t *testing.T) {
 
 // The page sends the source's tags with a person's, so a tag put on and taken off leaves only the source's.
 func TestTester3_SourcesTagsThePageSentAreNobodysWords(t *testing.T) {
+	t.Parallel()
 	onAndOff := func(e *wordsEnv, id string, sources ...string) {
 		e.pageTags(id, append(sources, "x")...)
 		e.pageTags(id, sources...)
@@ -90,6 +92,7 @@ func TestTester3_SourcesTagsThePageSentAreNobodysWords(t *testing.T) {
 }
 
 func TestTester3_AMergeOfTwoKeptAssetsKeepsBothPeoplesWords(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, taggedTable("one", "raw"), taggedTable("two", "raw"), whTable("stays"))
 	one, two := e.describe(*whTable("one").MRN), e.describe(*whTable("two").MRN)
@@ -111,6 +114,7 @@ func TestTester3_AMergeOfTwoKeptAssetsKeepsBothPeoplesWords(t *testing.T) {
 }
 
 func TestTester3_AMergeKeepsWhatOnePersonWroteInOtherFields(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("new"))
 	from, into := e.find(*whTable("old").MRN).ID, e.find(*whTable("new").MRN).ID

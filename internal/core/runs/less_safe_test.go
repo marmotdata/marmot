@@ -9,6 +9,7 @@ import (
 )
 
 func TestFindLessSafeSetting(t *testing.T) {
+	t.Parallel()
 	boolean := func(name string, on any) pluginsdk.ConfigField {
 		return pluginsdk.ConfigField{Name: name, Type: pluginsdk.FieldTypeBool, Default: on}
 	}

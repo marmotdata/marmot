@@ -90,6 +90,7 @@ func (e *docsTestEnv) edgeExists(t *testing.T, source, target string) bool {
 var docAssets = []CreateAssetInput{tableInput("orders"), tableInput("customers")}
 
 func TestProcessEntities_StoresTheDocumentationARunSends(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	source := documentationSource(e.pipeline, "postgresql", "readme")
 	docs := []DocumentationInput{{AssetMRN: "mrn://table/postgresql/orders", Type: "readme", Content: "# Orders\n\nOne row per order."}}
@@ -124,6 +125,7 @@ func TestProcessEntities_LeavesUnchangedDocumentationUntouched(t *testing.T) {
 }
 
 func TestProcessEntities_StoresUnchangedDocumentationThatWasNeverStored(t *testing.T) {
+	t.Parallel()
 	// Runs from before documentation was stored left checkpoints but no document, so the first run after the upgrade reads each one as unchanged and must still store it.
 	e := newDocsTestEnv(t)
 	source := documentationSource(e.pipeline, "postgresql", "readme")
@@ -139,6 +141,7 @@ func TestProcessEntities_StoresUnchangedDocumentationThatWasNeverStored(t *testi
 }
 
 func TestProcessEntities_RemovesDocumentationARunStopsSending(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	source := documentationSource(e.pipeline, "postgresql", "readme")
 	docs := []DocumentationInput{
@@ -162,6 +165,7 @@ func TestProcessEntities_RemovesDocumentationARunStopsSending(t *testing.T) {
 }
 
 func TestProcessEntities_KeepsDocumentationAnotherOwnerStillSends(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	source := documentationSource(e.pipeline, "postgresql", "readme")
 	docs := []DocumentationInput{{AssetMRN: "mrn://table/postgresql/orders", Type: "readme", Content: "# Orders"}}
@@ -174,6 +178,7 @@ func TestProcessEntities_KeepsDocumentationAnotherOwnerStillSends(t *testing.T) 
 }
 
 func TestProcessEntities_NeverTouchesHandWrittenDocumentation(t *testing.T) {
+	t.Parallel()
 	// A person's document on the same asset, even under a source spelt like the run's document type, survives the run creating, changing and withdrawing its own document and the pipeline being destroyed.
 	e := newDocsTestEnv(t)
 	ctx := context.Background()
@@ -195,6 +200,7 @@ func TestProcessEntities_NeverTouchesHandWrittenDocumentation(t *testing.T) {
 }
 
 func TestDestroyPipeline_DeletesTheDocumentationItsRunsStored(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	ctx := context.Background()
 	require.NoError(t, e.docs.Create(ctx, assetdocs.Documentation{MRN: customersMRN, Source: "wiki", Content: "Written by hand"}))
@@ -223,6 +229,7 @@ var ordersEdge = LineageInput{Source: "mrn://table/postgresql/customers", Target
 
 // The destroy run's summary reports the edges it removed as deletions, never as updates.
 func TestDestroyPipeline_ReportsDeletedEdgesAsDeletions(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	ctx := context.Background()
 	e.run(t, e.pipeline, "", docAssets, []LineageInput{ordersEdge}, nil)
@@ -251,6 +258,7 @@ func TestDestroyPipeline_ReportsDeletedEdgesAsDeletions(t *testing.T) {
 }
 
 func TestProcessEntities_RemovesAnEdgeARunStopsSending(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	e.run(t, e.pipeline, "", docAssets, []LineageInput{ordersEdge}, nil)
 	require.True(t, e.edgeExists(t, customersMRN, ordersMRN))
@@ -266,6 +274,7 @@ func TestProcessEntities_RemovesAnEdgeARunStopsSending(t *testing.T) {
 }
 
 func TestProcessEntities_ForgetsAnEdgeThatWentWithItsAsset(t *testing.T) {
+	t.Parallel()
 	env := newDocsTestEnv(t)
 	orders, customers := tableInput("orders"), tableInput("customers")
 	env.run(t, env.pipeline, "", []CreateAssetInput{orders, customers}, []LineageInput{{Source: ordersMRN, Target: customersMRN, Type: "FOREIGN_KEY"}}, nil)
@@ -277,6 +286,7 @@ func TestProcessEntities_ForgetsAnEdgeThatWentWithItsAsset(t *testing.T) {
 }
 
 func TestProcessEntities_KeepsAnEdgeWhoseAssetTheRunRenamed(t *testing.T) {
+	t.Parallel()
 	env := newDocsTestEnv(t)
 	orders, customers := tableInput("orders"), tableInput("customers")
 	doc := DocumentationInput{AssetMRN: ordersMRN, Content: "One row an order.", Type: "readme"}
@@ -291,6 +301,7 @@ func TestProcessEntities_KeepsAnEdgeWhoseAssetTheRunRenamed(t *testing.T) {
 }
 
 func TestProcessEntities_UnchangedRunRemovesNothing(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	docs := []DocumentationInput{{AssetMRN: "mrn://table/postgresql/orders", Type: "readme", Content: "# Orders"}}
 	e.run(t, e.pipeline, "", docAssets, []LineageInput{ordersEdge}, docs)
@@ -305,6 +316,7 @@ func TestProcessEntities_UnchangedRunRemovesNothing(t *testing.T) {
 }
 
 func TestProcessEntities_KeepsAnEdgeAnotherPipelineStillSends(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		// lastDeclarer is the pipeline whose run declared the edge last before the first pipeline stops sending it.
@@ -330,6 +342,7 @@ func TestProcessEntities_KeepsAnEdgeAnotherPipelineStillSends(t *testing.T) {
 }
 
 func TestProcessEntities_KeepsAnEdgeSomeoneDeclaredByHand(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	ctx := context.Background()
 	e.run(t, e.pipeline, "", docAssets, []LineageInput{ordersEdge}, nil)
@@ -343,6 +356,7 @@ func TestProcessEntities_KeepsAnEdgeSomeoneDeclaredByHand(t *testing.T) {
 }
 
 func TestProcessEntities_RemovesNothingWhenTheRunInheritedAnotherOwnersBaseline(t *testing.T) {
+	t.Parallel()
 	// An owner's first run adopts the baseline from before runs had owners, which may hold what someone else's run found.
 	e := newDocsTestEnv(t)
 	docs := []DocumentationInput{{AssetMRN: "mrn://table/postgresql/orders", Type: "readme", Content: "# Orders"}}

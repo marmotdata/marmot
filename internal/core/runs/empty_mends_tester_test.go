@@ -234,6 +234,7 @@ func (e *lossEnv) tell(t *testing.T, history []planned, withBad bool) (*ProcessA
 
 // Once a source can be read again, nothing is left that wouldn't be there had it been readable all along, and nothing is missing.
 func TestModel_BadRunsLeaveNoTrace(t *testing.T) {
+	t.Parallel()
 	seeds, first := 3, 0
 	if n, err := strconv.Atoi(os.Getenv("EMPTY_SEEDS")); err == nil {
 		seeds = n
@@ -303,6 +304,7 @@ func TestModel_BadRunsLeaveNoTrace(t *testing.T) {
 
 // One person has two systems in one pipeline file. The second, with a zone, finds nothing on its first run.
 func TestZone_ASecondSystemsEmptyFirstRunLeavesTheFirstAlone(t *testing.T) {
+	t.Parallel()
 	first := func(tables ...string) sent {
 		s := things(append([]string{"db/shop"}, tables...))
 		for _, n := range tables {
@@ -355,6 +357,7 @@ func TestZone_ASecondSystemsEmptyFirstRunLeavesTheFirstAlone(t *testing.T) {
 
 // A community plugin's pipeline that loses its claim on an asset still withdraws from it.
 func TestOrdinary_WhatARunSendsWithoutAssetsIsStillRemoved(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{pipeline: "other"}, things([]string{"table/a", "table/b", "table/c"}))
 	l := func(to ...string) sent {
@@ -383,6 +386,7 @@ func TestOrdinary_WhatARunSendsWithoutAssetsIsStillRemoved(t *testing.T) {
 
 // The runs from before owners sent two terms; one is dropped at the source after the new owner's runs read it.
 func TestOwner_TermsAreHandedOverAfterABadFirstRun(t *testing.T) {
+	t.Parallel()
 	for name, first := range map[string][]lossRun{"good": nil, "nothing": {{}}, "a database empty": {{}}, "only the terms missing": {{}}} {
 		t.Run(strings.ReplaceAll(name, " ", "_"), func(t *testing.T) {
 			e := newLossEnv(t)
@@ -406,6 +410,7 @@ func TestOwner_TermsAreHandedOverAfterABadFirstRun(t *testing.T) {
 
 // How a person gets rid of the links and terms of a pipeline that legitimately has none any more.
 func TestNag_APipelineWithoutAssetsThatIsReallyEmpty(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{terms: terms("Revenue")}, sent{})
 	for range 5 {
@@ -419,6 +424,7 @@ func TestNag_APipelineWithoutAssetsThatIsReallyEmpty(t *testing.T) {
 }
 
 func TestNag_ARunThatNeverHadAnythingSaysNothing(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	for range 3 {
 		assert.Empty(t, e.go_(t, lossRun{}, sent{}).Warnings)

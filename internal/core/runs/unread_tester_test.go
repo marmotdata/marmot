@@ -16,6 +16,7 @@ import (
 
 // Handing over the terms of the runs from before owners must not touch those of another owner of today.
 func TestHandOver_TermsOfAnotherOwnerOfTodayStay(t *testing.T) {
+	t.Parallel()
 	for name, owners := range map[string][2]string{"two schedules": {"schedule:1", "schedule:2"}, "a person and their zone": {"user:1", "user:1/work"}} {
 		t.Run(name, func(t *testing.T) {
 			e := newLossEnv(t)
@@ -35,6 +36,7 @@ func TestHandOver_TermsOfAnotherOwnerOfTodayStay(t *testing.T) {
 
 // A person gives a pipeline a zone in the very run in which the source is down. Nothing of theirs may go, and the zone starts well afterwards.
 func TestHandOver_AZoneThatStartsWithFailedReads(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{owner: "user:1", terms: terms("Revenue")}, shopFull())
 	for range 3 {
@@ -70,6 +72,7 @@ var shopNames = []string{"db/shop", "schema/s", "table/a", "table/b", "db/crm", 
 
 // Whatever the plugin says, an empty run removes nothing, says so once a run, and the next good run goes on as if it had not been there.
 func TestNothingFound_AndThenTheSourceComesBack(t *testing.T) {
+	t.Parallel()
 	for _, full := range []bool{false, true} {
 		for _, status := range []plugin.RunStatus{plugin.StatusCompleted, plugin.StatusFailed} {
 			t.Run(fmt.Sprintf("full_%v_%s", full, status), func(t *testing.T) {
@@ -98,6 +101,7 @@ func TestNothingFound_AndThenTheSourceComesBack(t *testing.T) {
 
 // Taken at its word counts for a container found empty while something else was found.
 func TestNothingFound_AContainerFoundEmptyIsBelieved(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{full: true}, shopFull())
 	r := e.go_(t, lossRun{full: true}, things([]string{"db/shop", "schema/s", "db/crm"}, [2]string{"db/shop", "schema/s"}))
@@ -107,6 +111,7 @@ func TestNothingFound_AContainerFoundEmptyIsBelieved(t *testing.T) {
 
 // A run whose only assets can't be used found nothing.
 func TestNothingFound_AnUnusableAssetIsNoSign(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{full: true, terms: terms("Revenue")}, shopFull())
 	bad := things([]string{"db/shop"})
@@ -125,6 +130,7 @@ func TestNothingFound_AnUnusableAssetIsNoSign(t *testing.T) {
 
 // A pipeline that has only ever had glossary terms, or only links between assets of others.
 func TestNothingFound_PipelinesWithoutAssets(t *testing.T) {
+	t.Parallel()
 	for _, full := range []bool{false, true} {
 		t.Run(fmt.Sprintf("terms_full_%v", full), func(t *testing.T) {
 			e := newLossEnv(t)
@@ -159,6 +165,7 @@ func TestNothingFound_PipelinesWithoutAssets(t *testing.T) {
 
 // Assets gone from a run that still sends terms: the assets stay, and so do the terms it doesn't send, as nothing tells what was read.
 func TestNothingFound_ButTerms(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{full: true, terms: terms("Revenue", "Churn")}, shopFull())
 	r := e.go_(t, lossRun{full: true, terms: terms("Revenue")}, sent{})
@@ -170,6 +177,7 @@ func TestNothingFound_ButTerms(t *testing.T) {
 
 // --destroy also takes away what empty runs and unread parts kept, and leaves what others send.
 func TestDestroy_AfterRunsThatKept(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{pipeline: "other", owner: "schedule:9", terms: terms("Revenue")}, things([]string{"table/a"}))
 	e.go_(t, lossRun{owner: "user:1", terms: terms("Revenue", "Churn")}, shopFull())
@@ -190,6 +198,7 @@ func TestDestroy_AfterRunsThatKept(t *testing.T) {
 
 // A zone whose runs found nothing yet is destroyed: what the runs without a zone sent is not its own.
 func TestDestroy_AZoneThatNeverFoundAnything(t *testing.T) {
+	t.Parallel()
 	for _, tried := range []bool{false, true} {
 		e := newLossEnv(t)
 		e.go_(t, lossRun{owner: "user:1", terms: terms("Revenue")}, shopFull())
@@ -207,6 +216,7 @@ func TestDestroy_AZoneThatNeverFoundAnything(t *testing.T) {
 
 // Seed 204 of TestModel_BadRunsLeaveNoTrace: what bad runs during a move to a zone left behind goes with the command the warning gives.
 func TestDestroy_ClearsWhatAnEarlierZoneKeeps(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	history := plan(rand.New(rand.NewSource(204+77)), "user:1", "user:1/work", "work", 14) //nolint:gosec // G404: a history that can be told again
 	e.tell(t, history, true)
@@ -221,6 +231,7 @@ func TestDestroy_ClearsWhatAnEarlierZoneKeeps(t *testing.T) {
 
 // marmot ingest --destroy without --zone takes the whole pipeline, whoever ran it, also after runs that kept everything.
 func TestDestroy_TheWholePipelineAfterAnEmptyRun(t *testing.T) {
+	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{pipeline: "other", owner: "schedule:9"}, things([]string{"table/a"}))
 	e.go_(t, lossRun{owner: "user:1", terms: terms("Revenue")}, shopFull())
@@ -240,6 +251,7 @@ func TestDestroy_TheWholePipelineAfterAnEmptyRun(t *testing.T) {
 
 // Somebody's own run may say remove_all under the names of a pipeline others run. It takes nothing of theirs: not of a person, a zone, a schedule or the runs from before owners.
 func TestRemoveAll_WithTheNamesOfAnotherPipeline(t *testing.T) {
+	t.Parallel()
 	for _, theirs := range []string{"user:ana", "user:ana/home", "schedule:1", "none"} {
 		for _, bobRanItToo := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s_too_%v", strings.ReplaceAll(theirs, "/", "_"), bobRanItToo), func(t *testing.T) {

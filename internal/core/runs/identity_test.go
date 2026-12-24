@@ -39,6 +39,7 @@ func statusesOf(r *ProcessAssetsResponse) map[string]string {
 }
 
 func TestSameNameInTwoSchemasIsTwoAssets(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	service, _ := newTestService(t, pool)
 	assetSvc := asset.NewService(asset.NewPostgresRepository(pool, recorderStub{}))
@@ -56,6 +57,7 @@ func TestSameNameInTwoSchemasIsTwoAssets(t *testing.T) {
 }
 
 func TestTwoAssetsWithOneMRNInARunFailInsteadOfMerging(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	service, _ := newTestService(t, pool)
 
@@ -67,6 +69,7 @@ func TestTwoAssetsWithOneMRNInARunFailInsteadOfMerging(t *testing.T) {
 }
 
 func TestALegacyAssetMovesToItsQualifiedMRNKeepingItsID(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
 	service, _ := newTestService(t, pool)
@@ -94,6 +97,7 @@ func TestALegacyAssetMovesToItsQualifiedMRNKeepingItsID(t *testing.T) {
 }
 
 func TestAnAssetSeveralNewOnesCouldBeGoesToTheBestMatch(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
 	service, _ := newTestService(t, pool)
@@ -119,6 +123,7 @@ func TestAnAssetSeveralNewOnesCouldBeGoesToTheBestMatch(t *testing.T) {
 }
 
 func TestATieLeavesTheOldAssetAloneAndWarns(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
 	service, _ := newTestService(t, pool)
@@ -143,6 +148,7 @@ func TestATieLeavesTheOldAssetAloneAndWarns(t *testing.T) {
 }
 
 func TestTwoOwnersOfOnePipelineNeverDeleteEachOthersAssets(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
 	service, _ := newTestService(t, pool)
@@ -163,6 +169,7 @@ func TestTwoOwnersOfOnePipelineNeverDeleteEachOthersAssets(t *testing.T) {
 }
 
 func TestAnAssetAnotherWriterDescribesOutlivesThePipeline(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
 	service, _ := newTestService(t, pool)
@@ -181,6 +188,7 @@ func TestAnAssetAnotherWriterDescribesOutlivesThePipeline(t *testing.T) {
 }
 
 func TestTheFirstOwnedRunAdoptsThePreOwnerBaselineWithoutDeleting(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
 	service, _ := newTestService(t, pool)
@@ -204,6 +212,7 @@ func TestTheFirstOwnedRunAdoptsThePreOwnerBaselineWithoutDeleting(t *testing.T) 
 }
 
 func TestGivingAPipelineAZoneMovesItsAssets(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	service, _ := newTestService(t, pool)
 	assetSvc := asset.NewService(asset.NewPostgresRepository(pool, recorderStub{}))
@@ -219,6 +228,7 @@ func TestGivingAPipelineAZoneMovesItsAssets(t *testing.T) {
 }
 
 func TestHostHintsResolveThroughBindings(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
 	service, lineageService := newTestService(t, pool)
@@ -249,6 +259,7 @@ func TestHostHintsResolveThroughBindings(t *testing.T) {
 }
 
 func TestAPersonsDescriptionBeatsThePipelines(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
 	service, _ := newTestService(t, pool)
@@ -283,6 +294,7 @@ func mustID(t *testing.T, svc asset.Service, m string) string {
 
 // Alice's run moves the old shared asset to her zone; Bob's run, with a table of the same name on his own zone, must get a new asset rather than take Alice's over through the alias the move left behind.
 func TestASecondZoneNeverTakesOverAnAssetAlreadyMoved(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	service, _ := newTestService(t, pool)
 	assetSvc := asset.NewService(asset.NewPostgresRepository(pool, recorderStub{}))
@@ -303,6 +315,7 @@ func TestASecondZoneNeverTakesOverAnAssetAlreadyMoved(t *testing.T) {
 
 // Setting a zone changes who owns the pipeline's runs; the first zoned run takes over the unzoned owner's contribution, so the old owner doesn't keep the assets alive forever.
 func TestSettingAZoneHandsOverThePreviousOwnersContribution(t *testing.T) {
+	t.Parallel()
 	pool := pgtest.TempDB(t)
 	ctx := context.Background()
 	service, _ := newTestService(t, pool)

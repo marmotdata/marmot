@@ -20,6 +20,7 @@ func (e *trial) zoneRun(t *testing.T, zone string, s sent, parts ...NotReadInput
 }
 
 func TestZone_AnAssetTwoSystemsShareStaysWithTheOther(t *testing.T) {
+	t.Parallel()
 	// plain sends assets whose MRN has no zone, as plugins do for names that are unique everywhere.
 	for name, first := range map[string]string{"the first without a zone": "user:1", "the first with a zone": "user:1/home"} {
 		t.Run(name, func(t *testing.T) {
@@ -38,6 +39,7 @@ func TestZone_AnAssetTwoSystemsShareStaysWithTheOther(t *testing.T) {
 }
 
 func TestZone_AnUnreadAssetTwoSystemsShareStaysWithTheOther(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	unread := NotReadInput{Type: "bucket", Reason: "The token can't list buckets."}
 	run := func(owner string, assets []string, parts ...NotReadInput) {
@@ -55,6 +57,7 @@ func TestZone_AnUnreadAssetTwoSystemsShareStaysWithTheOther(t *testing.T) {
 
 // A system is given its zone after a second system of the same person got one. What moved to the zone is the zone's alone.
 func TestZone_AMovedAssetGoesWhenItsSystemDropsIt(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.zoneRun(t, "", things([]string{"vm/1", "vm/2"}))
 	e.zoneRun(t, "home", things([]string{"vm/9"}))
@@ -67,6 +70,7 @@ func TestZone_AMovedAssetGoesWhenItsSystemDropsIt(t *testing.T) {
 
 // Whether a pipeline was given a zone or a second system came next to the first can't be told, so what the zone doesn't have stays until the earlier runs' zone or the whole pipeline is destroyed.
 func TestZone_WhatDidNotMoveToTheZoneStays(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.zoneRun(t, "", things([]string{"node/pve", "vm/1", "bucket/x"}))
 	for range 3 {
@@ -82,6 +86,7 @@ func TestZone_WhatDidNotMoveToTheZoneStays(t *testing.T) {
 }
 
 func TestZone_ASecondSystemLeavesTheTermsOfTheFirst(t *testing.T) {
+	t.Parallel()
 	f := newGlossaryFixture(t)
 	ctx := context.Background()
 	run := func(owner string, names ...string) {
@@ -101,6 +106,7 @@ func TestZone_ASecondSystemLeavesTheTermsOfTheFirst(t *testing.T) {
 
 // A pipeline kept in Marmot is the same owner whatever its zone, so a changed zone leaves nothing behind.
 func TestZone_AKeptPipelineLeavesNothingBehind(t *testing.T) {
+	t.Parallel()
 	for _, first := range []string{"", "home"} {
 		t.Run("from "+first, func(t *testing.T) {
 			e := newTrial(t)
@@ -140,6 +146,7 @@ func TestZone_AKeptPipelineLeavesNothingBehind(t *testing.T) {
 
 // One person gives a pipeline file its zone once. A run says what the runs before keep, and one empty run of the old zone, as marmot ingest --destroy --zone sends, removes what only they keep.
 func TestZone_AFileSaysWhatTheEarlierZoneKeepsUntilItIsEnded(t *testing.T) {
+	t.Parallel()
 	for _, first := range []string{"user:1", "user:1/home"} {
 		t.Run(first, func(t *testing.T) {
 			e := newTrial(t)
@@ -168,6 +175,7 @@ func TestZone_AFileSaysWhatTheEarlierZoneKeepsUntilItIsEnded(t *testing.T) {
 }
 
 func TestZone_NothingIsSaidWhenEverythingMoved(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.zoneRun(t, "", things([]string{"vm/1", "vm/2"}))
 	e.zoneRun(t, "work", things([]string{"vm/1", "vm/2"}))
@@ -176,6 +184,7 @@ func TestZone_NothingIsSaidWhenEverythingMoved(t *testing.T) {
 }
 
 func TestZone_ASystemStillInUseIsNotNamed(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	run := func(owner string) []string {
 		return e.as(t, "lab", owner, things([]string{"bucket/" + owner[len(owner)-1:]}), plugin.StatusCompleted).Warnings
@@ -194,6 +203,7 @@ func TestZone_ASystemStillInUseIsNotNamed(t *testing.T) {
 }
 
 func TestZone_TermsOfAnEarlierZoneAreNamedAndEnded(t *testing.T) {
+	t.Parallel()
 	f := newGlossaryFixture(t)
 	ctx := context.Background()
 	run := func(owner string, assets []CreateAssetInput, names ...string) []string {
@@ -218,6 +228,7 @@ func TestZone_TermsOfAnEarlierZoneAreNamedAndEnded(t *testing.T) {
 
 // Every writer of a moved asset leaves its zone-less contribution, also one whose run did not move the asset itself.
 func TestZone_AnAssetAnotherPipelineMovedGoesToo(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	run := func(pipeline, zone string, assets ...string) {
 		s, owner := things(assets), "user:1"
@@ -237,6 +248,7 @@ func TestZone_AnAssetAnotherPipelineMovedGoesToo(t *testing.T) {
 
 // A plugin's new name for an asset without a zone says nothing about whose it is.
 func TestZone_ARenamedAssetTwoSystemsShareStaysWithTheOther(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	e.as(t, "lab", "user:1", things([]string{"bucket/x"}), plugin.StatusCompleted)
 	e.as(t, "lab", "user:1/work", things([]string{"node/w", "bucket/x"}), plugin.StatusCompleted)
@@ -249,6 +261,7 @@ func TestZone_ARenamedAssetTwoSystemsShareStaysWithTheOther(t *testing.T) {
 
 // The links and documents of a moved asset are in the earlier runs under its MRN without the zone, and still the zone's.
 func TestZone_EndingTheEarlierZoneLeavesTheLinksAndDocumentsOfTheNewOne(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	full := func() sent {
 		s := things([]string{"node/a", "vm/1"}, [2]string{"node/a", "vm/1"})
@@ -272,6 +285,7 @@ func TestZone_EndingTheEarlierZoneLeavesTheLinksAndDocumentsOfTheNewOne(t *testi
 }
 
 func TestZone_TheCommandIsNotOfferedWhileAPartIsUnread(t *testing.T) {
+	t.Parallel()
 	e := newTrial(t)
 	unread := NotReadInput{Type: "vm", Reason: "The token can't list guests."}
 	e.zoneRun(t, "", things([]string{"node/a", "vm/1"}))

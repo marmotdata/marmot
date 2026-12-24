@@ -9,6 +9,7 @@ import (
 )
 
 func TestAPipelineMadeManualIsNeverDue(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	schedules := NewScheduleService(repo)
 	p, err := schedules.CreateSchedule(ctx, "made-manual", "postgresql", map[string]any{}, "0 2 * * *", true, false, false, nil)
