@@ -83,4 +83,10 @@ func TestAJoinThatWasFoundReachesAnAgentThatMayViewBothTables(t *testing.T) {
 		notes, _ := (&governed{svc: a.svc}).tableNotes(t.Context(), scopedIdentity{visible: map[string]bool{orderLinesMRN: true, stockMRN: both}}, statement, res, from)
 		assert.Equal(t, want, strings.Count(strings.Join(notes, "\n"), "not declared"), "may view both: %v", both)
 	}
+
+	a.exec(t, `UPDATE asset_facts SET fact = '{}' WHERE kind = 'join'`)
+	got, err = (&governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}).GetAsset(t.Context(), orderLinesMRN)
+	require.NoError(t, err, "joins that cannot be read take nothing else with them")
+	assert.Empty(t, got.Joins)
+	assert.NotEmpty(t, got.Columns)
 }

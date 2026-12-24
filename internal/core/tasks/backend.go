@@ -187,7 +187,8 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 	}
 	joins, err := g.svc.measured.Joins(ctx, a, views(id))
 	if err != nil {
-		return nil, err
+		// They are the least of what is said of an asset, and one that cannot be looked up now takes nothing else with it
+		log.Warn().Err(err).Str("mrn", mrn).Msg("Could not read the joins found from a table")
 	}
 	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithoutAddresses()
 	if len(facts.Words) > 0 || len(facts.Declared) > 0 {
