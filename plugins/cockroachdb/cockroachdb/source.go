@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -157,6 +158,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	var lineages []pluginsdk.LineageEdge
 	var statistics []pluginsdk.Statistic
 
+	var unread []string
 	for _, db := range databases {
 		dbAsset := s.databaseAsset(db, serverVersion)
 		assets = append(assets, dbAsset)
@@ -164,6 +166,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		result, err := s.discoverDatabase(ctx, db.Name)
 		if err != nil {
 			log.Warn().Err(err).Str("database", db.Name).Msg("Failed to discover database")
+			unread = append(unread, db.Name)
 			continue
 		}
 
@@ -183,6 +186,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			Int("objects", len(result.assets)).
 			Int("lineages", len(result.lineage)).
 			Msg("Discovered database")
+	}
+	if gone := s.droppedMeanwhile(ctx, unread); len(gone) > 0 {
+		assets = slices.DeleteFunc(assets, func(a pluginsdk.Asset) bool { return gone[*a.MRN] })
 	}
 
 	log.Info().

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -199,12 +200,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	d := &discovery{cfg: s.config}
 	for _, db := range databases {
-		conn, err := connect(ctx, s.config, db.name)
-		if err != nil {
-			return nil, err
+		assets, lineage := len(d.assets), len(d.lineage)
+		err := d.connectAndRead(ctx, db)
+		if err != nil && isGone(ctx, s.config, db.name) {
+			log.Info().Str("database", db.name).Msg("Database was dropped during the run")
+			d.assets, d.lineage = d.assets[:assets], d.lineage[:lineage]
+			continue
 		}
-		err = d.database(ctx, conn, db)
-		_ = conn.Close(context.WithoutCancel(ctx))
 		if err != nil {
 			// A database read halfway would send its objects with fields missing, which would wipe what the catalog holds, so the run fails instead.
 			return nil, fmt.Errorf("discovering database %s: %w", db.name, err)
@@ -217,4 +219,24 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Lineage:      d.lineage,
 		ZoneBindings: []pluginsdk.ZoneBinding{{Provider: provider, Host: s.config.hostPort(), Zone: s.config.Zone}},
 	}, nil
+}
+
+func (d *discovery) connectAndRead(ctx context.Context, db databaseInfo) error {
+	conn, err := connect(ctx, d.cfg, db.name)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	return d.database(ctx, conn, db)
+}
+
+// isGone reports whether a database that could not be read is no longer in the server's list, read again. Where the list can't be read it isn't, so the run still fails.
+func isGone(ctx context.Context, c *Config, database string) bool {
+	conn, err := connect(ctx, c, c.Database)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	databases, err := listDatabases(ctx, conn)
+	return err == nil && !slices.ContainsFunc(databases, func(d databaseInfo) bool { return d.name == database })
 }

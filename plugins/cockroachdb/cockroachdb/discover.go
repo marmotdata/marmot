@@ -158,6 +158,26 @@ func (s *Source) listDatabases(ctx context.Context) ([]database, string, error) 
 	return selected, serverVersion, nil
 }
 
+// droppedMeanwhile returns, by MRN, which of the databases that could not be read are gone, going by the server's list read again rather than by the error. Where the list can't be read, nothing counts as gone.
+func (s *Source) droppedMeanwhile(ctx context.Context, unread []string) map[string]bool {
+	if len(unread) == 0 {
+		return nil
+	}
+	databases, _, err := s.listDatabases(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to check whether the databases that could not be read still exist")
+		return nil
+	}
+	gone := map[string]bool{}
+	for _, name := range unread {
+		if !slices.ContainsFunc(databases, func(db database) bool { return db.Name == name }) {
+			log.Info().Str("database", name).Msg("Database was dropped during the run")
+			gone[assetMRN(s.config, "Database", name)] = true
+		}
+	}
+	return gone
+}
+
 // discoverDatabase reads everything about one database over one connection.
 // A failure in an optional pass (columns, statistics, lineage) is logged and
 // the pass skipped; only failing to list the relations fails the database.

@@ -33,7 +33,7 @@ func setForeignKeys(metadata map[string]any, keys []tableKey) {
 
 // foreignKeys lists the keys each table of database declares. Redshift does not enforce them. Unlike every other read, one that fails leaves only the keys out, since nothing is withdrawn for want of them.
 func (d *discovery) foreignKeys(ctx context.Context, database string, objects map[objectKey]*object) {
-	res, err := d.run.query(ctx, database, sqlForeignKeys, nil, 0)
+	res, err := d.read(ctx, database, sqlForeignKeys)
 	if err != nil {
 		if d.keysErr == nil {
 			d.keysErr = fmt.Errorf("database %s: %w", database, err)
