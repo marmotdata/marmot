@@ -77,6 +77,7 @@ func TestAPageShowsWhereItsFiguresAreFrom(t *testing.T) {
 	}
 	one := []string{"late"}
 	cost := card("cost", false, []string{"depot", "cost"}, []string{"Leeds", "1200.50"}, []string{"Hull", "310.25"})
+	dated := card("dated", false, []string{"depot_id", "day", "cost"}, []string{"17", "2026-12-24T00:00:00Z", "1200.50"})
 	late := card("late", true, one, []string{"270"})
 	again := card("again", true, one, []string{"270"})
 	perDepot := card("depots", true, []string{"depot", "late"}, []string{"Hull", "88"}, []string{"Leeds", "61"})
@@ -88,18 +89,22 @@ func TestAPageShowsWhereItsFiguresAreFrom(t *testing.T) {
 		cards        []*QueryCard
 		want         []string
 	}{
-		"small whole numbers bring theirs":         {"270 parcels arrived late. Hull has the most with 88. Leeds cost 1,200.50.", "", []*QueryCard{late, perDepot, cost}, []string{"late", "depots", "cost"}},
-		"a query no figure is from stays out":      {"270 parcels arrived late. Leeds cost 1,200.50.", "", []*QueryCard{late, perDepot, cost}, []string{"late", "cost"}},
-		"the same result comes once":               {"270 parcels arrived late.", "", []*QueryCard{late, again, cost}, []string{"again", "cost"}},
-		"a figure the page holds brings none":      {"Leeds cost 1,200.50, and 2 depots cost money.", "", []*QueryCard{card("two", true, one, []string{"2"}), cost}, []string{"cost"}},
-		"the person's own figure brings none":      {"Leeds cost 1,200.50, above 270.", "Who is above 270?", []*QueryCard{late, cost}, []string{"cost"}},
-		"a day is no figure":                       {"Leeds cost 1,200.50 on 24 December 2026.", "", []*QueryCard{card("day", true, one, []string{"24"}), cost}, []string{"cost"}},
-		"a number written as a word":               {"Leeds cost 1,200.50, and eleven are late.", "", []*QueryCard{card("eleven", true, one, []string{"11"}), cost}, []string{"eleven", "cost"}},
-		"a percentage a query gives as a fraction": {"Leeds cost 1,200.50, and 37% are late.", "", []*QueryCard{card("share", true, one, []string{"0.37"}), cost}, []string{"share", "cost"}},
-		"a figure only the chart keeps":            {"Leeds cost 1,200.50. The worst day had 13.", "", []*QueryCard{charted, cost}, []string{"charted", "cost"}},
-		"a figure nothing holds brings none":       {"Leeds cost 1,200.50, and 999 are late.", "", []*QueryCard{late, cost}, []string{"cost"}},
-		"a statement cut short stays out":          {"270 parcels arrived late. Leeds cost 1,200.50.", "", []*QueryCard{long, cost}, []string{"cost"}},
-		"an answer that rests on nothing":          {"No table holds that.", "", []*QueryCard{late}, nil},
+		"small whole numbers bring theirs":                      {"270 parcels arrived late. Hull has the most with 88. Leeds cost 1,200.50.", "", []*QueryCard{late, perDepot, cost}, []string{"late", "depots", "cost"}},
+		"a query no figure is from stays out":                   {"270 parcels arrived late. Leeds cost 1,200.50.", "", []*QueryCard{late, perDepot, cost}, []string{"late", "cost"}},
+		"a figure that only a date, an id or a condition gives": {"Leeds cost 1,200.50, and 24 are late, 17 of them fragile.", "", []*QueryCard{card("both", true, []string{"late", "fragile"}, []string{"24", "17"}), dated}, []string{"both", "dated"}},
+		"an id is no source":                                    {"Leeds cost 1,200.50, and 88 are late.", "", []*QueryCard{card("list", true, []string{"depot_id", "town"}, []string{"88", "Hull"}), cost}, []string{"cost"}},
+		"a rounded figure":                                      {"Leeds cost 1,200.50, for 94,300 parcels.", "", []*QueryCard{card("all", true, one, []string{"94287"}), cost}, []string{"all", "cost"}},
+		"a number of rows by chance":                            {"Leeds cost 1,200.50, more than the 3 others: York, Hull and Bath.", "", []*QueryCard{card("three", true, []string{"town"}, []string{"a"}, []string{"b"}, []string{"c"}), cost}, []string{"cost"}},
+		"the same result comes once":                            {"270 parcels arrived late.", "", []*QueryCard{late, again, cost}, []string{"again", "cost"}},
+		"a figure the page holds brings none":                   {"Leeds cost 1,200.50, and 2 depots cost money.", "", []*QueryCard{card("two", true, one, []string{"2"}), cost}, []string{"cost"}},
+		"the person's own figure brings none":                   {"Leeds cost 1,200.50, above 270.", "Who is above 270?", []*QueryCard{late, cost}, []string{"cost"}},
+		"a day is no figure":                                    {"Leeds cost 1,200.50 on 24 December 2026.", "", []*QueryCard{card("day", true, one, []string{"24"}), cost}, []string{"cost"}},
+		"a number written as a word":                            {"Leeds cost 1,200.50, and eleven are late.", "", []*QueryCard{card("eleven", true, one, []string{"11"}), cost}, []string{"eleven", "cost"}},
+		"a percentage a query gives as a fraction":              {"Leeds cost 1,200.50, and 37% are late.", "", []*QueryCard{card("share", true, one, []string{"0.37"}), cost}, []string{"share", "cost"}},
+		"a figure only the chart keeps":                         {"Leeds cost 1,200.50. The worst day had 13.", "", []*QueryCard{charted, cost}, []string{"charted", "cost"}},
+		"a figure nothing holds brings none":                    {"Leeds cost 1,200.50, and 999 are late.", "", []*QueryCard{late, cost}, []string{"cost"}},
+		"a statement cut short stays out":                       {"270 parcels arrived late. Leeds cost 1,200.50.", "", []*QueryCard{long, cost}, []string{"cost"}},
+		"an answer that rests on nothing":                       {"No table holds that.", "", []*QueryCard{late}, nil},
 	} {
 		var got []string
 		for _, card := range pageCards(c.cards, c.words, c.asked) {

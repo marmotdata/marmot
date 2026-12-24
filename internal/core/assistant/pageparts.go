@@ -130,8 +130,15 @@ func pageCards(cards []*QueryCard, words, asked string) []*QueryCard {
 		return nil
 	}
 	text := figureText(words)
-	figures := append(proseFigures(text), spelled(text)...)
+	dates := dateSpans(text)
+	figures := slices.DeleteFunc(append(proseFigures(text), spelled(text)...), func(f proseFigure) bool { return namesThing(text, f, dates) })
 	for ; n < maxPageCards; n++ {
+		// UnheldFigures is lenient, as it blames an answer: the 24 of a date and the digits of an id hold a figure there. Here one is missing until a result gives it, or the person or a condition did
+		told := numbersIn(asked)
+		for _, c := range shown {
+			told = append(append(told, float64(c.RowCount)), resultFigures(c)...)
+			told = append(told, numbersIn(dateText.ReplaceAllString(rowBound.ReplaceAllString(c.Statement, " "), " "))...)
+		}
 		open := UnheldFigures(words, asked, shown)
 		// The one that holds most of what is missing, the later on a tie
 		var best *QueryCard
@@ -142,7 +149,9 @@ func pageCards(cards []*QueryCard, words, asked string) []*QueryCard {
 			}
 			read, held := resultFigures(c), map[string]bool{}
 			for _, f := range figures {
-				if name := f.name(text); slices.Contains(open, name) && f.gives(text, read) {
+				// How many rows a query has is often some small figure by chance, so it needs one that is missing by both
+				name := f.name(text)
+				if !f.gives(text, told) && (f.gives(text, read) || slices.Contains(open, name) && f.gives(text, []float64{float64(c.RowCount)})) {
 					held[name] = true
 				}
 			}
@@ -171,13 +180,16 @@ func withDrawn(c *QueryCard) []*QueryCard {
 	return []*QueryCard{c, {Columns: columns, Rows: c.Chart.Rows, RowCount: c.RowCount, Truncated: c.Truncated, Format: c.Format, Unit: c.Unit, Chart: &Chart{Y: c.Chart.Y}}}
 }
 
-// resultFigures are the figures a result itself gives: its numbers, how many rows it has, and what its chart and columns add up to.
+// idName is a column whose numbers tell one thing from the next and count nothing.
+var idName = regexp.MustCompile(`(?i)(?:^|_)(?:id|key|code|cd|no|nr|number)$`)
+
+// resultFigures are the figures a result itself gives: its numbers but for ids, and what its chart and columns add up to.
 func resultFigures(card *QueryCard) []float64 {
-	out := append(drawnTotals(card.Chart), float64(card.RowCount))
+	out := drawnTotals(card.Chart)
 	for _, c := range withDrawn(card) {
 		totals := map[int]float64{}
 		c.eachFigure(func(i int, text string) {
-			if v, ok := cellNumber(text); ok {
+			if v, ok := cellNumber(text); ok && (i >= len(c.Columns) || !idName.MatchString(c.Columns[i])) {
 				out = append(out, v)
 				totals[i] += v
 			}
@@ -219,6 +231,7 @@ func (f proseFigure) gives(text string, read []float64) bool {
 	if roughBefore.MatchString(plainSpaces(text[:f.start])) {
 		f.slack = max(f.slack, roundedTo(text[f.digits:f.end]))
 	}
+	f.slack = max(f.slack, f.rounded(text[f.digits:f.end]))
 	return f.grounded(read) || f.percent(text) && fraction(f).grounded(read)
 }
 
