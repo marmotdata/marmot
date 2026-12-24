@@ -206,3 +206,37 @@ func TestPlain(t *testing.T) {
 	assert.Equal(t, []any{int64(1), "a", nil}, plain([]any{int64(1), "a", nil}))
 	assert.Equal(t, "AQI=", plain([]byte{1, 2}))
 }
+
+// Text that the server reads as code must not pass for part of a comment, a string or a name.
+func TestWhereCommentsAndStringsEnd(t *testing.T) {
+	for _, s := range []string{
+		"MATCH (n) // a\rDELETE n",
+		`MATCH (n) WHERE n.a = '\u0027 DELETE n //' RETURN n`,
+		`MATCH (n) \u0044ELETE n`,
+		`MATCH (n) F\u0131NISH`,
+		"MATCH (n) WHERE n.a = 1.5e3DELETE n",
+		"MATCH (n) WHERE n.a = 0x1DELETE n",
+		"MATCH (n) WHERE n.a = 1.DELETE n",
+		"MATCH (n) WHERE n.a = 'x'DELETE n",
+		"MATCH (n) WITH n AS `x`DELETE x",
+		"MATCH (n)\vDELETE\vn",
+		"MATCH (n)\u00a0DELETE\u00a0n",
+		"MATCH (n) F\u0131NISH",
+		"MATCH (n) DE/* a */TACH DELETE n",
+		"MATCH (n) RETURN n UNION USE`other`MATCH (m) RETURN m",
+	} {
+		_, err := checkStatement(s)
+		assert.Error(t, err, s)
+	}
+	for _, s := range []string{
+		`MATCH (n) WHERE n.a = 'it\u0027s' RETURN n`,
+		`MATCH (n) WHERE n.a CONTAINS '\u00B0' RETURN n`,
+		"MATCH (n) // delete\r\nRETURN n",
+		"MATCH (n) WHERE n.a1.set > 1.5e3 AND n.delete = $remove RETURN n.create_date, n.settings",
+		"MATCH (n:Set1) RETURN n.a = 'DELETE' AS `set`",
+		"MATCH (n) RETURN 2 AS offset, n.gr\u00f6\u00dfe",
+	} {
+		_, err := checkStatement(s)
+		assert.NoError(t, err, s)
+	}
+}
