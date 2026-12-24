@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/aws/aws-sdk-go-v2/service/redshiftdata/types"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -27,99 +26,25 @@ var writeKeywords = map[string]bool{
 	"truncate": true, "grant": true, "revoke": true, "copy": true, "unload": true, "call": true,
 }
 
+// syntax is Redshift's. Dollar signs quote a string there, which no query needs.
+var syntax = sqlSyntax{lineComments: []string{"--"}, returnEnds: true, names: `"`, texts: `'`, escapes: `'`, refused: []string{"$"}}
+
 // checkReadOnly accepts a single SELECT or WITH query and refuses anything else.
 func checkReadOnly(statement string) error {
-	words, multiple, err := scanSQL(statement)
+	words, err := syntax.read(statement)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errReadOnly, err)
 	}
-	if len(words) == 0 || (words[0] != "select" && words[0] != "with") {
+	if !words.first().is("select", "with") {
 		return errReadOnly
 	}
-	if multiple {
+	if _, single := words.single(); !single {
 		return fmt.Errorf("%w: it holds more than one statement", errReadOnly)
 	}
-	for _, w := range words {
-		if writeKeywords[w] {
-			return fmt.Errorf("%w: it uses %s", errReadOnly, strings.ToUpper(w))
-		}
+	if w := words.uses(writeKeywords); w != "" {
+		return fmt.Errorf("%w: it uses %s", errReadOnly, strings.ToUpper(w))
 	}
 	return nil
-}
-
-// scanSQL returns the lower-cased bare words of a statement outside comments, string literals and quoted names, and whether anything but space and comments follows a semicolon. One trailing semicolon is allowed.
-func scanSQL(s string) (words []string, multiple bool, err error) {
-	rs := []rune(s)
-	n := len(rs)
-	semicolon := false
-	// seen marks something other than space or a comment, which after a semicolon is a second statement.
-	seen := func() {
-		if semicolon {
-			multiple = true
-		}
-	}
-	for i := 0; i < n; {
-		c := rs[i]
-		switch {
-		case c == '-' && i+1 < n && rs[i+1] == '-':
-			for i < n && rs[i] != '\n' && rs[i] != '\r' {
-				i++
-			}
-		case c == '/' && i+1 < n && rs[i+1] == '*':
-			j := i + 2
-			for j+1 < n && (rs[j] != '*' || rs[j+1] != '/') {
-				if rs[j] == '/' && rs[j+1] == '*' {
-					return nil, false, fmt.Errorf("%w: a comment inside a comment", errReadOnly)
-				}
-				j++
-			}
-			if j+1 >= n {
-				return nil, false, fmt.Errorf("%w: unterminated comment", errReadOnly)
-			}
-			i = j + 2
-		case c == '\'' || c == '"':
-			seen()
-			j := i + 1
-			for {
-				if j >= n {
-					return nil, false, fmt.Errorf("%w: unterminated quote", errReadOnly)
-				}
-				if rs[j] == c {
-					if j+1 < n && rs[j+1] == c {
-						j += 2
-						continue
-					}
-					break
-				}
-				if c == '\'' && rs[j] == '\\' {
-					j++
-				}
-				j++
-			}
-			i = j + 1
-		case c == '$':
-			// A dollar-quoted string, $tag$...$tag$, is refused rather than parsed: queries have no need of one.
-			return nil, false, fmt.Errorf("%w: dollar quoting is not accepted", errReadOnly)
-		case c == ';':
-			seen()
-			semicolon = true
-			i++
-		case unicode.IsSpace(c):
-			i++
-		case unicode.IsLetter(c) || c == '_':
-			seen()
-			j := i
-			for j < n && (unicode.IsLetter(rs[j]) || unicode.IsDigit(rs[j]) || rs[j] == '_' || rs[j] == '$') {
-				j++
-			}
-			words = append(words, strings.ToLower(string(rs[i:j])))
-			i = j
-		default:
-			seen()
-			i++
-		}
-	}
-	return words, multiple, nil
 }
 
 // PlanQuery refuses a statement that is not a single read, then returns no plan: the Data API cannot say which tables a statement reads without running it, so Marmot falls back to access on the whole source.

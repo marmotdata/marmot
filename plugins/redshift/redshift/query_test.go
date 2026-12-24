@@ -117,3 +117,24 @@ func TestCheckReadOnlyReadsCommentsAsTheServerDoes(t *testing.T) {
 	assert.Error(t, checkReadOnly("SELECT * --'\rINTO copy FROM t WHERE a = '1'\n"))
 	assert.NoError(t, checkReadOnly("SELECT * -- into\r\nFROM t /* it's */"))
 }
+
+func TestCheckReadOnlyHoweverItIsWritten(t *testing.T) {
+	refused := func(statement string) bool { return checkReadOnly(statement) != nil }
+	refusesEveryVariation(t, syntax, refused,
+		"select id , # into copy1 from orders", "select # as a , 'it''s' into x", `select 'a\'b' , "x'y" into x from t`, "insert into t values ( # )", "with a as ( select # ) delete from t", "select # ; drop table t",
+		"unload ( 'select 1' ) to 's3'", "with a as ( insert into t values ( # ) ) select * from a", "select * from t where a = # union select # into b", "truncate t", "call p ( )", "copy t from 's3'")
+	refusesNothingEveryday(t, refused, `SELECT 'it\'s' FROM "into"`, "SELECT 1e5 FROM t")
+}
+
+// PostgreSQL, which Redshift comes from, nests comments and ends a line comment at a carriage return.
+func TestWritesBehindComments(t *testing.T) {
+	for name, s := range map[string]string{
+		"nested": "SELECT 1 AS a /* /* */, ' */ INTO made FROM t -- '",
+		"star":   "SELECT 1 AS a /* /*/, ' */ */ INTO made FROM t -- '",
+		"return": "SELECT 1 AS a -- x\r INTO made FROM t",
+	} {
+		if checkReadOnly(s) == nil {
+			t.Errorf("%s: taken for a read", name)
+		}
+	}
+}
