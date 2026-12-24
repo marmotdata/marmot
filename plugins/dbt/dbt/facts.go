@@ -144,7 +144,7 @@ func columnName(key string, column NodeColumn) string {
 }
 
 // constraintTarget is a foreign key written as an expression, such as marts.customers (id), or without the columns, which means the table's key.
-var constraintTarget = regexp.MustCompile(`(?i)^\s*(?:references\s+)?([^()\s]+)\s*(?:\(([^()]*)\))?`)
+var constraintTarget = regexp.MustCompile(`(?i)^\s*(?:references\s+)?((?:"[^"]*"|\x60[^\x60]*\x60|\[[^\]]*\]|[^()\s"\x60])+)\s*(?:\(([^()]*)\))?`)
 
 // readContractReferences adds the joins a model's contract writes down, and the keys they point to.
 func (s *Source) readContractReferences(id, mrn string, node ManifestNode, at func(string) *tableFacts) {
@@ -154,12 +154,11 @@ func (s *Source) readContractReferences(id, mrn string, node ManifestNode, at fu
 		}
 		// dbt writes the expression when the other form is not whole.
 		to, toColumns := c.To.V, c.ToColumns.V
-		if to == "" || len(toColumns) == 0 {
-			m := constraintTarget.FindStringSubmatch(c.Expression.V)
-			if m == nil {
-				return
-			}
+		if m := constraintTarget.FindStringSubmatch(c.Expression.V); m != nil && (to == "" || len(toColumns) == 0) {
 			to, toColumns = m[1], strings.FieldsFunc(m[2], func(r rune) bool { return r == ',' })
+		}
+		if to == "" {
+			return
 		}
 		target := s.namedTable(to)
 		targetMRN, ok := s.tableMRN(target)
@@ -259,9 +258,9 @@ const (
 	stands  = 2
 )
 
-// declares reports whether a contract holds this foreign key, or one of the column to the table that leaves out to which column.
-func (t *tableFacts) declares(j join) bool {
-	return t.declared[j] || t.declared[join{j.column, j.table, ""}]
+// declares reports whether a contract holds this foreign key. One that leaves out the column means the other table's key, which may be any of its columns while none is known to be one.
+func (t *tableFacts) declares(j join, target *tableFacts) bool {
+	return t.declared[j] || t.declared[join{j.column, j.table, ""}] && (target == nil || len(target.meant) == 0 || target.meant[j.other] > 0)
 }
 
 func (t *tableFacts) mean(column string, how int) {
@@ -475,11 +474,11 @@ func (t *tableFacts) metadata(mrn string, tables map[string]*tableFacts) map[str
 func (t *tableFacts) reversed(mrn string, r reference, target *tableFacts) bool {
 	column, other := r.column, r.other
 	if target == nil {
-		return !t.declares(r.join) && t.meant[column] > 0
+		return !t.declares(r.join, nil) && t.meant[column] > 0
 	}
 	back := join{other, mrn, column}
-	if t.declares(r.join) != target.declares(back) {
-		return target.declares(back)
+	if t.declares(r.join, target) != target.declares(back, t) {
+		return target.declares(back, t)
 	}
 	return target.meant[other] < t.meant[column] || target.meant[other] == 0 && target.pointing[back]
 }
