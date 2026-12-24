@@ -304,3 +304,52 @@ func TestAChoiceToPostCoversEveryRequestOfARun(t *testing.T) {
 		}
 	}
 }
+
+// The owner hears once that results are not posted, and once more when it still is so after they saved the agent.
+func TestTheOwnerIsToldOnceThatResultsAreNotPosted(t *testing.T) {
+	p := newPosting(t)
+	task := p.mustCreate(t, p.task(nil, p.ops))
+	// Each request is an hour later, past what is taken for a repeat, and its run is due at once all the same
+	send := p.send
+	p.send = func(t *testing.T, text string) {
+		t.Helper()
+		p.clock = p.clock.Add(time.Hour)
+		send(t, text)
+		p.exec(t, `UPDATE task_runs SET scheduled_for = NOW() WHERE status = 'pending'`)
+	}
+	run := func() Kept {
+		t.Helper()
+		_, why := p.run(t, "the deploy of api failed")
+		return why
+	}
+	told := func() int {
+		n := 0
+		for _, title := range p.report.titles {
+			if strings.Contains(title, "was not posted") {
+				n++
+			}
+		}
+		return n
+	}
+	for i := range 3 {
+		if why := run(); why != KeptReceived || told() != 1 {
+			t.Fatalf("run %d: kept %q, told %d times", i+1, why, told())
+		}
+	}
+	// Saved without the choice, the next one says so again
+	if _, err := p.svc.Update(t.Context(), p.alice, task.ID, p.task(new(false), p.all)); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if why := run(); why != KeptReceived || told() != 2 {
+			t.Fatalf("after saving: kept %q, told %d times", why, told())
+		}
+	}
+	// Posted for a while in between, by the choice, tells nobody
+	if _, err := p.svc.Update(t.Context(), p.alice, task.ID, p.task(new(true), p.all)); err != nil {
+		t.Fatal(err)
+	}
+	if why := run(); why != "" || told() != 2 {
+		t.Fatalf("chosen: kept %q, told %d times", why, told())
+	}
+}

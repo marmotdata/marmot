@@ -56,7 +56,9 @@ export function renderNotificationTitle(notification: Notification): string {
 				case 'cancelled':
 					return m.notif_job_cancelled_title();
 				case 'completed':
-					return m.notif_job_complete_title();
+					return notification.data?.recovered
+						? m.notif_job_recovered_title()
+						: m.notif_job_complete_title();
 				default:
 					return notification.title;
 			}
@@ -118,6 +120,7 @@ export function renderNotificationMessage(notification: Notification): string {
 			if (!pipeline) return notification.message;
 			switch (text(data, 'status')) {
 				case 'completed': {
+					if (data?.recovered) return m.notif_job_recovered_message({ name: pipeline });
 					const entities = count(data, 'total_entities');
 					return entities !== null
 						? m.notif_job_complete_message_entities({ name: pipeline, count: entities })

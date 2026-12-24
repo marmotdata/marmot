@@ -83,7 +83,7 @@ const NoticeAbout = "about"
 // noticesFor is how long after it moved on the notifications about a change are still looked at. It covers a server that was down and a notification saved after the decision.
 const noticesFor = 24 * time.Hour
 
-// settleNotices has the notifications that ask about a change say what became of it, for one change or, with no id, for each that moved on lately. Someone who was asked has nothing left to do, so theirs is read; an owner who was only told keeps theirs as it is. sent is set right after the change was sent.
+// settleNotices has the notifications that ask about a change say what became of it, for one change or, with no id, for each that moved on lately. Someone who was asked has nothing left to do, so theirs is read; an owner who was only told, as earlier releases did, keeps theirs as it is. sent is set right after the change was sent.
 func (s *Service) settleNotices(ctx context.Context, id string, sent bool) error {
 	rows, err := s.db.Query(ctx, `
 		WITH moved AS MATERIALIZED (SELECT id::text AS id, status FROM task_action_proposals WHERE CASE WHEN $1 = '' THEN updated_at > $2 ELSE id::text = $1 END)

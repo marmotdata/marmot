@@ -305,6 +305,23 @@ func (r *PostgresRepository) GetLastRunCheckpoints(ctx context.Context, pipeline
 	return checkpoints, baselineOwner, nil
 }
 
+// FailedBefore reports whether the run of the same pipeline, source and owner that ended before run failed. One that was cancelled says nothing about the pipeline, so it is passed over.
+func (r *PostgresRepository) FailedBefore(ctx context.Context, run *plugin.Run) (bool, error) {
+	var status plugin.RunStatus
+	err := r.db.QueryRow(ctx, `
+		SELECT status FROM runs
+		WHERE pipeline_name = $1 AND source_name = $2 AND owner = $3 AND id <> $4 AND status IN ('completed', 'failed')
+		  AND completed_at < (SELECT completed_at FROM runs WHERE id = $4)
+		ORDER BY completed_at DESC LIMIT 1`, run.PipelineName, run.SourceName, run.Owner, run.ID).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading how the run before ended: %w", err)
+	}
+	return status == plugin.StatusFailed, nil
+}
+
 // ListOwners returns everyone who has run a pipeline's source, including "" for runs from before runs had owners.
 func (r *PostgresRepository) ListOwners(ctx context.Context, pipelineName, sourceName string) ([]string, error) {
 	rows, err := r.db.Query(ctx, `SELECT DISTINCT owner FROM runs WHERE pipeline_name = $1 AND source_name = $2`, pipelineName, sourceName)

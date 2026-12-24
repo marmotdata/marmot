@@ -19,7 +19,7 @@ const DRAWN = [
 
 export type DrawnType = (typeof DRAWN)[number];
 
-/** What a notification is drawn as, which sets its icon. Every pipeline that ends sends job_complete, however it ended. */
+/** What a notification is drawn as, which sets its icon. A pipeline sends job_complete whether it failed, was cancelled or works again. */
 export function drawnType(n: Pick<Notification, 'type' | 'data'>): DrawnType {
 	if (n.type === 'job_complete') {
 		if (n.data?.status === 'failed') return 'job_failed';

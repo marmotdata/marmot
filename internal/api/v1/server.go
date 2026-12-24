@@ -334,6 +334,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	runsSvc.SetCompletionObserver(&runCompletionNotifier{
 		notificationSvc: notificationSvc,
 		userSvc:         userSvc,
+		failedBefore:    runRepo.FailedBefore,
 	})
 	assetSvc.SetNotificationObserver(&assetChangeNotifier{
 		notificationSvc: notificationSvc,
@@ -1324,10 +1325,12 @@ func (a *userPreferencesAdapter) extractNotificationPrefs(user *userService.User
 	return result
 }
 
-// runCompletionNotifier sends notifications when manual runs complete
+// runCompletionNotifier tells whoever started a run by hand when it failed or was cancelled, and when it worked after the one before had failed. A run that went as usual is no news.
 type runCompletionNotifier struct {
 	notificationSvc *notificationService.Service
 	userSvc         userService.Service
+	// failedBefore reports whether the pipeline's run before this one failed.
+	failedBefore func(ctx context.Context, run *plugin.Run) (bool, error)
 }
 
 func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.Run) {
@@ -1350,11 +1353,16 @@ func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.
 	var title, message string
 	switch run.Status {
 	case plugin.StatusCompleted:
-		title = "Pipeline Completed"
-		message = fmt.Sprintf("Pipeline \"%s\" completed successfully.", run.PipelineName)
-		if run.Summary != nil && run.Summary.TotalEntities > 0 {
-			message = fmt.Sprintf("Pipeline \"%s\" completed successfully. %d entities processed.", run.PipelineName, run.Summary.TotalEntities)
+		failed, err := n.failedBefore(ctx, run)
+		if err != nil {
+			log.Warn().Err(err).Str("run_id", run.ID).Msg("Failed to read whether the run before failed, so nobody is told that the pipeline works again")
+			return
 		}
+		if !failed {
+			return
+		}
+		title = "Pipeline Works Again"
+		message = fmt.Sprintf("Pipeline \"%s\" completed. Its run before this one had failed.", run.PipelineName)
 	case plugin.StatusFailed:
 		title = "Pipeline Failed"
 		message = fmt.Sprintf("Pipeline \"%s\" failed.", run.PipelineName)
@@ -1377,6 +1385,9 @@ func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.
 	}
 	if run.Summary != nil && run.Summary.TotalEntities > 0 {
 		data["total_entities"] = run.Summary.TotalEntities
+	}
+	if run.Status == plugin.StatusCompleted {
+		data["recovered"] = true
 	}
 	if run.ErrorMessage != "" {
 		data["error_message"] = run.ErrorMessage

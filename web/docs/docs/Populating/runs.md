@@ -84,5 +84,5 @@ marmot runs list --pipelines caches --statuses failed
 ## Next steps
 
 - [Pipelines](Pipelines.md): how pipelines run, their credentials and schedules.
-- [Notifications](../Notifications/index.md): hear when a pipeline you started finishes or fails.
+- [Notifications](../Notifications/index.md): hear when a pipeline you started fails, and when it works again.
 - [Plugin registry](https://plugins.marmotdata.io): the options for each plugin.

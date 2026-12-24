@@ -457,7 +457,7 @@ func TestWhoMayReadAnAgentMayReadItsChanges(t *testing.T) {
 	}
 }
 
-// Owning the task gives its owner no say, so they are told what it asked for and how it ended, once.
+// Owning the task gives its owner no say, so nothing is said to them while a change waits on others. That it did not run they are told, once.
 func TestTheOwnerIsToldOfChangesOthersDecide(t *testing.T) {
 	a := newActionHarness(t)
 	ctx := t.Context()
@@ -475,8 +475,8 @@ func TestTheOwnerIsToldOfChangesOthersDecide(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := a.propose(t, task, scaleCall("api", 4))
-	if got := titles(); !slices.Equal(got, []string{"A change waits for approval"}) {
-		t.Errorf("alice is told it waits on bob: %q", got)
+	if got := titles(); len(got) != 0 || len(a.told.waiting) != 1 || !slices.Equal(a.told.waiting[0].to, []string{a.bob.ID}) {
+		t.Errorf("bob is asked and alice, who can do nothing about it, is told nothing: %q", got)
 	}
 	if got, err := a.actions.Get(ctx, auth.NewUserPrincipal(a.aliceU), p.ID); err != nil || got.CanApprove {
 		t.Errorf("and may not approve it herself: %v %+v", err, got)
@@ -515,36 +515,36 @@ func TestTheOwnerIsToldOfChangesOthersDecide(t *testing.T) {
 	// An admin undid it, and that is what the agent's owner hears: not that the agent asked.
 	undo := &actions.Proposal{ID: p.ID, TaskID: hers.ID, Source: servedSource, Action: "scale", UndoOf: p.ID, UndoAskedByID: a.adminU.ID, UndoAskedBy: "Ada Lovelace", RunAs: actions.RunAs{Type: RunAsUser, ID: a.aliceU.ID}, Error: "It was refused."}
 	ann.Waiting(ctx, undo, nil)
+	if got := titles(); len(got) != 0 {
+		t.Errorf("an undo that waits on others is not hers either: %q", got)
+	}
 	ann.Ended(ctx, undo)
 	a.report.mu.Lock()
 	said := a.report.messages
 	a.report.mu.Unlock()
-	if want := []string{
-		"Ada Lovelace asked to undo a change agent \"hers to approve\" made: scale on " + servedSource + ". The people who may approve it have been told.",
-		"Ada Lovelace asked to undo a change agent \"hers to approve\" made: scale on " + servedSource + ". It was refused.",
-	}; len(said) < 2 || !slices.Equal(said[len(said)-2:], want) {
+	if want := "Ada Lovelace asked to undo a change agent \"hers to approve\" made: scale on " + servedSource + ". It was refused."; len(said) == 0 || said[len(said)-1] != want {
 		t.Errorf("who asked for the undo: %q", said)
 	}
 	// The plan's own words lead where she may open the change, and only there.
-	planned := &actions.Proposal{ID: p.ID, TaskID: hers.ID, TaskName: hers.Name, Source: servedSource, Action: "scale", Summary: "Run 4 copies of api", Risk: 2, RunAs: actions.RunAs{Type: RunAsUser, ID: a.aliceU.ID, Name: "Alice"}, Error: "It was refused."}
+	planned := &actions.Proposal{ID: p.ID, TaskID: hers.ID, TaskName: hers.Name, Source: servedSource, Action: "scale", Summary: "Run 4 copies of api", Risk: 2, RunAs: actions.RunAs{Type: RunAsServiceAccount, ID: robot.ID, Name: "deployer"}, Error: "It was refused."}
 	last := func() string {
 		a.report.mu.Lock()
 		defer a.report.mu.Unlock()
 		return a.report.messages[len(a.report.messages)-1]
 	}
-	ann.Waiting(ctx, planned, nil)
-	if want := `"Run 4 copies of api" on ` + servedSource + `. Can cost money or interrupt work. Asked for by agent "hers to approve" as Alice. The people who may approve it have been told.`; last() != want {
-		t.Errorf("she is told what it would do: %q", last())
+	ann.Ended(ctx, planned)
+	if want := `"Run 4 copies of api" on ` + servedSource + `. Asked for by agent "hers to approve" as deployer. It was refused.`; last() != want {
+		t.Errorf("she is told what it would have done: %q", last())
 	}
 	perms := a.access.perms
 	a.access.perms = slices.DeleteFunc(slices.Clone(perms), func(p string) bool { return p == "tool:use" })
-	ann.Waiting(ctx, planned, nil)
+	ann.Ended(ctx, planned)
 	a.access.perms = perms
-	if want := "hers to approve asked to make a change: scale on " + servedSource + ". The people who may approve it have been told."; last() != want {
+	if want := "hers to approve asked for scale on " + servedSource + ". It was refused."; last() != want {
 		t.Errorf("without tools she is told no more than its name: %q", last())
 	}
 	titles()
-	ann.Waiting(context.Background(), &actions.Proposal{ID: p.ID, Source: servedSource, Action: "scale"}, nil)
+	ann.Ended(context.Background(), &actions.Proposal{ID: p.ID, Source: servedSource, Action: "scale", Error: "It was refused."})
 	if got := titles(); len(got) != 0 {
 		t.Errorf("a change no task asked for is nobody's here: %q", got)
 	}

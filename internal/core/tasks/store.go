@@ -1344,6 +1344,23 @@ func (s *store) stoppedByLimitBefore(ctx context.Context, r *Run, since time.Tim
 	return stopped, err
 }
 
+// keptBefore reports whether, since t was last saved, a run that finished before r had a result its channel did not get for the text from outside in it.
+func (s *store) keptBefore(ctx context.Context, t *Task, r *Run) (bool, error) {
+	place := ""
+	if t.PostsReceived {
+		place = t.postsTo
+	}
+	var kept bool
+	err := s.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM task_runs q JOIN task_run_steps st ON st.run_id = q.id AND st.kind = $4 AND st.input ? 'read_sensitive'
+			WHERE q.task_id = $1 AND q.id <> $2 AND q.finished_at > $3 AND q.finished_at <= $5 AND q.status = 'succeeded' AND q.outcome <> $6
+			  AND st.input->>'received' = 'true' AND st.input->>'read_sensitive' = 'false'
+			  AND ($7 = '' OR COALESCE(st.input->>'posts_to', '') <> $7))`,
+		t.ID, r.ID, t.UpdatedAt, string(agent.StepNote), r.FinishedAt, agent.OutcomeNothingFound, place).Scan(&kept)
+	return kept, err
+}
+
 // runsStartedSince counts the runs that reached the model since a time, and the runs waiting to, when withPending.
 func (s *store) runsStartedSince(ctx context.Context, since time.Time, withPending bool) (int64, error) {
 	var n int64

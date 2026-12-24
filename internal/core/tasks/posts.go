@@ -160,7 +160,7 @@ func (d *triggerDetail) outside() bool {
 		})
 }
 
-// tellOwnerKept tells t's owner that a result was not posted because nobody chose that it may be, and where to read it.
+// tellOwnerKept tells t's owner that a result was not posted because nobody chose that it may be, and where to read it. They are told once for as long as the agent stays as it was saved: every later one has the same cause, and its run says so.
 func (s *Service) tellOwnerKept(ctx context.Context, t *Task, r *Run) {
 	if t.ReportsTo == nil || t.ReportsTo.Type != ReportsToChannel || r.Result == nil || r.Outcome == agent.OutcomeNothingFound || r.Status != StatusSucceeded {
 		return
@@ -171,6 +171,11 @@ func (s *Service) tellOwnerKept(ctx context.Context, t *Task, r *Run) {
 		return
 	}
 	if kept != KeptReceived {
+		return
+	}
+	if told, err := s.store.keptBefore(ctx, t, r); err != nil {
+		log.Warn().Err(err).Str("run_id", r.ID).Msg("Reading whether an earlier result was not posted either failed; its owner is told")
+	} else if told {
 		return
 	}
 	body := "It holds text that came from outside Marmot, so " + t.ReportsTo.Name + " got a link and not the result. Open the run to read it."

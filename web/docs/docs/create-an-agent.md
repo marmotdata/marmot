@@ -88,7 +88,7 @@ An agent can post what it finds to [Slack, Discord or Telegram](Chat/index.md). 
 
 Everyone in the channel sees the results, also people who can't read them in Marmot. When the agent read data marked sensitive, the channel gets only a title and a link. When it finds nothing new, it posts nothing and the run is kept in Marmot.
 
-An agent that starts on a webhook, an alert or a failed pipeline works on text from outside Marmot. The page then says **Posts what it receives to** your channel, and saving the agent allows that. Until you save it that way, the channel gets a title and a link and the agent's owner is told where to read the result. An agent on a schedule posts why your pipelines failed, but one that an event started and that then looks up other failures keeps its result in Marmot.
+An agent that starts on a webhook, an alert or a failed pipeline works on text from outside Marmot. The page then says **Posts what it receives to** your channel, and saving the agent allows that. Until you save it that way, the channel gets a title and a link. The first time, the agent's owner is told where to read the result. An agent on a schedule posts why your pipelines failed, but one that an event started and that then looks up other failures keeps its result in Marmot.
 
 ## Set a monthly limit
 
