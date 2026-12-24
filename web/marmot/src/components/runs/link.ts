@@ -197,8 +197,11 @@ export function sentFrom(
 		near.filter((f) => !hides(f, found, config)),
 		found
 	);
+	// MongoDB's URI is one address with all its hosts, and goes before every setting
 	const all = addressesIn(shown).flatMap((a) =>
-		a.split(',').map((one) => encryptedAt(one, setting))
+		/^mongodb(\+srv)?:/i.test(a)
+			? [/^mongodb\+/i.test(a) ? !/[?&](tls|ssl)=false/i.test(a) : /[?&](tls|ssl)=true/i.test(a)]
+			: a.split(',').map((one) => encryptedAt(one, setting))
 	);
 	return {
 		address: addressIn(shown),
