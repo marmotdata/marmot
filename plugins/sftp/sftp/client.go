@@ -14,9 +14,8 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// dialTimeout bounds both the TCP connect and the SSH handshake, so an
-// unreachable server fails the run instead of hanging it.
-const dialTimeout = 30 * time.Second
+// dialTimeout bounds the TCP connect, and then the SSH handshake and the start of the SFTP session together, so an unreachable or silent server fails the run instead of hanging it. Tests shorten it.
+var dialTimeout = 30 * time.Second
 
 // fileSystem is the slice of the SFTP protocol this plugin uses. It is
 // an interface so the walk and the file readers can be tested against a
@@ -80,11 +79,11 @@ func connect(ctx context.Context, config *Config) (*connection, error) {
 		return nil, fmt.Errorf("dialling: %w", err)
 	}
 
-	if deadline, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(deadline)
-	} else {
-		_ = conn.SetDeadline(time.Now().Add(dialTimeout))
+	deadline := time.Now().Add(dialTimeout)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
 	}
+	_ = conn.SetDeadline(deadline)
 
 	sshConn, channels, requests, err := ssh.NewClientConn(conn, address, &ssh.ClientConfig{
 		User:            config.Username,
@@ -97,10 +96,6 @@ func connect(ctx context.Context, config *Config) (*connection, error) {
 		return nil, fmt.Errorf("ssh handshake: %w", err)
 	}
 
-	// The handshake deadline must not outlive the handshake, or a long
-	// walk would be cut off mid-run.
-	_ = conn.SetDeadline(time.Time{})
-
 	sshClient := ssh.NewClient(sshConn, channels, requests)
 
 	client, err := sftp.NewClient(sshClient)
@@ -109,6 +104,9 @@ func connect(ctx context.Context, config *Config) (*connection, error) {
 		conn.Close()
 		return nil, fmt.Errorf("starting sftp session: %w", err)
 	}
+
+	// The deadline must not outlive the start of the session, or a long walk would be cut off mid-run.
+	_ = conn.SetDeadline(time.Time{})
 
 	return &connection{client: client, ssh: sshClient, conn: conn}, nil
 }

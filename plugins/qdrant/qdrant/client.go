@@ -18,11 +18,12 @@ const (
 	// maxResponseBytes bounds any one response body.
 	maxResponseBytes = 32 << 20
 	maxErrorMessage  = 300
-	// readTimeout bounds one read; writes wait as long as the caller's context allows, since building an index or a snapshot can take minutes.
-	readTimeout = 60 * time.Second
-	maxRetries  = 3
-	userAgent   = "marmot-plugin-qdrant"
+	maxRetries       = 3
+	userAgent        = "marmot-plugin-qdrant"
 )
+
+// readTimeout bounds one read; writes wait as long as the caller's context allows, since building an index or a snapshot can take minutes. Tests shorten it.
+var readTimeout = 60 * time.Second
 
 // apiError is a failed Qdrant call. Its message is Qdrant's own, never the request, so the API key cannot end up in it.
 type apiError struct {
@@ -92,7 +93,8 @@ func retryable(err error) bool {
 	if errors.As(err, &ae) {
 		return ae.Status == http.StatusTooManyRequests || ae.Status >= 500
 	}
-	return true
+	// A read that used up its time is not repeated, or a server that never answers would be waited for four times over.
+	return !errors.Is(err, context.DeadlineExceeded)
 }
 
 func (c *client) once(ctx context.Context, method, u string, payload []byte, read bool, out any) error {
