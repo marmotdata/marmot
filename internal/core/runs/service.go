@@ -536,11 +536,11 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			}
 		}
 
-		// An asset is no longer an earlier owner's when that owner can't come back, as the runs from before runs had owners, or when it moved to this owner's zone. Otherwise the same person's other runs may read another system that shares it, so theirs stays with them.
+		// An asset is no longer an earlier owner's when that owner can't come back, as the runs from before runs had owners, or when it is in this owner's zone and this is the owner's first run or the first that reads it. Otherwise the same person's other runs may read another system that shares it, so theirs stays with them.
 		earlierWriter := ""
 		if inheritedBaseline && baselineOwner == "" {
 			earlierWriter = legacyWriter
-		} else if person, _, zoned := strings.Cut(run.Owner, "/"); zoned && id.movedFrom != "" {
+		} else if person, zone, zoned := strings.Cut(run.Owner, "/"); zoned && isInZone(assetMRN, zone) && (inheritedBaseline || heldFor(assetCheckpoints[assetMRN]) != "") {
 			earlierWriter = WriterKey(pipelineName, sourceName, person)
 		}
 		if status != StatusFailed && status != StatusSkipped && earlierWriter != "" && assetID != "" {

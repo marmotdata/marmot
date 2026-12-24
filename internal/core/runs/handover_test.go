@@ -98,3 +98,34 @@ func TestZone_ASecondSystemLeavesTheTermsOfTheFirst(t *testing.T) {
 	run("user:1", "Other")
 	assert.False(t, f.live(t, "Revenue"))
 }
+
+// Every writer of a moved asset leaves its zone-less contribution, also one whose run did not move the asset itself.
+func TestZone_AnAssetAnotherPipelineMovedGoesToo(t *testing.T) {
+	e := newTrial(t)
+	run := func(pipeline, zone string, assets ...string) {
+		s, owner := things(assets), "user:1"
+		if zone != "" {
+			s, owner = zoned(s, zone), owner+"/"+zone
+		}
+		e.as(t, pipeline, owner, s, plugin.StatusCompleted)
+	}
+	for _, zone := range []string{"", "home"} {
+		run("one", zone, "vm/1", "vm/2")
+		run("two", zone, "vm/1", "vm/2")
+	}
+	run("one", "home", "vm/1")
+	run("two", "home", "vm/1")
+	assert.False(t, e.has(t, inZone(at("vm/2"), "home")))
+}
+
+// A plugin's new name for an asset without a zone says nothing about whose it is.
+func TestZone_ARenamedAssetTwoSystemsShareStaysWithTheOther(t *testing.T) {
+	e := newTrial(t)
+	e.as(t, "lab", "user:1", things([]string{"bucket/x"}), plugin.StatusCompleted)
+	e.as(t, "lab", "user:1/work", things([]string{"node/w", "bucket/x"}), plugin.StatusCompleted)
+	renamed := things([]string{"node/w", "bucket/eu.x"})
+	renamed.assets[1].PreviousMRNs = []string{at("bucket/x")}
+	e.as(t, "lab", "user:1/work", renamed, plugin.StatusCompleted)
+	e.as(t, "lab", "user:1/work", things([]string{"node/w"}), plugin.StatusCompleted)
+	assert.True(t, e.has(t, at("bucket/eu.x")))
+}

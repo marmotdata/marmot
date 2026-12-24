@@ -26,6 +26,12 @@ func WriterKey(pipelineName, sourceName, owner string) string {
 	return key
 }
 
+// isInZone reports whether an MRN names something in a zone, given as the pipeline's config writes it.
+func isInZone(assetMRN, zone string) bool {
+	m, err := mrn.ParseMRN(assetMRN)
+	return err == nil && m.Zone != "" && m.WithZone(zone).String() == m.String()
+}
+
 // writerPrefix matches every run contribution of a pipeline, whatever the source or owner.
 func writerPrefix(pipelineName string) string {
 	return "run:" + pipelineName + "/"
