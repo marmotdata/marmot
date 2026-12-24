@@ -44,6 +44,8 @@ services:
     environment:
       MARMOT_SERVER_PORT: ${MARMOT_PORT:-8080}
       MARMOT_AUTH_SETUP_LINK: "true"
+      # What the setup page and the log tell people to run.
+      MARMOT_AUTH_SETUP_LINK_COMMAND: docker compose -p ${COMPOSE_PROJECT_NAME:-marmot-up} exec marmot marmot setup-link
       MARMOT_SERVER_ENCRYPTION_KEY_FILE: /var/lib/marmot/encryption.key
       MARMOT_DATABASE_HOST: postgres
       MARMOT_DATABASE_USER: marmot

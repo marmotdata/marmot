@@ -23,9 +23,7 @@ var setupLinkCmd = &cobra.Command{
 	Long: `Print a link that sets the first administrator's password. It works once, for 15 minutes, and
 ends any link printed before it. Once the password is set, it prints Marmot's address instead.
 
-Run it where the server runs, with the server's configuration. For the quick start:
-
-  ` + user.SetupLinkCommand,
+Run it where the server runs, with the server's configuration.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		config.Quiet = true
@@ -122,7 +120,7 @@ func prepareSetup(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) err
 	}
 	pending, err := setup.Pending(ctx)
 	if pending {
-		log.Info().Msg("Marmot has no password yet. For a link to choose one, run: " + user.SetupLinkCommand)
+		log.Info().Msg("Marmot has no password yet. For a link to choose one, run: " + cfg.Auth.SetupLinkCommand)
 	}
 	return err
 }

@@ -36,7 +36,9 @@ func setupCall(t *testing.T, h *Handler, address, body string) *httptest.Respons
 func TestSetupRoute(t *testing.T) {
 	db := pgtest.TempDB(t)
 	users := user.NewService(user.NewPostgresRepository(db))
-	h := NewHandler(users, auth.NewService(auth.NewPostgresRepository(db), users), &config.Config{})
+	cfg := &config.Config{}
+	h := NewHandler(users, auth.NewService(auth.NewPostgresRepository(db), users), cfg)
+	cfg.Auth.SetupLinkCommand = "marmot setup-link"
 	const body = `{"code":"guess","new_password":"a password of my own"}`
 	assert.Equal(t, http.StatusNotFound, setupCall(t, h, "198.51.100.10", body).Code, "without the setting there is no such route")
 
@@ -48,7 +50,7 @@ func TestSetupRoute(t *testing.T) {
 
 	wrong := setupCall(t, h, "198.51.100.11", body)
 	assert.Equal(t, http.StatusGone, wrong.Code)
-	assert.Contains(t, wrong.Body.String(), user.SetupLinkCommand)
+	assert.Contains(t, wrong.Body.String(), cfg.Auth.SetupLinkCommand)
 	assert.Equal(t, http.StatusBadRequest, setupCall(t, h, "198.51.100.11", `{"code":"`+code+`","new_password":"short"}`).Code)
 
 	claimed := setupCall(t, h, "198.51.100.12", `{"code":"`+code+`","new_password":"a password of my own"}`)

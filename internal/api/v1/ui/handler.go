@@ -87,7 +87,7 @@ func (h *Handler) getUIConfig(w http.ResponseWriter, r *http.Request) {
 			log.Error().Err(err).Msg("Failed to check whether Marmot is set up")
 		}
 		if pending {
-			response.SetupCommand = user.SetupLinkCommand
+			response.SetupCommand = h.config.Auth.SetupLinkCommand
 			alone, err := h.setup.Alone(r.Context())
 			if err != nil {
 				log.Error().Err(err).Msg("Failed to check for other accounts")

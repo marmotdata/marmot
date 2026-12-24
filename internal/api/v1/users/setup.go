@@ -61,7 +61,7 @@ func (h *Handler) claimSetup(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusNotFound, "Marmot is already set up. Sign in instead.")
 		return
 	case errors.Is(err, user.ErrSetupCode):
-		common.RespondError(w, http.StatusGone, "This setup link does not work any more. Get a new one with: "+user.SetupLinkCommand)
+		common.RespondError(w, http.StatusGone, "This setup link does not work any more. Get a new one with: "+h.config.Auth.SetupLinkCommand)
 		return
 	case err != nil:
 		if respondUserError(w, err) {

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"net"
 	"net/url"
@@ -155,7 +156,9 @@ type Config struct {
 		Anonymous   AnonymousAuthConfig  `mapstructure:"anonymous"`
 		// SetupLink has the first administrator's password set through a one-time link from `marmot setup-link`, and the seeded password refused. The quick start turns it on.
 		SetupLink bool `mapstructure:"setup_link"`
-		DCR       struct {
+		// SetupLinkCommand is what people are told to run for a link, as only whoever starts Marmot knows how to reach its command.
+		SetupLinkCommand string `mapstructure:"setup_link_command"`
+		DCR              struct {
 			// AllowedRedirectHosts permits https redirect URIs on these hosts; empty keeps DCR loopback-only.
 			AllowedRedirectHosts []string `mapstructure:"allowed_redirect_hosts"`
 		} `mapstructure:"dcr"`
@@ -500,6 +503,7 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.anonymous.role")
 
 	v.BindEnv("auth.setup_link")
+	v.BindEnv("auth.setup_link_command")
 	v.BindEnv("auth.dcr.allowed_redirect_hosts")
 
 	v.BindEnv("openlineage.auth.enabled")
@@ -604,6 +608,8 @@ func loadConfig(configPath string) error {
 	if err := v.Unmarshal(config); err != nil {
 		return fmt.Errorf("failed to unmarshal config: %w", err)
 	}
+	// An empty one would leave people without the way in.
+	config.Auth.SetupLinkCommand = cmp.Or(config.Auth.SetupLinkCommand, "marmot setup-link")
 
 	if err := validate(config); err != nil {
 		return err

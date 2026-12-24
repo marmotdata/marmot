@@ -18,9 +18,6 @@ import (
 // SetupCodeTTL is how long a setup link works.
 const SetupCodeTTL = 15 * time.Minute
 
-// SetupLinkCommand prints a setup link for a Marmot started from the quick-start Compose file, from any folder of the machine it runs on.
-const SetupLinkCommand = "docker compose -p marmot-up exec marmot marmot setup-link"
-
 const (
 	setupUsername = "admin"
 	// setupCodeKey is the system_secrets row holding the hash of the one code that works. Its updated_at is when the code was made.

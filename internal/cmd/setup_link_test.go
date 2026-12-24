@@ -31,8 +31,9 @@ func TestSetupLinkIsForTheAddressPeopleUse(t *testing.T) {
 	assert.Empty(t, logged.String())
 
 	cfg.Auth.SetupLink = true
+	cfg.Auth.SetupLinkCommand = "the way to run setup-link"
 	require.NoError(t, prepareSetup(t.Context(), cfg, db))
-	assert.Contains(t, logged.String(), user.SetupLinkCommand)
+	assert.Contains(t, logged.String(), cfg.Auth.SetupLinkCommand)
 	line, err := setupLink(t.Context(), cfg, db)
 	require.NoError(t, err)
 	assert.Regexp(t, `^Open this link to choose your password: http://127.0.0.1:8090/setup#[\w-]{43}$`, line)
