@@ -11,9 +11,21 @@ const SCHEDULES: Record<string, string> = {
 const PREFIX = 'set.';
 const MAX_VALUE = 253;
 const MAX_VALUES = 20;
-// A setting that is no secret itself may still point at one, such as a token file on the server
-const NEVER =
-	/(^|_)(file|path|key|keys|cert|certificate|ca|fingerprint|token|secret|password|credentials?|role_arn|proxy)(_|$)/;
+
+// Only settings known to hold an address, or a name at one, are filled in. The address is also what stands beside each secret, so a link can never say where a secret goes without the person seeing it
+const ADDRESS =
+	/(^|_)(host|hosts|host_port|address|addresses|endpoint|url|uri|servers|connection_string)$/;
+const NAME =
+	/^(user|username|database|query_database|account|account_name|owner|organization|project_id|warehouse|role|service_name|sid|cluster_identifier|workgroup_name)$/;
+const PATHS = /^(projects|groups|repositories)$/;
+const NUMBER = /^(port|db)$/;
+
+// Plugins put these values into connection strings, so a value holds nothing that could begin another part of one, such as @ ( ? or &
+const HOST = String.raw`(?:\[[0-9a-f:.]+\]|[\p{L}\p{N}_](?:[\p{L}\p{N}_.-]*[\p{L}\p{N}_])?)(?::\d{1,5})?`;
+const isHosts = new RegExp(`^${HOST}(?:,${HOST})*$`, 'iu');
+const isWeb = new RegExp(`^[a-z][a-z0-9+]{1,20}://${HOST}(?:,${HOST})*(?:/[\\w./~-]*)?$`, 'iu');
+const isName = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u;
+const isPath = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*(?:\/[\p{L}\p{N}_.-]+)*$/u;
 
 export interface FromLink {
 	name?: string;
@@ -29,26 +41,23 @@ const mayFill = (f: ConfigField) =>
 	!f.sensitive &&
 	!f.hidden &&
 	!f.group &&
-	f.name !== 'tags' &&
-	/^(string|int|integer|number|select|multiselect)$/.test(f.type) &&
-	!NEVER.test(f.name);
+	[ADDRESS, NAME, PATHS, NUMBER].some((known) => known.test(f.name));
 
-/** Whether a value is plain text on one line that holds no login, as an address with one would. */
-const isPlain = (v: string) =>
-	v !== '' && v.length <= MAX_VALUE && !/[\p{C}\p{Zl}\p{Zp}]/u.test(v) && !/:\/\/[^/]*@/.test(v);
+function fits(field: ConfigField, value: string): boolean {
+	if (value.length > MAX_VALUE) return false;
+	if (ADDRESS.test(field.name)) return isHosts.test(value) || isWeb.test(value);
+	return (PATHS.test(field.name) ? isPath : isName).test(value);
+}
 
 function read(field: ConfigField, given: string[]): ConfigValue | undefined {
 	const values = given.map((v) => v.trim());
-	if (values.length > MAX_VALUES || !values.every(isPlain)) return undefined;
+	if (values.length > MAX_VALUES || !values.every((v) => fits(field, v))) return undefined;
 	if (field.type === 'multiselect') return values;
 	if (values.length !== 1) return undefined;
-	const [value] = values;
-	if (field.options?.length)
-		return field.options.some((o) => o.value === value) ? value : undefined;
 	if (/^(int|integer|number)$/.test(field.type)) {
-		return /^\d{1,9}$/.test(value) ? Number(value) : undefined;
+		return /^\d{1,9}$/.test(values[0]) ? Number(values[0]) : undefined;
 	}
-	return value;
+	return field.type === 'string' ? values[0] : undefined;
 }
 
 /** Reads the parameters of a link against the settings of the plugin it names. */
@@ -73,35 +82,36 @@ export function readLink(params: URLSearchParams, spec: ConfigField[]): FromLink
 	return link;
 }
 
-/** The whole address a config connects to, as the network sees it, or nothing when no setting holds one. */
+/** Every address a config names, as the network sees it, or nothing when no setting holds one. */
 export function addressIn(config: ConfigObject): string {
-	const of = (name: string) => {
-		const v = config[name];
-		return Array.isArray(v) ? v.join(', ') : v === undefined || v === null ? '' : String(v);
-	};
-	const name = [
-		'host',
-		'url',
-		'uri',
-		'instance_url',
-		'addresses',
-		'hosts',
-		'bootstrap_servers',
-		'connection_string',
-		'account',
-		'account_name'
-	].find((n) => of(n));
-	if (!name) return '';
+	const text = Object.entries(config)
+		.filter(([name]) => ADDRESS.test(name) || /^account(_name)?$/.test(name))
+		.flatMap(([name, value]) => {
+			const all = (Array.isArray(value) ? value : [value]).filter(
+				(v) => typeof v === 'string' && v
+			);
+			return name === 'host' && config.port ? all.map((v) => `${v}:${config.port}`) : all;
+		})
+		.join(', ');
 	// Letters of other alphabets can look like Latin ones, so such a host is shown the way it is looked up
-	const text = of(name).replace(/[^\s,/:@]*\P{ASCII}[^\s,/:@]*/gu, (host) => {
+	return text.replace(/[^\s,/:@]*\P{ASCII}[^\s,/:@]*/gu, (host) => {
 		try {
 			return new URL(`http://${host}`).hostname;
 		} catch {
 			return host;
 		}
 	});
-	const port = of('port');
-	return name === 'host' && port ? `${text}:${port}` : text;
+}
+
+/** Where a secret at a path goes: the address in the part of the config it stands in, or the one of the whole. */
+export function sentFrom(path: string, spec: ConfigField[], config: ConfigObject): string {
+	let [fields, values, found] = [spec, config, config];
+	for (const name of path.split('.').slice(0, -1)) {
+		fields = fields.find((f) => f.name === name)?.fields ?? [];
+		values = (values[name] ?? {}) as ConfigObject;
+		if (fields.some((f) => ADDRESS.test(f.name))) found = values;
+	}
+	return addressIn(found);
 }
 
 /** A name for a pipeline that nobody uses yet: the plugin's, numbered when it is taken. */

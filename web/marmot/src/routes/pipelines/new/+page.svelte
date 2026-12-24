@@ -44,7 +44,7 @@
 		type Pipeline,
 		type PluginInfo
 	} from '#components/runs/pipeline.ts';
-	import { addressIn, freeName, readLink } from '#components/runs/link.ts';
+	import { freeName, readLink } from '#components/runs/link.ts';
 
 	type Step = 'plugin' | 'basics' | 'configure' | 'schedule';
 	const STEPS: Step[] = ['plugin', 'basics', 'configure', 'schedule'];
@@ -124,6 +124,8 @@
 	let awsStatus = $state<{ available: boolean; sources: string[]; error?: string } | null>(null);
 	// What the link to this page filled in, for the person to check
 	let filledIn = $state<string[]>([]);
+	// Set when the plugin would query a database it presets, which a link's source may not have
+	let databaseWanted = $state(false);
 	// The last connection test, cleared whenever the settings change so it never describes other settings
 	let connectionTest = $state<ConnectionTestResult | null>(null);
 	let testError = $state('');
@@ -243,6 +245,8 @@
 			// Another plugin was picked while this one installed
 			if (selectedPluginId !== pluginId) return false;
 		}
+		filledIn = [];
+		databaseWanted = false;
 		// The plugin's own settings start from its defaults; tags, links and filters carry over
 		config = {
 			...(plugin?.config_spec ? initializeConfigDefaults(plugin.config_spec) : {}),
@@ -286,6 +290,11 @@
 		}
 		if (link.filled.length === 0) return false;
 		config = { ...config, ...link.config };
+		const preset = selectedPlugin?.config_spec?.find((f) => f.name === 'query_database')?.default;
+		if (preset && !link.config.query_database) {
+			config.query_database = '';
+			databaseWanted = true;
+		}
 		detectSourceType(selectedPlugin?.config_spec, config);
 		filledIn = link.cron ? [...link.filled, m.pipelines_schedule_label()] : link.filled;
 		return true;
@@ -386,6 +395,11 @@
 
 	async function validateConfig(): Promise<boolean> {
 		if (!selectedPlugin) return false;
+		if (databaseWanted && queryCapable && queryEnabled && !config.query_database) {
+			fieldErrors = { query_database: m.pipelines_link_database_needed() };
+			focusField('query_database');
+			return false;
+		}
 		validating = true;
 		fieldErrors = {};
 		error = '';
@@ -535,7 +549,8 @@
 			const preset = params.get('plugin');
 			if (preset && plugins.some((p) => p.id === preset)) {
 				choosePlugin(preset).then((ready) => {
-					if (ready) step = fillFrom(new URLSearchParams(params.toString())) ? 'configure' : 'basics';
+					if (ready)
+						step = fillFrom(new URLSearchParams(params.toString())) ? 'configure' : 'basics';
 				});
 			}
 		});
@@ -782,7 +797,7 @@
 							bind:config
 							{fieldErrors}
 							{awsStatus}
-							sentTo={filledIn.length > 0 ? addressIn(config) : ''}
+							fromLink={filledIn.length > 0}
 							onedit={onConfigEdit}
 						/>
 					{:else}

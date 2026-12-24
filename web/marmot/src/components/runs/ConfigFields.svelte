@@ -25,6 +25,7 @@
 		type ConfigObject,
 		type ConfigValue
 	} from './pipeline';
+	import { sentFrom } from './link';
 
 	interface AwsStatus {
 		available: boolean;
@@ -38,8 +39,8 @@
 		config: ConfigObject;
 		fieldErrors: Record<string, string>;
 		awsStatus?: AwsStatus | null;
-		// Where the secrets typed here go, said beside each when a link chose the address
-		sentTo?: string;
+		// A link chose the address, so where each secret goes is said beside it
+		fromLink?: boolean;
 		// Called after any edit, with the path of the field that changed
 		onedit: (path: string) => void;
 		// Whether a saved pipeline shows a top-level setting's default that nobody has chosen
@@ -52,7 +53,7 @@
 		config = $bindable(),
 		fieldErrors,
 		awsStatus,
-		sentTo = '',
+		fromLink = false,
 		onedit,
 		unchosen
 	}: Props = $props();
@@ -128,6 +129,7 @@
 		return 'text';
 	}
 
+	const goesTo = (path: string) => (fromLink ? sentFrom(path, spec, config) : '');
 	const isNumber = (field: ConfigField) =>
 		field.type === 'int' || field.type === 'number' || field.type === 'integer';
 	const isBool = (field: ConfigField) => field.type === 'bool' || field.type === 'boolean';
@@ -288,8 +290,8 @@
 		<mm-text-field
 			{type}
 			label={field.label}
-			help={sentTo && type === 'password'
-				? m.pipelines_link_sent_to({ address: sentTo })
+			help={type === 'password' && goesTo(path)
+				? m.pipelines_link_sent_to({ address: goesTo(path) })
 				: field.description}
 			required={field.required}
 			optional={!field.required}
