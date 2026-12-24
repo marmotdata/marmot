@@ -62,12 +62,15 @@ func scanSQL(s string) (words []string, multiple bool, err error) {
 		c := rs[i]
 		switch {
 		case c == '-' && i+1 < n && rs[i+1] == '-':
-			for i < n && rs[i] != '\n' {
+			for i < n && rs[i] != '\n' && rs[i] != '\r' {
 				i++
 			}
 		case c == '/' && i+1 < n && rs[i+1] == '*':
 			j := i + 2
 			for j+1 < n && (rs[j] != '*' || rs[j+1] != '/') {
+				if rs[j] == '/' && rs[j+1] == '*' {
+					return nil, false, fmt.Errorf("%w: a comment inside a comment", errReadOnly)
+				}
 				j++
 			}
 			if j+1 >= n {

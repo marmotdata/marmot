@@ -111,3 +111,9 @@ func TestStatementFailureIsAnError(t *testing.T) {
 	require.ErrorIs(t, err, errStatement)
 	assert.Contains(t, err.Error(), "does not exist")
 }
+
+func TestCheckReadOnlyReadsCommentsAsTheServerDoes(t *testing.T) {
+	assert.Error(t, checkReadOnly("SELECT * /* /* */ ' */ INTO copy FROM t WHERE a = '1'"))
+	assert.Error(t, checkReadOnly("SELECT * --'\rINTO copy FROM t WHERE a = '1'\n"))
+	assert.NoError(t, checkReadOnly("SELECT * -- into\r\nFROM t /* it's */"))
+}
