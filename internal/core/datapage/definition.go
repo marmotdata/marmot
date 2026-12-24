@@ -204,7 +204,8 @@ func refreshed(parts []Part, before, takenAt time.Time, same bool, unheldBefore,
 			return slices.Contains(own, f) && !among(p.Stale, f)
 		})
 		// A figure the owner chose to leave in is no reason to hide the words again
-		out[i].Hidden = len(out[i].Stale) > 0 && (p.Hidden || slices.ContainsFunc(out[i].Stale, func(f string) bool { return !among(p.Stale, f) }))
+		// Nor are words of the owner's own, which nobody else can put right: what is stale is named beside them
+		out[i].Hidden = p.Class != "" && len(out[i].Stale) > 0 && (p.Hidden || slices.ContainsFunc(out[i].Stale, func(f string) bool { return !among(p.Stale, f) }))
 	}
 	return out
 }

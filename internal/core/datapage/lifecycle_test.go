@@ -18,12 +18,12 @@ type inbox struct {
 	told []notification.CreateNotificationInput
 }
 
-func (i *inbox) Create(_ context.Context, in notification.CreateNotificationInput) error {
+func (i *inbox) CreateSync(_ context.Context, in notification.CreateNotificationInput) (int, error) {
 	if i.err != nil {
-		return i.err
+		return 0, i.err
 	}
 	i.told = append(i.told, in)
-	return nil
+	return 1, nil
 }
 
 const aDay = 24 * time.Hour
@@ -68,9 +68,9 @@ func TestAPageNobodyOpensIsArchivedThenDeletedWithTwoNotices(t *testing.T) {
 	w.after(t, opened, 113)
 	require.Len(t, w.in.told, 2)
 	assert.Equal(t, "Open it before 23 April 2027 to keep it.", w.in.told[1].Message)
-	w.after(t, opened, 119)
-	require.Len(t, w.listed(t), 1)
 	w.after(t, opened, 120)
+	require.Len(t, w.listed(t), 1)
+	w.after(t, opened, 121)
 	assert.Empty(t, w.listed(t))
 	assert.Len(t, w.in.told, 2)
 	var left int
@@ -133,9 +133,9 @@ func TestNoPageIsDeletedBeforeItsOwnerWasTold(t *testing.T) {
 	w.after(t, opened, 300)
 	require.Len(t, w.in.told, 2)
 	require.Len(t, w.listed(t), 1)
-	w.after(t, opened, 306)
-	require.Len(t, w.listed(t), 1)
 	w.after(t, opened, 307)
+	require.Len(t, w.listed(t), 1)
+	w.after(t, opened, 308)
 	assert.Empty(t, w.listed(t))
 }
 
@@ -145,7 +145,7 @@ func TestPagesOfSomeoneWhoIsGoneAreDeletedToo(t *testing.T) {
 	opened := w.at
 	_, err := w.db.Exec(t.Context(), `DELETE FROM users WHERE id = $1`, w.ana.ID())
 	require.NoError(t, err)
-	for _, days := range []int{90, 113, 120} {
+	for _, days := range []int{90, 113, 121} {
 		w.after(t, opened, days)
 	}
 	assert.Empty(t, w.listed(t))

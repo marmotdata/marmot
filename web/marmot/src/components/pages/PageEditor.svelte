@@ -1,9 +1,10 @@
 <script lang="ts">
 	import type { MmValueDetail } from '@marmotdata/elements/classes/form-field.js';
-	import { untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatList } from '#lib/utils/format.ts';
-	import type { Page, PageError, PagePart, PartEdit } from '#lib/pages/api.ts';
+	import { useUnsavedChangesGuard } from '#lib/utils/unsavedChanges.svelte.ts';
+	import { PageError, type Page, type PagePart, type PartEdit } from '#lib/pages/api.ts';
 	import { blocksOf, sourcesOf } from '#lib/pages/figures.ts';
 	import RichTextEditor from '#components/editor/RichTextEditor.svelte';
 	import PageResults from './PageResults.svelte';
@@ -31,7 +32,7 @@
 		at?: number;
 		part: PagePart;
 		text: string;
-		/** Edited as it looks. The editor would lose a table and code, so words with either are edited as they are written. */
+		/** Edited as it looks. The editor would lose a table, code, an image and a few other things, so words with any are edited as they are written. */
 		rich: boolean;
 	}
 
@@ -44,7 +45,7 @@
 			: '';
 	};
 
-	const rich = (text: string) => !/(?:^|\n)\s*\||```|</.test(text);
+	const rich = (text: string) => !/\||```|<|~~|!\[|\[[ xX]\]|(?:^|\n)\s*#{4}/.test(text);
 
 	let title = $state(untrack(() => page.title));
 	let items = $state<Item[]>(
@@ -60,34 +61,84 @@
 	);
 	let nextKey = untrack(() => page.parts.length);
 	let missing = $state(false);
+	let invalid = $state<PageError | null>(null);
+	const shownError = $derived(invalid ?? error);
+	/** Words added now, which take the cursor. */
+	let added = $state(-1);
+	let form = $state<HTMLFormElement>();
 	const named = $derived(sourcesOf(page.parts).length > 1);
+
+	const changed = (item: Item) =>
+		item.part.kind === 'words' && item.text !== (item.part.text ?? '');
+	const dirty = $derived(
+		title !== page.title ||
+			items.length !== page.parts.length ||
+			items.some((item, i) => item.at !== i || changed(item))
+	);
+	const guard = useUnsavedChangesGuard(() => dirty && !saving);
+	/** What waits for the person to say that their changes may go. */
+	let discarding = $state<(() => void) | null>(null);
+
+	function leave(then: () => void) {
+		if (dirty) discarding = then;
+		else then();
+	}
+
+	// The buttons that brought them here are gone, and a hidden text is what "Edit text" was about
+	const first = untrack(() => page.parts.findIndex((part) => part.hidden));
+	onMount(() => {
+		if (first < 0 || !items[first].rich) form?.focus({ preventScroll: true });
+	});
+
+	const focusOn = async (key: number, what: string) => {
+		await tick();
+		form?.querySelector<HTMLElement>(`[data-key="${key}"] [data-do="${what}"]`)?.focus();
+	};
+
+	function remove(i: number) {
+		items = items.filter((_, other) => other !== i);
+		void focusOn(items[Math.min(i, items.length - 1)].key, 'remove');
+	}
 
 	function move(i: number, by: number) {
 		const next = [...items];
 		[next[i], next[i + by]] = [next[i + by], next[i]];
 		items = next;
+		const to = i + by;
+		const end = by < 0 ? to === 0 : to === next.length - 1;
+		void focusOn(next[to].key, by < 0 !== end ? 'up' : 'down');
 	}
 
 	function add() {
+		added = nextKey;
 		items = [...items, { key: nextKey++, part: { kind: 'words' }, text: '', rich: true }];
 	}
 
 	function save() {
 		missing = !title.trim();
+		invalid = null;
 		if (missing) return;
 		// Words left empty are words taken off
 		const kept = items.filter((item) => item.part.kind === 'result' || item.text.trim());
+		if (kept.length === 0) {
+			invalid = new PageError('invalid');
+			return;
+		}
 		onsave(
 			title,
 			kept.map((item) =>
-				item.part.kind === 'words' ? { part: item.at, text: item.text } : { part: item.at }
+				item.at === undefined || changed(item)
+					? { part: item.at, text: item.text }
+					: { part: item.at }
 			)
 		);
 	}
 </script>
 
 <form
+	bind:this={form}
 	class="editor"
+	tabindex="-1"
 	onsubmit={(e) => {
 		e.preventDefault();
 		save();
@@ -101,11 +152,17 @@
 	></mm-text-field>
 
 	{#each items as item, i (item.key)}
-		<div class="item">
+		<div class="item" role="group" aria-label={m.pages_part({ number: i + 1 })} data-key={item.key}>
 			<div class="body">
 				{#if item.part.kind === 'words' && item.rich}
-					<div class="text" role="group" aria-label={m.pages_text_label()}>
-						<RichTextEditor bind:value={item.text} placeholder={m.pages_text_placeholder()} />
+					<div class="text">
+						<RichTextEditor
+							bind:value={item.text}
+							simple
+							label={m.pages_text_label()}
+							placeholder={m.pages_text_placeholder()}
+							focused={item.key === added || item.at === first}
+						/>
 						{#if unheldLine(item)}
 							<mm-text variant="caption" tone="secondary" block>{unheldLine(item)}</mm-text>
 						{/if}
@@ -132,6 +189,7 @@
 					icon="arrow-upward"
 					label={m.pages_move_up()}
 					disabled={i === 0}
+					data-do="up"
 					onclick={() => move(i, -1)}
 				></mm-button>
 				<mm-button
@@ -140,6 +198,7 @@
 					icon="arrow-downward"
 					label={m.pages_move_down()}
 					disabled={i === items.length - 1}
+					data-do="down"
 					onclick={() => move(i, 1)}
 				></mm-button>
 				<mm-button
@@ -148,7 +207,8 @@
 					icon="delete"
 					label={m.pages_remove()}
 					disabled={items.length === 1}
-					onclick={() => (items = items.filter((other) => other.key !== item.key))}
+					data-do="remove"
+					onclick={() => remove(i)}
 				></mm-button>
 			</div>
 		</div>
@@ -160,26 +220,50 @@
 		</mm-button>
 	</div>
 
-	{#if error}
+	{#if shownError}
 		<mm-callout tone="danger" heading={m.pages_not_saved()}>
-			{error.message}
-			{#if error.code === 'changed'}
-				<mm-button slot="actions" size="sm" onclick={onreload}>{m.pages_load_again()}</mm-button>
+			{shownError.message}
+			{#if shownError.code === 'changed'}
+				<mm-button slot="actions" size="sm" onclick={() => leave(onreload)}>
+					{m.pages_load_again()}
+				</mm-button>
 			{/if}
 		</mm-callout>
 	{/if}
 
 	<div class="end">
-		<mm-button disabled={saving} onclick={oncancel}>{m.common_cancel()}</mm-button>
+		<mm-button disabled={saving} onclick={() => leave(oncancel)}>{m.common_cancel()}</mm-button>
 		<mm-button variant="primary" loading={saving} onclick={save}>{m.common_save()}</mm-button>
 	</div>
 </form>
+
+<mm-confirm-dialog
+	open={guard.showConfirm || discarding !== null}
+	heading={m.common_discard_prompt()}
+	body={m.pages_unsaved_body()}
+	confirm-label={m.common_discard()}
+	cancel-label={m.common_keep_editing()}
+	onmm-confirm={() => {
+		const then = discarding;
+		discarding = null;
+		if (then) then();
+		else guard.confirmDiscard();
+	}}
+	onmm-close={(e: CustomEvent<{ returnValue?: string }>) => {
+		if (e.detail?.returnValue === 'confirm') return;
+		discarding = null;
+		guard.cancelDiscard();
+	}}
+></mm-confirm-dialog>
 
 <style>
 	.editor {
 		display: grid;
 		gap: var(--space-6);
 		min-inline-size: 0;
+	}
+	.editor:focus {
+		outline: none;
 	}
 	.item {
 		display: grid;
@@ -197,7 +281,19 @@
 		display: flex;
 		flex-direction: column;
 	}
+	@media (pointer: coarse) {
+		.tools {
+			gap: var(--space-2);
+		}
+		.tools mm-button::part(button) {
+			min-inline-size: 44px;
+			min-block-size: 44px;
+		}
+	}
 	@media (max-width: 640px) {
+		.end {
+			--under: var(--space-4);
+		}
 		.item {
 			grid-template-columns: minmax(0, 1fr);
 		}
@@ -210,7 +306,8 @@
 	/* Save stays in reach however long the page is */
 	.end {
 		position: sticky;
-		inset-block-end: 0;
+		/* The app's own padding is under the page, where what scrolls by would show */
+		inset-block-end: calc(var(--under, var(--space-8)) * -1);
 		display: flex;
 		justify-content: end;
 		gap: var(--space-2);

@@ -512,3 +512,15 @@ func TestRowsThatFitAreKeptAndTheRestSaidToBeMissing(t *testing.T) {
 	assert.InDelta(t, maxHeld/4010, len(p.Results[1].Rows), 5)
 	assert.Equal(t, "3", p.Results[1].Rows[3][1])
 }
+
+func TestWhatTheOwnerWroteIsNeverHidden(t *testing.T) {
+	w := newWorld(t)
+	p := w.make(t)
+	note := "Ring Leeds about the 42."
+	require.NoError(t, w.Edit(t.Context(), w.ana.ID(), p.ID, Edit{Version: p.Version, Title: p.Title, Parts: []PartEdit{at(0), at(1), at(2), {Text: &note}}}))
+	w.q.set(overall, []any{int64(43)})
+	p = w.refresh(t, w.get(t, p.ID))
+	assert.True(t, p.Parts[0].Hidden)
+	assert.False(t, p.Parts[3].Hidden)
+	assert.Equal(t, []string{"42"}, p.Parts[3].Stale)
+}

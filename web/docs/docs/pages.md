@@ -27,7 +27,7 @@ Select **Edit** to change the title or the text, add text, or move and remove pa
 
 ## When the figures change
 
-Text doesn't change with a refresh. When it gives a figure that the new results don't hold, the page hides it and says so. Select **Edit text** to put it right, and it shows again. Text whose figures still match says which date it was written for.
+Text doesn't change with a refresh. When it gives a figure that the new results don't hold, the page hides it and says so. Select **Edit text** to put it right, and it shows again. Text you added yourself is never hidden: the figures that no longer hold are named under it. Text whose figures still match says which date it was written for.
 
 The check covers figures. It doesn't notice a name or a date in the text that is out of date, or a small figure that also stands elsewhere in the results.
 
@@ -38,6 +38,8 @@ The check covers figures. It doesn't notice a name or a date in the text that is
 | 90 days without being opened | The page is archived and you get a notification. Open it to bring it back |
 | 23 more days | You get a second notification, a week before it is deleted |
 | 30 days in the archive | The page is deleted |
+
+If you switched off system notifications, you get neither. The list of pages gives the day an archived page is deleted.
 
 One person can keep 50 pages.
 

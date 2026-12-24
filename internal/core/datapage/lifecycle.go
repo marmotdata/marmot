@@ -16,15 +16,18 @@ import (
 
 // How long an unused page lasts: archived after archiveAfter without being opened and deleted purgeAfter later, with a second notice warnBefore ahead of that. Opening it at any time before starts its count again.
 const (
-	archiveAfter  = 90 * 24 * time.Hour
-	purgeAfter    = 30 * 24 * time.Hour
-	warnBefore    = 7 * 24 * time.Hour
+	archiveAfter = 90 * 24 * time.Hour
+	purgeAfter   = 30 * 24 * time.Hour
+	warnBefore   = 7 * 24 * time.Hour
+	// spareDay is how much longer a page stays than its owner is told, since the day named ends later west of Greenwich.
+	spareDay      = 24 * time.Hour
 	sweepInterval = time.Hour
 )
 
 // Notifier tells people about their pages. notification.Service is one.
 type Notifier interface {
-	Create(ctx context.Context, input notification.CreateNotificationInput) error
+	// CreateSync returns once the notice is kept, where Create only queues it.
+	CreateSync(ctx context.Context, input notification.CreateNotificationInput) (int, error)
 }
 
 // Start begins archiving and deleting unused pages hourly, on one replica at a time.
@@ -45,6 +48,10 @@ func (s *Service) Stop() {
 
 // Sweep archives, warns about and deletes the pages whose time for it has come at now. A step that fails is taken up by the next sweep.
 func (s *Service) Sweep(ctx context.Context, now time.Time) error {
+	// Without its key the server can open no page, which is not to be held against one
+	if s.seal == nil {
+		return nil
+	}
 	archived := s.notify(ctx, `
 		UPDATE pages SET archived_at = $2, warned_at = NULL
 		WHERE owner_id = $1 AND archived_at IS NULL AND last_viewed_at <= $3
@@ -66,7 +73,7 @@ func (s *Service) Sweep(ctx context.Context, now time.Time) error {
 			return pages + " will be deleted in a week", fmt.Sprintf("Open %s before %s to keep %s.", them(many), now.Add(warnBefore).Format("2 January 2006"), them(many))
 		})
 	// A page is only deleted a week after its owner was told, also when Marmot was off for a while
-	tag, err := s.store.db.Exec(ctx, `DELETE FROM pages WHERE archived_at <= $1 AND warned_at <= $2`, now.Add(-purgeAfter), now.Add(-warnBefore))
+	tag, err := s.store.db.Exec(ctx, `DELETE FROM pages WHERE archived_at <= $1 AND warned_at <= $2`, now.Add(-purgeAfter-spareDay), now.Add(-warnBefore-spareDay))
 	if err != nil {
 		err = fmt.Errorf("deleting unused pages: %w", err)
 	} else if n := tag.RowsAffected(); n > 0 {
@@ -114,10 +121,11 @@ func (s *Service) notify(ctx context.Context, mark, who string, now, due time.Ti
 				named, link = "Your page “"+safetext.Truncate(pages[0].Title, 120)+"”", "/pages/"+pages[0].ID
 			}
 			title, message := say(named, len(pages) > 1)
-			return s.deps.Notifier.Create(ctx, notification.CreateNotificationInput{
+			_, err = s.deps.Notifier.CreateSync(ctx, notification.CreateNotificationInput{
 				Recipients: []notification.Recipient{{Type: notification.RecipientTypeUser, ID: owner}},
 				Type:       notification.TypeSystem, Title: title, Message: message, Data: map[string]any{"link": link},
 			})
+			return err
 		})
 		if err != nil {
 			failed = append(failed, fmt.Errorf("telling the owner of an unused page: %w", err))

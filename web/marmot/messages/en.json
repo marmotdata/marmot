@@ -4121,10 +4121,12 @@
 	"pages_edit_text": "Edit text",
 	"pages_empty": "No pages yet",
 	"pages_empty_body": "Ask Marmot about your data, then select Make a page under the answer.",
+	"pages_error_answer_gone": "This answer is no longer in the conversation.",
 	"pages_error_busy": "The page is being refreshed already.",
 	"pages_error_changed": "The page changed in another window. Load it again to see it as it is now.",
 	"pages_error_failed": "Something went wrong. Try again.",
 	"pages_error_full": "There is no room for more pages on this server. Ask an administrator.",
+	"pages_error_invalid": "A page needs a title of up to 200 characters and something on it. A text can have up to 20,000 characters.",
 	"pages_error_no_permission": "You don't have access to this. Ask an administrator for it.",
 	"pages_error_no_results": "This answer has no figures to make a page from.",
 	"pages_error_not_allowed": "You no longer have access to the data in {source}.",
@@ -4159,6 +4161,7 @@
 	"pages_not_undone": "The change was not undone",
 	"pages_one": "Page",
 	"pages_open": "Open the page",
+	"pages_part": "Part {number}",
 	"pages_queries": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -4170,6 +4173,7 @@
 		}
 	],
 	"pages_read": "Read on {when}",
+	"pages_read_ago": "{when}, {age} ago",
 	"pages_read_from": "Read from {sources} on {when}",
 	"pages_refresh": "Refresh",
 	"pages_remove": "Remove",
@@ -4180,7 +4184,8 @@
 	"pages_title_label": "Title",
 	"pages_title_missing": "Give the page a title.",
 	"pages_undo": "Undo",
-	"pages_words_from": "Written for the figures of {when}.",
+	"pages_unsaved_body": "Your changes to this page are not saved.",
+	"pages_words_from": "Written for the figures of {when}, which may have changed since.",
 	"pages_words_hidden": "The text here is hidden because its figures changed.",
 	"pages_words_unheld": [
 		{

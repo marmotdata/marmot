@@ -337,13 +337,14 @@ func (s *Service) read(ctx context.Context, ownerID, id string) (*Page, error) {
 // Get returns the owner's page and notes that it was opened. No query runs.
 func (s *Service) Get(ctx context.Context, ownerID, id string) (*Page, error) {
 	p, err := s.read(ctx, ownerID, id)
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrUnreadable) {
 		return nil, err
 	}
-	if err := s.store.viewed(ctx, p.ID, s.now()); err != nil {
-		log.Warn().Err(err).Str("page", p.ID).Msg("Could not note that a page was opened")
+	// One that cannot be read was opened all the same, and may be readable again with the right key
+	if err := s.store.viewed(ctx, id, s.now()); err != nil {
+		log.Warn().Err(err).Str("page", id).Msg("Could not note that a page was opened")
 	}
-	return p, nil
+	return p, err
 }
 
 // List is the owner's pages, those opened last first and archived ones at the end.

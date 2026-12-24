@@ -66,6 +66,8 @@ function words(code: string, source: string): string {
 			return m.pages_error_unreadable();
 		case 'changed':
 			return m.pages_error_changed();
+		case 'invalid':
+			return m.pages_error_invalid();
 		case 'busy':
 			return m.pages_error_busy();
 		case 'nothing_to_undo':

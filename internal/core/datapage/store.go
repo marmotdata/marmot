@@ -236,7 +236,7 @@ func (s *store) viewed(ctx context.Context, id string, now time.Time) error {
 // list is the owner's pages, the last opened first. There are never more than maxPages of them.
 func (s *store) list(ctx context.Context, ownerID string) ([]Summary, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT p.id::text, v.title, t.taken_at, p.last_viewed_at, p.archived_at, p.made_from
+		SELECT p.id::text, v.title, t.taken_at, p.last_viewed_at, p.archived_at, p.warned_at, p.made_from
 		FROM pages p
 		JOIN page_versions v ON v.page_id = p.id AND v.version = p.current_version
 		JOIN page_takes t ON t.id = v.take_id
@@ -246,10 +246,14 @@ func (s *store) list(ctx context.Context, ownerID string) ([]Summary, error) {
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Summary, error) {
 		var p Summary
-		var archived *time.Time
-		err := row.Scan(&p.ID, &p.Title, &p.TakenAt, &p.LastViewedAt, &archived, &p.MadeFrom)
+		var archived, warned *time.Time
+		err := row.Scan(&p.ID, &p.Title, &p.TakenAt, &p.LastViewedAt, &archived, &warned, &p.MadeFrom)
 		if archived != nil {
 			on := archived.Add(purgeAfter)
+			// It comes later when Marmot was off, since nothing goes before its owner was told
+			if warned != nil && warned.Add(warnBefore).After(on) {
+				on = warned.Add(warnBefore)
+			}
 			p.DeletedOn = &on
 		}
 		return p, err

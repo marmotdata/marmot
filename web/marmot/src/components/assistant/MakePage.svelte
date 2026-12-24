@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
+	import { PageError } from '#lib/pages/api.ts';
 	import { pages } from '#lib/pages/state.svelte.ts';
 
 	// Under an answer with results: one click keeps them as a page of the person's own, and from then on opens it.
@@ -19,11 +21,18 @@
 		if (making) return;
 		making = true;
 		error = '';
+		const from = page.url.pathname;
 		try {
 			const id = await pages.make(conversationId, questionId, messageId);
-			await goto(resolve('/pages/[id]', { id }));
+			// Whoever went on to something else meanwhile finds it under the answer
+			if (page.url.pathname === from) await goto(resolve('/pages/[id]', { id }));
 		} catch (err) {
-			error = err instanceof Error ? err.message : m.pages_error_failed();
+			error =
+				err instanceof PageError && err.code === 'not_found'
+					? m.pages_error_answer_gone()
+					: err instanceof Error
+						? err.message
+						: m.pages_error_failed();
 		} finally {
 			making = false;
 		}
