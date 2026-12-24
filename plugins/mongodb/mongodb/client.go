@@ -100,11 +100,27 @@ func (s *Source) open(ctx context.Context, config *Config) error {
 
 	if err = client.Ping(timeoutCtx, readpref.Primary()); err != nil {
 		_ = client.Disconnect(ctx)
+		// A server without TLS closes the connection at the handshake, as many a broken one does, so it is asked.
+		if s.config.ConnectionURI == "" && s.config.TLS && strings.Contains(err.Error(), "EOF") && s.speaksPlainText(ctx) {
+			err = tls.RecordHeaderError{Msg: "first record does not look like a TLS handshake"}
+		}
 		return fmt.Errorf("pinging MongoDB server: %w", err)
 	}
 
 	s.client = client
 	return nil
+}
+
+// speaksPlainText reports whether the server answers a ping sent without TLS and without signing in.
+func (s *Source) speaksPlainText(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	client, err := mongo.Connect(ctx, options.Client().SetHosts([]string{net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))}).SetDirect(true).SetServerSelectionTimeout(3*time.Second))
+	if err != nil {
+		return false
+	}
+	defer func() { _ = client.Disconnect(context.WithoutCancel(ctx)) }()
+	return client.Ping(ctx, readpref.Nearest()) == nil
 }
 
 func (s *Source) disconnect(ctx context.Context) {
