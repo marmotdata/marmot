@@ -153,7 +153,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 				}
 
 				if errors.Is(err, user.ErrUserInactive) {
-					setWWWAuthenticate(w, cfg)
+					setWWWAuthenticate(w, r, cfg)
 					RespondError(w, http.StatusUnauthorized, "User account is inactive")
 					return
 				}
@@ -171,7 +171,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 					Str("endpoint", r.URL.Path).
 					Str("method", r.Method).
 					Msg("Failed to validate API key")
-				setWWWAuthenticate(w, cfg)
+				setWWWAuthenticate(w, r, cfg)
 				RespondError(w, http.StatusUnauthorized, "Invalid API key")
 				return
 			}
@@ -185,7 +185,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 				if err == nil {
 					p, err := resolver.Resolve(r.Context(), claims)
 					if err != nil {
-						setWWWAuthenticate(w, cfg)
+						setWWWAuthenticate(w, r, cfg)
 						if errors.Is(err, auth.ErrUserInactive) {
 							RespondError(w, http.StatusUnauthorized, "User account is inactive")
 						} else {
@@ -229,7 +229,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 				}
 				// Nor is a chat token, which must not be sent on to anything that would check it elsewhere.
 				if errors.Is(err, auth.ErrTokenRevoked) || errors.Is(err, auth.ErrChatToken) {
-					setWWWAuthenticate(w, cfg)
+					setWWWAuthenticate(w, r, cfg)
 					RespondError(w, http.StatusUnauthorized, "Invalid token")
 					return
 				}
@@ -253,7 +253,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 				if oauthMgr := globalOAuthManager; oauthMgr != nil {
 					if exchUser := tryOIDCExchange(r.Context(), oauthMgr, tokenString); exchUser != nil {
 						if !exchUser.Active {
-							setWWWAuthenticate(w, cfg)
+							setWWWAuthenticate(w, r, cfg)
 							RespondError(w, http.StatusUnauthorized, "User account is inactive")
 							return
 						}
@@ -278,7 +278,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 				}
 
 				if errors.Is(err, user.ErrUserInactive) {
-					setWWWAuthenticate(w, cfg)
+					setWWWAuthenticate(w, r, cfg)
 					RespondError(w, http.StatusUnauthorized, "User account is inactive")
 					return
 				}
@@ -296,7 +296,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 					Str("endpoint", r.URL.Path).
 					Str("method", r.Method).
 					Msg("Failed to validate bearer token as JWT or API key")
-				setWWWAuthenticate(w, cfg)
+				setWWWAuthenticate(w, r, cfg)
 				RespondError(w, http.StatusUnauthorized, "Invalid token")
 				return
 			}
@@ -315,7 +315,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 				return
 			}
 
-			setWWWAuthenticate(w, cfg)
+			setWWWAuthenticate(w, r, cfg)
 			RespondError(w, http.StatusUnauthorized, "Authentication required")
 		}
 	}
@@ -462,12 +462,13 @@ func GetAuthenticatedUser(ctx context.Context) (*user.User, bool) {
 	return user, ok
 }
 
-func setWWWAuthenticate(w http.ResponseWriter, cfg *config.Config) {
-	if cfg.Server.RootURL != "" {
-		w.Header().Set("WWW-Authenticate",
-			fmt.Sprintf(`Bearer resource_metadata="%s/.well-known/oauth-protected-resource"`,
-				cfg.Server.RootURL))
+// setWWWAuthenticate tells an app where to sign in. Without a root URL it does so only for an address of this machine, so a forged Host cannot point an app anywhere else.
+func setWWWAuthenticate(w http.ResponseWriter, r *http.Request, cfg *config.Config) {
+	root, derived := PublicRootURL(r, cfg)
+	if root == "" || derived && !isLoopback(root) {
+		return
 	}
+	w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer resource_metadata="%s/.well-known/oauth-protected-resource"`, root))
 }
 
 // tryOIDCExchange tries a JWT from each registered OIDC provider first as an ID token, then as an access token, and each provider accepts either only when it signed the token for Marmot's client ID or an allowed audience.

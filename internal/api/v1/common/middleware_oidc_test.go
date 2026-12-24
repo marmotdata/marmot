@@ -489,3 +489,37 @@ func TestWithAuth_WWWAuthenticate_NoRootURL(t *testing.T) {
 		t.Fatalf("expected no WWW-Authenticate header when RootURL is empty, got %q", wwwAuth)
 	}
 }
+
+// Without a root URL an app is told where to sign in only when that is this machine.
+func TestWithAuth_WWWAuthenticate_OnThisMachine(t *testing.T) {
+	handler := WithAuth(&mockUserService{}, &mockAuthService{}, &config.Config{})(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("handler should not be called")
+	})
+	for _, tc := range []struct{ host, forwarded, want string }{
+		{host: "127.0.0.1:8080", want: "http://127.0.0.1:8080"},
+		{host: "localhost:8080", want: "http://localhost:8080"},
+		{host: "[::1]:8080", want: "http://[::1]:8080"},
+		{host: "marmot.example.com"},
+		{host: "192.168.1.4:8080"},
+		{host: "localhost.example.com:8080"},
+		{host: "127.0.0.1.example.com"},
+		{host: "127.0.0.1@example.com"},
+		{host: "127.0.0.1:8080", forwarded: "evil.example.com"},
+		{host: `127.0.0.1", resource_metadata="http://evil.example.com`},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", nil)
+		req.Host = tc.host
+		if tc.forwarded != "" {
+			req.Header.Set("X-Forwarded-Host", tc.forwarded)
+		}
+		rec := httptest.NewRecorder()
+		handler(rec, req)
+		want := ""
+		if tc.want != "" {
+			want = `Bearer resource_metadata="` + tc.want + `/.well-known/oauth-protected-resource"`
+		}
+		if got := rec.Header().Get("WWW-Authenticate"); rec.Code != http.StatusUnauthorized || got != want {
+			t.Errorf("%+v: got %d and %q, want %q", tc, rec.Code, got, want)
+		}
+	}
+}

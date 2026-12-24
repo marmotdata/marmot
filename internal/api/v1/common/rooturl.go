@@ -1,6 +1,7 @@
 package common
 
 import (
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -40,4 +41,14 @@ func PublicRootURL(r *http.Request, cfg *config.Config) (string, bool) {
 func firstHeaderValue(r *http.Request, name string) string {
 	v, _, _ := strings.Cut(r.Header.Get(name), ",")
 	return strings.TrimSpace(v)
+}
+
+// isLoopback reports whether an address is one of this machine's own.
+func isLoopback(address string) bool {
+	u, err := url.Parse(address)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
 }

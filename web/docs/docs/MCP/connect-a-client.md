@@ -14,7 +14,7 @@ Add Marmot to an AI client so it can search your catalog, trace lineage and look
 ## Before you start
 
 - Marmot is served over HTTPS at the address people use, such as `https://marmot.example.com`.
-- `server.root_url` is set to that address in the [configuration](../Configure/index.md). Clients find Marmot's sign-in from it, so without it a client gets `401` and never opens a sign-in.
+- `server.root_url` is set to that address in the [configuration](../Configure/index.md). Clients find Marmot's sign-in from it, so without it a client gets `401` and never opens a sign-in. A client on the machine Marmot runs on needs neither: connect it to `http://127.0.0.1:8080/api/v1/mcp`.
 - Your role has `assets:view`, `glossary:view` and `teams:view`. The built-in `user` role has all three.
 
 The MCP endpoint is your Marmot address followed by `/api/v1/mcp`. On **Home**, select **Connect to Marmot** and open the **Agent** tab to copy it, with the command for Claude Code:
