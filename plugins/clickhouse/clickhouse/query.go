@@ -241,8 +241,8 @@ var (
 	// heredocTag opens a string that ends at the same tag, such as $$ or $body$.
 	heredocTag = regexp.MustCompile(`^\$\w*\$`)
 	plainName  = regexp.MustCompile(`^\w+$`)
-	// lineComment opens a comment that ends with its line. ClickHouse takes a minus sign for a hyphen too.
-	lineComment = regexp.MustCompile(`^(?:[-−]{2}|//|#)`)
+	// lineComment opens a comment that ends with its line.
+	lineComment = regexp.MustCompile(`^(?:--|//|#)`)
 )
 
 // quotedName is what sqlCode puts for a name in quotes. A function may be called by its name in quotes, so a plain one is kept.
