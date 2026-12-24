@@ -12429,9 +12429,9 @@ The **Plugins** page creates and runs [pipelines](Pipelines.md) from a form, whi
 
 1. On **Plugins**, select **Add plugin**, or pick a plugin under **Add a source**.
 2. Under **Choose plugin**, search for your source, select it and select **Continue**.
-3. Under **Basic info**, enter a **Pipeline name**, such as `marketplace-postgres`, and select **Continue**.
+3. Under **Basic info**, keep the **Pipeline name** or enter your own, such as `marketplace-postgres`, and select **Continue**.
 4. Under **Configure**, fill in the connection details. **Test connection** lists what the plugin can see without changing the catalog. For a plugin marked **Supports querying**, turn on **Let agents and people query this source** if it should answer read-only queries. Select **Check and continue**.
-5. Under **Schedule and filters**, turn on **Run on a schedule** if it should run by itself, choose when the **First run** happens and select **Create pipeline**.
+5. Under **Schedule and filters**, turn on **Run on a schedule** if it should run again by itself and select **Create pipeline**. The first run starts straight away.
 
 The plugin chosen:
 
@@ -12794,7 +12794,7 @@ docker compose up -d
 
 On **Plugins**, select **Add plugin**, choose **Docker** and give the pipeline a name, such as `home-server`.
 
-Under **Configure**, enter `tcp://docker-proxy:2375` as the **Docker endpoint**. Nothing else is needed. Continue to the end and select **Create pipeline**, then **Run now** on its row.
+Under **Configure**, enter `tcp://docker-proxy:2375` as the **Docker endpoint**. Nothing else is needed. Continue to the end and select **Create pipeline**. The first run starts by itself.
 
 Open **Discover** to see the host with everything on it. If [Ask Marmot](../ask-marmot.md) has a model connected, ask it something:
 
@@ -16172,7 +16172,7 @@ The **Configure** step, filled in:
 
 The host is `marketplace` because that's the service's name on the Docker Compose network. **Answer queries** is on, so agents and people can also query the sample database through Marmot, read only. Leave **Query Database** empty: queries then run in `marketplace`, the only database on this server that holds tables. See [Query your data](query-data.md).
 
-The first run starts by itself, because the pipeline answers queries. It takes a few seconds. To run it again later, select **Run now** on the pipeline's page. When the run finishes it shows what it added: two databases (`marketplace` and PostgreSQL's own `postgres`), the three tables and the view. See [Read pipeline runs](Populating/runs.md) for what a run records.
+The first run starts by itself. It takes a few seconds. To run it again later, select **Run now** on the pipeline's page. When the run finishes it shows what it added: two databases (`marketplace` and PostgreSQL's own `postgres`), the three tables and the view. See [Read pipeline runs](Populating/runs.md) for what a run records.
 
 Open **Discover**. The six assets are listed, with filters for their type and provider down the side:
 
@@ -17334,7 +17334,7 @@ In Marmot, open **Plugins** and pick your system under **Add a source**:
 1. Enter a **Pipeline name**, such as `warehouse`, and select **Continue**.
 2. Fill in the connection details and select **Check and continue**.
 3. Select **Create pipeline**.
-4. A source that answers queries, such as a database, starts its first run by itself. If the pipeline's page says it has not run yet, select **Run now**.
+4. The first run starts by itself. If the pipeline's page says it has not run yet, select **Run now**.
 
 When the run finishes, open **Discover**. Your source's tables, topics or files are listed there, and you can search them alongside glossary terms, data products and teams:
 
