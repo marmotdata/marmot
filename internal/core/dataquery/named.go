@@ -2,7 +2,6 @@ package dataquery
 
 import (
 	"context"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -14,7 +13,7 @@ import (
 
 // A plugin says which tables a statement reads, but a database may leave out of its plan what it answers without reading rows. This file reads the statement on its own for the names that stand where a table does, so that a plan without one of them is not taken for complete. It is no parser: it knows the places a table can stand in, not what the statement means.
 //
-// Known to be missed, and left to the plugins: what a function reads outside a table's place, a function of somebody's own that has a name in fromValues or that of a planned table, a table's name after IN without brackets, and what follows a quote beyond ASCII, which ClickHouse takes for a quote.
+// Known to be missed, and left to the plugins: what a function reads outside a table's place, a function of somebody's own that has a name in fromValues or that of a planned table, a table's name after IN without brackets, what follows a quote beyond ASCII, which ClickHouse takes for a quote, a FROM right after the money $. of SQL Server, and one after a column called is that is given the name distinct, where DISTINCT ON or TOP stands before it.
 
 type sqlKind int
 
@@ -157,8 +156,8 @@ func lowered(s string) string {
 	return strings.ToLower(s)
 }
 
-// tokens splits a statement, or reports false when a string, a name or a comment has no end, which no database would run either.
-func (r reading) tokens(s string) ([]sqlToken, bool) {
+// tokens splits a statement. ends is false when a string, a name or a comment has no end, which no database would run either, and sure is false when one can end elsewhere for some source.
+func (r reading) tokens(s string) (toks []sqlToken, ends, sure bool) {
 	out := make([]sqlToken, 0, len(s)/4)
 	// escaped is set after a string in which a backslash escapes, because the string can go on after a line break
 	joined, escaped := false, false
@@ -190,14 +189,14 @@ func (r reading) tokens(s string) ([]sqlToken, bool) {
 		case strings.HasPrefix(s, "/*"):
 			end := commentEnd(s, r.nested)
 			if end < 0 {
-				return nil, false
+				return nil, false, true
 			}
 			s, joined = s[end:], false
 		case r.dollars && c == '$' && dollarTag(s) != "":
 			tag := dollarTag(s)
 			end := strings.Index(s[len(tag):], tag)
 			if end < 0 {
-				return nil, false
+				return nil, false, true
 			}
 			add(sqlToken{kind: sqlString}, end+2*len(tag))
 		case c == '\'' || c == '"' || c == '`' || r.brackets && c == '[':
@@ -207,8 +206,11 @@ func (r reading) tokens(s string) ([]sqlToken, bool) {
 			}
 			goesOn := r.escapes && c == '\'' && (escaped || joined && len(out) > 0 && out[len(out)-1].is("e"))
 			n, text := r.quoted(s, backslash || goesOn)
-			if n < 0 || joined && len(out) > 0 && otherEnd(out[len(out)-1], s[:n]) {
-				return nil, false
+			if n == otherEnd || n > 0 && joined && len(out) > 0 && endsElsewhere(out[len(out)-1], s[:n]) {
+				return nil, false, false
+			}
+			if n == noEnd {
+				return nil, false, true
 			}
 			add(sqlToken{kind: kind, text: text, quote: s[0], open: c == '"'}, n)
 			escaped = goesOn
@@ -229,11 +231,14 @@ func (r reading) tokens(s string) ([]sqlToken, bool) {
 			add(sqlToken{kind: sqlSymbol, text: s[:size]}, size)
 		}
 	}
-	return out, !hinted
+	return out, !hinted, true
 }
 
-// otherEnd reports whether a string can end elsewhere than where it was read to, for the letters before it.
-func otherEnd(before sqlToken, text string) bool {
+// noEnd and otherEnd are what quoted gives for a string that does not end, or may do so elsewhere for some source.
+const noEnd, otherEnd = -1, -2
+
+// endsElsewhere reports whether a string can end elsewhere than where it was read to, for the letters before it.
+func endsElsewhere(before sqlToken, text string) bool {
 	return before.is("q", "nq") || before.is("b", "r", "br", "rb") && strings.Contains(text, `\`+text[:1])
 }
 
@@ -263,20 +268,24 @@ func dollarTag(s string) string {
 	return s[:end+2]
 }
 
-// quoted is the length of what the quote at the start of s holds, with its quotes, and the text in it, or -1 without an end.
+// quoted is the length of what the quote at the start of s holds, with its quotes, and the text in it, or noEnd or otherEnd.
 func (r reading) quoted(s string, backslash bool) (int, string) {
 	quote := s[:1]
 	if quote == "[" {
 		quote = "]"
 	}
 	if three := strings.Repeat(quote, 3); r.triple && quote != "]" && strings.HasPrefix(s, three) {
-		if end := strings.Index(s[3:], three); end >= 0 && !(backslash && strings.Contains(s[3:end+6], `\`+quote)) {
-			return end + 6, s[3 : end+3]
+		end := strings.Index(s[3:], three)
+		if end < 0 {
+			return noEnd, ""
 		}
-		return -1, ""
+		if backslash && strings.Contains(s[3:end+6], `\`+quote) {
+			return otherEnd, ""
+		}
+		return end + 6, s[3 : end+3]
 	}
 	if end := strings.Index(s[1:], quote) + 1; end == 0 {
-		return -1, ""
+		return noEnd, ""
 	} else if !strings.HasPrefix(s[end+1:], quote) && !(backslash && strings.Contains(s[:end], `\`)) {
 		return end + 1, s[1:end]
 	}
@@ -296,7 +305,7 @@ func (r reading) quoted(s string, backslash bool) (int, string) {
 			return i + 1, text.String()
 		}
 	}
-	return -1, ""
+	return noEnd, ""
 }
 
 // frame is what stands between one pair of brackets.
@@ -316,9 +325,6 @@ type frame struct {
 	itself bool
 }
 
-// restOfNumber is what letters and digits can go on with a number and hide no word.
-var restOfNumber = regexp.MustCompile(`^(?i:[e_][0-9_]*|x[0-9a-f_]+|o[0-7_]+|b[01_]+|[a-z])$`)
-
 var (
 	// fromValues are functions in a table's place that only work on the values they are given.
 	fromValues = []string{"unnest", "generate_series", "generate_subscripts", "generate_date_array", "generate_timestamp_array", "generate_array", "flatten", "explode", "explode_outer", "posexplode", "posexplode_outer", "inline", "range", "numbers", "values", "sequence", "json_table", "json_each", "json_tree", "json_array_elements", "json_array_elements_text", "jsonb_array_elements", "jsonb_array_elements_text", "jsonb_each", "jsonb_each_text", "json_object_keys", "jsonb_object_keys", "jsonb_to_recordset", "json_to_recordset", "openjson", "string_split", "split_to_table", "string_to_table", "regexp_split_to_table", "regexp_matches", "jsonb_path_query"}
@@ -326,6 +332,8 @@ var (
 	selfNaming = []string{"sql-server", "sqlite", "oracle", "snowflake"}
 	// inRows are those where a table's name before a dot means a column of its rows, which FROM can then list.
 	inRows = []string{"bigquery", "spanner", "redshift"}
+	// hidden are the words that would be missed if some source parted them from the number they stand behind.
+	hidden = []string{"from", "join", "cross", "outer", "union", "except", "intersect", "minus"}
 	// firstWords begin what is read here. Without one of them a statement is in no SQL, or does more than read.
 	firstWords = []string{"select", "with", "from", "table", "values", "pivot", "unpivot", "summarize", "describe", "desc", "show", "explain"}
 )
@@ -361,7 +369,7 @@ func (n *nameScan) give(f *frame, name string) {
 // forget ends what the tables of a SELECT are called, which the next one does not know.
 func (n *nameScan) forget(f *frame) {
 	f.names = slices.DeleteFunc(f.names, func(name string) bool {
-		if name[:1] != "\x00" {
+		if !strings.HasPrefix(name, "\x00") {
 			return false
 		}
 		n.given[name]--
@@ -374,7 +382,7 @@ func (n *nameScan) glued(i int) bool {
 	t, next := n.at(i), n.at(i+1)
 	word := next.kind == sqlWord && next.joined
 	// Outside quotes a backslash is only known from \N
-	return t.kind == sqlNumber && word && !restOfNumber.MatchString(next.text) || t.symbol(`\`) && !(word && next.is("n"))
+	return t.kind == sqlNumber && word && slices.ContainsFunc(hidden, func(end string) bool { return strings.HasSuffix(strings.ToLower(next.text), end) }) || t.symbol(`\`) && !(word && next.is("n"))
 }
 
 // compared reports whether the FROM at i belongs to IS DISTINCT FROM or IS NOT DISTINCT FROM.
@@ -616,7 +624,7 @@ func (n *nameScan) table(i int) int {
 		}
 		break
 	}
-	if next := n.at(i + 1); next.symbol("#") || next.symbol("@") && n.dialect != "cockroachdb" || next.symbol(":") {
+	if next := n.at(i + 1); next.symbol("#") && next.joined || next.symbol("@") && !n.sameTable(i+2) || next.symbol(":") {
 		// The name goes on, belongs to another database or is what the table after it is called
 		n.unknown = true
 		return i
@@ -657,6 +665,19 @@ func (n *nameScan) table(i int) int {
 	return i
 }
 
+// sameTable reports whether what stands at i, behind a table's name and an @, says how to read that table: its index or its version.
+func (n *nameScan) sameTable(i int) bool {
+	switch t := n.at(i); n.dialect {
+	case "cockroachdb":
+		return true
+	case "spanner":
+		return t.symbol("{")
+	case "databricks":
+		return strings.HasPrefix(t.low, "v") && strings.Trim(t.low[1:], "0123456789") == ""
+	}
+	return false
+}
+
 // aliased is what a table is called by, which no name that fold gives begins as.
 func aliased(t sqlToken) string { return "\x00" + strings.ToLower(t.text) }
 
@@ -683,6 +704,12 @@ func (n *nameScan) fold(t sqlToken) string {
 
 // notNamed gives the tables a statement names that are not among the planned MRNs, each as the MRNs it would have if it were a view beside one of them. sure is false when the statement has something in a table's place that is no name, is too much to read or was not read to its end.
 func notNamed(ctx context.Context, dialect, statement string, planned []string) (missing [][]string, sure bool) {
+	defer func() {
+		if problem := recover(); problem != nil {
+			log.Error().Interface("problem", problem).Msg("Could not read a statement for its names; it needs access to the whole source")
+			missing, sure = nil, false
+		}
+	}()
 	if len(statement) > maxRead {
 		return nil, false
 	}
@@ -716,12 +743,12 @@ func notNamed(ctx context.Context, dialect, statement string, planned []string) 
 		if ctx.Err() != nil {
 			return nil, false
 		}
-		toks, ok := r.tokens(statement)
-		if !ok && r.hints {
-			// Some of its comments may run and others not
+		toks, closed, certain := r.tokens(statement)
+		if !certain || !closed && r.hints {
+			// Without an end some of its comments may run and others not
 			return nil, false
 		}
-		if !ok {
+		if !closed {
 			continue
 		}
 		if settled[dialect] == "" && !begins(toks).is(firstWords...) {
