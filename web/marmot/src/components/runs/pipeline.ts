@@ -478,6 +478,25 @@ const isGroup = (value: ConfigValue): value is ConfigObject =>
 	!!value && typeof value === 'object' && !Array.isArray(value);
 const isSame = (a: ConfigValue, b: ConfigValue) => JSON.stringify(a) === JSON.stringify(b);
 
+const isEmpty = (value: ConfigValue) => value === undefined || value === null || value === '';
+
+/** Whether nothing was chosen in a group: its settings are those the form opened with, and one typed and emptied again counts as never filled in. */
+const nothingChosen = (
+	value: ConfigObject,
+	shown: ConfigObject,
+	touched: string[],
+	prefix: string
+): boolean =>
+	[...new Set([...Object.keys(value), ...Object.keys(shown)])].every((key) => {
+		const now = value[key];
+		const then = shown[key];
+		const path = prefix + key;
+		if (isEmpty(now) && isEmpty(then)) return true;
+		if (isGroup(now) && isGroup(then) && !touched.includes(path))
+			return nothingChosen(now, then, touched, `${path}.`);
+		return isSame(now, then) && !touched.some((t) => t === path || t.startsWith(`${path}[`));
+	});
+
 function keepUntouched(
 	config: ConfigObject,
 	// What was sent of the form as it opened, and all it showed, which differ by the fields a condition hid
@@ -502,6 +521,11 @@ function keepUntouched(
 			else if (path === 'tls.enabled' && typeof value === 'boolean') out[key] = value;
 		} else if (isGroup(value) && isGroup(shown[key]) && !touched.includes(path)) {
 			const before = saved[key];
+			// A group that was not saved and in which nothing was chosen says nothing, while an empty one can mean something else to the plugin
+			if (!before && nothingChosen(value, shown[key], touched, `${path}.`)) {
+				if (had) out[key] = before;
+				continue;
+			}
 			out[key] = keepUntouched(
 				value,
 				shown[key],

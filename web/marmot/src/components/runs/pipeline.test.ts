@@ -228,4 +228,10 @@ test('the form shows TLS as the Kafka plugin takes it, and an edit beside it doe
 	assert.deepEqual(addCertificate({ tls: {} }), off);
 	assert.deepEqual(addCertificate({ tls: { ca_cert_path: '' } })[0], false);
 	assert.deepEqual(addCertificate({ tls: { enabled: false } }), off);
+	// Typed and emptied again, the group is as it was: not there
+	for (const saved of [{}, { tls: null }] as ConfigObject[]) {
+		const { config, ...opened } = openConfig(saved, spec);
+		(config.tls as ConfigObject).ca_cert_path = '';
+		assert.deepEqual(configToSave(config, opened, ['tls.ca_cert_path'], spec), saved);
+	}
 });

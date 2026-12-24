@@ -733,8 +733,18 @@ test('random edits of real plugins send what was edited and nothing else', () =>
 		for (const path of page.touched) {
 			const value = page.at(path);
 			if (value === undefined || !visible(path.split('.')[0])) continue;
-			for (const [at, v] of leaves(value, path))
+			const group = path.split('.')[0];
+			for (const [at, v] of leaves(value, path)) {
+				// Left empty in a group that was not saved, it chose nothing, and the group is not sent when nothing else in it was chosen
+				if (
+					v === '""' &&
+					path !== group &&
+					!saved[group] &&
+					![...sent.keys()].some((k) => k.startsWith(`${group}.`))
+				)
+					continue;
 				assert.equal(sent.get(at), v, `${path} was edited: ${why}`);
+			}
 		}
 	}
 	assert.ok(edits > 5000);
