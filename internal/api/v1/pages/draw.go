@@ -12,6 +12,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/datapage"
+	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/safetext"
 )
@@ -162,7 +163,7 @@ func cardOf(r datapage.Result, at time.Time) *assistant.QueryCard {
 
 // draftOf is the page an answer starts: its question as the title, then its words and its results in the order it shows them.
 func draftOf(a *assistant.PageAnswer) datapage.Draft {
-	d := datapage.Draft{Title: a.Question, MadeFrom: a.QuestionID, Asked: a.Question, Words: a.Words, WrittenFor: a.At, Holds: a.Holds}
+	d := datapage.Draft{Title: llm.RedactMessage(a.Question), MadeFrom: a.QuestionID, Asked: a.Question, Words: a.Words, WrittenFor: a.At, Holds: a.Holds}
 	if short := []rune(safetext.Line(d.Title)); len(short) > maxTitle {
 		d.Title = string(short[:maxTitle-1]) + "…"
 	}

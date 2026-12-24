@@ -1488,7 +1488,7 @@
 	"assistant_composer_placeholder": "Ask a question, or ask Marmot to do something",
 	"assistant_confirm_approve": "To approve {name}",
 	"assistant_credential_connect": "Connect a source instead",
-	"assistant_credential_warning": "This looks like it holds a password, key or token. Your model has seen it, so change it if it's real.",
+	"assistant_credential_warning": "This looks like it holds a password or key. If it's real, change it.",
 	"assistant_delete": "Delete conversation",
 	"assistant_draft_access": "Access",
 	"assistant_draft_access_yours": "Yours",

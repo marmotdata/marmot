@@ -3,6 +3,7 @@ package llm
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -89,24 +90,33 @@ var likelyPatterns = []secretPattern{
 	{re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://:([^/\s@]+)@`), value: 1},
 }
 
-// MayHoldSecret reports whether a message a person wrote looks like it holds a credential, for them to be told that the model has seen it.
-func MayHoldSecret(text string) bool {
-	if CheckNoSecrets(text) != nil {
-		return true
-	}
-	for _, p := range likelyPatterns {
+// messagePatterns are all that a person's own message is looked through for.
+var messagePatterns = slices.Concat(secretPatterns, likelyPatterns)
+
+// SecretsIn returns what looks like a credential in a message a person wrote.
+func SecretsIn(text string) []string {
+	var out []string
+	for _, p := range messagePatterns {
 		for _, m := range p.re.FindAllStringSubmatch(text, -1) {
 			if credentialValue(p, m) {
-				return true
+				out = append(out, m[p.value])
 			}
 		}
 	}
-	return false
+	return out
 }
 
+// MayHoldSecret reports whether a message a person wrote looks like it holds a credential, for them to be told so.
+func MayHoldSecret(text string) bool { return len(SecretsIn(text)) > 0 }
+
+// RedactMessage takes out of a person's message what SecretsIn finds, for where Marmot repeats it, such as a title.
+func RedactMessage(text string) string { return redact(messagePatterns, text) }
+
 // RedactSecrets replaces what looks like a credential in text from outside the conversation, such as a tool's result, so it never reaches the model. Refusing would stop a run over text nobody in it wrote, so the value is removed instead.
-func RedactSecrets(text string) string {
-	for _, p := range secretPatterns {
+func RedactSecrets(text string) string { return redact(secretPatterns, text) }
+
+func redact(patterns []secretPattern, text string) string {
+	for _, p := range patterns {
 		if !p.re.MatchString(text) {
 			continue
 		}

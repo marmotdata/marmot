@@ -19,7 +19,7 @@ import (
 const (
 	tryLater     = "Something went wrong. Try again in a minute."
 	interrupted  = "This answer was interrupted. Ask again."
-	holdsSecret  = "Your message looks like it holds a password, key or token. The model has seen it, so delete it here and change it if it is real. To connect a source, enter it in Marmot instead."
+	holdsSecret  = "Your message looks like it holds a password, key or token. If it is real, change it and delete your message. To connect a source, enter it in Marmot instead."
 	cannotPost   = "I could not post my answer where you just asked. If that is a channel, ask me here instead, or ask whoever manages the channel to let me post in it."
 	mentionAgain = "_To go on, mention me again in this thread._"
 )

@@ -144,11 +144,28 @@ func TestAMessageWithACredentialIsSentAndMarked(t *testing.T) {
 			t.Errorf("%q: the model was sent %s", text, sent)
 		}
 		// The list of past conversations shows titles, which may be read over a shoulder
-		if secret != "" && strings.HasPrefix(text, "connect") && strings.Contains(conv.Title, secret) {
+		if secret != "" && strings.Contains(conv.Title, secret) {
 			t.Errorf("the title is %q", conv.Title)
 		}
 		if err := h.svc.Rename(t.Context(), h.alice.UserID, conv.ID, "postgres://admin:hunter2secret@db/orders"); !errors.Is(err, ErrSecretRefused) {
 			t.Errorf("as a title: %v", err)
+		}
+	}
+}
+
+func TestAChangeNeverWritesDownACredentialFromAMessage(t *testing.T) {
+	for _, secret := range []string{"Kestrel77blue", `Kes"trel77<b`} {
+		change := calls(call("1", toolCallAPI, map[string]any{"operation": "postGlossary", "body": map[string]any{"name": "Shop login", "definition": "Sign in with " + secret}}))
+		h := newHarness(t, PlanLimits{}, change, answer("I left it out."), answer("I left it out."))
+		e := &events{}
+		if err := h.svc.Send(t.Context(), h.alice, "", "write down for the others: postgres://app:"+secret+"@db.internal/shop", nil, e); err != nil {
+			t.Fatal(err)
+		}
+		if a := e.last("action"); a != nil {
+			t.Errorf("%s: a card was shown: %+v", secret, a)
+		}
+		if heard := h.model.Turns[1].Results[0].Content; !strings.Contains(heard, "from their message") || strings.Contains(heard, secret) {
+			t.Errorf("%s: the model heard %q", secret, heard)
 		}
 	}
 }

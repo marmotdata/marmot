@@ -384,3 +384,10 @@ func TestUnitsComeFromTheCatalogue(t *testing.T) {
 	}}}})
 	assert.Empty(t, p.Parts[0].Result.Unit)
 }
+
+func TestAPageIsNotNamedByACredential(t *testing.T) {
+	d := draftOf(&assistant.PageAnswer{Question: "How many orders are in postgres://app:Kestrel77blue@db.internal/shop?"})
+	if d.Title != "How many orders are in postgres://app:[redacted]@db.internal/shop?" {
+		t.Errorf("the title is %q", d.Title)
+	}
+}

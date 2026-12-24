@@ -89,7 +89,7 @@ Open **Ask Marmot** and ask "What can Marmot do?". An answer appears with the mo
 | "The model reached the most it can write at once before it finished." | Ask for one thing at a time, or raise **Maximum output tokens** for the model in **Settings → Models**. |
 | "The model asked for a lookup in a form its own server could not read" | The model wrote a broken request twice in a row. Ask again. If it happens often, use a larger model. |
 | "That took too many steps, so Marmot stopped. Try a narrower question." | Ask about fewer things at once. If it happens often, use a larger model. |
-| "This looks like it holds a password, key or token." | The message was sent, so the model has seen it. If the credential is real, change it, then delete the conversation. Enter credentials on the page for a [new pipeline](../Plugins/index.md) and not in the chat. |
+| "This looks like it holds a password or key." | The message was sent to your model as you wrote it. If the credential is real, change it, then delete the conversation. Enter credentials on the page for a [new pipeline](../Plugins/index.md) and not in the chat. |
 | Ask Marmot can't find something you know exists | Check that the person asking can open it in **Discover**, then ask for it by its exact name. |
 | Ask Marmot can't query a source | The person needs `assets:query`, and the source needs [querying turned on](../query-data.md#turn-on-querying-for-a-source). |
 

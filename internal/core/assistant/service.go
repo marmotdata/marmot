@@ -396,7 +396,7 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 		if err != nil {
 			return err
 		}
-		conv, err := s.store.createConversation(ctx, c.UserID, truncate(oneLine(llm.RedactSecrets(text)), maxTitleRunes), nonce, c.Via.Surface, now)
+		conv, err := s.store.createConversation(ctx, c.UserID, truncate(oneLine(llm.RedactMessage(text)), maxTitleRunes), nonce, c.Via.Surface, now)
 		if err != nil {
 			return err
 		}
@@ -1742,6 +1742,30 @@ func narrates(calls []llm.ToolCall, ops map[string]*Operation) bool {
 	return lookup
 }
 
+// repeatsSecret reports whether a change would write down what looked like a credential in a message of the person's in this conversation.
+func (s *Service) repeatsSecret(ctx context.Context, convID string, body json.RawMessage) bool {
+	messages, err := s.store.messages(ctx, convID)
+	if err != nil {
+		return false
+	}
+	for _, m := range messages {
+		var wrote struct {
+			Text       string `json:"text"`
+			Credential bool   `json:"credential"`
+		}
+		if m.Role != "user" || json.Unmarshal(m.Body, &wrote) != nil || !wrote.Credential {
+			continue
+		}
+		for _, secret := range llm.SecretsIn(wrote.Text) {
+			quoted, err := json.Marshal(secret)
+			if err == nil && (bytes.Contains(body, []byte(secret)) || bytes.Contains(body, quoted[1:len(quoted)-1])) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // asksForChange reports whether a call names an operation that changes something, through call_api or as a tool of its own.
 func asksForChange(call llm.ToolCall, ops map[string]*Operation) bool {
 	name := call.Name
@@ -2091,6 +2115,9 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			}
 			if problem != "" {
 				return fail(problem)
+			}
+			if s.repeatsSecret(ctx, convID, in.Body) {
+				return fail("The person was not asked and nothing changed: this holds the password or key from their message, and others could read it. Leave it out and say where it is kept instead.")
 			}
 			if problem := lostDescription(ctx, tr, p, in.PathParams); problem != "" {
 				return fail(problem)

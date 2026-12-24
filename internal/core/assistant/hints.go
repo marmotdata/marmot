@@ -359,7 +359,7 @@ func credentialNote(text string) string {
 	if !llm.MayHoldSecret(text) {
 		return ""
 	}
-	return "\n\n(Their message looks like it holds a password, key or token, and Marmot has told them so. Never write it in your answer, a lookup, a query or a change. To connect a source, offer its page, where they enter it. Answer the rest as usual.)"
+	return "\n\n(Their message looks like it holds a password, key or token, and Marmot marks it for them. Never write it in your answer, a lookup, a query or a change. To connect a source, offer its page, where they enter it. Answer the rest as usual.)"
 }
 
 // howToNote is added to a question that asks how to do something. gpt-oss answered "How do I connect my AI agents over MCP?" with five clients set up in turn, and described menus in the console the page it read does not name, though the system prompt says both: it weighs the person's own message far more than a rule some thousands of tokens before it.
