@@ -31,7 +31,7 @@ func TestPagesMigrationBothWays(t *testing.T) {
 		return n
 	}
 	require.Equal(t, 7, left())
-	migrateTo(t, db, int32(version-1))
+	migrateTo(t, db, int32(version-1)) //nolint:gosec // a small number
 	require.Zero(t, left())
 	migrateTo(t, db, 0)
 	require.Equal(t, 7, left())

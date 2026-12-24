@@ -389,7 +389,7 @@ func TestTesterABasisReadAgainForAColumnWithASpace(t *testing.T) {
 
 // Rows and suggestions of every kind, made at random with a fixed seed: the page draws what the answer drew.
 func TestTesterThePageDrawsWhatTheAnswerDrewForRandomRows(t *testing.T) {
-	r := rand.New(rand.NewPCG(1, 2))
+	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // the same rows on every run
 	kinds := []string{ChartLine, ChartBar, ChartStacked, ChartMultiples, ChartHeatmap}
 	drawn, failed := map[string]int{}, 0
 	for range 20000 {
@@ -448,7 +448,7 @@ func TestTesterThePageDrawsWhatTheAnswerDrewForRandomRows(t *testing.T) {
 
 // How often a figure that is no longer true is named, for a ranking of ten depots whose words give the count of one. It measures and asserts nothing.
 func TestTesterHowOftenAWrongCountIsNamed(t *testing.T) {
-	r := rand.New(rand.NewPCG(3, 4))
+	r := rand.New(rand.NewPCG(3, 4)) //nolint:gosec // the same rows on every run
 	for _, most := range []int{100, 1000, 10000, 1000000} {
 		for name, statement := range map[string]string{
 			"a plain statement":      "SELECT depot, count(*) AS late FROM parcels GROUP BY depot",
