@@ -63,6 +63,11 @@ func TestSingleStatement(t *testing.T) {
 		"/* a comment; with a semicolon */ SELECT 1",
 		"SELECT 'it''s fine; really' FROM orders",
 		"SELECT 1 -- trailing comment with no newline",
+		`SELECT E'it\'s; fine'`,
+		`SELECT 'a\'; `,
+		"SELECT $$ a; ' $$, $1",
+		"SELECT 1 /* a /* nested; */ comment */;",
+		`SELECT note FROM orders WHERE name LIKE 'a\'`,
 	}
 	for _, s := range single {
 		assert.True(t, singleStatement(s), s)
@@ -74,6 +79,12 @@ func TestSingleStatement(t *testing.T) {
 		"DROP TABLE orders; SELECT * FROM orders",
 		"SELECT 'unterminated",
 		`SELECT "unterminated`,
+		`SELECT E'\''; SELECT 2 --'`,
+		"SELECT $$'$$; SELECT 2 --'",
+		"SELECT $a$'$a$; SELECT 2 --'",
+		"SELECT 1 /* /* */ ' */; SELECT 2 --'",
+		"SELECT $$ unterminated",
+		"SELECT 1 /* /* */ ;",
 	}
 	for _, s := range multiple {
 		assert.False(t, singleStatement(s), s)

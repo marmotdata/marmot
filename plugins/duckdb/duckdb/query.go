@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -92,7 +93,7 @@ func parseQueryConfig(raw pluginsdk.RawConfig) (*Config, error) {
 
 // openQueryDB opens path with the exact DSN discovery uses (see readOnlyDSN), and allows a handful of concurrent read-only connections since DuckDB permits several readers against the same file.
 func openQueryDB(ctx context.Context, path string) (*sql.DB, error) {
-	db, err := sql.Open("duckdb", readOnlyDSN(path))
+	db, err := openReadOnly(path)
 	if err != nil {
 		return nil, err
 	}
@@ -186,11 +187,11 @@ func isReadStatement(statement string) bool {
 			}
 			rest = rest[end+1:]
 		case strings.HasPrefix(rest, "/*"):
-			end := strings.Index(rest, "*/")
+			end := commentEnd(rest)
 			if end < 0 {
 				return false
 			}
-			rest = rest[end+2:]
+			rest = rest[end:]
 		default:
 			end := strings.IndexFunc(rest, func(r rune) bool {
 				return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
@@ -232,16 +233,30 @@ func redactLiterals(s string) (string, bool) {
 			i += end
 			out.WriteByte(' ')
 		case strings.HasPrefix(s[i:], "/*"):
-			end := strings.Index(s[i+2:], "*/")
+			end := commentEnd(s[i:])
 			if end < 0 {
 				return out.String(), false
 			}
-			i += end + 3
+			i += end - 1
 			out.WriteByte(' ')
+		case s[i] == '$' && !inWord(s, i) && dollarTag.MatchString(s[i:]):
+			tag := dollarTag.FindString(s[i:])
+			end := strings.Index(s[i+len(tag):], tag)
+			if end < 0 {
+				return out.String(), false
+			}
+			i += 2*len(tag) + end - 1
+			out.WriteByte('x')
 		case s[i] == '\'' || s[i] == '"':
 			quote := s[i]
 			closed := false
+			// In a string like E'it\'s' a backslash escapes the quote
+			escapes := quote == '\'' && i > 0 && (s[i-1] == 'e' || s[i-1] == 'E') && !inWord(s, i-1)
 			for i++; i < len(s); i++ {
+				if escapes && s[i] == '\\' {
+					i++
+					continue
+				}
 				if s[i] == quote {
 					if i+1 < len(s) && s[i+1] == quote {
 						i++
@@ -260,6 +275,36 @@ func redactLiterals(s string) (string, bool) {
 		}
 	}
 	return out.String(), true
+}
+
+// dollarTag opens a string that ends at the same tag, such as $$ or $body$.
+var dollarTag = regexp.MustCompile(`^\$(?:[\pL_\x80-\xff][\pL\pN_\x80-\xff]*)?\$`)
+
+// inWord reports whether the character at i goes on a name or number begun before it.
+func inWord(s string, i int) bool {
+	if i == 0 {
+		return false
+	}
+	c := s[i-1]
+	return c == '_' || c == '$' || c >= 0x80 || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// commentEnd is where the block comment that s begins with ends, or -1. Comments nest in DuckDB.
+func commentEnd(s string) int {
+	depth := 0
+	for i := 0; i+1 < len(s); i++ {
+		switch s[i : i+2] {
+		case "/*":
+			depth++
+			i++
+		case "*/":
+			i++
+			if depth--; depth == 0 {
+				return i + 1
+			}
+		}
+	}
+	return -1
 }
 
 // explainNode mirrors the parts of EXPLAIN (FORMAT JSON) output the planner needs. A scan of a real table or view names it under extra_info.Table as "<database>.<schema>.<name>"; DuckDB has no materialised views, so a statement over a view never reaches the planner as a view at all, it is rewritten into the view's defining query first and the plan names the view's own base tables instead. A table function such as range or read_csv names itself under extra_info.Function instead, with no asset behind it.

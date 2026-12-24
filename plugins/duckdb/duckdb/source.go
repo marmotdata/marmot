@@ -6,8 +6,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -176,10 +179,52 @@ func readOnlyDSN(path string) string {
 		"&lock_configuration=true"
 }
 
+// openReadOnly opens a file with readOnlyDSN. The driver takes what follows a ? for settings, so a path with one is refused. It loses the settings after a #, so a file with that in its path is opened through a link with a plain name.
+func openReadOnly(path string) (*sql.DB, error) {
+	if strings.Contains(path, "?") {
+		return nil, errors.New("DuckDB cannot open a file with a ? in its path: rename it, or leave out the settings after the path")
+	}
+	if !strings.Contains(path, "#") {
+		return sql.Open("duckdb", readOnlyDSN(path))
+	}
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := os.MkdirTemp("", "marmot-duckdb-")
+	if err != nil {
+		return nil, err
+	}
+	link := filepath.Join(dir, strings.ReplaceAll(filepath.Base(path), "#", "_"))
+	// Changes not yet in the file stand beside it, and DuckDB looks for them beside the link
+	for _, suffix := range []string{"", ".wal"} {
+		if err := os.Symlink(path+suffix, link+suffix); err != nil {
+			os.RemoveAll(dir)
+			return nil, err
+		}
+	}
+	connector, err := duckdb.NewConnector(readOnlyDSN(link), nil)
+	if err != nil {
+		os.RemoveAll(dir)
+		return nil, err
+	}
+	return sql.OpenDB(&linked{Connector: connector, dir: dir}), nil
+}
+
+// linked is an open database with the directory of its link, where DuckDB also puts what does not fit in memory. Both go when it is closed.
+type linked struct {
+	*duckdb.Connector
+	dir string
+}
+
+func (l *linked) Close() error {
+	return errors.Join(l.Connector.Close(), os.RemoveAll(l.dir))
+}
+
 func (s *Source) initConnection(ctx context.Context) error {
 	s.closeConnection()
 
-	db, err := sql.Open("duckdb", readOnlyDSN(s.config.Path))
+	db, err := openReadOnly(s.config.Path)
 	if err != nil {
 		return fmt.Errorf("opening database: %w", err)
 	}
