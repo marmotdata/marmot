@@ -43,7 +43,7 @@ type AuthConfig struct {
 
 // TLSConfig defines TLS options for the Kafka client.
 type TLSConfig struct {
-	Enabled    bool   `json:"enabled" description:"Whether to enable TLS"`
+	Enabled    bool   `json:"enabled" description:"Whether to enable TLS" default:"true"`
 	CertPath   string `json:"cert_path,omitempty" description:"Path to TLS certificate file"`
 	KeyPath    string `json:"key_path,omitempty" description:"Path to TLS key file"`
 	CACertPath string `json:"ca_cert_path,omitempty" description:"Path to TLS CA certificate file"`
@@ -107,11 +107,30 @@ func (c *Config) ApplyDefaults(rawConfig pluginsdk.RawConfig) {
 		c.TLS = &TLSConfig{
 			Enabled: true,
 		}
+	} else if *c.TLS != (TLSConfig{}) && !namesTLSEnabled(rawConfig) {
+		// Someone who gives a certificate wants TLS. An empty tls stays off, as the form of earlier versions wrote it for a pipeline without TLS.
+		c.TLS.Enabled = true
 	}
 
 	if c.Tools.MaxPartitions == 0 {
 		c.Tools.MaxPartitions = defaultMaxPartitions
 	}
+}
+
+// namesTLSEnabled reports whether the config says itself if TLS is on, in any case of letters, as the config is read.
+func namesTLSEnabled(rawConfig pluginsdk.RawConfig) bool {
+	given, err := pluginsdk.UnmarshalConfig[struct {
+		TLS map[string]any `json:"tls"`
+	}](rawConfig)
+	if err != nil {
+		return true
+	}
+	for key := range given.TLS {
+		if strings.EqualFold(key, "enabled") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {

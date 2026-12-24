@@ -234,7 +234,7 @@ const real: Record<string, unknown[]> = {
 			name: 'tls',
 			type: 'object',
 			fields: [
-				{ name: 'enabled', type: 'bool' },
+				{ name: 'enabled', type: 'bool', default: true },
 				{ name: 'cert_path', type: 'string' },
 				{ name: 'key_path', type: 'string' },
 				{ name: 'ca_cert_path', type: 'string' },
@@ -717,6 +717,8 @@ test('random edits of real plugins send what was edited and nothing else', () =>
 			path === 'source_type' || page.touched.some((t) => path === t || path.startsWith(`${t}.`));
 		for (const [path, value] of sent) {
 			if (mine(path)) continue;
+			// Kafka reads tls as a whole, so an edit beside the switch may send it as shown
+			if (path === 'tls.enabled' && page.touched.some((t) => t.startsWith('tls.'))) continue;
 			// A null that stood for a whole group gives way to the group
 			assert.equal(value, before.get(path), `${path} was not touched: ${why}`);
 		}
@@ -726,8 +728,6 @@ test('random edits of real plugins send what was edited and nothing else', () =>
 			const top = path.split('.')[0];
 			if (mine(path) || sent.get(path) === value) continue;
 			if (value === 'null' && page.touched.some((t) => t.startsWith(`${path}.`))) continue;
-			// A known fault, which has a test of its own below
-			if (value === 'null' && !visibleBefore.includes(top) && visible(top)) continue;
 			assert.ok(visibleBefore.includes(top) && !visible(top), `${path} was lost: ${why}`);
 		}
 		for (const path of page.touched) {
@@ -801,12 +801,56 @@ test('a list shows its default', () => {
 	assert.deepEqual(page.at('exclude_databases'), ['master', 'model', 'msdb', 'tempdb']);
 });
 
-test(
-	'Kafka shows that TLS is on',
-	{
-		todo: 'the plugin turns TLS on for a pipeline without tls, and its spec has no default for tls.enabled'
-	},
-	() => {
-		assert.equal(edit('kafka', { bootstrap_servers: 'k:9093' }).at('tls.enabled'), true);
+test('Kafka shows that TLS is on', () => {
+	assert.equal(edit('kafka', { bootstrap_servers: 'k:9093' }).at('tls.enabled'), true);
+});
+
+/** Whether the Kafka plugin connects with TLS, by loadConfig and the README: on without tls, off for an empty one, on beside any other setting unless enabled says otherwise. */
+const kafkaUsesTLS = (config: ConfigObject) => {
+	const tls = config.tls as ConfigObject | null | undefined;
+	if (!tls) return true;
+	if ('enabled' in tls) return tls.enabled === true;
+	return ['cert_path', 'key_path', 'ca_cert_path', 'skip_verify'].some((key) => tls[key]);
+};
+
+test('Kafka shows TLS as the saved config has it', () => {
+	const shapes = [undefined, null, {}, { skip_verify: false }, { ca_cert_path: '/ca.pem' }];
+	for (const tls of [...shapes, { enabled: false, ca_cert_path: '/ca.pem' }, { enabled: null }]) {
+		const saved: ConfigObject = tls === undefined ? {} : { tls };
+		assert.equal(edit('kafka', saved).at('tls.enabled') === true, kafkaUsesTLS(saved));
 	}
-);
+});
+
+test('Kafka connects as the form shows after any edit of TLS', () => {
+	const shapes = [undefined, null, {}, { skip_verify: false }, { ca_cert_path: '/ca.pem' }];
+	const edits: [string, ConfigValue][][] = [
+		[['ca_cert_path', '/new.pem']],
+		// Typed and taken out again
+		[
+			['ca_cert_path', '/new.pem'],
+			['ca_cert_path', '']
+		],
+		[['ca_cert_path', '']],
+		// Switched on and off again
+		[
+			['skip_verify', true],
+			['skip_verify', false]
+		],
+		[['enabled', false]],
+		[['enabled', true]]
+	];
+	const wrong: string[] = [];
+	for (const tls of shapes) {
+		for (const steps of edits) {
+			const page = edit('kafka', tls === undefined ? {} : { tls });
+			for (const [name, value] of steps) page.set(`tls.${name}`, value);
+			const sent = page.sent();
+			const shown = page.at('tls.enabled') === true;
+			if (shown !== kafkaUsesTLS(sent))
+				wrong.push(
+					`${JSON.stringify(tls)}, ${JSON.stringify(steps)}: shows ${shown}, sends ${JSON.stringify(sent.tls)}`
+				);
+		}
+	}
+	assert.deepEqual(wrong, []);
+});

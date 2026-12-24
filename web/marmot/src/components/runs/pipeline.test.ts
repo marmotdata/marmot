@@ -204,3 +204,28 @@ test('an edit sends what was edited and no default beside it', () => {
 		{ branches: 'all', owner: 'acme' }
 	);
 });
+
+test('the form shows TLS as the Kafka plugin takes it, and an edit beside it does not change that', () => {
+	const spec = [
+		{
+			...field('tls', 'object'),
+			fields: [{ ...field('enabled', 'bool'), default: true }, field('ca_cert_path')]
+		}
+	] as ConfigField[];
+	const addCertificate = (saved: ConfigObject) => {
+		const { config, ...opened } = openConfig(saved, spec);
+		const tls = config.tls as ConfigObject;
+		const shown = tls.enabled;
+		assert.deepEqual(configToSave(config, opened, [], spec), saved);
+		tls.ca_cert_path = '/ca.pem';
+		return [shown, configToSave(config, opened, ['tls.ca_cert_path'], spec).tls];
+	};
+	const on = [true, { enabled: true, ca_cert_path: '/ca.pem' }];
+	assert.deepEqual(addCertificate({}), on);
+	assert.deepEqual(addCertificate({ tls: null }), on);
+	assert.deepEqual(addCertificate({ tls: { ca_cert_path: '/old.pem' } }), on);
+	const off = [false, { enabled: false, ca_cert_path: '/ca.pem' }];
+	assert.deepEqual(addCertificate({ tls: {} }), off);
+	assert.deepEqual(addCertificate({ tls: { ca_cert_path: '' } })[0], false);
+	assert.deepEqual(addCertificate({ tls: { enabled: false } }), off);
+});

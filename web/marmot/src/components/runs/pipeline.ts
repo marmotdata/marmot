@@ -367,8 +367,16 @@ export function fillMissingDefaults(fields: ConfigField[], configObj: ConfigObje
 		if (field.type === 'object' && field.is_array) {
 			if (!Array.isArray(configObj[field.name])) configObj[field.name] = [];
 		} else if (field.type === 'object' && field.fields) {
-			if (!configObj[field.name] || typeof configObj[field.name] !== 'object')
-				configObj[field.name] = {};
+			const group = configObj[field.name];
+			if (!group || typeof group !== 'object') configObj[field.name] = {};
+			else if (
+				field.name === 'tls' &&
+				field.fields.some((f) => f.name === 'enabled' && f.default === true) &&
+				!('enabled' in group) &&
+				!Object.values(group).some(Boolean)
+			)
+				// An empty tls, as this form once wrote it, leaves TLS off, while one that is missing leaves it on
+				(group as ConfigObject).enabled = false;
 			fillMissingDefaults(field.fields, configObj[field.name] as ConfigObject);
 		} else if (field.type === 'multiselect') {
 			if (!Array.isArray(configObj[field.name]))
@@ -482,6 +490,8 @@ function keepUntouched(
 		);
 		if (!wasTouched && (isSame(value, shown[key]) || (had && isSame(value, sent[key])))) {
 			if (had) out[key] = saved[key];
+			// Without it the plugin tells from the settings beside it whether TLS is on, which may differ from what the form shows
+			else if (path === 'tls.enabled' && typeof value === 'boolean') out[key] = value;
 		} else if (isGroup(value) && isGroup(shown[key]) && !touched.includes(path)) {
 			const before = saved[key];
 			out[key] = keepUntouched(
