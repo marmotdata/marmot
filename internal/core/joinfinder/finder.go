@@ -4,6 +4,7 @@ package joinfinder
 import (
 	"cmp"
 	"context"
+	"errors"
 	"math"
 	"slices"
 	"time"
@@ -55,6 +56,22 @@ type Match struct {
 	Past    int64 `json:"past"`
 	Between int64 `json:"between"`
 	Holes   int64 `json:"holes"`
+}
+
+// What a Counter answers where nothing was asked. Any other error is that of a count that was made and gave no result.
+var (
+	// ErrMayNot means that the caller does not let this be counted, which another try would not change.
+	ErrMayNot = errors.New("it may not be counted")
+	// ErrStop means that nothing more is to be asked in this run.
+	ErrStop = errors.New("the source is left alone")
+)
+
+// Line is the order in which columns have their turn, since a run may end before it has come to all of them.
+type Line interface {
+	// Turn says when the joins of some columns were last tried, which is never where last is zero, and whether they are due.
+	Turn(from *Table, columns []string) (last time.Time, due bool)
+	// Tried tells that they were, with the errors of the counts that gave no result. Columns the run did not get through are not told of, as long as it was other columns that took up its limits.
+	Tried(from *Table, columns []string, err error)
 }
 
 // Counter answers counts about tables. An error means not counted, whatever the reason.
@@ -173,16 +190,20 @@ const (
 type Limits struct {
 	// Statements is the most a run may ask, and PerTable the most on behalf of one table.
 	Statements, PerTable int
+	// Line, where there is one, has those never tried go first and then the one tried longest ago, and leaves out what is not due.
+	Line Line
 }
 
 // DefaultLimits are used where a limit is 0.
 var DefaultLimits = Limits{Statements: 400, PerTable: 20}
 
-// Find proposes joins between tables and tests them. The tables most read come first, since the limits may leave the last ones out. How large a table may be and how long a statement may run is up to the caller and the counter.
+// Find proposes joins between tables and tests them. The tables most read come first, since the limits may leave the last ones out for now. How large a table may be and how long a statement may run is up to the caller and the counter.
 func Find(ctx context.Context, tables []*Table, counter Counter, limits Limits) []Verdict {
-	f := &finder{counter: counter, named: map[string][]hit{}, left: cmp.Or(limits.Statements, DefaultLimits.Statements), perTable: cmp.Or(limits.PerTable, DefaultLimits.PerTable)}
-	for _, t := range tables {
+	f := &finder{counter: counter, line: limits.Line, named: map[string][]hit{}, statements: cmp.Or(limits.Statements, DefaultLimits.Statements), perTable: cmp.Or(limits.PerTable, DefaultLimits.PerTable)}
+	f.left = f.statements
+	for i, t := range tables {
 		f.tables = append(f.tables, read(t))
+		f.tables[i].place = i
 	}
 	return f.run(ctx)
 }

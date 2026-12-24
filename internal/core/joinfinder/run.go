@@ -4,20 +4,36 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 )
 
 type finder struct {
-	tables   []*table
-	counter  Counter
-	left     int
-	perTable int
+	tables  []*table
+	counter Counter
+	line    Line
+	// left is what is left of the statements of the run.
+	statements, left, perTable int
+	stopped                    bool
+	try
 	// named are the tables that each stem looked for names.
 	named map[string][]hit
-	// twins are the pairs of schemas that are copies of one another.
-	twins map[[2]string]bool
+	names index
+	// twins are the pairs of schemas that are copies of one another, each by the number its names have in sameNames.
+	twins     map[[2]int]bool
+	sameNames map[string]int
+}
+
+// try is what becomes of the columns that are tried now.
+type try struct {
+	from *table
+	// first means that nothing was asked before in this run, and fresh nothing for their table.
+	first, fresh bool
+	// failed are the errors of counts. short means that a limit stood in the way, and alone that these columns had used it up by themselves.
+	failed       []error
+	short, alone bool
 }
 
 type hit struct {
@@ -28,6 +44,8 @@ type hit struct {
 // table is a Table with what its names say.
 type table struct {
 	*Table
+	// place is where it stands among the others.
+	place   int
 	columns []column
 	thing   []string
 	// tag is the word all of its columns begin with, which stands for the table elsewhere: cu in cu_id and cu_name, and in or_cu_id.
@@ -35,7 +53,7 @@ type table struct {
 	// asked is how many statements were run on its behalf, and unique what is known of its columns.
 	asked  int
 	unique map[string]bool
-	failed bool
+	failed error
 	// original is the table it is a copy of.
 	original *table
 }
@@ -121,10 +139,14 @@ var errLimit = errors.New("the limit of statements is reached")
 
 // spend takes one statement on behalf of a table.
 func (f *finder) spend(ctx context.Context, t *table) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if f.left == 0 || t.asked >= f.perTable {
+	switch {
+	case ctx.Err() != nil || f.stopped:
+		return errLimit
+	case f.left == 0:
+		f.alone = f.alone || f.first
+		return errLimit
+	case t.asked >= f.perTable:
+		f.alone = f.alone || f.fresh && t == f.from
 		return errLimit
 	}
 	f.left--
@@ -132,107 +154,188 @@ func (f *finder) spend(ctx context.Context, t *table) error {
 	return nil
 }
 
-func (f *finder) run(ctx context.Context) []Verdict {
-	f.twins = f.findTwins()
+// setUp learns from all the names together what one table's do not say.
+func (f *finder) setUp() {
+	f.names = indexed(f.tables)
+	f.findTwins()
 	for _, t := range f.tables {
 		t.original = f.original(t)
 		for i := range t.columns {
 			t.columns[i].own = f.own(t, t.columns[i].stem)
 		}
 	}
+}
+
+// over reports whether nothing can be counted any more in this run.
+func (f *finder) over(ctx context.Context) bool { return ctx.Err() != nil || f.stopped || f.left == 0 }
+
+func (f *finder) run(ctx context.Context) []Verdict {
+	f.setUp()
 	var out []Verdict
-	for _, t := range f.tables {
-		if ctx.Err() != nil {
+	for _, c := range f.inLine() {
+		// Of those it has not come to only a caller without a line hears
+		if ctx.Err() != nil || f.line != nil && f.over(ctx) {
 			break
 		}
-		var all [][]*rival
-		for _, c := range t.columns {
-			all = append(all, f.tested(ctx, f.propose(t, c)))
+		f.try = try{from: c.from, first: f.left == f.statements, fresh: c.from.asked == 0}
+		rs := c.test(ctx, out)
+		decide(rs)
+		for _, r := range rs {
+			out = append(out, r.Verdict)
 		}
-		for _, rs := range append(all, f.composites(ctx, t)...) {
-			decide(rs)
-			for _, r := range rs {
-				out = append(out, r.Verdict)
+		// Columns that need more than a limit allows would come no further the next time
+		if f.line != nil && (len(f.failed) > 0 || !f.short || f.alone) {
+			f.line.Tried(c.from.Table, c.columns, errors.Join(f.failed...))
+		}
+	}
+	return out
+}
+
+// candidate is some columns of a table that may refer to others, and test counts whether they do.
+type candidate struct {
+	from    *table
+	columns []string
+	last    time.Time
+	test    func(ctx context.Context, before []Verdict) []*rival
+}
+
+// inLine lists what is due, the longest ago first and otherwise in the order of the tables, with the columns whose names tell no table at the end.
+func (f *finder) inLine() []candidate {
+	var out []candidate
+	add := func(from *table, columns []string, test func(context.Context, []Verdict) []*rival) {
+		c := candidate{from: from, columns: columns, test: test}
+		if f.line != nil {
+			last, due := f.line.Turn(from.Table, columns)
+			if !due {
+				return
+			}
+			c.last = last
+		}
+		out = append(out, c)
+	}
+	for _, t := range f.tables {
+		for _, c := range t.columns {
+			if len(f.propose(t, c, true)) > 0 {
+				// They are named again when it comes to it, as all of them together may be millions
+				add(t, []string{c.Name}, func(ctx context.Context, _ []Verdict) []*rival { return f.tested(ctx, f.propose(t, c, false)) })
+			}
+		}
+		for _, rs := range f.composites(t) {
+			add(t, rs[0].FromColumns, func(ctx context.Context, _ []Verdict) []*rival {
+				for _, r := range rs {
+					f.match(ctx, r)
+				}
+				return rs
+			})
+		}
+	}
+	nameless := &nameless{finder: f, shared: map[idKey][]idKey{}}
+	for _, t := range f.tables {
+		for _, c := range t.columns {
+			if c.kind == id && !c.own && len(f.naming(c.stem)) == 0 {
+				add(t, []string{c.Name}, func(ctx context.Context, before []Verdict) []*rival { return nameless.tested(ctx, t, c, before) })
 			}
 		}
 	}
-	return append(out, f.nameless(ctx, out)...)
+	slices.SortStableFunc(out, func(a, b candidate) int { return a.last.Compare(b.last) })
+	return out
 }
 
 // nameless looks for the tables of identifiers whose names tell none, such as a teacher_id that is of a user. The values settle it, since a uuid is found nowhere by chance: the tables most pointed to come first, and the first one that holds them is taken, unless another shares its uuids.
-func (f *finder) nameless(ctx context.Context, found []Verdict) []Verdict {
-	pointed := map[*Table]int{}
-	for _, v := range found {
+type nameless struct {
+	*finder
+	keys []idKey
+	// shared are the keys that have a uuid in common with one, as accounts may with users.
+	shared map[idKey][]idKey
+}
+
+// idKey is the column of a table that holds its own uuids.
+type idKey struct {
+	*table
+	column string
+}
+
+func (n *nameless) keysNow(before []Verdict) []idKey {
+	if n.keys != nil {
+		return n.keys
+	}
+	pointed, named := map[*Table]int{}, map[*Table]int{}
+	for _, v := range before {
 		if v.Standing == Fact || v.Standing == Guess {
 			pointed[v.To]++
 		}
 	}
-	type key struct {
-		*table
-		column string
-	}
-	var keys []key
-	for _, t := range f.tables {
+	for _, t := range n.tables {
+		for _, c := range t.columns {
+			if c.kind == id && !c.own {
+				for _, to := range n.naming(c.stem) {
+					named[to.Table]++
+				}
+			}
+		}
 		for _, k := range t.columns {
 			if k.kind == id && k.own && t.original == nil && !t.stale() {
-				keys = append(keys, key{t, k.Name})
+				n.keys = append(n.keys, idKey{t, k.Name})
 			}
 		}
 	}
-	slices.SortStableFunc(keys, func(a, b key) int { return cmp.Compare(pointed[b.Table], pointed[a.Table]) })
-	point := func(from *table, column string, to key) *rival {
-		r := newRival(from, to.table, []string{column}, []string{to.column}, exact)
-		r.nameless = true
-		return r
+	slices.SortStableFunc(n.keys, func(a, b idKey) int {
+		return cmp.Or(cmp.Compare(pointed[b.Table], pointed[a.Table]), cmp.Compare(named[b.Table], named[a.Table]))
+	})
+	return n.keys
+}
+
+func point(from *table, column string, to idKey) *rival {
+	r := newRival(from, to.table, []string{column}, []string{to.column}, exact)
+	r.nameless = true
+	return r
+}
+
+func (n *nameless) sharing(ctx context.Context, k idKey) []idKey {
+	if out, ok := n.shared[k]; ok {
+		return out
 	}
-	// sharing are the keys that have a uuid in common with one, as accounts may with users
-	shared := map[key][]key{}
-	sharing := func(k key) []key {
-		if _, ok := shared[k]; !ok {
-			shared[k] = []key{}
-			for _, o := range keys {
-				if r := point(o.table, o.column, k); o.table != k.table && !f.twins[[2]string{o.Schema, k.Schema}] {
-					if f.match(ctx, r); r.Match.RowsFound > 0 || r.Standing == NotChecked {
-						shared[k] = append(shared[k], o)
-					}
-				}
-			}
+	out := []idKey{}
+	for _, o := range n.keys {
+		// One that is not known says as much as all that are not
+		if n.over(ctx) && len(out) > 0 {
+			break
 		}
-		return shared[k]
-	}
-	var out []Verdict
-	for _, t := range f.tables {
-		for _, c := range t.columns {
-			if c.kind != id || c.own || len(f.naming(c.stem)) > 0 {
-				continue
-			}
-			// unknown are the rivals not checked, which are told of also when none of the others holds the values
-			var found, unknown []*rival
-			for _, k := range keys {
-				if k.Schema != t.Schema {
-					continue
-				}
-				r := point(t, c.Name, k)
-				rs := f.tested(ctx, []*rival{r})
-				if r.Standing == NotChecked {
-					unknown = append(unknown, r)
-				}
-				if r.Match.Share() >= nearly {
-					for _, o := range sharing(k) {
-						rs = append(rs, f.tested(ctx, []*rival{point(t, c.Name, o)})...)
-					}
-					found = rs
-					break
-				}
-			}
-			found = append(found, unknown...)
-			decide(found)
-			for _, r := range found {
-				out = append(out, r.Verdict)
+		if r := point(o.table, o.column, k); o.table != k.table && !n.areTwins(o.Schema, k.Schema) {
+			if n.match(ctx, r); r.Match.RowsFound > 0 || r.Standing == NotChecked {
+				out = append(out, o)
 			}
 		}
 	}
+	n.shared[k] = out
 	return out
+}
+
+func (n *nameless) tested(ctx context.Context, t *table, c column, before []Verdict) []*rival {
+	// unknown are the rivals not checked, which are told of also when none of the others holds the values
+	var found, unknown []*rival
+	for _, k := range n.keysNow(before) {
+		if k.Schema != t.Schema {
+			continue
+		}
+		r := point(t, c.Name, k)
+		rs := n.finder.tested(ctx, []*rival{r})
+		if r.Standing == NotChecked {
+			unknown = append(unknown, r)
+			// Every other one would be as unknown, and there may be thousands for each of thousands of columns
+			if n.over(ctx) || t.asked >= n.perTable {
+				break
+			}
+		}
+		if r.Match.Share() >= nearly {
+			for _, o := range n.sharing(ctx, k) {
+				rs = append(rs, n.finder.tested(ctx, []*rival{point(t, c.Name, o)})...)
+			}
+			found = rs
+			break
+		}
+	}
+	return append(found, unknown...)
 }
 
 // own reports whether a column that says stem names the rows of its own table. In ticket_label a label_id does not when there is a table label.
@@ -250,14 +353,59 @@ func (f *finder) own(t *table, stem []string) bool {
 	}
 }
 
+// index finds the tables that a stem may name, so that not every one has to be tried for every column.
+type index struct {
+	// by are the places of tables by the last word of what they are, and also by all of it, by their tag and by what their key says.
+	by, whole, tag, key map[string][]int
+	// lasts are those last words by the letter they begin with.
+	lasts map[byte][]string
+}
+
+func indexed(tables []*table) index {
+	x := index{by: map[string][]int{}, whole: map[string][]int{}, tag: map[string][]int{}, key: map[string][]int{}, lasts: map[byte][]string{}}
+	for i, t := range tables {
+		if t.tag != "" {
+			x.tag[singular(t.tag)] = append(x.tag[singular(t.tag)], i)
+		}
+		if len(t.thing) == 0 {
+			continue
+		}
+		if len(t.Key) == 1 {
+			k := t.column(t.Key[0]).stem
+			for _, stem := range [][]string{k, slices.Concat(t.thing, k)} {
+				said := strings.Join(stem, " ")
+				x.key[said] = append(x.key[said], i)
+			}
+		}
+		last, whole := t.thing[len(t.thing)-1], strings.Join(t.thing, "")
+		if x.by[last] == nil {
+			x.lasts[last[0]] = append(x.lasts[last[0]], last)
+		}
+		x.by[last] = append(x.by[last], i)
+		x.whole[whole] = append(x.whole[whole], i)
+	}
+	return x
+}
+
 // naming lists the tables that a stem names.
 func (f *finder) naming(stem []string) []hit {
+	if len(stem) == 0 {
+		return nil
+	}
 	key := strings.Join(stem, " ")
 	out, ok := f.named[key]
 	if !ok {
-		for _, t := range f.tables {
-			if fit := t.fit(stem); fit != noFit {
-				out = append(out, hit{t, fit})
+		last := stem[len(stem)-1]
+		at := slices.Concat(f.names.by[last], f.names.whole[strings.Join(stem, "")], f.names.tag[key], f.names.key[key])
+		for _, w := range f.names.lasts[last[0]] {
+			if shortFor(last, w) {
+				at = append(at, f.names.by[w]...)
+			}
+		}
+		slices.Sort(at)
+		for _, i := range slices.Compact(at) {
+			if fit := f.tables[i].fit(stem); fit != noFit {
+				out = append(out, hit{f.tables[i], fit})
 			}
 		}
 		f.named[key] = out
@@ -265,8 +413,8 @@ func (f *finder) naming(stem []string) []hit {
 	return out
 }
 
-// findTwins gives the pairs of schemas that are copies of one another: at least two tables and half of the smaller have the same names.
-func (f *finder) findTwins() map[[2]string]bool {
+// findTwins finds the pairs of schemas that are copies of one another: at least two tables and half of the smaller have the same names.
+func (f *finder) findTwins() {
 	names := map[string]map[string]bool{}
 	for _, t := range f.tables {
 		if names[t.Schema] == nil {
@@ -274,19 +422,38 @@ func (f *finder) findTwins() map[[2]string]bool {
 		}
 		names[t.Schema][strings.ToLower(t.Name)] = true
 	}
-	out := map[[2]string]bool{}
-	for a, as := range names {
-		for b, bs := range names {
+	// Hundreds of schemas may each have the same tables, one for every tenant, and are compared once
+	f.twins, f.sameNames = map[[2]int]bool{}, map[string]int{}
+	numbers := map[string]int{}
+	var sets []map[string]bool
+	for schema, of := range names {
+		all := strings.Join(slices.Sorted(maps.Keys(of)), "\x00")
+		if _, ok := numbers[all]; !ok {
+			numbers[all] = len(sets)
+			sets = append(sets, of)
+		}
+		f.sameNames[schema] = numbers[all]
+	}
+	for a, as := range sets {
+		for b, bs := range sets {
+			if len(as) < 2 || len(bs) < 2 {
+				continue
+			}
 			both := 0
 			for n := range as {
 				if bs[n] {
 					both++
 				}
 			}
-			out[[2]string{a, b}] = a != b && both >= 2 && 2*both >= min(len(as), len(bs))
+			if both >= 2 && 2*both >= min(len(as), len(bs)) {
+				f.twins[[2]int{a, b}] = true
+			}
 		}
 	}
-	return out
+}
+
+func (f *finder) areTwins(a, b string) bool {
+	return a != b && f.twins[[2]int{f.sameNames[a], f.sameNames[b]}]
 }
 
 // stale reports whether a table's name says that it is not the one in use.
@@ -296,9 +463,21 @@ func (t *table) stale() bool {
 
 // original is the table that t is a copy of: one whose name is t's without a word at an end that says so, and that has the same columns.
 func (f *finder) original(t *table) *table {
-	for _, o := range f.tables {
+	var at []int
+	for n := 1; n < len(t.thing); n++ {
+		front, back := t.thing[:n], t.thing[len(t.thing)-n:]
+		if ofCopy(t.thing[n:]) {
+			at = append(at, f.names.whole[strings.Join(front, "")]...)
+		}
+		if ofCopy(t.thing[:len(t.thing)-n]) {
+			at = append(at, f.names.whole[strings.Join(back, "")]...)
+		}
+	}
+	slices.Sort(at)
+	for _, i := range slices.Compact(at) {
+		o := f.tables[i]
 		n := len(o.thing)
-		if o.Schema != t.Schema || n == 0 || n >= len(t.thing) || !alike(t, o) {
+		if o.Schema != t.Schema || n >= len(t.thing) || !alike(t, o) {
 			continue
 		}
 		if slices.Equal(o.thing, t.thing[:n]) && ofCopy(t.thing[n:]) || slices.Equal(o.thing, t.thing[len(t.thing)-n:]) && ofCopy(t.thing[:len(t.thing)-n]) {
@@ -325,14 +504,14 @@ func alike(a, b *table) bool {
 	return same >= 2 && 5*same >= 4*min(len(a.columns), len(b.columns))
 }
 
-// propose lists the tables a column may point at by its name and type, the best fit first and those of its own schema before others.
-func (f *finder) propose(t *table, c column) []*rival {
+// propose lists the tables a column may point at by its name and type, the best fit first and those of its own schema before others. any gives no more than one.
+func (f *finder) propose(t *table, c column, any bool) []*rival {
 	if c.kind == other || c.own {
 		return nil
 	}
 	var out []*rival
 	for _, to := range f.naming(c.stem) {
-		if to.original != nil || to.stale() || f.twins[[2]string{t.Schema, to.Schema}] {
+		if to.original != nil || to.stale() || f.areTwins(t.Schema, to.Schema) {
 			continue
 		}
 		for _, k := range to.columns {
@@ -343,10 +522,20 @@ func (f *finder) propose(t *table, c column) []*rival {
 			if c.kind != k.kind {
 				r.Compare = AsText
 			}
-			out = append(out, r)
+			if out = append(out, r); any {
+				return out
+			}
 		}
 	}
-	return sorted(out)
+	return f.best(out)
+}
+
+// best are the first of some rivals by how well they fit and one more than may be counted, which then stands for the rest.
+func (f *finder) best(rs []*rival) []*rival {
+	if rs = sorted(rs); len(rs) > f.perTable+1 {
+		return slices.Clone(rs[:f.perTable+1])
+	}
+	return rs
 }
 
 func newRival(from, to *table, a, b []string, fit fit) *rival {
@@ -410,7 +599,10 @@ func (f *finder) tested(ctx context.Context, rs []*rival) []*rival {
 
 func (f *finder) isUnique(ctx context.Context, r *rival) (unique, known bool) {
 	t, name := r.to, r.ToColumns[0]
-	if u, ok := t.unique[name]; ok || t.failed {
+	if u, ok := t.unique[name]; ok || t.failed != nil {
+		if !ok {
+			f.fail(t.failed)
+		}
 		return u, ok
 	}
 	// All columns of the table that anything may point at are counted at once
@@ -420,12 +612,17 @@ func (f *finder) isUnique(ctx context.Context, r *rival) (unique, known bool) {
 			columns = append(columns, c.Name)
 		}
 	}
-	if f.spend(ctx, t) != nil {
+	if err := f.spend(ctx, t); err != nil {
+		f.fail(err)
 		return false, false
 	}
 	rows, held, err := f.counter.Hold(ctx, t.Table, columns)
-	if err != nil || len(held) != len(columns) {
-		t.failed = true
+	if err == nil && len(held) != len(columns) {
+		err = errors.New("the counts are not those of the columns")
+	}
+	if err != nil {
+		t.failed = err
+		f.fail(err)
 		return false, false
 	}
 	for i, h := range held {
@@ -434,15 +631,29 @@ func (f *finder) isUnique(ctx context.Context, r *rival) (unique, known bool) {
 	return t.unique[name], true
 }
 
+// fail notes why a count was not made.
+func (f *finder) fail(err error) {
+	switch {
+	case errors.Is(err, ErrStop):
+		f.stopped, f.short = true, true
+	case errors.Is(err, errLimit):
+		f.short = true
+	case !errors.Is(err, ErrMayNot):
+		f.failed = append(f.failed, err)
+	}
+}
+
 func (f *finder) match(ctx context.Context, r *rival) {
 	r.At = time.Now()
 	if err := f.spend(ctx, r.from); err != nil {
+		f.fail(err)
 		r.Standing, r.Reason = NotChecked, "not run within the limits"
 		return
 	}
 	m, err := f.counter.Match(ctx, r.Join, r.Compare)
 	switch {
 	case err != nil:
+		f.fail(err)
 		r.Standing, r.Reason = NotChecked, "the count failed"
 	case m.Rows == 0:
 		r.Standing, r.Reason = NotChecked, "no values to look for"
@@ -526,16 +737,24 @@ func (r *rival) doubts() []Doubt {
 	return out
 }
 
-// composites tests declared keys of several columns against a table that has all of them: each under the same name, or the key's own id under the name of its table.
-func (f *finder) composites(ctx context.Context, from *table) [][]*rival {
+// composites pairs declared keys of several columns with a table that has all of them: each under the same name, or the key's own id under the name of its table.
+func (f *finder) composites(from *table) [][]*rival {
 	var out [][]*rival
 	at := map[string]int{}
-	for _, to := range f.tables {
-		if len(to.Key) < 2 || to.original != nil || from.Schema != to.Schema {
-			continue
+	// One of the columns has to name the other table
+	named := map[*table]bool{}
+	var tos []*table
+	for _, c := range from.columns {
+		for _, to := range f.naming(c.stem) {
+			if len(to.Key) > 1 && to.original == nil && from.Schema == to.Schema && !named[to.table] {
+				named[to.table] = true
+				tos = append(tos, to.table)
+			}
 		}
+	}
+	slices.SortFunc(tos, func(a, b *table) int { return cmp.Compare(a.place, b.place) })
+	for _, to := range tos {
 		for _, r := range pairUp(from, to) {
-			f.match(ctx, r)
 			key := strings.Join(slices.Sorted(slices.Values(r.FromColumns)), "\x00")
 			i, ok := at[key]
 			if !ok {
@@ -546,8 +765,8 @@ func (f *finder) composites(ctx context.Context, from *table) [][]*rival {
 			out[i] = append(out[i], r)
 		}
 	}
-	for _, rs := range out {
-		sorted(rs)
+	for i, rs := range out {
+		out[i] = f.best(rs)
 	}
 	return out
 }
@@ -560,6 +779,9 @@ func pairUp(from, to *table) []*rival {
 	for i, name := range to.Key {
 		k := to.column(name)
 		if len(k.stem) == 0 || k.own && from == to {
+			if part >= 0 {
+				return nil
+			}
 			part, own = i, k
 			continue
 		}

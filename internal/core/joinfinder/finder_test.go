@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -511,6 +514,116 @@ func TestFindStaysWithinItsLimits(t *testing.T) {
 	require.Len(t, got, 10)
 	require.Equal(t, NotChecked, got["liste.customer_id>customers.id"].Standing)
 	require.Equal(t, Fact, got["lista.customer_id>customers.id"].Standing)
+}
+
+// diary is a Line that has everything tried once a day.
+type diary struct {
+	day  int
+	last map[string]int
+	errs map[string]error
+}
+
+func (d *diary) Turn(from *Table, columns []string) (time.Time, bool) {
+	day, was := d.last[from.Name+"."+strings.Join(columns, "+")]
+	if !was {
+		return time.Time{}, true
+	}
+	return time.Unix(int64(day), 0), day < d.day
+}
+
+func (d *diary) Tried(from *Table, columns []string, err error) {
+	what := from.Name + "." + strings.Join(columns, "+")
+	d.last[what], d.errs[what] = d.day, err
+}
+
+// tried runs a day and gives what was tried in it.
+func (d *diary) tried(m *memory, limits Limits) string {
+	d.day++
+	limits.Line, d.errs, m.asked = d, map[string]error{}, nil
+	Find(context.Background(), m.tables, m, limits)
+	return strings.Join(slices.Sorted(maps.Keys(d.errs)), " ")
+}
+
+func TestThoseNeverTriedGoFirstAndThenThoseTriedLongestAgo(t *testing.T) {
+	m := &memory{}
+	m.add("customers", "id", "id bigint", sparse)
+	for i := range 5 {
+		m.add(fmt.Sprintf("list%c", 'a'+i), "", "customer_id bigint", sparse)
+	}
+	d := &diary{last: map[string]int{}}
+	limits := Limits{Statements: 2}
+	require.Equal(t, "lista.customer_id listb.customer_id", d.tried(m, limits))
+	require.Equal(t, "listc.customer_id listd.customer_id", d.tried(m, limits))
+	require.Equal(t, "lista.customer_id liste.customer_id", d.tried(m, limits))
+	m.add("listf", "", "customer_id bigint", sparse)
+	require.Equal(t, "listb.customer_id listf.customer_id", d.tried(m, limits))
+
+	m.fails = func(what string) bool { return strings.Contains(what, "listc") }
+	require.Equal(t, "listc.customer_id listd.customer_id", d.tried(m, limits))
+	require.Error(t, d.errs["listc.customer_id"])
+	require.NoError(t, d.errs["listd.customer_id"])
+	require.Equal(t, "lista.customer_id liste.customer_id", d.tried(m, limits), "what failed goes to the end as well")
+}
+
+func TestColumnsTheRunDidNotGetThroughKeepTheirTurn(t *testing.T) {
+	m := &memory{}
+	for i := range 3 {
+		m.add(fmt.Sprintf("%c_customers", 'a'+i), "id", "id bigint", apart(200, 5000*(i+1), "%d"))
+	}
+	m.add("orders", "", "customer_id bigint", sparse)
+	m.add("lists", "", "customer_id bigint", sparse)
+	d := &diary{last: map[string]int{}}
+	require.Equal(t, "orders.customer_id", d.tried(m, Limits{Statements: 4}))
+	require.Equal(t, "lists.customer_id", d.tried(m, Limits{Statements: 4}))
+	// With no more than two each day neither is ever through, and both have their turn
+	require.Equal(t, "orders.customer_id", d.tried(m, Limits{Statements: 2}))
+	require.Equal(t, "lists.customer_id", d.tried(m, Limits{Statements: 2}))
+	require.Equal(t, "lists.customer_id orders.customer_id", d.tried(m, Limits{PerTable: 2}))
+}
+
+// nothing finds no value anywhere.
+type nothing struct{}
+
+func (nothing) Hold(_ context.Context, _ *Table, columns []string) (int64, []Held, error) {
+	return 1, make([]Held, len(columns)), nil
+}
+
+func (nothing) Match(context.Context, Join, Compare) (Match, error) {
+	return Match{Rows: 9, Values: 9}, nil
+}
+
+// Each table may refer to every other by names that fit all of them or none, and what a run cannot count takes neither time nor memory.
+func TestALargeSourceTakesLittleTimeAndMemory(t *testing.T) {
+	for name, columns := range map[string][]Column{
+		"uuids that name no table": {{"id", "uuid"}, {"maker_id", "uuid"}, {"keeper_id", "uuid"}, {"zebra_id", "uuid"}},
+		"names that fit them all":  {{"id", "bigint"}, {"part_id", "bigint"}, {"old_part_id", "bigint"}},
+		"keys of two columns":      {{"tenant_id", "bigint"}, {"id", "bigint"}, {"part_id", "bigint"}, {"other_part_id", "bigint"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			const size = 3000
+			var tables []*Table
+			for i := range size {
+				word := string([]rune{'a' + rune(i/676), 'a' + rune(i/26%26), 'a' + rune(i%26)})
+				table := &Table{ID: word, Schema: "s", Name: "x" + word + "_part", Columns: columns, Key: []string{"id"}}
+				if columns[0].Name == "tenant_id" {
+					table.Key = []string{"tenant_id", "id"}
+				}
+				tables = append(tables, table)
+			}
+			var before, after runtime.MemStats
+			runtime.GC()
+			runtime.ReadMemStats(&before)
+			at := time.Now()
+			got := Find(context.Background(), tables, nothing{}, Limits{Line: &diary{day: 1, last: map[string]int{}, errs: map[string]error{}}})
+			took := time.Since(at)
+			runtime.GC()
+			runtime.ReadMemStats(&after)
+			require.Less(t, len(got), 25*DefaultLimits.Statements)
+			require.Less(t, took, 30*time.Second)
+			require.Less(t, int64(after.HeapAlloc)-int64(before.HeapAlloc), int64(32<<20))
+			runtime.KeepAlive(got)
+		})
+	}
 }
 
 func TestNames(t *testing.T) {
