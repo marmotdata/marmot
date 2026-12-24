@@ -60,11 +60,13 @@ func TestWarningTry_AnAssetKnownElsewhereMayNotBelongToANewNode(t *testing.T) {
 
 func TestWarningTry_MoreThanTwentyReasons(t *testing.T) {
 	e := newTrial(t)
-	e.ok(t, things([]string{"node/a", "node/b"}))
+	had := []string{"node/a", "node/b"}
 	var parts []NotReadInput
 	for i := range 22 {
+		had = append(had, fmt.Sprintf("kind%d/x", i)) // A kind the pipeline never had is not spoken of
 		parts = append(parts, NotReadInput{Type: fmt.Sprintf("kind%d", i), Reason: fmt.Sprintf("Kind %d can't be read.", i)})
 	}
+	e.ok(t, things(had))
 	parts = append(parts, NotReadInput{Under: at("node/b"), Reason: "Kind 21 can't be read."})
 	r := e.ok(t, things([]string{"node/a"}), parts...)
 	require.Len(t, r.Warnings, 21)
