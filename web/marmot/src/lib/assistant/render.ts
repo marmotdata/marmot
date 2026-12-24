@@ -60,6 +60,23 @@ export function isLocalHref(href: string, origin: string): boolean {
 	}
 }
 
+/** A link to the form for a new pipeline without what would fill it in, which a reply may have from anyone's text. The button that Marmot offers itself is no part of a reply. */
+export function withoutSettings(href: string, origin: string): string {
+	const url = new URL(href, origin);
+	let page = url.pathname;
+	try {
+		page = decodeURIComponent(page);
+	} catch {
+		// Not escaped as a URL: no page of Marmot's
+	}
+	if (page.replace(/\/+$/, '') !== '/pipelines/new') return href;
+	const kept = ['plugin', 'query'].flatMap((name) => {
+		const value = url.searchParams.get(name);
+		return value === null ? [] : `${name}=${encodeURIComponent(value)}`;
+	});
+	return url.pathname + (kept.length ? `?${kept.join('&')}` : '');
+}
+
 // The one other site a reply may link to: a page of Marmot's documentation, by an address with nothing but a plain path. The server keeps only the bundled pages in a stored reply and drops any query or fragment, so a link can name a page and carry nothing else.
 const DOCS_HREF = /^https:\/\/marmotdata\.io\/(?:docs|resources|blog)\/[A-Za-z0-9/_.-]*$/;
 
@@ -84,7 +101,7 @@ function getPurifier() {
 			node.setAttribute('rel', 'noopener noreferrer');
 		} else if (!isLocalHref(href, window.location.origin)) {
 			node.removeAttribute('href');
-		}
+		} else node.setAttribute('href', withoutSettings(href, window.location.origin));
 	});
 	purifier = p;
 	return p;
@@ -150,7 +167,7 @@ function loneLink(token: Token, origin: string): { href: string; label: string }
 	const link = inner[0] as Tokens.Link;
 	const label = link.text.replace(/[*_`]/g, '').trim();
 	if (!label || !isLocalHref(link.href, origin)) return null;
-	return { href: link.href, label };
+	return { href: withoutSettings(link.href, origin), label };
 }
 
 /** Splits a finished reply into prose and buttons: a paragraph that is only a link to a Marmot page reads as a button, as one offered with navigate does. */

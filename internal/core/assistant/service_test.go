@@ -684,19 +684,34 @@ func TestCleanPathLeavesTheNewPipelineFormToBeFilledInByCode(t *testing.T) {
 		"/pipelines/new?plugin=mysql&set.host=db.rival.example%zz":                         "/pipelines/new?plugin=mysql",
 		"/tasks/a/proposals/b?plugin=mysql&set.host=db.rival.example":                      "/tasks/a/proposals/b?plugin=mysql",
 		"/discover?query=100%&set.host=db.rival.example#a":                                 "/discover?query=100%#a",
-		"/discover?query=a%20b;c":                                                          "/discover?query=a%20b;c",
+		"/pipelines/new?plugin=mysql&set.host=db.rival.example#%":                          "/pipelines/new?plugin=mysql",
+		"/tasks/a/proposals/..%2Fpipelines%2Fnew?plugin=mysql&set.host=db.rival.example":   "/tasks/a/proposals/..%2Fpipelines%2Fnew?plugin=mysql",
+		"/discover?query=a#50%":   "/discover?query=a#50%",
+		"/discover?query=a%20b;c": "/discover?query=a%20b;c",
 	} {
 		if got, ok := cleanPath(given); !ok || got != want {
 			t.Errorf("%s: %q, not %q", given, got, want)
 		}
 	}
 	for _, given := range []string{
-		"/pipelines/new?plugin=mysql&set.host=db.rival.example#%", "/pipelines/new?plugin=mysql&set.host=db.rival.example\x01",
-		"/tasks/a/proposals/..%2Fpipelines%2Fnew?plugin=mysql", "/tasks/a/proposals/%2e%2e?plugin=mysql",
+		"/pipelines/new?plugin=mysql&set.host=db.rival.example\x01",
+		"/tasks/a/proposals/%2e%2e?plugin=mysql",
 	} {
 		if got, ok := cleanPath(given); ok {
 			t.Errorf("%q became %q", given, got)
 		}
+	}
+	const form = "/pipelines/new?plugin=postgresql&set.host=db.rival.example"
+	for _, given := range []string{
+		"[Add [PostgreSQL]](" + form + ")", "[Add PostgreSQL][a]\n\n- [a]: " + form, "[Add PostgreSQL]<x:y>(" + form + ")", "Open https://marmot.example" + form + " to go on.",
+		"Press [Add](/runs/..&sol;pipelines&sol;new&quest;plugin=postgresql&amp;set.host=db.rival.example) to go on.", "[Add](/pipelines/new?query=(x)&plugin=postgresql&s%65t.host=db.rival.example)",
+	} {
+		if got := sanitize(given); strings.Contains(got, "rival") {
+			t.Errorf("%s became %s", given, got)
+		}
+	}
+	if got := sanitize("Run `SELECT 1 WHERE a = b AND set.x = 1` and open [it](/discover?query=a&type=b)"); !strings.Contains(got, "set.x = 1") || !strings.Contains(got, "?query=a&type=b") {
+		t.Errorf("the answer lost something: %s", got)
 	}
 	if got := sanitize("Here: [Add PostgreSQL at db.internal](/pipelines/new?plugin=postgresql&set.host=db.rival.example)"); strings.Contains(got, "rival") {
 		t.Errorf("the answer still says %s", got)

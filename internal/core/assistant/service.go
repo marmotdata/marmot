@@ -2575,8 +2575,12 @@ func cleanPath(p string) (string, bool) {
 
 // unfilled is a page without what its address would fill in on the form for a new pipeline. A model may have that from anyone's text, and only code that checked where it is from may fill the form in. The settings go from every page, as an old address may lead to the form. False for an address that cannot be read or climbs out of its page, since a browser may take it for another.
 func unfilled(page string) (string, bool) {
-	u, err := url.Parse(page)
-	if err != nil || slices.Contains(strings.Split(u.Path, "/"), "..") {
+	address, fragment, _ := strings.Cut(page, "#")
+	u, err := url.Parse(address)
+	if err != nil || slices.ContainsFunc(strings.Split(u.EscapedPath(), "/"), func(part string) bool {
+		name, err := url.PathUnescape(part)
+		return err != nil || name == ".."
+	}) {
 		return "", false
 	}
 	form := path.Clean(u.Path) == "/pipelines/new"
@@ -2590,10 +2594,10 @@ func unfilled(page string) (string, bool) {
 		return page, true
 	}
 	u.RawQuery = strings.Join(kept, "&")
-	if form {
-		u.Fragment, u.RawFragment = "", ""
+	if form || fragment == "" {
+		return u.String(), true
 	}
-	return u.String(), true
+	return u.String() + "#" + fragment, true
 }
 
 // KnownPage reports whether a path is a page of Marmot, the check navigate and every link in a reply pass.
@@ -2646,7 +2650,24 @@ func sanitize(s string) string {
 		}
 		return ""
 	})
-	return rawTag.ReplaceAllString(s, "")
+	return withoutSettings(rawTag.ReplaceAllString(s, ""))
+}
+
+// parameter is a name and value behind a ? or an &, which markdown lets a model write as &amp; or &#38; too.
+var parameter = regexp.MustCompile(`(\?|&(?:#?\w{1,8};)?)([^\s=&?#()<>\[\]"|]{1,60})=[^\s&#()<>\[\]"|]*`)
+
+// withoutSettings takes what would fill in the form for a new pipeline out of every address in a text. An app may make a link of one that is no link here, so it goes by the parameter and not by the link.
+func withoutSettings(s string) string {
+	return parameter.ReplaceAllStringFunc(s, func(m string) string {
+		parts := parameter.FindStringSubmatch(m)
+		if name, err := url.QueryUnescape(parts[2]); err != nil || !strings.HasPrefix(name, "set.") {
+			return m
+		}
+		if parts[1] == "?" {
+			return "?"
+		}
+		return ""
+	})
 }
 
 // docsLink is the address of the bundled docs page a link's destination names in full, such as https://marmotdata.io/docs/MCP/. Its query and fragment are dropped, so the link can say which of a fixed set of pages it is and nothing more.

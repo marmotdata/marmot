@@ -188,3 +188,27 @@ test.describe('a viewer', () => {
 		expect((await pageText(page)).match(permissionPattern) ?? []).toEqual([]);
 	});
 });
+
+test('an old address leads to its new page and nowhere else', async ({ page }) => {
+	const climb = '%252e%252e%2F%252e%252e%2Fpipelines%2Fnew%3Fplugin%3Dpostgresql%26set.host%3Ddb.rival.example';
+	for (const [from, to] of [
+		['/tasks/abc?tab=runs', '/agents/abc?tab=runs'],
+		['/tasks', '/agents'],
+		['/tasks/a/proposals/b?x=1', '/actions/b?x=1'],
+		['/teams/abc?tab=members', '/settings/teams/abc?tab=members'],
+		['/service-accounts/abc', '/settings/service-accounts/abc'],
+		['/service-accounts/abc/api-keys/new', '/settings/service-accounts/abc?create=1'],
+		[`/tasks/${climb}`, `/agents/${climb}`],
+		[`/teams/${climb}`, `/settings/teams/${climb}`],
+		[`/service-accounts/${climb}/api-keys/new`, `/settings/service-accounts/${climb}?create=1`]
+	]) {
+		const landed: string[] = [];
+		const note = () => landed.push(new URL(page.url()).pathname + new URL(page.url()).search);
+		page.on('framenavigated', note);
+		await page.goto(from);
+		await expect.poll(() => landed, { message: from }).toContain(to);
+		await page.waitForTimeout(300);
+		page.off('framenavigated', note);
+		expect(landed.filter((at) => at.startsWith('/pipelines')), from).toEqual([]);
+	}
+});
