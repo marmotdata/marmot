@@ -289,3 +289,40 @@ func TestTheDoubtOverAMovedDatabaseEndsWithTheNextRun(t *testing.T) {
 	runOnce(t, e, docker, found)
 	assert.Equal(t, []string{"postgresql host.docker.internal:5432"}, e.list())
 }
+
+// Known, measured with real containers: once its database has started again at another address, Marmot offers it until the next run when it reaches it through a pooler, or dials it directly while Docker is read by the machine's address. The next run ends it.
+func TestMarmotsOwnDatabaseIsOfferedUntilTheNextRun(t *testing.T) {
+	for what, s := range map[string]setUp{
+		"on the default bridge, and the setting follows it, moved since": {
+			true, inContainer("172.17.0.4"), at("172.17.0.3"), says("172.17.0.3", true), map[string][]container{byAddress: {
+				store("store", "bridge", "172.17.0.2", "5432:5432/tcp"), marmotAt("app", "bridge", "172.17.0.4")}}, []string{"store"}},
+		"by an alias of its network, moved since": {
+			true, inContainer("172.18.0.4"), at("pgmain"), says("172.18.0.3", true), map[string][]container{byAddress: {
+				store("store", "m", "172.18.0.2", "5432:5432/tcp"), marmotAt("app", "m", "172.18.0.4")}}, []string{"store"}},
+		"in another Compose project, moved since": {
+			true, inContainer("172.18.0.3"), at("postgres"), says("172.18.0.4", true), map[string][]container{byAddress: {
+				of("infra", "postgres", store("", "infra_default", "172.18.0.2", "5432:5432/tcp")), of("catalog", "marmot", marmotAt("", "infra_default", "172.18.0.3"))}}, []string{"infra-postgres-1"}},
+		"behind a PgBouncer in the same Compose file, moved since": {
+			true, inContainer("172.18.0.3"), []address{{"pgbouncer", 6432}}, says("172.18.0.6", false), map[string][]container{socket: {
+				of("catalog", "db", store("", "catalog_default", "172.18.0.2")), of("catalog", "app", marmotAt("", "catalog_default", "172.18.0.3")),
+				of("catalog", "pgbouncer", running("", "edoburu/pgbouncer:latest", "catalog_default", "172.18.0.4"))}}, []string{"catalog-db-1"}},
+		"behind a PgBouncer on this machine, moved since": {
+			false, onMachine, []address{{"127.0.0.1", 6432}}, says("172.17.0.3", false), map[string][]container{socket: {store("store", "bridge", "172.17.0.2", "127.0.0.1:5432:5432/tcp")}}, []string{"store"}},
+	} {
+		t.Run(what, s.check)
+	}
+}
+
+// Known, measured with real containers: the first container of every machine is 172.17.0.2, so a database here that publishes the same port as Marmot's on another machine shares its address too. It is left out, and no run ends that.
+func TestTheFirstContainersOfTwoMachinesAreTakenForOne(t *testing.T) {
+	first := store("shop-db", "bridge", "172.17.0.2", "5432:5432/tcp")
+	theirs := machine("vps", store("store", "bridge", "172.17.0.2", "5432:5432/tcp"))
+	for what, s := range map[string]setUp{
+		"both machines are read, and the setting is the other's address": {
+			true, inContainer("172.17.0.4"), at("192.168.1.11"), says("172.17.0.2", false), map[string][]container{socket: {first}, otherHost: {theirs}}, nil},
+		"the other is not read, and Marmot is a program that knows the addresses of its machine": {
+			false, onMachine, at("192.168.1.11"), says("172.17.0.2", false), map[string][]container{socket: {first}}, nil},
+	} {
+		t.Run(what, s.check)
+	}
+}
