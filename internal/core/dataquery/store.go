@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/marmotdata/marmot/internal/core/lineage"
 )
 
 var (
@@ -77,6 +79,9 @@ type AssetContext struct {
 	ColumnsRead  *int                 `json:"columns_read,omitempty"`
 	PersonalData []PersonalDataColumn `json:"personal_data,omitempty"`
 	Certified    bool                 `json:"certified"`
+
+	// Partitions are the referenced MRNs this entry stands for when the query read several partitions of one table.
+	Partitions []string `json:"partitions,omitempty"`
 } // @name QueryAssetContext
 
 // PersonalDataColumn is a column the catalog marks as personal data, and whether the query returned it.
@@ -171,6 +176,8 @@ type Repository interface {
 
 	// TableFacts reads what the catalog knows about tables beyond the asset itself, keyed by asset id.
 	TableFacts(ctx context.Context, assetIDs []string) (map[string]TableFacts, error)
+	// TablesOfPartitions finds which of the given assets are partitions, by the table each is in.
+	TablesOfPartitions(ctx context.Context, mrns []string) ([]lineage.PartitionedTable, error)
 	CreateAccessRequest(ctx context.Context, req *AccessRequest) error
 	// RecentAccessRequest returns the caller's latest request for the same access since a time, or nil.
 	RecentAccessRequest(ctx context.Context, principalType, principalID, sourceName, needed string, since time.Time) (*AccessRequest, error)
@@ -191,6 +198,10 @@ type PostgresRepository struct {
 
 func NewPostgresRepository(db *pgxpool.Pool) *PostgresRepository {
 	return &PostgresRepository{db: db}
+}
+
+func (r *PostgresRepository) TablesOfPartitions(ctx context.Context, mrns []string) ([]lineage.PartitionedTable, error) {
+	return lineage.TablesOfPartitions(ctx, r.db, mrns)
 }
 
 func (r *PostgresRepository) CreateQuery(ctx context.Context, q *Query) error {

@@ -1,0 +1,166 @@
+package lineage
+
+import (
+	"context"
+	"sort"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// shop is a catalog where payment is split by month, its keys are on its partitions only, a job writes one of them, a view reads another and the last is partitioned again.
+type shop struct {
+	t    *testing.T
+	pool *pgxpool.Pool
+	svc  Service
+}
+
+func newShop(t *testing.T) *shop {
+	pool := pgtest.TempDB(t)
+	s := &shop{t: t, pool: pool, svc: NewService(NewPostgresRepository(pool), nil)}
+	for _, name := range []string{"customer", "rental", "payment", "p1", "p2", "p3", "p3a", "p3b", "orders", "orders_copy"} {
+		metadata := `{}`
+		if name == "payment" || name == "p3" {
+			metadata = `{"partition_key": "RANGE (payment_date)"}`
+		}
+		s.asset(name, "Table", metadata)
+	}
+	s.asset("shop", "Database", `{}`)
+	s.asset("january", "View", `{}`)
+	s.asset("sales", "View", `{}`)
+	s.asset("load", "Job", `{}`)
+	for _, table := range []string{"customer", "rental", "payment", "p1", "p2", "p3", "p3a", "p3b"} {
+		s.link("shop", table, "CONTAINS")
+	}
+	for _, p := range []string{"p1", "p2", "p3"} {
+		s.link("payment", p, "CONTAINS")
+	}
+	s.link("p3", "p3a", "CONTAINS")
+	s.link("p3", "p3b", "CONTAINS")
+	for _, p := range []string{"p1", "p2", "p3a", "p3b"} {
+		s.link(p, "customer", "FOREIGN_KEY")
+		s.link(p, "rental", "FOREIGN_KEY")
+	}
+	s.link("rental", "customer", "FOREIGN_KEY")
+	s.link("payment", "sales", "VIEW_OF")
+	s.link("p1", "january", "VIEW_OF")
+	s.link("load", "p2", "FEEDS")
+	// Tables that say nothing of being partitioned stay two tables, whatever contains what.
+	s.link("orders", "orders_copy", "CONTAINS")
+	s.link("orders_copy", "rental", "FOREIGN_KEY")
+	return s
+}
+
+func shopMRN(name string) string { return "mrn://asset/table/postgresql/shop." + name }
+
+func (s *shop) asset(name, kind, metadata string) {
+	s.t.Helper()
+	_, err := s.pool.Exec(context.Background(), `INSERT INTO assets (id, name, mrn, type, providers, metadata, created_by) VALUES ($1::text, $1::text, $2, $3, '{PostgreSQL}', $4, 'test')`, name, shopMRN(name), kind, metadata)
+	require.NoError(s.t, err)
+}
+
+func (s *shop) link(from, to, kind string) {
+	s.t.Helper()
+	_, err := s.svc.CreateDirectLineage(context.Background(), shopMRN(from), shopMRN(to), kind, "")
+	require.NoError(s.t, err)
+}
+
+// around returns the depth of every asset near one and its links as "from KIND to".
+func (s *shop) around(name string, depth int, direction string) (map[string]int, []string, *LineageResponse) {
+	s.t.Helper()
+	resp, err := s.svc.GetAssetLineage(context.Background(), name, depth, direction)
+	require.NoError(s.t, err)
+	names, nodes := map[string]string{}, map[string]int{}
+	for _, n := range resp.Nodes {
+		names[n.ID] = *n.Asset.Name
+		_, twice := nodes[*n.Asset.Name]
+		assert.False(s.t, twice, "%s is there twice", *n.Asset.Name)
+		nodes[*n.Asset.Name] = n.Depth
+	}
+	var links []string
+	for _, e := range resp.Edges {
+		require.Contains(s.t, names, e.Source)
+		require.Contains(s.t, names, e.Target)
+		links = append(links, names[e.Source]+" "+e.Type+" "+names[e.Target])
+	}
+	sort.Strings(links)
+	return nodes, links, resp
+}
+
+func TestAPartitionedTableIsOneNeighbour(t *testing.T) {
+	s := newShop(t)
+	nodes, links, resp := s.around("customer", 1, "both")
+	assert.Equal(t, map[string]int{"customer": 0, "payment": -1, "rental": -1, "shop": -1}, nodes)
+	assert.Equal(t, []string{
+		"payment FOREIGN_KEY customer", "payment FOREIGN_KEY rental", "rental FOREIGN_KEY customer",
+		"shop CONTAINS customer", "shop CONTAINS payment", "shop CONTAINS rental",
+	}, links)
+	for _, n := range resp.Nodes {
+		want := 0
+		if *n.Asset.Name == "payment" {
+			want = 3
+		}
+		assert.Equal(t, want, n.Partitions, *n.Asset.Name)
+	}
+}
+
+func TestLinksOfAPartitionLeadOnThroughItsTable(t *testing.T) {
+	s := newShop(t)
+	nodes, _, _ := s.around("load", 5, "downstream")
+	assert.Equal(t, map[string]int{"load": 0, "payment": 1, "sales": 2, "january": 2, "customer": 2, "rental": 2}, nodes, "what is written to one partition is in the table")
+	nodes, links, _ := s.around("january", 2, "upstream")
+	assert.Equal(t, map[string]int{"january": 0, "payment": -1, "load": -2, "shop": -2}, nodes)
+	assert.Equal(t, []string{"load FEEDS payment", "payment VIEW_OF january", "shop CONTAINS payment"}, links)
+}
+
+func TestAPartitionedTableListsItsOwnPartitions(t *testing.T) {
+	s := newShop(t)
+	nodes, links, _ := s.around("payment", 1, "both")
+	assert.Equal(t, map[string]int{"payment": 0, "load": -1, "shop": -1, "customer": 1, "rental": 1, "sales": 1, "january": 1, "p1": 1, "p2": 1, "p3": 1}, nodes)
+	assert.Contains(t, links, "payment CONTAINS p3")
+	assert.Contains(t, links, "payment FOREIGN_KEY customer")
+	assert.NotContains(t, links, "p1 FOREIGN_KEY customer")
+	assert.NotContains(t, links, "shop CONTAINS p1")
+	nodes, _, _ = s.around("payment", 1, "upstream")
+	assert.Equal(t, map[string]int{"payment": 0, "load": -1, "shop": -1}, nodes)
+}
+
+func TestAPartitionKeepsItsOwnLineageAndNamesItsTable(t *testing.T) {
+	s := newShop(t)
+	nodes, links, _ := s.around("p1", 1, "both")
+	assert.Equal(t, map[string]int{"p1": 0, "payment": -1, "shop": -1, "customer": 1, "rental": 1, "january": 1}, nodes)
+	assert.Contains(t, links, "payment CONTAINS p1")
+	assert.Contains(t, links, "p1 VIEW_OF january")
+
+	nodes, links, _ = s.around("p3", 1, "both")
+	assert.Equal(t, map[string]int{"p3": 0, "payment": -1, "shop": -1, "p3a": 1, "p3b": 1, "customer": 1, "rental": 1}, nodes, "a partition that is partitioned again")
+	assert.Contains(t, links, "p3 FOREIGN_KEY customer")
+	assert.Contains(t, links, "payment CONTAINS p3")
+}
+
+func TestATableThatIsNotPartitionedFoldsNothing(t *testing.T) {
+	s := newShop(t)
+	nodes, _, _ := s.around("rental", 1, "upstream")
+	assert.Contains(t, nodes, "orders_copy")
+}
+
+func TestStoredLinksOfPartitionsStay(t *testing.T) {
+	s := newShop(t)
+	edge, err := s.svc.FindEdge(context.Background(), shopMRN("p1"), shopMRN("customer"), "foreign_key")
+	require.NoError(t, err)
+	require.NotNil(t, edge)
+	assert.Equal(t, shopMRN("p1"), edge.Source)
+	edge, err = s.svc.FindEdge(context.Background(), shopMRN("payment"), shopMRN("customer"), "FOREIGN_KEY")
+	require.NoError(t, err)
+	assert.Nil(t, edge, "only its partitions declare it")
+}
+
+func TestTablesOfPartitions(t *testing.T) {
+	s := newShop(t)
+	found, err := TablesOfPartitions(context.Background(), s.pool, []string{shopMRN("p1"), shopMRN("p3a"), shopMRN("customer"), shopMRN("payment"), shopMRN("nowhere")})
+	require.NoError(t, err)
+	assert.Equal(t, []PartitionedTable{{MRN: shopMRN("payment"), Partitions: []string{shopMRN("p1"), shopMRN("p3a")}, Total: 5}}, found)
+}

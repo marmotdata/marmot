@@ -506,6 +506,10 @@
                   "name": {
                     "type": "string"
                   },
+                  "partitions": {
+                    "description": "How many partitions it is split into, for a partitioned table. Their links are given as its own",
+                    "type": "integer"
+                  },
                   "placeholder": {
                     "type": "boolean"
                   },
@@ -537,6 +541,16 @@
             },
             "omitted": {
               "type": "integer"
+            },
+            "partitions": {
+              "description": "IDs of the partitions the root is split into, up to 20 of them",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
             },
             "root": {
               "type": "string"
@@ -1442,6 +1456,10 @@
                   "name": {
                     "type": "string"
                   },
+                  "partitions": {
+                    "description": "How many partitions it is split into, for a partitioned table. Their links are given as its own",
+                    "type": "integer"
+                  },
                   "placeholder": {
                     "type": "boolean"
                   },
@@ -1473,6 +1491,16 @@
             },
             "omitted": {
               "type": "integer"
+            },
+            "partitions": {
+              "description": "IDs of the partitions the root is split into, up to 20 of them",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
             },
             "root": {
               "type": "string"
@@ -2474,6 +2502,10 @@
                   "name": {
                     "type": "string"
                   },
+                  "partitions": {
+                    "description": "How many partitions it is split into, for a partitioned table. Their links are given as its own",
+                    "type": "integer"
+                  },
                   "placeholder": {
                     "type": "boolean"
                   },
@@ -2505,6 +2537,16 @@
             },
             "omitted": {
               "type": "integer"
+            },
+            "partitions": {
+              "description": "IDs of the partitions the root is split into, up to 20 of them",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
             },
             "root": {
               "type": "string"
@@ -3400,6 +3442,10 @@
                   "name": {
                     "type": "string"
                   },
+                  "partitions": {
+                    "description": "How many partitions it is split into, for a partitioned table. Their links are given as its own",
+                    "type": "integer"
+                  },
                   "placeholder": {
                     "type": "boolean"
                   },
@@ -3431,6 +3477,16 @@
             },
             "omitted": {
               "type": "integer"
+            },
+            "partitions": {
+              "description": "IDs of the partitions the root is split into, up to 20 of them",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
             },
             "root": {
               "type": "string"
@@ -4353,6 +4409,10 @@
                   "name": {
                     "type": "string"
                   },
+                  "partitions": {
+                    "description": "How many partitions it is split into, for a partitioned table. Their links are given as its own",
+                    "type": "integer"
+                  },
                   "placeholder": {
                     "type": "boolean"
                   },
@@ -4384,6 +4444,16 @@
             },
             "omitted": {
               "type": "integer"
+            },
+            "partitions": {
+              "description": "IDs of the partitions the root is split into, up to 20 of them",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "null",
+                "array"
+              ]
             },
             "root": {
               "type": "string"

@@ -21,6 +21,7 @@ type Repository interface {
 	// BatchObservedLineage returns the edges that were not there before.
 	BatchObservedLineage(ctx context.Context, edges []ObservedEdge) ([]ObservedEdge, error)
 	EdgeExists(ctx context.Context, source, target string) (bool, error)
+	FindEdge(ctx context.Context, source, target, edgeType string) (*LineageEdge, error)
 	DeleteDirectLineage(ctx context.Context, edgeID string) error
 	GetDirectLineage(ctx context.Context, edgeID string) (*LineageEdge, error)
 	GetImmediateNeighbors(ctx context.Context, assetMRN string, direction string) ([]string, error)
@@ -55,6 +56,8 @@ type LineageNode struct {
 	Depth int          `json:"depth"`
 	// LastRunStatus is the outcome of the latest run recorded against the asset: succeeded, failed or running. Empty when it has no runs.
 	LastRunStatus string `json:"last_run_status,omitempty"`
+	// Partitions is how many partitions a partitioned table has. Their links are shown as the table's, and they are nodes of their own only in the lineage of that table.
+	Partitions int `json:"partitions,omitempty"`
 } // @name LineageNode
 
 type LineageEdge struct {
@@ -159,6 +162,21 @@ func (r *PostgresRepository) EdgeExists(ctx context.Context, source, target stri
 		return false, fmt.Errorf("checking lineage edge existence: %w", err)
 	}
 	return exists, nil
+}
+
+func (r *PostgresRepository) FindEdge(ctx context.Context, source, target, edgeType string) (*LineageEdge, error) {
+	var id string
+	err := r.db.QueryRow(ctx,
+		"SELECT id FROM lineage_edges WHERE source_mrn = $1 AND target_mrn = $2 AND UPPER(type) = UPPER($3) ORDER BY origin = 'declared' DESC, id LIMIT 1",
+		source, target, edgeType,
+	).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("finding lineage edge: %w", err)
+	}
+	return r.GetDirectLineage(ctx, id)
 }
 
 func (r *PostgresRepository) DeleteDirectLineage(ctx context.Context, edgeID string) error {
@@ -388,8 +406,12 @@ func (r *PostgresRepository) GetAssetLineage(ctx context.Context, assetID string
 		return nil, fmt.Errorf("scanning root node: %w", err)
 	}
 
+	w, err := newWalk(ctx, tx, mrn)
+	if err != nil {
+		return nil, err
+	}
 	if direction != "downstream" {
-		upstreamNodes, err := r.getUpstreamNodes(ctx, tx, mrn, limit)
+		upstreamNodes, err := r.getNodes(ctx, tx, w, limit, true)
 		if err != nil {
 			return nil, err
 		}
@@ -397,7 +419,7 @@ func (r *PostgresRepository) GetAssetLineage(ctx context.Context, assetID string
 	}
 
 	if direction != "upstream" {
-		downstreamNodes, err := r.getDownstreamNodes(ctx, tx, mrn, limit)
+		downstreamNodes, err := r.getNodes(ctx, tx, w, limit, false)
 		if err != nil {
 			return nil, err
 		}
@@ -406,9 +428,12 @@ func (r *PostgresRepository) GetAssetLineage(ctx context.Context, assetID string
 
 	nodes = uniqueNodes(nodes)
 
-	edges, err := r.getLineageEdges(ctx, tx, nodes)
+	edges, err := r.getLineageEdges(ctx, tx, nodes, w)
 	if err != nil {
 		return nil, err
+	}
+	for i := range nodes {
+		nodes[i].Partitions = len(w.direct[nodes[i].ID])
 	}
 
 	if err := r.fillLastRunStatus(ctx, tx, nodes); err != nil {
@@ -425,84 +450,51 @@ func (r *PostgresRepository) GetAssetLineage(ctx context.Context, assetID string
 	}, nil
 }
 
-func (r *PostgresRepository) getUpstreamNodes(ctx context.Context, tx pgx.Tx, mrn string, limit int) ([]LineageNode, error) {
+// getNodes reads the assets on one side of the walk's root, with the root's own partitions on the side of what it contains.
+func (r *PostgresRepository) getNodes(ctx context.Context, tx pgx.Tx, w *walk, limit int, upstream bool) ([]LineageNode, error) {
+	depth, err := w.follow(ctx, limit, upstream)
+	if err != nil {
+		return nil, err
+	}
+	if !upstream {
+		for _, p := range w.direct[w.root] {
+			depth[p] = 1
+		}
+	}
+	mrns, depths := make([]string, 0, len(depth)), make([]int, 0, len(depth))
+	for mrn, hops := range depth {
+		if upstream {
+			hops = -hops
+		}
+		mrns, depths = append(mrns, mrn), append(depths, hops)
+	}
 	return r.scanLineageNodes(ctx, tx, `
-	WITH RECURSIVE upstream AS (
-		SELECT DISTINCT
-			source_mrn as mrn,
-			-1::integer as depth,
-			job_mrn
-		FROM lineage_edges
-		WHERE target_mrn = $1
-
-		UNION ALL
-
-		SELECT DISTINCT
-			e.source_mrn,
-			(u.depth - 1)::integer as depth,
-			e.job_mrn
-		FROM lineage_edges e
-		JOIN upstream u ON e.target_mrn = u.mrn
-		WHERE e.source_mrn <> $1
-		AND u.depth > -$2::integer
-	)
-	CYCLE mrn SET is_cycle USING path
-	SELECT DISTINCT ON (a.mrn)
-		a.id, a.name, a.mrn, a.type, a.providers, a.description,
+	SELECT a.id, a.name, a.mrn, a.type, a.providers, a.description,
 		a.metadata, a.schema, a.sources, a.tags,
 		a.created_by, a.created_at, a.updated_at, a.last_sync_at, a.is_stub,
 		u.depth
-	FROM upstream u
+	FROM unnest($1::text[], $2::integer[]) AS u(mrn, depth)
 	JOIN assets a ON a.mrn = u.mrn
-	WHERE NOT u.is_cycle
-	ORDER BY a.mrn, abs(u.depth)`, mrn, limit)
+	ORDER BY a.mrn`, mrns, depths)
 }
 
-func (r *PostgresRepository) getDownstreamNodes(ctx context.Context, tx pgx.Tx, mrn string, limit int) ([]LineageNode, error) {
-	return r.scanLineageNodes(ctx, tx, `
-	WITH RECURSIVE downstream AS (
-		SELECT DISTINCT
-			target_mrn as mrn,
-			1 as depth,
-			job_mrn
-		FROM lineage_edges
-		WHERE source_mrn = $1
-
-		UNION ALL
-
-		SELECT DISTINCT
-			e.target_mrn,
-			d.depth + 1 as depth,
-			e.job_mrn
-		FROM lineage_edges e
-		JOIN downstream d ON e.source_mrn = d.mrn
-		WHERE e.target_mrn <> $1
-		AND d.depth < $2
-	)
-	CYCLE mrn SET is_cycle USING path
-	SELECT DISTINCT ON (a.mrn)
-		a.id, a.name, a.mrn, a.type, a.providers, a.description,
-		a.metadata, a.schema, a.sources, a.tags,
-		a.created_by, a.created_at, a.updated_at, a.last_sync_at, a.is_stub,
-		d.depth
-	FROM downstream d
-	JOIN assets a ON a.mrn = d.mrn
-	WHERE NOT d.is_cycle
-	ORDER BY a.mrn, abs(d.depth)`, mrn, limit)
-}
-
-func (r *PostgresRepository) getLineageEdges(ctx context.Context, tx pgx.Tx, nodes []LineageNode) ([]LineageEdge, error) {
+func (r *PostgresRepository) getLineageEdges(ctx context.Context, tx pgx.Tx, nodes []LineageNode, w *walk) ([]LineageEdge, error) {
 	if len(nodes) == 0 {
 		return []LineageEdge{}, nil
 	}
 
 	nodeMRNs := make([]string, len(nodes))
+	shown := make(map[string]bool, len(nodes))
 	for i, node := range nodes {
+		shown[node.ID] = true
 		if node.Asset.MRN != nil && *node.Asset.MRN != "" {
 			nodeMRNs[i] = *node.Asset.MRN
 		} else {
 			nodeMRNs[i] = node.ID
 		}
+	}
+	for partition := range w.table {
+		nodeMRNs = append(nodeMRNs, partition)
 	}
 
 	rows, err := tx.Query(ctx, `
@@ -555,7 +547,7 @@ func (r *PostgresRepository) getLineageEdges(ctx context.Context, tx pgx.Tx, nod
 		return nil, fmt.Errorf("iterating edges: %w", err)
 	}
 
-	return edges, nil
+	return w.fold(edges, shown), nil
 }
 
 func (r *PostgresRepository) scanLineageNodes(ctx context.Context, tx pgx.Tx, query string, args ...interface{}) ([]LineageNode, error) {

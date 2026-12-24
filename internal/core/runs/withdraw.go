@@ -3,7 +3,6 @@ package runs
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -134,32 +133,22 @@ func (s *service) deleteDeclaredEdge(ctx context.Context, key, pipelineName stri
 	if !ok || s.lineageService == nil {
 		return false, nil
 	}
-	sourceAsset, err := s.assetService.GetByMRN(ctx, source)
+	_, err := s.assetService.GetByMRN(ctx, source)
 	if errors.Is(err, asset.ErrAssetNotFound) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	resolved, err := s.assetService.ResolveMRNs(ctx, []string{source, target})
-	if err != nil {
+	edge, err := s.lineageService.FindEdge(ctx, source, target, lineageType)
+	if err != nil || edge == nil {
 		return false, err
 	}
-	lineageResp, err := s.lineageService.GetAssetLineage(ctx, sourceAsset.ID, 1, "downstream")
-	if err != nil {
+	if edge.Origin != "declared" || edge.DeclaredBy != pipelineName {
+		return false, nil
+	}
+	if err := s.lineageService.DeleteDirectLineage(ctx, edge.ID); err != nil {
 		return false, err
 	}
-	for _, edge := range lineageResp.Edges {
-		if edge.Source != resolved[0] || edge.Target != resolved[1] || !strings.EqualFold(edge.Type, lineageType) {
-			continue
-		}
-		if edge.Origin != "declared" || edge.DeclaredBy != pipelineName {
-			return false, nil
-		}
-		if err := s.lineageService.DeleteDirectLineage(ctx, edge.ID); err != nil {
-			return false, err
-		}
-		return true, nil
-	}
-	return false, nil
+	return true, nil
 }

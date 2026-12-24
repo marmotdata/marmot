@@ -149,6 +149,20 @@ func columnFacts(columns []catalogColumn, marked []string, result []QueryColumn)
 	return read, personal
 }
 
+// mergePersonalData adds the columns of more that are not in columns yet, and says a column was read when either does.
+func mergePersonalData(columns, more []PersonalDataColumn) []PersonalDataColumn {
+	out := slices.Clone(columns)
+	for _, c := range more {
+		i := slices.IndexFunc(out, func(o PersonalDataColumn) bool { return strings.EqualFold(o.Name, c.Name) })
+		if i < 0 {
+			out = append(out, c)
+		} else if c.Read {
+			out[i].Read = true
+		}
+	}
+	return out
+}
+
 func (r *PostgresRepository) TableFacts(ctx context.Context, assetIDs []string) (map[string]TableFacts, error) {
 	out := map[string]TableFacts{}
 	if len(assetIDs) == 0 {

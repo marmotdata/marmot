@@ -50,6 +50,9 @@ class TestQueryResult(unittest.TestCase):
                         owners = [
                             ''
                             ],
+                        partitions = [
+                            ''
+                            ],
                         personal_data = [
                             marmot.generated.models.query_personal_data_column.QueryPersonalDataColumn(
                                 name = '',

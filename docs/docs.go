@@ -32405,6 +32405,10 @@ const docTemplate = `{
                     "description": "LastRunStatus is the outcome of the latest run recorded against the asset: succeeded, failed or running. Empty when it has no runs.",
                     "type": "string"
                 },
+                "partitions": {
+                    "description": "Partitions is how many partitions a partitioned table has. Their links are shown as the table's, and they are nodes of their own only in the lineage of that table.",
+                    "type": "integer"
+                },
                 "type": {
                     "type": "string"
                 }
@@ -34508,6 +34512,13 @@ const docTemplate = `{
                 },
                 "owners": {
                     "description": "What the catalog says about the table as data: who owns it, how big it is, which of its columns hold personal data and whether it is certified. ColumnsRead counts the table's catalogued columns among the result's columns, matched by name, so it is nil when the catalog has no columns for the table.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "partitions": {
+                    "description": "Partitions are the referenced MRNs this entry stands for when the query read several partitions of one table.",
                     "type": "array",
                     "items": {
                         "type": "string"

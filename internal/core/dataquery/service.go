@@ -908,7 +908,15 @@ func (s *service) assetContext(ctx context.Context, mrns []string, columns []Que
 		return nil
 	}
 
-	assets, err := s.assets.GetByMRNs(ctx, catalogued)
+	partitioned, err := s.repo.TablesOfPartitions(ctx, catalogued)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to load which tables a data query read partitions of")
+	}
+	wanted := slices.Clone(catalogued)
+	for _, t := range partitioned {
+		wanted = append(wanted, t.MRN)
+	}
+	assets, err := s.assets.GetByMRNs(ctx, wanted)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to load asset context for data query")
 		return nil
@@ -925,11 +933,10 @@ func (s *service) assetContext(ctx context.Context, mrns []string, columns []Que
 		log.Warn().Err(err).Msg("Failed to load table facts for data query")
 	}
 
-	var contexts []AssetContext
-	for _, m := range catalogued {
+	contextOf := func(m string) (AssetContext, bool) {
 		a, ok := assets[m]
 		if !ok || a == nil {
-			continue
+			return AssetContext{}, false
 		}
 		ac := AssetContext{
 			MRN:       m,
@@ -955,7 +962,44 @@ func (s *service) assetContext(ctx context.Context, mrns []string, columns []Que
 		} else if a.Description != nil {
 			ac.Description = *a.Description
 		}
-		contexts = append(contexts, ac)
+		return ac, true
+	}
+
+	// A query of a partitioned table reads its partitions, so they are shown as the table. One read alone was asked for by its own name.
+	tableOf := map[string]AssetContext{}
+	for _, t := range partitioned {
+		table, ok := contextOf(t.MRN)
+		if !ok || len(t.Partitions) == 1 && t.Total > 1 {
+			continue
+		}
+		table.Partitions = t.Partitions
+		for _, p := range t.Partitions {
+			if part, ok := contextOf(p); ok {
+				table.PersonalData = mergePersonalData(table.PersonalData, part.PersonalData)
+			}
+		}
+		for _, p := range t.Partitions {
+			tableOf[p] = table
+		}
+	}
+
+	var contexts []AssetContext
+	shown := map[string]bool{}
+	for _, m := range catalogued {
+		if table, ok := tableOf[m]; ok {
+			if !shown[table.MRN] {
+				shown[table.MRN] = true
+				contexts = append(contexts, table)
+			}
+			// What people wrote on a partition is said beside its table.
+			if a := assets[m]; a == nil || a.UserDescription == nil || strings.TrimSpace(*a.UserDescription) == "" {
+				continue
+			}
+		}
+		if ac, ok := contextOf(m); ok && !shown[m] {
+			shown[m] = true
+			contexts = append(contexts, ac)
+		}
 	}
 	return contexts
 }

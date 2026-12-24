@@ -70,12 +70,19 @@ type lineageLink struct {
 	words string
 }
 
-// readLinks sorts out what a lineage read returned: which assets data moves to or from, and which are only linked by containment, a key or a reference. A node whose edges are missing counts as flow, as lineage without a type does.
-func readLinks(resp *lineage.LineageResponse, root *asset.Asset) []lineageLink {
+// maxPartitionsNamed is how many partitions of a table are named where its lineage is read.
+const maxPartitionsNamed = 20
+
+// readLinks sorts out what a lineage read returned: which assets data moves to or from, and which are only linked by containment, a key or a reference. A node whose edges are missing counts as flow, as lineage without a type does. The root's own partitions are parts of it and come apart from its links.
+func readLinks(resp *lineage.LineageResponse, root *asset.Asset) ([]lineageLink, []*asset.Asset) {
 	rootID := idFor(root)
 	names := map[string]string{rootID: oneLine(deref(root.Name))}
 	depth := map[string]int{rootID: 0}
+	split := map[string]bool{}
 	for _, n := range resp.Nodes {
+		if n.Asset != nil && n.Partitions > 0 {
+			split[idFor(n.Asset)] = true
+		}
 		if n.Asset != nil && n.Asset.ID != root.ID {
 			names[idFor(n.Asset)] = oneLine(deref(n.Asset.Name))
 			depth[idFor(n.Asset)] = n.Depth
@@ -85,6 +92,16 @@ func readLinks(resp *lineage.LineageResponse, root *asset.Asset) []lineageLink {
 	for _, e := range resp.Edges {
 		into[e.Target] = append(into[e.Target], e)
 		outOf[e.Source] = append(outOf[e.Source], e)
+	}
+	isPartition := map[string]bool{}
+	for _, e := range outOf[rootID] {
+		isPartition[e.Target] = split[rootID] && edgeTypeOf(e) == edgeContains
+	}
+	say := func(e lineage.LineageEdge) string {
+		if e.Target == rootID && split[e.Source] && edgeTypeOf(e) == edgeContains {
+			return names[e.Target] + " is a partition of " + names[e.Source]
+		}
+		return edgeSentence(e, names[e.Source], names[e.Target])
 	}
 	type step struct {
 		hops int
@@ -115,25 +132,30 @@ func readLinks(resp *lineage.LineageResponse, root *asset.Asset) []lineageLink {
 	feeds, fed := follow(into, source), follow(outOf, target)
 
 	var links []lineageLink
+	var partitions []*asset.Asset
 	for _, n := range resp.Nodes {
 		if n.Asset == nil || n.Asset.ID == root.ID || n.Depth == 0 {
 			continue
 		}
 		id := idFor(n.Asset)
+		if isPartition[id] && n.Asset.Type == "Table" {
+			partitions = append(partitions, n.Asset)
+			continue
+		}
 		l := lineageLink{node: n, upstream: n.Depth < 0, hops: abs(n.Depth)}
 		reached, edges, far, nearer := fed, into[id], source, n.Depth-1
 		if l.upstream {
 			reached, edges, far, nearer = feeds, outOf[id], target, n.Depth+1
 		}
 		if s, ok := reached[id]; ok {
-			l.flow, l.hops, l.words = true, s.hops, edgeSentence(s.edge, names[s.edge.Source], names[s.edge.Target])
+			l.flow, l.hops, l.words = true, s.hops, say(s.edge)
 			links = append(links, l)
 			continue
 		}
 		l.flow = true
 		for _, e := range edges {
 			if d, ok := depth[far(e)]; ok && d == nearer {
-				l.flow, l.words = false, edgeSentence(e, names[e.Source], names[e.Target])
+				l.flow, l.words = false, say(e)
 				break
 			}
 		}
@@ -145,13 +167,13 @@ func readLinks(resp *lineage.LineageResponse, root *asset.Asset) []lineageLink {
 		}
 		return deref(links[i].node.Asset.Name) < deref(links[j].node.Asset.Name)
 	})
-	return links
+	return links, partitions
 }
 
 // lineageSection lists what a lineage read found, nearest first and up to limit assets: what feeds the asset, what it feeds, then what is only linked to it by containment, a key or a reference. A side that was asked for and has no data flow says so.
 func lineageSection(resp *lineage.LineageResponse, limit int, root *asset.Asset, direction string) string {
-	links := readLinks(resp, root)
-	if len(links) == 0 {
+	links, partitions := readLinks(resp, root)
+	if len(links)+len(partitions) == 0 {
 		return ""
 	}
 	var up, down, other []lineageLink
@@ -167,6 +189,17 @@ func lineageSection(resp *lineage.LineageResponse, limit int, root *asset.Asset,
 	}
 	name := oneLine(deref(root.Name))
 	var b strings.Builder
+	if n := len(partitions); n > 0 {
+		var named []string
+		for _, p := range partitions[:min(n, maxPartitionsNamed)] {
+			named = append(named, oneLine(deref(p.Name)))
+		}
+		more := ""
+		if n > len(named) {
+			more = fmt.Sprintf(" and %d more", n-len(named))
+		}
+		fmt.Fprintf(&b, "PARTITIONS: %s is one table split into %d: %s%s. A link of a partition is given as a link of %s.\n", name, n, strings.Join(named, ", "), more, name)
+	}
 	shown := 0
 	write := func(title string, ls []lineageLink) {
 		fmt.Fprintf(&b, "%s (%d):\n", title, len(ls))
@@ -177,6 +210,9 @@ func lineageSection(resp *lineage.LineageResponse, limit int, root *asset.Asset,
 			fmt.Fprintf(&b, "- %s: %s (%s) %s", plural(l.hops, "hop"), oneLine(deref(l.node.Asset.Name)), oneLine(l.node.Asset.Type), oneLine(idFor(l.node.Asset)))
 			if l.node.LastRunStatus != "" {
 				fmt.Fprintf(&b, " [last run %s]", oneLine(l.node.LastRunStatus))
+			}
+			if l.node.Partitions > 0 {
+				fmt.Fprintf(&b, " [%s]", plural(l.node.Partitions, "partition"))
 			}
 			if l.node.Asset.IsStub {
 				b.WriteString(" [placeholder]")

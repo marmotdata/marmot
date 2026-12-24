@@ -35,8 +35,19 @@ class LineageNode(BaseModel):
         default=None,
         description="LastRunStatus is the outcome of the latest run recorded against the asset: succeeded, failed or running. Empty when it has no runs.",
     )
+    partitions: StrictInt | None = Field(
+        default=None,
+        description="Partitions is how many partitions a partitioned table has. Their links are shown as the table's, and they are nodes of their own only in the lineage of that table.",
+    )
     type: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["asset", "depth", "id", "last_run_status", "type"]
+    __properties: ClassVar[list[str]] = [
+        "asset",
+        "depth",
+        "id",
+        "last_run_status",
+        "partitions",
+        "type",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -95,6 +106,7 @@ class LineageNode(BaseModel):
                 "depth": obj.get("depth"),
                 "id": obj.get("id"),
                 "last_run_status": obj.get("last_run_status"),
+                "partitions": obj.get("partitions"),
                 "type": obj.get("type"),
             }
         )

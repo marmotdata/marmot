@@ -15,6 +15,8 @@ What differs under `plugins/`. The `add-plugin` skill walks through a new plugin
   a creation time; report drifting numbers such as sizes as statistics, not metadata.
 - A pipeline that stops seeing an asset withdraws it; `web/docs/docs/MRNs/index.md` says what Marmot then does.
   Name assets with the SDK's MRN helpers so that works.
+- A partition is a part of its table. Catalogue only the table where you can; where partitions are assets too, give
+  the table the metadata field `partition_key` and a `CONTAINS` edge to each, so Marmot shows them as one table.
 - To link to an asset another plugin owns, build its exact MRN, zone included, and send only the edge. Marmot
   never creates the missing end: the run records the edge as `waiting` and succeeds, and the link appears on
   your plugin's next run after the target exists. When the target goes, the edge goes with it. Add an `AttachOnly`

@@ -1353,28 +1353,19 @@ func (s *service) deleteCheckpointedEdge(ctx context.Context, key string) bool {
 	if !ok {
 		return false
 	}
-	sourceAsset, err := s.assetService.GetByMRN(ctx, source)
+	_, err := s.assetService.GetByMRN(ctx, source)
 	if err != nil {
 		return false
 	}
-	resolved, err := s.assetService.ResolveMRNs(ctx, []string{source, target})
-	if err != nil {
+	edge, err := s.lineageService.FindEdge(ctx, source, target, lineageType)
+	if err != nil || edge == nil {
 		return false
 	}
-	lineageResp, err := s.lineageService.GetAssetLineage(ctx, sourceAsset.ID, 1000, "downstream")
-	if err != nil {
+	if err := s.lineageService.DeleteDirectLineage(ctx, edge.ID); err != nil {
+		log.Error().Err(err).Str("edge_id", edge.ID).Msg("Failed to delete lineage edge")
 		return false
 	}
-	for _, edge := range lineageResp.Edges {
-		if edge.Source == resolved[0] && edge.Target == resolved[1] && strings.EqualFold(edge.Type, lineageType) {
-			if err := s.lineageService.DeleteDirectLineage(ctx, edge.ID); err != nil {
-				log.Error().Err(err).Str("edge_id", edge.ID).Msg("Failed to delete lineage edge")
-				return false
-			}
-			return true
-		}
-	}
-	return false
+	return true
 }
 
 func (s *service) GetStaleEntities(ctx context.Context, lastCheckpoints map[string]*plugin.RunCheckpoint, currentEntityMRNs []string) []string {

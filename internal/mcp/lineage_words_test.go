@@ -81,3 +81,43 @@ func TestLineageSaysWhenLinksCarryNoData(t *testing.T) {
 	assert.NotContains(t, text, "UPSTREAM", "a side that was not asked for is not answered")
 	assert.Contains(t, text, "; orders has a foreign key to customers")
 }
+
+func TestLineageNamesATableOnceForItsPartitions(t *testing.T) {
+	payment := tableAsset(a1, "payment", "Table", "PostgreSQL")
+	january := tableAsset("44444444-4444-4444-8444-444444444444", "payment_01", "Table", "PostgreSQL")
+	february := tableAsset("p2", "payment_02", "Table", "PostgreSQL")
+	customer := tableAsset("33333333-3333-4333-8333-333333333333", "customer", "Table", "PostgreSQL")
+	inside := []lineage.LineageEdge{
+		{Source: *payment.MRN, Target: *january.MRN, Type: "CONTAINS"},
+		{Source: *payment.MRN, Target: *february.MRN, Type: "CONTAINS"},
+		{Source: *payment.MRN, Target: *customer.MRN, Type: "FOREIGN_KEY"},
+	}
+	tc := readContext(&readAssets{assets: []*asset.Asset{payment}})
+	tc.lineageService = edgeLineage{
+		readLineage: readLineage{nodes: []lineage.LineageNode{{Asset: payment, Partitions: 2}, {Asset: january, Depth: 1}, {Asset: february, Depth: 1}, {Asset: customer, Depth: 1}}},
+		edges:       inside,
+	}
+	text, out := must2[GetLineageOutput](t)(tc.getLineage(context.Background(), nil, GetLineageInput{ID: a1}))
+	assert.Contains(t, text, "PARTITIONS: payment is one table split into 2: payment_01, payment_02.")
+	assert.Contains(t, text, "are fed by it (1):")
+	assert.Len(t, out.Nodes, 1)
+	assert.Equal(t, []string{*january.MRN, *february.MRN}, out.Partitions)
+
+	tc = readContext(&readAssets{assets: []*asset.Asset{customer}})
+	tc.lineageService = edgeLineage{
+		readLineage: readLineage{nodes: []lineage.LineageNode{{Asset: customer}, {Asset: payment, Depth: -1, Partitions: 2}}},
+		edges:       inside[2:],
+	}
+	text, out = must2[GetLineageOutput](t)(tc.getLineage(context.Background(), nil, GetLineageInput{ID: customer.ID}))
+	assert.Contains(t, text, "[2 partitions]; payment has a foreign key to customer")
+	require.Len(t, out.Nodes, 1)
+	assert.Equal(t, 2, out.Nodes[0].Partitions)
+
+	tc = readContext(&readAssets{assets: []*asset.Asset{january}})
+	tc.lineageService = edgeLineage{
+		readLineage: readLineage{nodes: []lineage.LineageNode{{Asset: january}, {Asset: payment, Depth: -1, Partitions: 2}}},
+		edges:       inside[:1],
+	}
+	text, _ = must2[GetLineageOutput](t)(tc.getLineage(context.Background(), nil, GetLineageInput{ID: january.ID}))
+	assert.Contains(t, text, "; payment_01 is a partition of payment")
+}

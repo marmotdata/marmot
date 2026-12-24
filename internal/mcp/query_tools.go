@@ -220,6 +220,9 @@ func renderQueryResult(result *dataquery.QueryResult, openURL string) string {
 			if c.Type != "" {
 				fmt.Fprintf(&b, " (%s)", oneLine(c.Type))
 			}
+			if len(c.Partitions) > 0 {
+				fmt.Fprintf(&b, " [%s read]", plural(len(c.Partitions), "partition"))
+			}
 			if c.Description != "" {
 				fmt.Fprintf(&b, ": %s", oneLine(c.Description))
 			}

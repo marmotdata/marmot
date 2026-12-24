@@ -18,6 +18,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/notification"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
@@ -126,7 +127,9 @@ type memRepo struct {
 	lastStats  StatsFilter
 	withTables []string
 	facts      map[string]TableFacts
-	requests   []*AccessRequest
+	// partitioned answers which tables the partitions read are in
+	partitioned []lineage.PartitionedTable
+	requests    []*AccessRequest
 }
 
 func newMemRepo() *memRepo {
@@ -175,6 +178,9 @@ func (m *memRepo) SourceActivity(context.Context, []*Source) error              
 func (m *memRepo) EachQuery(context.Context, QueryFilter, func(*Query) error) error  { return nil }
 func (m *memRepo) TableFacts(_ context.Context, ids []string) (map[string]TableFacts, error) {
 	return m.facts, nil
+}
+func (m *memRepo) TablesOfPartitions(context.Context, []string) ([]lineage.PartitionedTable, error) {
+	return m.partitioned, nil
 }
 func (m *memRepo) CreateAccessRequest(_ context.Context, req *AccessRequest) error {
 	m.mu.Lock()
@@ -348,6 +354,40 @@ func TestQueryContextCarriesTableFacts(t *testing.T) {
 	assert.True(t, c.Certified)
 	assert.Equal(t, []PersonalDataColumn{{Name: "email"}, {Name: "phone"}}, c.PersonalData)
 	assert.Equal(t, ReasonRole, f.repo.only(t).OutcomeReason)
+}
+
+func TestQueryContextGivesPartitionsAsTheirTable(t *testing.T) {
+	const payment, january, february, march = "mrn://asset/table/postgresql/shop.payment", "mrn://asset/table/postgresql/shop.p1", "mrn://asset/table/postgresql/shop.p2", "mrn://asset/table/postgresql/shop.p3"
+	f := newFixture(t)
+	table := func(id, name string) *asset.Asset { return &asset.Asset{ID: id, Name: &name, Type: "Table"} }
+	for m, a := range map[string]*asset.Asset{payment: table("t", "payment"), january: table("1", "p1"), february: table("2", "p2"), march: table("3", "p3")} {
+		f.assets.byMRN[m] = a
+	}
+	f.assets.byMRN[january].Schema = map[string]string{"columns": `[{"column_name":"email","tags":["PII.Sensitive"]}]`}
+	names := func(got []AssetContext) (out []string) {
+		for _, c := range got {
+			out = append(out, c.Name)
+		}
+		return out
+	}
+	svc := f.svc.(*service)
+
+	f.repo.partitioned = []lineage.PartitionedTable{{MRN: payment, Partitions: []string{january, february, march}, Total: 3}}
+	got := svc.assetContext(context.Background(), []string{january, february, march, ordersMRN}, []QueryColumn{{Name: "email"}})
+	require.Equal(t, []string{"payment", "orders"}, names(got))
+	assert.Equal(t, []string{january, february, march}, got[0].Partitions)
+	assert.Equal(t, []PersonalDataColumn{{Name: "email", Read: true}}, got[0].PersonalData, "a mark on one partition holds for what was read")
+
+	words := "March was loaded twice"
+	f.assets.byMRN[march].UserDescription = &words
+	got = svc.assetContext(context.Background(), []string{january, february, march}, nil)
+	require.Equal(t, []string{"payment", "p3"}, names(got), "what people wrote on a partition is still said")
+	assert.Equal(t, words, got[1].Description)
+
+	f.repo.partitioned = []lineage.PartitionedTable{{MRN: payment, Partitions: []string{january}, Total: 3}}
+	assert.Equal(t, []string{"p1"}, names(svc.assetContext(context.Background(), []string{january}, nil)), "one partition was asked for by its own name")
+	f.repo.partitioned[0].Total = 1
+	assert.Equal(t, []string{"payment"}, names(svc.assetContext(context.Background(), []string{january}, nil)), "the only partition is the whole table")
 }
 
 func TestQueryCancel(t *testing.T) {

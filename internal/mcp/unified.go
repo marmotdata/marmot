@@ -120,6 +120,7 @@ type LineageNodeOut struct {
 	Relation      string `json:"relation,omitempty" jsonschema:"What links it to the asset one hop nearer the root"`
 	LastRunStatus string `json:"last_run_status,omitempty"`
 	Placeholder   bool   `json:"placeholder,omitempty"`
+	Partitions    int    `json:"partitions,omitempty" jsonschema:"How many partitions it is split into, for a partitioned table. Their links are given as its own"`
 }
 
 type LineageEdgeOut struct {
@@ -133,8 +134,10 @@ type GetLineageOutput struct {
 	Nodes   []LineageNodeOut `json:"nodes"`
 	Edges   []LineageEdgeOut `json:"edges"`
 	Omitted int              `json:"omitted"`
-	Note    string           `json:"note,omitempty"`
-	Next    []string         `json:"next,omitempty"`
+	// Partitions are those of the root, which are parts of it and no neighbours.
+	Partitions []string `json:"partitions,omitempty" jsonschema:"IDs of the partitions the root is split into, up to 20 of them"`
+	Note       string   `json:"note,omitempty"`
+	Next       []string `json:"next,omitempty"`
 }
 
 // searchCursor is what a next_cursor carries: the offset and every filter, so a page can't drift from the query that made it.
@@ -953,7 +956,10 @@ func (tc *ToolContext) getLineage(ctx context.Context, _ *mcpsdk.CallToolRequest
 // lineageOutput is lineage as data: nodes nearest first with the edges between the nodes shown.
 func lineageOutput(resp *lineage.LineageResponse, root *asset.Asset, limit int) GetLineageOutput {
 	out := GetLineageOutput{Root: idFor(root), Nodes: []LineageNodeOut{}, Edges: []LineageEdgeOut{}}
-	links := readLinks(resp, root)
+	links, partitions := readLinks(resp, root)
+	for _, p := range partitions[:min(len(partitions), maxPartitionsNamed)] {
+		out.Partitions = append(out.Partitions, idFor(p))
+	}
 	if len(links) > limit {
 		out.Omitted = len(links) - limit
 		links = links[:limit]
@@ -964,7 +970,7 @@ func lineageOutput(resp *lineage.LineageResponse, root *asset.Asset, limit int) 
 		if l.upstream {
 			dir = "upstream"
 		}
-		out.Nodes = append(out.Nodes, LineageNodeOut{ID: idFor(n.Asset), Name: oneLine(deref(n.Asset.Name)), Type: oneLine(n.Asset.Type), Direction: dir, Hops: l.hops, Flow: l.flow, Relation: l.words, LastRunStatus: oneLine(n.LastRunStatus), Placeholder: n.Asset.IsStub})
+		out.Nodes = append(out.Nodes, LineageNodeOut{ID: idFor(n.Asset), Name: oneLine(deref(n.Asset.Name)), Type: oneLine(n.Asset.Type), Direction: dir, Hops: l.hops, Flow: l.flow, Relation: l.words, LastRunStatus: oneLine(n.LastRunStatus), Placeholder: n.Asset.IsStub, Partitions: n.Partitions})
 		shown[idFor(n.Asset)] = true
 	}
 	for _, e := range resp.Edges {

@@ -24,6 +24,7 @@ type EdgeObserver interface {
 }
 
 type Service interface {
+	// GetAssetLineage returns the lineage around an asset as it is shown: a partition's links are its table's. FindEdge reads a stored edge.
 	GetAssetLineage(ctx context.Context, assetID string, limit int, direction string) (*LineageResponse, error)
 	CreateDirectLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string) (string, error)
 	// CreateDeclaredLineage is CreateDirectLineage that also records who declared the edge and any column-level mappings.
@@ -32,6 +33,8 @@ type Service interface {
 	DeclareLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string, declaredBy string, columnLineage []ColumnEdge) (DeclareOutcome, error)
 	BatchObservedLineage(ctx context.Context, edges []ObservedEdge) error
 	EdgeExists(ctx context.Context, source, target string) (bool, error)
+	// FindEdge returns the stored edge of a type between two assets, or nil when there is none.
+	FindEdge(ctx context.Context, source, target, edgeType string) (*LineageEdge, error)
 	DeleteDirectLineage(ctx context.Context, edgeID string) error
 	GetDirectLineage(ctx context.Context, edgeID string) (*LineageEdge, error)
 	GetImmediateNeighbors(ctx context.Context, assetMRN string, direction string) ([]string, error)
@@ -173,6 +176,14 @@ func (s *service) EdgeExists(ctx context.Context, source, target string) (bool, 
 		return false, err
 	}
 	return s.repo.EdgeExists(ctx, resolved[0], resolved[1])
+}
+
+func (s *service) FindEdge(ctx context.Context, source, target, edgeType string) (*LineageEdge, error) {
+	resolved, err := s.resolve(ctx, source, target)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.FindEdge(ctx, resolved[0], resolved[1], edgeType)
 }
 
 func (s *service) BatchObservedLineage(ctx context.Context, edges []ObservedEdge) error {

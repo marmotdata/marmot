@@ -39,6 +39,10 @@ class QueryAssetContext(BaseModel):
         default=None,
         description="What the catalog says about the table as data: who owns it, how big it is, which of its columns hold personal data and whether it is certified. ColumnsRead counts the table's catalogued columns among the result's columns, matched by name, so it is nil when the catalog has no columns for the table.",
     )
+    partitions: list[StrictStr] | None = Field(
+        default=None,
+        description="Partitions are the referenced MRNs this entry stands for when the query read several partitions of one table.",
+    )
     personal_data: list[QueryPersonalDataColumn] | None = None
     providers: list[StrictStr] | None = None
     row_count: StrictInt | None = None
@@ -53,6 +57,7 @@ class QueryAssetContext(BaseModel):
         "mrn",
         "name",
         "owners",
+        "partitions",
         "personal_data",
         "providers",
         "row_count",
@@ -126,6 +131,7 @@ class QueryAssetContext(BaseModel):
                 "mrn": obj.get("mrn"),
                 "name": obj.get("name"),
                 "owners": obj.get("owners"),
+                "partitions": obj.get("partitions"),
                 "personal_data": [
                     QueryPersonalDataColumn.from_dict(_item) for _item in obj["personal_data"]
                 ]
