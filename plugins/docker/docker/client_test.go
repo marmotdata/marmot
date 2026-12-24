@@ -112,3 +112,21 @@ func TestAnEndpointThatNeverAnswers(t *testing.T) {
 		silent.Close()
 	}
 }
+
+func TestLogsThatAreNotShared(t *testing.T) {
+	at := func(level, call string) string {
+		return (&apiError{status: http.StatusForbidden, call: call, level: level}).Error()
+	}
+	assert.Equal(t, "container logs are not shared with Marmot: add MARMOT_DOCKER_LEVEL=read to the .env file beside its compose.yaml, or --level read to the filter's command, and run docker compose up -d", at("catalog", "GET /containers/web/logs"))
+	assert.Equal(t, "the endpoint does not allow GET /containers/web/logs", at("", "GET /containers/web/logs"), "another filter")
+	assert.Equal(t, "the endpoint does not allow GET /info", at("catalog", "GET /info"))
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Marmot-Level", "catalog")
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer server.Close()
+	c := &client{http: server.Client(), base: server.URL}
+	_, err := c.open(t.Context(), "/containers/web/logs", nil)
+	assert.ErrorContains(t, err, "container logs are not shared with Marmot")
+}

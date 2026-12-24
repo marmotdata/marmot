@@ -41,7 +41,7 @@ type containerSummary struct {
 	Created         int64
 	State           string
 	Status          string
-	Labels          map[string]string
+	Labels          labels
 	Ports           []summaryPort
 	Mounts          []mount
 	NetworkSettings struct{ Networks map[string]endpoint }
@@ -93,7 +93,7 @@ type containerDetail struct {
 		Image  string
 		Tty    bool
 		Env    []string
-		Labels map[string]string
+		Labels labels
 	}
 	HostConfig struct {
 		NetworkMode string
@@ -219,7 +219,7 @@ type imageSummary struct {
 	RepoDigests []string
 	Created     int64
 	Size        int64
-	Labels      map[string]string
+	Labels      labels
 }
 
 type network struct {
@@ -229,7 +229,7 @@ type network struct {
 	Driver   string
 	Scope    string
 	Internal bool
-	Labels   map[string]string
+	Labels   labels
 	IPAM     struct {
 		Driver string
 		Config []struct {
@@ -246,7 +246,7 @@ type volumes struct {
 		Scope      string
 		Mountpoint string
 		CreatedAt  string
-		Labels     map[string]string
+		Labels     labels
 	}
 }
 

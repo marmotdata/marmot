@@ -32,8 +32,8 @@ type Config struct {
 
 // Serve runs the filter until ctx ends.
 func Serve(ctx context.Context, cfg Config) error {
-	if cfg.Level != LevelRead && cfg.Level != LevelLifecycle {
-		return fmt.Errorf("the level is %q, and it can be %q or %q", cfg.Level, LevelRead, LevelLifecycle)
+	if passes[cfg.Level] == nil {
+		return fmt.Errorf("the level is %q, and it can be %q, %q or %q", cfg.Level, LevelCatalog, LevelRead, LevelLifecycle)
 	}
 	listener, err := listen(cfg)
 	if err != nil {
@@ -143,6 +143,10 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = plain(r)
 	}
 	if err != nil {
+		if p.level == LevelCatalog {
+			// The plugin says from this why there are no logs.
+			w.Header().Set("Marmot-Level", string(LevelCatalog))
+		}
 		p.refuse(w, r, http.StatusForbidden, err)
 		return
 	}
@@ -179,7 +183,7 @@ func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case res.StatusCode == http.StatusOK, res.StatusCode == http.StatusNoContent && rt.method == http.MethodPost, res.StatusCode == http.StatusNotModified && rt.method == http.MethodPost:
-		err = rt.answer(w, res)
+		err = rt.answer(p.level, w, res)
 	case res.StatusCode >= 400 && res.StatusCode < 600:
 		err = failure(w, res)
 	default:

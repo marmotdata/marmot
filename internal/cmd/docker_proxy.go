@@ -23,8 +23,10 @@ whole machine, so run this in a container of its own and mount the socket only t
 
 The filter passes a fixed list of calls and refuses the rest. It removes the values of
 environment variables before an answer leaves it. Nobody can create a container, run a
-command in one or read a file through it, at either level:
+command in one or read a file through it, at any level:
 
+  catalog    see containers, images, networks, volumes, events and statistics, without the
+             values of labels other than a few well-known ones
   read       see containers, images, networks, volumes, events, logs and statistics
   lifecycle  the same, and restart, stop and start containers
 
@@ -47,6 +49,6 @@ func init() {
 	flags.StringVar(&dockerProxyConfig.Listen, "listen", "127.0.0.1:2375", "Address to listen on, or unix:// and a path for a socket")
 	flags.BoolVar(&dockerProxyConfig.AllAddresses, "all-addresses", false, "Allow --listen to name every address of this machine")
 	flags.StringVar(&dockerProxyConfig.Socket, "socket", "/var/run/docker.sock", "Path of the Docker socket")
-	flags.StringVar(&dockerProxyLevel, "level", string(dockerproxy.LevelRead), "Calls to allow: read or lifecycle")
+	flags.StringVar(&dockerProxyLevel, "level", string(dockerproxy.LevelRead), "Calls to allow: catalog, read or lifecycle")
 	rootCmd.AddCommand(dockerProxyCmd)
 }

@@ -44,8 +44,17 @@ func TestAllowedCalls(t *testing.T) {
 	for _, target := range allowedChanges {
 		_, _, err := match(LevelLifecycle, "POST", target)
 		assert.NoError(t, err, target)
-		_, _, err = match(LevelRead, "POST", target)
-		assert.Error(t, err, "%s at the read level", target)
+		for _, level := range []Level{LevelCatalog, LevelRead} {
+			_, _, err = match(level, "POST", target)
+			assert.Error(t, err, "%s at the level %s", target, level)
+		}
+	}
+}
+
+func TestTheCatalogLevelPassesEveryReadButLogs(t *testing.T) {
+	for _, target := range allowedReads {
+		_, _, err := match(LevelCatalog, "GET", target)
+		assert.Equal(t, strings.Contains(target, "/logs"), err != nil, target)
 	}
 }
 
@@ -127,12 +136,15 @@ func FuzzMatch(f *testing.F) {
 	reads := regexp.MustCompile(`^GET (/v1\.[4-9]\d)?(/version|/info|/networks|/volumes|/events|/images/json|/containers/json|/containers/[\w][\w.-]*/(json|logs|stats))$`)
 	changes := regexp.MustCompile(`^POST (/v1\.[4-9]\d)?/containers/[\w][\w.-]*/(restart|stop|start)$`)
 	f.Fuzz(func(t *testing.T, method, target string) {
-		for _, level := range []Level{LevelRead, LevelLifecycle} {
+		for _, level := range []Level{LevelCatalog, LevelRead, LevelLifecycle} {
 			_, u, err := match(level, method, target)
 			if err != nil {
 				continue
 			}
 			line := method + " " + u.EscapedPath()
+			if level == LevelCatalog && strings.HasSuffix(line, "/logs") {
+				t.Fatalf("%q passed at level %s", line, level)
+			}
 			if !reads.MatchString(line) && (level != LevelLifecycle || !changes.MatchString(line)) {
 				t.Fatalf("%q passed at level %s", line, level)
 			}

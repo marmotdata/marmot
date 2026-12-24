@@ -31,6 +31,8 @@ const (
 type apiError struct {
 	status int
 	call   string
+	// level is the level of the filter that refused the call, where it lets through only what the catalog needs.
+	level string
 	// watchers is how many calls for events the filter holds at once, when it refused one for that.
 	watchers int
 }
@@ -40,6 +42,9 @@ func (e *apiError) Error() string {
 	case http.StatusForbidden:
 		if strings.HasPrefix(e.call, http.MethodPost) {
 			return "the filter in front of Docker allows only reading. Start it with --level lifecycle"
+		}
+		if e.level == "catalog" && strings.HasSuffix(e.call, "/logs") {
+			return "container logs are not shared with Marmot: add MARMOT_DOCKER_LEVEL=read to the .env file beside its compose.yaml, or --level read to the filter's command, and run docker compose up -d"
 		}
 		return fmt.Sprintf("the endpoint does not allow %s", e.call)
 	case http.StatusNotFound:
@@ -230,7 +235,7 @@ func (c *client) send(ctx context.Context, method, path string, query url.Values
 	}
 	defer func() { _ = res.Body.Close() }()
 	watchers, _ := strconv.Atoi(res.Header.Get("Marmot-Watchers"))
-	return nil, &apiError{status: res.StatusCode, call: method + " " + path, watchers: watchers}
+	return nil, &apiError{status: res.StatusCode, call: method + " " + path, watchers: watchers, level: res.Header.Get("Marmot-Level")}
 }
 
 // plainCause leaves out the calls and addresses that Go puts before what went wrong.

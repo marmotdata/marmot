@@ -18,10 +18,10 @@ const (
 var errAnswer = errors.New("Docker's answer cannot be read, so it is not passed on") //nolint:staticcheck // a sentence for the caller that starts with a name
 
 // answer passes on what Docker said to an allowed call. An error means nothing has been written yet.
-type answer func(w http.ResponseWriter, res *http.Response) error
+type answer func(level Level, w http.ResponseWriter, res *http.Response) error
 
 // only passes on the fields of T and nothing else.
-func only[T any](w http.ResponseWriter, res *http.Response) error {
+func only[T any](level Level, w http.ResponseWriter, res *http.Response) error {
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxJSON+1))
 	if err != nil || len(body) > maxJSON {
 		return errAnswer
@@ -32,6 +32,9 @@ func only[T any](w http.ResponseWriter, res *http.Response) error {
 	}
 	if c, ok := any(&kept).(interface{ clean() }); ok {
 		c.clean()
+	}
+	if level == LevelCatalog {
+		hideLabels(&kept)
 	}
 	return writeJSON(w, res.StatusCode, kept)
 }
@@ -47,12 +50,12 @@ func writeJSON(w http.ResponseWriter, status int, v any) error {
 	return nil
 }
 
-func done(w http.ResponseWriter, res *http.Response) error {
+func done(_ Level, w http.ResponseWriter, res *http.Response) error {
 	w.WriteHeader(res.StatusCode)
 	return nil
 }
 
-func logs(w http.ResponseWriter, res *http.Response) error {
+func logs(_ Level, w http.ResponseWriter, res *http.Response) error {
 	// Docker names the framing of the stream here, and a client cannot split stdout from stderr without it.
 	kind := res.Header.Get("Content-Type")
 	if !strings.HasPrefix(kind, "application/vnd.docker.") {
@@ -63,7 +66,7 @@ func logs(w http.ResponseWriter, res *http.Response) error {
 	return nil
 }
 
-func events(w http.ResponseWriter, res *http.Response) error {
+func events(level Level, w http.ResponseWriter, res *http.Response) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	out, flush := json.NewEncoder(w), http.NewResponseController(w).Flush
@@ -80,6 +83,9 @@ func events(w http.ResponseWriter, res *http.Response) error {
 		// The action of these events holds the whole command that somebody ran in a container.
 		if strings.HasPrefix(e.Action, "exec_") {
 			continue
+		}
+		if level == LevelCatalog {
+			hideAttributes(e.Actor.Attributes)
 		}
 		if out.Encode(e) != nil || flush() != nil {
 			return nil

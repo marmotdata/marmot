@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -14,6 +15,8 @@ import (
 type Level string
 
 const (
+	// LevelCatalog is what the catalog needs and no more: no logs, and of labels only the values that are stored.
+	LevelCatalog   Level = "catalog"
 	LevelRead      Level = "read"
 	LevelLifecycle Level = "lifecycle"
 )
@@ -30,6 +33,13 @@ const (
 	seconds  = `[0-9]{1,2}|[1-5][0-9]{2}`
 	maxQuery = 4 << 10
 )
+
+// passes holds the levels whose calls pass at each level.
+var passes = map[Level][]Level{
+	LevelCatalog:   {LevelCatalog},
+	LevelRead:      {LevelCatalog, LevelRead},
+	LevelLifecycle: {LevelCatalog, LevelRead, LevelLifecycle},
+}
 
 // key is one query key a call may carry, with the values it may have.
 type key struct {
@@ -65,16 +75,16 @@ func must(name, value string) key { return key{name, whole(value), true} }
 
 // routes is everything that passes. The "details" key of logs is left out on purpose: it adds environment values to every line when the log driver is set to carry them.
 var routes = []route{
-	allow(LevelRead, "GET", `/version`, 10*time.Second, only[versionInfo]),
-	allow(LevelRead, "GET", `/info`, 30*time.Second, only[hostInfo]),
-	allow(LevelRead, "GET", `/containers/json`, 30*time.Second, only[[]containerSummary], may("all", yesNo)),
-	allow(LevelRead, "GET", `/containers/`+container+`/json`, 30*time.Second, only[containerDetail]),
+	allow(LevelCatalog, "GET", `/version`, 10*time.Second, only[versionInfo]),
+	allow(LevelCatalog, "GET", `/info`, 30*time.Second, only[hostInfo]),
+	allow(LevelCatalog, "GET", `/containers/json`, 30*time.Second, only[[]containerSummary], may("all", yesNo)),
+	allow(LevelCatalog, "GET", `/containers/`+container+`/json`, 30*time.Second, only[containerDetail]),
 	allow(LevelRead, "GET", `/containers/`+container+`/logs`, 30*time.Second, logs, must("tail", `[1-9][0-9]{0,2}`), may("stdout", yes), may("stderr", yes), may("since", when)),
-	allow(LevelRead, "GET", `/containers/`+container+`/stats`, 30*time.Second, only[containerStats], must("stream", `0|false`)),
-	allow(LevelRead, "GET", `/images/json`, 30*time.Second, only[[]imageSummary]),
-	allow(LevelRead, "GET", `/networks`, 30*time.Second, only[[]network]),
-	allow(LevelRead, "GET", `/volumes`, 30*time.Second, only[volumes]),
-	hold(allow(LevelRead, "GET", `/events`, 5*time.Minute, events, may("since", when), may("until", when), may("filters", filter))),
+	allow(LevelCatalog, "GET", `/containers/`+container+`/stats`, 30*time.Second, only[containerStats], must("stream", `0|false`)),
+	allow(LevelCatalog, "GET", `/images/json`, 30*time.Second, only[[]imageSummary]),
+	allow(LevelCatalog, "GET", `/networks`, 30*time.Second, only[[]network]),
+	allow(LevelCatalog, "GET", `/volumes`, 30*time.Second, only[volumes]),
+	hold(allow(LevelCatalog, "GET", `/events`, 5*time.Minute, events, may("since", when), may("until", when), may("filters", filter))),
 
 	allow(LevelLifecycle, "POST", `/containers/`+container+`/restart`, 11*time.Minute, done, may("t", seconds)),
 	allow(LevelLifecycle, "POST", `/containers/`+container+`/stop`, 11*time.Minute, done, may("t", seconds)),
@@ -89,7 +99,7 @@ func match(level Level, method, target string) (*route, *url.URL, error) {
 	}
 	for i := range routes {
 		rt := &routes[i]
-		if rt.method != method || !rt.path.MatchString(rawPath) || (rt.level != LevelRead && rt.level != level) {
+		if rt.method != method || !rt.path.MatchString(rawPath) || !slices.Contains(passes[level], rt.level) {
 			continue
 		}
 		query, err := rt.query(rawQuery)

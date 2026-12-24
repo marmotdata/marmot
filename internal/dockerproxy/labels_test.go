@@ -1,0 +1,75 @@
+package dockerproxy
+
+import (
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestTheCatalogLevelPassesOnlyLabelValuesThatAreStored(t *testing.T) {
+	held := `{"traefik.http.middlewares.a.basicauth.users":"` + canary + `","org.opencontainers.image.source":"https://u:` + canary + `@git.example/shop?token=` + canary + `","com.docker.compose.project":"shop"}`
+	for target, answer := range map[string]string{
+		"/containers/json":     `[{"Labels":` + held + `}]`,
+		"/containers/web/json": `{"Config":{"Labels":` + held + `}}`,
+		"/images/json":         `[{"Labels":` + held + `}]`,
+		"/networks":            `[{"Labels":` + held + `}]`,
+		"/volumes":             `{"Volumes":[{"Labels":` + held + `}]}`,
+	} {
+		_, url, _ := start(t, LevelCatalog, says(answer))
+		status, body := call(t, "GET", url+target)
+		assert.Equal(t, 200, status, target)
+		assert.NotContains(t, body, canary, target)
+		assert.Contains(t, body, "traefik.http.middlewares.a.basicauth.users", "the plugin stores the name")
+		assert.Contains(t, body, `"https://git.example/shop"`, target)
+		assert.Contains(t, body, `"com.docker.compose.project":"shop"`, target)
+
+		_, url, _ = start(t, LevelRead, says(answer))
+		_, body = call(t, "GET", url+target)
+		assert.Contains(t, body, `"traefik.http.middlewares.a.basicauth.users":"`+canary+`"`, "the levels there were stay as they are")
+	}
+	event := `{"Type":"container","Action":"kill","Actor":{"ID":"a","Attributes":{"name":"web","signal":"15","password":"` + canary + `"}}}` + "\n"
+	_, url, _ := start(t, LevelCatalog, says(event))
+	_, body := call(t, "GET", url+"/events")
+	assert.NotContains(t, body, canary)
+	assert.Contains(t, body, `"signal":"15"`)
+}
+
+func TestTheCatalogLevelSaysWhyThereAreNoLogs(t *testing.T) {
+	f, url, _ := start(t, LevelCatalog, says(canary))
+	res, err := http.Get(url + "/containers/web/logs?tail=5&stdout=1")
+	require.NoError(t, err)
+	defer func() { _ = res.Body.Close() }()
+	assert.Equal(t, http.StatusForbidden, res.StatusCode)
+	assert.Equal(t, "catalog", res.Header.Get("Marmot-Level"))
+	assert.Zero(t, f.count())
+}
+
+// The plugin is a module of its own, so its list is read from its source.
+func TestTheStoredLabelsAreThePluginsOwn(t *testing.T) {
+	source := ""
+	for _, file := range []string{"secrets.go", "changes.go"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "plugins", "docker", "docker", file))
+		require.NoError(t, err)
+		source += string(b)
+	}
+	_, list, found := strings.Cut(source, "var shownLabels = []string{")
+	require.True(t, found)
+	list, _, _ = strings.Cut(list, "\n}")
+	var want []string
+	for _, item := range regexp.MustCompile(`"[^"]+"|label\w+`).FindAllString(list, -1) {
+		if name, ok := strings.CutPrefix(item, "label"); ok {
+			value := regexp.MustCompile(`\blabel` + name + `\s*=\s*"([^"]+)"`).FindStringSubmatch(source)
+			require.NotNil(t, value, item)
+			want = append(want, value[1])
+			continue
+		}
+		want = append(want, strings.Trim(item, `"`))
+	}
+	assert.ElementsMatch(t, want, storedLabels)
+}
