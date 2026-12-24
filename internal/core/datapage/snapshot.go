@@ -1,0 +1,374 @@
+package datapage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/ratelimit"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/core/sqlguard"
+	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/safetext"
+)
+
+// ErrTooOften means the person refreshed more pages than they may in an hour.
+var ErrTooOften = errors.New("too many refreshes")
+
+const (
+	maxRows          = 1000
+	refreshesPerHour = 10
+	// runFor bounds how long all of a page's queries take together, and claimFor how long a refresh that died keeps the next one waiting.
+	runFor   = 5 * time.Minute
+	claimFor = runFor + time.Minute
+)
+
+// Queries runs a statement as a person: planned, authorised and logged like any other query. dataquery.Service is one.
+type Queries interface {
+	Query(ctx context.Context, principal auth.Principal, input dataquery.QueryInput, client string) (*dataquery.QueryResult, error)
+}
+
+// Result is what one of a page's queries returned, as it is kept.
+type Result struct {
+	Query
+	Columns []Column   `json:"columns"`
+	Rows    [][]string `json:"rows"`
+	// Truncated is set when the source had more rows than are kept.
+	Truncated bool `json:"truncated,omitempty"`
+	// Resources are the tables the query read, as the query service named them.
+	Resources []string `json:"resources,omitempty"`
+	// QueryID is the query's id in the query log.
+	QueryID string `json:"query_id"`
+}
+
+// Column is one column of a result.
+type Column struct {
+	Name string `json:"name"`
+	Type string `json:"type,omitempty"`
+}
+
+// QueryError is a page's query that did not run. The page is left as it was, or not made.
+type QueryError struct {
+	Source string
+	err    error
+}
+
+func (e *QueryError) Error() string { return fmt.Sprintf("reading %s for a page: %v", e.Source, e.err) }
+func (e *QueryError) Unwrap() error { return e.err }
+
+// Page is a page as its owner sees it.
+type Page struct {
+	ID      string
+	Version int
+	Title   string
+	Parts   []Part
+	Results []Result
+	TakenAt time.Time
+	CanUndo bool
+
+	takeID string
+}
+
+// Deps is what pages are made with. Unheld gives the figures in a text that results do not hold.
+type Deps struct {
+	DB         *pgxpool.Pool
+	Encryptor  *crypto.Encryptor
+	Queries    Queries
+	Classifier sensitivity.Classifier
+	Unheld     func(text string, results []Result) []string
+}
+
+// Service makes, keeps and refreshes pages. Every method is scoped to the owner.
+type Service struct {
+	store     *store
+	seal      *sealer
+	deps      Deps
+	refreshes *ratelimit.Limiter
+	now       func() time.Time
+}
+
+// New returns the service. Without an encryption key it makes no pages.
+func New(deps Deps) (*Service, error) {
+	seal, err := newSealer(deps.Encryptor)
+	if err != nil {
+		return nil, err
+	}
+	return &Service{
+		store: &store{db: deps.DB}, seal: seal, deps: deps,
+		refreshes: ratelimit.New(refreshesPerHour, refreshesPerHour/60.0),
+		// The database keeps microseconds
+		now: func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) },
+	}, nil
+}
+
+// Make runs a draft's queries as its owner and keeps the page they give, or returns the id of the one already made from the same answer. When any query does not run there is no page.
+func (s *Service) Make(ctx context.Context, owner auth.Principal, d Draft) (string, error) {
+	if s.seal == nil {
+		return "", ErrNoKey
+	}
+	if err := d.check(); err != nil {
+		return "", err
+	}
+	if d.MadeFrom > 0 {
+		id, err := s.store.madeFrom(ctx, owner.ID(), d.MadeFrom)
+		if !errors.Is(err, ErrNotFound) {
+			return id, err
+		}
+	}
+	id := uuid.NewString()
+	results, takenAt, held, err := s.take(ctx, owner, id, d.Queries)
+	if err != nil {
+		return "", err
+	}
+	var parts []Part
+	if d.Words != "" {
+		words := Part{Kind: KindWords, Text: d.Words, WrittenFor: takenAt, Class: d.Holds.Class.Known(), Why: d.Holds.Why}
+		if d.Same == nil || !d.Same(results) {
+			words.WrittenFor, words.Stale = d.WrittenFor, s.deps.Unheld(d.Words, results)
+		}
+		parts = append(parts, words)
+	}
+	for i := range results {
+		parts = append(parts, Part{Kind: KindResult, Result: i})
+	}
+	t, err := s.sealTake(id, results, takenAt, held)
+	if err != nil {
+		return "", err
+	}
+	v, err := s.sealVersion(id, d.Title, parts, t.id, 1)
+	if err != nil {
+		return "", err
+	}
+	return s.store.create(ctx, id, owner.ID(), d.MadeFrom, *v, *t)
+}
+
+// take runs queries one after another, as the owner. All of them run or none count.
+func (s *Service) take(ctx context.Context, owner auth.Principal, pageID string, queries []Query) ([]Result, time.Time, sensitivity.Held, error) {
+	ctx, cancel := context.WithTimeout(ctx, runFor)
+	defer cancel()
+	// The page says its figures are of this moment, so it is taken before the first query and never claims more than is so
+	takenAt := s.now()
+	held := sensitivity.Held{Class: sensitivity.Clean}
+	results := make([]Result, 0, len(queries))
+	size := 0
+	for _, q := range queries {
+		if err := sqlguard.CheckReadOnly(q.Statement); err != nil {
+			return nil, takenAt, held, &QueryError{Source: q.Source, err: fmt.Errorf("%w: %w", dataquery.ErrQueryFailed, err)}
+		}
+		out, err := s.deps.Queries.Query(ctx, owner, dataquery.QueryInput{
+			Source: q.Source, Statement: q.Statement, MaxRows: maxRows, Origin: "page:" + pageID, Credential: auth.CredentialSession,
+		}, dataquery.ClientPage)
+		if err != nil {
+			return nil, takenAt, held, &QueryError{Source: q.Source, err: err}
+		}
+		r := Result{Query: q, Columns: make([]Column, 0, len(out.Columns)), Rows: make([][]string, 0, len(out.Rows)), Truncated: out.Truncated, Resources: out.ReferencedMRNs, QueryID: out.QueryID}
+		names := make([]string, 0, len(out.Columns))
+		for _, c := range out.Columns {
+			name := safetext.Line(c.Name)
+			r.Columns = append(r.Columns, Column{Name: name, Type: c.Type})
+			names = append(names, name)
+		}
+		for _, row := range out.Rows {
+			cells := make([]string, len(out.Columns))
+			for i := range cells {
+				if i < len(row) {
+					cells[i] = cell(row[i])
+					size += len(cells[i])
+				}
+			}
+			r.Rows = append(r.Rows, cells)
+		}
+		if size > maxStored {
+			return nil, takenAt, held, ErrTooBig
+		}
+		held = held.With(s.deps.Classifier.Classify(ctx, sensitivity.Origin{
+			Kind: sensitivity.Rows, Source: q.Source, Statement: q.Statement, MRNs: out.ReferencedMRNs, Columns: names,
+		}))
+		results = append(results, r)
+	}
+	return results, takenAt, held, nil
+}
+
+// cell is a value as an answer's card shows it: on one line, without characters nobody can see. NULL is empty, as it is there.
+func cell(v any) string {
+	if v == nil {
+		return ""
+	}
+	return strings.TrimSpace(strings.ReplaceAll(safetext.Clean(fmt.Sprintf("%v", v)), "\n", " "))
+}
+
+func takeOf(pageID, takeID string) string { return "take:" + pageID + ":" + takeID }
+
+func partsOf(pageID, takeID string) string { return "parts:" + pageID + ":" + takeID }
+
+func (s *Service) sealTake(pageID string, results []Result, takenAt time.Time, held sensitivity.Held) (*takeRow, error) {
+	t := &takeRow{id: uuid.NewString(), takenAt: takenAt, class: string(held.Class.Known()), why: held.Why}
+	var err error
+	t.results, err = s.seal.seal(results, takeOf(pageID, t.id))
+	return t, err
+}
+
+func (s *Service) sealVersion(pageID, title string, parts []Part, takeID string, version int) (*versionRow, error) {
+	v := &versionRow{version: version, takeID: takeID, title: title, createdAt: s.now()}
+	var err error
+	v.parts, err = s.seal.seal(parts, partsOf(pageID, takeID))
+	return v, err
+}
+
+func (s *Service) read(ctx context.Context, ownerID, id string) (*Page, error) {
+	if s.seal == nil {
+		return nil, ErrNoKey
+	}
+	if uuid.Validate(id) != nil {
+		return nil, ErrNotFound
+	}
+	row, err := s.store.page(ctx, ownerID, id)
+	if err != nil {
+		return nil, err
+	}
+	p := &Page{ID: row.id, Version: row.version, Title: row.title, TakenAt: row.take.takenAt, CanUndo: row.canUndo, takeID: row.takeID}
+	if err := s.seal.open(row.take.results, takeOf(row.id, row.take.id), &p.Results); err != nil {
+		return nil, err
+	}
+	if err := s.seal.open(row.parts, partsOf(row.id, row.takeID), &p.Parts); err != nil {
+		return nil, err
+	}
+	for _, part := range p.Parts {
+		if part.Kind == KindResult && (part.Result < 0 || part.Result >= len(p.Results)) {
+			return nil, fmt.Errorf("page %s shows a result it does not hold", p.ID)
+		}
+	}
+	return p, nil
+}
+
+// Get returns the owner's page and notes that it was opened. No query runs.
+func (s *Service) Get(ctx context.Context, ownerID, id string) (*Page, error) {
+	p, err := s.read(ctx, ownerID, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.store.viewed(ctx, p.ID, s.now()); err != nil {
+		log.Warn().Err(err).Str("page", p.ID).Msg("Could not note that a page was opened")
+	}
+	return p, nil
+}
+
+// List is the owner's pages, those opened last first and archived ones at the end.
+func (s *Service) List(ctx context.Context, ownerID string) ([]Summary, error) {
+	return s.store.list(ctx, ownerID)
+}
+
+// Edit changes a page's title, words and order. It can neither name a statement nor touch a result.
+func (s *Service) Edit(ctx context.Context, ownerID, id string, e Edit) error {
+	p, err := s.read(ctx, ownerID, id)
+	if err != nil {
+		return err
+	}
+	if p.Version != e.Version {
+		return ErrChanged
+	}
+	title, parts, err := e.apply(p.Parts, p.TakenAt, func(text string) []string { return s.deps.Unheld(text, p.Results) })
+	if err != nil {
+		return err
+	}
+	v, err := s.sealVersion(p.ID, title, parts, p.takeID, 0)
+	if err != nil {
+		return err
+	}
+	return s.store.next(ctx, ownerID, p.ID, p.Version, *v, nil)
+}
+
+// Undo steps back to the page as it was before its last change.
+func (s *Service) Undo(ctx context.Context, ownerID, id string, version int) error {
+	if uuid.Validate(id) != nil {
+		return ErrNotFound
+	}
+	return s.store.undo(ctx, ownerID, id, version)
+}
+
+// Delete removes the page and everything kept for it.
+func (s *Service) Delete(ctx context.Context, ownerID, id string) error {
+	if uuid.Validate(id) != nil {
+		return ErrNotFound
+	}
+	return s.store.remove(ctx, ownerID, id)
+}
+
+// needed is the results a refresh reads again, with the page's parts numbered to match: those on the page, or all of them while its words give a figure from one that was taken off, which could not be checked otherwise.
+func (s *Service) needed(parts []Part, results []Result) ([]Part, []Result) {
+	shown, kept := onPage(parts)
+	on := make([]Result, 0, len(kept))
+	for _, i := range kept {
+		on = append(on, results[i])
+	}
+	for _, p := range parts {
+		if p.Kind == KindWords && len(on) < len(results) && len(s.deps.Unheld(p.Text, on)) > len(s.deps.Unheld(p.Text, results)) {
+			return parts, results
+		}
+	}
+	return shown, on
+}
+
+// Refresh runs the queries of what the page shows once more, as its owner. When one does not run, the page stays as it was.
+func (s *Service) Refresh(ctx context.Context, owner auth.Principal, id string, version int) error {
+	p, err := s.read(ctx, owner.ID(), id)
+	if err != nil {
+		return err
+	}
+	if p.Version != version {
+		return ErrChanged
+	}
+	now := s.now()
+	until := now.Add(claimFor)
+	if err := s.store.claim(ctx, owner.ID(), p.ID, now, until); err != nil {
+		return err
+	}
+	defer func() {
+		if err := s.store.release(context.WithoutCancel(ctx), p.ID, until); err != nil {
+			log.Warn().Err(err).Str("page", p.ID).Msg("Could not end a page's refresh")
+		}
+	}()
+	if !s.refreshes.Allow(owner.ID(), now) {
+		return ErrTooOften
+	}
+	parts, before := s.needed(p.Parts, p.Results)
+	if len(before) == 0 {
+		return nil
+	}
+	queries := make([]Query, 0, len(before))
+	for _, r := range before {
+		queries = append(queries, r.Query)
+	}
+	results, takenAt, held, err := s.take(ctx, owner, p.ID, queries)
+	if err != nil {
+		return err
+	}
+	parts = refreshed(parts, takenAt, sameResults(before, results),
+		func(text string) []string { return s.deps.Unheld(text, before) },
+		func(text string) []string { return s.deps.Unheld(text, results) })
+	t, err := s.sealTake(p.ID, results, takenAt, held)
+	if err != nil {
+		return err
+	}
+	v, err := s.sealVersion(p.ID, p.Title, parts, t.id, 0)
+	if err != nil {
+		return err
+	}
+	return s.store.next(ctx, owner.ID(), p.ID, p.Version, *v, t)
+}
+
+// sameResults reports whether two runs of the same queries returned the same rows in the same order.
+func sameResults(a, b []Result) bool {
+	return slices.EqualFunc(a, b, func(a, b Result) bool {
+		return a.Truncated == b.Truncated && slices.Equal(a.Columns, b.Columns) && slices.EqualFunc(a.Rows, b.Rows, slices.Equal[[]string])
+	})
+}

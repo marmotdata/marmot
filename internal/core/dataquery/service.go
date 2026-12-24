@@ -54,6 +54,8 @@ const (
 	ClientEditor = "editor"
 	// ClientAssistant is a query Ask Marmot ran for the person it was talking to. It reaches the data through the MCP tools, but no AI client of the person's has connected.
 	ClientAssistant = "assistant"
+	// ClientPage is a query Marmot ran to make or refresh a page for its owner.
+	ClientPage = "page"
 )
 
 // QueryRunner dispatches plan and execute calls to long-running plugin
