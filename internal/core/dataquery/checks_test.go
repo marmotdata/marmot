@@ -76,6 +76,8 @@ func TestACheckKeepsToItsBudget(t *testing.T) {
 	require.NoError(t, run())
 	require.ErrorIs(t, run(), ErrCheckBudget)
 	assert.Equal(t, int64(CheckBudget-700<<20), budget)
+	f.runner.plan.EstimatedBytes = CheckBudget + 1
+	require.ErrorIs(t, run(), ErrCheckTooLarge)
 	f.runner.plan.EstimatedBytes = 0
 	require.NoError(t, run())
 	assert.Equal(t, int64(CheckBudget-710<<20), budget, "the least that is billed for a table")

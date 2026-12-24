@@ -61,8 +61,9 @@ var (
 	ErrCheckOff = errors.New("the source's tables are not to be checked")
 	// ErrCheckRefused means the statement was not run, since it might read more than its table.
 	ErrCheckRefused = errors.New("the statement was not run")
-	// ErrCheckBudget means it would read more than one run still may of a source that bills by use.
-	ErrCheckBudget = errors.New("the statement would read too much")
+	// ErrCheckBudget means it would read more than is left of what one run may of a source that bills by use, and ErrCheckTooLarge more than all of it.
+	ErrCheckBudget   = errors.New("the statement would read more than is left")
+	ErrCheckTooLarge = errors.New("the statement would read more than one run may")
 	// ErrCheckTimeout means the table was too slow to read, and ErrCheckUnplanned that the source did not say in time what it would read.
 	ErrCheckTimeout   = errors.New("the statement took too long")
 	ErrCheckUnplanned = errors.New("the source did not answer in time")
@@ -162,6 +163,9 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ta
 	}
 	if dialect.bills {
 		cost := max(plan.EstimatedBytes, minBilled)
+		if cost > CheckBudget {
+			return nil, ErrCheckTooLarge
+		}
 		if cost > *budget {
 			return nil, ErrCheckBudget
 		}
@@ -186,10 +190,13 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ta
 
 	result, _, err := s.execute(queryCtx, runner, record.ID, OriginTableCheck, req, maxRows, progress)
 	if err != nil {
-		stopped := errors.Is(context.Cause(queryCtx), errCancelled) || ctx.Err() != nil
-		if stopped {
+		if cancelled := errors.Is(context.Cause(queryCtx), errCancelled); cancelled || ctx.Err() != nil {
 			s.complete(ctx, record.ID, QueryOutcome{Status: StatusCancelled, Reason: ReasonCancelled})
-			return nil, fmt.Errorf("%w: it was cancelled", ErrCheckOff)
+			if cancelled {
+				// Somebody found that it took too much of their database
+				return nil, fmt.Errorf("%w: it was cancelled", ErrCheckTimeout)
+			}
+			return nil, ctx.Err()
 		}
 		msg := pluginMessage(err)
 		// A source may report the end of its time as an error of its own
