@@ -1,0 +1,109 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { auth } from '#lib/stores/auth.ts';
+	import { toasts } from '#lib/stores/toast.ts';
+	import { pluginLogo } from '#lib/plugins/logo.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import {
+		ignoreSuggestion,
+		listSuggestions,
+		type SourceSuggestion
+	} from '#lib/connect/suggestions.ts';
+
+	interface Props {
+		search: string;
+		// Which plugins the list below it is narrowed to
+		allows: (pluginId: string) => boolean;
+		onconnect: (found: SourceSuggestion) => void;
+		// How many the search leaves, so that the page does not say nothing matches
+		count?: number;
+	}
+
+	let { search, allows, onconnect, count = $bindable(0) }: Props = $props();
+
+	const FEW = 3;
+
+	let found = $state<SourceSuggestion[]>([]);
+	let all = $state(false);
+	let query = $derived(search.trim().toLowerCase());
+	let matching = $derived(
+		found.filter(
+			(s) =>
+				allows(s.plugin_id) &&
+				[s.name, s.plugin_id, s.seen.name, s.seen.host].some((t) => t.toLowerCase().includes(query))
+		)
+	);
+	let shown = $derived(all || query ? matching : matching.slice(0, FEW));
+
+	$effect(() => {
+		count = matching.length;
+	});
+
+	async function load() {
+		if (!auth.hasPermission('ingestion', 'manage') || !auth.hasPermission('assets', 'view')) return;
+		try {
+			({ suggestions: found } = await listSuggestions());
+		} catch {
+			// The plugins are there to pick from without it
+		}
+	}
+
+	async function ignore(s: SourceSuggestion) {
+		try {
+			await ignoreSuggestion(s.id);
+			await load();
+		} catch {
+			toasts.error(m.found_sources_ignore_error());
+		}
+	}
+
+	onMount(load);
+</script>
+
+{#if shown.length > 0}
+	<div class="mm-stack" style="--mm-gap: var(--space-1)">
+		<mm-text variant="label" block>{m.found_sources_heading()}</mm-text>
+		<mm-list aria-label={m.found_sources_heading()}>
+			{#each shown as s (s.id)}
+				<mm-list-item
+					interactive
+					secondary={m.found_sources_seen({ name: s.seen.name, host: s.seen.host })}
+					onmm-activate={() => onconnect(s)}
+				>
+					<mm-provider-logo
+						slot="start"
+						provider={pluginLogo(s.plugin_id, s.icon)}
+						size="20"
+						decorative
+					></mm-provider-logo>
+					{s.name}
+					<mm-menu-button
+						slot="end"
+						variant="ghost"
+						size="sm"
+						icon="more-horiz"
+						icon-only
+						label={m.found_sources_actions({ name: s.seen.name })}
+						placement="bottom-end"
+					>
+						<mm-menu
+							label={m.found_sources_actions({ name: s.seen.name })}
+							onmm-select={() => ignore(s)}
+						>
+							<mm-menu-item value="ignore" icon="visibility-off">
+								{m.found_sources_ignore()}
+							</mm-menu-item>
+						</mm-menu>
+					</mm-menu-button>
+				</mm-list-item>
+			{/each}
+		</mm-list>
+		{#if shown.length < matching.length}
+			<div>
+				<mm-button size="sm" variant="ghost" onclick={() => (all = true)}>
+					{m.found_sources_more({ count: matching.length - shown.length })}
+				</mm-button>
+			</div>
+		{/if}
+	</div>
+{/if}

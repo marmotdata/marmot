@@ -1,4 +1,6 @@
 <script lang="ts">
+	import FoundSources from '#components/runs/FoundSources.svelte';
+	import type { SourceSuggestion } from '#lib/connect/suggestions.ts';
 	import { pluginLogo } from '#lib/plugins/logo.ts';
 	import '@marmotdata/elements/stepper.js';
 	import '@marmotdata/elements/filter-pill.js';
@@ -86,6 +88,7 @@
 	let pluginPollTimer: ReturnType<typeof setTimeout> | null = null;
 	let pluginSearch = $state('');
 	let queryOnly = $state(false);
+	let foundCount = $state(0);
 
 	let selectedPluginId = $state('');
 	// Picking a plugin that isn't installed yet installs it, since its settings form comes from the plugin itself
@@ -354,6 +357,22 @@
 			return;
 		}
 		if ((await choosePlugin(pluginId)) && turn === opened) useLink();
+	}
+
+	/** Opens the form on what was found, as a link to it would, so that only what Marmot cannot see is left to fill in. Nothing of a source filled in before goes along, or its password would go to another address. */
+	async function startFrom(found: SourceSuggestion) {
+		startOver();
+		const turn = ++opened;
+		const settings = Object.entries(found.config).map(([k, v]) => [`set.${k}`, String(v)]);
+		link = new URLSearchParams([
+			['plugin', found.plugin_id],
+			['name', found.seen.name],
+			...settings
+		]);
+		if ((await choosePlugin(found.plugin_id)) && turn === opened) {
+			useLink();
+			filledIn = [];
+		}
 	}
 
 	/** Empties the form for another link. */
@@ -771,8 +790,16 @@
 									</mm-filter-pill>
 								{/if}
 							</div>
+							<FoundSources
+								search={pluginSearch}
+								allows={(id) => !queryOnly || !!plugins.find((p) => p.id === id)?.supports_query}
+								onconnect={startFrom}
+								bind:count={foundCount}
+							/>
 							{#if loadingPlugins && plugins.length === 0}
 								<mm-skeleton count={6}></mm-skeleton>
+							{:else if shownPlugins.length === 0 && foundCount > 0}
+								<!-- What was found is the answer -->
 							{:else if shownPlugins.length === 0}
 								<mm-empty-state
 									compact
