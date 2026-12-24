@@ -23,6 +23,8 @@ func TestFortyBlindDockerHosts(t *testing.T) {
 		"11 swarm-mgr-1: shop_queue.1.12kotqcfc3r784vjme0m2rlw1 at queue:15672",
 		"25 docker-prod: shop-db-1 at db:5432",
 		"26 docker-erp: orders-rabbitmq-1 at rabbitmq:15672",
+		// Offered in the blind run. No Kafka is offered to a Marmot in a container since.
+		"9 data-platform: platform-kafka-1 at data-platform.corp.example:9092",
 		// On the host's own network Docker lists no ports.
 		"29 nuc: mariadb at host.docker.internal:3306",
 	}, missed)

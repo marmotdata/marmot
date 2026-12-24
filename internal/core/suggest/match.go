@@ -631,6 +631,10 @@ func (r recogniser) suggestions(in input) []Suggestion {
 			if id == "" || hidden[id] {
 				continue
 			}
+			// A broker tells its clients where to go on to, most often localhost, and Docker does not show it.
+			if id == "kafka" && (site.contained || !site.here && in.contained) {
+				continue
+			}
 			port := r.declarations[id].Port
 			k := candidate{container: c.container, plugin: id}
 			k.one = r.oneOf(c.container, id)

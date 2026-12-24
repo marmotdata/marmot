@@ -26,6 +26,23 @@ func TestANameThatIsAnAddressIsNotOfferedAsOne(t *testing.T) {
 	assert.ElementsMatch(t, []string{"postgresql shop-db:5432", "postgresql host.docker.internal:5433"}, e.list())
 }
 
+// A broker sends its clients on to the address it was given, most often localhost, where a Marmot in a container finds nothing.
+func TestKafkaIsNotOfferedToAMarmotInAContainer(t *testing.T) {
+	seen := on("nas", container{Name: "kafka", Image: "apache/kafka", Ports: []string{"9092:9092/tcp"}}, container{Name: "mq", Image: "rabbitmq:4-management", Ports: []string{"15672:15672/tcp"}})
+	for _, tc := range []struct {
+		endpoint  string
+		contained bool
+		want      []string
+	}{
+		{"/var/run/docker.sock", false, []string{"kafka localhost:9092", "rabbitmq localhost:15672"}},
+		{"/var/run/docker.sock", true, []string{"rabbitmq host.docker.internal:15672"}},
+		{"tcp://data.corp.example:2376", true, []string{"rabbitmq data.corp.example:15672"}},
+	} {
+		in := input{seen: seen, pipelines: []pipeline{dockerAt(tc.endpoint)}, contained: tc.contained}
+		assert.ElementsMatch(t, tc.want, offered(in, t), "%s, in a container %v", tc.endpoint, tc.contained)
+	}
+}
+
 // Machines are often called the same. What is said of a container on one is not said of the other's.
 func TestTwoMachinesOfOneNameShareNoOffer(t *testing.T) {
 	e := newEnv(t)
