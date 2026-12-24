@@ -101,6 +101,9 @@ function decoded(text: string): string | null {
 	}
 }
 
+/** A sign that ends a password and may as well be the sentence's own, or what a chat puts around code. */
+const LOOSE_END = /[^\p{L}\p{N}$#%&@+=^/]$/u;
+
 /** Whether a password only marks where one goes, or is one that pages of documentation use. */
 const isExample = (password: string) =>
 	/^\$?[A-Z_]*(PASSWORD|PASS|PWD|SECRET)[A-Z_]*$|^\$[A-Z_]+$/.test(password) ||
@@ -128,9 +131,11 @@ const isProse = (words: string) => {
 		!/:\/\/|[@=+\\"'`]|\p{N}|[:：]\s*[^\s:：]|\p{L}[^\p{L}\s.,'’-]+\p{L}/u.test(plain) &&
 		// A sign by itself or a word in brackets may join a user to a password, and TLS may be asked for in words
 		!/\p{L}\s+[^\p{L}\p{N}\s]+\s+\p{L}|\(\s*\p{L}+\s*\)|\p{L}\s*[→⇒»|]/u.test(plain) &&
-		!/\b(tls|ssl)\b|encrypt|certif|zertif|verschl|cifr|chiffr|code ?word|magic|\blog(ged)? ?in\b|\bsign(ed)? ?in\b/i.test(
+		!/tls|ssl|encrypt|secure|cert|zertif|https|plain ?text|verschl|cifr|chiffr|versleut|szyfr|krypt|шифр|加密|暗号/i.test(
 			plain
 		) &&
+		!/code ?word|magic|\blogins?\b|\b(log|sign)(ged|ed)? in (with|as|using)\b/i.test(plain) &&
+		!/\bCA\b/.test(plain) &&
 		!PASSWORDS.test(plain)
 	);
 };
@@ -197,7 +202,8 @@ function readAddress(text: string): Pasted | null {
 		return null;
 	const user = inQuery ? params.get('user') : parts[2];
 	const secret = inQuery ? params.get('password') : parts[3];
-	if (!secret) return null;
+	if (!secret || (inQuery && !quote && LOOSE_END.test(secret) && address.endsWith(secret)))
+		return null;
 
 	const hosts = servers.split(',').map((server) => {
 		const [, host = '', port] = /^([^:]*)(?::(.*))?$/.exec(server) ?? [];
@@ -573,9 +579,7 @@ function settle(plugin: string, given: Parts, text: string): Pasted | null {
 	}
 	const { user, password = '', database, tls, binding } = given;
 	if (!password || (database && !NAME.test(database))) return null;
-	// The end of a sentence, or the password's own
-	if (/[.,;:!?)\]}]$|[^ -~\p{L}\p{N}]$/u.test(password) && text.trimEnd().endsWith(password))
-		return null;
+	if (LOOSE_END.test(password) && text.trimEnd().endsWith(password)) return null;
 	return paste(
 		{ plugin, scheme: '', host, user, password, database, tls, proof: binding === 'require' },
 		[{ host, port: portOf(port) }],

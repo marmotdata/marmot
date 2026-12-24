@@ -206,7 +206,14 @@ test('never less encryption than the text asks for', () => {
 			undefined
 		],
 		['me:Blu3moon@tcp(h.io:3306)/db?serverPubKey=ours', undefined],
-		['postgres://me:Blu3moon@db.internal/x it needs TLS', undefined],
+		...[
+			'it needs TLS',
+			'mTLS only',
+			'sslmode is require',
+			'verify the cert',
+			'use a secure connection'
+		].map((words) => [`postgres://me:Blu3moon@db.internal/x ${words}`, undefined] as const),
+		['postgres://me:Blu3moon@db.internal/x I cannot log in to the old one', 'disable'],
 		['postgres://me:Blu3moon@db.internal/x?sslmode=require&ssl=false', undefined]
 	] as const)
 		assert.equal(tls(text), want, text);
@@ -248,6 +255,9 @@ test('the words around a connection are no part of it', () => {
 		'PGHOST=h.io\nPGPASSWORD=Blu3moon;',
 		'host=h.io dbname=d user=me password=Blu3moon!',
 		'host=h.io password=Blu3moon; dbname=d user=me',
+		'host=h.io dbname=d user=me password=Blu3moon`',
+		'redis-cli -h h.io -a Blu3moon-',
+		'jdbc:mysql://h.io/d?user=me&password=Blu3moon~',
 		'Host=h.io;Username=me;Database=d;Password=Blu3moon…',
 		'postgres://a:Blu3moon@h.io/sales.Thanks',
 		'postgres://a:Blu3moon@h.io/sales-Danke',
