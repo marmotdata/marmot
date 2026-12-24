@@ -115,22 +115,48 @@ func leavesOpen(p *Proposal, sa *servedTool) bool {
 	return sa.spec.Reversibility == pluginsdk.ReversibilityReversible && len(p.Params) < len(sa.spec.Params)
 }
 
-// endOf is the state p's plan ends in, or what the plan says it does when the plugin gives no such state. Which run asked is left out, since plugins write that into what they change.
+// endOf is the state p's plan ends in, or what the plan says it does when the plugin gives no such state. Who asked and in which run is left out: plugins stamp that on what they change, and an approval in advance is for whoever asks.
 func endOf(p *Proposal) (json.RawMessage, error) {
 	if p.Plan == nil {
 		return nil, nil
 	}
-	end := cleanJSON(p.Plan.After)
-	if end == nil {
-		var err error
-		if end, err = json.Marshal(p.Plan.Summary); err != nil {
+	var end any = p.Plan.Summary
+	if len(p.Plan.After) > 0 {
+		after, err := decodeJSON(p.Plan.After)
+		if err != nil {
 			return nil, err
 		}
+		end = withoutStamps(after, p.actor, p.Origin)
+	}
+	out, err := json.Marshal(end)
+	if err != nil {
+		return nil, err
 	}
 	if _, id, _ := strings.Cut(p.Origin, ":"); uuid.Validate(id) == nil {
-		end = bytes.ReplaceAll(end, []byte(id), nil)
+		out = bytes.ReplaceAll(out, []byte(id), nil)
 	}
-	return end, nil
+	return out, nil
+}
+
+// withoutStamps is v without the fields that hold just one of stamps.
+func withoutStamps(v any, stamps ...string) any {
+	switch v := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, field := range v {
+			if text, ok := field.(string); !ok || text == "" || !slices.Contains(stamps, text) {
+				out[k] = withoutStamps(field, stamps...)
+			}
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = withoutStamps(item, stamps...)
+		}
+		return out
+	}
+	return v
 }
 
 // sameEnd reports whether p leads to what the change led to that r was made from.
