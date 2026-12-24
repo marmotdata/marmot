@@ -47,7 +47,9 @@ func (g *governed) SearchKnowledge(ctx context.Context, in agent.KnowledgeSearch
 		page, err := g.svc.know.About(ctx, target.ID, knowledge.AboutFilter{
 			Kinds:  in.Kinds,
 			States: []knowledge.State{knowledge.StateCurrent},
-			Limit:  limit * 2,
+			// What has to be looked at again is no guide for an agent
+			NotHeld: true,
+			Limit:   limit * 2,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("reading knowledge about an asset: %w", err)
@@ -58,7 +60,7 @@ func (g *governed) SearchKnowledge(ctx context.Context, in agent.KnowledgeSearch
 			found = append(found, s)
 		}
 	} else {
-		f := knowledge.ListFilter{Kinds: in.Kinds, Query: in.Query, Limit: limit * 3}
+		f := knowledge.ListFilter{Kinds: in.Kinds, Query: in.Query, NotHeld: true, Limit: limit * 3}
 		if f.Query != "" {
 			f.Sort = "relevance"
 		}
@@ -131,6 +133,9 @@ func (g *governed) ReadKnowledge(ctx context.Context, mrn string) (*agent.Knowle
 	if a.UserDescription != nil {
 		out.Summary = *a.UserDescription
 	}
+	if out.HeldBack, err = g.heldBack(ctx, a); err != nil {
+		return nil, err
+	}
 	for _, r := range e.SupersededBy {
 		out.SupersededBy = append(out.SupersededBy, r.MRN)
 	}
@@ -143,6 +148,18 @@ func (g *governed) ReadKnowledge(ctx context.Context, mrn string) (*agent.Knowle
 	}
 	g.recordRead(runRead{From: &sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{mrn}}})
 	return out, nil
+}
+
+// heldBack says why an asset that is a knowledge entry should not be relied on, or nothing.
+func (g *governed) heldBack(ctx context.Context, a *asset.Asset) (string, error) {
+	if _, isEntry := knowledge.KindOfType(a.Type); !isEntry || g.svc.know == nil {
+		return "", nil
+	}
+	held, err := g.svc.know.Held(ctx, []string{a.ID})
+	if err != nil {
+		return "", fmt.Errorf("reading what is held back: %w", err)
+	}
+	return held[a.ID], nil
 }
 
 // visibleAsset reads an asset by MRN, answering "not found" for one the principal may not see, as get_asset does.

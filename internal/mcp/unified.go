@@ -318,8 +318,18 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 			out.Counts["provider:"+f.Value] = f.Count
 		}
 	}
+	var entries []string
 	for _, r := range results {
-		out.Results = append(out.Results, tc.hit(r))
+		if t, _ := r.Metadata["type"].(string); r.Type == search.ResultTypeAsset && isEntryType(t) {
+			entries = append(entries, r.ID)
+		}
+	}
+	held := tc.held(ctx, entries)
+	out.Total = max(0, out.Total-len(held))
+	for _, r := range results {
+		if held[r.ID] == "" {
+			out.Results = append(out.Results, tc.hit(r))
+		}
 	}
 	if !countsOnly && out.HasMore && len(results) > 0 {
 		next := in
@@ -337,6 +347,11 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 	}
 	text := renderSearch(in, &out, offset, countsOnly, ownerName, tc.knowledgeService != nil, hints...)
 	return textResult(text), out, nil
+}
+
+func isEntryType(t string) bool {
+	_, ok := knowledge.KindOfType(t)
+	return ok
 }
 
 // searchDiscoverURL is Discover listing what a search found, or empty when Discover cannot show the same list, such as one across two kinds.

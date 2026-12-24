@@ -27,6 +27,8 @@ func (stubKnowledge) About(context.Context, string, knowledge.AboutFilter) (*kno
 	return &knowledge.AboutPage{}, nil
 }
 
+func (stubKnowledge) Held(context.Context, []string) (map[string]string, error) { return nil, nil }
+
 type stubDocs struct{}
 
 func (stubDocs) GetPageTree(context.Context, docs.EntityType, string) (*docs.PageTree, error) {

@@ -23,6 +23,7 @@ type KnowledgeService interface {
 	Get(ctx context.Context, assetID string) (*knowledge.Entry, error)
 	List(ctx context.Context, f knowledge.ListFilter) ([]knowledge.Summary, int, error)
 	About(ctx context.Context, assetID string, f knowledge.AboutFilter) (*knowledge.AboutPage, error)
+	Held(ctx context.Context, assetIDs []string) (map[string]string, error)
 }
 
 // Notes makes an entry with its asset and text, or nothing.
@@ -104,7 +105,7 @@ func (tc *ToolContext) searchKnowledge(ctx context.Context, _ *mcpsdk.CallToolRe
 		return tc.knowledgeAbout(ctx, args, kinds, limit)
 	}
 
-	f := knowledge.ListFilter{Kinds: kinds, Query: strings.TrimSpace(args.Query), Limit: limit * 3}
+	f := knowledge.ListFilter{Kinds: kinds, Query: strings.TrimSpace(args.Query), NotHeld: true, Limit: limit * 3}
 	if f.Query != "" {
 		f.Sort = "relevance"
 	}
@@ -181,7 +182,7 @@ func (tc *ToolContext) knowledgeAbout(ctx context.Context, args SearchKnowledgeI
 		return textResult(fmt.Sprintf("%q is itself a knowledge entry. Read it with read_knowledge {\"id\": %q}.", deref(a.Name), a.ID)), nil, nil
 	}
 
-	f := knowledge.AboutFilter{Kinds: kinds, Limit: 100}
+	f := knowledge.AboutFilter{Kinds: kinds, NotHeld: true, Limit: 100}
 	if !args.IncludeOld {
 		f.States = []knowledge.State{knowledge.StateCurrent, knowledge.StatePending}
 	}
@@ -439,6 +440,14 @@ func whyApplies(it knowledge.AboutItem) string {
 
 func writeWarnings(b *strings.Builder, e *knowledge.Entry) {
 	var w []string
+	if e.ReviewReason != "" {
+		w = append(w, "Do not rely on this: it has to be looked at again. "+oneLine(e.ReviewReason))
+	}
+	for _, c := range e.Checks {
+		if c.State == "false" {
+			w = append(w, "Do not rely on this: it rests on something that is no longer so: "+oneLine(c.Statement))
+		}
+	}
 	if len(e.SupersededBy) > 0 {
 		names := make([]string, 0, len(e.SupersededBy))
 		for _, r := range e.SupersededBy {

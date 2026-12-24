@@ -12,6 +12,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
@@ -105,6 +106,22 @@ func (g *governed) SearchCatalog(ctx context.Context, in agent.CatalogSearch) (*
 	if err != nil {
 		return nil, fmt.Errorf("searching the catalog: %w", err)
 	}
+	if g.svc.know != nil {
+		var entries []string
+		for _, a := range assets {
+			if _, isEntry := knowledge.KindOfType(a.Type); isEntry {
+				entries = append(entries, a.ID)
+			}
+		}
+		if len(entries) > 0 {
+			held, err := g.svc.know.Held(ctx, entries)
+			if err != nil {
+				return nil, fmt.Errorf("reading what is held back: %w", err)
+			}
+			total -= len(held)
+			assets = slices.DeleteFunc(assets, func(a *asset.Asset) bool { return held[a.ID] != "" })
+		}
+	}
 	page := &agent.CatalogPage{Assets: make([]agent.AssetSummary, 0, len(assets)), Total: total}
 	owners, err := g.svc.store.assetOwners(ctx, assets...)
 	if err != nil {
@@ -165,6 +182,9 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 		return nil, err
 	}
 	detail := &agent.AssetDetail{AssetSummary: summarize(a, owners)}
+	if detail.HeldBack, err = g.heldBack(ctx, a); err != nil {
+		return nil, err
+	}
 	names := make([]string, 0, len(a.Schema))
 	for name := range a.Schema {
 		names = append(names, name)

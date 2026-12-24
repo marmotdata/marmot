@@ -80,6 +80,7 @@ type Knowledge interface {
 	Get(ctx context.Context, assetID string) (*knowledge.Entry, error)
 	List(ctx context.Context, f knowledge.ListFilter) ([]knowledge.Summary, int, error)
 	About(ctx context.Context, assetID string, f knowledge.AboutFilter) (*knowledge.AboutPage, error)
+	Held(ctx context.Context, assetIDs []string) (map[string]string, error)
 }
 
 // Docs reads the pages that hold a knowledge entry's write-up.

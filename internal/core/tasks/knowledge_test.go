@@ -31,6 +31,17 @@ func (f *fakeKnowledge) List(_ context.Context, filter knowledge.ListFilter) ([]
 	return f.list, len(f.list), nil
 }
 
+// Held says that the entry held is held back.
+func (f *fakeKnowledge) Held(_ context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range ids {
+		if id == "held" {
+			out[id] = "orders no longer has the column total."
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeKnowledge) About(context.Context, string, knowledge.AboutFilter) (*knowledge.AboutPage, error) {
 	return &knowledge.AboutPage{Entries: f.about, Total: len(f.about)}, nil
 }
@@ -191,5 +202,22 @@ func TestNoKnowledgeServiceIsSaidPlainly(t *testing.T) {
 	var tool *agent.ToolError
 	if _, err := g.SearchKnowledge(t.Context(), agent.KnowledgeSearch{Query: "revenue"}); !errors.As(err, &tool) {
 		t.Errorf("search without knowledge: %v", err)
+	}
+}
+
+func TestAnAgentIsToldWhyAnEntryIsHeldBack(t *testing.T) {
+	know := &fakeKnowledge{entry: &knowledge.Entry{}}
+	g := knowledgeRun(t, []string{"assets:view"}, know, &docs.PageTree{})
+	const mrn = "mrn://knowledge/fact/held"
+	catalog := g.svc.catalog.(*mrnCatalog)
+	catalog.assets[mrn] = &asset.Asset{ID: "held", MRN: ptr(mrn), Name: ptr("total is in pence"), Type: "Fact"}
+	for at, want := range map[string]string{mrn: "orders no longer has the column total.", revenueMRN: ""} {
+		e, err := g.ReadKnowledge(t.Context(), at)
+		if err != nil || e.HeldBack != want {
+			t.Errorf("%s: %+v %v", at, e, err)
+		}
+	}
+	if _, err := g.SearchKnowledge(t.Context(), agent.KnowledgeSearch{Query: "pence"}); err != nil || !know.filters[0].NotHeld {
+		t.Errorf("filters: %+v %v", know.filters, err)
 	}
 }

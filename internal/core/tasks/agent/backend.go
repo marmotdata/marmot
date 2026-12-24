@@ -70,6 +70,8 @@ type AssetDetail struct {
 	AssetSummary
 	Columns  []AssetColumn     `json:"columns,omitempty"`
 	Metadata map[string]string `json:"metadata,omitempty"`
+	// HeldBack says why an asset that is a knowledge entry is not to be relied on.
+	HeldBack string `json:"do_not_rely_on_it,omitempty"`
 }
 
 // AssetColumn is one field of an asset's schema.
@@ -122,6 +124,8 @@ type KnowledgeEntry struct {
 	Writeup      string   `json:"writeup,omitempty"`
 	// WriteupCut says the write-up was longer than what is shown.
 	WriteupCut bool `json:"writeup_cut,omitempty"`
+	// HeldBack says why the entry is not to be relied on until someone looks at it.
+	HeldBack string `json:"do_not_rely_on_it,omitempty"`
 }
 
 // PipelineRunSearch asks for the ingestion runs that started since a time,

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -388,6 +389,8 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		return unavailable("search the catalog"), nil, nil
 	}
 
+	assets, held := tc.notHeld(ctx, assets)
+	read := len(assets) + held
 	capped := false
 	if len(args.MetadataFilters) > 0 {
 		capped = total > metadataScanCap
@@ -407,7 +410,9 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 			kept = kept[:limit]
 		}
 		assets = kept
+		read, held = len(kept), 0
 	}
+	total = max(0, total-held)
 
 	if countsOnly {
 		return textResult(tc.catalogCounts(total, facets, args, rewrites)), nil, nil
@@ -440,9 +445,9 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	if len(assets) > 0 {
 		next = append(next, step{"read one in full", "discover_data", map[string]any{"id": idFor(assets[0])}})
 	}
-	if total > offset+len(assets) && len(assets) > 0 {
+	if total+held > offset+read && read > 0 {
 		page := searchArgs(query, args)
-		page["offset"] = offset + len(assets)
+		page["offset"] = offset + read
 		page["limit"] = limit
 		next = append(next, step{"next page", "discover_data", page})
 	}
@@ -457,6 +462,38 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	}
 	writeNext(&b, next...)
 	return textResult(b.String()), nil, nil
+}
+
+// notHeld leaves out the assets that are knowledge entries held back from models, and returns how many those were. When that cannot be told it leaves out every entry.
+func (tc *ToolContext) notHeld(ctx context.Context, assets []*asset.Asset) ([]*asset.Asset, int) {
+	var ids []string
+	for _, a := range assets {
+		if _, isEntry := knowledge.KindOfType(a.Type); isEntry {
+			ids = append(ids, a.ID)
+		}
+	}
+	held := tc.held(ctx, ids)
+	if len(held) == 0 {
+		return assets, 0
+	}
+	kept := slices.DeleteFunc(slices.Clone(assets), func(a *asset.Asset) bool { return held[a.ID] != "" })
+	return kept, len(assets) - len(kept)
+}
+
+// held says why each of the entries that is held back from models is. When that cannot be read, all of them are.
+func (tc *ToolContext) held(ctx context.Context, ids []string) map[string]string {
+	if tc.knowledgeService == nil || len(ids) == 0 {
+		return nil
+	}
+	held, err := tc.knowledgeService.Held(ctx, ids)
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not tell which knowledge entries are held back")
+		held = map[string]string{}
+		for _, id := range ids {
+			held[id] = "Marmot couldn't tell whether it still holds. Try again."
+		}
+	}
+	return held
 }
 
 // searchArgs rebuilds the arguments of a search so a next-page call keeps every filter.
@@ -584,6 +621,9 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	}
 	if isEntry && tc.knowledgeService != nil {
 		fmt.Fprintf(&b, "\n\nThis is a %s knowledge entry; this card has only its summary. Read the whole entry with read_knowledge {\"id\": %q}.", strings.ToLower(kind.Label), a.ID)
+		if why := tc.held(ctx, []string{a.ID})[a.ID]; why != "" {
+			b.WriteString("\nCaution: do not rely on it. " + oneLine(why))
+		}
 	}
 
 	// Trust: who answers for it, when it last changed and anything that should make a reader careful.
@@ -779,7 +819,7 @@ func (tc *ToolContext) writeAppliedKnowledge(ctx context.Context, b *strings.Bui
 	if tc.knowledgeService == nil {
 		return
 	}
-	page, err := tc.knowledgeService.About(ctx, a.ID, knowledge.AboutFilter{States: []knowledge.State{knowledge.StateCurrent, knowledge.StatePending}, Limit: 10})
+	page, err := tc.knowledgeService.About(ctx, a.ID, knowledge.AboutFilter{States: []knowledge.State{knowledge.StateCurrent, knowledge.StatePending}, NotHeld: true, Limit: 10})
 	if err != nil || page == nil || len(page.Entries) == 0 {
 		return
 	}
