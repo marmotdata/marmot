@@ -543,3 +543,20 @@ func TestAnAssetSentWithoutItsHolderStaysWhenThatIsUnreadNext(t *testing.T) {
 	assert.True(t, e.has(t, at("deployment/x")))
 	assert.True(t, e.has(t, at("pod/x1")), "x could not be read")
 }
+
+// A login that was never let into a kind of asset would otherwise bring the same warning on every run.
+func TestAKindThePipelineNeverHadBringsNoWarning(t *testing.T) {
+	e := newNotReadEnv(t)
+	e.harvest(t, homelab())
+	pools := NotReadInput{Type: "pool", Reason: "The pools could not be listed."}
+	guests := NotReadInput{Under: pve1, Type: "pool", Reason: "The pools of some nodes could not be listed."}
+	r := e.harvest(t, homelab(), pools, guests)
+	assert.Empty(t, r.Warnings)
+
+	full := homelab()
+	full.assets = append(full.assets, lab("pool", "a"))
+	e.harvest(t, full)
+	r = e.harvest(t, homelab(), pools)
+	assert.Equal(t, []string{"The pools could not be listed. Marmot kept the asset it already had from there."}, r.Warnings)
+	assert.True(t, e.has(t, labMRN("pool", "a")))
+}

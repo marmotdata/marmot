@@ -222,6 +222,10 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 	}
 	k.rememberPlaces(links, sent)
 
+	// A kind of asset a login was never let into, and that the pipeline never had, would otherwise bring the same warning on every run.
+	reasons = slices.DeleteFunc(reasons, func(r string) bool {
+		return len(keptFor[r]) == 0 && !slices.ContainsFunc(parts, func(p NotReadInput) bool { return p.Reason == r && p.Type == "" })
+	})
 	for i, reason := range reasons {
 		if i == maxNotReadLines {
 			response.Warnings = append(response.Warnings, fmt.Sprintf("More was not read, for reasons not shown here: %d.", len(reasons)-i))
