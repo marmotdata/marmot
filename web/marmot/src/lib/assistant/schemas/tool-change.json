@@ -46,6 +46,9 @@
 		"approval_reason": {
 			"type": "string"
 		},
+		"approval_reason_read": {
+			"type": "boolean"
+		},
 		"approval_rule": {
 			"type": "string",
 			"enum": ["none", "approvers", "two_people", "sole_admin", "earlier", "standing"]
