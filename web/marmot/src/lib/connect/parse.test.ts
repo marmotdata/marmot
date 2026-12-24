@@ -1,0 +1,266 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { MAX_LENGTH, parse } from './parse.ts';
+
+/** What a text gives, as its plugin, the host and the password. */
+function read(text: string) {
+	const pasted = parse(text);
+	return pasted && [pasted.plugin, pasted.config.host, pasted.config.password];
+}
+
+test('an address with its login inside, in the ways people paste one', () => {
+	for (const text of [
+		'postgres://me:s3cretpw@db.internal:5432/shop',
+		'  "postgresql://me:s3cretpw@db.internal:5432/shop" ',
+		'export DATABASE_URL="postgres://me:s3cretpw@db.internal:5432/shop"',
+		'DATABASE_URL=postgres://me:s3cretpw@db.internal:5432/shop',
+		'engine = create_engine("postgresql://me:s3cretpw@db.internal:5432/shop")',
+		'create_engine("postgresql+psycopg2://me:s3cretpw@db.internal:5432/shop")',
+		'jdbc:postgresql://db.internal:5432/shop?user=me&password=s3cretpw',
+		'can you connect postgres://me:s3cretpw@db.internal:5432/shop, please?',
+		'our shop is postgres://me:s3cretpw@db.internal:5432/shop.\n\nThanks\nAnna'
+	]) {
+		const pasted = parse(text);
+		assert.deepEqual(
+			pasted?.config,
+			{
+				host: 'db.internal',
+				port: 5432,
+				user: 'me',
+				password: 's3cretpw',
+				ssl_mode: 'disable',
+				query_database: 'shop'
+			},
+			text
+		);
+		assert.equal(pasted?.place, 'db.internal:5432');
+		assert.equal(pasted?.text, text.trim().replace('s3cretpw', '…'));
+	}
+});
+
+test('a command, a .env file and connection strings', () => {
+	const pg = ['postgresql', 'db.internal', 's3cretpw'];
+	for (const [text, want] of [
+		["$ PGPASSWORD='s3cretpw' psql -h db.internal -p 5432 -U me shop", pg],
+		['psql "host=db.internal dbname=shop user=me password=s3cretpw sslmode=require"', pg],
+		['host=db.internal port=5432 dbname=shop user=me password=s3cretpw', pg],
+		['PGHOST=db.internal\nPGUSER=me\nPGPASSWORD=s3cretpw\nPGDATABASE=shop', pg],
+		["Our database:\n# shop\nDB_HOST=db.internal\nDB_PORT=5432\nDB_PASSWORD='s3cretpw'", pg],
+		['mysql -h db.internal -u me -ps3cretpw shop', ['mysql', ...pg.slice(1)]],
+		['mysql --host=db.internal --password=s3cretpw', ['mysql', ...pg.slice(1)]],
+		['redis-cli -h db.internal -a s3cretpw --tls', ['redis', ...pg.slice(1)]],
+		[
+			'clickhouse-client --host db.internal --secure --password s3cretpw',
+			['clickhouse', ...pg.slice(1)]
+		],
+		['sqlcmd -S db.internal,1433 -U me -P s3cretpw', ['mssql', ...pg.slice(1)]],
+		[
+			'Server=tcp:db.internal,1433;Initial Catalog=shop;User ID=me;Password=s3cretpw;Encrypt=True;',
+			['mssql', ...pg.slice(1)]
+		]
+	] as [string, string[]][]) {
+		assert.deepEqual(read(text), want, text);
+		assert.equal(parse(text)?.text, text.replace('s3cretpw', '…'));
+	}
+});
+
+test('a password with signs in it, escaped or not', () => {
+	for (const [written, password] of [
+		['p%40ss9', 'p@ss9'],
+		['a%2Fb%23c', 'a/b#c'],
+		['a:b9', 'a:b9'],
+		['100%sure', '100%sure'],
+		['$ecret', '$ecret'],
+		['a+b', 'a+b']
+	])
+		assert.equal(
+			parse(`postgres://me:${written}@db.internal/shop`)?.config.password,
+			password,
+			written
+		);
+});
+
+test('MongoDB keeps an address that alone says where its servers are', () => {
+	for (const address of [
+		'mongodb+srv://me:s3cret%40@c0.ab1.mongodb.net/?retryWrites=true&w=majority&appName=C0',
+		'mongodb://me:s3cretpw@a.internal:27017,b.internal:27017/shop?replicaSet=rs0'
+	])
+		assert.deepEqual(parse(`here: ${address}`)?.config, { connection_uri: address });
+});
+
+test('SQL Server, and services that answer to the address of PostgreSQL', () => {
+	const config = {
+		host: 'sql.acme.io',
+		port: 1433,
+		user: 'me',
+		password: 's3cretpw',
+		database: 'shop',
+		encrypt: true
+	};
+	for (const text of [
+		'sqlserver://me:s3cretpw@sql.acme.io:1433?database=shop&encrypt=true',
+		'mssql+pyodbc://me:s3cretpw@sql.acme.io:1433/shop?driver=ODBC+Driver+18+for+SQL+Server',
+		'jdbc:sqlserver://sql.acme.io:1433;databaseName=shop;user=me;password=s3cretpw;encrypt=true;'
+	])
+		assert.deepEqual(parse(text)?.config, config, text);
+	const pg = (host: string) => parse(`postgres://me:s3cretpw@${host}/shop`)?.plugin;
+	assert.equal(pg('x.y.tsdb.cloud.timescale.com:33000'), 'timescale');
+	assert.equal(pg('x.cockroachlabs.cloud:26257'), 'cockroachdb');
+	assert.equal(pg('dw.abc.eu-west-1.redshift.amazonaws.com:5439'), undefined);
+});
+
+test('over the internet the password is sent encrypted, unless the text says otherwise', () => {
+	const mode = (host: string) => parse(`postgres://me:s3cretpw@${host}`)?.config.ssl_mode;
+	assert.equal(mode('db.acme.io/shop'), 'require');
+	assert.equal(mode('db.acme.io/shop?sslmode=verify-full'), 'verify-full');
+	assert.equal(mode('db.acme.io/shop?sslmode=disable'), 'disable');
+	assert.equal(mode('10.0.0.4/shop'), 'disable');
+});
+
+// Each of these could put a password beside a host it does not belong to, or in a field that shows it, or is an example
+test('takes nothing where a text is not wholly understood', () => {
+	for (const text of [
+		'jdbc:sqlserver://a.io;user=me;password=s3cretpw;serverName=b.io',
+		'jdbc:sqlserver://a.io;user=me;password=s3cretpw;server=b.io',
+		'jdbc:sqlserver://a.io;user=me;password=s3;cretpw',
+		'MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.abcde.mongodb.net/<dbname>',
+		'DB_HOST=db\nDB_PASSWORD=Local12345\nDB_URL=postgres://reader@reporting-db.prod.io/shop',
+		'POSTGRES_HOST=postgres\nPOSTGRES_PASSWORD=Local1234\nPOSTGRES_URL=postgresql://reader@analytics.corp.io/dw',
+		'postgres://app:Sekret991@db\nstaging.corp.io',
+		'redis://:Sekret991@cache.corp.io\nthanks',
+		'postgres://a:Sekret991@pg.corp.io:5432\n1',
+		'redis://default:Pa@ss/w0rd@cache.corp.io',
+		'redis://default:Pa/ss@cache.corp.io',
+		'redis://default:12/ss@cache.corp.io',
+		'redis://default:Pa#ss@cache.corp.io',
+		'postgres://default:Pa?ss@cache.corp.io',
+		'sqlserver://sa:Pa@ss#1@sql.corp.io:1433/Sales',
+		'[redis]\nhost = a.corp.io\nuser = u\nkafka://b.corp.io:9092\npassword: Sekret991',
+		'app:Sekret991@tcp(db1:3306)/shop rep:Sekret992@tcp(db2:3306)/x',
+		'postgres://app:Sekret991@old.acme.io:5432/shop?host=pg.acme.io',
+		'postgres://app:Sekret991@old.acme.io:5432/shop?hostaddr=1.2.3.4',
+		'mysql -h db.acme.io -u root -password Sekret991',
+		'mysql -h db.acme.io -u root -pass Sekret991',
+		'mysql -h db.acme.io -u root -p Sekret991',
+		'mysql -h db.acme.io -u root --password Sekret991',
+		'psql -h db.acme.io -U app -w Sekret991 shop',
+		'psql -h db.acme.io -U app -d "ANALYST password Sekret991"',
+		'SENTRY_DSN=https://abc123def456@o1234.ingest.sentry.io/5678\nLOG_LEVEL=info',
+		'API_URL=https://svc:pwpw12@api.x.io',
+		'postgres://myuser:mypassword@localhost/db',
+		'postgres://postgres:YOUR_PASSWORD@db.abcd.supabase.co/x',
+		'postgres://dbuser:dbpass@db.example.com/x',
+		'redis://:password@localhost',
+		'mongodb+srv://user:pass@c.mongodb.net/x',
+		'postgres://a:Sekret991@h1.io/x postgres://b@h2.io/x password Sekret991',
+		'redis://u@a.io and postgres://b:Sekret991@h.io/x',
+		'Server=db1;Encrypt=true;Password=a;b;Server=db2',
+		'Server=db1;Encrypt=true;User ID=u;Password=Sekret991;Data Source=db2',
+		'DB_HOST=a\nDB_HOST=b\nDB_PORT=5432\nDB_PASSWORD=Sekret991',
+		'DB_HOST=a\nREDIS_PASSWORD=Sekret991\nDB_PORT=5432',
+		'mysql://u:Sekret991@a:3306,b:3306/x',
+		'postgres://u:Sekret991@ db.corp.io/x',
+		'postgres://u:Sekret991@db .corp.io/x',
+		'postgres://u:Sekret991@db:99999/x',
+		'psql "host=a dbname=b password=Sekret991 host=c"',
+		'redis-cli -h a -a Sekret991 -h b',
+		'redis-cli -h a -a Sekret991; psql -h b',
+		'postgres://me@db.internal/shop',
+		'postgres://postgres:postgres@db.internal/shop',
+		'what does postgres:// mean?',
+		'my password is hunter2',
+		''
+	])
+		assert.equal(parse(text), null, text);
+});
+
+test('no text takes long to read', () => {
+	const begin = performance.now();
+	for (const [before, again, after] of [
+		['host: a\n', ' ', 'user: b'],
+		['A: ', ' ', 'x'],
+		['psql ', "'a", ''],
+		['psql "', 'a', ''],
+		['postgres://', 'a', ''],
+		['postgres://a:b@', 'a.', '!'],
+		['postgres://a:b@', 'a-', '!'],
+		['postgres://a:Sekret9@h', ' ', 'x'],
+		['postgres://a:Sekret9@h', '\n', 'x'],
+		['', '://', ''],
+		['', 'jdbc:', '://'],
+		['', 'a', '://'],
+		['', 'a=b ', ''],
+		['', 'DB_A=b\n', ''],
+		['', 'Encrypt=b;', '']
+	]) {
+		const room = MAX_LENGTH - before.length - after.length;
+		parse(before + again.repeat(Math.floor(room / again.length)) + after);
+	}
+	// Together they take a few milliseconds, so this only fails when one of them grows out of hand
+	assert.ok(performance.now() - begin < 1_000);
+	assert.equal(parse(`postgres://me:s3cretpw@db.internal/${'a'.repeat(MAX_LENGTH)}`), null);
+});
+
+test('nothing when a host, a password or another secret could be read wrongly', () => {
+	for (const text of [
+		'here sqlserver://db.corp.io;user=sa;password=P@ssw9rd;database=x',
+		'postgres://a:Blu3moon@pg-main corp.io/db',
+		'postgres://a:Blu3moon@pg-main\n\ncorp.io',
+		'postgres://a:Blu3moon@h.io:54 32/db',
+		'postgres://a:Blu3moon@h\u2028.io/db',
+		'jdbc:mysql://h.io/db?user=x&password=Blue Moon 77',
+		'mysql -h h.io -u x -pw Secret99',
+		'JWT_SECRET=abcdefgh\nDATABASE_URL=postgres://a:Blu3moon@h.io/db',
+		'DATABASE_URL=postgres://a:Blu3moon@h.io/db\nJWT=abcdefgh',
+		'postgres://a:Blu3moon@h.io/db?schema=a;b',
+		'Data Source=ORCL;User Id=me;Password=Blu3moon',
+		'sqlserver://sa:Blu3moon@h.io/SQLEXPRESS?database=x',
+		'Server=h.io;Initial Catalog=x;User Id=me;Password=Blu3moon please connect',
+		'postgres://a:Blu3moon@h.io/db password for admin is hunter2',
+		...[
+			'REDACTED',
+			'null',
+			'mysecretpassword',
+			'my-secret-pw',
+			'password123',
+			'$db_password',
+			'%s'
+		].map((p) => `postgres://a:${p}@h.io/db`),
+		'postgres://a:Blu3moon@HOST/db',
+		'postgres://a:Blu3moon@your-host/db',
+		'postgres://a:Blu3@moon@h.io/db'
+	])
+		assert.equal(parse(text), null, text);
+});
+
+test("the sources' own examples", () => {
+	for (const [text, plugin, place] of [
+		['postgres://a:Blu3moon@h.io:26257/db', 'cockroachdb', 'h.io:26257'],
+		['Server=h.io;Database=x;User Id=me;Password=Blu3moon;', 'mssql', 'h.io'],
+		[
+			'jdbc:sqlserver://x.database.windows.net:1433;database=d;user=me@x;password=Blu3moon;encrypt=true;hostNameInCertificate=*.database.windows.net;loginTimeout=30;',
+			'mssql',
+			'x.database.windows.net:1433'
+		],
+		['Host=h.io;Username=me;Password=Blu3moon;Database=d', 'postgresql', 'h.io'],
+		['Server=h.io;Port=3306;Database=d;Uid=me;Pwd=Blu3moon;', 'mysql', 'h.io:3306'],
+		['me:Blu3moon@tcp(h.io:3306)/db?parseTime=true', 'mysql', 'h.io:3306'],
+		['mongosh "mongodb+srv://me:Blu3moon@c0.ab1.mongodb.net/db"', 'mongodb', 'c0.ab1.mongodb.net'],
+		[
+			'x.redis.cache.windows.net:6380,password=Blu3moon,ssl=True,abortConnect=False',
+			'redis',
+			'x.redis.cache.windows.net:6380'
+		],
+		['clickhouse client --host h.io --secure --password Blu3moon', 'clickhouse', 'h.io'],
+		['jdbc:ch://me:Blu3moon@h.io:8443/db', 'clickhouse', 'h.io:8443'],
+		['clickhouse://me:Blu3moon@h.io:9440/db?secure', 'clickhouse', 'h.io:9440']
+	]) {
+		const pasted = parse(text);
+		assert.deepEqual(
+			[pasted?.plugin, pasted?.place, pasted?.config.password ?? 'Blu3moon'],
+			[plugin, place, 'Blu3moon'],
+			text
+		);
+		assert.equal(pasted?.text, text.replace('Blu3moon', '…'));
+	}
+});
