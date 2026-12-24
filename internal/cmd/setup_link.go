@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
@@ -31,15 +33,12 @@ Run it where the server runs, with the server's configuration. For the quick sta
 		if err != nil {
 			return fmt.Errorf("loading the server's configuration: %w", err)
 		}
-		if !cfg.Auth.SetupLink {
-			return errors.New("this Marmot does not use setup links (auth.setup_link is off): sign in as admin instead")
-		}
 		db, err := pgxpool.New(cmd.Context(), cfg.BuildDSN())
 		if err != nil {
 			return fmt.Errorf("connecting to Marmot's database: %w", err)
 		}
 		defer db.Close()
-		line, err := setupLink(cmd.Context(), cfg, user.NewSetup(db))
+		line, err := setupLink(cmd.Context(), cfg, db)
 		if err != nil {
 			return err
 		}
@@ -53,9 +52,20 @@ func init() {
 }
 
 // setupLink is the one line to print: the link, or where to sign in once the password is set.
-func setupLink(ctx context.Context, cfg *config.Config, setup *user.Setup) (string, error) {
+func setupLink(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) (string, error) {
+	setup := user.NewSetup(db)
+	if !cfg.Auth.SetupLink {
+		pending, err := setup.Pending(ctx)
+		if pending {
+			return "", errors.New(setupTurnedOff)
+		}
+		if err != nil {
+			return "", err
+		}
+		return "", errors.New("this Marmot does not use setup links (auth.setup_link is off): sign in as admin instead")
+	}
 	address := strings.TrimRight(cmp.Or(cfg.Server.RootURL, fmt.Sprintf("http://localhost:%d", cfg.Server.Port)), "/")
-	code, err := setup.NewCode(ctx)
+	code, err := newSetupCode(ctx, setup)
 	if errors.Is(err, user.ErrSetupDone) {
 		return "Marmot is set up. Sign in at " + address, nil
 	}
@@ -66,12 +76,46 @@ func setupLink(ctx context.Context, cfg *config.Config, setup *user.Setup) (stri
 	return "Open this link to choose your password: " + address + "/setup#" + code, nil
 }
 
-// prepareSetup readies a server that is set up with a link. Without the setting it does nothing.
-func prepareSetup(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) error {
-	if !cfg.Auth.SetupLink {
-		return nil
+const setupTurnedOff = "admin has no password, because auth.setup_link was turned off before anyone chose one. Turn it on again and restart Marmot"
+
+const (
+	pgUndefinedTable  = "42P01"
+	pgUndefinedColumn = "42703"
+)
+
+// newSetupCode makes a code, and first readies the account as the server does when it starts, because someone may ask for a link sooner.
+func newSetupCode(ctx context.Context, setup *user.Setup) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	for {
+		var code string
+		err := setup.Prepare(ctx)
+		if err == nil {
+			code, err = setup.NewCode(ctx)
+		}
+		var pgErr *pgconn.PgError
+		// Until the server has made its tables, which it does in steps
+		if !errors.As(err, &pgErr) || (pgErr.Code != pgUndefinedTable && pgErr.Code != pgUndefinedColumn) {
+			return code, err
+		}
+		select {
+		case <-ctx.Done():
+			return "", errors.New("Marmot has not finished starting. Try again in a moment") //nolint:staticcheck // ST1005: a name
+		case <-time.After(500 * time.Millisecond):
+		}
 	}
+}
+
+// prepareSetup readies a server that is set up with a link. Without the setting it changes nothing.
+func prepareSetup(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) error {
 	setup := user.NewSetup(db)
+	if !cfg.Auth.SetupLink {
+		pending, err := setup.Pending(ctx)
+		if pending {
+			log.Warn().Msg(setupTurnedOff)
+		}
+		return err
+	}
 	if err := setup.Prepare(ctx); err != nil {
 		return err
 	}

@@ -66,6 +66,15 @@ func (s *Setup) Pending(ctx context.Context) (bool, error) {
 	return pending, nil
 }
 
+// Alone reports whether the first administrator is the only account that could sign in.
+func (s *Setup) Alone(ctx context.Context) (bool, error) {
+	var alone bool
+	if err := s.db.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM users WHERE active AND username <> $1)`, setupUsername).Scan(&alone); err != nil {
+		return false, fmt.Errorf("checking for other accounts: %w", err)
+	}
+	return alone, nil
+}
+
 // NewCode makes a code that works once within SetupCodeTTL and ends the one before it. Only its hash is stored.
 func (s *Setup) NewCode(ctx context.Context) (string, error) {
 	pending, err := s.Pending(ctx)
@@ -108,9 +117,12 @@ func (s *Setup) Claim(ctx context.Context, code, password string) (string, error
 	if !works {
 		return "", ErrSetupCode
 	}
-	// bcrypt takes no more than 72 bytes.
-	if len([]rune(password)) < 8 || len(password) > 72 {
-		return "", &InvalidInputError{Fields: []FieldError{{Field: "new_password", Message: "must be between 8 and 72 characters"}}}
+	if len([]rune(password)) < 8 {
+		return "", &InvalidInputError{Fields: []FieldError{{Field: "new_password", Message: "must be at least 8 characters"}}}
+	}
+	// All that bcrypt takes. A letter with an accent counts for two or more.
+	if len(password) > 72 {
+		return "", &InvalidInputError{Fields: []FieldError{{Field: "new_password", Message: "must be at most 72 bytes"}}}
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {

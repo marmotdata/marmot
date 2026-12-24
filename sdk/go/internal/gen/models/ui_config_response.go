@@ -31,6 +31,9 @@ type UIConfigResponse struct {
 
 	// SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.
 	SetupCommand string `json:"setup_command,omitempty"`
+
+	// SetupRequired is true when nobody at all can get in before the setup link is used.
+	SetupRequired bool `json:"setup_required,omitempty"`
 }
 
 // Validate validates this UI config response

@@ -38024,6 +38024,10 @@ const docTemplate = `{
                 "setup_command": {
                     "description": "SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.",
                     "type": "string"
+                },
+                "setup_required": {
+                    "description": "SetupRequired is true when nobody at all can get in before the setup link is used.",
+                    "type": "boolean"
                 }
             }
         },

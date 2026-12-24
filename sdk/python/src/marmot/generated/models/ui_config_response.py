@@ -36,12 +36,17 @@ class UIConfigResponse(BaseModel):
         default=None,
         description="SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.",
     )
+    setup_required: StrictBool | None = Field(
+        default=None,
+        description="SetupRequired is true when nobody at all can get in before the setup link is used.",
+    )
     __properties: ClassVar[list[str]] = [
         "allow_unencrypted",
         "banner",
         "default_language",
         "encryption_configured",
         "setup_command",
+        "setup_required",
     ]
 
     model_config = ConfigDict(
@@ -104,5 +109,6 @@ class UIConfigResponse(BaseModel):
                 "default_language": obj.get("default_language"),
                 "encryption_configured": obj.get("encryption_configured"),
                 "setup_command": obj.get("setup_command"),
+                "setup_required": obj.get("setup_required"),
             }
         )

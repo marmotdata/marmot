@@ -879,7 +879,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		serviceaccountsAPI.NewHandler(serviceAccountSvc, userSvc, authSvc, config),
 		plugins.NewHandler(userSvc, authSvc, config).WithVersions(pluginVersions).WithCommunity(communityPlugins),
 		hostidentityAPI.NewHandler(hostIdentityDetector(workloadIssuer), userSvc, authSvc, config),
-		ui.NewHandler(config, encryptionConfigured).WithSetup(setup),
+		ui.NewHandler(config, encryptionConfigured).WithSetup(setup, config.Auth.Anonymous.Enabled || len(oauthManager.AllProviders()) > 0),
 		adminAPI.NewHandler(reindexer, userSvc, authSvc, config).With(adminAPI.Extras{DB: db, Settings: settingsStore, OAuth: oauthManager, Teams: teamSvc, Roles: roleSvc}),
 		agentsAPI.NewHandler(agentSvc, userSvc, authSvc, config),
 		knowledgeAPI.NewHandler(knowledgeSvc, notesSvc, userSvc, authSvc, config),

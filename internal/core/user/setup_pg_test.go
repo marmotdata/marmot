@@ -117,3 +117,16 @@ func TestSetupLeavesAnAdministratorWithAPasswordAlone(t *testing.T) {
 	assert.False(t, pending)
 	require.NoError(t, signIn(t, db, chosen))
 }
+
+func TestSetupKnowsOtherAccounts(t *testing.T) {
+	db := pgtest.TempDB(t)
+	setup := user.NewSetup(db)
+	alone, err := setup.Alone(t.Context())
+	require.NoError(t, err)
+	assert.True(t, alone)
+	_, err = db.Exec(t.Context(), `INSERT INTO users (username, name) VALUES ('mary', 'Mary')`)
+	require.NoError(t, err)
+	alone, err = setup.Alone(t.Context())
+	require.NoError(t, err)
+	assert.False(t, alone, "a Marmot in use sends nobody to the setup page")
+}

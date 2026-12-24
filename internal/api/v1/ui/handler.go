@@ -14,6 +14,7 @@ type Handler struct {
 	config               *config.Config
 	encryptionConfigured bool
 	setup                *user.Setup
+	otherSignIn          bool
 }
 
 func NewHandler(config *config.Config, encryptionConfigured bool) *Handler {
@@ -23,9 +24,9 @@ func NewHandler(config *config.Config, encryptionConfigured bool) *Handler {
 	}
 }
 
-// WithSetup has the configuration name the command for a setup link while the first administrator has no password.
-func (h *Handler) WithSetup(s *user.Setup) *Handler {
-	h.setup = s
+// WithSetup has the configuration name the command for a setup link while the first administrator has no password. otherSignIn says that people can get in without a password.
+func (h *Handler) WithSetup(s *user.Setup, otherSignIn bool) *Handler {
+	h.setup, h.otherSignIn = s, otherSignIn
 	return h
 }
 
@@ -46,6 +47,8 @@ type UIConfigResponse struct {
 	DefaultLanguage      string         `json:"default_language"`
 	// SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.
 	SetupCommand string `json:"setup_command,omitempty"`
+	// SetupRequired is true when nobody at all can get in before the setup link is used.
+	SetupRequired bool `json:"setup_required,omitempty"`
 } // @name UIConfigResponse
 
 type BannerResponse struct {
@@ -85,6 +88,11 @@ func (h *Handler) getUIConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		if pending {
 			response.SetupCommand = user.SetupLinkCommand
+			alone, err := h.setup.Alone(r.Context())
+			if err != nil {
+				log.Error().Err(err).Msg("Failed to check for other accounts")
+			}
+			response.SetupRequired = alone && !h.otherSignIn
 		}
 	}
 
