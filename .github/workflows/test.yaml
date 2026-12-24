@@ -29,6 +29,21 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      # Only a real one tells what a search finds.
+      elasticsearch:
+        image: elasticsearch:9.6.0@sha256:48b1ab981c4d6b5589eece05dcb26269fd4957105adcfadfca07a2c54b3f5b68 # elasticsearch:9.6.0
+        env:
+          discovery.type: single-node
+          xpack.security.enabled: "false"
+          cluster.routing.allocation.disk.threshold_enabled: "false"
+          ES_JAVA_OPTS: -Xms512m -Xmx512m
+        ports:
+          - 9200:9200
+        options: >-
+          --health-cmd "curl -fs localhost:9200/_cluster/health"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -75,6 +90,7 @@ jobs:
         run: make test
         env:
           MARMOT_TEST_POSTGRES_DSN: postgres://marmot:marmot@localhost:5432/marmot_test?sslmode=disable
+          MARMOT_TEST_ELASTICSEARCH_URL: http://localhost:9200
 
   db-compat:
     name: Go tests on PostgreSQL 15
