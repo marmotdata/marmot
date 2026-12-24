@@ -60,5 +60,5 @@ volumes:
   # Holds the encryption key. Back it up with the database.
   files:
   # Holds only the database password. If this volume is lost, start again and then give the database the new password:
-  # docker compose exec postgres sh -c "echo \"ALTER ROLE marmot PASSWORD '\$(cat /run/marmot/database-password)'\" | psql -U marmot"
+  # docker compose exec postgres sh -c "echo \"ALTER ROLE marmot PASSWORD '\$(cat /run/marmot/database-password)'\" | psql -U marmot" && docker compose up -d --wait
   secrets:
