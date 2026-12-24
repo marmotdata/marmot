@@ -21,6 +21,8 @@
 		disableSchedule?: boolean;
 		showPause?: boolean;
 		cronError?: string;
+		// While the pipeline is saved, as a change made then would be lost
+		locked?: boolean;
 	}
 
 	let {
@@ -29,7 +31,8 @@
 		config = $bindable(),
 		disableSchedule = $bindable(false),
 		showPause = false,
-		cronError
+		cronError,
+		locked = false
 	}: Props = $props();
 
 	// A schedule adds work, so it starts off and its fields appear only once it is switched on
@@ -48,8 +51,9 @@
 	}
 </script>
 
-<div class="mm-stack" style="--mm-gap: var(--space-6)">
-	<mm-fieldset>
+<!-- A fieldset greys its fields out, and inert also reaches the tags and links, which have no such state -->
+<div class="mm-stack" style="--mm-gap: var(--space-6)" inert={locked}>
+	<mm-fieldset disabled={locked}>
 		<mm-heading slot="label" level={3} variant="heading-sm">
 			{m.pipelines_schedule_label()}
 		</mm-heading>
@@ -85,7 +89,7 @@
 		</div>
 	</mm-fieldset>
 
-	<mm-fieldset>
+	<mm-fieldset disabled={locked}>
 		<mm-heading slot="label" level={3} variant="heading-sm">
 			{m.pipelines_filters_label()}
 		</mm-heading>

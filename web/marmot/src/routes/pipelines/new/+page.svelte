@@ -5,7 +5,7 @@
 	import '@marmotdata/elements/stepper.js';
 	import '@marmotdata/elements/filter-pill.js';
 	import { onDestroy, onMount, tick } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { get } from 'svelte/store';
 	import { Cron } from 'croner';
@@ -535,13 +535,17 @@
 			create();
 	}
 
-	// Ends with the step or the page, so that nothing goes on to create what someone went back to change or left behind
+	// Ends as someone goes to another step or starts to leave, so that nothing goes on to create what they went back to change or left behind. The page lives on until the next one has loaded, or when they stay after all, and what is pressed then counts again
 	let onStep = new AbortController();
+	function endVisit() {
+		onStep.abort();
+		onStep = new AbortController();
+	}
 	$effect(() => {
 		void step;
-		const visit = (onStep = new AbortController());
-		return () => visit.abort();
+		return endVisit;
 	});
+	beforeNavigate(endVisit);
 
 	// How long creating a pipeline waits for a look at how the connection is protected, which a server shows as soon as it answers
 	const PROTECTION_WAIT = 10_000;
@@ -696,7 +700,7 @@
 				: config;
 			const here = onStep.signal;
 			if ((await stopsAtTest(cleaned)) || here.aborted) return;
-			if (!(await gate.check(name.trim(), selectedPluginId, cleaned))) return;
+			if (!(await gate.check(name.trim(), selectedPluginId, cleaned)) || here.aborted) return;
 			const res = await fetchApi('/ingestion/schedules', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
@@ -1047,7 +1051,13 @@
 					{#if testError || (connectionTest && !connectionTest.succeeded && !connectionTest.timed_out)}
 						{@render tested()}
 					{/if}
-					<ScheduleFields bind:cronExpression bind:scheduled bind:config {cronError} />
+					<ScheduleFields
+						bind:cronExpression
+						bind:scheduled
+						bind:config
+						{cronError}
+						locked={testing || saving}
+					/>
 				{/if}
 
 				{#if step === 'schedule' && gate.needs}
