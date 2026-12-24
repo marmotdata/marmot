@@ -27,6 +27,7 @@
 	import { possibleParents } from '#lib/glossary/tree.ts';
 	import type { CreateTermInput, GlossaryTerm, UpdateTermInput } from '#lib/glossary/types.ts';
 	import AssetMark from '#components/asset/AssetMark.svelte';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	let {
 		term,
@@ -256,7 +257,7 @@
 {:else}
 	<article class="mm-page mm-stack">
 		<mm-page-header heading={term.name}>
-			{#each term.tags ?? [] as tag (tag)}
+			{#each shownTags(term.tags) as tag (tag)}
 				<mm-tag
 					slot="tags"
 					variant={tag === 'pii' ? 'pii' : tag === 'certified' ? 'certified' : 'plain'}

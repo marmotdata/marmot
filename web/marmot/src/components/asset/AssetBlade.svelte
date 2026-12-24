@@ -19,6 +19,7 @@
 	import '@marmotdata/elements/popularity.js';
 	import AssetMark from '#components/asset/AssetMark.svelte';
 	import { flowNeighbourIds } from '#components/lineage/graph.ts';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	interface Owner {
 		id: string;
@@ -108,7 +109,7 @@
 			: ''
 	);
 	let about = $derived(asset?.user_description || asset?.description || '');
-	let tags = $derived((asset?.tags ?? []).filter((t) => t !== 'pii'));
+	let tags = $derived(shownTags(asset?.tags).filter((t) => t !== 'pii'));
 	let popularity = $derived(
 		asset?.popularity && asset.popularity >= 1
 			? (Math.min(Math.round(asset.popularity), 4) as 1 | 2 | 3 | 4)

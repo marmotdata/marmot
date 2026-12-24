@@ -14,6 +14,7 @@
 	import { normaliseProduct, popularityLevel } from '#lib/dataproducts/assets.ts';
 	import ProductBlade from '#components/product/ProductBlade.svelte';
 	import ProductIcon from '#components/product/ProductIcon.svelte';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	const PAGE = 25;
 	const YOURS_MAX = 5;
@@ -205,7 +206,7 @@
 			{/if}
 			{#if p.owners.length > 0 || p.tags.length > 0}
 				<mm-text variant="caption" tone="secondary" block class="truncate">
-					{[...ownerNames(p), ...p.tags].join(' · ')}
+					{[...ownerNames(p), ...shownTags(p.tags)].join(' · ')}
 				</mm-text>
 			{/if}
 		</div>

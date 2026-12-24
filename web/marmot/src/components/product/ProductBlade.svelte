@@ -10,6 +10,7 @@
 	import { formatDateTime, formatRelativeTime } from '#lib/utils/index.ts';
 	import ProductIcon from './ProductIcon.svelte';
 	import AssetMark from '#components/asset/AssetMark.svelte';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	const PREVIEW = 5;
 
@@ -83,10 +84,10 @@
 				<mm-description term={m.products_updated()}>
 					{formatRelativeTime(p.updated_at)}
 				</mm-description>
-				{#if (p.tags ?? []).length > 0}
+				{#if shownTags(p.tags).length > 0}
 					<mm-description term={m.common_tags()}>
 						<span class="mm-cluster" style="--mm-gap: var(--space-1)">
-							{#each p.tags ?? [] as tag (tag)}<mm-tag>{tag}</mm-tag>{/each}
+							{#each shownTags(p.tags) as tag (tag)}<mm-tag>{tag}</mm-tag>{/each}
 						</span>
 					</mm-description>
 				{/if}

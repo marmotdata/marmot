@@ -22,6 +22,7 @@
 	import ProductAssets from '#components/product/ProductAssets.svelte';
 	import ProductRules from '#components/product/ProductRules.svelte';
 	import AssetMark from '#components/asset/AssetMark.svelte';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	type Tab = 'overview' | 'assets' | 'rules' | 'documentation' | 'metadata';
 	const TABS: Tab[] = ['overview', 'assets', 'rules', 'documentation', 'metadata'];
@@ -116,7 +117,7 @@
 			name: product.name,
 			description: product.description ?? '',
 			owners: [...product.owners],
-			tags: [...product.tags]
+			tags: shownTags(product.tags)
 		};
 		nameError = '';
 		saveError = '';
@@ -267,7 +268,7 @@
 						}}
 					/>
 				</span>
-				{#each p.tags as tag (tag)}
+				{#each shownTags(p.tags) as tag (tag)}
 					<mm-tag slot="tags">{tag}</mm-tag>
 				{/each}
 				{#if p.owners.length > 0}

@@ -3,6 +3,7 @@
 	import { fetchApi } from '#lib/api.ts';
 	import { INPUT } from '#lib/ui/classes.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	let {
 		tags = $bindable([]),
@@ -104,7 +105,7 @@
 
 <div class="mm-stack" style="--mm-gap: var(--space-2)">
 	<div class="mm-cluster" style="--mm-gap: var(--space-1)">
-		{#each tags as tag (tag)}
+		{#each shownTags(tags) as tag (tag)}
 			<mm-tag
 				removable={canEdit && !saving}
 				onmm-remove={(e: Event) => {

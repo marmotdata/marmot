@@ -7,6 +7,7 @@
 	import type { LineageEdge, LineageNode } from '#lib/lineage/types.ts';
 	import { discoverPathname, type DiscoverPath } from '#lib/mrn.ts';
 	import { assetHref, edgeKind, providerOf } from './graph';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	interface Owner {
 		id: string;
@@ -69,7 +70,7 @@
 	});
 	let about = $derived(asset.user_description || asset.description || '');
 	let pii = $derived((asset.tags ?? []).some((t) => t.toLowerCase() === 'pii'));
-	let otherTags = $derived((asset.tags ?? []).filter((t) => t.toLowerCase() !== 'pii'));
+	let otherTags = $derived(shownTags(asset.tags).filter((t) => t.toLowerCase() !== 'pii'));
 	let typeLabel = $derived(
 		asset.type ? asset.type.charAt(0).toUpperCase() + asset.type.slice(1) : ''
 	);

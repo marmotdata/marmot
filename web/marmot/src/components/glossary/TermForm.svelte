@@ -8,6 +8,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { possibleParents } from '#lib/glossary/tree.ts';
 	import type { CreateTermInput, GlossaryTerm, Owner } from '#lib/glossary/types.ts';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	let {
 		term = undefined,
@@ -40,7 +41,7 @@
 	let showDescription = $state(!!start.term?.description);
 	let parent = $state(start.term?.parent_term_id ?? start.parent);
 	let owners = $state<Owner[]>([...(start.term?.owners ?? [])]);
-	let tags = $state<string[]>([...(start.term?.tags ?? [])]);
+	let tags = $state<string[]>(shownTags(start.term?.tags));
 	let related = $state<string[]>((start.term?.related_terms ?? []).map((t) => t.id));
 
 	let nameError = $state('');
@@ -68,7 +69,7 @@
 	// Tags are free-form, so the typed text is offered as an option alongside the tags other terms already use
 	let tagOptions = $derived.by(() => {
 		const known = new SvelteSet<string>(tags);
-		for (const t of allTerms) for (const tag of t.tags ?? []) known.add(tag);
+		for (const t of allTerms) for (const tag of shownTags(t.tags)) known.add(tag);
 		const typed = tagQuery.trim();
 		return { known: [...known].sort(), typed: typed && !known.has(typed) ? typed : '' };
 	});

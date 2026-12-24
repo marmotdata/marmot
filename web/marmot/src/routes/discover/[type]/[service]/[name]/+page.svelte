@@ -42,6 +42,7 @@
 	import type { MenuSelectDetail } from '@marmotdata/elements/classes/menu.js';
 	import type { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 	import '@marmotdata/elements/code-sample.js';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	type TabId =
 		| 'documentation'
@@ -584,7 +585,7 @@
 				</div>
 			{/if}
 
-			{#each asset.tags ?? [] as tag (tag)}
+			{#each shownTags(asset.tags) as tag (tag)}
 				<mm-tag
 					slot="tags"
 					href={`${resolve('/discover')}?tags=${encodeURIComponent(tag)}`}

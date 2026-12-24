@@ -40,6 +40,7 @@
 	} from '#components/query/catalogSearch.ts';
 	import { PROVIDER_ICON_FALLBACK, hasProviderMark, typeIcon } from '@marmotdata/icons';
 	import AssetMark from '#components/asset/AssetMark.svelte';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	interface SearchResultMetadata {
 		type?: string;
@@ -435,7 +436,7 @@
 					m.discover_result_rows({ count: r.row_count, rows: compactNumber(r.row_count) })
 				);
 			parts.push(ownerNames(r));
-			parts.push(...(r.metadata?.tags ?? []).filter((t) => t !== 'pii' && t !== 'certified'));
+			parts.push(...shownTags(r.metadata?.tags).filter((t) => t !== 'pii' && t !== 'certified'));
 			if (r.updated_at)
 				parts.push(m.discover_result_updated({ when: formatRelativeTime(r.updated_at) }));
 		} else {
