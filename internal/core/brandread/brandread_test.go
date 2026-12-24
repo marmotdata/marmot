@@ -173,6 +173,26 @@ func TestASlowStyleSheetCostsNoLogo(t *testing.T) {
 	assert.Equal(t, []string{"#0a7f58"}, got.Colors)
 }
 
+func TestOnlyTheFirstBaseCounts(t *testing.T) {
+	at, err := url.Parse("https://example.com/about/")
+	require.NoError(t, err)
+	for page, want := range map[string]string{
+		`<base target=_blank><base href="/new/"><base href="/other/"><img class=logo src=own.png>`:             "https://example.com/new/own.png",
+		`<base href="/` + strings.Repeat("a", maxURL) + `/"><base href="/other/"><img class=logo src=own.png>`: "https://example.com/about/own.png",
+	} {
+		p := readPage(t.Context(), []byte(page), at)
+		require.Len(t, p.logos, 1)
+		assert.Equal(t, want, p.logos[0].at.String())
+	}
+}
+
+func TestReadingStopsWithItsRequest(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	assert.Empty(t, readPage(ctx, []byte(`<img class=logo src=own.png>`), &url.URL{Scheme: "https", Host: "example.com"}))
+	assert.Empty(t, colors(ctx, "", []string{"a{color:#0a7f5a}"}))
+}
+
 func TestAnEndlessPageIsCut(t *testing.T) {
 	var sent atomic.Int64
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -189,7 +209,7 @@ func TestAnEndlessPageIsCut(t *testing.T) {
 	begun := time.Now()
 	_, err := open().Read(t.Context(), s.URL)
 	require.NoError(t, err)
-	assert.Less(t, time.Since(begun), maxTime)
+	assert.Less(t, time.Since(begun), MaxTime)
 	assert.Less(t, sent.Load(), int64(64<<20))
 }
 
@@ -197,8 +217,8 @@ func TestStyleSheetsMadeToTakeLong(t *testing.T) {
 	for _, unit := range []string{"--brand:", "a:#", "rgb(", "color:rgb(1,", "font-family:a,", "--", "hsl(1 2% 3%/", "x:y;"} {
 		css := strings.Repeat(unit, maxBytes/len(unit))
 		begun := time.Now()
-		colors(css, []string{css})
-		font([]string{css})
+		colors(t.Context(), css, []string{css})
+		font(t.Context(), []string{css})
 		assert.Less(t, time.Since(begun), 4*time.Second, unit)
 	}
 }
@@ -225,7 +245,7 @@ func TestFontNamesArePlain(t *testing.T) {
 		`body{font-family:"Fira Code", monospace!important}`: " ",
 		`body{font-family:Söhne}`:                            "Söhne sans",
 	} {
-		name, kind := font([]string{in})
+		name, kind := font(t.Context(), []string{in})
 		assert.Equal(t, want, name+" "+kind, in)
 	}
 }

@@ -21,7 +21,10 @@ import (
 
 const (
 	maxRedirects = 3
-	maxTime      = 10 * time.Second
+	// MaxTime is the longest that reading a page takes, with what is made of it.
+	MaxTime = 10 * time.Second
+	// maxFetch is the longest that is waited for a page and its files, which leaves time to look at what came.
+	maxFetch = 8 * time.Second
 	// maxBytes is the most that is read in all, once unpacked.
 	maxBytes  = 2 << 20
 	maxSheets = 2
@@ -99,16 +102,21 @@ func (r *Reader) Read(ctx context.Context, address string) (*Found, error) {
 	if err != nil || !r.allowed(u) {
 		return nil, ErrAddress
 	}
-	ctx, cancel := context.WithTimeout(ctx, maxTime)
+	ctx, cancel := context.WithTimeout(ctx, MaxTime)
 	defer cancel()
+	fetch, done := context.WithTimeout(ctx, maxFetch)
+	defer done()
 	left := int64(maxBytes)
-	page, at, err := r.get(ctx, u, &left, "text/html,application/xhtml+xml")
+	page, at, err := r.get(fetch, u, &left, "text/html,application/xhtml+xml")
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnread, err)
 	}
-	p := readPage(page, at)
+	p := readPage(ctx, page, at)
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnread, err)
+	}
 	find := func(u *url.URL, accept string) ([]byte, error) {
-		ctx, cancel := context.WithTimeout(ctx, maxWait)
+		ctx, cancel := context.WithTimeout(fetch, maxWait)
 		defer cancel()
 		file, _, err := r.get(ctx, u, &left, accept)
 		return file, err
@@ -129,8 +137,8 @@ func (r *Reader) Read(ctx context.Context, address string) (*Found, error) {
 			css = append(css, string(text))
 		}
 	}
-	found.Colors = colors(p.theme, css)
-	found.Font, found.Kind = font(css)
+	found.Colors = colors(ctx, p.theme, css)
+	found.Font, found.Kind = font(ctx, css)
 	return found, nil
 }
 
@@ -178,8 +186,8 @@ type page struct {
 	svg    bool
 }
 
-// readPage goes through a page's markup once. at is where it was read, which its own addresses start from.
-func readPage(markup []byte, at *url.URL) page {
+// readPage goes through a page's markup once, for as long as ctx lasts. at is where it was read, which its own addresses start from.
+func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 	var p page
 	// The likeliest first: the first image called a logo, the icon for a phone's screen, that for a tab. Any later logo may be a customer's.
 	var named, touch, icons []logo
@@ -206,8 +214,8 @@ func readPage(markup []byte, at *url.URL) page {
 		*to = append(*to, logo{at: u})
 	}
 	// within is how many more tags may stand in what is called a logo, such as the link around its image
-	inStyle, budget, within := false, 4096, 0
-	for z := html.NewTokenizer(strings.NewReader(string(markup))); ; {
+	inStyle, based, budget, within := false, false, 4096, 0
+	for z := html.NewTokenizer(strings.NewReader(string(markup))); ctx.Err() == nil; {
 		switch z.Next() {
 		case html.ErrorToken:
 			p.logos = append(append(named, touch...), icons...)
@@ -241,7 +249,13 @@ func readPage(markup []byte, at *url.URL) page {
 			}
 			switch {
 			case t.Data == "base":
-				if u, err := at.Parse(attr["href"]); err == nil {
+				// Only the first counts, as in a browser. Every address starts from it, so a long one would be gone through again for each
+				href, ok := attr["href"]
+				if !ok || based {
+					continue
+				}
+				based = true
+				if u, err := at.Parse(href); err == nil && len(href) <= maxURL {
 					at = u
 				}
 			case t.Data == "meta" && strings.EqualFold(attr["name"], "theme-color") && p.theme == "":
@@ -267,6 +281,7 @@ func readPage(markup []byte, at *url.URL) page {
 			}
 		}
 	}
+	return p
 }
 
 // name is the end of an address, without what a data address holds.

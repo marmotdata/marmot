@@ -51,9 +51,9 @@ type Logo struct {
 
 var hexColor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
-// NewLogo makes a logo of an image file.
-func NewLogo(file []byte) (*Logo, error) {
-	img, err := imageproc.Logo(file)
+// NewLogo makes a logo of an image file, for as long as ctx lasts.
+func NewLogo(ctx context.Context, file []byte) (*Logo, error) {
+	img, err := imageproc.LogoWithin(ctx, file)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrLogo, err)
 	}
@@ -87,7 +87,7 @@ func (s *Service) SetBrand(ctx context.Context, b Brand, by string) error {
 		if !ok || !strings.HasPrefix(kind, "data:image/") || !strings.HasSuffix(kind, ";base64") || err != nil {
 			return ErrLogo
 		}
-		if b.Logo, err = NewLogo(file); err != nil {
+		if b.Logo, err = NewLogo(ctx, file); err != nil {
 			return err
 		}
 	}

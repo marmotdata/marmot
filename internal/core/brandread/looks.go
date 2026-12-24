@@ -2,6 +2,7 @@ package brandread
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"math"
 	"regexp"
@@ -29,9 +30,9 @@ var (
 	iconFont  = regexp.MustCompile(`(?i)icon|awesome|glyph|symbol|emoji`)
 )
 
-// declarations calls do with each property of a style sheet and its value. It goes through the sheet once, whatever is in it, and leaves out what is too long to be a colour or a font.
-func declarations(sheet string, do func(property, value string)) {
-	for len(sheet) > 0 {
+// declarations calls do with each property of a style sheet and its value. It goes through the sheet once, whatever is in it, and leaves out what is too long to be a colour or a font. It stops when ctx is over.
+func declarations(ctx context.Context, sheet string, do func(property, value string)) {
+	for len(sheet) > 0 && ctx.Err() == nil {
 		end := strings.IndexAny(sheet, ";{}")
 		if end < 0 {
 			end = len(sheet) - 1
@@ -49,7 +50,7 @@ func declarations(sheet string, do func(property, value string)) {
 }
 
 // colors are the colours of a page that are no grey, the likeliest to stand for the company first.
-func colors(theme string, css []string) []string {
+func colors(ctx context.Context, theme string, css []string) []string {
 	score := map[string]float64{}
 	add := func(text string, points float64) {
 		for _, c := range color.FindAllString(text, 8) {
@@ -60,7 +61,7 @@ func colors(theme string, css []string) []string {
 	}
 	add(theme, 15)
 	for _, sheet := range css {
-		declarations(sheet, func(property, value string) {
+		declarations(ctx, sheet, func(property, value string) {
 			switch {
 			case strings.HasPrefix(property, "--") && main.MatchString(property):
 				// Some give only the parts, for hsl() to be written around them where they are used
@@ -186,14 +187,14 @@ func fromOKLCH(l, c, h float64) (r, g, b float64) {
 }
 
 // font is the font most of a page's rules name, and which of sans and serif comes nearest to it. One for code is left out, since most pages have it beside that of their text.
-func font(css []string) (name, kind string) {
+func font(ctx context.Context, css []string) (name, kind string) {
 	type use struct {
 		name, kind string
 		count      int
 	}
 	uses := map[string]*use{}
 	for _, sheet := range css {
-		declarations(sheet, func(property, value string) {
+		declarations(ctx, sheet, func(property, value string) {
 			if property != "font-family" && (!strings.HasPrefix(property, "--") || !strings.Contains(property, "font") || !strings.Contains(value, ",")) {
 				return
 			}

@@ -2,6 +2,7 @@ package imageproc
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"image"
 	"image/color"
@@ -33,23 +34,37 @@ type LogoImage struct {
 }
 
 // Logo decodes an image, scales it to the size of a logo and writes it anew as a PNG, so nothing of the file it came in is left. SVG is refused like every other text.
-func Logo(data []byte) (*LogoImage, error) {
-	decodeSlots <- struct{}{}
-	defer func() { <-decodeSlots }()
+func Logo(data []byte) (*LogoImage, error) { return LogoWithin(context.Background(), data) }
+
+// LogoWithin is Logo for as long as ctx lasts.
+func LogoWithin(ctx context.Context, data []byte) (*LogoImage, error) {
+	select {
+	case decodeSlots <- struct{}{}:
+		defer func() { <-decodeSlots }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 
 	var img image.Image
 	var err error
+	within := func(decode func(io.Reader) (image.Image, error)) func(io.Reader) (image.Image, error) {
+		return func(file io.Reader) (image.Image, error) { return decode(reader{ctx, file}) }
+	}
 	switch detected := http.DetectContentType(data); detected {
 	case "image/png":
-		img, err = decodeLogo(data, png.DecodeConfig, png.Decode)
+		img, err = decodeLogo(data, png.DecodeConfig, within(png.Decode))
 	case "image/jpeg":
-		img, err = decodeLogo(data, jpeg.DecodeConfig, jpeg.Decode)
+		img, err = decodeLogo(data, jpeg.DecodeConfig, within(jpeg.Decode))
 	case "image/webp":
-		img, err = decodeLogo(data, webp.DecodeConfig, webp.Decode)
+		img, err = decodeLogo(data, webp.DecodeConfig, within(webp.Decode))
 	case "image/gif":
-		img, err = decodeLogo(data, gif.DecodeConfig, gif.Decode)
+		img, err = decodeLogo(data, gif.DecodeConfig, within(gif.Decode))
 	default:
 		return nil, fmt.Errorf("%w: %s", ErrUnsupportedFormat, detected)
+	}
+	// Before what the decoder says, which was only cut off
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
 	if err != nil {
 		return nil, err
@@ -79,6 +94,19 @@ func Logo(data []byte) (*LogoImage, error) {
 	}
 	out.PNG = buf.Bytes()
 	return out, nil
+}
+
+// reader reads for as long as ctx lasts, so that whatever decodes from it stops with it.
+type reader struct {
+	ctx  context.Context
+	file io.Reader
+}
+
+func (r reader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.file.Read(p)
 }
 
 func decodeLogo(data []byte, decodeConfig func(io.Reader) (image.Config, error), decode func(io.Reader) (image.Image, error)) (image.Image, error) {

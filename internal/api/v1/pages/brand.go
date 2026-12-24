@@ -118,7 +118,10 @@ func (h *Handler) readBrand(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, datapage.ErrCrowded)
 		return
 	}
-	found, err := h.brands.Read(r.Context(), in.Address)
+	// What was read is drawn within the same time
+	ctx, cancel := context.WithTimeout(r.Context(), brandread.MaxTime)
+	defer cancel()
+	found, err := h.brands.Read(ctx, in.Address)
 	switch {
 	case errors.Is(err, brandread.ErrAddress):
 		respond(w, http.StatusBadRequest, "not_an_address", "This is not the address of a web page", "")
@@ -130,7 +133,7 @@ func (h *Handler) readBrand(w http.ResponseWriter, r *http.Request) {
 	}
 	out := BrandFound{Host: found.Host, SVGLogo: found.SVGLogo, Logos: []datapage.Logo{}, Colors: append([]string{}, found.Colors...), FontName: found.Font, Font: found.Kind}
 	for _, file := range found.Logos {
-		if l, err := datapage.NewLogo(file); err == nil && !slices.Contains(out.Logos, *l) {
+		if l, err := datapage.NewLogo(ctx, file); err == nil && !slices.Contains(out.Logos, *l) {
 			out.Logos = append(out.Logos, *l)
 		}
 	}
