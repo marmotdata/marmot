@@ -16936,18 +16936,24 @@ A page has one link at a time. If you lose it, open **Share** and select **New l
 
 ### Give pages your look
 
-An administrator with `users:manage` sets one logo, main colour and font for every page, also for pages opened by a link:
+An administrator with `users:manage` sets one look for every page, also for pages opened by a link:
 
-1. Open **Settings → Pages**.
-2. Enter your company's web address under **Take it from a web page** and select **Read**, or choose a logo, a colour and a font yourself.
-3. Compare **Now** with **New**, on a light and a dark page.
-4. Select **Save**. Every page has the new look the next time it is opened.
+1. Open **Settings → Pages**. Marmot fills in your website when it can tell it from its own address or from your email address.
+2. Select **Show preview**. Marmot reads your logo, main colour and font from the website and shows a page with them.
+3. Select **Save**. Every page has the new look the next time it is opened.
 
-Any colour works: text and charts use the nearest shade that can be read, and the line above the page has the colour as you chose it. A logo can be a PNG, JPEG, WebP, GIF or SVG file.
+If something isn't right, select **Adjust** to change the logo, colour or font. For a look that is saved, **Change** opens the same fields and **Remove** goes back to Marmot's own look.
+
+Without a website there are two other ways:
+
+- **Or choose your logo**, or drop the file on the page. Marmot takes the main colour from it. A black, white or grey logo keeps Marmot's colour.
+- **Set it yourself** to choose the logo, colour and font one by one.
+
+A logo can be a PNG, JPEG, WebP, GIF or SVG file. When the website's logo is an SVG that Marmot can't use, it takes the site's icon instead. Any colour works: text and charts use the nearest shade that can be read, and the line above the page has the colour as you chose it.
 
 **Sans** and **Mono** come with Marmot. **Serif** is one the reader's device has.
 
-Marmot reads the web page from its server, so it has to be a page that anyone on the internet can open, on port 80 or 443. It takes no SVG from there: save the logo on your computer and choose the file.
+Marmot reads the web page from its server, so it has to be a page that anyone on the internet can open, on port 80 or 443. It takes an SVG only when it is plain shapes: for another one, save the logo on your computer and choose the file.
 
 ### See and stop what is shared
 
@@ -17050,7 +17056,7 @@ Free text finds most things on **Discover**. The query language narrows a search
 
 ### What free text matches
 
-One word is compared with names first, where a small misspelling still matches. Then come descriptions, types and providers, and last tags, documentation pages and the names of columns. A result found by a column says which one. Several words find what holds all of them.
+One word is compared with names first, where a small misspelling still matches and `order` puts a table named `orders` first. Then come descriptions, types and providers, and last tags, documentation pages and the names of columns. A result found by a column says which one. Several words find what holds all of them.
 
 The last word matches from its first letters, so results appear as you type. A word of one or two letters matches the start of a name or a whole word elsewhere.
 
