@@ -144,8 +144,8 @@ func TestScale(t *testing.T) {
 	plan, result := planAndExecute(t, c, e, req)
 	assert.Equal(t, "deployment/payments/api", plan.Target)
 	assert.Equal(t, kindDeployment, plan.TargetKind)
-	assert.JSONEq(t, `{"spec":{"replicas":3}}`, string(plan.Before))
-	assert.JSONEq(t, `{"metadata":{"annotations":{"marmot.io/actor":"user:alice","marmot.io/origin":"task_run:42"}},"spec":{"replicas":5}}`, string(plan.After))
+	assert.JSONEq(t, `{"images":{"app":"app:v2"},"spec":{"replicas":3}}`, string(plan.Before))
+	assert.JSONEq(t, `{"images":{"app":"app:v2"},"metadata":{"annotations":{"marmot.io/actor":"user:alice","marmot.io/origin":"task_run:42"}},"spec":{"replicas":5}}`, string(plan.After))
 	assert.Contains(t, plan.Diff, "- spec.replicas: 3\n+ spec.replicas: 5\n")
 
 	dep, err := c.AppsV1().Deployments("payments").Get(context.Background(), "api", metav1.GetOptions{})
@@ -322,6 +322,25 @@ func TestScope(t *testing.T) {
 
 	_, err = NewToolEngine(c, ToolsConfig{Selector: "=bad"})
 	require.Error(t, err)
+}
+
+// Somebody who declined a restart of one version has not declined it for the next.
+func TestAPlanSaysWhichImagesRun(t *testing.T) {
+	c := newCluster(t, deployment("payments", "api", 3))
+	e := engine(t, c, ToolsConfig{})
+	restart := request(toolRolloutRestart, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api"})
+	first, err := e.Plan(t.Context(), restart)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"images":{"app":"app:v2"}}`, string(first.Before))
+	again, err := e.Plan(t.Context(), restart)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(first.Before), string(again.Before))
+	assert.NotContains(t, first.Diff, "app:v2", "the image does not change")
+
+	planAndExecute(t, c, e, request(toolSetImage, map[string]any{"kind": "deployment", "namespace": "payments", "name": "api", "container": "app", "image": "app:v3"}))
+	next, err := e.Plan(t.Context(), restart)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"images":{"app":"app:v3"}}`, string(next.Before))
 }
 
 func TestRolloutRestart(t *testing.T) {

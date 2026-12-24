@@ -293,6 +293,11 @@ func (e *ToolEngine) Plan(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 	if err != nil {
 		return nil, err
 	}
+	if tool, _ := ordinaryTool(req.Tool); tool == toolScale || tool == toolRolloutRestart {
+		if before, afterJSON, err = withImages(obj, before, afterJSON); err != nil {
+			return nil, err
+		}
+	}
 
 	return &pluginsdk.ToolPlan{
 		Target:       t.label,
@@ -825,6 +830,39 @@ func diffObjects(before, after runtime.Object) (json.RawMessage, json.RawMessage
 		return nil, nil, "", err
 	}
 	return beforeJSON, afterJSON, diff.String(), nil
+}
+
+// withImages names the image of each container in both states of a change that leaves them as they are, so that whoever compares two plans sees that another version runs by then. They are a field of their own, since a card shows a field that differs whole.
+func withImages(obj object, before, after json.RawMessage) (json.RawMessage, json.RawMessage, error) {
+	var spec corev1.PodSpec
+	switch o := obj.(type) {
+	case *appsv1.Deployment:
+		spec = o.Spec.Template.Spec
+	case *appsv1.StatefulSet:
+		spec = o.Spec.Template.Spec
+	case *appsv1.DaemonSet:
+		spec = o.Spec.Template.Spec
+	default:
+		return before, after, nil
+	}
+	images := map[string]string{}
+	for _, c := range slices.Concat(spec.InitContainers, spec.Containers) {
+		images[c.Name] = c.Image
+	}
+	for _, state := range []*json.RawMessage{&before, &after} {
+		var fields map[string]json.RawMessage
+		err := json.Unmarshal(*state, &fields)
+		if err != nil {
+			return nil, nil, fmt.Errorf("reading a planned state: %w", err)
+		}
+		if fields["images"], err = json.Marshal(images); err != nil {
+			return nil, nil, fmt.Errorf("encoding the images: %w", err)
+		}
+		if *state, err = json.Marshal(fields); err != nil {
+			return nil, nil, fmt.Errorf("encoding a planned state: %w", err)
+		}
+	}
+	return before, after, nil
 }
 
 func collectChanges(b, a map[string]any, prefix []string, out *[][]string) {
