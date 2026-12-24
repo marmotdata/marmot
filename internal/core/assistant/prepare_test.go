@@ -517,3 +517,19 @@ func TestPasswordKept(t *testing.T) {
 		}
 	}
 }
+
+func TestPrepareWhatOnlyFilesName(t *testing.T) {
+	h := newHarness(t, PlanLimits{})
+	h.svc.WithSources(coreSources(t))
+	h.api.get = map[string]string{"/api/v1/ingestion/suggestions": `{"suggestions":[
+		{"plugin_id":"snowflake","address":"acme-prod","config":{"account":"acme-prod"},"seen":{"kind":"file","name":"dbt/profiles.yml","host":"models"}},
+		{"plugin_id":"postgresql","address":"","config":{},"seen":{"kind":"file","name":"compose.yaml","host":"shop"}}]}`}
+	pages, _ := h.svc.prepare(t.Context(), &transport{token: "t", api: h.api}, prepareInput{Source: "everything"}, "connect everything")
+	want := []prepared{
+		{"/pipelines/new?plugin=snowflake&schedule=daily&set.account=acme-prod", "Add Snowflake at acme-prod, named in models"},
+		{"/pipelines/new?plugin=postgresql&schedule=daily", "Add PostgreSQL, named in shop"},
+	}
+	if !slices.Equal(pages, want) {
+		t.Errorf("%+v", pages)
+	}
+}

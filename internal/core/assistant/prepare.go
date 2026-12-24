@@ -86,6 +86,8 @@ type found struct {
 	Address  string         `json:"address"`
 	Config   map[string]any `json:"config"`
 	Seen     struct {
+		// Kind is file for one that only a repository's files name, whose Host is that repository
+		Kind string `json:"kind"`
 		Name string `json:"name"`
 		Host string `json:"host"`
 	} `json:"seen"`
@@ -467,8 +469,14 @@ func (s *Service) pagesOf(sources []found) []prepared {
 				set.Set("set."+setting, fmt.Sprint(v))
 			}
 		}
-		label := "Add " + s.sources.name(f.PluginID) + " at " + f.Address
-		if f.Seen.Name != "" {
+		label := "Add " + s.sources.name(f.PluginID)
+		if f.Address != "" {
+			label += " at " + f.Address
+		}
+		switch {
+		case f.Seen.Kind == "file":
+			label += ", named in " + f.Seen.Host
+		case f.Seen.Name != "":
 			label += ", found in " + f.Seen.Name
 		}
 		pages = append(pages, prepared{path: "/pipelines/new?" + set.Encode(), label: truncate(label, 80)})
