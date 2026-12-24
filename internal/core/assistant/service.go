@@ -2296,15 +2296,25 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 						}
 						return values
 					}
+					rows.heldBack = func(from, other sensitivity.Origin) bool {
+						// The query is looked at again when an answer rests on it, after this call has ended
+						ctx := context.WithoutCancel(ctx)
+						has := sess.chat.Holds().With(sess.chat.Classify(ctx, from))
+						return has.With(sess.chat.Classify(ctx, other)).Class != has.Class
+					}
+					rows.from = from
 					// A note may repeat what any look of the turn showed, so it goes where all of them may, and is judged as all of them if the result is kept back and sent later
 					note := rows.readQuery(ctx, tr, card, in.Statement, q)
-					if len(rows.listed) == 0 || !strings.Contains(note, heldValuesAre) && !strings.Contains(note, joinRepeats) {
-						notes += note
-					} else {
-						all := withLooks(from, rows.listed...)
-						if sess.chat.Classify(ctx, all).Class == sensitivity.Clean {
-							from, notes = all, notes+note
+					all := from
+					if len(rows.listed) > 0 && (strings.Contains(note, heldValuesAre) || strings.Contains(note, joinRepeats)) {
+						all = withLooks(from, rows.listed...)
+						if sess.chat.Classify(ctx, all).Class != sensitivity.Clean {
+							note = ""
 						}
+					}
+					if note != "" {
+						// What it repeats of an earlier result the model was given already, so it goes with it, and is judged as that result is
+						from, notes = withLooks(all, rows.drew...), notes+note
 					}
 					if money && card.currency() == "" {
 						notes += noCurrency
@@ -2358,7 +2368,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 	return fail(fmt.Sprintf("there is no tool %q", call.Name))
 }
 
-// withLooks is the origin of what a query gave and what looks at columns showed, as one text.
+// withLooks is the origin of what a query gave and what looks at columns or earlier results showed, as one text.
 func withLooks(from sensitivity.Origin, looks ...sensitivity.Origin) sensitivity.Origin {
 	from.Beside = slices.Concat(from.Beside, looks)
 	return from

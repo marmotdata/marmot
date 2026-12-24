@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/text/unicode/norm"
 )
@@ -44,6 +45,11 @@ type reading struct {
 	fixed []doubt
 	// empty is set when the result has no rows, or only zeros and blanks
 	empty bool
+	// from is where the result came from, and drew is the readings of other results that its doubts repeat something of
+	from sensitivity.Origin
+	drew []*reading
+	// heldBack reports whether what a statement that reads one of the tables gives would be kept from the model
+	heldBack func(table tableRef, statement string, columns ...string) bool
 }
 
 // heldValues is what results have shown a column to hold.
@@ -58,6 +64,8 @@ type heldValues struct {
 	blanks string
 	// unsure is set once a cell was empty and the result did not say whether it was an empty text
 	unsure bool
+	// from is the readings of the results that showed it. A look at the column is not among them, as the turn keeps where those came from
+	from []*reading
 }
 
 // maxSeenValues bounds the values kept of a column, and one with as many is not taken to have been seen whole.
@@ -75,7 +83,10 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 	if !ok {
 		return ""
 	}
-	r := &reading{turn: t, source: card.Source, statement: statement, selects: selects, tables: map[string]*noteAsset{}, empty: emptyResult(card)}
+	r := &reading{turn: t, source: card.Source, statement: statement, selects: selects, tables: map[string]*noteAsset{}, empty: emptyResult(card), from: t.from}
+	r.heldBack = func(table tableRef, statement string, columns ...string) bool {
+		return t.heldBack != nil && t.heldBack(r.from, sensitivity.Origin{Kind: sensitivity.Rows, Source: r.source, Statement: statement, Columns: columns, MRNs: onlyOf(table, r.from.MRNs)})
+	}
 	for _, s := range selects {
 		for _, table := range s.tables {
 			key := strings.ToLower(table.name)
@@ -85,7 +96,7 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 		}
 	}
 	columns, rows := q.columns, q.rows
-	r.learn(q)
+	r.learn(q, r)
 	for _, s := range selects {
 		r.fixed = append(r.fixed, r.periods(s, t.asked)...)
 	}
@@ -100,14 +111,22 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 	if r.lookUp(found) {
 		found = card.doubts()
 	}
+	drew := slices.Clone(r.drew)
 	// What a look at a column's values shows is wrong with an earlier query is said beside that look, but not that the earlier rows ended early, which the look shows itself
 	for _, c := range t.cards {
 		if c.reading != nil && r.looksAt(c.reading) {
 			for _, d := range c.doubts() {
 				if d.kind() != "stale" && !slices.Contains(found, d) {
 					found = append(found, doubt{d.key, "Your earlier query: " + d.note})
+					drew = append(append(drew, c.reading), c.reading.drew...)
 				}
 			}
+		}
+	}
+	t.drew = nil
+	for i, o := range drew {
+		if o != r && !slices.Contains(drew[:i], o) {
+			t.drew = append(t.drew, o.from)
 		}
 	}
 	if len(found) == 0 {
@@ -150,7 +169,7 @@ func (r *reading) lookUp(found []doubt) bool {
 			}
 			r.turn.looks++
 			if q := r.turn.look(r.source, statement, t.column.name); q != nil {
-				(&reading{turn: r.turn, source: r.source, statement: statement, selects: selects, tables: r.tables}).learn(q)
+				(&reading{turn: r.turn, source: r.source, statement: statement, selects: selects, tables: r.tables}).learn(q, nil)
 				learned = true
 			}
 		}
@@ -342,14 +361,21 @@ func (t *turnRows) sawValue(v string) bool {
 	return false
 }
 
-// learn notes what the result shows of the columns it lists: every value of a column when the statement reads one table with no filter or limit and the result is whole. A filter on a value that found rows shows that the column holds it.
-func (r *reading) learn(q *queryResult) {
+// learn notes what the result shows of the columns it lists: every value of a column when the statement reads one table with no filter or limit and the result is whole. A filter on a value that found rows shows that the column holds it. from is the reading of the result, or nil for a look.
+func (r *reading) learn(q *queryResult, from *reading) {
 	s := r.selects[0]
+	held := func(table tableRef, column string) *heldValues {
+		h := r.held(table, column)
+		if from != nil && !slices.Contains(h.from, from) {
+			h.from = append(h.from, from)
+		}
+		return h
+	}
 	if len(r.selects) == 1 && !r.empty {
 		for _, t := range s.where.always() {
 			if t.op == "=" && t.through == "" && t.values[0].kind == tokString {
 				if table, _, ok := r.column(s, t.column); ok {
-					r.held(table, t.column.name).add(t.values[0].text)
+					held(table, t.column.name).add(t.values[0].text)
 				}
 			}
 		}
@@ -378,7 +404,7 @@ func (r *reading) learn(q *queryResult) {
 		if !ok {
 			continue
 		}
-		h := r.held(table, it.column.name)
+		h := held(table, it.column.name)
 		null, text := q.empty(q.columns[i])
 		for _, row := range q.rows {
 			if i >= len(row) {
@@ -405,25 +431,32 @@ func (c *QueryCard) doubts() []doubt {
 		return nil
 	}
 	out := slices.Clone(r.fixed)
+	r.drew = nil
 	for _, s := range r.selects {
 		has := func(key string) bool {
 			return slices.ContainsFunc(out, func(o doubt) bool { return o.key == key })
 		}
+		add := func(d doubt, c columnRef) {
+			out = append(out, d)
+			if table, _, ok := r.column(s, c); ok {
+				r.drew = append(r.drew, r.held(table, c.name).from...)
+			}
+		}
 		for _, t := range s.tests() {
 			if d, ok := r.unheld(s, t); ok && !has(d.key) {
-				out = append(out, d)
+				add(d, t.column)
 			}
 		}
 		for _, c := range s.conditions() {
 			for _, t := range c.kept() {
 				if d, ok := r.unmatched(s, t); ok && !has(d.key) {
-					out = append(out, d)
+					add(d, t.column)
 				}
 			}
 			for _, t := range c.always() {
 				// A look at the values shows whether any are missing too
 				if d, ok := r.blanksLost(s, t); ok && !has(d.key) && !has("look "+strings.ToLower(t.column.name)) {
-					out = append(out, d)
+					add(d, t.column)
 				}
 			}
 		}
@@ -675,13 +708,31 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 		if h.looked {
 			return doubt{"look " + key, fmt.Sprintf("%s: %s. The column has too many values to list, so look for part of the word with LIKE.", t, why)}, true
 		}
-		return doubt{"look " + key, fmt.Sprintf("%s: %s. Read its values with %s, then run your query again if they differ.", t, why, valuesOf(table, r.written(t.column.name)))}, true
+		look := valuesOf(table, r.written(t.column.name))
+		if r.heldBack(table, look, t.column.name, "count") {
+			return doubt{"look " + key, fmt.Sprintf("%s: %s. Its values may be sensitive, so do not list them: count the rows that hold part of the word with LIKE.", t, why)}, true
+		}
+		return doubt{"look " + key, fmt.Sprintf("%s: %s. Read its values with %s, then run your query again if they differ.", t, why, look)}, true
 	}
 	return doubt{}, false
 }
 
 // heldValuesAre opens the part of a note that names values, which the note then came from too.
 const heldValuesAre = "It holds"
+
+// onlyOf is which of the tables a query read is the one it names so, or all of them when that is not certain, as for a view, whose tables only the log tells.
+func onlyOf(table tableRef, mrns []string) []string {
+	var named []string
+	for _, mrn := range mrns {
+		if strings.HasSuffix("."+strings.ToLower(mrn[strings.LastIndex(mrn, "/")+1:]), "."+strings.ToLower(table.name)) {
+			named = append(named, mrn)
+		}
+	}
+	if len(named) != 1 {
+		return mrns
+	}
+	return named
+}
 
 // valuesOf is the statement that lists a column's values.
 func valuesOf(table tableRef, column string) string {
@@ -737,8 +788,8 @@ func (r *reading) unmatched(s *sqlSelect, t columnTest) (doubt, bool) {
 	switch {
 	case len(near) > 0 && (h.whole || h.looked):
 		return doubt{"value " + key, fmt.Sprintf("%s found nothing, and %s writes it another way. %s %s. Run the query again with the values the column holds.", t, column, heldValuesAre, quotedList(near))}, true
-	case !h.whole && h.looked:
-		// Its values are too many to list, so another look would show no more
+	case !h.whole && (h.looked || r.heldBack(table, valuesOf(table, r.written(t.column.name)), t.column.name, "count")):
+		// Its values are too many to list, or not the model's to see, so another look would show no more
 		return doubt{}, false
 	case !h.whole:
 		return doubt{"look " + key, fmt.Sprintf("%s: it found nothing, and nothing you read shows that the column holds anything like it. Read its values with %s, then run your query again if they write it another way.", t, valuesOf(table, r.written(t.column.name)))}, true

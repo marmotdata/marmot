@@ -376,6 +376,11 @@ type turnRows struct {
 	looks int
 	// listed is where the values that those statements gave came from
 	listed []sensitivity.Origin
+	// from is where the result being read came from, and drew is the origins of the earlier results that the note on it repeats something of (querychecks.go)
+	from sensitivity.Origin
+	drew []sensitivity.Origin
+	// heldBack reports whether what another statement gives would be kept from a model that was given a result from from. It is nil when nothing would
+	heldBack func(from, other sensitivity.Origin) bool
 }
 
 const knownIDsHeading = "\n\nThe ids found so far, to copy whole:"
