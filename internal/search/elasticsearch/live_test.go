@@ -101,11 +101,14 @@ func TestWhatASearchFinds(t *testing.T) {
 		`"sick leave"`:                           "absences",
 		`"people.premium.rejected.v2"`:           "people.premium.rejected.v2",
 		"mrn://asset/table/pg/shop.public.order": "order",
-		"MRN://asset/table/pg/shop.public.customers?tab=schema": "customers",
-		`"mrn://asset/table/pg/shop.public.absences"`:           "absences",
-		"<MRN://asset/table/pg/shop.public.absences#columns>":   "absences",
-		"shop.public.absences":                                  "absences",
-		`customers "`:                                           "customers",
+		"MRN://asset/table/pg/shop.public.customers?tab=schema":                   "customers",
+		`"mrn://asset/table/pg/shop.public.absences"`:                             "absences",
+		"<MRN://asset/table/pg/shop.public.absences#columns>":                     "absences",
+		"http://localhost:8080/discover/table/pg/shop.public.absences?tab=schema": "absences",
+		"(mrn://asset/table/pg/shop.public.absences)":                             "absences",
+		"give me all supplier accounts":                                           "supplier_accounts",
+		"shop.public.absences":                                                    "absences",
+		`customers "`:                                                             "customers",
 	} {
 		got := found(t, c, search.Filter{Query: q})
 		if assert.NotEmpty(t, got, q) {

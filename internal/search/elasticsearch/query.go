@@ -30,7 +30,7 @@ var (
 	// excluded is a word after a minus, as in order -item.
 	excluded = regexp.MustCompile(`^-[\p{L}\p{N}]`)
 	// asking are words that say how a question is asked and not what about.
-	asking = strings.Fields("a an and any are can did do does for from has have how i in is it its me my of on or our should some that the their them there these they this those to us was we were what when where which who whose why will with you your")
+	asking = strings.Fields("a about all an and any are by can did do does find for from give has have how i in is it its me my of on or our should some tell that the their them there these they this those to us was we were what when where which who whose why will with you your")
 )
 
 // textQuery finds the documents that hold every word of a search, the last one as the start of a word. Documents of an earlier release have no words field and are still searched as that release did, until a reindex, only with the name itself first as everywhere.
@@ -121,7 +121,11 @@ func bareMRN(q string) string {
 	if end := strings.IndexAny(q, "?#"); end >= 0 {
 		q = q[:end]
 	}
-	return strings.Trim(q, " \t\"'`<>/.,;")
+	// The address of an asset's page ends in its MRN
+	if _, path, ok := strings.Cut(q, "/discover/"); ok {
+		q = "mrn://asset/" + path
+	}
+	return strings.Trim(q, " \t\"'`<>()/.,;")
 }
 
 // subject leaves out the words that only ask, unless there are no others.
