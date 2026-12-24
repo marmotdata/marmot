@@ -343,3 +343,26 @@ func TestALastResultFromOutsideTextAsksAboutTheExactChangeToo(t *testing.T) {
 	_, read = g.approvalReason(t.Context(), &servedAction{}, scaleBinding(), "")
 	assert.False(t, read)
 }
+
+// Why a pipeline failed goes from one result to the next, so a run in between that nobody asked anything does not end it. Once a run waited for it the next one is not shown it, or the agent would ask for good.
+func TestAFailureThatWasPassedOnCountsOnceAnEventStartsARun(t *testing.T) {
+	a := newActionHarness(t)
+	teller := a.teller(t, onFinished)
+	plain := func() *triggerDetail { return finished(a.clock, ResultSucceeded, "") }
+	require.Nil(t, a.startedBy(t, teller, nil, true, reply(looksUpFailures("c1")), done("The shop run said to scale the api.")))
+	p := a.startedBy(t, teller, nil, true, reply(scales("c1", 2)), done("It still said to scale the api."))
+	require.NotNil(t, p)
+	assert.Equal(t, actions.StatusSucceeded, p.Status, p.ApprovalReason)
+	_, p = a.eventRun(t, teller, plain(), reply(scales("c1", 2)), done("Asked to scale the api."))
+	require.NotNil(t, p)
+	require.True(t, a.wasTold("still said to scale"))
+	assert.Equal(t, actions.StatusPending, p.Status)
+	assert.Equal(t, reasonLastUsed, p.ApprovalReason)
+	assert.False(t, p.ApprovalReasonRead)
+	_, err := a.actions.Reject(t.Context(), a.person(t, a.bob), p.ID, "no")
+	require.NoError(t, err)
+	_, p = a.eventRun(t, teller, plain(), reply(scales("c1", 2)), done("Done as asked."))
+	require.NotNil(t, p)
+	assert.False(t, a.wasTold("scale the api"))
+	assert.Equal(t, actions.StatusSucceeded, p.Status, p.ApprovalReason)
+}

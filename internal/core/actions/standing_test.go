@@ -441,7 +441,7 @@ func TestAnApprovalInAdvanceGivenAfterAReadIsForTheExactChange(t *testing.T) {
 	can, err := h.Can(t.Context(), h.signIn("alice", time.Minute), first.ID)
 	require.NoError(t, err)
 	require.True(t, can[first.ID].DontAskAgain.Allowed)
-	says := "Marmot will do this exact change by itself here until " + h.clock.Add(standingFor).Format("2 January") + ", and ask about any other."
+	says := "Marmot will do this exact change by itself here until " + h.clock.Add(standingFor).Format("2 January") + ". This approval covers no other change."
 	assert.Equal(t, says, can[first.ID].Says)
 	_, err = h.ApproveWith(t.Context(), h.person("alice"), first.ID, first.Version, ApproveOptions{DontAskAgain: true})
 	require.NoError(t, err)

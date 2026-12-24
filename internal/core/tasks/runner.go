@@ -268,11 +268,11 @@ func (s *Service) execute(parent context.Context, r *Run) {
 			// A small model has room for the task before it has room for what was said, and what its model may not have would end every run
 			cfg.Last, lastRead = nil, nil
 		}
-		g.toldOutside = g.toldOutside || (lastRead != nil && lastRead.Received)
+		g.toldOutside = g.toldOutside || lastRead.outside(g.byEvent)
 		if lastRead != nil && lastRead.Sensitive {
 			g.recordRead(runRead{Last: true})
 		}
-		if lastRead != nil && (lastRead.Used || lastRead.UsedByLast) {
+		if lastRead.untraced(g.byEvent) {
 			g.recordRead(runRead{LastUsed: true})
 		}
 	}

@@ -58,11 +58,13 @@ type StandingRule struct {
 	PipelineID string      `json:"pipeline_id"`
 	Pipeline   string      `json:"pipeline"`
 	// Tool is empty in a deny for every tool, and Target in one for every target.
-	Tool      string     `json:"tool"`
-	Target    string     `json:"target"`
-	TargetMRN string     `json:"target_mrn,omitempty"`
-	CreatedAt time.Time  `json:"created_at"`
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Tool string `json:"tool"`
+	// Params is set for an approval of one exact change, and holds what that change is given.
+	Params    map[string]any `json:"params,omitempty" swaggertype:"object"`
+	Target    string         `json:"target"`
+	TargetMRN string         `json:"target_mrn,omitempty"`
+	CreatedAt time.Time      `json:"created_at"`
+	ExpiresAt *time.Time     `json:"expires_at,omitempty"`
 
 	targetKind, toolDigest, runsOn string
 	toolVersion                    int
@@ -75,6 +77,9 @@ func (r *StandingRule) detail() map[string]any {
 	d := map[string]any{"rule_id": r.ID, "mode": r.Mode, "says": r.Says, "set_by": r.SetBy.ID, "pipeline_id": r.PipelineID, "action": r.Tool, "target": r.Target}
 	if r.ExpiresAt != nil {
 		d["until"], d["tool_version"] = r.ExpiresAt.Format(time.RFC3339), r.toolVersion
+	}
+	if r.Params != nil {
+		d["params"] = r.Params
 	}
 	return d
 }
@@ -167,7 +172,7 @@ func paramWords(param pluginsdk.ToolParam) string {
 // standingSentence is what somebody agrees to. It names what a later change may be given that this one was not, since the rule covers that too.
 func standingSentence(p *Proposal, sa *servedTool, until time.Time) string {
 	if p.ApprovalReasonRead {
-		return "Marmot will do this exact change by itself here until " + until.UTC().Format("2 January") + ", and ask about any other."
+		return "Marmot will do this exact change by itself here until " + until.UTC().Format("2 January") + ". This approval covers no other change."
 	}
 	name, kind := p.Target, ""
 	spelt := func(v any) string { return fmt.Sprint(v) }
@@ -279,6 +284,9 @@ func scanRule(row pgx.CollectableRow) (*StandingRule, error) {
 	if r.ExpiresAt != nil {
 		at := r.ExpiresAt.UTC()
 		r.ExpiresAt = &at
+	}
+	if err == nil && strings.HasPrefix(r.toolDigest, exactly) {
+		r.Params, err = decodeParams(r.params)
 	}
 	return r, err
 }
@@ -433,7 +441,7 @@ func setAllow(ctx context.Context, tx pgx.Tx, p *Proposal, sa *servedTool, who P
 		targetKind: p.TargetKind, toolVersion: sa.spec.Version, toolDigest: toolDigest(sa), runsOn: on, authenticatedAt: &signedIn, CreatedAt: at, ExpiresAt: &until,
 	}
 	if p.ApprovalReasonRead {
-		r.toolDigest = exactly + r.toolDigest
+		r.toolDigest, r.Params = exactly+r.toolDigest, p.Params
 	}
 	if r.params, err = json.Marshal(p.Params); err != nil {
 		return nil, fmt.Errorf("saving a rule: %w", err)

@@ -108,7 +108,7 @@ type readMark struct {
 	Sensitive bool `json:"read_sensitive"`
 	// ByLast is set when only the last result it was shown makes it so.
 	ByLast bool `json:"by_last_result,omitempty"`
-	// Used is set when the run read something else that cannot be shown clean, and UsedByLast when only the last result it was shown was written from such a thing. No channel is kept from the result for that, but the next run's changes wait.
+	// Used is set when the run read something else that cannot be shown clean, and UsedByLast when only the last result it was shown was written from such a thing or from text from outside. No channel is kept from the result for that, but the next run's changes wait.
 	Used       bool `json:"used_untraced,omitempty"`
 	UsedByLast bool `json:"used_by_last_result,omitempty"`
 	// LastRunID is the run whose result it was shown.
@@ -116,6 +116,18 @@ type readMark struct {
 	// Received is set when the run was told text written outside Marmot, by what started it or as the reason a pipeline failed, and PostsTo is the channel that may have it all the same: see posts.go.
 	Received bool   `json:"received,omitempty"`
 	PostsTo  string `json:"posts_to,omitempty"`
+	// Failed is set when the run read why a pipeline failed, itself or in the last result it was shown. It counts once an event starts a run that is shown the result.
+	Failed bool `json:"read_failure,omitempty"`
+}
+
+// outside reports whether the result of the run m is of may hold text from outside Marmot, for a run that is shown it and that an event started or not.
+func (m *readMark) outside(byEvent bool) bool {
+	return m != nil && (m.Received || (m.Failed && byEvent))
+}
+
+// untraced reports whether a run that is shown that result has to ask before it changes anything, whatever else it reads.
+func (m *readMark) untraced(byEvent bool) bool {
+	return m != nil && (m.Used || m.UsedByLast || m.outside(byEvent))
 }
 
 // markRead is the step that records what the run read, last being the result it was shown and used what the run says of its reads. What cannot be told counts as sensitive.
@@ -127,7 +139,8 @@ func (g *governed) markRead(ctx context.Context, t *Task, told *triggerDetail, l
 	default:
 		m.Used = true
 	}
-	m.UsedByLast = !m.Used && last != nil && lastRead != nil && (lastRead.Used || lastRead.UsedByLast)
+	m.UsedByLast = !m.Used && last != nil && lastRead.untraced(g.byEvent)
+	m.Failed = (lastRead != nil && lastRead.Failed) || slices.ContainsFunc(g.readSoFar(), func(r runRead) bool { return len(r.Failures) > 0 })
 	if last != nil {
 		m.LastRunID = last.RunID
 	}

@@ -10341,6 +10341,10 @@ definitions:
         - allow
         - deny
         type: string
+      params:
+        description: Params is set for an approval of one exact change, and holds
+          what that change is given.
+        type: object
       pipeline:
         type: string
       pipeline_id:

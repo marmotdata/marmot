@@ -172,13 +172,13 @@ func TestTesterAPressOnAnOlderPlanApprovesNothingInAdvance(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, again.ApprovalReasonRead)
 	require.Equal(t, StatusPending, again.Status)
-	_, err = h.Service.ApproveWith(t.Context(), h.person("alice"), shown.ID, shown.Version, ApproveOptions{DontAskAgain: true})
+	_, err = h.ApproveWith(t.Context(), h.person("alice"), shown.ID, shown.Version, ApproveOptions{DontAskAgain: true})
 	require.ErrorIs(t, err, ErrPlanChanged)
 
 	outside := h.request("bob", "scale")
 	outside.Rule.Because = "Its run was started by a request to a webhook"
 	p := h.propose(outside)
-	_, err = h.Service.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
+	_, err = h.ApproveWith(t.Context(), h.person("alice"), p.ID, p.Version, ApproveOptions{DontAskAgain: true})
 	require.ErrorIs(t, err, ErrNotInAdvance)
 
 	rules, err := h.StandingRules(t.Context(), h.principal("alice"))

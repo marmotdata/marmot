@@ -32,6 +32,9 @@ type ActionsStandingRule struct {
 	// Enum: ["allow","deny"]
 	Mode string `json:"mode,omitempty"`
 
+	// Params is set for an approval of one exact change, and holds what that change is given.
+	Params any `json:"params,omitempty"`
+
 	// pipeline
 	Pipeline string `json:"pipeline,omitempty"`
 

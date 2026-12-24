@@ -38634,6 +38634,10 @@ const docTemplate = `{
                         "deny"
                     ]
                 },
+                "params": {
+                    "description": "Params is set for an approval of one exact change, and holds what that change is given.",
+                    "type": "object"
+                },
                 "pipeline": {
                     "type": "string"
                 },
