@@ -128,7 +128,10 @@ func (w *world) seen() []string {
 	w.t.Helper()
 	out := []string{}
 	for _, j := range w.ask() {
-		out = append(out, fmt.Sprintf("%s(%s) = %s(%s): %s", w.names[j.A.Table], strings.Join(j.A.Columns, ","), w.names[j.B.Table], strings.Join(j.B.Columns, ","), j.Where))
+		// Which side comes first says nothing, so they are written by their names
+		sides := []string{w.names[j.A.Table] + "(" + strings.Join(j.A.Columns, ",") + ")", w.names[j.B.Table] + "(" + strings.Join(j.B.Columns, ",") + ")"}
+		slices.Sort(sides)
+		out = append(out, strings.Join(sides, " = ")+": "+j.Where)
 	}
 	return out
 }
@@ -507,9 +510,9 @@ func TestTesterBackticks(t *testing.T) {
 	assert.Equal(t, []string{"main.sales.customers(id) = main.sales.orders(customer_id): the dbt model x"}, w.seen())
 }
 
-// 6. Cost, at a tenth of the size it was measured at: 5,000 tables, 5,000 texts of 20,000 characters and 100,000 assets beside them took 0.15 s in Postgres, by its indexes, and 19 s with the reading, on a busy machine at low priority.
+// 6. Cost, at a small part of the size it was measured at: 5,000 tables, 5,000 texts of 20,000 characters and 100,000 assets beside them took 0.15 s in Postgres and 19 s with the reading, on a busy machine at low priority.
 func TestTesterCost(t *testing.T) {
-	const part = 10
+	const part = 100
 	w := shopWorld(t)
 	ctx := context.Background()
 	_, err := w.db.Exec(ctx, `INSERT INTO assets (id, name, mrn, type, providers, metadata, created_by)

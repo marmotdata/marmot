@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/joinfinder"
@@ -38,7 +39,7 @@ func New(db *pgxpool.Pool) *Finder { return &Finder{db} }
 type text struct {
 	id, name, kind, provider, schema, sql string
 	at                                    time.Time
-	// linked are the tables asked for that lineage ties it to, and others the names of all else it reads.
+	// linked are the tables asked for that lineage ties it to, and others the MRNs of the other tables and views it reads.
 	linked, others []string
 }
 
@@ -54,8 +55,8 @@ WITH tables AS (
 	SELECT mrn, array_agg(id) AS ids FROM ties GROUP BY mrn
 )
 SELECT a.id, COALESCE(a.name, ''), a.type, COALESCE(a.providers[1], ''), COALESCE(a.metadata->>'schema', ''), a.query, c.last_seen_at, tied.ids,
-	ARRAY(SELECT DISTINCT COALESCE(o.name, '') FROM lineage_edges e JOIN assets o ON o.mrn = e.source_mrn
-		WHERE e.target_mrn = a.mrn AND COALESCE(e.type, '') <> 'CONTAINS' AND e.source_mrn NOT IN (SELECT mrn FROM tables))
+	ARRAY(SELECT DISTINCT o.mrn FROM lineage_edges e JOIN assets o ON o.mrn = e.source_mrn
+		WHERE e.target_mrn = a.mrn AND COALESCE(e.type, '') <> 'CONTAINS' AND e.source_mrn NOT IN (SELECT mrn FROM tables) AND o.type ~* 'table|view')
 FROM tied
 JOIN assets a ON a.mrn = tied.mrn
 JOIN LATERAL (
@@ -84,11 +85,11 @@ func (f *Finder) JoinsSeen(ctx context.Context, tables []sqlwitness.Table) ([]jo
 		return nil, fmt.Errorf("listing the catalogue's SQL: %w", err)
 	}
 	defer rows.Close()
-	all := sqlwitness.NewCatalogue(tables)
 	byID := map[string]sqlwitness.Table{}
 	for _, t := range tables {
 		byID[t.ID] = t
 	}
+	whole := wholeNames(tables)
 	found := joins{}
 	count := 0
 	// One text at a time, as they may be large together
@@ -98,26 +99,23 @@ func (f *Finder) JoinsSeen(ctx context.Context, tables []sqlwitness.Table) ([]jo
 		if err := rows.Scan(&t.id, &t.name, &t.kind, &t.provider, &t.schema, &t.sql, &t.at, &t.linked, &t.others); err != nil {
 			return nil, fmt.Errorf("reading the catalogue's SQL: %w", err)
 		}
-		catalogue := all
+		read := func(catalogue *sqlwitness.Catalogue) {
+			for _, said := range catalogue.Read(t.sql, dialect, sqlwitness.Place{}).Said {
+				for _, j := range said.Joins {
+					if !j.More {
+						found.add(said.Print, j, t)
+					}
+				}
+			}
+		}
 		if t.dbt() {
 			if python.MatchString(t.sql) {
 				continue
 			}
-		} else {
-			// The tool or the database told which tables these are, so a name can only mean one of them. dbt tells less, but writes names whole
-			linked := make([]sqlwitness.Table, len(t.linked))
-			for i, id := range t.linked {
-				linked[i] = byID[id]
-			}
-			catalogue = sqlwitness.NewCatalogue(linked)
+			// Its lineage may leave tables out, but what it compiles has whole names
+			read(whole)
 		}
-		for _, said := range catalogue.Read(t.sql, dialect, sqlwitness.Place{}).Said {
-			for _, j := range said.Joins {
-				if !j.More && !t.doubtful(byID[j.Left.Table]) && !t.doubtful(byID[j.Right.Table]) {
-					found.add(said.Print, j, t)
-				}
-			}
-		}
+		read(t.known(byID))
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("reading the catalogue's SQL: %w", err)
@@ -153,12 +151,29 @@ var python = regexp.MustCompile(`(?m)^\s*(?:async\s+)?def\s+model\s*\(`)
 
 func (t text) dbt() bool { return strings.EqualFold(t.provider, "dbt") }
 
-// doubtful reports whether the text also reads something of the same name that was not asked for, such as another database's orders, so that either may be meant.
-func (t text) doubtful(table sqlwitness.Table) bool {
-	name := table.Path[len(table.Path)-1]
-	return slices.ContainsFunc(t.others, func(other string) bool {
-		return strings.EqualFold(other[strings.LastIndex(other, ".")+1:], name)
-	})
+// known are the tables a name in the text may mean: those lineage ties it to and, without their columns, the others it reads, so that a name either may have means neither.
+func (t text) known(byID map[string]sqlwitness.Table) *sqlwitness.Catalogue {
+	var tables []sqlwitness.Table
+	for _, id := range t.linked {
+		tables = append(tables, byID[id])
+	}
+	for _, other := range t.others {
+		if m, err := mrn.ParseMRN(other); err == nil {
+			tables = append(tables, sqlwitness.Table{ID: other, Path: m.Path()})
+		}
+	}
+	return sqlwitness.NewCatalogue(tables)
+}
+
+// wholeNames is a catalogue in which only a table's whole name means it. Each has a double in a database that no text can name, so that a shorter name could be either.
+func wholeNames(tables []sqlwitness.Table) *sqlwitness.Catalogue {
+	all := slices.Clone(tables)
+	for _, t := range tables {
+		if len(t.Path) > 1 {
+			all = append(all, sqlwitness.Table{Path: append([]string{"\x00"}, t.Path[1:]...)})
+		}
+	}
+	return sqlwitness.NewCatalogue(all)
 }
 
 // where names the text's place in a few words.
@@ -200,17 +215,33 @@ func plain(name string) string {
 type joins map[string]map[uint64]joinfinder.Seen
 
 func (js joins) add(print uint64, j sqlwitness.Join, t text) {
-	key := strings.Join(slices.Concat([]string{j.Left.Table, j.Right.Table, fmt.Sprint(j.Converted)}, j.Left.Columns, j.Right.Columns), "\x00")
+	a, b := ordered(j)
+	key := strings.Join(slices.Concat([]string{a.Table, b.Table, fmt.Sprint(j.Converted)}, a.Columns, b.Columns), "\x00")
 	if js[key] == nil {
 		js[key] = map[uint64]joinfinder.Seen{}
 	}
-	seen := joinfinder.Seen{
-		A: joinfinder.Side(j.Left), B: joinfinder.Side(j.Right),
-		Converted: j.Converted, Where: t.where(), Asset: t.id, At: t.at,
-	}
+	seen := joinfinder.Seen{A: a, B: b, Converted: j.Converted, Where: t.where(), Asset: t.id, At: t.at}
 	if before, known := js[key][print]; !known || newer(seen, before) < 0 {
 		js[key][print] = seen
 	}
+}
+
+// ordered are the sides of a join in an order that is the same for every text, as is that of their columns.
+func ordered(j sqlwitness.Join) (a, b joinfinder.Side) {
+	left, right := j.Left, j.Right
+	if cmp.Or(strings.Compare(left.Table, right.Table), slices.Compare(left.Columns, right.Columns)) > 0 {
+		left, right = right, left
+	}
+	pairs := make([][2]string, len(left.Columns))
+	for i := range pairs {
+		pairs[i] = [2]string{left.Columns[i], right.Columns[i]}
+	}
+	slices.SortFunc(pairs, func(x, y [2]string) int { return slices.Compare(x[:], y[:]) })
+	a.Table, b.Table = left.Table, right.Table
+	for _, p := range pairs {
+		a.Columns, b.Columns = append(a.Columns, p[0]), append(b.Columns, p[1])
+	}
+	return a, b
 }
 
 // newer sorts the newest first, and those of one time by their asset so that the order never changes by itself.

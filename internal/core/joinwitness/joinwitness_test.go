@@ -153,7 +153,7 @@ func TestPlaces(t *testing.T) {
 // A model whose sources are not catalogued is still tied to the table it makes.
 func TestAModelIsTiedToWhatItCreates(t *testing.T) {
 	s := newShop(t)
-	s.add(place{id: "m", kind: "Model", provider: "DBT", reads: []string{}, sql: `SELECT * FROM sales.orders o JOIN sales.refunds r ON r.order_id = o.id`})
+	s.add(place{id: "m", kind: "Model", provider: "DBT", reads: []string{}, sql: `SELECT * FROM shop.sales.orders o JOIN shop.sales.refunds r ON r.order_id = o.id`})
 	assert.Empty(t, s.seen())
 	s.edge("m", "customers", "CREATES")
 	assert.Equal(t, []string{"orders(id) = refunds(order_id): the dbt model m, m, 2026-12-01"}, s.seen())
@@ -162,9 +162,9 @@ func TestAModelIsTiedToWhatItCreates(t *testing.T) {
 // Without a schema, orders and customers may be those of the other database the text reads.
 func TestAnotherDatabaseWithTheSameNames(t *testing.T) {
 	s := newShop(t)
-	s.asset("elsewhere", "customers", "Table", "MySQL")
+	s.asset("crm.customers", "customers", "Table", "MySQL")
 	const sql = `SELECT * FROM orders o JOIN customers c ON o.customer_id = c.id`
-	s.add(place{id: "board", kind: "Chart", provider: "Tableau", sql: sql, reads: []string{"orders", "elsewhere"}})
+	s.add(place{id: "board", kind: "Chart", provider: "Tableau", sql: sql, reads: []string{"orders", "crm.customers"}})
 	assert.Empty(t, s.seen())
 	// Tied to both customers, either may be meant
 	s.edge("customers", "board", "FEEDS")
