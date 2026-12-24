@@ -3,6 +3,7 @@ package kafka
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -57,6 +58,13 @@ func (s *Source) initClient(ctx context.Context) error {
 
 	_, err = s.admin.ListTopics(testCtx)
 	if err != nil {
+		// A broker without TLS hangs up at the handshake, as one does that refuses the sign-in, so it is asked.
+		if s.config.TLS != nil && s.config.TLS.Enabled && s.speaksPlainText(ctx) {
+			return errPlainText
+		}
+		if strings.Contains(err.Error(), errPlainText.Msg) {
+			return errors.New("the server answered with something that is neither TLS nor Kafka: check the address and port")
+		}
 		if strings.Contains(err.Error(), "EOF") {
 			return fmt.Errorf("connection closed unexpectedly (EOF): this usually indicates an authentication failure, incorrect credentials, or network connectivity issues")
 		}
