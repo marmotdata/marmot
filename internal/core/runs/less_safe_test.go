@@ -34,6 +34,7 @@ func TestFindLessSafeSetting(t *testing.T) {
 		"SQL Server without encryption":       {"server does not support encryption", mssql, plugin.RawPluginConfig{"encrypt": true}, &LessSafeSetting{"plaintext", "encrypt", false}},
 		"a check that is switched off":        {unknown, web, nil, &LessSafeSetting{"certificate", "verify_ssl", false}},
 		"PostgreSQL without TLS":              {refused, postgres, plugin.RawPluginConfig{"ssl_mode": "require"}, &LessSafeSetting{"plaintext", "ssl_mode", "disable"}},
+		"NATS without TLS":                    {"connecting to NATS: nats: secure connection not available: Secure (set by Secure, RootCAs, ClientCert or ClientTLSConfig) asks for TLS and localhost:4222 does not offer it", redis, nil, &LessSafeSetting{"plaintext", "tls", false}},
 		"PostgreSQL's mode is off already":    {refused, postgres, nil, nil},
 		"PostgreSQL's mode was left empty":    {refused, postgres, plugin.RawPluginConfig{"ssl_mode": ""}, nil},
 		"PostgreSQL's unknown certificate":    {unknown, postgres, plugin.RawPluginConfig{"ssl_mode": "verify-full"}, nil},

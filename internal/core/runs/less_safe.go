@@ -18,9 +18,9 @@ type LessSafeSetting struct {
 	Value   any    `json:"value"`
 } // @name LessSafeSetting
 
-// What Go's TLS client and the drivers for SQL Server and PostgreSQL say, which reaches Marmot as text. A closed connection or no answer is no sign of either.
+// What Go's TLS client and the drivers for SQL Server, PostgreSQL and NATS say, which reaches Marmot as text. A closed connection or no answer is no sign of either.
 var (
-	speaksPlainText = regexp.MustCompile(`first record does not look like a TLS handshake|server gave HTTP response to HTTPS client|server does not support encryption|server refused TLS connection`)
+	speaksPlainText = regexp.MustCompile(`first record does not look like a TLS handshake|server gave HTTP response to HTTPS client|server does not support encryption|server refused TLS connection|nats: secure connection not available`)
 	// A certificate for another name or out of date is left out: that is a server to look at and not one to trust.
 	unknownIssuer = regexp.MustCompile(`x509: (certificate signed by unknown authority|cannot validate certificate for \S+ because it doesn't contain any IP SANs|certificate relies on legacy Common Name field)`)
 )
