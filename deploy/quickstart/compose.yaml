@@ -14,6 +14,8 @@ services:
 
   postgres:
     image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    # Comes back by itself after a reboot.
+    restart: unless-stopped
     environment:
       POSTGRES_USER: marmot
       POSTGRES_DB: marmot
@@ -32,6 +34,7 @@ services:
 
   marmot:
     image: ghcr.io/marmotdata/marmot:latest
+    restart: unless-stopped
     # Only this machine can open Marmot.
     ports:
       - "127.0.0.1:${MARMOT_PORT:-8080}:${MARMOT_PORT:-8080}"
