@@ -20,8 +20,10 @@ export interface BrandLogo {
 export interface BrandFound {
 	host: string;
 	logos: BrandLogo[];
-	/** Whether it has a logo that was left alone because it is an SVG. */
+	/** Whether it has a logo that is an SVG. */
 	svg_logo?: boolean;
+	/** That logo, only its shapes. It goes to logoFromSvg and nowhere else. */
+	svg?: string;
 	/** Its colours, the likeliest main one first. */
 	colors: string[];
 	font_name?: string;
@@ -139,6 +141,8 @@ export function mostly(pixels: ArrayLike<number>): string | undefined {
 		.join('')}`;
 }
 
+const isSvg = (file: File) => file.type.startsWith('image/svg+xml');
+
 /** An image file drawn as a PNG no larger than a logo is kept, so a large one, or an SVG, never leaves the browser as it is, with the colour it has. Undefined for a file the browser cannot draw. */
 export async function logoFromFile(
 	file: File
@@ -151,10 +155,10 @@ export async function logoFromFile(
 		const { naturalWidth: width, naturalHeight: height } = image;
 		if (!width || !height) return;
 		// The least the server takes, so that a smaller one is refused before it is saved
-		if (file.type !== 'image/svg+xml' && Math.max(width, height) < 32) return;
+		if (!isSvg(file) && Math.max(width, height) < 32) return;
 		const fit = Math.min(LOGO.width / width, LOGO.height / height);
 		// Only a drawing can be made larger without a loss
-		const by = file.type === 'image/svg+xml' ? fit : Math.min(1, fit);
+		const by = isSvg(file) ? fit : Math.min(1, fit);
 		if (Math.min(width, height) * by < 8) return;
 		const canvas = document.createElement('canvas');
 		canvas.width = Math.max(1, Math.round(width * by));
@@ -174,3 +178,7 @@ export async function logoFromFile(
 		URL.revokeObjectURL(address);
 	}
 }
+
+/** A web page's own SVG drawn as a PNG in an image element, where no script runs and nothing is fetched. The text is never put into the markup. */
+export const logoFromSvg = (svg: string) =>
+	logoFromFile(new File([svg], 'logo.svg', { type: 'image/svg+xml;charset=utf-8' }));

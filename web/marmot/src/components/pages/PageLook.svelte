@@ -6,6 +6,7 @@
 		asColor,
 		isColor,
 		logoFromFile,
+		logoFromSvg,
 		type Brand,
 		type BrandFont,
 		type BrandFound,
@@ -144,6 +145,8 @@
 		unread = '';
 		try {
 			const it = await readBrand(address);
+			const drawn = it.svg && (await logoFromSvg(it.svg));
+			if (drawn) it.logos.unshift(drawn.logo);
 			if (!it.logos.length && !it.colors.length) {
 				unread = m.settings_pages_brand_nothing({ host: it.host });
 				return;
@@ -352,7 +355,7 @@
 										</mm-button>
 									{/if}
 								</div>
-								{#if found?.svg_logo}
+								{#if found?.svg_logo && !next.logo}
 									<mm-text variant="caption" tone="secondary" block>
 										{m.settings_pages_brand_svg({ host: found.host })}
 									</mm-text>

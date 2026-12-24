@@ -89,8 +89,10 @@ type BrandFound struct {
 	Host string `json:"host"`
 	// Logos are the page's logos drawn anew, the likeliest first.
 	Logos []datapage.Logo `json:"logos"`
-	// SVGLogo is whether it has a logo that was left alone because it is an SVG.
+	// SVGLogo is whether it has a logo that is an SVG.
 	SVGLogo bool `json:"svg_logo,omitempty"`
+	// SVG is that logo when it is nothing but shapes, written anew. It is only for drawing in an image element, where nothing in it runs or is fetched, and never for the markup of a page. Marmot keeps none.
+	SVG string `json:"svg,omitempty"`
 	// Colors are its colours, the likeliest main one first.
 	Colors []string `json:"colors"`
 	// FontName is the name of its font and Font the one of ours that comes nearest.
@@ -138,13 +140,15 @@ func (h *Handler) readBrand(w http.ResponseWriter, r *http.Request) {
 		respond(w, http.StatusBadGateway, "page_not_read", "The page could not be read. It has to be one that anyone on the internet can open", "")
 		return
 	}
-	out := BrandFound{Host: found.Host, SVGLogo: found.SVGLogo, Logos: []datapage.Logo{}, FontName: found.Font, Font: found.Kind}
+	out := BrandFound{Host: found.Host, SVGLogo: found.SVGLogo, SVG: found.SVG, Logos: []datapage.Logo{}, FontName: found.Font, Font: found.Kind}
 	for _, file := range found.Logos {
 		if l, err := datapage.NewLogo(ctx, file); err == nil && !slices.Contains(out.Logos, *l) {
 			out.Logos = append(out.Logos, *l)
 		}
 	}
-	if len(out.Logos) > 0 {
+	if found.SVG != "" {
+		found.Prefer(found.SVGColor)
+	} else if len(out.Logos) > 0 {
 		found.Prefer(out.Logos[0].Color)
 	}
 	out.Colors = append([]string{}, found.Colors...)

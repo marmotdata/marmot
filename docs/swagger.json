@@ -29105,8 +29105,12 @@
                         "$ref": "#/definitions/DataPageLogo"
                     }
                 },
+                "svg": {
+                    "description": "SVG is that logo when it is nothing but shapes, written anew. It is only for drawing in an image element, where nothing in it runs or is fetched, and never for the markup of a page. Marmot keeps none.",
+                    "type": "string"
+                },
                 "svg_logo": {
-                    "description": "SVGLogo is whether it has a logo that was left alone because it is an SVG.",
+                    "description": "SVGLogo is whether it has a logo that is an SVG.",
                     "type": "boolean"
                 }
             }

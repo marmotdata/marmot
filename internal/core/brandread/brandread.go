@@ -53,8 +53,10 @@ type Found struct {
 	Host string
 	// Logos are image files as they were found, the likeliest first. None was decoded.
 	Logos [][]byte
-	// SVGLogo is whether the page has a logo that was left alone because it is an SVG, which can hold more than a picture.
+	// SVGLogo is whether the page has a logo that is an SVG, which can hold more than a picture and is never one of Logos.
 	SVGLogo bool
+	// SVG is that logo when it is nothing but shapes, to be drawn in an image element and used for nothing else, and SVGColor its one colour.
+	SVG, SVGColor string
 	// Colors are six hex digits after a #, the likeliest main colour first.
 	Colors []string
 	// Font is the name of the page's font and Kind which of sans and serif comes nearest. Both are empty when it names none.
@@ -147,6 +149,17 @@ func (r *Reader) Read(ctx context.Context, address string) (*Found, error) {
 			found.Logos = append(found.Logos, file)
 		}
 	}
+	if p.vector.at != nil {
+		if file, err := find(p.vector.at, "image/svg+xml"); err == nil {
+			p.vector.data = file
+		}
+	}
+	var lent bool
+	found.SVG, found.SVGColor, lent = vector(string(p.vector.data))
+	// One drawn in the page that has its colours from there would come out black, so the site's icon shows it better
+	if lent && p.vector.inline && len(found.Logos) > 0 {
+		found.SVG, found.SVGColor = "", ""
+	}
 	css := p.css
 	for _, sheet := range p.sheets[:min(len(p.sheets), maxSheets)] {
 		// One that cannot be read leaves what the others say
@@ -214,7 +227,12 @@ type page struct {
 	// common are style sheets that others wrote for many sites, which say less of this one
 	common []*url.URL
 	logos  []logo
+	// svg is whether its logo is an SVG, and vector where that is or what it says
 	svg    bool
+	vector struct {
+		logo
+		inline bool
+	}
 }
 
 // readPage goes through a page's markup once, for as long as ctx lasts. at is where it was read, which its own addresses start from.
@@ -227,10 +245,16 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 			return
 		}
 		if kind, encoded, ok := strings.Cut(address, ","); ok && strings.HasPrefix(address, "data:") {
-			if data, err := base64.StdEncoding.DecodeString(encoded); err == nil && strings.HasSuffix(kind, ";base64") && !strings.Contains(kind, "svg") {
+			data, err := base64.StdEncoding.DecodeString(encoded)
+			if err == nil && strings.HasSuffix(kind, ";base64") && !strings.Contains(kind, "svg") {
 				*to = append(*to, logo{data: data})
-			} else if to == &named {
-				p.svg = p.svg || strings.Contains(kind, "svg")
+			} else if to == &named && strings.Contains(kind, "svg") && !p.svg {
+				p.svg = true
+				if !strings.HasSuffix(kind, ";base64") {
+					text, _ := url.PathUnescape(encoded)
+					data = []byte(text)
+				}
+				p.vector.data = data
 			}
 			return
 		}
@@ -239,7 +263,9 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 			return
 		}
 		if strings.HasSuffix(strings.ToLower(u.Path), ".svg") {
-			p.svg = p.svg || to == &named
+			if to == &named && !p.svg {
+				p.svg, p.vector.at = true, u
+			}
 			return
 		}
 		*to = append(*to, logo{at: u})
@@ -254,8 +280,29 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 	home, lang := false, ""
 	// within is how many more tags may stand in what is called a logo, such as the link around its image
 	inStyle, based, budget, within := false, false, 4096, 0
+	// drawn is the SVG that is being read, and open how deep in it this is
+	var drawn strings.Builder
+	open := 0
 	for z := html.NewTokenizer(strings.NewReader(string(markup))); ctx.Err() == nil; {
-		switch z.Next() {
+		kind := z.Next()
+		if open > 0 && kind != html.ErrorToken {
+			if drawn.Len() <= maxVector {
+				drawn.Write(z.Raw())
+			}
+			if tag, _ := z.TagName(); string(tag) == "svg" {
+				switch kind {
+				case html.StartTagToken:
+					open++
+				case html.EndTagToken:
+					open--
+				}
+			}
+			if open == 0 {
+				p.vector.data = []byte(standalone(drawn.String()))
+			}
+			continue
+		}
+		switch kind {
 		case html.ErrorToken:
 			p.logos = append(append(named, touch...), icons...)
 			p.sheets = append(p.sheets, p.common...)
@@ -271,6 +318,7 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 				p.css = append(p.css, string(z.Text()))
 			}
 		case html.StartTagToken, html.SelfClosingTagToken:
+			raw := string(z.Raw()[:min(len(z.Raw()), maxVector)])
 			t := z.Token()
 			inStyle = t.Data == "style"
 			attr := map[string]string{}
@@ -338,6 +386,11 @@ func readPage(ctx context.Context, markup []byte, at *url.URL) page {
 				}
 				if t.Data == "svg" {
 					p.svg = true
+					if kind == html.StartTagToken {
+						p.vector.inline = true
+						open = 1
+						drawn.WriteString(raw)
+					}
 				} else {
 					add(&named, attr["src"])
 				}

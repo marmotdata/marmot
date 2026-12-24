@@ -81,11 +81,11 @@ Without a website there are two other ways:
 - **Or choose your logo**, or drop the file on the page. Marmot takes the main colour from it. A black, white or grey logo keeps Marmot's colour.
 - **Set it yourself** to choose the logo, colour and font one by one.
 
-Marmot doesn't take an SVG from a website and uses the site's icon instead. You can choose the SVG as a file instead. A logo can also be a PNG, JPEG, WebP or GIF file. Any colour works: text and charts use the nearest shade that can be read, and the line above the page has the colour as you chose it.
+A logo can be a PNG, JPEG, WebP, GIF or SVG file. When the website's logo is an SVG that Marmot can't use, it takes the site's icon instead. Any colour works: text and charts use the nearest shade that can be read, and the line above the page has the colour as you chose it.
 
 **Sans** and **Mono** come with Marmot. **Serif** is one the reader's device has.
 
-Marmot reads the web page from its server, so it has to be a page that anyone on the internet can open, on port 80 or 443. It takes no SVG from there: save the logo on your computer and choose the file.
+Marmot reads the web page from its server, so it has to be a page that anyone on the internet can open, on port 80 or 443. It takes an SVG only when it is plain shapes: for another one, save the logo on your computer and choose the file.
 
 ## See and stop what is shared
 

@@ -67,7 +67,7 @@ func TestALogoAfterTheFirstIsSomeoneElses(t *testing.T) {
 	}
 }
 
-func TestAnSVGIsNeverTaken(t *testing.T) {
+func TestAnSVGIsNeverOneOfTheLogos(t *testing.T) {
 	inline := "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte("<svg onload=alert(1)>"))
 	for name, page := range map[string]string{
 		"a file":  `<img alt="Logo" src="/logo.svg?v=2">`,
@@ -79,7 +79,8 @@ func TestAnSVGIsNeverTaken(t *testing.T) {
 		require.NoError(t, err, name)
 		assert.True(t, got.SVGLogo, name)
 		assert.Empty(t, got.Logos, name)
-		assert.EqualValues(t, 1, asked.Load(), name)
+		assert.Empty(t, got.SVG, "not one that is more than shapes")
+		assert.LessOrEqual(t, asked.Load(), int64(2), name)
 	}
 }
 
