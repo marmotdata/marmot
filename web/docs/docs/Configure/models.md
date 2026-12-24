@@ -356,6 +356,7 @@ Marmot recognises sensitive data by tags, glossary terms, descriptions and well-
 
 - **A table**: add a [tag](../assets.md) such as `pii` or `confidential`.
 - **A whole source**: add a glossary term named **Confidential** to all its assets with an [asset rule](../asset-rules.md).
+- **A knowledge entry**: add a tag if it must stay on local models. Everyone who may read knowledge sees what is saved as an entry, whatever it was written from.
 
 To be certain that nothing leaves your network, connect only local models.
 
