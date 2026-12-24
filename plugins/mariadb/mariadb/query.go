@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -255,33 +254,58 @@ func referencesUserVariable(statement string) bool {
 	return false
 }
 
-// loadFunctionNames lists the stored functions of every database the account can see, the only
-// routines MariaDB allows inside a SELECT's expression list, and the packages that can hold more.
-func loadFunctionNames(ctx context.Context, tx *sql.Tx) (map[string]bool, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_TYPE <> 'PROCEDURE'")
-	if err != nil {
-		return nil, fmt.Errorf("listing functions: %w", err)
+// callsStored reports whether a statement calls a stored function of any database, or may do so. Such a function can run a query of its own that reads tables no plan shows. traced are the calls that the optimizer trace names, which leaves out what stands in VALUES.
+func callsStored(ctx context.Context, tx *sql.Tx, words sqlWords, traced []string) (bool, error) {
+	names, sure := words.calledNames()
+	names = append(names, traced...)
+	if sure && len(names) == 0 {
+		return false, nil
 	}
-	defer rows.Close()
-
-	names := make(map[string]bool)
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return nil, fmt.Errorf("scanning function row: %w", err)
+	query := "SELECT EXISTS (SELECT 1 FROM information_schema.ROUTINES WHERE ROUTINE_TYPE <> 'PROCEDURE'"
+	var args []any
+	if sure && len(names) <= maxCalled {
+		// MariaDB compares the names, as it takes a letter with an accent for the one without
+		query += " AND CONVERT(ROUTINE_NAME USING utf8mb4) COLLATE utf8mb4_general_ci IN (?" + strings.Repeat(", ?", len(names)-1) + ")"
+		for _, name := range names {
+			args = append(args, name)
 		}
-		names[strings.ToLower(name)] = true
 	}
-	return names, rows.Err()
+	var stored bool
+	if err := tx.QueryRowContext(ctx, query+")", args...).Scan(&stored); err != nil {
+		return false, fmt.Errorf("looking up functions: %w", err)
+	}
+	return stored, nil
 }
 
-// callsKnownFunction reports whether a statement calls any of the stored functions, whose names are in small letters. MariaDB takes a letter with an accent for the one without, so a name with one counts as known.
-// The optimizer trace does not show what stands in VALUES, so the statement's own text is looked at as well.
-func callsKnownFunction(words sqlWords, functions map[string]bool) bool {
-	return len(functions) > 0 && slices.ContainsFunc(words.calls(), func(path sqlWords) bool {
-		name := path[len(path)-1]
-		return !name.exact || strings.ContainsFunc(name.text, func(r rune) bool { return r >= utf8.RuneSelf }) || name.can(func(name string) bool { return functions[name] })
-	})
+// maxCalled is how many names are looked up. A statement with more counts as calling a stored function where there is one.
+const maxCalled = 1000
+
+// calledNames are the names a statement calls, and false when one of them cannot be read for certain.
+func (words sqlWords) calledNames() ([]string, bool) {
+	var names []string
+	for i := range words {
+		if words[i].sign("(") && words.startsEarlier(i) {
+			return nil, false
+		}
+	}
+	for _, path := range words.calls() {
+		// A function can be one of a package
+		for _, name := range path {
+			if !name.exact {
+				return nil, false
+			}
+			if !slices.Contains(names, name.text) {
+				names = append(names, name.text)
+			}
+		}
+	}
+	return names, true
+}
+
+// startsEarlier reports whether the name before the bracket at i can begin further left, with a number or a dollar sign, which makes it another name, such as 7month or $abs.
+func (words sqlWords) startsEarlier(i int) bool {
+	name, before := words.at(i-1), words.at(i-2)
+	return name.kind == kindNumber || name.sign("$") || name.glued || before.sign("$") && before.to == name.from
 }
 
 // errBackslash refuses what cannot be read for certain on a server with one of the modes below.
@@ -328,10 +352,6 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		if err != nil {
 			return err
 		}
-		functions, err := loadFunctionNames(ctx, tx)
-		if err != nil {
-			return err
-		}
 		read, err := preparedReads(ctx, tx, req.Statement)
 		if err != nil {
 			return err
@@ -345,9 +365,10 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		}
 		mrns, sure := read.resolve(config, req.Statement, places)
 		plan = &pluginsdk.QueryPlan{ReferencedMRNs: mrns, Incomplete: read.unsure || !sure || plain}
-		// A stored function can run a query of its own that reads tables this plan never sees
-		if callsKnownFunction(words, functions) || slices.ContainsFunc(read.calls, func(name string) bool { return functions[name] }) {
-			plan.Incomplete = true
+		if !plan.Incomplete {
+			if plan.Incomplete, err = callsStored(ctx, tx, words, read.calls); err != nil {
+				return err
+			}
 		}
 		if plan.Incomplete {
 			log.Info().Str("database", config.QueryDatabase).Msg("MariaDB does not show every table the statement reads; it needs access to the whole source")

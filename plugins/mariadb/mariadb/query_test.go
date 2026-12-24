@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -146,27 +147,85 @@ func TestReferencesUserVariable(t *testing.T) {
 	assert.False(t, referencesUserVariable("select 1"))
 }
 
-func TestCallsKnownFunction(t *testing.T) {
-	functions := map[string]bool{"get_total": true}
-	calls := func(statement string, functions map[string]bool) bool {
+func TestCalledNames(t *testing.T) {
+	calls := func(statement string) bool {
 		words, err := syntax.read(statement)
-		require.NoError(t, err, statement)
-		return callsKnownFunction(words, functions)
+		if err != nil {
+			return true
+		}
+		names, sure := words.calledNames()
+		return !sure || slices.Contains(names, "get_total")
 	}
 
-	assert.True(t, calls("SELECT get_total(id) FROM customers", functions))
-	assert.True(t, calls("SELECT shop.get_total(id) FROM customers", functions))
-	assert.True(t, calls("SELECT GET_TOTAL(id) FROM customers", functions))
-	assert.False(t, calls("SELECT id FROM customers", functions))
-	assert.False(t, calls("SELECT get_total_other(id) FROM customers", functions))
-	assert.False(t, calls("SELECT 1", map[string]bool{}))
-	assert.True(t, calls("SELECT `get_total` /* a */ (id), 1 FROM customers", functions))
-	assert.True(t, calls("SELECT * FROM t, (VALUES (`Get_Total` (1))) v", functions))
-	assert.True(t, calls("SELECT gèt_total(id) FROM customers", functions))
-	refusesEveryVariation(t, syntax, func(s string) bool {
-		words, err := syntax.read(s)
-		return err != nil || callsKnownFunction(words, functions)
-	}, "select {get_total} ( a ) from t", "select 'it''s' , {shop} . {get_total} ( # ) from t")
+	assert.True(t, calls("SELECT get_total(id) FROM customers"))
+	assert.True(t, calls("SELECT shop.get_total(id) FROM customers"))
+	assert.True(t, calls("SELECT get_total.part(id) FROM customers"), "a package")
+	assert.True(t, calls("SELECT GET_TOTAL(id) FROM customers"))
+	assert.False(t, calls("SELECT id FROM customers"))
+	assert.False(t, calls("SELECT get_total_other(id) FROM customers"))
+	assert.True(t, calls("SELECT `get_total` /* a */ (id), 1 FROM customers"))
+	assert.True(t, calls("SELECT * FROM t, (VALUES (`Get_Total` (1))) v"))
+	refusesEveryVariation(t, syntax, calls, "select {get_total} ( a ) from t", "select 'it''s' , {shop} . {get_total} ( # ) from t")
+}
+
+// A stored function is known by any name the server takes for its own.
+func TestCallsStored(t *testing.T) {
+	dsn := os.Getenv("MARMOT_TEST_MARIADB_DSN")
+	if dsn == "" {
+		t.Skip("set MARMOT_TEST_MARIADB_DSN to run this test against a real MariaDB server")
+	}
+	db, err := sql.Open("mysql", dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	run := func(statement string) {
+		_, err := db.ExecContext(ctx, statement)
+		require.NoError(t, err, statement)
+	}
+	run("DROP DATABASE IF EXISTS marmot_calls")
+	run("CREATE DATABASE marmot_calls")
+	t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), "DROP DATABASE marmot_calls") })
+	conn, err := db.Conn(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	_, err = conn.ExecContext(ctx, "USE marmot_calls")
+	require.NoError(t, err)
+	stored := func(statement string) bool {
+		words, err := syntax.read(statement)
+		require.NoError(t, err, statement)
+		tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		require.NoError(t, err)
+		defer func() { _ = tx.Rollback() }()
+		found, err := callsStored(ctx, tx, words, nil)
+		require.NoError(t, err, statement)
+		return found
+	}
+	for name, statement := range map[string]string{
+		"peek": "SELECT PEEK (1)", "2023_total": "SELECT 2023_total(1)", "7month": "SELECT 7month(1)", "0xpeek": "SELECT 0xpeek(1)", "1_000": "SELECT 1_000(1)", "$abs": "SELECT $abs(1)", "$": "SELECT $ (1)", "café": "SELECT cafe(1)", "total": "SELECT tötal(1)",
+	} {
+		run("CREATE FUNCTION marmot_calls.`" + name + "`(x INT) RETURNS INT DETERMINISTIC RETURN 4711")
+		var got int
+		require.NoError(t, conn.QueryRowContext(ctx, statement).Scan(&got), statement)
+		require.Equal(t, 4711, got, "the server calls the function")
+		assert.True(t, stored(statement), statement)
+		assert.False(t, stored("SELECT count(*), lower('é'), round(1.5, 1), x.id, '😀' FROM orders x WHERE id IN (1, 2) AND (id = 1)"))
+		run("DROP FUNCTION marmot_calls.`" + name + "`")
+	}
+
+	// information_schema lists a package and not the functions in it
+	for _, statement := range []string{
+		"SET sql_mode = 'ORACLE'", "CREATE PACKAGE shelf AS FUNCTION look(x INT) RETURN INT; END", "CREATE PACKAGE BODY shelf AS FUNCTION look(x INT) RETURN INT AS BEGIN RETURN 4711; END; END", "SET sql_mode = DEFAULT",
+	} {
+		_, err := conn.ExecContext(ctx, statement)
+		require.NoError(t, err, statement)
+	}
+	for _, statement := range []string{"SELECT shelf.look(1)", "SELECT marmot_calls.Shelf . `look` (1)"} {
+		var got int
+		require.NoError(t, conn.QueryRowContext(ctx, statement).Scan(&got), statement)
+		require.Equal(t, 4711, got, "the server calls the function")
+		assert.True(t, stored(statement), statement)
+	}
 }
 
 func TestParseConfig_DefaultsQueryDatabaseToDatabase(t *testing.T) {
@@ -392,7 +451,7 @@ func TestReadsHoweverTheyAreWritten(t *testing.T) {
 	for _, s := range []string{"SELECT 7 INTO\vOUTFILE '/p'", "SELECT 1.5INTO OUTFILE '/p'", "SELECT 1e5INTO OUTFILE '/p'", `SELECT \NINTO OUTFILE '/p'`, "SELECT 1 /*M!INTO OUTFILE '/p' */", "SELECT 1 /*+ x('*/') */ INTO OUTFILE '/p'"} {
 		assert.True(t, refused(s), s)
 	}
-	refusesNothingEveryday(t, refused, `SELECT 'it\'s', "it's" FROM `+"`into outfile`", "SELECT 1--1 # it's one\nFROM t", "SELECT @@version", "SELECT /*+ MAX_EXECUTION_TIME(1000) */ 1", "SELECT 0x1F, 1 INTERVAL FROM t")
+	refusesNothingEveryday(t, refused, "SELECT /*+ SET_VAR(optimizer_switch = 'mrr_cost_based=off') INDEX(orders `PRIMARY`) */ 1", "SELECT /*+ QB_NAME(`q1`) SET_VAR(time_zone='+00:00') */ id FROM orders", `SELECT 'it\'s', "it's" FROM `+"`into outfile`", "SELECT 1--1 # it's one\nFROM t", "SELECT @@version", "SELECT /*+ MAX_EXECUTION_TIME(1000) */ 1", "SELECT 0x1F, 1 INTERVAL FROM t")
 }
 
 func TestClassifyReadLooksPastTextAndComments(t *testing.T) {
