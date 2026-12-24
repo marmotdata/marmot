@@ -145,3 +145,10 @@ func TestTableMRNMatchesDiscovery(t *testing.T) {
 	assert.Equal(t, "mrn://asset/table/postgresql@prod-eu/shop.public.products", tableMRN(ctx, db, cfg, connectors, "pg", "public", "products"))
 	assert.Equal(t, "mrn://asset/table/trino/mem.default.scratch", tableMRN(ctx, db, cfg, connectors, "mem", "default", "scratch"))
 }
+
+func TestCallsTableFunctionReadsQuotesAsTheServerDoes(t *testing.T) {
+	assert.True(t, callsTableFunction(`SELECT 1 AS "it's" FROM TABLE(system.query(query => 'x'))`))
+	assert.True(t, callsTableFunction("SELECT 1 --'\rFROM TABLE(system.query(query => 'x'))"))
+	assert.False(t, callsTableFunction(`SELECT "TABLE(it's)" FROM t`))
+	assert.False(t, callsTableFunction("SELECT 1 -- TABLE(\r\nFROM t -- it's"))
+}

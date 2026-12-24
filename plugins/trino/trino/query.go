@@ -210,11 +210,11 @@ func isReadStatement(statement string) bool {
 			}
 			rest = rest[end+1:]
 		case strings.HasPrefix(rest, "/*"):
-			end := strings.Index(rest, "*/")
+			end := strings.Index(rest[2:], "*/")
 			if end < 0 {
 				return false
 			}
-			rest = rest[end+2:]
+			rest = rest[end+4:]
 		default:
 			end := strings.IndexFunc(rest, func(r rune) bool {
 				return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
@@ -389,6 +389,9 @@ func streamRows(rows *sql.Rows, maxRows int64, emit func(pluginsdk.QueryResultCh
 // tableFunctionCall matches Trino's table function invocation, TABLE(...), the only syntax that calls one.
 var tableFunctionCall = regexp.MustCompile(`(?i)\bTABLE\s*\(`)
 
+// loneReturn finds a carriage return that is not part of a line's end. Engines differ in whether one ends a comment, so a comment that has one cannot be read for certain.
+var loneReturn = regexp.MustCompile(`\r[^\n]`)
+
 // callsTableFunction reports whether a statement invokes a table function, ignoring comments and string literals. A statement it cannot read, such as one with an unterminated literal or comment, counts as calling one, so the check fails closed.
 func callsTableFunction(statement string) bool {
 	var code strings.Builder
@@ -397,8 +400,10 @@ func callsTableFunction(statement string) bool {
 		case strings.HasPrefix(statement[i:], "--"):
 			end := strings.IndexByte(statement[i:], '\n')
 			if end < 0 {
-				i = len(statement)
-				continue
+				end = len(statement) - i
+			}
+			if loneReturn.MatchString(statement[i:min(i+end+1, len(statement))]) {
+				return true
 			}
 			i += end
 		case strings.HasPrefix(statement[i:], "/*"):
@@ -408,11 +413,12 @@ func callsTableFunction(statement string) bool {
 			}
 			i += end + 3
 			code.WriteByte(' ')
-		case statement[i] == '\'':
+		case statement[i] == '\'' || statement[i] == '"':
+			quote := statement[i]
 			closed := false
 			for i++; i < len(statement); i++ {
-				if statement[i] == '\'' {
-					if i+1 < len(statement) && statement[i+1] == '\'' {
+				if statement[i] == quote {
+					if i+1 < len(statement) && statement[i+1] == quote {
 						i++
 						continue
 					}
