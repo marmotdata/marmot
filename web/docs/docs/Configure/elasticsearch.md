@@ -69,7 +69,7 @@ search:
 
 ## If Elasticsearch is down
 
-Marmot remembers that Elasticsearch missed changes and runs one reindex by itself, usually within a minute of Elasticsearch answering again. Text search returns an error until then.
+Marmot remembers that Elasticsearch missed changes and runs one reindex by itself, usually within a minute of Elasticsearch answering again. Text search returns an error until then. If a reindex fails, Marmot waits longer before each new attempt, up to an hour.
 
 Marmot decides whether to use Elasticsearch once, when it starts. If the cluster isn't reachable then, it logs an error and searches with PostgreSQL only until you restart it.
 
@@ -94,6 +94,8 @@ They only apply when Marmot creates the index. To change them later, delete the 
 Marmot fills the index by itself, about a minute after it starts, when you add Elasticsearch to an instance that already has data and after an upgrade that needs it. The log says when a reindex starts and ends.
 
 To run one yourself, open **Settings → System** and, under **Search index**, select **Reindex search**. To run one at every start, set `reindex_on_start` to `true`.
+
+If you run several servers and upgrade them one after another, reindex once yourself when the last one is upgraded, because the earlier release can save entries without the new search fields.
 
 ## Next steps
 

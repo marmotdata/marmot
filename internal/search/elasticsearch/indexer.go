@@ -225,7 +225,7 @@ func (c *Client) isSelfMade(ctx context.Context) (bool, error) {
 		if err := json.Unmarshal(index.Mappings, &mapping); err != nil {
 			return false, fmt.Errorf("reading the mapping of the search index: %w", err)
 		}
-		for _, field := range []string{"type", "entity_id", "url_path", "exact_name"} {
+		for _, field := range []string{"type", "entity_id", "url_path"} {
 			if mapping.Properties[field].Type != "text" {
 				return false, nil
 			}
@@ -284,7 +284,7 @@ func (c *Client) Entities(ctx context.Context, after *search.EntityRef, limit in
 	if after == nil {
 		// A search only sees what was written before the last refresh
 		if _, err := c.es.Indices.Refresh(ctx, &opensearchapi.IndicesRefreshReq{Index: []string{c.index}}); err != nil {
-			return nil, fmt.Errorf("refreshing the search index: %w", err)
+			log.Warn().Err(err).Msg("Could not refresh the search index, entries written in the last moments may be left out of the clean-up")
 		}
 	}
 	query := map[string]any{

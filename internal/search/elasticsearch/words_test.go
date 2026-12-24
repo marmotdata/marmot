@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/marmotdata/marmot/internal/core/search"
@@ -140,4 +141,22 @@ func TestABatchThatIsTooLargeGoesInParts(t *testing.T) {
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, search.ErrIndexUnavailable, "the one that is too large by itself is refused")
 	assert.Equal(t, []string{"a", "b", "c", "d"}, sent)
+}
+
+func TestAnAccountThatMayNotRefreshStillLists(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/_refresh") {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":{"type":"security_exception","reason":"unauthorized"},"status":403}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"hits":{"hits":[{"_id":"asset:1","_source":{"type":"asset","entity_id":"1"}}]}}`))
+	}))
+	defer server.Close()
+	client, err := NewClient(&config.ElasticsearchConfig{Addresses: []string{server.URL}})
+	require.NoError(t, err)
+	held, err := client.Entities(t.Context(), nil, 10)
+	require.NoError(t, err)
+	assert.Equal(t, []search.EntityRef{{Type: "asset", ID: "1"}}, held)
 }

@@ -230,3 +230,20 @@ func TestAnIndexDeletedWhileMarmotRunsIsMadeAgain(t *testing.T) {
 	assert.Equal(t, []search.EntityRef{{Type: "asset", ID: "orders"}}, held)
 	assert.Equal(t, []string{"orders"}, found(t, c, search.Filter{Query: "order"}))
 }
+
+// An earlier release saved into an index that somebody had deleted, so that Elasticsearch made one without the new fields.
+func TestAnIndexMadeByElasticsearchUnderAnEarlierReleaseIsMadeAgain(t *testing.T) {
+	c := liveClient(t)
+	doc := table("orders", "", "", "")
+	doc.URLPath = "/discover/table/pg/orders"
+	old := documentToMap(doc)
+	for field := range wordMappings() {
+		delete(old, field)
+	}
+	_, err := c.es.Index(t.Context(), opensearchapi.IndexReq{Index: c.index, DocumentID: docID(doc.Type, doc.EntityID), Body: jsonBody(t, old)})
+	require.NoError(t, err)
+	require.NoError(t, c.CreateIndex(t.Context()))
+	require.NoError(t, c.BulkIndex(t.Context(), []search.SearchDocument{doc}))
+	c.refresh(t)
+	assert.Equal(t, []string{"orders"}, found(t, c, search.Filter{Query: "order"}))
+}
