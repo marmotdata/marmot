@@ -494,20 +494,26 @@
 
 	// One press trusts a certificate nobody vouched for before. The test that follows must meet the same one, and nothing is kept until the pipeline is saved
 	async function trustCertificate(fingerprint: string) {
-		if (testing) return;
+		if (testing || saving) return;
 		const shown = connectionTest;
 		trustedHere.trust(fingerprint, selectedPluginId);
 		config[CERTIFICATE_FIELD] = fingerprint;
 		onConfigEdit(CERTIFICATE_FIELD);
 		connectionTest = shown;
+		const here = onStep.signal;
 		await runConnectionTest(true);
 		// Creating the pipeline was waiting for this
-		if (step === 'schedule' && (connectionTest?.succeeded || connectionTest?.timed_out)) create();
+		if (
+			step === 'schedule' &&
+			!here.aborted &&
+			(connectionTest?.succeeded || connectionTest?.timed_out)
+		)
+			create();
 	}
 
 	// One press gives up the protection the server lacks, for this source only, and tests again
 	async function acceptLessSafe(change: LessSafeSetting) {
-		if (testing) return;
+		if (testing || saving) return;
 		const shown = connectionTest;
 		const [holder, name] = holderOf(config, change.setting);
 		const before = holder[name];
@@ -515,13 +521,27 @@
 		onConfigEdit(change.setting);
 		lessSafe = { setting: change.setting, before, at: whereTo() };
 		connectionTest = shown;
+		const here = onStep.signal;
 		await runConnectionTest(true);
 		// It was not that setting, so giving the protection up brought nothing
 		if (connectionTest?.succeeded === false && connectionTest.error === shown?.error) {
 			takeBackLessSafe();
 		}
-		if (step === 'schedule' && (connectionTest?.succeeded || connectionTest?.timed_out)) create();
+		if (
+			step === 'schedule' &&
+			!here.aborted &&
+			(connectionTest?.succeeded || connectionTest?.timed_out)
+		)
+			create();
 	}
+
+	// Ends with the step or the page, so that nothing goes on to create what someone went back to change or left behind
+	let onStep = new AbortController();
+	$effect(() => {
+		void step;
+		const visit = (onStep = new AbortController());
+		return () => visit.abort();
+	});
 
 	// How long creating a pipeline waits for a look at how the connection is protected, which a server shows as soon as it answers
 	const PROTECTION_WAIT = 10_000;
@@ -536,7 +556,7 @@
 				selectedPluginId,
 				cleaned,
 				undefined,
-				AbortSignal.timeout(PROTECTION_WAIT)
+				AbortSignal.any([AbortSignal.timeout(PROTECTION_WAIT), onStep.signal])
 			);
 			const result = res.result;
 			if (!result?.certificate && !result?.less_safe && !refusedLogin(result)) return false;
@@ -674,7 +694,8 @@
 			const cleaned = selectedPlugin?.config_spec
 				? cleanConfigForSubmit(config, selectedPlugin.config_spec)
 				: config;
-			if (await stopsAtTest(cleaned)) return;
+			const here = onStep.signal;
+			if ((await stopsAtTest(cleaned)) || here.aborted) return;
 			if (!(await gate.check(name.trim(), selectedPluginId, cleaned))) return;
 			const res = await fetchApi('/ingestion/schedules', {
 				method: 'POST',
@@ -771,7 +792,7 @@
 		spec={selectedPlugin?.config_spec}
 		ongoto={goToSetting}
 		certificateField={certificateField(selectedPlugin?.config_spec, config)}
-		{testing}
+		testing={testing || saving}
 		creates={step === 'schedule'}
 		ontrust={trustCertificate}
 		onlesssafe={acceptLessSafe}

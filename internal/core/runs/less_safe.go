@@ -19,9 +19,9 @@ type LessSafeSetting struct {
 	Value   any    `json:"value"`
 } // @name LessSafeSetting
 
-// What Go's TLS client and the drivers for SQL Server, PostgreSQL and NATS say, which reaches Marmot as text. A closed connection or no answer is no sign of either.
+// What Go's TLS client and the drivers for SQL Server, PostgreSQL, MySQL and NATS say, which reaches Marmot as text. A closed connection or no answer is no sign of either.
 var (
-	speaksPlainText = regexp.MustCompile(`first record does not look like a TLS handshake|server gave HTTP response to HTTPS client|server does not support encryption|server refused TLS connection|nats: secure connection not available`)
+	speaksPlainText = regexp.MustCompile(`first record does not look like a TLS handshake|server gave HTTP response to HTTPS client|server does not support encryption|server refused TLS connection|server does not support TLS|nats: secure connection not available`)
 	// A certificate for another name or out of date is left out: that is a server to look at and not one to trust.
 	unknownIssuer = regexp.MustCompile(`x509: (certificate signed by unknown authority|cannot validate certificate for \S+ because it doesn't contain any IP SANs|certificate relies on legacy Common Name field)`)
 )
@@ -35,8 +35,11 @@ var (
 	}
 )
 
-// The choice that PostgreSQL and what speaks its protocol have in place of a switch.
-const sslMode, noTLS = "ssl_mode", "disable"
+// The choices that PostgreSQL, MySQL and what speaks their protocols have in place of a switch, and the one that gives up what stopped the test.
+var choices = map[string]map[string]string{
+	"plaintext":   {"ssl_mode": "disable", "tls": "false"},
+	"certificate": {"tls": "skip-verify"},
+}
 
 // FindLessSafeSetting returns the setting for what a failed test says, or nil when the test says neither thing clearly, the plugin has no such switch or it is set already.
 func FindLessSafeSetting(message string, spec []pluginsdk.ConfigField, config plugin.RawPluginConfig) *LessSafeSetting {
@@ -53,8 +56,8 @@ func FindLessSafeSetting(message string, spec []pluginsdk.ConfigField, config pl
 		if f.Hidden {
 			continue
 		}
-		if reason == "plaintext" && f.Name == sslMode && offers(f, noTLS) && valueOf(f, config) != noTLS {
-			return &LessSafeSetting{Reason: reason, Setting: f.Name, Value: noTLS}
+		if weaker, ok := choices[reason][f.Name]; ok && offers(f, weaker) && valueOf(f, config) != weaker {
+			return &LessSafeSetting{Reason: reason, Setting: f.Name, Value: weaker}
 		}
 		if on, found := groupSwitch(f); found && reason == "plaintext" && slices.Contains(encrypts, f.Name) {
 			group, _ := config[f.Name].(map[string]any)

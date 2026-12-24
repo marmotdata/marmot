@@ -25,6 +25,7 @@ func TestFindLessSafeSetting(t *testing.T) {
 	kafka := group("tls", false)
 	tlsOff := &LessSafeSetting{"plaintext", "tls.enabled", false}
 	postgres := []pluginsdk.ConfigField{{Name: "ssl_mode", Type: pluginsdk.FieldTypeSelect, Default: "disable", Options: []pluginsdk.FieldOption{{Value: "disable"}, {Value: "require"}, {Value: "verify-full"}}}}
+	mysql := []pluginsdk.ConfigField{{Name: "tls", Type: pluginsdk.FieldTypeSelect, Default: "false", Options: []pluginsdk.FieldOption{{Value: "false"}, {Value: "true"}, {Value: "skip-verify"}, {Value: "preferred"}}}}
 	const (
 		refused = "pinging database: failed to connect to `user=marmot database=postgres`: 127.0.0.1:5432 (127.0.0.1): server refused TLS connection"
 		plain   = "connecting to Redis: tls: first record does not look like a TLS handshake"
@@ -48,6 +49,9 @@ func TestFindLessSafeSetting(t *testing.T) {
 		"PostgreSQL's mode was left empty":    {refused, postgres, plugin.RawPluginConfig{"ssl_mode": ""}, nil},
 		"PostgreSQL's unknown certificate":    {unknown, postgres, plugin.RawPluginConfig{"ssl_mode": "verify-full"}, nil},
 		"a mode that cannot be off":           {refused, []pluginsdk.ConfigField{{Name: "ssl_mode", Type: pluginsdk.FieldTypeSelect, Options: []pluginsdk.FieldOption{{Value: "require"}}}}, plugin.RawPluginConfig{"ssl_mode": "require"}, nil},
+		"MySQL without TLS":                   {"pinging database: TLS requested but server does not support TLS", mysql, plugin.RawPluginConfig{"tls": "skip-verify"}, &LessSafeSetting{"plaintext", "tls", "false"}},
+		"MySQL's unknown certificate":         {noNames, mysql, plugin.RawPluginConfig{"tls": "true"}, &LessSafeSetting{"certificate", "tls", "skip-verify"}},
+		"MySQL's certificate is not checked":  {noNames, mysql, plugin.RawPluginConfig{"tls": "skip-verify"}, nil},
 		"TLS is off already":                  {plain, redis, plugin.RawPluginConfig{"tls": false}, nil},
 		"the certificate is accepted already": {unknown, redis, plugin.RawPluginConfig{"tls_insecure": true}, nil},
 		"no switch for the certificate":       {unknown, []pluginsdk.ConfigField{boolean("secure", "true")}, nil, nil},

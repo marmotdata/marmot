@@ -81,6 +81,20 @@ test('creating a pipeline does not stop at a source that can not be reached', as
 	await expect.poll(() => source.created).toEqual(['require']);
 });
 
+test('going back while the connection is looked at creates nothing', async ({ page }) => {
+	const source = await fakeSource(page);
+	let asked = 0;
+	await page.route('**/api/v1/ingestion/test-connection', () => void asked++);
+	await create(page, 'require');
+	await expect.poll(() => asked).toBe(1);
+	await page.getByRole('button', { name: 'Back', exact: true }).click();
+	await page.getByRole('textbox', { name: 'Address' }).fill('other.example.test');
+	await page.waitForTimeout(11_000);
+	expect(source.created).toHaveLength(0);
+	await expect(page.getByRole('textbox', { name: 'Address' })).toHaveValue('other.example.test');
+	await expect(page.getByRole('button', { name: 'Check and continue' })).toBeEnabled();
+});
+
 test('a source that asks for no encryption is created without a test', async ({ page }) => {
 	const source = await fakeSource(page);
 	await create(page, 'disable');
