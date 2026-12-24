@@ -28,7 +28,8 @@ export interface ConfigField {
 	// The plugin names the section a field belongs to; ungrouped fields are the connection essentials
 	group?: string;
 	validation?: { pattern?: string; min?: number; max?: number };
-	show_when?: { field: string; value: string };
+	/** When the field shows: while another equals value, or as operator says. */
+	show_when?: { field: string; value: string; operator?: string };
 	hidden?: boolean;
 }
 
@@ -366,11 +367,31 @@ export function fillMissingDefaults(fields: ConfigField[], configObj: ConfigObje
 	}
 }
 
+/** Whether a field's show_when condition holds. The setting it names is beside the field or at the top level. */
+function conditionHolds(
+	{ field, value, operator }: NonNullable<ConfigField['show_when']>,
+	beside: ConfigObject,
+	root: ConfigObject = beside
+): boolean {
+	const actual = beside[field] ?? root[field];
+	const text = actual === undefined || actual === null ? '' : String(actual);
+	switch (operator) {
+		case 'set':
+			return text !== '';
+		case 'unset':
+			return text === '';
+		case 'not_equals':
+			return text !== value;
+		default:
+			return text === value;
+	}
+}
+
 // Fields hidden by a show_when condition are not sent, so a plugin never sees settings for a mode it is not in
 export function cleanConfigForSubmit(configObj: ConfigObject, fields: ConfigField[]): ConfigObject {
 	const cleaned = { ...configObj };
 	for (const field of fields) {
-		if (field.show_when && cleaned[field.show_when.field] !== field.show_when.value) {
+		if (field.show_when && !conditionHolds(field.show_when, configObj)) {
 			delete cleaned[field.name];
 		}
 	}
@@ -384,11 +405,7 @@ export function shouldHideField(
 ): boolean {
 	// A checked use_default sibling (AWS default credentials) makes the explicit fields beside it moot
 	if (configObj.use_default === true && field.name !== 'use_default') return true;
-	if (field.show_when) {
-		const checkObj = rootConfig || configObj;
-		if (checkObj[field.show_when.field] !== field.show_when.value) return true;
-	}
-	return false;
+	return !!field.show_when && !conditionHolds(field.show_when, configObj, rootConfig);
 }
 
 // Plugins that read files say where from with source_type, which follows from the paths people type

@@ -20,7 +20,14 @@ registerHooks({
 	}
 });
 
-const { CLOUD_SIGN_IN, FOLDED_GROUPS, fieldNamedIn, groupFields } = await import('./pipeline.ts');
+const {
+	cleanConfigForSubmit,
+	CLOUD_SIGN_IN,
+	FOLDED_GROUPS,
+	fieldNamedIn,
+	groupFields,
+	shouldHideField
+} = await import('./pipeline.ts');
 
 const field = (name: string, type = 'string', group?: string) =>
 	({
@@ -80,4 +87,24 @@ test('a warning leads to the setting it names, and to none when it names none', 
 		'query_database'
 	);
 	assert.equal(fieldNamedIn(warning, undefined), undefined);
+});
+
+test('a field shows and is sent as its condition says', () => {
+	const when = (name: string, on: string, operator?: string, value = '') =>
+		({ ...field(name), show_when: { field: on, value, operator } }) as ConfigField;
+	const spec = [
+		when('token', 'connection', 'unset'),
+		when('token_type', 'token', 'set'),
+		when('ca_file', 'secure', undefined, 'true'),
+		when('uri', 'catalog_type', 'not_equals', 'glue')
+	];
+	const all = { token: 't', token_type: 'oauth', ca_file: '/ca.pem', uri: 'u', secure: true };
+	assert.deepEqual(cleanConfigForSubmit(all, spec), all);
+	assert.deepEqual(
+		cleanConfigForSubmit({ ...all, connection: 'c', secure: false, catalog_type: 'glue' }, spec),
+		{ token_type: 'oauth', connection: 'c', secure: false, catalog_type: 'glue' }
+	);
+	assert.equal(shouldHideField(spec[0], {}), false);
+	assert.equal(shouldHideField(spec[0], {}, { connection: 'c' }), true);
+	assert.equal(shouldHideField(spec[1], {}), true);
 });
