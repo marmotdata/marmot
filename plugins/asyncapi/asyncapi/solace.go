@@ -1,7 +1,6 @@
 package asyncapi
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/charlie-haley/asyncapi-go/asyncapi3"
@@ -37,11 +36,6 @@ func (s *Source) createSolaceAssets(doc *asyncapi3.Document, channelName string,
 
 func (s *Source) createSolaceQueue(doc *asyncapi3.Document, channelName string, channel *asyncapi3.Channel, queue *solace.QueueDestination, opBinding *solace.OperationBinding) pluginsdk.Asset {
 	name := queue.Name
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("Solace queue for channel %s", channelName)
-	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Queue", "Solace", name)
 
@@ -85,7 +79,7 @@ func (s *Source) createSolaceQueue(doc *asyncapi3.Document, channelName string, 
 		MRN:         &mrnValue,
 		Type:        "Queue",
 		Providers:   []string{"Solace"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{
@@ -106,11 +100,6 @@ func (s *Source) createSolaceTopicFromDest(doc *asyncapi3.Document, channelName 
 	name := channelName
 	if channel.Address != "" {
 		name = channel.Address
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("Solace topic for channel %s", channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Topic", "Solace", name)
@@ -147,7 +136,7 @@ func (s *Source) createSolaceTopicFromDest(doc *asyncapi3.Document, channelName 
 		MRN:         &mrnValue,
 		Type:        "Topic",
 		Providers:   []string{"Solace"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{
@@ -167,11 +156,6 @@ func (s *Source) createSolaceGenericTopic(doc *asyncapi3.Document, channelName s
 	name := channelName
 	if channel.Address != "" {
 		name = channel.Address
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("Solace topic for channel %s", channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Topic", "Solace", name)
@@ -212,7 +196,7 @@ func (s *Source) createSolaceGenericTopic(doc *asyncapi3.Document, channelName s
 		MRN:         &mrnValue,
 		Type:        "Topic",
 		Providers:   []string{"Solace"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{

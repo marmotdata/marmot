@@ -2,7 +2,7 @@
   "plugin": "gravitino",
   "trace": [
     "fixture/warehouse.sql: database gvshop, schema sales with tables customers (commented, country column commented), orders and refunds, no foreign keys; PostgreSQL also has the empty public schema; the postgresql pipeline runs first in zone ${ZONE} with enable_metrics off (no row_count) and the postgres database filtered out",
-    "plugins/postgresql/postgresql/source.go discoverTablesAndViews: metadata host, port, database, schema, table_name, owner (shop, who created the tables), object_type, comment when the table has one; description 'PostgreSQL table sales.<name> in database gvshop'; getBulkColumnInfo: column_name, data_type (format_type), is_nullable, is_primary_key, comment when set; Discover: a CONTAINS edge from mrn://asset/database/postgresql@${ZONE}/gvshop to each table",
+    "plugins/postgresql/postgresql/source.go discoverTablesAndViews: metadata host, port, database, schema, table_name, owner (shop, who created the tables), object_type, comment when the table has one; description the table's comment, none without one; getBulkColumnInfo: column_name, data_type (format_type), is_nullable, is_primary_key, comment when set; Discover: a CONTAINS edge from mrn://asset/database/postgresql@${ZONE}/gvshop to each table",
     "fixture/seed.json: metalake ${RUN} (comment, team=data); catalogs warehouse (jdbc-postgresql on postgres:5432/gvshop), files (fileset) and ml (model); schemas landing and churn; fileset exports at file:///tmp/gv-exports, which Gravitino stores as file:/tmp/gv-exports with a default-location-name property of unknown; model churn_clf (framework, registry-token); tags pii and tier (gold, silver); policy retain_7y on pii; tier:gold on the warehouse catalog; pii on the customers table and the churn_clf model; owner ana on customers and finance on the warehouse catalog. Everything else created through the API is owned by anonymous, the user simple authentication runs as; the PostgreSQL schemas and tables Gravitino reads live have no owner",
     "plugins/gravitino/gravitino/discover.go walkMetalake/walkCatalog/walkSchema: a Metalake asset mrn://asset/metalake/gravitino/<metalake>, a Catalog asset mrn://asset/catalog/gravitino/<metalake>.<catalog> with catalog_type and catalog_provider, a Schema asset mrn://asset/schema/gravitino/<metalake>.<catalog>.<schema> (PostgreSQL's native group is the database, not the schema); CONTAINS edges metalake to catalog, catalog to schema, schema to each object",
     "discover.go leaf + mrn.go: jdbc-postgresql maps to the PostgreSQL projection, database from jdbc-database, so tables land on mrn://asset/table/postgresql@${ZONE}/gvshop.sales.<table> through catalog_zones; walkRelational: the JDBC catalog answers views with code 1006, so there are none",
@@ -186,7 +186,7 @@
       "type": "Table",
       "name": "orders",
       "providers": ["PostgreSQL"],
-      "description": "PostgreSQL table sales.orders in database gvshop",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -210,7 +210,7 @@
       "type": "Table",
       "name": "refunds",
       "providers": ["PostgreSQL"],
-      "description": "PostgreSQL table sales.refunds in database gvshop",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",

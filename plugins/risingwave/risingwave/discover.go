@@ -51,13 +51,13 @@ func listDatabases(ctx context.Context, conn *pgx.Conn) ([]databaseInfo, error) 
 }
 
 // relationKinds maps RisingWave's relation_type to the asset type and object_type a relation is catalogued as.
-var relationKinds = map[string]struct{ assetType, objectType, label string }{
-	"table":             {"Table", "table", "table"},
-	"materialized view": {"Materialized View", "materialized_view", "materialized view"},
-	"view":              {"View", "view", "view"},
-	"source":            {"Source", "source", "source"},
-	"sink":              {"Sink", "sink", "sink"},
-	"index":             {"Index", "index", "index"},
+var relationKinds = map[string]struct{ assetType, objectType string }{
+	"table":             {"Table", "table"},
+	"materialized view": {"Materialized View", "materialized_view"},
+	"view":              {"View", "view"},
+	"source":            {"Source", "source"},
+	"sink":              {"Sink", "sink"},
+	"index":             {"Index", "index"},
 }
 
 // relation is one user object in a database, as the catalog describes it.
@@ -162,7 +162,6 @@ func (d *discovery) database(ctx context.Context, conn *pgx.Conn, db databaseInf
 		kind := relationKinds[r.relationType]
 		m := assetMRN(d.cfg, kind.assetType, db.name, r.schema, r.name)
 		mrns[id] = m
-		desc := fmt.Sprintf("RisingWave %s %s.%s in database %s", kind.label, r.schema, r.name, db.name)
 		var schema map[string]string
 		// An index's columns repeat its table's, so only tables, views, sources and sinks carry them.
 		if d.cfg.IncludeColumns && len(r.columns) > 0 && r.relationType != "index" {
@@ -172,7 +171,7 @@ func (d *discovery) database(ctx context.Context, conn *pgx.Conn, db databaseInf
 			}
 			schema = map[string]string{"columns": string(b)}
 		}
-		d.add(r.name, m, kind.assetType, &desc, d.relationMetadata(db.name, r), schema)
+		d.add(r.name, m, kind.assetType, said(r.comment), d.relationMetadata(db.name, r), schema)
 		d.link(dbMRN, m, "CONTAINS")
 	}
 
@@ -573,12 +572,19 @@ func (d *discovery) functions(ctx context.Context, conn *pgx.Conn, db, dbMRN str
 			meta["link"] = link
 		}
 		m := assetMRN(d.cfg, "Function", db, schema, signature)
-		desc := fmt.Sprintf("RisingWave function %s.%s in database %s", schema, signature, db)
-		d.add(signature, m, "Function", &desc, meta, nil)
+		d.add(signature, m, "Function", nil, meta, nil)
 		d.link(dbMRN, m, "CONTAINS")
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("reading functions: %w", err)
 	}
 	return nil
+}
+
+// said returns the description someone wrote in the source, and nil when there is none.
+func said(description string) *string {
+	if strings.TrimSpace(description) == "" {
+		return nil
+	}
+	return &description
 }

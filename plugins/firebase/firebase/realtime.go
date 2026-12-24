@@ -64,7 +64,6 @@ func (s *Source) discoverRealtimeDatabases(ctx context.Context, projectDetails m
 
 		name := realtimeDatabaseName(instanceID)
 		instanceMRN := assetMRN(s.config, "Database", name)
-		description := fmt.Sprintf("Firebase Realtime Database instance %s", instanceID)
 
 		asset := pluginsdk.Asset{
 			Name:         &name,
@@ -72,7 +71,6 @@ func (s *Source) discoverRealtimeDatabases(ctx context.Context, projectDetails m
 			PreviousMRNs: previousMRNs("Database", name, instanceMRN),
 			Type:         "Database",
 			Providers:    []string{provider},
-			Description:  &description,
 			Metadata:     metadata,
 			Tags:         pluginsdk.InterpolateTags(s.config.Tags, metadata),
 			Sources: []pluginsdk.AssetSource{{

@@ -336,16 +336,14 @@ func (s *Source) bucketAsset(bucket gocb.BucketSettings, details *bucketDetails,
 
 	name := bucket.Name
 	mrnValue := assetMRN(s.config, "Bucket", name)
-	description := fmt.Sprintf("Couchbase bucket %s", name)
 
 	return pluginsdk.Asset{
-		Name:        &name,
-		MRN:         &mrnValue,
-		Type:        "Bucket",
-		Providers:   []string{provider},
-		Description: &description,
-		Metadata:    metadata,
-		Tags:        pluginsdk.InterpolateTags(s.config.Tags, metadata),
+		Name:      &name,
+		MRN:       &mrnValue,
+		Type:      "Bucket",
+		Providers: []string{provider},
+		Metadata:  metadata,
+		Tags:      pluginsdk.InterpolateTags(s.config.Tags, metadata),
 		Sources: []pluginsdk.AssetSource{{
 			Name:       provider,
 			LastSyncAt: time.Now(),
@@ -406,16 +404,14 @@ func (s *Source) collectionAsset(ctx context.Context, bucket, scope string, coll
 		}
 	}
 
-	description := fmt.Sprintf("Couchbase collection %s", qualified)
 	asset := pluginsdk.Asset{
-		Name:        &name,
-		MRN:         &mrnValue,
-		Type:        "Collection",
-		Providers:   []string{provider},
-		Description: &description,
-		Metadata:    metadata,
-		Schema:      make(map[string]string),
-		Tags:        pluginsdk.InterpolateTags(s.config.Tags, metadata),
+		Name:      &name,
+		MRN:       &mrnValue,
+		Type:      "Collection",
+		Providers: []string{provider},
+		Metadata:  metadata,
+		Schema:    make(map[string]string),
+		Tags:      pluginsdk.InterpolateTags(s.config.Tags, metadata),
 		Sources: []pluginsdk.AssetSource{{
 			Name:       provider,
 			LastSyncAt: time.Now(),

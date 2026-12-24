@@ -237,20 +237,23 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 			"ctype":            ctype,
 			"connection_limit": connectionLimit,
 		}
+		var said string
 		if comment != nil && *comment != "" {
-			metadata["comment"] = *comment
+			said = *comment
+			metadata["comment"] = said
 		}
 
 		mrnValue := assetMRN(s.config, "Database", name)
 		dbName := name
 
 		assets = append(assets, pluginsdk.Asset{
-			Name:      &dbName,
-			MRN:       &mrnValue,
-			Type:      "Database",
-			Providers: []string{provider},
-			Metadata:  metadata,
-			Tags:      pluginsdk.InterpolateTags(s.config.Tags, metadata),
+			Name:        &dbName,
+			MRN:         &mrnValue,
+			Type:        "Database",
+			Providers:   []string{provider},
+			Description: written(said),
+			Metadata:    metadata,
+			Tags:        pluginsdk.InterpolateTags(s.config.Tags, metadata),
 			Sources: []pluginsdk.AssetSource{{
 				Name:       provider,
 				LastSyncAt: time.Now(),

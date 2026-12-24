@@ -792,6 +792,13 @@ func (s *service) update(ctx context.Context, repo Repository, asset *Asset, inp
 	changedFields := detectChangedFields(&oldAsset, &input)
 
 	updated := false
+	// A sentence a plugin made up goes once no source sends it. Nobody is told, as nothing about the asset changed.
+	fillerGone := input.contributed && input.Description == nil && asset.Description != nil && *asset.Description != "" &&
+		isMadeUp(ContributionFields{Name: asset.Name, Description: asset.Description, Metadata: asset.Metadata})
+	if fillerGone {
+		asset.Description = nil
+		updated = true
+	}
 	schemaUpdated := false
 
 	if input.Name != nil {
@@ -892,7 +899,7 @@ func (s *service) update(ctx context.Context, repo Repository, asset *Asset, inp
 			telling(asset.ID, func() { s.notificationObserver.OnAssetUpdated(ctx, asset, changeType, changedFields) })
 		}
 		s.observeUpdate(ctx, &oldAsset, asset, &input, changedFields)
-		if oldAsset.IsStub != asset.IsStub || slices.ContainsFunc(changedFields, isSearched) {
+		if fillerGone || oldAsset.IsStub != asset.IsStub || slices.ContainsFunc(changedFields, isSearched) {
 			s.searchChanged(ctx, asset.ID)
 		}
 	}, nil

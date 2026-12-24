@@ -7,8 +7,8 @@
     "volatile_metadata kinds from the plugin source: creation_time timestamp (bigquery/source.go:366,457 CreationTime.Format(RFC3339)); last_modified timestamp (bigquery/source.go:367,458 LastModifiedTime.Format(RFC3339))",
     "plugins/bigquery/bigquery/source.go newClient: BIGQUERY_EMULATOR_HOST in Marmot's environment (stack.env) sends every call to the emulator unauthenticated; Validate still needs one auth method, so the test passes credentials_json for a throwaway key whose token_uri is 127.0.0.1:1, which can never reach Google",
     "source.go ApplyDefaults: include_datasets, include_table_stats, include_views, include_external_tables, exclude_system_datasets all true, so _script_e2e and its table are skipped (isSystemDataset prefix _script)",
-    "source.go discoverDatasets: metadata project_id, dataset_id, location, creation_time and last_modified (volatile), description, default_table_expiration (Duration.String), labels when set; access_entries_count omitted because the emulator returns no access list; no asset description",
-    "source.go discoverTables: metadata project_id, dataset_id, table_id, table_type, creation_time, last_modified (volatile), description, labels, num_rows when > 0 for TABLE (goccy emulator 0.8.1 reports numRows after insertAll and no numBytes, probed), time_partitioning_type/field, clustering_fields, view_query for a view (use_legacy_sql only when true); asset description 'BigQuery table|view <ds>.<id> in project <p>'; schema json_schema (asserted separately from expected_schemas.json)",
+    "source.go discoverDatasets: metadata project_id, dataset_id, location, creation_time and last_modified (volatile), description, default_table_expiration (Duration.String), labels when set; access_entries_count omitted because the emulator returns no access list; asset description the dataset's own",
+    "source.go discoverTables: metadata project_id, dataset_id, table_id, table_type, creation_time, last_modified (volatile), description, labels, num_rows when > 0 for TABLE (goccy emulator 0.8.1 reports numRows after insertAll and no numBytes, probed), time_partitioning_type/field, clustering_fields, view_query for a view (use_legacy_sql only when true); asset description the table's own, none without one; schema json_schema (asserted separately from expected_schemas.json)",
     "source.go Discover: CONTAINS from each dataset to each of its tables and views",
     "view_lineage.go discoverViewLineage + plugin-sdk lineage/sql demuxSpan: one DEPENDS_ON edge from sales.orders to the view, column edges in result order, transform '' for the pass-through order_id and 'expression' for amount * 2, confidence 1",
     "source.go datasetMRN/tableMRN: mrn://asset/<dataset|table|view>/bigquery@<zone>/<project>.<dataset>[.<table>]",
@@ -22,7 +22,7 @@
       "providers": [
         "BigQuery"
       ],
-      "description": null,
+      "description": "Sales data",
       "tags": [],
       "metadata": {
         "project_id": "e2e-project",
@@ -98,7 +98,7 @@
       "providers": [
         "BigQuery"
       ],
-      "description": "BigQuery table sales.customers in project e2e-project",
+      "description": null,
       "tags": [],
       "metadata": {
         "project_id": "e2e-project",
@@ -143,7 +143,7 @@
       "providers": [
         "BigQuery"
       ],
-      "description": "BigQuery view sales.big_orders in project e2e-project",
+      "description": null,
       "tags": [],
       "metadata": {
         "project_id": "e2e-project",
@@ -167,7 +167,7 @@
       "providers": [
         "BigQuery"
       ],
-      "description": "BigQuery table staging.tmp in project e2e-project",
+      "description": null,
       "tags": [],
       "metadata": {
         "foreign_keys": [

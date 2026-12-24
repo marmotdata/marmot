@@ -446,12 +446,13 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
 		assets = append(assets, pluginsdk.Asset{
-			Name:      &name,
-			MRN:       &mrnValue,
-			Type:      "Database",
-			Providers: []string{"PostgreSQL"},
-			Metadata:  metadata,
-			Tags:      processedTags,
+			Name:        &name,
+			MRN:         &mrnValue,
+			Type:        "Database",
+			Providers:   []string{"PostgreSQL"},
+			Description: written(description.String),
+			Metadata:    metadata,
+			Tags:        processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "PostgreSQL",
 				LastSyncAt: time.Now(),
@@ -578,15 +579,12 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 		}
 
 		var assetType string
-		var assetDesc string
 
 		switch objectType {
 		case "table":
 			assetType = "Table"
-			assetDesc = fmt.Sprintf("PostgreSQL table %s.%s in database %s", schemaName, objectName, dbName)
 		case "view", "materialized_view":
 			assetType = "View"
-			assetDesc = fmt.Sprintf("PostgreSQL view %s.%s in database %s", schemaName, objectName, dbName)
 		default:
 			continue
 		}
@@ -600,7 +598,7 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 			MRN:         &mrnValue,
 			Type:        assetType,
 			Providers:   []string{"PostgreSQL"},
-			Description: &assetDesc,
+			Description: written(description.String),
 			Metadata:    metadata,
 			Schema:      make(map[string]string),
 			Tags:        processedTags,
@@ -1074,4 +1072,12 @@ func convertPgxValue(val interface{}) interface{} {
 		// For other types, return as is
 		return val
 	}
+}
+
+// written returns the description someone wrote in the source, and nil when there is none.
+func written(description string) *string {
+	if strings.TrimSpace(description) == "" {
+		return nil
+	}
+	return &description
 }

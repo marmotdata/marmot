@@ -54,7 +54,6 @@ func (s *Source) discoverFirestore(ctx context.Context, projectDetails map[strin
 
 		name := firestoreDatabaseName(database.id)
 		databaseMRN := assetMRN(s.config, "Database", name)
-		description := fmt.Sprintf("Firestore database %s", database.id)
 
 		result.assets = append(result.assets, pluginsdk.Asset{
 			Name:         &name,
@@ -62,7 +61,6 @@ func (s *Source) discoverFirestore(ctx context.Context, projectDetails map[strin
 			PreviousMRNs: previousMRNs("Database", name, databaseMRN),
 			Type:         "Database",
 			Providers:    []string{provider},
-			Description:  &description,
 			Metadata:     metadata,
 			Tags:         pluginsdk.InterpolateTags(s.config.Tags, metadata),
 			ExternalLinks: []pluginsdk.AssetExternalLink{{
@@ -240,7 +238,6 @@ func (s *Source) collectionAsset(databaseID string, group collectionGroup, sampl
 
 	name := collectionName(databaseID, group.path)
 	collectionMRN := assetMRN(s.config, "Collection", name)
-	description := fmt.Sprintf("Firestore collection %s in database %s", group.path, databaseID)
 
 	asset := pluginsdk.Asset{
 		Name:         &name,
@@ -248,7 +245,6 @@ func (s *Source) collectionAsset(databaseID string, group collectionGroup, sampl
 		PreviousMRNs: previousMRNs("Collection", name, collectionMRN),
 		Type:         "Collection",
 		Providers:    []string{provider},
-		Description:  &description,
 		Metadata:     metadata,
 		Schema:       make(map[string]string),
 		Tags:         pluginsdk.InterpolateTags(s.config.Tags, metadata),

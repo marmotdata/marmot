@@ -327,17 +327,15 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 
 		mrnValue := s.config.AssetMRN("Table", "elasticsearch", indexName)
 		name := indexName
-		description := fmt.Sprintf("Elasticsearch index %s in cluster %s", indexName, clusterName)
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
 		a := pluginsdk.Asset{
-			Name:        &name,
-			Description: &description,
-			Type:        "Table",
-			Providers:   []string{"Elasticsearch"},
-			MRN:         &mrnValue,
-			Metadata:    metadata,
-			Tags:        processedTags,
+			Name:      &name,
+			Type:      "Table",
+			Providers: []string{"Elasticsearch"},
+			MRN:       &mrnValue,
+			Metadata:  metadata,
+			Tags:      processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "Elasticsearch",
 				LastSyncAt: time.Now(),
@@ -545,17 +543,15 @@ func (s *Source) discoverDataStreams(ctx context.Context, clusterName string) ([
 
 		mrnValue := s.config.AssetMRN("Data Stream", "elasticsearch", ds.Name)
 		name := ds.Name
-		description := fmt.Sprintf("Elasticsearch data stream %s in cluster %s", ds.Name, clusterName)
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
 		assets = append(assets, pluginsdk.Asset{
-			Name:        &name,
-			Description: &description,
-			Type:        "Data Stream",
-			Providers:   []string{"Elasticsearch"},
-			MRN:         &mrnValue,
-			Metadata:    metadata,
-			Tags:        processedTags,
+			Name:      &name,
+			Type:      "Data Stream",
+			Providers: []string{"Elasticsearch"},
+			MRN:       &mrnValue,
+			Metadata:  metadata,
+			Tags:      processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "Elasticsearch",
 				LastSyncAt: time.Now(),
@@ -652,17 +648,15 @@ func (s *Source) discoverAliases(ctx context.Context, clusterName string) ([]plu
 
 		mrnValue := s.config.AssetMRN("Alias", "elasticsearch", aliasName)
 		name := aliasName
-		description := fmt.Sprintf("Elasticsearch alias %s in cluster %s", aliasName, clusterName)
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
 		assets = append(assets, pluginsdk.Asset{
-			Name:        &name,
-			Description: &description,
-			Type:        "Alias",
-			Providers:   []string{"Elasticsearch"},
-			MRN:         &mrnValue,
-			Metadata:    metadata,
-			Tags:        processedTags,
+			Name:      &name,
+			Type:      "Alias",
+			Providers: []string{"Elasticsearch"},
+			MRN:       &mrnValue,
+			Metadata:  metadata,
+			Tags:      processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "Elasticsearch",
 				LastSyncAt: time.Now(),

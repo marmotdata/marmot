@@ -3,8 +3,8 @@
   "trace": [
     "run counters (P2-13): a first run into an empty zone creates every expected asset (5) and every expected edge (4); every edge joins two expected assets, so none is dropped for a missing endpoint",
     "plugins/firebase/firebase/source.go Validate: ApplyDefaults, so include_subcollections true, max_collection_depth 2, sample_documents 20; the test turns include_realtime_database and include_project_details off because both call Firebase management APIs the Firestore emulator does not serve, and names databases [(default)] because the emulator has no database list API (Config.Databases description)",
-    "firestore.go discoverFirestore: one Database asset per configured database, name firestore/<id>, description 'Firestore database <id>', metadata database_id and database_kind=firestore only (no admin details when databases are named, so no free_tier); project details absent",
-    "firestore.go discoverCollections + collectionAsset: one Collection asset per root collection and per subcollection id under it (grouped across parent documents, depth 2), name firestore/<db>/<path>, description 'Firestore collection <path> in database <db>', metadata database_id, collection_id, collection_path, depth, sampled_documents, plus collection_group_id and parent_path for subcollections; a CONTAINS edge from the parent (database or collection)",
+    "firestore.go discoverFirestore: one Database asset per configured database, name firestore/<id>, no description, metadata database_id and database_kind=firestore only (no admin details when databases are named, so no free_tier); project details absent",
+    "firestore.go discoverCollections + collectionAsset: one Collection asset per root collection and per subcollection id under it (grouped across parent documents, depth 2), name firestore/<db>/<path>, no description, metadata database_id, collection_id, collection_path, depth, sampled_documents, plus collection_group_id and parent_path for subcollections; a CONTAINS edge from the parent (database or collection)",
     "schema.go inferColumns: columns sorted by name, type from firestoreValueType (int64 integer, float64 double, map, array, reference, geopoint, timestamp), 'mixed' for more than one non-null type, nullable when a null was seen or the field is missing from a sampled document",
     "client.go firestoreClient: endpoint + disable_auth means the emulator over insecure gRPC",
     "source.go assetMRN + plugin-sdk mrn sanitize: slashes in the single-part name become dashes, so mrn://asset/collection/firebase@<zone>/firestore-(default)-customers-orders",
@@ -18,7 +18,7 @@
       "providers": [
         "Firebase"
       ],
-      "description": "Firestore database (default)",
+      "description": null,
       "tags": [],
       "metadata": {
         "database_id": "(default)",
@@ -32,7 +32,7 @@
       "providers": [
         "Firebase"
       ],
-      "description": "Firestore collection audit in database (default)",
+      "description": null,
       "tags": [],
       "metadata": {
         "database_id": "(default)",
@@ -56,7 +56,7 @@
       "providers": [
         "Firebase"
       ],
-      "description": "Firestore collection customers in database (default)",
+      "description": null,
       "tags": [],
       "metadata": {
         "database_id": "(default)",
@@ -115,7 +115,7 @@
       "providers": [
         "Firebase"
       ],
-      "description": "Firestore collection customers/orders in database (default)",
+      "description": null,
       "tags": [],
       "metadata": {
         "database_id": "(default)",
@@ -146,7 +146,7 @@
       "providers": [
         "Firebase"
       ],
-      "description": "Firestore collection products in database (default)",
+      "description": null,
       "tags": [],
       "metadata": {
         "database_id": "(default)",

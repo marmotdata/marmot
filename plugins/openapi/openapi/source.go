@@ -158,9 +158,6 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 func (s *Source) createServiceAsset(spec *libopenapi.DocumentModel[v3.Document], config *Config) pluginsdk.Asset {
 	serviceName := spec.Model.Info.Title
 	description := spec.Model.Info.Description
-	if description == "" {
-		description = fmt.Sprintf("OpenAPI service: %s", serviceName)
-	}
 
 	mrnValue := s.serviceMRN(spec)
 	openapiVersion := spec.Model.Version
@@ -227,7 +224,7 @@ func (s *Source) createServiceAsset(spec *libopenapi.DocumentModel[v3.Document],
 		MRN:           &mrnValue,
 		Type:          typeService,
 		Providers:     []string{openapiProvider},
-		Description:   &description,
+		Description:   written(description),
 		Metadata:      metadata,
 		Tags:          processedTags,
 		Sources:       []pluginsdk.AssetSource{},
@@ -315,7 +312,7 @@ func (s *Source) createEndpointAssets(spec *libopenapi.DocumentModel[v3.Document
 				ParentMRN:     &parentMrn,
 				Type:          typeEndpoint,
 				Providers:     []string{openapiProvider},
-				Description:   &description,
+				Description:   written(description),
 				Metadata:      metadata,
 				Tags:          processedTags,
 				Sources:       []pluginsdk.AssetSource{},
@@ -366,4 +363,12 @@ func isJSON(path string) bool {
 func isYAML(path string) bool {
 	ext := filepath.Ext(path)
 	return ext == ".yaml" || ext == ".yml"
+}
+
+// written returns the description someone wrote in the source, and nil when there is none.
+func written(description string) *string {
+	if strings.TrimSpace(description) == "" {
+		return nil
+	}
+	return &description
 }

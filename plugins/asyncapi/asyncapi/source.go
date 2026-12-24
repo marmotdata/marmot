@@ -274,11 +274,6 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 func (s *Source) createServiceAsset(doc *asyncapi3.Document) pluginsdk.Asset {
 	serviceName := doc.Info.Title
-	description := doc.Info.Description
-	if description == "" {
-		description = fmt.Sprintf("AsyncAPI service: %s", serviceName)
-	}
-
 	mrnValue := s.config.AssetMRN("Service", "AsyncAPI", serviceName)
 
 	metadata := map[string]interface{}{
@@ -341,7 +336,7 @@ func (s *Source) createServiceAsset(doc *asyncapi3.Document) pluginsdk.Asset {
 		MRN:         &mrnValue,
 		Type:        "Service",
 		Providers:   []string{"AsyncAPI"},
-		Description: &description,
+		Description: written(doc.Info.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{
@@ -527,11 +522,6 @@ func (s *Source) createGenericChannelAsset(doc *asyncapi3.Document, channelName 
 		name = channel.Address
 	}
 
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("Channel: %s", channelName)
-	}
-
 	mrnValue := s.channelMRN(doc, name)
 
 	metadata := map[string]interface{}{
@@ -557,7 +547,7 @@ func (s *Source) createGenericChannelAsset(doc *asyncapi3.Document, channelName 
 		MRN:         &mrnValue,
 		Type:        "Channel",
 		Providers:   []string{"AsyncAPI"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{
@@ -959,4 +949,12 @@ func (s *Source) cleanMetadata(metadata map[string]interface{}) map[string]inter
 func isAsyncAPIFile(path string) bool {
 	ext := strings.ToLower(filepath.Ext(path))
 	return ext == ".yaml" || ext == ".yml" || ext == ".json"
+}
+
+// written returns the description someone wrote in the source, and nil when there is none.
+func written(description string) *string {
+	if strings.TrimSpace(description) == "" {
+		return nil
+	}
+	return &description
 }

@@ -449,12 +449,13 @@ func (s *Source) discoverDatasets(ctx context.Context) ([]pluginsdk.Asset, error
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, assetMetadata)
 
 		assets = append(assets, pluginsdk.Asset{
-			Name:      &datasetID,
-			MRN:       &mrnValue,
-			Type:      "Dataset",
-			Providers: []string{"BigQuery"},
-			Metadata:  assetMetadata,
-			Tags:      processedTags,
+			Name:        &datasetID,
+			MRN:         &mrnValue,
+			Type:        "Dataset",
+			Providers:   []string{"BigQuery"},
+			Description: said(metadata.Description),
+			Metadata:    assetMetadata,
+			Tags:        processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "BigQuery",
 				LastSyncAt: time.Now(),
@@ -589,18 +590,14 @@ func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]plugin
 		}
 
 		var assetType string
-		var assetDesc string
 
 		switch tableType {
 		case TableTypeTable:
 			assetType = "Table"
-			assetDesc = fmt.Sprintf("BigQuery table %s.%s in project %s", datasetID, tableID, s.config.ProjectID)
 		case TableTypeView:
 			assetType = "View"
-			assetDesc = fmt.Sprintf("BigQuery view %s.%s in project %s", datasetID, tableID, s.config.ProjectID)
 		case TableTypeExternal:
 			assetType = "ExternalTable"
-			assetDesc = fmt.Sprintf("BigQuery external table %s.%s in project %s", datasetID, tableID, s.config.ProjectID)
 		default:
 			continue
 		}
@@ -628,7 +625,7 @@ func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]plugin
 			MRN:         &mrnValue,
 			Type:        assetType,
 			Providers:   []string{"BigQuery"},
-			Description: &assetDesc,
+			Description: said(metadata.Description),
 			Metadata:    assetMetadata,
 			Schema:      schema,
 			Tags:        processedTags,
@@ -783,4 +780,12 @@ func (s *Source) extractRequiredFields(fields bigquery.Schema) []string {
 		}
 	}
 	return required
+}
+
+// said returns the description someone wrote in the source, and nil when there is none.
+func said(description string) *string {
+	if strings.TrimSpace(description) == "" {
+		return nil
+	}
+	return &description
 }

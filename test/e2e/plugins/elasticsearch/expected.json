@@ -5,7 +5,7 @@
     "volatile_metadata kinds from the plugin source: creation_date timestamp (elasticsearch/source.go:311 _cat creation.date.string (ISO 8601 UTC)); uuid nonempty (elasticsearch/source.go:306 _cat uuid string)",
     "plugins/elasticsearch/elasticsearch/source.go Validate: include_data_streams, include_aliases and include_index_stats default true when absent; include_system_indices false, so every name starting with '.' is skipped, including the data stream's .ds-* backing index",
     "source.go getClusterName: cluster_name e2e from compose.yml",
-    "source.go discoverIndices: _cat/indices, one Table per index, description 'Elasticsearch index <name> in cluster e2e', metadata cluster, index_name, health (green, no replicas), status open, uuid, shards (pri), replicas (rep), docs_count (refreshed writes in fixture/seed.json), creation_date (uuid and date volatile)",
+    "source.go discoverIndices: _cat/indices, one Table per index, no description, metadata cluster, index_name, health (green, no replicas), status open, uuid, shards (pri), replicas (rep), docs_count (refreshed writes in fixture/seed.json), creation_date (uuid and date volatile)",
     "source.go flattenMappingProperties: one column per leaf field, nested properties joined with '.', name and type plus analyzer and index (as text) when set; the order follows Go map iteration, so the test compares columns sorted by name (listed here sorted)",
     "source.go discoverDataStreams: Data Stream asset with cluster, data_stream_name, timestamp_field @timestamp, backing_indices 1, generation 1, status GREEN, ilm_policy empty (no policy), template e2e-events; its CONTAINS edge to the .ds backing index is skipped as a system index",
     "source.go discoverAliases: _cat/aliases grouped by alias, metadata cluster, alias_name, indices joined with ',', is_write_index ('true' only when cat says true), filter_defined (cat filter '*'); a REFERENCES edge from the alias to each index",
@@ -24,7 +24,7 @@
       "providers": [
         "Elasticsearch"
       ],
-      "description": "Elasticsearch index products in cluster e2e",
+      "description": null,
       "tags": [],
       "metadata": {
         "cluster": "e2e",
@@ -76,7 +76,7 @@
       "providers": [
         "Elasticsearch"
       ],
-      "description": "Elasticsearch index products-archive in cluster e2e",
+      "description": null,
       "tags": [],
       "metadata": {
         "cluster": "e2e",
@@ -106,7 +106,7 @@
       "providers": [
         "Elasticsearch"
       ],
-      "description": "Elasticsearch index orders in cluster e2e",
+      "description": null,
       "tags": [],
       "metadata": {
         "cluster": "e2e",
@@ -140,7 +140,7 @@
       "providers": [
         "Elasticsearch"
       ],
-      "description": "Elasticsearch data stream events-stream in cluster e2e",
+      "description": null,
       "tags": [],
       "metadata": {
         "cluster": "e2e",
@@ -160,7 +160,7 @@
       "providers": [
         "Elasticsearch"
       ],
-      "description": "Elasticsearch alias catalog in cluster e2e",
+      "description": null,
       "tags": [],
       "metadata": {
         "cluster": "e2e",
@@ -177,7 +177,7 @@
       "providers": [
         "Elasticsearch"
       ],
-      "description": "Elasticsearch alias cheap in cluster e2e",
+      "description": null,
       "tags": [],
       "metadata": {
         "cluster": "e2e",

@@ -117,14 +117,11 @@ func (s *Source) discoverCollections(ctx context.Context, dbName string) ([]plug
 		}
 
 		var assetType string
-		var assetDesc string
 
 		if isView {
 			assetType = "View"
-			assetDesc = fmt.Sprintf("MongoDB view %s.%s", dbName, collName)
 		} else {
 			assetType = "Collection"
-			assetDesc = fmt.Sprintf("MongoDB collection %s.%s", dbName, collName)
 		}
 
 		mrnValue := assetMRN(s.config, assetType, dbName, collName)
@@ -134,13 +131,12 @@ func (s *Source) discoverCollections(ctx context.Context, dbName string) ([]plug
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
 		asset := pluginsdk.Asset{
-			Name:        &collName,
-			MRN:         &mrnValue,
-			Type:        assetType,
-			Providers:   []string{"MongoDB"},
-			Description: &assetDesc,
-			Metadata:    metadata,
-			Tags:        processedTags,
+			Name:      &collName,
+			MRN:       &mrnValue,
+			Type:      assetType,
+			Providers: []string{"MongoDB"},
+			Metadata:  metadata,
+			Tags:      processedTags,
 			Sources: []pluginsdk.AssetSource{{
 				Name:       "MongoDB",
 				LastSyncAt: time.Now(),

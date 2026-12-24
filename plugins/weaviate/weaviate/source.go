@@ -242,13 +242,12 @@ func (d *discovery) addCollection(cl class, tenants []tenant, aliases []string) 
 func (d *discovery) addAlias(a alias) {
 	mrnValue := d.config.AssetMRN(aliasType, provider, a.Alias)
 	d.result.Assets = append(d.result.Assets, pluginsdk.Asset{
-		MRN:         &mrnValue,
-		Name:        ptr(a.Alias),
-		Type:        aliasType,
-		Providers:   []string{provider},
-		Description: ptr(fmt.Sprintf("Weaviate alias of collection %s", a.Class)),
-		Metadata:    map[string]any{"alias_name": a.Alias, "collection_name": a.Class},
-		Tags:        d.config.Tags,
+		MRN:       &mrnValue,
+		Name:      ptr(a.Alias),
+		Type:      aliasType,
+		Providers: []string{provider},
+		Metadata:  map[string]any{"alias_name": a.Alias, "collection_name": a.Class},
+		Tags:      d.config.Tags,
 	})
 	// The same edge the qdrant and elasticsearch plugins draw from an alias to what it points at.
 	d.result.Lineage = append(d.result.Lineage, pluginsdk.LineageEdge{Source: mrnValue, Target: d.collectionMRN(a.Class), Type: "REFERENCES"})

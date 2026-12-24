@@ -304,14 +304,13 @@ func (s *Source) buildAssets(objects []object, ts *timescaleInfo) []pluginsdk.As
 		}
 
 		mrnValue := objectMRN(s.config, obj)
-		description := fmt.Sprintf("%s %s.%s in database %s", describeKind(metadata), obj.Schema, obj.Name, obj.Database)
 
 		asset := pluginsdk.Asset{
 			Name:        &obj.Name,
 			MRN:         &mrnValue,
 			Type:        assetType,
 			Providers:   []string{provider},
-			Description: &description,
+			Description: written(obj.Comment),
 			Metadata:    metadata,
 			Schema:      make(map[string]string),
 			Tags:        pluginsdk.InterpolateTags(s.config.Tags, metadata),
@@ -341,24 +340,6 @@ func (s *Source) buildAssets(objects []object, ts *timescaleInfo) []pluginsdk.As
 	return assets
 }
 
-// describeKind names the object in prose for the asset description.
-func describeKind(metadata map[string]interface{}) string {
-	if metadata["continuous_aggregate"] == true {
-		return "TimescaleDB continuous aggregate"
-	}
-	if metadata["hypertable"] == true {
-		return "TimescaleDB hypertable"
-	}
-	switch metadata["object_type"] {
-	case "view":
-		return "PostgreSQL view"
-	case "materialized_view":
-		return "PostgreSQL materialized view"
-	default:
-		return "PostgreSQL table"
-	}
-}
-
 // assetMRN is the single place a TimescaleDB MRN is built. Object discovery, foreign keys and view lineage all go through it so the three can never drift into addressing the same table differently. The path runs from the database down under the PostgreSQL provider, byte for byte what the PostgreSQL plugin produces, so a run of either plugin against the same server updates the same assets instead of duplicating them.
 func assetMRN(cfg *Config, assetType string, path ...string) string {
 	return cfg.AssetMRN(assetType, provider, path...)
@@ -371,4 +352,12 @@ func objectMRN(cfg *Config, obj object) string {
 		assetType = "View"
 	}
 	return assetMRN(cfg, assetType, obj.Database, obj.Schema, obj.Name)
+}
+
+// written returns the description someone wrote in the source, and nil when there is none.
+func written(description string) *string {
+	if strings.TrimSpace(description) == "" {
+		return nil
+	}
+	return &description
 }

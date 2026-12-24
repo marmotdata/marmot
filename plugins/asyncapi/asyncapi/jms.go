@@ -1,7 +1,6 @@
 package asyncapi
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/charlie-haley/asyncapi-go/asyncapi3"
@@ -21,11 +20,6 @@ func (s *Source) createJMSDestination(doc *asyncapi3.Document, channelName strin
 	assetType := "Queue"
 	if binding.DestinationType == "topic" {
 		assetType = "Topic"
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("JMS %s for channel %s", assetType, channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, assetType, "JMS", name)
@@ -55,7 +49,7 @@ func (s *Source) createJMSDestination(doc *asyncapi3.Document, channelName strin
 		MRN:         &mrnValue,
 		Type:        assetType,
 		Providers:   []string{"JMS"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{

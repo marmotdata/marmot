@@ -62,7 +62,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave table public.daily in database analytics",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -138,7 +138,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave table shop.orders in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -184,7 +184,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave source shop.clicks in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -230,7 +230,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave source shop.events in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -273,7 +273,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave table shop.events_table in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -315,7 +315,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave materialized view shop.order_totals in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -356,7 +356,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave materialized view shop.big_spenders in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -391,7 +391,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave materialized view shop.page_views in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -426,7 +426,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave materialized view shop.event_kinds in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -461,7 +461,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave view shop.customer_names in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -495,7 +495,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave index shop.idx_orders_customer in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -515,7 +515,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave sink shop.order_totals_blackhole in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -559,7 +559,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave sink shop.order_totals_pg in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -610,7 +610,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave sink shop.clicks_kafka in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",
@@ -650,7 +650,7 @@
       "providers": [
         "RisingWave"
       ],
-      "description": "RisingWave function shop.add_tax(numeric) in database dev",
+      "description": null,
       "tags": [],
       "metadata": {
         "host": "${HOST}",

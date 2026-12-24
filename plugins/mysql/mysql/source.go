@@ -376,14 +376,11 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 		}
 
 		var assetType string
-		var assetDesc string
 
 		if strings.Contains(strings.ToUpper(objectType), "VIEW") {
 			assetType = "View"
-			assetDesc = fmt.Sprintf("MySQL view %s.%s in database %s", schemaName, objectName, dbName)
 		} else {
 			assetType = "Table"
-			assetDesc = fmt.Sprintf("MySQL table %s.%s in database %s", schemaName, objectName, dbName)
 		}
 
 		mrnValue := assetMRN(s.config, assetType, dbName, objectName)
@@ -395,7 +392,7 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 			MRN:         &mrnValue,
 			Type:        assetType,
 			Providers:   []string{"MySQL"},
-			Description: &assetDesc,
+			Description: said(description.String),
 			Metadata:    metadata,
 			Tags:        processedTags,
 			Sources: []pluginsdk.AssetSource{{
@@ -672,4 +669,12 @@ func (s *Source) databaseAsset() pluginsdk.Asset {
 			Priority:   1,
 		}},
 	}
+}
+
+// said returns the description someone wrote in the source, and nil when there is none.
+func said(description string) *string {
+	if strings.TrimSpace(description) == "" {
+		return nil
+	}
+	return &description
 }

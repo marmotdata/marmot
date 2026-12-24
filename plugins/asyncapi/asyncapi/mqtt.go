@@ -1,7 +1,6 @@
 package asyncapi
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/charlie-haley/asyncapi-go/asyncapi3"
@@ -14,11 +13,6 @@ func (s *Source) createMQTTTopic(doc *asyncapi3.Document, channelName string, ch
 	name := channelName
 	if channel.Address != "" {
 		name = channel.Address
-	}
-
-	description := channel.Description
-	if description == "" {
-		description = fmt.Sprintf("MQTT topic for channel %s", channelName)
 	}
 
 	mrnValue := s.brokerMRN(doc, channel, "Topic", "MQTT", name)
@@ -47,7 +41,7 @@ func (s *Source) createMQTTTopic(doc *asyncapi3.Document, channelName string, ch
 		MRN:         &mrnValue,
 		Type:        "Topic",
 		Providers:   []string{"MQTT"},
-		Description: &description,
+		Description: written(channel.Description),
 		Metadata:    s.cleanMetadata(metadata),
 		Tags:        processedTags,
 		Sources: []pluginsdk.AssetSource{{
