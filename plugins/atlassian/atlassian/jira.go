@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -84,6 +85,7 @@ func (b *builder) jira(ctx context.Context) error {
 	for _, k := range b.config.Projects {
 		if !slices.ContainsFunc(projects, func(p jiraProject) bool { return p.Key == k }) {
 			log.Warn().Str("project", k).Msg("Configured Jira project is not on the site, or the credential cannot browse it")
+			b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Under: b.config.AssetMRN(projectType, jiraProvider, b.host, k), Type: projectType, Reason: "Some Jira projects the pipeline names are not on the site, or the login may not browse them. Take those that are gone out of the pipeline."})
 		}
 	}
 	for i := range projects {

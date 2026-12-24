@@ -100,7 +100,7 @@ func Meta() pluginsdk.Meta {
 		Icon:                         "atlassian",
 		Category:                     "knowledge",
 		Status:                       "experimental",
-		Features:                     []string{"Assets", "Lineage", "Documentation", "Tools", "Triggers"},
+		Features:                     []string{"Assets", "Lineage", "Documentation", "Tools", "Triggers", "Unread Parts"},
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{

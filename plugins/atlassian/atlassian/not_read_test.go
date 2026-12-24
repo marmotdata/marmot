@@ -39,3 +39,14 @@ func TestARefusedKindIsNamedAsUnread(t *testing.T) {
 	assert.Equal(t, map[string]bool{pageType: true, issueType: true}, kinds)
 	assert.Contains(t, result.NotRead[0].Reason, "could not be listed")
 }
+
+func TestAConfiguredSpaceOrProjectNobodyShowsIsUnread(t *testing.T) {
+	f := newFake(t)
+	result := f.discover(t, f.tokenConfig(map[string]any{"spaces": []string{"GONE"}, "projects": []string{"NOPE"}}))
+	kinds := map[string]string{}
+	for _, n := range result.NotRead {
+		kinds[n.Type] = n.Under
+	}
+	assert.Contains(t, kinds[spaceType], ".gone")
+	assert.Contains(t, kinds[projectType], ".nope")
+}
