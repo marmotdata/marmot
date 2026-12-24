@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
+	import { shownTags } from '#lib/utils/tags.ts';
 
 	interface Props {
 		label: string;
@@ -27,6 +28,8 @@
 
 	// A short list of free values: type one and press Enter, and each shows as a removable tag below the field
 	let draft = $state('');
+	// A configuration sent to the API may hold a value twice or an empty one
+	const shown = $derived(shownTags(values));
 
 	function add() {
 		const value = draft.trim();
@@ -34,7 +37,7 @@
 			draft = '';
 			return;
 		}
-		onchange?.([...values, value]);
+		onchange?.([...shown, value]);
 		draft = '';
 	}
 </script>
@@ -45,7 +48,7 @@
 		{help}
 		{error}
 		{mono}
-		required={required && values.length === 0}
+		required={required && shown.length === 0}
 		optional={!required}
 		placeholder={placeholder ?? m.pipelines_press_enter_hint()}
 		value={draft}
@@ -59,12 +62,12 @@
 		}}
 		onmm-change={add}
 	></mm-text-field>
-	{#if values.length > 0}
+	{#if shown.length > 0}
 		<div class="mm-cluster" style="--mm-gap: var(--space-2)">
-			{#each values as value (value)}
+			{#each shown as value (value)}
 				<mm-tag
 					removable
-					onmm-remove={() => onchange?.(values.filter((v) => v !== value))}
+					onmm-remove={() => onchange?.(shown.filter((v) => v !== value))}
 					class={mono ? 'mm-mono' : undefined}
 				>
 					{value}
