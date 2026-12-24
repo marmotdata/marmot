@@ -4,6 +4,7 @@ package pinot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -151,6 +152,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	// Two tables may consume the same topic; the topic is one asset.
 	streamAssets := make(map[string]pluginsdk.Asset)
+	unread := 0
+	var lastErr error
 
 	for _, table := range tables {
 		if s.config.ExcludeSystemTables && strings.HasPrefix(table, "_") {
@@ -159,8 +162,14 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 
 		discovered, err := s.discoverTable(ctx, client, table, version)
+		if errors.Is(err, errNoTable) {
+			continue
+		}
 		if err != nil {
-			log.Warn().Err(err).Str("table", table).Msg("Failed to discover table")
+			log.Warn().Err(err).Str("table", table).Msg("Failed to read table, cataloguing its name only")
+			unread++
+			lastErr = err
+			assets = append(assets, s.listedTable(table))
 			continue
 		}
 
@@ -175,6 +184,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 				Type:   "FEEDS",
 			})
 		}
+	}
+
+	// With no table read at all, their names would only replace what earlier runs found.
+	if unread > 0 && unread == len(assets) {
+		return nil, fmt.Errorf("no table could be read: %w", lastErr)
 	}
 
 	// Sorted so two runs over the same cluster produce the same order.
@@ -228,7 +242,7 @@ func (s *Source) discoverTable(ctx context.Context, client *Client, table, versi
 		return nil, fmt.Errorf("getting table config: %w", err)
 	}
 	if len(configs) == 0 {
-		return nil, fmt.Errorf("controller returned no config for table")
+		return nil, errNoTable
 	}
 
 	// A hybrid table has an OFFLINE and a REALTIME config. The OFFLINE one
@@ -636,4 +650,19 @@ func (s *Source) zoneBindings() []pluginsdk.ZoneBinding {
 		bindings = append(bindings, pluginsdk.ZoneBinding{Provider: provider, Host: host, Zone: s.config.Zone})
 	}
 	return bindings
+}
+
+// errNoTable says that the controller does not have what was asked for, such as a table deleted during the run.
+var errNoTable = errors.New("not found")
+
+// listedTable is a table the source lists but whose details could not be read. It is sent by name, since what a run leaves out is taken for removed, and the next run that can read it fills in the rest.
+func (s *Source) listedTable(table string) pluginsdk.Asset {
+	mrnValue := s.config.AssetMRN("Table", provider, table)
+	return pluginsdk.Asset{
+		Name:      &table,
+		MRN:       &mrnValue,
+		Type:      "Table",
+		Providers: []string{provider},
+		Tags:      pluginsdk.InterpolateTags(s.config.Tags, nil),
+	}
 }
