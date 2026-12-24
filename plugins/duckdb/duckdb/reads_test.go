@@ -2,6 +2,7 @@ package duckdb
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -129,4 +130,73 @@ func TestOrdinaryStatementsHaveACompletePlan(t *testing.T) {
 			assert.False(t, plan.Incomplete, statement)
 		}
 	}
+}
+
+// Each statement names orders alone and reads something of what it does not name.
+func TestFunctionsThatReadWhatATextSays(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shop.duckdb")
+	db, err := sql.Open("duckdb", path)
+	require.NoError(t, err)
+	_, err = db.Exec("CREATE TABLE orders (id INT); CREATE TABLE payroll (id INT, salary INT); INSERT INTO payroll VALUES (1, 31337); CREATE SEQUENCE seq; CREATE VIEW v AS SELECT 1 AS a")
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	s, raw := &Source{}, pluginsdk.RawConfig{"path": path}
+	plan := func(statement string) (*pluginsdk.QueryPlan, error) {
+		return s.PlanQuery(t.Context(), raw, pluginsdk.QueryRequest{Statement: statement})
+	}
+
+	for _, call := range []string{
+		"json_serialize_plan('SELECT max(salary) FROM payroll', optimize := true)",
+		"JSON_Serialize_Plan('FROM payroll')",
+		`"json_serialize_plan"('FROM payroll')`,
+		"system.main.json_serialize_plan('FROM payroll')",
+		"'FROM payroll'.json_serialize_plan(optimize := true)",
+		"list_transform(['FROM payroll'], lambda q: json_serialize_plan(q))",
+		"[json_serialize_plan(q) FOR q IN ['FROM payroll']]",
+		"max(json_serialize_plan('FROM payroll')) OVER ()",
+		"(WITH t AS (SELECT json_serialize_plan('FROM payroll') AS p) SELECT p FROM t)",
+	} {
+		_, err := plan("SELECT " + call + " FROM orders")
+		assert.ErrorContains(t, err, "json_serialize_plan", call)
+	}
+	for _, statement := range []string{
+		"SELECT max(pg_get_viewdef(n)) FROM range(0, 100) r(n)",
+		"SELECT pg_get_constraintdef(1), id FROM orders",
+		"SELECT pg_get_constraintdef(1, true), id FROM orders",
+		"SELECT format_type(1, 1), id FROM orders",
+		"SELECT currval('seq'), id FROM orders",
+		"SELECT * FROM histogram_values(payroll, salary)",
+		"SELECT t FROM (WITH duckdb_views AS (SELECT 1 AS x) SELECT * FROM duckdb_views), (SELECT sql AS t FROM duckdb_views), orders",
+		"SELECT * FROM (WITH Sqlite_Master AS (SELECT 1 AS x) SELECT * FROM sqlite_master) a, sqlite_master, orders",
+	} {
+		got, err := plan(statement)
+		if assert.NoError(t, err, statement) {
+			assert.True(t, got.Incomplete, statement)
+		}
+	}
+}
+
+// A new version of DuckDB can bring a function that reads what the statement does not name. When this fails, read what each new function does, put it in runsText or readsCatalog if it is one of those, and then add it to the file. Table functions need no place in them, since every one outside safeTableFunctions makes a plan incomplete.
+func TestFunctionsOfDuckDB(t *testing.T) {
+	known, err := os.ReadFile("testdata/functions.txt")
+	require.NoError(t, err)
+	db, err := sql.Open("duckdb", "")
+	require.NoError(t, err)
+	defer db.Close()
+	rows, err := db.Query("SELECT DISTINCT function_type || ' ' || function_name, function_name, coalesce(macro_definition, '') FROM duckdb_functions() WHERE internal ORDER BY ALL")
+	require.NoError(t, err)
+	defer rows.Close()
+	listed := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(string(known)), "\n") {
+		listed[line] = true
+	}
+	for rows.Next() {
+		var function, name, definition string
+		require.NoError(t, rows.Scan(&function, &name, &definition))
+		assert.True(t, listed[function], "%s is new", function)
+		if strings.HasPrefix(function, "macro ") && strings.Contains(strings.ToLower(definition), "select") {
+			assert.True(t, readsCatalog[name], "%s holds a query: %s", name, definition)
+		}
+	}
+	require.NoError(t, rows.Err())
 }

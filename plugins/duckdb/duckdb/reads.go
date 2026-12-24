@@ -19,6 +19,16 @@ var safeTableFunctions = map[string]bool{
 // outsideFunction matches the table functions that read files or other systems. The connection refuses them too, but only when the statement runs.
 var outsideFunction = regexp.MustCompile(`(?i)^(read_|sniff_|parquet_|glob$)|_scan(_auto)?$`)
 
+var (
+	// runsText are the functions that work on a statement given to them as text. The plan of one has the tables' names, columns and, once optimised, some of their values.
+	runsText = map[string]bool{"json_serialize_plan": true}
+	// readsCatalog are the functions other than table functions that read a definition, a sequence or the file itself, which the statement does not name. TestFunctionsOfDuckDB holds the list of all functions these were chosen from.
+	readsCatalog = map[string]bool{
+		"pg_get_viewdef": true, "pg_get_constraintdef": true, "format_type": true, "get_block_size": true,
+		"currval": true, "nextval": true, "setval": true,
+	}
+)
+
 // tableRef is a schema-qualified table or view name, in the same shape discovery addresses one by.
 type tableRef struct {
 	schema, table string
@@ -32,14 +42,16 @@ type tableReader struct {
 	// views holds each view's definition, and an empty one for a table.
 	views  map[tableRef]string
 	macros map[string]bool
-	found  []tableRef
-	opened map[tableRef]bool
+	// builtin are the views DuckDB itself has.
+	builtin map[string]bool
+	found   []tableRef
+	opened  map[tableRef]bool
 	// unsure is set when the tables found may not be all.
 	unsure bool
 }
 
 func readTables(ctx context.Context, db *sql.DB, statement string) (*tableReader, error) {
-	r := &tableReader{db: db, views: map[tableRef]string{}, macros: map[string]bool{}, opened: map[tableRef]bool{}}
+	r := &tableReader{db: db, views: map[tableRef]string{}, macros: map[string]bool{}, builtin: map[string]bool{}, opened: map[tableRef]bool{}}
 	if err := db.QueryRowContext(ctx, "SELECT current_database()").Scan(&r.database); err != nil {
 		return nil, fmt.Errorf("reading the database's name: %w", err)
 	}
@@ -51,6 +63,12 @@ func readTables(ctx context.Context, db *sql.DB, statement string) (*tableReader
 	}
 	err = r.each(ctx, "SELECT DISTINCT function_name, '', '' FROM duckdb_functions() WHERE NOT internal", func(row [3]string) {
 		r.macros[strings.ToLower(row[0])] = true
+	})
+	if err != nil {
+		return nil, err
+	}
+	err = r.each(ctx, "SELECT DISTINCT view_name, '', '' FROM duckdb_views() WHERE internal", func(row [3]string) {
+		r.builtin[strings.ToLower(row[0])] = true
 	})
 	if err != nil {
 		return nil, err
@@ -157,9 +175,13 @@ func (r *tableReader) walk(ctx context.Context, v any, schema string, given map[
 		default:
 			r.unsure = r.unsure || !knownParts.MatchString(kind)
 		}
-		if name, ok := v["function_name"].(string); ok && r.macros[strings.ToLower(name)] {
+		if name, ok := v["function_name"].(string); ok {
+			name = strings.ToLower(name)
+			if runsText[name] {
+				return fmt.Errorf("planning statement: %s reads what a text says, which Marmot does not allow", name)
+			}
 			// A macro can hold a query of its own
-			r.unsure = true
+			r.unsure = r.unsure || r.macros[name] || readsCatalog[name]
 		}
 		switch kind {
 		case "BASE_TABLE":
@@ -210,7 +232,7 @@ func (r *tableReader) table(ctx context.Context, v map[string]any, viewSchema st
 		}
 	}
 	if len(refs) != 1 {
-		r.unsure = r.unsure || len(refs) > 1 || schema != "" || !given[strings.ToLower(name)]
+		r.unsure = r.unsure || len(refs) > 1 || schema != "" || !given[strings.ToLower(name)] || r.builtin[strings.ToLower(name)]
 		return nil
 	}
 	ref := refs[0]
