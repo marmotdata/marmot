@@ -3,6 +3,7 @@ package assistant
 import (
 	"fmt"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -39,14 +40,27 @@ func coreSources(t *testing.T) Sources {
 		"postgresql":    {Settings: apart, User: "user", Database: "query_database", Encrypts: &install.Encryption{Setting: "ssl_mode", Values: []string{"disable", "require", "verify-ca", "verify-full"}, Opens: "disable"}},
 		"mysql":         {Settings: apart, User: "user", Database: "database", Encrypts: &install.Encryption{Setting: "tls", Values: []string{"false", "true", "skip-verify", "preferred"}, Opens: "false"}},
 		"mongodb":       {Settings: apart, User: "user", Encrypts: &install.Encryption{Setting: "tls", Opens: "true"}},
-		"mssql":         {Settings: apart, User: "user", Database: "database"},
-		"cassandra":     {Settings: recognise.Settings{Host: "hosts", Port: "port"}, User: "username"},
+		"mssql":         {Settings: apart, User: "user", Database: "database", Encrypts: &install.Encryption{Setting: "encrypt", Opens: "true"}},
+		"cassandra":     {Settings: recognise.Settings{Host: "hosts", Port: "port"}, User: "username", Encrypts: &install.Encryption{Setting: "ssl", Opens: "true"}},
 		"elasticsearch": {Settings: recognise.Settings{URL: "addresses"}, List: true, User: "username"},
-		"temporal":      {Settings: recognise.Settings{Address: "host_port"}},
+		"temporal":      {Settings: recognise.Settings{Address: "host_port"}, Encrypts: &install.Encryption{Setting: "tls", Opens: "false"}},
 		"neo4j":         {User: "username"},
 		"github":        {Account: "owner"},
 		"snowflake":     {User: "user", Account: "account", Shares: []string{"role", "warehouse"}},
 	}}
+}
+
+// The other tests give what the plugins call their settings by hand, so this one holds the build to it.
+func TestTheBuildKnowsWhatThePageNeeds(t *testing.T) {
+	m, err := install.CoreManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for plugin, want := range coreSources(t).Connects {
+		if got := m.Plugins[plugin].Connects; !reflect.DeepEqual(got, &want) {
+			t.Errorf("%s: the build has %+v and the page needs %+v: run go run ./tools/plugin-pin -all", plugin, got, want)
+		}
+	}
 }
 
 func TestPrepareConnection(t *testing.T) {
@@ -531,5 +545,83 @@ func TestPrepareWhatOnlyFilesName(t *testing.T) {
 	}
 	if !slices.Equal(pages, want) {
 		t.Errorf("%+v", pages)
+	}
+}
+
+func TestAsksIn(t *testing.T) {
+	for text, want := range map[string]int{
+		"": 0, "postgres on db.internal, no hassle": 0,
+		"sslmode is require": 2, "PGSSLMODE=require": 2, "SSL Mode=Require": 2, "SSL is required": 2, "it must be encrypted": 2, "TLS only": 2, "mTLS": 2, "STARTTLS": 2, "useSSL=true": 2,
+		"ssl: {rejectUnauthorized: false}": 2, "sslrootcert=system": 2, "tls_skip_verify=true": 2, "--skip-tls-verify": 2, "verify_ssl: false": 2, "ssl=whatever": 2, "sslmode=no-verify": 2,
+		"SslMode=VerifyFull": 4, "sslmode verify_full": 4, "ssl, sslmode=verify-ca": 3, "ssl sslmode=verify-full": 4,
+		"without TLS": 0, "no ssl": 0, "sslmode=disable": 0, "ssl: false": 0, "ssl: 'off'": 0, "useSSL=false": 0, "--skip-ssl": 0, "--disable-tls": 0, "unencrypted": 0, "not encrypted": 0, "it isn't encrypted": 0,
+		"SSL is not needed": 0, "TLS isn't on": 0, "don’t use TLS": 0, "SSL off": 0, "Encrypt=Optional": 1, "without any encryption": 0, "ssl = no": 0,
+		"never without TLS": 2, "not unencrypted": 2, "with TLS\nno database": 2, "with TLS no database": 2, "without ssl\nsorry, with ssl": 2, "no password, TLS": 2,
+	} {
+		if got, _, _ := asksIn(text); got != want {
+			t.Errorf("%q: %d instead of %d", text, got, want)
+		}
+	}
+}
+
+// What was asked for stays when the host is corrected, unless the new address says otherwise itself or the old one is of another source.
+func TestEncryptionOfAnotherAddress(t *testing.T) {
+	h := newHarness(t, PlanLimits{})
+	h.svc.WithSources(coreSources(t))
+	for words, want := range map[string]int{
+		"postgres://db1/a?sslmode=verify-full\nno, db2":                              4,
+		"postgres://db1/a?sslmode=verify-full\nno, postgres://db2/a":                 4,
+		"postgres://db1/a?sslmode=verify-full\nno, postgres://db2/a?sslmode=disable": 0,
+		"postgres://db1/a?sslmode=verify-full\nno, db2 without TLS":                  0,
+		"mysql://db1/a?tls=true\nand postgres on db2":                                0,
+		"postgres://db2/a?user=me&password=x&sslmode=require":                        2,
+	} {
+		if got, _ := encryptionAsked(words, place{host: "db2"}, h.svc.sources.protocolOf("postgresql")); got != want {
+			t.Errorf("%q: %d instead of %d", words, got, want)
+		}
+	}
+}
+
+func TestWithoutPasswordsInWords(t *testing.T) {
+	for _, words := range []string{"PW is the password of marmot", "mongodump --password PW", "login marmot / PW", "log in as marmot with PW", "password=PW&sslmode=require", "http -a marmot:PW db.internal", "DB_PW=PW"} {
+		if got := withoutPasswords(strings.ReplaceAll(words, "=PW", "=Kestrel@77,x")); strings.Contains(got, "Kestrel") || strings.Contains(strings.Replace(got, "DB_PW", "", 1), "PW") {
+			t.Errorf("%q: %q", words, got)
+		}
+	}
+}
+
+func TestWithoutWebLogin(t *testing.T) {
+	for address, want := range map[string]string{
+		"https://bi.internal/browse?login=anna@elsewhere.example": "https://bi.internal/browse",
+		"https://bi.internal:8443/mb/@team/x":                     "https://bi.internal:8443/mb/",
+		"https://bi.internal#a@b":                                 "https://bi.internal",
+		"https://marmot:pa/ss@bi.internal/mb":                     " ",
+		"https://marmot:p@ss/x@bi.internal":                       " ",
+		"https://bi.internal/mb":                                  "https://bi.internal/mb",
+	} {
+		if got := webLogin.ReplaceAllStringFunc(address, withoutWebLogin); got != want {
+			t.Errorf("%s: %q instead of %q", address, got, want)
+		}
+	}
+}
+
+// The password that stayed in the browser fills in the page of its own source and no other.
+func TestKeptFor(t *testing.T) {
+	sources := coreSources(t)
+	for _, tc := range []struct {
+		pasted, path string
+		want         bool
+	}{
+		{"postgres://me:…@db.internal/shop", "/pipelines/new?plugin=postgresql&set.host=db.internal", true},
+		{"mysql -h db.internal -u me -p… shop", "/pipelines/new?plugin=mysql&set.host=db.internal", true},
+		{"DB_HOST=db.internal\nDB_PASSWORD=…", "/pipelines/new?plugin=postgresql&set.host=db.internal", true},
+		{"postgres://me:…@db.internal/shop", "/pipelines/new?plugin=postgresql&set.host=db2.internal", false},
+		{"postgres://me:…@db.internal/shop", "/pipelines/new?plugin=mysql&set.host=db.internal", false},
+		{"postgres://me:…@db.internal/shop", "/pipelines/new?plugin=postgresql", false},
+		{"postgres on db.internal", "/pipelines/new?plugin=postgresql&set.host=db.internal", false},
+	} {
+		if got := sources.keptFor(tc.pasted, tc.path); got != tc.want {
+			t.Errorf("%q and %s: %v", tc.pasted, tc.path, got)
+		}
 	}
 }

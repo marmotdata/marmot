@@ -101,6 +101,8 @@ const maxPrepared = 3
 
 // prepare works out the pages to offer for a call. A host has to stand in words, which is what the person wrote in the conversation, or be one that Marmot found. Without any page, say is what the model hears instead.
 func (s *Service) prepare(ctx context.Context, tr *transport, in prepareInput, words string) (pages []prepared, say string) {
+	// What they ask for may stand behind the password, which takes the rest of its line with it. Nothing of this is on a page, only which of a plugin's own values it means
+	asked := words
 	words = withoutPasswords(words)
 	seen := foundSources(ctx, tr)
 	if in.Host == "" && in.Account == "" && everything.MatchString(strings.TrimSpace(in.Source)) {
@@ -133,6 +135,9 @@ func (s *Service) prepare(ctx context.Context, tr *transport, in prepareInput, w
 		if where, ok = s.sources.writtenAddress(words, plugin, at); !ok {
 			return nil, "Nothing was offered: the person wrote more than one address on that host. Call again with the whole one that is meant, with its port and path, or ask them which."
 		}
+		if rest, plain := strings.CutPrefix(where.site, "http://"); plain && asksBeside(asked, at.host) {
+			where.site = "https://" + rest
+		}
 	}
 
 	// What they said besides the address goes with a source that Marmot found as well
@@ -145,7 +150,7 @@ func (s *Service) prepare(ctx context.Context, tr *transport, in prepareInput, w
 	if v := strings.TrimSpace(in.Name); linkName.MatchString(v) && theirs(v) {
 		extra.Set("name", v)
 	}
-	level, exact := encryptionAsked(words, at)
+	level, exact := encryptionAsked(asked, at, s.sources.protocolOf(plugin))
 	stricter, note := stricterFor(calls.Encrypts, level, exact)
 	if stricter != "" {
 		extra.Set("set."+calls.Encrypts.Setting, stricter)
@@ -181,7 +186,7 @@ func (s *Service) prepare(ctx context.Context, tr *transport, in prepareInput, w
 	set := url.Values{"plugin": {plugin}, "schedule": {"daily"}}
 	label := "Add " + s.sources.name(plugin)
 	if at.host != "" {
-		for setting, v := range s.sources.settingsFor(plugin, at.host, where.port, where.site, at.scheme == "https" || level >= encryptionOn || webEncrypted(words, where.port)) {
+		for setting, v := range s.sources.settingsFor(plugin, at.host, where.port, where.site, at.scheme == "https" || level >= encryptionOn || webEncrypted(asked, where.port)) {
 			set.Set("set."+setting, v)
 		}
 	}
@@ -189,7 +194,7 @@ func (s *Service) prepare(ctx context.Context, tr *transport, in prepareInput, w
 		set.Set("set."+calls.Account, account)
 	}
 	if shown := shownOn(calls, set); shown != "" {
-		label += " at " + shown
+		label += " at " + shortened(shown)
 	}
 	if calls.URL != "" {
 		note = "" // its address says how it is encrypted
@@ -263,7 +268,7 @@ func (s *Sources) name(plugin string) string { return firstOf(s.Names[plugin], p
 
 // shortFor are the words people use for a product that neither its name nor its declaration has.
 var shortFor = map[string]string{
-	"pg": "postgresql", "psql": "postgresql", "mongo": "mongodb", "sqlserver": "mssql", "gh": "github", "ch": "clickhouse", "es": "elasticsearch", "elastic": "elasticsearch", "k8s": "kubernetes", "bq": "bigquery", "gsheets": "googledrive",
+	"pg": "postgresql", "psql": "postgresql", "mongo": "mongodb", "sqlserver": "mssql", "sqlcmd": "mssql", "gh": "github", "ch": "clickhouse", "es": "elasticsearch", "elastic": "elasticsearch", "k8s": "kubernetes", "bq": "bigquery", "gsheets": "googledrive",
 }
 
 var notWord = regexp.MustCompile(`[^\p{L}\p{N}]+`)
@@ -360,6 +365,18 @@ func shownOn(c install.Connects, page url.Values) string {
 	return firstOf(strings.TrimPrefix(on(c.URL), "https://"), on(c.Address), on(c.Host), on(c.Account))
 }
 
+// maxShown is how much of an address a button has room for.
+const maxShown = 50
+
+// shortened is an address for a button. A long one loses its middle, as its end says whose it is.
+func shortened(address string) string {
+	r := []rune(address)
+	if len(r) <= maxShown {
+		return address
+	}
+	return string(r[:maxShown/2-5]) + "…" + string(r[len(r)-maxShown/2-4:])
+}
+
 // filledIn says all that a page has filled in, so that a model can tell what of its call is not there.
 func filledIn(path string) string {
 	u, err := url.Parse(path)
@@ -400,6 +417,32 @@ func (s *Service) personWrote(ctx context.Context, convID string) (words, last s
 // passwordKept is where the browser took a password out of a pasted connection, which the page then has already.
 var passwordKept = regexp.MustCompile(`(?:[:=]["']?|\s(?:-[pPa]|--password)[ =]?)…`)
 
+// keptFor reports whether the password that stayed in the browser is on a page: that of the plugin which reads what was pasted, at the host that stands there.
+func (s *Sources) keptFor(pasted, path string) bool {
+	u, err := url.Parse(path)
+	if err != nil || !passwordKept.MatchString(pasted) {
+		return false
+	}
+	page := u.Query()
+	plugin := page.Get("plugin")
+	c := s.connects(plugin)
+	for _, setting := range []string{c.Host, c.URL, c.Address} {
+		at, ok := splitAddress(page.Get("set."+setting), nil)
+		if setting == "" || !ok || at.host == "" || !wrote(pasted, at.host) {
+			continue
+		}
+		read := schemeOf.FindStringSubmatch(pasted)
+		if read == nil {
+			read = clientOf.FindStringSubmatch(pasted)
+		}
+		return read == nil || s.called(strings.ToLower(read[1])) == plugin || strings.HasPrefix(strings.ToLower(read[1]), "http")
+	}
+	return false
+}
+
+// clientOf is the program a pasted command starts, which says what the address in it is of.
+var clientOf = regexp.MustCompile(`(?i)\b(mysql|mariadb|psql|mongo|redis|clickhouse|elastic|sqlcmd)`)
+
 // offerSources runs a call of prepare_connection: the buttons are shown, and the model hears what they are.
 func (s *Service) offerSources(ctx, saveCtx context.Context, convID, nonce string, tr *transport, in prepareInput, rows *turnRows, sink Sink) string {
 	words, last := s.personWrote(ctx, convID)
@@ -408,7 +451,7 @@ func (s *Service) offerSources(ctx, saveCtx context.Context, convID, nonce strin
 		return note
 	}
 	labels := make([]string, 0, len(pages))
-	left := ""
+	left, kept := "", true
 	for _, p := range pages {
 		if slices.Contains(rows.navigated, p.path) {
 			continue
@@ -419,6 +462,7 @@ func (s *Service) offerSources(ctx, saveCtx context.Context, convID, nonce strin
 		}
 		rows.navigated = append(rows.navigated, p.path)
 		s.offerPage(ctx, saveCtx, convID, tr, p.path, p.label, sink)
+		kept = kept && s.sources.keptFor(last, p.path)
 		labels = append(labels, strconv.Quote(p.label)+", with "+filledIn(p.path)+" filled in")
 	}
 	if len(labels) == 0 {
@@ -431,7 +475,7 @@ func (s *Service) offerSources(ctx, saveCtx context.Context, convID, nonce strin
 		note = " " + note
 	}
 	theyDo := "they enter the rest and the password or key there"
-	if passwordKept.MatchString(last) {
+	if kept {
 		theyDo = "the password they pasted stayed in their browser and is on the page already, so they only check it"
 	}
 	// The name of a container is whatever its owner called it
@@ -471,7 +515,7 @@ func (s *Service) pagesOf(sources []found) []prepared {
 		}
 		label := "Add " + s.sources.name(f.PluginID)
 		if f.Address != "" {
-			label += " at " + f.Address
+			label += " at " + shortened(f.Address)
 		}
 		switch {
 		case f.Seen.Kind == "file":

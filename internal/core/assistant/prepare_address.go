@@ -15,48 +15,121 @@ import (
 
 var (
 	writtenSite = regexp.MustCompile("(?i)https?://[^\\s\"'<>()|,`]+")
+	// webLogin is a web address with an @ in it, which is behind a login or in the path or the query
+	webLogin = regexp.MustCompile(`(?i)\b(https?://)([^\s/?#]*)(\S*@)?\S*`)
+	aHost    = regexp.MustCompile(`(?i)^(?:localhost|[^:]*\.[^:]*)(?::\d{1,5})?$`)
 	// brokenLogin is a login whose password holds a sign that ends one, up to the last @ of the address, and plainLogin is any other
 	brokenLogin = regexp.MustCompile(`://\S*[/?#]\S*@`)
-	plainLogin  = regexp.MustCompile(`(://[^\s:@/]*):[^\s@/]*@`)
+	plainLogin  = regexp.MustCompile(`(://[^\s:@/]*):[^\s/]*@`)
 	// bareLogin is a login without a scheme before it, as in user:password@host and Oracle's user/password@host
 	bareLogin = regexp.MustCompile(`([\w.%+-]+)[:/]\S*@`)
 	// tokenLogin is a login without a password at a service that takes a token there
-	tokenLogin = regexp.MustCompile(`(?i)\b(https?|rediss?|nats)://[^\s/@]+@`)
+	tokenLogin = regexp.MustCompile(`(?i)\b(https?|rediss?|nats)://[^\s/]+@`)
 	// colonLogin is a line of PostgreSQL's file of passwords, host:port:database:user:password
 	colonLogin = regexp.MustCompile(`([^\s:"'` + "`" + `]+:(?:\d+|\*):[^\s:]+:[^\s:]+:)\S+`)
 	onlyHex    = regexp.MustCompile(`(?i)^[0-9a-f:.\[\]]+$`)
 	// flagLogin is a password given to a client by a letter. Only these mean one by it, as -p is a port elsewhere
-	flagLogin = regexp.MustCompile(`(?i)(\b(?:(?:mysql|mariadb)\w*\b[^\n]*?\s(?-i:-p)|redis-cli\b[^\n]*?\s-a\s*|mongo\w*\b[^\n]*?\s(?-i:-p)\s*|sqlcmd\b[^\n]*?\s(?-i:-P)\s*|sshpass\s+-p\s*|curl\b[^\n]*?\s-u\s*[^\s:]+:))(?:"[^"\n]*"|'[^'\n]*'|\S+)`)
+	flagLogin = regexp.MustCompile(`(?i)(\b(?:(?:mysql|mariadb)\w*\b` + goesOn + `\s(?-i:-p)|redis-cli\b` + goesOn + `\s-a\s*|mongo\w*\b` + goesOn + `\s(?-i:-p)\s*|sqlcmd\b` + goesOn + `\s(?-i:-P)\s*|sshpass\s+-p\s*|curl\b` + goesOn + `\s(?:-[a-z]*u|--(?:proxy-)?user)[\s=]*[^\s:]+:|https?\b` + goesOn + `\s(?:-a|--auth)[\s=]*[^\s:]+:))` + aSecret)
+	// longFlag is one given by a name, whichever the client
+	longFlag = regexp.MustCompile(`(?i)(\s--[\w-]*` + secretEnd + `(?:\s+|=))` + aSecret)
+	// headerLogin is one in a header of a request
+	headerLogin = regexp.MustCompile(`(?i)(\b(?:authorization["']?\s*[:=]\s*["']?(?:\w+\s+)?|bearer\s+))[^\s"']+`)
 	// slashLogin is a login with its password behind a slash
-	slashLogin = regexp.MustCompile(`(?i)(\b(?:user|username|login|credentials?|creds)\W+[\w@-]+)/[^\s/]\S*`)
-	// assigned is a value given to a name that ends in a word for a secret, such as DB_PASSWORD
-	assigned = regexp.MustCompile(`(?i)([\w-]*(?:password|passwd|pass|pwd|secret|token|key)["']?\s*=\s*)(?:"[^"\n]*"|'[^'\n]*'|\S+)`)
+	slashLogin = regexp.MustCompile(`(?i)(\b(?:user|username|login|credentials?|creds)\W+[\w@.-]+)\s*/\s*\S+`)
+	// saidLogin is a login in a few words, "log in as marmot with ..."
+	saidLogin = regexp.MustCompile(`(?i)(\b(?:log ?in|login|sign ?in|connect)\s+(?:as|with)\s+(?:user\s+)?\S+\s+(?:with|and|using|/)\s+)\S+`)
+	// beforePassword is one named after it, "... is the password"
+	beforePassword = regexp.MustCompile(`(?i)\S+(\s+(?:is|ist|es|est)\s+(?:the|my|our|its|das|la|le)\s+` + secretWord + `)`)
+	// assigned is a value given to a name that ends in a word for a secret, such as DB_PASSWORD, also on the next line as in YAML
+	assigned = regexp.MustCompile(`(?i)([\w-]*` + secretEnd + `["']?(?:\s*=\s*|[ \t]*:[ \t]*(?:[>|][+-]?[ \t]*\n[ \t]*)?|["']?[ \t]*\n[ \t]*-?[ \t]*["']?value["']?[ \t]*[:=][ \t]*))` + aSecret)
+	// inQuery is one among the parameters of an address, which go on to the next blank as a password may have their signs in it
+	inQuery = regexp.MustCompile(`(?i)([?&;][\w-]*` + secretEnd + `=)\S+`)
+	// inElement is one between the tags of XML
+	inElement = regexp.MustCompile(`(?i)(<[\w:.-]*` + secretEnd + `(?:\s[^<>]*)?>\s*)\S+`)
 	// besidePassword is a word for a secret, not the start of a longer name, and what stands right behind it
-	besidePassword = regexp.MustCompile(`(?i)(^|[^\w.-])` + secretWord + `((?:[ \t]+(?:for|of|für)[ \t]+\S+)?)(?:[ \t]*(?:\b(?:is|ist|es|est)\b|:|=|->)+[ \t]*|[ \t]+)["'` + "`" + `]?[^\s"'` + "`" + `,;]+`)
+	besidePassword = regexp.MustCompile(`(?i)(^|[^\w.-])` + secretWord + `((?:[ \t]+(?:for|of|für)[ \t]+\S+)?)(?:[ \t]*(?:\b(?:is|ist|es|est)\b|:|=|->)+[ \t]*|[ \t]+)\S+`)
 )
 
-const secretWord = `(?:pass(?:word|wort|phrase|wd|code)?|pwd|pw|secret|token|kennwort|contraseña|key)\b["'` + "`" + `*]*`
+const (
+	secretWord = `(?:pass(?:word|wort|phrase|wd|code)?|pwd|pw|secret|token|kennwort|contraseña|mot de passe|key)\b["'` + "`" + `*]*`
+	// secretEnd is how the name of a setting for a secret ends
+	secretEnd = `(?:password|passwd|pass|pwd|pw|secret|token|key)`
+	aSecret   = `(?:"[^"\n]*"|'[^'\n]*'|\S+)`
+	// goesOn is the rest of a command, which a backslash carries on to the next line
+	goesOn = `(?:\\\n|[^\n])*?`
+)
 
 // withoutPasswords is what a person wrote without what looks like a password in it, so that a model which takes one for a name or a host fills in nothing.
 func withoutPasswords(words string) string {
+	words = inQuery.ReplaceAllString(withoutPasswordColumn(words), "$1 … ")
+	for _, login := range []*regexp.Regexp{flagLogin, longFlag, headerLogin, inElement} {
+		words = login.ReplaceAllString(words, "$1 … ")
+	}
+	words = webLogin.ReplaceAllStringFunc(words, withoutWebLogin)
 	words = plainLogin.ReplaceAllString(brokenLogin.ReplaceAllString(words, "://"), "$1@")
 	words = tokenLogin.ReplaceAllString(words, "$1://")
-	words = bareLogin.ReplaceAllStringFunc(words, func(login string) string {
-		if strings.Contains(login, "://") {
-			return login // seen to above
-		}
-		return bareLogin.ReplaceAllString(login, "$1@")
-	})
 	words = colonLogin.ReplaceAllStringFunc(words, func(line string) string {
 		if onlyHex.MatchString(line) {
 			return line // an IPv6 address
 		}
 		return colonLogin.ReplaceAllString(line, "$1 … ")
 	})
-	words = flagLogin.ReplaceAllString(words, "$1 … ")
+	words = bareLogin.ReplaceAllStringFunc(words, func(login string) string {
+		if strings.Contains(login, "://") {
+			return login // seen to above
+		}
+		return bareLogin.ReplaceAllString(login, "$1@")
+	})
 	words = assigned.ReplaceAllString(llm.RedactMessage(words), "$1 … ")
 	words = besidePassword.ReplaceAllString(words, "$1$2 … ")
-	return slashLogin.ReplaceAllString(words, "$1 … ")
+	words = beforePassword.ReplaceAllString(words, " … $1")
+	return saidLogin.ReplaceAllString(slashLogin.ReplaceAllString(words, "$1 … "), "$1 … ")
+}
+
+var aSecretColumn = regexp.MustCompile(`(?i)^[\s*]*(?:` + secretWord + `|[\w-]*` + secretEnd + `)[\s*]*$`)
+
+// withoutPasswordColumn empties the columns of a table whose heading is a word for a secret.
+func withoutPasswordColumn(words string) string {
+	if !strings.Contains(words, "|") {
+		return words
+	}
+	lines := strings.Split(words, "\n")
+	var secret []int
+	for i, line := range lines {
+		cells := strings.Split(line, "|")
+		if len(cells) < 3 {
+			secret = nil
+			continue
+		}
+		if len(secret) == 0 {
+			for at, cell := range cells {
+				if aSecretColumn.MatchString(cell) {
+					secret = append(secret, at)
+				}
+			}
+			continue
+		}
+		// A password may hold the very sign between the columns, so nothing from the first of them on stays
+		lines[i] = strings.Join(cells[:min(secret[0], len(cells))], "|")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// withoutWebLogin is a web address up to an @ behind its host, which is no login when a host or a host and a port stand before it. Anything else there may be a password cut in two, and then nothing of the address stays.
+func withoutWebLogin(address string) string {
+	m := webLogin.FindStringSubmatch(address)
+	scheme, host, behind := m[1], m[2], m[3]
+	if behind == "" {
+		return address
+	}
+	if !aHost.MatchString(host) {
+		return " "
+	}
+	path, _, _ := strings.Cut(behind, "@")
+	if end := strings.IndexAny(path, "?#"); end >= 0 {
+		return scheme + host + path[:end]
+	}
+	return scheme + host + path[:strings.LastIndex(path, "/")+1]
 }
 
 // accountSite is the web address of a service with accounts, which says whose account it is and not where a source is.
