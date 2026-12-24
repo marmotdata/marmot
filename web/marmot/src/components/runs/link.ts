@@ -17,6 +17,12 @@ const ADDRESS =
 	/(^|_)(host|hosts|host_port|address|addresses|endpoint|url|uri|servers|connection_string)$/;
 const NAME =
 	/^(user|username|database|query_database|account|account_name|owner|organization|project_id|warehouse|role|service_name|sid|cluster_identifier|workgroup_name)$/;
+// Whoever writes a link may not know what a plugin calls a setting: a plain name fills in the first of these the plugin has, when it has none by the name itself
+const ALSO: Record<string, string[]> = {
+	user: ['username'],
+	database: ['query_database', 'db'],
+	account: ['account_name', 'owner', 'organization']
+};
 const PATHS = /^(projects|groups|repositories)$/;
 const NUMBER = /^(port|db)$/;
 
@@ -68,10 +74,18 @@ export function readLink(params: URLSearchParams, spec: ConfigField[]): FromLink
 	const schedule = params.get('schedule') ?? '';
 	if (Object.hasOwn(SCHEDULES, schedule)) link.cron = SCHEDULES[schedule];
 
+	const names = new Set(spec.map((f) => f.name));
+	const given = new Map<string, string[]>();
+	for (const [plain, others] of Object.entries(ALSO)) {
+		const name = names.has(plain) ? undefined : others.find((o) => names.has(o));
+		if (name) given.set(name, params.getAll(PREFIX + plain));
+	}
 	for (const field of spec) {
-		const key = PREFIX + field.name;
-		if (!params.has(key) || !mayFill(field)) continue;
-		const value = read(field, params.getAll(key));
+		if (!mayFill(field)) continue;
+		const own = params.getAll(PREFIX + field.name);
+		const values = own.length > 0 ? own : (given.get(field.name) ?? []);
+		if (values.length === 0) continue;
+		const value = read(field, values);
 		if (value === undefined) continue;
 		link.config[field.name] = value;
 		link.filled.push(field.label);

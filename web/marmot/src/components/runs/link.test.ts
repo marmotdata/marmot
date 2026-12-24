@@ -215,3 +215,24 @@ test('a name nobody uses yet', () => {
 	assert.equal(freeName('postgresql', ['PostgreSQL', 'postgresql-2']), 'postgresql-3');
 	assert.equal(freeName('kelp/warehouse', []), 'warehouse');
 });
+
+test('a plain name fills in the setting that the plugin calls something else', () => {
+	const at = (query: string, ...names: string[]) =>
+		readLink(
+			new URLSearchParams(query),
+			names.map((n) => field(n, n === 'db' ? { type: 'int' } : {}))
+		).config;
+	assert.deepEqual(at('set.user=reader', 'username'), { username: 'reader' });
+	assert.deepEqual(at('set.database=shop', 'query_database'), { query_database: 'shop' });
+	assert.deepEqual(at('set.database=2', 'db'), { db: 2 });
+	assert.deepEqual(at('set.database=shop', 'db'), {});
+	assert.deepEqual(at('set.account=acme', 'owner'), { owner: 'acme' });
+	// Its own name goes first, both in the plugin and in the link
+	assert.deepEqual(at('set.database=shop', 'database', 'query_database'), { database: 'shop' });
+	assert.deepEqual(at('set.user=a&set.username=b', 'username'), { username: 'b' });
+	assert.deepEqual(
+		readLink(new URLSearchParams('set.user=reader'), [field('username', { sensitive: true })])
+			.config,
+		{}
+	);
+});
