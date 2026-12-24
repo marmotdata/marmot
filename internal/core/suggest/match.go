@@ -296,7 +296,7 @@ func (s site) covers(at address, c container, inside int) bool {
 }
 
 // isOwn reports whether an address Marmot itself uses is that container. A service name counts in Marmot's own Compose project only, since every other one may have a service called postgres as well.
-func (s site) isOwn(d ownDatabase, at address, c container, inside int) bool {
+func (s site) isOwn(d ownDatabase, at address, c container, inside int, located bool) bool {
 	if at.port == inside && c.answersTo(at.host) && s.besideMarmot(c) {
 		return true
 	}
@@ -304,7 +304,7 @@ func (s site) isOwn(d ownDatabase, at address, c container, inside int) bool {
 		return false
 	}
 	// On another machine a private address says too little, unless the container goes by Marmot's name.
-	return s.covers(at, c, inside) || s.here && !d.isDirect(at) && s.mayBe(at, c, inside)
+	return s.covers(at, c, inside) || s.here && !located && !d.isDirect(at) && s.mayBe(at, c, inside)
 }
 
 // isWhere reports whether Marmot's database, configured as at, says of itself that it answers in this container, and whether that is certain. Docker gives an address once on a machine and again on the next, so the setting has to lead there as well.
@@ -324,15 +324,34 @@ func (s site) hasNamed(host, project string) bool {
 	return slices.ContainsFunc(s.all, func(c sighting) bool { return (project == "" || c.Project == project) && c.answersTo(host) })
 }
 
-// mayHaveMoved reports whether a container could be Marmot's database although it had another address when it was seen, as after a restart: the database is behind a published port, and this container has that one, or it goes by an alias of a network they share, which Docker does not tell.
+// mayHaveMoved reports whether a container could be Marmot's database although it had another address when it was seen, as after a restart: the database is behind a published port, and this container has that one, or behind a pooler, or it goes by an alias of a network they share, which Docker does not tell.
 func (s site) mayHaveMoved(d ownDatabase, at address, c container) bool {
 	if d.answers.host == "" || d.faraway {
 		return false
 	}
+	near := s.beside && c.near(d.answers.host)
 	if d.isDirect(at) {
-		return d.direct && s.neighbour(c) && !thisMachine(at.host) && !strings.Contains(at.host, ".") && !s.hasNamed(at.host, "")
+		named := !strings.Contains(at.host, ".") && s.nextToMarmot(c) && (c.answersTo(at.host) || !s.hasNamed(at.host, ""))
+		return d.direct && !thisMachine(at.host) && (named || near && at.host == d.answers.host)
 	}
-	return c.opens(at.port) && (s.beside || !thisMachine(at.host))
+	if c.opens(at.port) && (s.beside || !thisMachine(at.host)) {
+		return true
+	}
+	// Behind a pooler, which another container there is or which is no container at all.
+	return near && (s.hasNamed(at.host, "") || thisMachine(at.host) && !slices.ContainsFunc(s.all, func(o sighting) bool { return o.opens(at.port) }))
+}
+
+// nextToMarmot reports whether a container shares a network with Marmot's own, whatever projects they are of.
+func (s site) nextToMarmot(c container) bool {
+	return s.neighbour(c) || s.beside && slices.ContainsFunc(s.marmots, func(m sighting) bool {
+		return slices.ContainsFunc(m.Networks, func(n string) bool { return !slices.Contains(builtIn, n) && slices.Contains(c.Networks, n) })
+	})
+}
+
+// near reports whether an address is of the same /16 as one of the container's, as another one on its network is.
+func (c container) near(ip string) bool {
+	_, network, err := net.ParseCIDR(ip + "/16")
+	return err == nil && slices.ContainsFunc(c.Addresses, func(a string) bool { return network.Contains(net.ParseIP(a)) })
 }
 
 // opens reports whether the machine passes this port of its own on to the container.
@@ -585,8 +604,12 @@ func (in input) isOwn(s site, c sighting, port int, located bool) bool {
 		return true
 	}
 	return slices.ContainsFunc(in.own, func(a address) bool {
+		// A program knows the addresses of its machine, so another private one leads to another machine.
+		if ip := net.ParseIP(a.host); s.here && !in.contained && len(in.names) > 0 && ip != nil && ip.IsPrivate() && !in.isDirect(a) && !slices.Contains(in.names, a.host) {
+			return false
+		}
 		is, certain := s.isWhere(in.ownDatabase, a, c)
-		return certain || is && !located || s.isOwn(in.ownDatabase, a, c.container, port) || port == postgresPort && !located && s.mayHaveMoved(in.ownDatabase, a, c.container)
+		return certain || is && !located || s.isOwn(in.ownDatabase, a, c.container, port, located) || port == postgresPort && !located && s.mayHaveMoved(in.ownDatabase, a, c.container)
 	})
 }
 
