@@ -137,6 +137,7 @@ export function decisionClasses(decision: QueryDecision): string {
 
 export function clientLabel(client: string): string {
 	if (client === 'assistant') return m.assistant_open();
+	if (client === 'page') return m.nav_pages();
 	if (client === 'mcp') return m.dataquery_client_mcp();
 	if (client === 'api') return m.dataquery_client_api();
 	if (client === 'cli') return m.dataquery_client_cli();

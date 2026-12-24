@@ -13,6 +13,7 @@
 	import ToolChangeCard from './ToolChangeCard.svelte';
 	import AssistantUnavailable from './AssistantUnavailable.svelte';
 	import QueryCard from './QueryCard.svelte';
+	import MakePage from './MakePage.svelte';
 	import { daysFromToday, formatStamp } from '#lib/assistant/stamps.ts';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import { tick, untrack } from 'svelte';
@@ -20,6 +21,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { ensureRecentSignIn } from '#lib/auth/stepUp.ts';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
+	import { pages } from '#lib/pages/state.svelte.ts';
 	import { draftState, isAgentDraft, isToolChange } from '#lib/assistant/held.ts';
 	import { pageContext } from '#lib/assistant/pageContext.ts';
 	import {
@@ -44,10 +46,10 @@
 	let panel = $state<MmChatPanel>();
 
 	// On a phone the panel covers the page, so a link followed from it would seem to do nothing
-	afterNavigate(({ type }) => {
+	afterNavigate(({ type, to }) => {
 		const covers =
 			panel && panel.getBoundingClientRect().width >= document.documentElement.clientWidth;
-		if (type === 'link' && covers) assistant.hide();
+		if ((type === 'link' || to?.route.id === '/pages/[id]') && covers) assistant.hide();
 	});
 	let usePage = $state(true);
 
@@ -257,6 +259,35 @@
 			start = end;
 		}
 		return out;
+	});
+
+	// Under the last result of an answer that is done, by that result's message, the question a page of it is made from
+	const pageable = $derived.by(() => {
+		const out: Record<number, number> = {};
+		let question = 0;
+		let last = 0;
+		let rests = false;
+		const flush = () => {
+			if (question > 0 && rests) out[last] = question;
+			last = 0;
+			rests = false;
+		};
+		for (const msg of assistant.messages) {
+			if (msg.role === 'user') {
+				flush();
+				question = msg.id;
+			} else if (msg.role === 'query' && msg.body.statement !== undefined) {
+				last = msg.id;
+				rests ||= !msg.body.superseded;
+			}
+		}
+		if (!assistant.running) flush();
+		return out;
+	});
+	const offersPage = $derived(Object.keys(pageable).length > 0);
+	$effect(() => {
+		void assistant.conversationId;
+		if (offersPage) untrack(() => void pages.load());
 	});
 
 	const queryCard = (msg: Message): QueryCardBody => ({
@@ -633,6 +664,13 @@
 					</div>
 				{:else if msg.role === 'query' && msg.body.statement !== undefined}
 					<QueryCard card={queryCard(msg)} />
+					{#if pageable[msg.id] && assistant.conversationId}
+						<MakePage
+							conversationId={assistant.conversationId}
+							questionId={pageable[msg.id]}
+							messageId={msg.id}
+						/>
+					{/if}
 				{:else if msg.role === 'items' && msg.body.items?.length}
 					<AssistantItems items={msg.body.items} />
 				{:else if msg.role === 'error' && msg.body.code === 'stopped'}

@@ -1,19 +1,17 @@
 <script lang="ts">
 	import '@marmotdata/elements/code-sample.js';
-	import { html } from 'lit';
-	import type { DataTableColumn } from '@marmotdata/elements/classes/data-table.js';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import type { QueryCard } from '#lib/assistant/api.ts';
 	import {
-		cardCellFormat,
 		columnFormat,
 		figureLabel,
 		formatCell,
 		readsAsFigure
 	} from '#lib/assistant/querycard.ts';
+	import { cardTable } from '#lib/assistant/cardTable.ts';
 	import { parseTime, unitless } from '#lib/assistant/chart.ts';
 	import QueryChart from './QueryChart.svelte';
 	import { dateLocale } from '#lib/utils/dateLocale.ts';
@@ -41,44 +39,7 @@
 		})
 	);
 
-	// Each column as the card shows it: the model's format for the value column the chart draws, money to the cent, noise judged beside its neighbours and a column of days as dates
-	const formats = $derived(
-		card.columns.map((_, c) =>
-			cardCellFormat(
-				card,
-				c,
-				card.rows.map((row) => row[c])
-			)
-		)
-	);
-	type Row = { id: number; cells: string[] };
-	const tableRows = $derived<Row[]>(card.rows.map((cells, id) => ({ id, cells })));
-
-	// A column of numbers lines up on its last digit
-	const numeric = (c: number) => {
-		const values = card.rows.map((row) => (row[c] ?? '').trim()).filter(Boolean);
-		return values.length > 0 && values.every((v) => Number.isFinite(Number(v)));
-	};
-	const tableColumns = $derived(
-		card.columns.map((header, c): DataTableColumn<Row> => ({
-			key: `c${c}`,
-			header,
-			align: numeric(c) ? 'end' : undefined,
-			// Narrower than the table's own 120px, so three columns fit the panel before it scrolls; a date such as 10 Mar 2026 needs a little more
-			minWidth: formats[c].format === 'date' ? 116 : 96,
-			value: (row) => row.cells[c] ?? '',
-			render: (row) => {
-				const value = row.cells[c] ?? '';
-				const text = formatCell(value, getLocale(), { ...formats[c], dateLocale: dateLocale() });
-				// The table clips what a column renders, so a long value ends in an ellipsis here and reads whole in its tooltip
-				return html`<span
-					style="min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
-					title=${value}
-					>${text}</span
-				>`;
-			}
-		}))
-	);
+	const table = $derived(cardTable(card));
 
 	// With a chart, the table is one button away
 	let showTable = $state(false);
@@ -158,8 +119,8 @@
 				<mm-data-table
 					id={tableId}
 					label={m.assistant_query_label()}
-					columns={tableColumns}
-					rows={tableRows}
+					columns={table.columns}
+					rows={table.rows}
 					row-key="id"
 					density="compact"
 					height="auto"

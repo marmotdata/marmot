@@ -78,6 +78,7 @@ const areas: Record<string, AreaDef> = {
 		category: 'platform'
 	},
 	assistant: { label: m.roles_area_assistant, category: 'platform' },
+	page: { label: m.nav_pages, category: 'platform' },
 	model: { label: m.roles_area_model, category: 'platform' },
 	secretstore: {
 		label: m.roles_area_secret_store,

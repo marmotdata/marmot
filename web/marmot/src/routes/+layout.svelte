@@ -157,6 +157,7 @@
 		| 'knowledge'
 		| 'products'
 		| 'query'
+		| 'pages'
 		| 'insights'
 		| 'plugins'
 		| 'agents'
@@ -196,6 +197,8 @@
 				return 'products';
 			case 'query':
 				return 'query';
+			case 'pages':
+				return 'pages';
 			case 'insights':
 			case 'metrics':
 				return 'insights';
@@ -236,6 +239,7 @@
 		knowledge: m.nav_knowledge,
 		products: m.nav_data_products,
 		query: m.nav_query,
+		pages: m.nav_pages,
 		insights: m.nav_insights,
 		plugins: m.nav_runs,
 		agents: m.nav_agents,
@@ -313,6 +317,7 @@
 				keywords: ['sql', 'editor']
 			});
 		list.push(
+			{ id: 'pages', label: m.nav_pages(), icon: 'dashboard', href: '/pages' },
 			{ id: 'insights', label: m.nav_insights(), icon: 'insights', href: '/insights' },
 			{
 				id: 'plugins',
@@ -598,6 +603,9 @@
 							{m.nav_query()}
 						</mm-nav-item>
 					{/if}
+					<mm-nav-item href={resolve('/pages')} icon="dashboard" current={current === 'pages'}>
+						{m.nav_pages()}
+					</mm-nav-item>
 					<mm-nav-item href={resolve('/insights')} icon="insights" current={current === 'insights'}>
 						{m.nav_insights()}
 					</mm-nav-item>
