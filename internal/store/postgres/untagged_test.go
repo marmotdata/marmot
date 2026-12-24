@@ -1,0 +1,79 @@
+package postgres_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/dataproduct"
+	"github.com/marmotdata/marmot/internal/core/glossary"
+	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/core/team"
+	"github.com/marmotdata/marmot/internal/metrics"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+)
+
+type untaggedMetrics struct{}
+
+func (untaggedMetrics) RecordSearchQuery(context.Context, string, string)               {}
+func (untaggedMetrics) RecordAssetView(context.Context, string, string, string, string) {}
+func (untaggedMetrics) RecordDBQuery(context.Context, string, time.Duration, bool)      {}
+func (untaggedMetrics) WrapDBQuery(_ context.Context, _ string, fn func() error) error  { return fn() }
+func (untaggedMetrics) RecordCustomMetrics(context.Context, []metrics.Metric) error     { return nil }
+
+// requireFound checks that each word finds what it is given with, first.
+func requireFound(t *testing.T, pool *pgxpool.Pool, words map[string]string) {
+	t.Helper()
+	svc := search.NewService(search.NewPostgresRepository(pool, untaggedMetrics{}))
+	for word, want := range words {
+		found, err := svc.Search(t.Context(), search.Filter{Query: word, Limit: 5})
+		require.NoError(t, err)
+		if assert.NotEmpty(t, found.Results, word) {
+			assert.Equal(t, want, found.Results[0].Name, word)
+		}
+	}
+}
+
+func TestWhatHasNoTagsIsFoundByItsText(t *testing.T) {
+	pool := pgtest.TempDB(t)
+	ctx := t.Context()
+	_, err := glossary.NewService(glossary.NewPostgresRepository(pool, untaggedMetrics{})).
+		SyncTerms(ctx, "run", []glossary.TermInput{{Name: "Churn", Definition: "Walruses that left"}})
+	require.NoError(t, err)
+	growth, err := team.NewService(team.NewPostgresRepository(pool)).CreateTeam(ctx, "Growth", "Looks after okapis", nil)
+	require.NoError(t, err)
+	about := "Every pangolin sold"
+	_, err = dataproduct.NewService(dataproduct.NewPostgresRepository(pool, untaggedMetrics{})).
+		Create(ctx, dataproduct.CreateInput{Name: "Sales", Description: &about, Owners: []dataproduct.OwnerInput{{ID: growth.ID, Type: "team"}}})
+	require.NoError(t, err)
+	name, mrn, summary := "Retention", "mrn://asset/policy/marmot/retention", "Keep narwhals for seven years"
+	_, err = asset.NewService(asset.NewPostgresRepository(pool, untaggedMetrics{})).
+		Create(ctx, asset.CreateInput{Name: &name, MRN: &mrn, Type: "Policy", Providers: []string{"Marmot"}, CreatedBy: "test", Description: &summary})
+	require.NoError(t, err)
+
+	requireFound(t, pool, map[string]string{"walrus": "Churn", "okapi": "Growth", "pangolin": "Sales", "narwhal": "Retention"})
+}
+
+func TestWhatWasSavedWithoutTagsBeforeIsFoundByItsText(t *testing.T) {
+	pool := pgtest.TempDB(t)
+	for _, m := range migrateTo(t, pool, 0) {
+		if strings.Contains(m.Name, "tags_never_null") {
+			migrateTo(t, pool, m.Sequence-1)
+		}
+	}
+	exec(t, pool, `INSERT INTO glossary_terms (name, definition, updated_at) SELECT 'Term ' || n, 'word' || n || 'x', '2020-01-01' FROM generate_series(1, 600) n`)
+	exec(t, pool, `INSERT INTO teams (name, description, updated_at) VALUES ('Growth', 'Looks after okapis', '2020-01-01')`)
+	exec(t, pool, `INSERT INTO glossary_terms (name, definition, tags) VALUES ('Tagged', 'Keeps its walrus', '{sea}')`)
+	migrateTo(t, pool, 0)
+
+	requireFound(t, pool, map[string]string{"word1x": "Term 1", "word600x": "Term 600", "okapi": "Growth", "sea": "Tagged"})
+	var touched int
+	require.NoError(t, pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM glossary_terms WHERE name LIKE 'Term %' AND updated_at <> '2020-01-01') + (SELECT count(*) FROM teams WHERE updated_at <> '2020-01-01')`).Scan(&touched))
+	assert.Zero(t, touched, "nobody changed them")
+}
