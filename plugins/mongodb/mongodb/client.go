@@ -5,10 +5,12 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"go.mongodb.org/mongo-driver/mongo"
@@ -111,10 +113,26 @@ func (s *Source) open(ctx context.Context, config *Config) error {
 	return nil
 }
 
-// speaksPlainText reports whether the server answers a ping sent without TLS and without signing in.
+// refusesTLS reports whether the server hangs up on a TLS handshake or answers it with something else. One that completes it or sends an alert, as for want of a client certificate, does speak TLS, and may close the connection only then.
+func (s *Source) refusesTLS(ctx context.Context) bool {
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port)))
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	// Nothing is sent over it, so whose certificate it is does not matter.
+	err = tls.Client(conn, &tls.Config{ServerName: s.config.Host, InsecureSkipVerify: true}).HandshakeContext(ctx) //nolint:gosec // G402: the handshake alone, to see whether there is one
+	var other tls.RecordHeaderError
+	return errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET) || errors.As(err, &other)
+}
+
+// speaksPlainText reports whether the server speaks no TLS and answers a ping sent without it and without signing in. One that takes both is no such server: its trouble is another.
 func (s *Source) speaksPlainText(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
+	if !s.refusesTLS(ctx) {
+		return false
+	}
 	client, err := mongo.Connect(ctx, options.Client().SetHosts([]string{net.JoinHostPort(s.config.Host, strconv.Itoa(s.config.Port))}).SetDirect(true).SetServerSelectionTimeout(3*time.Second))
 	if err != nil {
 		return false
