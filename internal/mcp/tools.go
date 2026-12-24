@@ -49,6 +49,7 @@ type ToolContext struct {
 	docsService        DocsService
 	notes              Notes
 	marks              sensitivity.FieldMarks
+	measured           *tablefacts.Reader
 	previewKey         []byte
 	signals            StaleChecker
 	activity           Activity
@@ -881,6 +882,11 @@ func (tc *ToolContext) writeAppliedKnowledge(ctx context.Context, b *strings.Bui
 // factsOf is what the catalogue knows of a table, and what people marked on its columns.
 func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.Table, []assetdetail.FieldAnnotation) {
 	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata)
+	measured, err := tc.measured.Of(ctx, a)
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what was measured of a table's columns")
+	}
+	facts = facts.WithMeasured(measured)
 	if tc.marks == nil {
 		return facts, nil
 	}
@@ -892,7 +898,7 @@ func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.
 	return facts.With(a.Schema, marks), marks
 }
 
-// writeSchema lists the columns, each with what it points to when keys has it and what people wrote of it, and gives back how many of keys it wrote.
+// writeSchema lists the columns, each with what it points to when keys has it, what was measured of it and what people wrote of it, and gives back how many of keys it wrote.
 func writeSchema(b *strings.Builder, schema, keys map[string]string, facts tablefacts.Table) (shown int) {
 	cols := asset.Columns(schema)
 	if len(cols) == 0 {
@@ -916,6 +922,11 @@ func writeSchema(b *strings.Builder, schema, keys map[string]string, facts table
 		}
 		if col.Comment != "" {
 			fmt.Fprintf(b, ", %s", truncate(oneLine(col.Comment), long))
+		}
+		if m, ok := facts.MeasuredOn(col.Name); ok {
+			if said := m.Said(long); said != "" {
+				fmt.Fprintf(b, ", %s", said)
+			}
 		}
 		if w, ok := facts.On(col.Name); ok {
 			fmt.Fprintf(b, ", %s", w.Said(long))

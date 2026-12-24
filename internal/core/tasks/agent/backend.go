@@ -87,6 +87,8 @@ type AssetColumn struct {
 	// PointsTo is the column of another table it refers to.
 	PointsTo    string `json:"points_to,omitempty"`
 	Description string `json:"description,omitempty"`
+	// Held is what Marmot counted in it, and when.
+	Held string `json:"held,omitempty"`
 	// PeopleSay is what people wrote of it: a description, glossary terms or both.
 	PeopleSay string `json:"people_say,omitempty"`
 }

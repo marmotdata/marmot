@@ -15,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -88,6 +89,7 @@ type Server struct {
 	docsService        DocsService
 	notes              Notes
 	marks              sensitivity.FieldMarks
+	measured           *tablefacts.Reader
 	signals            StaleChecker
 	// previewKey signs create_knowledge previews; it lives as long as the process, so a restart only means previewing again.
 	previewKey []byte
@@ -149,6 +151,12 @@ func (s *Server) WithColumnWords(marks sensitivity.FieldMarks) *Server {
 	return s
 }
 
+// WithMeasured adds what Marmot counted in a table's columns to its card and to the results of queries.
+func (s *Server) WithMeasured(measured *tablefacts.Reader) *Server {
+	s.measured = measured
+	return s
+}
+
 // WithNotes offers create_knowledge to callers who may save an entry.
 func (s *Server) WithNotes(n Notes) *Server {
 	s.notes = n
@@ -204,6 +212,7 @@ func (s *Server) toolContext(principal auth.Principal, rootURL string) *ToolCont
 		docsService:        s.docsService,
 		notes:              s.notes,
 		marks:              s.marks,
+		measured:           s.measured,
 		previewKey:         s.previewKey,
 		signals:            s.signals,
 		activity:           s.activity,

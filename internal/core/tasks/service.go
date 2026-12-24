@@ -32,6 +32,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/ratelimit"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/plugin"
@@ -159,8 +160,10 @@ type Service struct {
 	// sensitive tells whether what a run read is sensitive.
 	sensitive sensitivity.Classifier
 	// marks is what people marked and wrote on the columns of assets.
-	marks   sensitivity.FieldMarks
-	actions Actions
+	marks sensitivity.FieldMarks
+	// measured is what Marmot counted in the columns of tables.
+	measured *tablefacts.Reader
+	actions  Actions
 	// people is never nil.
 	people   actions.People
 	triggers Triggers
@@ -217,6 +220,8 @@ func NewService(cfg Config, deps Deps) *Service {
 	}
 
 	host, _ := os.Hostname()
+	marks := assetdetail.NewStore(deps.DB)
+	sensitive := sensitivity.NewClassifier(sensitivity.NewLookup(deps.Catalog, marks, deps.SourceSettings))
 	s := &Service{
 		cfg:        cfg,
 		store:      &store{db: deps.DB},
@@ -241,8 +246,9 @@ func NewService(cfg Config, deps Deps) *Service {
 		alertWatch: deps.AlertWatch,
 		hooks:      ratelimit.New(webhookBurst, webhookPerMin),
 		drafts:     ratelimit.New(draftBurst, draftPerMin),
-		sensitive:  sensitivity.NewClassifier(sensitivity.NewLookup(deps.Catalog, assetdetail.NewStore(deps.DB), deps.SourceSettings)),
-		marks:      assetdetail.NewStore(deps.DB),
+		sensitive:  sensitive,
+		marks:      marks,
+		measured:   tablefacts.NewReader(deps.DB, deps.Catalog, marks, sensitive),
 		replica:    host + "/" + uuid.NewString()[:8],
 		now:        time.Now,
 		usage:      modelusage.New(deps.DB),

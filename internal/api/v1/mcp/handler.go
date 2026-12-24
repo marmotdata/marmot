@@ -11,6 +11,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/mcp"
@@ -64,6 +65,12 @@ func (h *Handler) WithNotes(n mcp.Notes) *Handler {
 // WithColumnWords passes what people wrote of tables' columns through to the MCP tools.
 func (h *Handler) WithColumnWords(marks sensitivity.FieldMarks) *Handler {
 	h.mcpServer.WithColumnWords(marks)
+	return h
+}
+
+// WithMeasured passes what Marmot counted in tables' columns through to the MCP tools.
+func (h *Handler) WithMeasured(measured *tablefacts.Reader) *Handler {
+	h.mcpServer.WithMeasured(measured)
 	return h
 }
 

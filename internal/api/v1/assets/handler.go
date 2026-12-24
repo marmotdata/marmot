@@ -12,6 +12,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/crypto"
@@ -34,6 +35,7 @@ type Handler struct {
 	config           *config.Config
 	lookups          lookups.Recorder
 	details          *assetdetail.Store
+	measured         *tablefacts.Reader
 	signals          *assetsignal.Service
 	db               *pgxpool.Pool
 }
@@ -71,6 +73,12 @@ func NewHandler(
 // WithDetails adds field annotations and tab counts to the asset page's endpoints; without it those endpoints are not registered.
 func (h *Handler) WithDetails(details *assetdetail.Store) *Handler {
 	h.details = details
+	return h
+}
+
+// WithMeasured adds what Marmot counted in a table's columns to asset responses.
+func (h *Handler) WithMeasured(measured *tablefacts.Reader) *Handler {
+	h.measured = measured
 	return h
 }
 

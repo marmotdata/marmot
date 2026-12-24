@@ -97,6 +97,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/subscription"
 	"github.com/marmotdata/marmot/internal/core/suggest"
 	"github.com/marmotdata/marmot/internal/core/sysinfo"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/tasks"
 	teamService "github.com/marmotdata/marmot/internal/core/team"
 	userService "github.com/marmotdata/marmot/internal/core/user"
@@ -151,6 +152,8 @@ type Server struct {
 
 	// Retires suggested facts nobody confirmed and flags those about something that changed
 	knowledgeUpkeep *knowledgeService.Upkeep
+	// tableChecks is nil where data queries are switched off.
+	tableChecks *tablefacts.Checker
 
 	// Asset rule membership evaluation
 	assetRuleMembershipService *assetruleService.MembershipService
@@ -795,7 +798,9 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		communityPlugins:           communityPlugins,
 		modelConnections:           modelconn.NewService(db, settingsStore, scheduleEncryptor),
 	}
-	server.modelConnections.SetClassifier(sensitivity.NewClassifier(sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))))
+	classifier := sensitivity.NewClassifier(sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc)))
+	server.modelConnections.SetClassifier(classifier)
+	measured := tablefacts.NewReader(db, assetSvc, assetdetail.NewStore(db), classifier)
 	server.modelConnections.OnRefusal(newRefusalNotice(db, notificationSvc))
 	server.modelConnections.Usage().Start(context.Background())
 	server.assistant = newAssistant(config, db, server.modelConnections, settingsStore, userSvc, authSvc)
@@ -833,8 +838,13 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		tellAgents(server.agents, assetSvc, teamSvc, lineageSvc)
 		finished = append(finished, server.agents)
 	}
-	runsSvc.SetFinishObserver(finished)
 	scheduleSvc.SetFinishObserver(finished)
+	if checks, ok := querySvc.(queryService.Checks); ok {
+		server.tableChecks = tablefacts.NewChecker(db, checks, assetSvc, assetdetail.NewStore(db), classifier)
+		server.tableChecks.Start(context.Background())
+		finished = append(finished, server.tableChecks)
+	}
+	runsSvc.SetFinishObserver(finished)
 	server.chat = newChat(config, chatDeps{
 		DB: db, Encryptor: scheduleEncryptor, Settings: settingsStore, Users: userSvc, Teams: teamSvc, Inbox: notificationSvc, Tokens: authSvc, Audience: audience,
 		Assistant: server.assistant, Changes: server.actions.service, Agents: server.agents, Platforms: out.platforms,
@@ -864,7 +874,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 
 	authHandler := auth.NewHandler(authSvc, oauthManager, userSvc, config, oauthFositeProvider).WithMFA(totpService)
 
-	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithNotes(notesSvc).WithSignals(assetsignal.New(db)).WithColumnWords(assetdetail.NewStore(db)).
+	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithNotes(notesSvc).WithSignals(assetsignal.New(db)).WithColumnWords(assetdetail.NewStore(db)).WithMeasured(measured).
 		WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService}).
 		WithTasks(server.agents, server.actions.service)
 	actionsHandler := actionsAPI.NewHandler(server.actions.service, db, userSvc, authSvc, config)
@@ -897,7 +907,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 
 	server.handlers = []interface{ Routes() []common.Route }{
 		health.NewHandler(),
-		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetDetails).WithSignals(assetsignal.New(db)).WithIdentity(db),
+		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetDetails).WithMeasured(measured).WithSignals(assetsignal.New(db)).WithIdentity(db),
 		users.NewHandler(userSvc, authSvc, config).WithMFA(totpService).WithTeams(teamSvc).WithSetup(setup),
 		authHandler,
 		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder),
@@ -1028,6 +1038,7 @@ func (s *Server) Stop() {
 		s.agents.Stop()
 	}
 	s.knowledgeUpkeep.Stop()
+	s.tableChecks.Stop()
 	if s.actions != nil {
 		s.actions.stop()
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assetrule"
 	"github.com/marmotdata/marmot/internal/core/limits"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/rs/zerolog/log"
@@ -28,6 +29,8 @@ type AssetResponse struct {
 	SizeBytes *int64 `json:"size_bytes,omitempty"`
 	// FieldAnnotations are the markers people set on schema fields, merged by the UI onto the fields the schema describes.
 	FieldAnnotations []assetdetail.FieldAnnotation `json:"field_annotations,omitempty"`
+	// ColumnFacts are what Marmot counted in the table's columns by itself, each with when; absent for a source it does not check.
+	ColumnFacts []tablefacts.Measured `json:"column_facts,omitempty"`
 	// Stale is true when the pipeline that refreshes the asset has missed more than two runs' worth of time.
 	Stale bool `json:"stale"`
 	// Popularity is a level from 0 to 4 from the asset's views over the last 30 days.
@@ -280,6 +283,9 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 		} else if len(annotations) > 0 {
 			resp.FieldAnnotations = annotations
 		}
+	}
+	if resp.ColumnFacts, err = h.measured.Of(r.Context(), result); err != nil {
+		log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get what was measured of the asset's columns")
 	}
 
 	return resp
