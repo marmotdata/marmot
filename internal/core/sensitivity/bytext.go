@@ -13,9 +13,10 @@ var (
 	readsText = strings.Fields(`_to_xml ts_stat dblink crosstab connectby xpath_table execute_internally
 		json_serialize_plan json_execute_serialized_sql query_table postgres_query postgres_scan mysql_query mysql_scan sqlite_query sqlite_scan
 		dictget joinget remotesecure clusterallreplicas mergetreeindex external_query result_scan remote_query table_changes read_files
-		openquery openrowset opendatasource dbms_xmlgen dbms_sql dburitype`)
+		openquery openrowset opendatasource dbms_xmlgen dbms_sql dburitype
+		dicthas dictisin hascolumnintable search_preview to_query ts_rewrite get_raw_page dbms_xmlquery geturi`)
 	// readsTextWhole are such functions whose names are ordinary words.
-	readsTextWhole = strings.Fields("query identifier merge remote cluster dictionary")
+	readsTextWhole = strings.Fields("query identifier merge remote cluster dictionary agent_run data_agent_run")
 )
 
 // readsByText is the function in a statement that reads what a text says, or empty.

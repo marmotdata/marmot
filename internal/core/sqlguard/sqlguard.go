@@ -38,6 +38,7 @@ var writeWords = map[string]bool{
 // remote connections and deliberate delays. They are refused when called.
 var sideEffectCalls = map[string]bool{
 	"PG_TERMINATE_BACKEND": true, "PG_CANCEL_BACKEND": true, "PG_RELOAD_CONF": true,
+	"PG_DROP_REPLICATION_SLOT": true, "PG_LOGICAL_EMIT_MESSAGE": true,
 	"PG_ROTATE_LOGFILE": true, "SET_CONFIG": true, "PG_NOTIFY": true,
 	"TXID_CURRENT": true, "PG_CURRENT_XACT_ID": true, "PG_SLEEP": true,
 	"PG_SLEEP_FOR": true, "PG_SLEEP_UNTIL": true, "DBLINK": true, "DBLINK_EXEC": true,
@@ -58,7 +59,7 @@ var sideEffectCalls = map[string]bool{
 }
 
 // sideEffectPrefixes are families of such functions.
-var sideEffectPrefixes = []string{"PG_ADVISORY", "PG_TRY_ADVISORY", "LO_", "PG_READ_", "PG_LS_", "PG_STAT_FILE"}
+var sideEffectPrefixes = []string{"PG_ADVISORY", "PG_TRY_ADVISORY", "LO_", "PG_READ_", "PG_LS_", "PG_STAT_FILE", "PG_STAT_RESET"}
 
 // sideEffectRelations are views that show other sessions' statements.
 var sideEffectRelations = map[string]bool{"PG_STAT_ACTIVITY": true, "PG_LOCKS": true}
@@ -90,6 +91,12 @@ func isCall(s string, i int) bool {
 }
 
 func inWord(c rune) bool { return unicode.In(c, unicode.L, unicode.M, unicode.N) }
+
+// endsInWord reports whether what comes next would carry on a name.
+func endsInWord(s string) bool {
+	c, _ := utf8.DecodeLastRuneInString(s)
+	return s != "" && (inWord(c) || c == '_' || c == '$')
+}
 
 // inOwnSchema reports whether before, which a quoted name follows, ends with a schema that is not the system's. With anything between the names it is not certain.
 func inOwnSchema(before string) bool {
@@ -263,6 +270,10 @@ func check(statement string, r reading) error {
 			if err := live(c); err != nil {
 				return err
 			}
+			// PostgreSQL's U&"pg!005fsleep" UESCAPE '!' spells a name that is not the one it holds
+			if c == '"' && i > 1 && s[i-1] == '&' && (s[i-2] == 'u' || s[i-2] == 'U') && !endsInWord(s[:i-2]) {
+				return errors.New("a name written with U& is not allowed")
+			}
 			end, err := skipQuoted(s, i, c, true)
 			if err != nil {
 				return err
@@ -345,6 +356,9 @@ func check(statement string, r reading) error {
 				case n == 0 && start > 0 && s[start-1] == '\\':
 					// \N is NULL in MySQL
 					glued = append(glued, part[1:])
+					if isDigit(part[0]) {
+						glued = append(append(glued, besideNumber(part)...), besideNumber(part[1:])...)
+					}
 				case n == 0 && number, isDigit(part[0]):
 					// The second is for 0x
 					glued = append(append(glued, besideNumber(part)...), besideNumber(part[1:])...)
