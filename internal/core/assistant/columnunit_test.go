@@ -86,3 +86,19 @@ func TestColumnUnits(t *testing.T) {
 	}
 	assert.Equal(t, []string{""}, ColumnUnits("SELECT sum(total) AS t FROM orders JOIN refunds ON order_id = id", []string{"t"}, [][]StatedColumn{orders, refunds}), "the tables disagree")
 }
+
+// A figure without a unit is less than it could be. One with a wrong unit is a lie, so every one of these has none.
+func TestNoUnitWhereTheValueMayBeInAnother(t *testing.T) {
+	for _, c := range []StatedColumn{
+		{"cost_micros", "Cost in USD"}, {"cost_micros", ""}, {"amount_micros_eur", ""}, {"amount_eur_micros", ""}, {"mio_eur", ""}, {"revenue_mio_eur", ""}, {"revenue_teur", ""}, {"amount_gbp_p", ""}, {"amount_eur_k", ""},
+		{"revenue_eur", "Revenue in kEUR"}, {"revenue_eur", "Revenue (k)"}, {"revenue", "in k€"}, {"revenue", "Revenue, €k"}, {"revenue", "Turnover in EUR (mn)"}, {"revenue", "Revenue in EUR m"}, {"revenue", "in EUR (000)"}, {"revenue", "in EUR, divided by 100"},
+		{"amount_eur", "stored as an integer, two implied decimals"}, {"amount_eur", "in hundreds"}, {"amount_eur", "amount * 100"}, {"amount_eur", "scaled by 1e6"}, {"amount_eur", "in øre"}, {"tax_eur", "in ct"}, {"price_cents", "in USD"}, {"weight_kg", "in grams"},
+		{"start_ms", ""}, {"end_ms", ""}, {"placed_ms", ""}, {"paid_ms", ""}, {"published_ms", ""}, {"shipped_seconds", ""}, {"last_login_seconds", ""}, {"arrival_minutes", "minutes after midnight"}, {"birth_days", "days since 1900"},
+		{"sales_gb", "Sales in Great Britain"}, {"country_gb", ""}, {"region_mb", ""},
+	} {
+		assert.Empty(t, statedUnit(c, false), "%s: %s", c.Name, c.Description)
+	}
+	for c, want := range map[StatedColumn]string{{"duration_ms", ""}: "ms", {"wait", "Waiting time in seconds"}: "s", {"file_size_mb", ""}: "MB", {"price", "Unit price in EUR"}: "EUR", {"price_cents", "Price in cents"}: "cents"} {
+		assert.Equal(t, want, statedUnit(c, false), "%s: %s", c.Name, c.Description)
+	}
+}

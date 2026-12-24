@@ -160,31 +160,48 @@ var (
 	stated = regexp.MustCompile(`(?im)(?:^|\bin |\(|: ?|, ?)(` + `(?:u\.?s\.?|canadian|australian) dollars|us\$|pounds sterling|british pounds|swiss francs|[€£]|[a-z]{2,12})(?:$|[.,;)]| ?\(| (incl|excl|ex|net|gross|before|after|with|without|including|excluding)\b)`)
 	// unsure is a description that names a unit without it being that of every value, or that of the value as it stands.
 	unsure = regexp.MustCompile(`(?i)\be\.?g\b|such as|example|local currency|'s currency|currency (?:column|field|code)|\bsee\b|thousand|million|billion|\bper\b|\bor\b|\bif\b|unless|^\s*(?:number|count|share|percentage|ratio|rate|whether|how many)\b`)
-	// otherwise is a description of a value that is not in plain units, or not in one unit, whatever its name ends in.
-	otherwise = regexp.MustCompile(`(?i)thousand|million|billion|\b(?:minor|smallest|sub-?|fractional)[ -]?(?:currency )?units?\b|hundredth|thousandth|local currency|'s (?:own )?currency|original currency|\b(?:x|times|multiplied by) ?1[0,]{2,}\b`)
-	// minorWords are the parts of a currency an amount can be counted in.
-	minorWords = regexp.MustCompile(`(?i)\b(?:cents?|pence|penny|pennies)\b`)
-	// moment is a description of a point in time, whose number is not a length of time.
-	moment = regexp.MustCompile(`(?i)\bepoch\b|\bunix\b|time ?stamp|point in time|since 1970`)
-	// momentName is what a name of a point in time has before its unit, such as created_at_ms.
-	momentName = regexp.MustCompile(`(?:^|_)(?:at|ts|timestamp|epoch|unix|date|datetime|on|created|updated|modified|changed|deleted|started|ended|finished|expires|expired|seen|sent|received)$|^(?:event_)?time$`)
+	// scaledText is a description of a value that is not in plain units, or not in one unit, whatever its name ends in. Any digit counts, since "x100", "(000)" and "2 decimals" cannot be told from harmless ones.
+	scaledText = regexp.MustCompile(`(?i)\d|\*|hundred|thousand|million|billion|\b(?:k|m|mm|mn|mln|mio|mil|bn|tn|p|ct|cent|cents|pence|penny|pennies|micros?|nanos?|minor|smallest|sub-?units?|fractional|scaled?|implied|implicit|decimals?|integer|multipl\w+|divided?|times|basis)\b|micro-?units?|local currency|'s (?:own )?currency|original currency|[€£$]\s?[km]\b|\b[km]\s?[€£$]`)
+	// scaledCode is a currency code with a scale before it, such as kEUR.
+	scaledCode = regexp.MustCompile(`\b[kKmMtT][A-Z]{3}\b`)
+	// onlyIn is a description that says nothing but the unit.
+	onlyIn = regexp.MustCompile(`(?i)^\s*in (\p{L}+)\W*$`)
+	// lengthWords say that a number of seconds, days and the like is a length of time. Without one it may be a point in time, such as created_at_ms, which no list of names would cover.
+	lengthWords = regexp.MustCompile(`(?i)(?:^|_|\b)(?:duration|took|taken|elapsed|latency|delay|delayed|late|wait|waiting|waited|lag|age|length|runtime|run_time|uptime|downtime|timeout|ttl|interval|processing|response_time|lead_time|cycle_time|handling_time|transit|overdue|retention|spent)(?:$|_|\b)`)
+	// momentWords say that it is a point in time all the same.
+	momentWords = regexp.MustCompile(`(?i)(?:^|_|\b)(?:at|on|ts|timestamp|epoch|unix|since|midnight|when|started|ended|until|deadline)(?:$|_|\b)`)
+	// sizeWords say that gb, mb and the like are sizes, and not Great Britain.
+	sizeWords = regexp.MustCompile(`(?i)(?:^|_|\b)(?:size|sizes|bytes|memory|ram|storage|disk|file|files|volume|traffic|transferred|scanned|used|free|capacity|payload)(?:$|_|\b)`)
 	// scaled is a name whose value is not in the plain unit it ends in, or not an amount of it.
-	scaled = regexp.MustCompile(`(?i)(?:^|_)(?:k|m|mn|bn|thousands?|millions?|billions?|rate|fx|per|to|ratio|pct|percent|share|count|num|id)(?:_|$)`)
+	scaled = regexp.MustCompile(`(?i)(?:^|_)(?:k|m|mm|mn|mln|mio|mil|bn|tn|t|keur|teur|thousands?|millions?|billions?|micros?|nanos?|minor|units|scaled|x|p|ct|rate|fx|per|to|ratio|pct|percent|share|count|num|id)(?:_|$)`)
 	camel  = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 )
 
 // statedUnit is the unit a column's name and description state, or empty when neither does or they do not agree. mixed is set where each row has a currency of its own.
 func statedUnit(c StatedColumn, mixed bool) string {
+	unit := readUnit(c, mixed)
+	name := snakeName(c.Name)
+	about := name + " " + c.Description
+	switch {
+	case slices.Contains([]string{"ms", "s", "min", "h", "d"}, unit) && (!lengthWords.MatchString(about) || momentWords.MatchString(about)),
+		slices.Contains([]string{"B", "KB", "MB", "GB", "TB"}, unit) && !sizeWords.MatchString(about):
+		return ""
+	}
+	return unit
+}
+
+func snakeName(name string) string { return strings.ToLower(camel.ReplaceAllString(name, "${1}_${2}")) }
+
+func readUnit(c StatedColumn, mixed bool) string {
 	byName := ""
-	name := strings.ToLower(camel.ReplaceAllString(c.Name, "${1}_${2}"))
-	words := strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-	if len(words) > 1 && !scaled.MatchString(strings.Join(words[:len(words)-1], "_")) {
+	words := strings.FieldsFunc(snakeName(c.Name), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	if scaled.MatchString(strings.Join(words, "_")) {
+		return ""
+	}
+	if len(words) > 1 {
 		last := words[len(words)-1]
 		if byName = currencyCode(last); byName == "" {
 			byName = measures[last]
-		}
-		if measures[last] != "" && momentName.MatchString(strings.Join(words[:len(words)-1], "_")) {
-			byName = ""
 		}
 		for _, minor := range []string{"cents", "pence"} {
 			if slices.Contains(words, minor) {
@@ -192,8 +209,18 @@ func statedUnit(c StatedColumn, mixed bool) string {
 			}
 		}
 	}
-	if otherwise.MatchString(c.Description) || moment.MatchString(c.Description) ||
-		byName != "cents" && byName != "pence" && moneyWord(byName) != "" && minorWords.MatchString(c.Description) {
+	if byName == "cents" || byName == "pence" {
+		// Said to be in the plain currency as well, one of the two is wrong
+		if c.Description == "" || strings.Contains(strings.ToLower(c.Description), byName) {
+			return byName
+		}
+		return ""
+	}
+	if m := onlyIn.FindStringSubmatch(c.Description); m != nil && moneyWord(m[1]) == "" && measures[strings.ToLower(m[1])] == "" {
+		// A unit not known here, such as "in øre"
+		return ""
+	}
+	if scaledText.MatchString(c.Description) || scaledCode.MatchString(c.Description) {
 		return ""
 	}
 	var described []string
