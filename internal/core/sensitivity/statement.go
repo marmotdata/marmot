@@ -14,7 +14,7 @@ var (
 	identifier = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
 	plainName  = regexp.MustCompile(`^[A-Za-z0-9_.]+$`)
 	// sqlToken reads a comment, two slashes, a string, a quoted name, a name, a number with what runs into it or a single character, in that order.
-	sqlToken = regexp.MustCompile("(?s)--[^\\n]*|/\\*.*?\\*/|//|'(?:[^']|'')*'|\"[^\"]*\"|`[^`]*`|[\\p{L}_][\\p{L}\\p{N}_$]*|\\d[\\p{L}\\p{N}_$]*|\\S")
+	sqlToken = regexp.MustCompile("(?s)--[^\\n]*|/\\*.*?\\*/|//|'(?:[^']|'')*'|\"[^\"]*\"|`[^`]*`|[\\p{L}_][\\p{L}\\p{M}\\p{N}_$]*|\\d[\\p{L}\\p{M}\\p{N}_$]*|\\S")
 	// plainNumber is a number that no word runs into.
 	plainNumber = regexp.MustCompile(`(?i)^(?:\d+(?:_\d+)*(?:e\d*)?|0x[0-9a-f]+)$`)
 	// hard is what cannot be followed: a backslash before a quote, dollar quotes, Unicode escapes in a name, columns by number ($1) and # (a comment in some dialects and an operator in others).

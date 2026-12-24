@@ -95,3 +95,26 @@ func TestCheckReadOnlyFindsEveryWord(t *testing.T) {
 		assert.NoError(t, CheckReadOnly(s), "%q", s)
 	}
 }
+
+func TestQuotedNamesOfSystemViews(t *testing.T) {
+	for _, s := range []string{
+		`SELECT query FROM "pg_stat_activity"`,
+		`SELECT query FROM pg_catalog."pg_stat_activity"`,
+		`SELECT query FROM "pg_catalog"."pg_stat_activity"`,
+		`SELECT query FROM shop.pg_catalog."pg_stat_activity"`,
+		`SELECT query FROM pg_catalog . "pg_stat_activity"`,
+		"SELECT query FROM pg_catalog -- crm\n.\"pg_stat_activity\"",
+		"SELECT query FROM pg_catalog/* crm */.\"pg_stat_activity\"",
+		"SELECT 1, \u00a0pg_catalog.\"pg_locks\"",
+	} {
+		assert.Error(t, CheckReadOnly(s), "%q", s)
+	}
+	for _, s := range []string{
+		`SELECT query FROM crm."pg_stat_activity"`,
+		`SELECT query FROM "crm"."pg_stat_activity"`,
+		`SELECT query FROM shop."crm"."pg_locks"`,
+		`SELECT "pg_stat_activity_id" FROM orders WHERE name = 'pg_stat_activity'`,
+	} {
+		assert.NoError(t, CheckReadOnly(s), "%q", s)
+	}
+}

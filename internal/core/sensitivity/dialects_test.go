@@ -70,6 +70,7 @@ func TestReadsWholeWhereWordsRunTogether(t *testing.T) {
 		"SELECT total * 1.5, 2.5E3, 1_000, 0x1F FROM orders LIMIT 10",
 		`SELECT "10 days", 'a\N b' FROM orders`,
 		"SELECT say\u0131, gr\u00f6\u00dfe FROM orders",
+		"SELECT total AS \u0938\u094d\u0925\u093f\u0924\u093f, total AS \u0e08\u0e33\u0e19\u0e27\u0e19 FROM orders",
 	} {
 		assert.False(t, readsWhole(s, a), "%q", s)
 	}

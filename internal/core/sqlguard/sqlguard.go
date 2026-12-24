@@ -91,6 +91,25 @@ func isCall(s string, i int) bool {
 
 func inWord(c rune) bool { return unicode.In(c, unicode.L, unicode.M, unicode.N) }
 
+// inOwnSchema reports whether before, which a quoted name follows, ends with a schema that is not the system's. With anything between the names it is not certain.
+func inOwnSchema(before string) bool {
+	schema, ok := strings.CutSuffix(before, ".")
+	if !ok || schema == "" {
+		return false
+	}
+	if q := schema[len(schema)-1]; q == '"' || q == '`' {
+		schema = schema[:len(schema)-1]
+		schema = schema[strings.LastIndexByte(schema, q)+1:]
+	} else {
+		schema = schema[strings.LastIndexFunc(schema, func(c rune) bool { return !inWord(c) && c != '_' && c != '$' })+1:]
+		// Some dialects take a blank outside ASCII for a part of the name
+		if c, _ := utf8.DecodeRuneInString(schema); c > unicode.MaxASCII && !inWord(c) {
+			return false
+		}
+	}
+	return schema != "" && upper(schema) != "PG_CATALOG"
+}
+
 // besideNumber is what may be words of their own in a word that a number runs into, as INTO is in 2.5E3INTO and 0x1INTO. It is in capitals.
 func besideNumber(word string) []string {
 	const longest = 64
@@ -248,6 +267,9 @@ func check(statement string, r reading) error {
 			if err != nil {
 				return err
 			}
+			if name := upper(s[i+1 : end-1]); c != '\'' && sideEffectRelations[name] && !inOwnSchema(s[:i]) {
+				return fmt.Errorf("%s is not allowed: it acts beyond reading the source's data", strings.ToLower(name))
+			}
 			// A function can be called by its name in quotes, and some dialects write a character of one with a backslash
 			if name := s[i+1 : end-1]; c != '\'' && isCall(s, end) && (strings.Contains(name, `\`) || refusedCall(upper(name))) {
 				return errors.New("a function that acts beyond reading the source's data is not allowed, nor a backslash in the name of one")
@@ -317,11 +339,16 @@ func check(statement string, r reading) error {
 				}
 			}
 			var glued []string
-			if start > 0 && s[start-1] == '\\' {
-				// \N is NULL in MySQL
-				glued = []string{word[1:]}
-			} else if start > 0 && (isDigit(s[start-1]) || start > 1 && s[start-1] == '.' && isDigit(s[start-2])) {
-				glued = besideNumber(word)
+			number := start > 0 && (isDigit(s[start-1]) || start > 1 && s[start-1] == '.' && isDigit(s[start-2]))
+			for n, part := range parts {
+				switch {
+				case n == 0 && start > 0 && s[start-1] == '\\':
+					// \N is NULL in MySQL
+					glued = append(glued, part[1:])
+				case n == 0 && number, isDigit(part[0]):
+					// The second is for 0x
+					glued = append(append(glued, besideNumber(part)...), besideNumber(part[1:])...)
+				}
 			}
 			for _, part := range glued {
 				if err := refuse(part, true); err != nil {
