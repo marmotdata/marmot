@@ -251,11 +251,11 @@ func (b *builder) children(ctx context.Context, p *project, parent string) {
 	if b.config.IncludeMergeRequests || b.config.activeBranches() {
 		var err error
 		mrs, err = getPaged[mergeRequest](ctx, b.client, base+"/merge_requests", open, maxChildren)
-		b.warn(err, p, "merge requests")
+		b.warn(err, p, parent, mergeRequestType, "merge requests")
 	}
 	if b.config.IncludeBranches && p.DefaultBranch != "" {
 		branches, err := getPaged[branch](ctx, b.client, base+"/repository/branches", nil, maxChildren)
-		b.warn(err, p, "branches")
+		b.warn(err, p, parent, branchType, "branches")
 		if b.config.activeBranches() {
 			branches = b.active(p, branches, mrs)
 		}
@@ -272,7 +272,7 @@ func (b *builder) children(ctx context.Context, p *project, parent string) {
 		issues, err := getPaged[issue](ctx, b.client, base+"/issues", open, maxChildren)
 		// A project with issues turned off answers 403 or 404.
 		if statusOf(err) != 403 && statusOf(err) != 404 {
-			b.warn(err, p, "issues")
+			b.warn(err, p, parent, issueType, "issues")
 		}
 		for i := range issues {
 			b.addIssue(p, parent, &issues[i])
@@ -280,9 +280,10 @@ func (b *builder) children(ctx context.Context, p *project, parent string) {
 	}
 }
 
-func (b *builder) warn(err error, p *project, what string) {
+func (b *builder) warn(err error, p *project, parent, assetType, what string) {
 	if err != nil {
 		log.Warn().Err(err).Str("project", p.PathWithNamespace).Msgf("Failed to list %s", what)
+		b.result.NotRead = append(b.result.NotRead, notListed(parent, assetType, what+" of some projects"))
 	}
 }
 

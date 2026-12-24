@@ -98,7 +98,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:                           "gitlab",
-		MarmotVersion:                ">=0.13.0",
+		MarmotVersion:                ">=0.17.0",
 		Name:                         "GitLab",
 		Description:                  "Discover groups, projects, branches, merge requests and issues from GitLab.com or a self-managed GitLab",
 		Icon:                         "gitlab",
@@ -300,6 +300,7 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 			subs, err := getPaged[group](ctx, b.client, "/groups/"+escapeID(fmt.Sprint(root.ID))+"/descendant_groups", nil, maxGroups)
 			if err != nil {
 				log.Warn().Err(err).Str("group", root.FullPath).Msg("Failed to list GitLab subgroups")
+				b.result.NotRead = append(b.result.NotRead, notListed(b.mrn(groupType, root.FullPath), groupType, "subgroups of some groups"))
 			}
 			for _, g := range subs {
 				if !seenGroups[g.ID] {
