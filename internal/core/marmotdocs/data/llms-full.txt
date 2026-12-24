@@ -12388,6 +12388,14 @@ The **Configure** step for a PostgreSQL source:
 
 Options differ by plugin. Each plugin's page in the [plugin registry](https://plugins.marmotdata.io) lists them.
 
+#### Trust a self-made certificate
+
+A server at home or in a lab often has a certificate it made itself. Marmot can't tell by itself that such a server is yours, so **Test connection**, or **Create pipeline** when you did not test, stops and shows the certificate's fingerprint. Compare it with the one the server shows. If they match, select **Trust this certificate**. Marmot tests again, and the pipeline trusts only that certificate once it is saved. The pipeline's page says who trusted it and when. Selecting **Create pipeline** once more instead saves the pipeline without trusting the server, and its runs stop there until you do.
+
+If the server shows another certificate later, runs stop and nothing is sent to it. That happens when the certificate was renewed, and also when something else answers in the server's place. There is no button this time. Open **Edit pipeline** and select **Test connection** to see both fingerprints, compare the new one, then enter it as the **Certificate fingerprint** with the password or token and save. The same goes for a pipeline that ran well without trusting a certificate and now stops at one, for example because the server's old certificate expired.
+
+This works for every plugin with a **Certificate fingerprint** setting. Only people who can edit pipelines can trust a certificate, on the page or with an API key. Ask Marmot and connected apps can't.
+
 ### Run and edit pipelines
 
 **Run now** on a pipeline's row starts it straight away. The menu on the row has **View runs**, for its run history and the log of each run, **Edit pipeline** and delete. [Read pipeline runs](runs.md) covers what a run records.
