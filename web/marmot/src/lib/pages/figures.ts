@@ -46,10 +46,16 @@ export const takesUnit = (part: PagePart) =>
 		/^\s*[-+]?[\d.]/.test(part.result?.rows[0][0] ?? '') &&
 		part.result?.format !== 'date');
 
+/** The signs of a currency that stand for only one, as the server reads them (cleanUnit in definition.go). */
+const SIGNS: Record<string, string> = { '€': 'EUR', '£': 'GBP', '₹': 'INR' };
+
 /** A part with the unit its owner is typing, as the server will show it (WithOwnUnit in columnunit.go). */
 export function withUnit(part: PagePart, unit: string): PagePart {
 	if (!part.result) return part;
-	const { format } = part.result;
+	const format = (part.format ?? part.result.format) || undefined;
+	if (unit === '%' && format === 'percent')
+		return { ...part, result: { ...part.result, unit: undefined, format } };
+	unit = SIGNS[unit] ?? unit;
 	const keeps = unit ? !!currencyCode(unit) && format === 'currency' : format !== 'currency';
 	return {
 		...part,

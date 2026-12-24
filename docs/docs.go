@@ -29377,6 +29377,10 @@ const docTemplate = `{
         "DataPagePart": {
             "type": "object",
             "properties": {
+                "format": {
+                    "description": "Format is how the answer had its result shown, given to its owner once the result has a unit of their own, which can stand in its way.",
+                    "type": "string"
+                },
                 "hidden": {
                     "description": "Hidden words are not shown on the page until they are edited, since figures they give are gone.",
                     "type": "boolean"

@@ -147,10 +147,14 @@ func TestAUnitGivenByHandWins(t *testing.T) {
 		{"percent", "", "EUR", ""},
 		{"percent", "", "", "percent"},
 		{"", "GBP", "", ""},
+		{"number", "", "%", ""},
 	} {
 		got, units := WithOwnUnit(card(c.format, c.unit), []string{"SEK"}, c.own)
 		assert.Equal(t, c.own, got.Unit)
 		assert.Equal(t, c.wantFormat, got.Format)
 		assert.Equal(t, []string{c.own}, units)
 	}
+	share, _ := WithOwnUnit(card("percent", ""), nil, "%")
+	assert.Equal(t, "percent", share.Format, "a share is shown in percent already")
+	assert.Empty(t, share.Unit)
 }

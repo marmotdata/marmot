@@ -14,6 +14,8 @@ export interface PagePart {
 	/** Words that are not shown until they are edited, since figures they give are gone. */
 	hidden?: boolean;
 	result?: QueryCard;
+	/** How the answer had the result shown, told to its owner once it has a unit of their own. */
+	format?: QueryCard['format'] | '';
 	/** The unit of each of the result's columns, empty where the catalogue states none. */
 	units?: string[];
 	/** The single value or the chart's total before the last refresh, when that changed it. */

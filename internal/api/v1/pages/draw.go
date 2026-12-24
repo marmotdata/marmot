@@ -200,6 +200,9 @@ func drawn(p *datapage.View) Page {
 			r := p.Results[part.Result]
 			d.Result, d.Units = assistant.WithUnits(cardOf(r, p.TakenAt), r.Units)
 			if part.Unit != nil {
+				if p.Mine {
+					d.Format = &d.Result.Format
+				}
 				d.Result, d.Units = assistant.WithOwnUnit(d.Result, d.Units, *part.Unit)
 			}
 			d.Was = r.Was

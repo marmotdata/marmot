@@ -330,9 +330,12 @@ func WithUnits(card *QueryCard, units []string) (*QueryCard, []string) {
 	return &out, units
 }
 
-// WithOwnUnit is a page's card and its columns' units with the unit someone gave its figure or chart by hand, which is right whatever the catalogue or the answer said. An empty one is none at all.
+// WithOwnUnit is a page's card and its columns' units with the unit someone gave its figure or chart by hand, which is right whatever the catalogue or the answer said. An empty one is none at all, and % on a share changes nothing, since that is how one is shown.
 func WithOwnUnit(card *QueryCard, units []string, unit string) (*QueryCard, []string) {
 	out := *card
+	if unit == "%" && card.Format == "percent" {
+		return &out, units
+	}
 	out.Unit = unit
 	switch {
 	case unit != "" && (!isCurrency(unit) || out.Format != "currency"), unit == "" && out.Format == "currency":

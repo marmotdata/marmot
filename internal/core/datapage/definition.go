@@ -143,6 +143,8 @@ func cleanUnit(s string) (string, error) {
 		return "EUR", nil
 	case "£":
 		return "GBP", nil
+	case "₹":
+		return "INR", nil
 	}
 	if !anyUnit.MatchString(s) {
 		return "", ErrUnit

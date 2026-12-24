@@ -158,6 +158,8 @@ type Part struct {
 	Hidden bool `json:"hidden,omitempty"`
 	// Result is a query with every row the page holds, and how it is drawn. Its statement is empty for someone who may not query the data themselves.
 	Result *assistant.QueryCard `json:"result,omitempty"`
+	// Format is how the answer had its result shown, given to its owner once the result has a unit of their own, which can stand in its way.
+	Format *string `json:"format,omitempty"`
 	// Units is the unit of each of the result's columns, where the catalogue states one.
 	Units []string `json:"units,omitempty"`
 	// Was is the single value or the chart's total before the last refresh, when that changed it.
@@ -261,7 +263,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		log.Error().Err(err).Str("path", r.URL.Path).Msg("A page cannot be read")
 		respond(w, http.StatusConflict, "unreadable", "This page was kept with an encryption key the server no longer has", "")
 	case is(datapage.ErrUnit):
-		respond(w, http.StatusBadRequest, "not_a_unit", "A unit is a currency code such as EUR or a short measure such as kg", "")
+		respond(w, http.StatusBadRequest, "not_a_unit", "A unit is a currency code such as EUR or USD, or a short measure such as kg", "")
 	case is(datapage.ErrLogo):
 		respond(w, http.StatusBadRequest, "not_a_logo", "A logo is a PNG, JPEG, WebP or GIF at least 32 pixels wide or high, and no larger than 6 million pixels", "")
 	case is(datapage.ErrBrand):
