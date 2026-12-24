@@ -32,6 +32,10 @@ class ActionsStandingRule(BaseModel):
     expires_at: StrictStr | None = None
     id: StrictStr | None = None
     mode: StrictStr | None = None
+    params: dict[str, Any] | None = Field(
+        default=None,
+        description="Params is set for an approval of one exact change, and holds what that change is given, for whoever set it and those who see every change.",
+    )
     pipeline: StrictStr | None = None
     pipeline_id: StrictStr | None = None
     says: StrictStr | None = Field(
@@ -49,6 +53,7 @@ class ActionsStandingRule(BaseModel):
         "expires_at",
         "id",
         "mode",
+        "params",
         "pipeline",
         "pipeline_id",
         "says",
@@ -125,6 +130,7 @@ class ActionsStandingRule(BaseModel):
                 "expires_at": obj.get("expires_at"),
                 "id": obj.get("id"),
                 "mode": obj.get("mode"),
+                "params": obj.get("params"),
                 "pipeline": obj.get("pipeline"),
                 "pipeline_id": obj.get("pipeline_id"),
                 "says": obj.get("says"),

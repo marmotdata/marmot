@@ -36,6 +36,7 @@ class TestToolAction(unittest.TestCase):
                 action = '',
                 approval_expires_at = '',
                 approval_reason = '',
+                approval_reason_read = True,
                 approval_rule = '',
                 approvals = [
                     marmot.generated.models.actions_approval.ActionsApproval(

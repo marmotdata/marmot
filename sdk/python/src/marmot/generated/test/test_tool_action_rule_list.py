@@ -39,6 +39,7 @@ class TestToolActionRuleList(unittest.TestCase):
                         expires_at = '',
                         id = '',
                         mode = 'allow',
+                        params = { },
                         pipeline = '',
                         pipeline_id = '',
                         says = '',

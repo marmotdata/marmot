@@ -43,6 +43,10 @@ class ToolAction(BaseModel):
         default=None,
         description="ApprovalReason says why somebody has to look at a change, whatever its tool needs and whoever approved it in advance.",
     )
+    approval_reason_read: StrictBool | None = Field(
+        default=None,
+        description="ApprovalReasonRead is set when that is only what the agent's run read before it asked. An approval in advance then covers this exact change and no other.",
+    )
     approval_rule: StrictStr | None = Field(
         default=None,
         description="ApprovalRule is none, approvers, two_people or sole_admin, or earlier for a change that ran before these rules.",
@@ -178,6 +182,7 @@ class ToolAction(BaseModel):
         "action",
         "approval_expires_at",
         "approval_reason",
+        "approval_reason_read",
         "approval_rule",
         "approvals",
         "approvals_required",
@@ -344,6 +349,7 @@ class ToolAction(BaseModel):
                 "action": obj.get("action"),
                 "approval_expires_at": obj.get("approval_expires_at"),
                 "approval_reason": obj.get("approval_reason"),
+                "approval_reason_read": obj.get("approval_reason_read"),
                 "approval_rule": obj.get("approval_rule"),
                 "approvals": [ActionsApproval.from_dict(_item) for _item in obj["approvals"]]
                 if obj.get("approvals") is not None
