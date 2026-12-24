@@ -2529,6 +2529,10 @@ definitions:
     type: object
   DataPage:
     properties:
+      brand:
+        allOf:
+        - $ref: '#/definitions/DataPageBrand'
+        description: Brand is how the instance's pages look, absent when nobody chose.
       can_undo:
         description: CanUndo is whether its last change can be taken back.
         type: boolean
@@ -2559,6 +2563,55 @@ definitions:
           page has changed since.
         type: integer
     type: object
+  DataPageBrand:
+    properties:
+      color:
+        description: 'Color is the main colour as six hex digits after a #.'
+        type: string
+      font:
+        enum:
+        - sans
+        - serif
+        - mono
+        type: string
+      logo:
+        $ref: '#/definitions/DataPageLogo'
+    type: object
+  DataPageBrandFound:
+    properties:
+      colors:
+        description: Colors are its colours, the likeliest main one first.
+        items:
+          type: string
+        type: array
+      font:
+        enum:
+        - sans
+        - serif
+        type: string
+      font_name:
+        description: FontName is the name of its font and Font the one of ours that
+          comes nearest.
+        type: string
+      host:
+        description: Host is where it was read.
+        type: string
+      logos:
+        description: Logos are the page's logos drawn anew, the likeliest first.
+        items:
+          $ref: '#/definitions/DataPageLogo'
+        type: array
+      svg_logo:
+        description: SVGLogo is whether it has a logo that was left alone because
+          it is an SVG.
+        type: boolean
+    type: object
+  DataPageBrandReadRequest:
+    properties:
+      address:
+        description: Address is a public web page, with or without its https.
+        type: string
+    type: object
   DataPageChangeRequest:
     properties:
       version:
@@ -2581,9 +2634,10 @@ definitions:
       code:
         description: Code is own_sign_in_required, no_key, not_found, no_data_access,
           lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link,
-          links_off, unreadable, invalid, not_a_unit, changed, busy, crowded, nothing_to_undo,
-          too_often, too_many, too_much, full, row_too_big, no_results, query_too_long,
-          not_allowed, source_gone or source_failed.
+          links_off, unreadable, invalid, not_a_unit, not_a_brand, not_a_logo, not_an_address,
+          page_not_read, changed, busy, crowded, nothing_to_undo, too_often, too_many,
+          too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone
+          or source_failed.
         type: string
       error:
         type: string
@@ -2657,6 +2711,18 @@ definitions:
           $ref: '#/definitions/DataPageShared'
         type: array
     type: object
+  DataPageLogo:
+    properties:
+      image:
+        description: Image is a PNG as a data address.
+        type: string
+      lost_on_dark:
+        type: boolean
+      lost_on_light:
+        description: LostOnLight and LostOnDark are whether some of it cannot be seen
+          on a light or a dark page, so it needs a ground of its own there.
+        type: boolean
+    type: object
   DataPageMade:
     properties:
       id:
@@ -2710,6 +2776,10 @@ definitions:
     type: object
   DataPageOutside:
     properties:
+      brand:
+        allOf:
+        - $ref: '#/definitions/DataPageBrand'
+        description: Brand is how the instance's pages look, absent when nobody chose.
       owner:
         description: Owner is the name of whoever shares it.
         type: string
@@ -19959,6 +20029,118 @@ paths:
       summary: Search owners
       tags:
       - owners
+  /api/v1/page-brand:
+    get:
+      description: The logo, main colour and font every page has. Empty when nobody
+        chose any.
+      operationId: getPageBrand
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageBrand'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Get how pages look
+      tags:
+      - pages
+    put:
+      consumes:
+      - application/json
+      description: Sets the logo, main colour and font of every page at once, also
+        of those opened by a link. Whatever is left out goes back to Marmot's own.
+        A logo is a PNG, JPEG, WebP or GIF as a base64 data address, and is drawn
+        anew at the size of a logo.
+      operationId: setPageBrand
+      parameters:
+      - description: How pages look
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/DataPageBrand'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageBrand'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Set how pages look
+      tags:
+      - pages
+  /api/v1/page-brand/read:
+    post:
+      consumes:
+      - application/json
+      description: Reads the logo, colours and font of a public web page as a suggestion,
+        and changes nothing. Marmot connects to public addresses only, on ports 80
+        and 443, and runs none of the page's scripts. An address that is not public
+        is answered like one that cannot be reached.
+      operationId: readPageBrand
+      parameters:
+      - description: The page to read
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/DataPageBrandReadRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DataPageBrandFound'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/DataPageError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/DataPageError'
+      security:
+      - BearerAuth: []
+      summary: Read a brand from a web page
+      tags:
+      - pages
   /api/v1/page-link:
     get:
       description: The page a link for people outside Marmot opens. It takes no sign-in,

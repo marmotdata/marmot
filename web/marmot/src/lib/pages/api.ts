@@ -1,5 +1,6 @@
 import { fetchApi } from '#lib/api.ts';
 import type { QueryCard } from '#lib/assistant/api.ts';
+import type { Brand, BrandFound } from './brand.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 /** A block of a page: words, or a query's result with every row the page holds. */
@@ -38,6 +39,7 @@ export interface Page {
 	/** Whether anyone else may open it, said only to its owner. */
 	shared?: boolean;
 	parts: PagePart[];
+	brand?: Brand;
 }
 
 export interface PageSummary {
@@ -118,6 +120,7 @@ export interface OutsidePage {
 	owner: string;
 	taken_at: string;
 	parts: PagePart[];
+	brand?: Brand;
 }
 
 /** A page that someone besides its owner may open, as an administrator sees it. */
@@ -208,6 +211,14 @@ function words(code: string, source: string): string {
 			return m.pages_error_invalid();
 		case 'not_a_unit':
 			return m.pages_error_unit();
+		case 'not_a_logo':
+			return m.pages_error_logo();
+		case 'not_a_brand':
+			return m.pages_error_brand();
+		case 'not_an_address':
+			return m.pages_error_address();
+		case 'page_not_read':
+			return m.pages_error_page_not_read();
 		case 'busy':
 			return m.pages_error_busy();
 		case 'crowded':
@@ -294,3 +305,8 @@ export const openPages = () => call<OpenPages>('/page-sharing');
 export const allowLinks = (allowed: boolean) =>
 	call<OpenPages>('/page-sharing', 'PUT', { links_allowed: allowed });
 export const closePage = (id: string) => call<OpenPages>(`/page-sharing${at(id)}`, 'DELETE');
+export const getBrand = () => call<Brand>('/page-brand');
+export const setBrand = (brand: Brand) => call<Brand>('/page-brand', 'PUT', brand);
+/** Reads the logo, colours and font of a public web page, and changes nothing. */
+export const readBrand = (address: string) =>
+	call<BrandFound>('/page-brand/read', 'POST', { address });

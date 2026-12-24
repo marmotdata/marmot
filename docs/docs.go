@@ -12274,6 +12274,170 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/page-brand": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The logo, main colour and font every page has. Empty when nobody chose any.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Get how pages look",
+                "operationId": "getPageBrand",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageBrand"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sets the logo, main colour and font of every page at once, also of those opened by a link. Whatever is left out goes back to Marmot's own. A logo is a PNG, JPEG, WebP or GIF as a base64 data address, and is drawn anew at the size of a logo.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Set how pages look",
+                "operationId": "setPageBrand",
+                "parameters": [
+                    {
+                        "description": "How pages look",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DataPageBrand"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageBrand"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/page-brand/read": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Reads the logo, colours and font of a public web page as a suggestion, and changes nothing. Marmot connects to public addresses only, on ports 80 and 443, and runs none of the page's scripts. An address that is not public is answered like one that cannot be reached.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "pages"
+                ],
+                "summary": "Read a brand from a web page",
+                "operationId": "readPageBrand",
+                "parameters": [
+                    {
+                        "description": "The page to read",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/DataPageBrandReadRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageBrandFound"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/DataPageError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/page-link": {
             "get": {
                 "description": "The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times in a minute, and with 503 while the server has no room to open another page. No query runs.",
@@ -28845,6 +29009,14 @@ const docTemplate = `{
         "DataPage": {
             "type": "object",
             "properties": {
+                "brand": {
+                    "description": "Brand is how the instance's pages look, absent when nobody chose.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/DataPageBrand"
+                        }
+                    ]
+                },
                 "can_undo": {
                     "description": "CanUndo is whether its last change can be taken back.",
                     "type": "boolean"
@@ -28883,6 +29055,73 @@ const docTemplate = `{
                 }
             }
         },
+        "DataPageBrand": {
+            "type": "object",
+            "properties": {
+                "color": {
+                    "description": "Color is the main colour as six hex digits after a #.",
+                    "type": "string"
+                },
+                "font": {
+                    "type": "string",
+                    "enum": [
+                        "sans",
+                        "serif",
+                        "mono"
+                    ]
+                },
+                "logo": {
+                    "$ref": "#/definitions/DataPageLogo"
+                }
+            }
+        },
+        "DataPageBrandFound": {
+            "type": "object",
+            "properties": {
+                "colors": {
+                    "description": "Colors are its colours, the likeliest main one first.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "font": {
+                    "type": "string",
+                    "enum": [
+                        "sans",
+                        "serif"
+                    ]
+                },
+                "font_name": {
+                    "description": "FontName is the name of its font and Font the one of ours that comes nearest.",
+                    "type": "string"
+                },
+                "host": {
+                    "description": "Host is where it was read.",
+                    "type": "string"
+                },
+                "logos": {
+                    "description": "Logos are the page's logos drawn anew, the likeliest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/DataPageLogo"
+                    }
+                },
+                "svg_logo": {
+                    "description": "SVGLogo is whether it has a logo that was left alone because it is an SVG.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "DataPageBrandReadRequest": {
+            "type": "object",
+            "properties": {
+                "address": {
+                    "description": "Address is a public web page, with or without its https.",
+                    "type": "string"
+                }
+            }
+        },
         "DataPageChangeRequest": {
             "type": "object",
             "properties": {
@@ -28913,7 +29152,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "code": {
-                    "description": "Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, not_a_unit, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
+                    "description": "Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, not_a_unit, not_a_brand, not_a_logo, not_an_address, page_not_read, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.",
                     "type": "string"
                 },
                 "error": {
@@ -29013,6 +29252,22 @@ const docTemplate = `{
                 }
             }
         },
+        "DataPageLogo": {
+            "type": "object",
+            "properties": {
+                "image": {
+                    "description": "Image is a PNG as a data address.",
+                    "type": "string"
+                },
+                "lost_on_dark": {
+                    "type": "boolean"
+                },
+                "lost_on_light": {
+                    "description": "LostOnLight and LostOnDark are whether some of it cannot be seen on a light or a dark page, so it needs a ground of its own there.",
+                    "type": "boolean"
+                }
+            }
+        },
         "DataPageMade": {
             "type": "object",
             "properties": {
@@ -29092,6 +29347,14 @@ const docTemplate = `{
         "DataPageOutside": {
             "type": "object",
             "properties": {
+                "brand": {
+                    "description": "Brand is how the instance's pages look, absent when nobody chose.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/DataPageBrand"
+                        }
+                    ]
+                },
                 "owner": {
                     "description": "Owner is the name of whoever shares it.",
                     "type": "string"

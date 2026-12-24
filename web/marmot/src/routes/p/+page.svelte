@@ -3,6 +3,7 @@
 	import { openLink, PageError, type OutsidePage } from '#lib/pages/api.ts';
 	import { readOn } from '#lib/pages/figures.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PageBrand from '#components/pages/PageBrand.svelte';
 	import PageBody from '#components/pages/PageBody.svelte';
 
 	// A page as someone outside Marmot sees it, opened by what the link holds after its #. Nothing else of Marmot is on it.
@@ -47,13 +48,13 @@
 	{:else if !shown}
 		<mm-skeleton loading count={6}></mm-skeleton>
 	{:else}
-		<article>
+		<PageBrand brand={shown.brand}>
 			<mm-page-header
 				heading={shown.title}
 				caption={`${m.pages_shared_by({ name: shown.owner })} · ${m.pages_read({ when: readOn(shown.taken_at) })}`}
 			></mm-page-header>
 			<PageBody parts={shown.parts} />
-		</article>
+		</PageBrand>
 	{/if}
 	<footer>
 		<mm-text variant="caption" tone="secondary">
@@ -72,11 +73,6 @@
 		min-block-size: 100dvh;
 		margin-inline: auto;
 		padding: var(--space-12) var(--space-6) var(--space-6);
-	}
-	article {
-		display: grid;
-		gap: var(--space-8);
-		min-inline-size: 0;
 	}
 	footer {
 		margin-block-start: auto;

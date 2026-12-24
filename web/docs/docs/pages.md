@@ -66,6 +66,21 @@ A tag or glossary term such as `internal` or `Internal use only` on a table, or 
 
 A page has one link at a time. If you lose it, open **Share** and select **New link**: the new one lasts as long as the old one did, and the old one stops opening the page. **End link** ends it without a new one.
 
+## Give pages your look
+
+An administrator with `users:manage` sets one logo, main colour and font for every page, also for pages opened by a link:
+
+1. Open **Settings → Pages**.
+2. Enter your company's web address under **Take it from a web page** and select **Read**, or choose a logo, a colour and a font yourself.
+3. Compare **Now** with **New**, on a light and a dark page.
+4. Select **Save**. Every page has the new look the next time it is opened.
+
+Any colour works: text and charts use the nearest shade that can be read, and the line above the page has the colour as you chose it. A logo can be a PNG, JPEG, WebP, GIF or SVG file.
+
+**Sans** and **Mono** come with Marmot. **Serif** is one the reader's device has.
+
+Marmot reads the web page from its server, so it has to be a page that anyone on the internet can open, on port 80 or 443. It takes no SVG from there: save the logo on your computer and choose the file.
+
 ## See and stop what is shared
 
 **Settings → Pages** lists every page that is shared, with whom and when its link ends. Pages nobody shared are not listed. **Stop sharing** ends the page's shares and its link. Switching off links for people outside Marmot ends all of them, also after you switch them on again.

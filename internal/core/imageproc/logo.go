@@ -1,0 +1,109 @@
+package imageproc
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/color"
+	"image/gif"
+	"image/jpeg"
+	"image/png"
+	"io"
+	"net/http"
+
+	"golang.org/x/image/draw"
+	"golang.org/x/image/webp"
+)
+
+const (
+	logoWidth, logoHeight = 480, 120
+	// maxLogoPixels caps what is decoded for a logo, which can come from a stranger's site: far more than any logo needs, at a quarter of what an uploaded photo may take.
+	maxLogoPixels = 6_000_000
+	// minLogoSide is the least a logo measures on its longer side. Anything smaller is an icon for a tab, which turns to blocks at the size a logo has.
+	minLogoSide = 32
+)
+
+// LogoImage is a logo drawn anew and made small enough to send along with a page.
+type LogoImage struct {
+	PNG []byte
+	// LostOnLight and LostOnDark are whether some of it cannot be seen on a light or on a dark ground, since it has no ground of its own.
+	LostOnLight, LostOnDark bool
+}
+
+// Logo decodes an image, scales it to the size of a logo and writes it anew as a PNG, so nothing of the file it came in is left. SVG is refused like every other text.
+func Logo(data []byte) (*LogoImage, error) {
+	decodeSlots <- struct{}{}
+	defer func() { <-decodeSlots }()
+
+	var img image.Image
+	var err error
+	switch detected := http.DetectContentType(data); detected {
+	case "image/png":
+		img, err = decodeLogo(data, png.DecodeConfig, png.Decode)
+	case "image/jpeg":
+		img, err = decodeLogo(data, jpeg.DecodeConfig, jpeg.Decode)
+	case "image/webp":
+		img, err = decodeLogo(data, webp.DecodeConfig, webp.Decode)
+	case "image/gif":
+		img, err = decodeLogo(data, gif.DecodeConfig, gif.Decode)
+	default:
+		return nil, fmt.Errorf("%w: %s", ErrUnsupportedFormat, detected)
+	}
+	if err != nil {
+		return nil, err
+	}
+	from := img.Bounds()
+	w, h := from.Dx(), from.Dy()
+	if max(w, h) < minLogoSide {
+		return nil, fmt.Errorf("%w: %dx%d is too small for a logo", ErrDecodeFailed, w, h)
+	}
+	if w > logoWidth || h > logoHeight {
+		by := min(float64(logoWidth)/float64(w), float64(logoHeight)/float64(h))
+		w, h = max(1, int(float64(w)*by)), max(1, int(float64(h)*by))
+	}
+	to := image.NewNRGBA(image.Rect(0, 0, w, h))
+	draw.CatmullRom.Scale(to, to.Bounds(), img, from, draw.Src, nil)
+	out := &LogoImage{}
+	out.LostOnLight, out.LostOnDark = lost(to)
+	var buf bytes.Buffer
+	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&buf, to); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrEncodeFailed, err)
+	}
+	out.PNG = buf.Bytes()
+	return out, nil
+}
+
+func decodeLogo(data []byte, decodeConfig func(io.Reader) (image.Config, error), decode func(io.Reader) (image.Image, error)) (image.Image, error) {
+	cfg, err := decodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrDecodeFailed, err)
+	}
+	if int64(cfg.Width)*int64(cfg.Height) > maxLogoPixels {
+		return nil, fmt.Errorf("%w: %dx%d is over %d pixels", ErrDimensionsTooLarge, cfg.Width, cfg.Height, maxLogoPixels)
+	}
+	return decodeWithinLimits(data, decodeConfig, decode)
+}
+
+// lost reports whether a tenth of what an image shows, or more, is too near to white or to black to be seen on it. An image that covers its whole area stands on its own ground.
+func lost(img *image.NRGBA) (onLight, onDark bool) {
+	var clear, shown, pale, deep int
+	for i := 0; i < len(img.Pix); i += 4 {
+		if img.Pix[i+3] < 128 {
+			clear++
+			continue
+		}
+		shown++
+		switch y := color.GrayModel.Convert(color.NRGBA{img.Pix[i], img.Pix[i+1], img.Pix[i+2], 255}).(color.Gray).Y; {
+		case y > 215:
+			pale++
+		case y < 70:
+			deep++
+		}
+	}
+	if clear*50 < clear+shown {
+		return false, false
+	}
+	onDark = shown > 0 && deep*10 >= shown
+	// One with both, such as a black drawing with a white edge, is meant for a light ground
+	return shown > 0 && pale*10 >= shown && !onDark, onDark
+}

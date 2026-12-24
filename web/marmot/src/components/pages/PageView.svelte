@@ -21,6 +21,7 @@
 	import { formatList } from '#lib/utils/format.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import PageEditor from '#components/pages/PageEditor.svelte';
+	import PageBrand from '#components/pages/PageBrand.svelte';
 	import PageBody from '#components/pages/PageBody.svelte';
 	import PageSources from '#components/pages/PageSources.svelte';
 	import ShareDialog from '#components/pages/ShareDialog.svelte';
@@ -177,77 +178,78 @@
 		/>
 	</div>
 {:else}
-	<article class="page" aria-busy={busy !== ''}>
-		<mm-page-header heading={shown.title} {caption}>
-			{#if canManage}
-				<mm-menu-button
-					slot="actions"
-					icon="more-horiz"
-					icon-only
-					label={m.pages_more()}
-					onmm-select={(e: CustomEvent<{ value: string }>) =>
-						e.detail.value === 'delete' && remove()}
-				>
-					<mm-menu>
-						<mm-menu-item value="delete" icon="delete" danger>{m.pages_delete()}</mm-menu-item>
-					</mm-menu>
-				</mm-menu-button>
-				{#if shown.can_undo}
+	<div class="page">
+		<PageBrand brand={shown.brand} busy={busy !== ''}>
+			<mm-page-header heading={shown.title} {caption}>
+				{#if canManage}
+					<mm-menu-button
+						slot="actions"
+						icon="more-horiz"
+						icon-only
+						label={m.pages_more()}
+						onmm-select={(e: CustomEvent<{ value: string }>) =>
+							e.detail.value === 'delete' && remove()}
+					>
+						<mm-menu>
+							<mm-menu-item value="delete" icon="delete" danger>{m.pages_delete()}</mm-menu-item>
+						</mm-menu>
+					</mm-menu-button>
+					{#if shown.can_undo}
+						<mm-button
+							slot="actions"
+							class="undo"
+							icon="undo"
+							loading={busy === 'undo'}
+							disabled={busy !== '' && busy !== 'undo'}
+							onclick={() => change('undo', m.pages_not_undone(), undoPage)}
+						>
+							{m.pages_undo()}
+						</mm-button>
+					{/if}
+					<mm-button slot="actions" icon="edit" disabled={busy !== ''} onclick={edit}>
+						{m.common_edit()}
+					</mm-button>
 					<mm-button
 						slot="actions"
-						class="undo"
-						icon="undo"
-						loading={busy === 'undo'}
-						disabled={busy !== '' && busy !== 'undo'}
-						onclick={() => change('undo', m.pages_not_undone(), undoPage)}
+						icon="refresh"
+						loading={busy === 'refresh'}
+						disabled={busy !== '' && busy !== 'refresh'}
+						onclick={() => change('refresh', m.pages_not_refreshed(), refreshPage)}
 					>
-						{m.pages_undo()}
+						{m.pages_refresh()}
+					</mm-button>
+					<mm-button
+						slot="actions"
+						icon="person-add"
+						disabled={busy !== ''}
+						onclick={() => (sharing = true)}
+					>
+						{m.pages_share()}
 					</mm-button>
 				{/if}
-				<mm-button slot="actions" icon="edit" disabled={busy !== ''} onclick={edit}>
-					{m.common_edit()}
-				</mm-button>
-				<mm-button
-					slot="actions"
-					icon="refresh"
-					loading={busy === 'refresh'}
-					disabled={busy !== '' && busy !== 'refresh'}
-					onclick={() => change('refresh', m.pages_not_refreshed(), refreshPage)}
-				>
-					{m.pages_refresh()}
-				</mm-button>
-				<mm-button
-					slot="actions"
-					icon="person-add"
-					disabled={busy !== ''}
-					onclick={() => (sharing = true)}
-				>
-					{m.pages_share()}
-				</mm-button>
+			</mm-page-header>
+
+			{#if refused}
+				<mm-callout tone="warning" heading={refused.heading}>
+					{refused.error.message}
+					{#if refused.error.code === 'changed'}
+						<mm-button slot="actions" size="sm" onclick={load}>
+							{m.pages_load_again()}
+						</mm-button>
+					{/if}
+				</mm-callout>
 			{/if}
-		</mm-page-header>
 
-		{#if refused}
-			<mm-callout tone="warning" heading={refused.heading}>
-				{refused.error.message}
-				{#if refused.error.code === 'changed'}
-					<mm-button slot="actions" size="sm" onclick={load}>
-						{m.pages_load_again()}
-					</mm-button>
-				{/if}
-			</mm-callout>
-		{/if}
+			<PageBody parts={shown.parts} onedit={canManage ? edit : undefined} />
 
-		<PageBody parts={shown.parts} onedit={canManage ? edit : undefined} />
-
+			{#if cards.some((c) => c.statement)}
+				<footer><PageSources {cards} /></footer>
+			{/if}
+		</PageBrand>
 		{#if sharing}
 			<ShareDialog {id} onclose={closeSharing} />
 		{/if}
-
-		{#if cards.some((c) => c.statement)}
-			<footer><PageSources {cards} /></footer>
-		{/if}
-	</article>
+	</div>
 {/if}
 
 <style>

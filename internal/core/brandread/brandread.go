@@ -1,0 +1,258 @@
+// Package brandread reads how a company's web page looks: its logo, its colours and the name of its font. It runs no script and follows nothing but the page's own style sheets and logos, and what it finds is only ever a suggestion to the person who asked.
+package brandread
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strings"
+	"time"
+
+	"golang.org/x/net/html"
+
+	"github.com/marmotdata/marmot/internal/core/netpolicy"
+)
+
+const (
+	maxRedirects = 3
+	maxTime      = 10 * time.Second
+	// maxBytes is the most that is read in all, once unpacked.
+	maxBytes  = 2 << 20
+	maxSheets = 2
+	maxLogos  = 2
+	maxColors = 5
+	maxURL    = 2048
+)
+
+var (
+	// ErrAddress refuses what is not the address of a public web page.
+	ErrAddress = errors.New("not the address of a web page")
+	// ErrUnread is all that is said of a page that could not be read. Whether it was refused, timed out or is not there would tell what is on the network Marmot runs in.
+	ErrUnread = errors.New("the page could not be read")
+
+	errRefused = errors.New("the address is not public")
+)
+
+// Found is what a page looks like.
+type Found struct {
+	// Host is where it was read.
+	Host string
+	// Logos are image files as they were found, the likeliest first. None was decoded.
+	Logos [][]byte
+	// SVGLogo is whether the page has a logo that was left alone because it is an SVG, which can hold more than a picture.
+	SVGLogo bool
+	// Colors are six hex digits after a #, the likeliest main colour first.
+	Colors []string
+	// Font is the name of the page's font and Kind which of sans and serif comes nearest. Both are empty when it names none.
+	Font, Kind string
+}
+
+// Reader reads web pages.
+type Reader struct {
+	client *http.Client
+	// port reports whether a port may be connected to.
+	port func(string) bool
+}
+
+// New returns a Reader that connects to public addresses only, on the ports of the web.
+func New() *Reader {
+	return newReader(func(ip netip.Addr) bool { return netpolicy.Internal(ip) || netpolicy.LinkLocalOrMetadata(ip) }, func(port string) bool { return port == "" || port == "80" || port == "443" })
+}
+
+func newReader(refused func(netip.Addr) bool, port func(string) bool) *Reader {
+	transport := netpolicy.Transport(refused, errRefused)
+	// Through a proxy only the proxy's own address would be checked
+	transport.Proxy = nil
+	transport.DisableKeepAlives = true
+	transport.MaxResponseHeaderBytes = 64 << 10
+	r := &Reader{port: port}
+	r.client = &http.Client{Transport: transport, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) > maxRedirects || !r.allowed(req.URL) {
+			return errRefused
+		}
+		// Not even where it was sent from
+		req.Header.Del("Referer")
+		return nil
+	}}
+	return r
+}
+
+func (r *Reader) allowed(u *url.URL) bool {
+	return (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil && r.port(u.Port()) && len(u.String()) <= maxURL
+}
+
+// Read reads the page at an address, which may be written without its https.
+func (r *Reader) Read(ctx context.Context, address string) (*Found, error) {
+	address = strings.TrimSpace(address)
+	if !strings.Contains(address, "://") {
+		address = "https://" + address
+	}
+	u, err := url.Parse(address)
+	if err != nil || !r.allowed(u) {
+		return nil, ErrAddress
+	}
+	ctx, cancel := context.WithTimeout(ctx, maxTime)
+	defer cancel()
+	left := int64(maxBytes)
+	page, at, err := r.get(ctx, u, &left, "text/html,application/xhtml+xml")
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnread, err)
+	}
+	p := readPage(page, at)
+	css := p.css
+	for _, sheet := range p.sheets[:min(len(p.sheets), maxSheets)] {
+		// One that cannot be read leaves what the others say
+		if text, _, err := r.get(ctx, sheet, &left, "text/css"); err == nil {
+			css = append(css, string(text))
+		}
+	}
+	found := &Found{Host: at.Hostname(), SVGLogo: p.svg}
+	found.Colors = colors(p.theme, css)
+	found.Font, found.Kind = font(css)
+	for _, logo := range p.logos {
+		if len(found.Logos) == maxLogos {
+			break
+		}
+		if logo.data != nil {
+			found.Logos = append(found.Logos, logo.data)
+		} else if file, _, err := r.get(ctx, logo.at, &left, "image/png,image/webp,image/jpeg,image/gif"); err == nil {
+			found.Logos = append(found.Logos, file)
+		}
+	}
+	return found, nil
+}
+
+// get reads what is at u and where it was in the end, taking its size off left.
+func (r *Reader) get(ctx context.Context, u *url.URL, left *int64, accept string) ([]byte, *url.URL, error) {
+	if !r.allowed(u) || *left <= 0 {
+		return nil, nil, errRefused
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	req.Header.Set("User-Agent", "Marmot")
+	req.Header.Set("Accept", accept)
+	res, err := r.client.Do(req)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusOK {
+		return nil, nil, fmt.Errorf("answered with %d", res.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, *left))
+	*left -= int64(len(body))
+	if err != nil {
+		return nil, nil, err
+	}
+	return body, res.Request.URL, nil
+}
+
+type logo struct {
+	at   *url.URL
+	data []byte
+}
+
+// page is what a page's markup says of its looks.
+type page struct {
+	theme  string
+	css    []string
+	sheets []*url.URL
+	logos  []logo
+	svg    bool
+}
+
+// readPage goes through a page's markup once. at is where it was read, which its own addresses start from.
+func readPage(markup []byte, at *url.URL) page {
+	var p page
+	// The likeliest first: the first image called a logo, the icon for a phone's screen, that for a tab. Any later logo may be a customer's.
+	var named, touch, icons []logo
+	add := func(to *[]logo, address string) {
+		if len(*to) >= maxLogos {
+			return
+		}
+		if kind, encoded, ok := strings.Cut(address, ","); ok && strings.HasPrefix(address, "data:") {
+			if data, err := base64.StdEncoding.DecodeString(encoded); err == nil && strings.HasSuffix(kind, ";base64") && !strings.Contains(kind, "svg") {
+				*to = append(*to, logo{data: data})
+			} else if to == &named {
+				p.svg = p.svg || strings.Contains(kind, "svg")
+			}
+			return
+		}
+		u, err := at.Parse(address)
+		if err != nil || address == "" {
+			return
+		}
+		if strings.HasSuffix(strings.ToLower(u.Path), ".svg") {
+			p.svg = p.svg || to == &named
+			return
+		}
+		*to = append(*to, logo{at: u})
+	}
+	inStyle, budget := false, 4096
+	for z := html.NewTokenizer(strings.NewReader(string(markup))); ; {
+		switch z.Next() {
+		case html.ErrorToken:
+			p.logos = append(append(named, touch...), icons...)
+			return p
+		case html.EndTagToken:
+			inStyle = false
+		case html.TextToken:
+			if inStyle {
+				p.css = append(p.css, string(z.Text()))
+			}
+		case html.StartTagToken, html.SelfClosingTagToken:
+			t := z.Token()
+			inStyle = t.Data == "style"
+			attr := map[string]string{}
+			for _, a := range t.Attr[:min(len(t.Attr), 40)] {
+				attr[a.Key] = strings.TrimSpace(a.Val)
+			}
+			rel := strings.Fields(strings.ToLower(attr["rel"]))
+			has := func(want string) bool {
+				for _, r := range rel {
+					if r == want {
+						return true
+					}
+				}
+				return false
+			}
+			switch {
+			case t.Data == "meta" && strings.EqualFold(attr["name"], "theme-color") && p.theme == "":
+				p.theme = attr["content"]
+			case t.Data == "link" && has("stylesheet") && len(p.sheets) < maxSheets:
+				if u, err := at.Parse(attr["href"]); err == nil {
+					p.sheets = append(p.sheets, u)
+				}
+			case t.Data == "link" && has("apple-touch-icon"):
+				add(&touch, attr["href"])
+			case t.Data == "link" && has("icon"):
+				add(&icons, attr["href"])
+			case (t.Data == "img" || t.Data == "svg") && budget > 0 && !p.svg && len(named) == 0:
+				budget--
+				if !strings.Contains(strings.ToLower(attr["class"]+" "+attr["id"]+" "+attr["alt"]+" "+attr["aria-label"]+" "+name(attr["src"])), "logo") {
+					continue
+				}
+				if t.Data == "svg" {
+					p.svg = true
+				} else {
+					add(&named, attr["src"])
+				}
+			}
+		}
+	}
+}
+
+// name is the end of an address, without what a data address holds.
+func name(address string) string {
+	if strings.HasPrefix(address, "data:") {
+		return ""
+	}
+	return address[strings.LastIndexByte(address, '/')+1:]
+}

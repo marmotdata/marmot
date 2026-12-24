@@ -25,6 +25,8 @@ type OutsidePage struct {
 	// TakenAt is when its figures were read.
 	TakenAt time.Time `json:"taken_at"`
 	Parts   []Part    `json:"parts"`
+	// Brand is how the instance's pages look, absent when nobody chose.
+	Brand *datapage.Brand `json:"brand,omitempty"`
 } // @name DataPageOutside
 
 // drawnOutside names every field that leaves, so that one added to a page or a result later does not leave with them.
@@ -61,7 +63,9 @@ func (h *Handler) openLink(w http.ResponseWriter, r *http.Request) {
 	var page []byte
 	var unwritten error
 	err := h.service.OpenLink(r.Context(), r.Header.Get(LinkHeader), func(v *datapage.OutsideView) {
-		page, unwritten = json.Marshal(drawnOutside(v))
+		out := drawnOutside(v)
+		out.Brand = h.brand(r.Context())
+		page, unwritten = json.Marshal(out)
 	})
 	err = cmp.Or(err, unwritten)
 	switch {

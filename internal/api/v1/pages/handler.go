@@ -15,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/brandread"
 	"github.com/marmotdata/marmot/internal/core/datapage"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -35,11 +36,14 @@ type Handler struct {
 	userService user.Service
 	authService auth.Service
 	config      *config.Config
+	brands      *brandread.Reader
+	// reading holds a place for each web page that is read for its brand
+	reading chan struct{}
 }
 
 // NewHandler returns a Handler.
 func NewHandler(service *datapage.Service, answers Answers, userService user.Service, authService auth.Service, cfg *config.Config) *Handler {
-	return &Handler{service: service, answers: answers, userService: userService, authService: authService, config: cfg}
+	return &Handler{service: service, answers: answers, userService: userService, authService: authService, config: cfg, brands: brandread.New(), reading: make(chan struct{}, 2)}
 }
 
 // PersonFrom reads accounts for pages, with the roles they have at that moment.
@@ -80,6 +84,9 @@ func (h *Handler) Routes() []common.Route {
 		{Path: "/api/v1/page-sharing", Method: http.MethodGet, Handler: h.openPages, Middleware: admin},
 		{Path: "/api/v1/page-sharing", Method: http.MethodPut, Handler: h.allowLinks, Middleware: admin},
 		{Path: "/api/v1/page-sharing/{id}", Method: http.MethodDelete, Handler: h.closePage, Middleware: admin},
+		{Path: "/api/v1/page-brand", Method: http.MethodGet, Handler: h.getBrand, Middleware: admin},
+		{Path: "/api/v1/page-brand", Method: http.MethodPut, Handler: h.setBrand, Middleware: admin},
+		{Path: "/api/v1/page-brand/read", Method: http.MethodPost, Handler: h.readBrand, Middleware: admin},
 		// Public: whoever opens a link has no account. What the link holds is all it takes, and it opens one page and nothing else.
 		{Path: "/api/v1/page-link", Method: http.MethodGet, Handler: h.openLink},
 	}
@@ -134,6 +141,8 @@ type Page struct {
 	// CanUndo is whether its last change can be taken back.
 	CanUndo bool   `json:"can_undo"`
 	Parts   []Part `json:"parts"`
+	// Brand is how the instance's pages look, absent when nobody chose.
+	Brand *datapage.Brand `json:"brand,omitempty"`
 } // @name DataPage
 
 // Part is one block of a page: words or a result.
@@ -196,7 +205,7 @@ type ChangeRequest struct {
 // ErrorResponse is a refusal the page acts on by its code.
 type ErrorResponse struct {
 	Error string `json:"error"`
-	// Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, not_a_unit, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
+	// Code is own_sign_in_required, no_key, not_found, no_data_access, lost_data_access, cannot_show_data, no_such_person, too_many_shares, no_link, links_off, unreadable, invalid, not_a_unit, not_a_brand, not_a_logo, not_an_address, page_not_read, changed, busy, crowded, nothing_to_undo, too_often, too_many, too_much, full, row_too_big, no_results, query_too_long, not_allowed, source_gone or source_failed.
 	Code string `json:"code"`
 	// Source is the data source that could not be read.
 	Source string `json:"source,omitempty"`
@@ -253,6 +262,10 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		respond(w, http.StatusConflict, "unreadable", "This page was kept with an encryption key the server no longer has", "")
 	case is(datapage.ErrUnit):
 		respond(w, http.StatusBadRequest, "not_a_unit", "A unit is a currency code such as EUR or a short measure such as kg", "")
+	case is(datapage.ErrLogo):
+		respond(w, http.StatusBadRequest, "not_a_logo", "A logo is a PNG, JPEG, WebP or GIF at least 32 pixels wide or high, and no larger than 6 million pixels", "")
+	case is(datapage.ErrBrand):
+		respond(w, http.StatusBadRequest, "not_a_brand", common.Sentence(err.Error()), "")
 	case is(datapage.ErrInvalid):
 		respond(w, http.StatusBadRequest, "invalid", common.Sentence(err.Error()), "")
 	case is(datapage.ErrChanged):

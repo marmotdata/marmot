@@ -113,7 +113,9 @@ func (h *Handler) showIn(w http.ResponseWriter, r *http.Request, leave func(), e
 		if err != nil {
 			return nil, err
 		}
-		return json.Marshal(drawn(v))
+		page := drawn(v)
+		page.Brand = h.brand(r.Context())
+		return json.Marshal(page)
 	}()
 	if err != nil {
 		fail(w, r, err)

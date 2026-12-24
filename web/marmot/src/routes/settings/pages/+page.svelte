@@ -6,6 +6,7 @@
 	import type { OpenPage, OpenPages } from '#lib/pages/api.ts';
 	import { linkState } from '#lib/pages/figures.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PageLook from '#components/pages/PageLook.svelte';
 	import { formatList } from '#lib/utils/format.ts';
 
 	// Who may show a page to whom: whether links for people outside Marmot are allowed, and every page that someone besides its owner may open.
@@ -88,6 +89,8 @@
 
 <mm-page-header heading={m.settings_pages()} description={m.settings_pages_description()}
 ></mm-page-header>
+
+<PageLook />
 
 {#if failed}
 	<mm-callout tone="danger" heading={m.settings_pages_error()}>
