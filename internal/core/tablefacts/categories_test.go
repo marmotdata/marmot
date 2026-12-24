@@ -89,7 +89,7 @@ func TestWhichTablesAboutPeopleAreCounted(t *testing.T) {
 		"sales_leads":         {"status"},
 		"drivers":             nil,
 		"commission_payouts":  nil,
-		"child_products":      {"status", "note", "grade"},
+		"child_products":      nil,
 		"driver_updates":      {"status", "note", "grade"},
 		"lab_equipment":       {"status", "note", "grade"},
 		"sick_leave":          nil,

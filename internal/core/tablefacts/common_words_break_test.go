@@ -64,7 +64,7 @@ func TestMoreTablesThatAreNotToBeRead(t *testing.T) {
 	checkDrawn(t, alike("@closed", []string{
 		"opticianappointments", "chiropractic_visits", "osteopath_visits", "podiatry_bookings", "psychology_sessions", "mental_wellbeing_checks", "care_home_visits", "blood_tests", "injury_reports", "midwife_visits", "ambulance_calls", "praxis_termine", "behandlungen", "consultas_medicas", "cabinet_medecin_rdv",
 		"overtime_claims", "worker_shifts", "commission_payouts", "bonus_payments", "expense_claims_drivers", "hr2_cases", "recruitment_pipeline", "job_applications", "candidate_interviews", "applicant_screenings", "performance_reviews", "disciplines_staffing", "redundancy_rounds", "maternity_requests", "krankmeldungen", "nominas", "arbeitszeiten",
-		"student_grades", "pupil_lessons", "volunteer_rota", "donor_gifts", "passenger_claims", "inmate_transfers", "claimant_cases",
+		"student_grades", "pupil_lessons", "volunteer_rota", "child_register", "donor_gifts", "passenger_claims", "inmate_transfers", "claimant_cases",
 	}, held("status", "open", "upheld"), held("type", "misconduct", "back pain")))
 }
 
