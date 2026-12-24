@@ -151,12 +151,20 @@ func TestCallsSessionFunctionReadsQuotesAsTheServerDoes(t *testing.T) {
 	for _, s := range []string{
 		`SELECT E'\''` + call, `SELECT 1 AS "it's"` + call + ` AS "b's"`, `SELECT $$'$$` + call + `, '1'`,
 		`SELECT 1 /* /* */ ' */` + call + `, '1'`, "SELECT 1 --'\r" + call + "\n",
+		"SELECT--\nset_config('a.b', 'c', false)", "SELECT set_config -- a\n('a.b', 'c', false)", `SELECT set_config /* a */ ('a.b', 'c', false)`, `SELECT "set_config"('a.b', 'c', false)`, `SELECT "pg_catalog" . "set_config" ('a.b', 'c', false)`,
 	} {
 		assert.True(t, callsSessionFunction(s), s)
 	}
 	for _, s := range []string{
 		`SELECT E'set_config(\'a\')', 'a\' FROM t`, `SELECT "it's" FROM t WHERE name = 'set_config('`, "SELECT 1 -- set_config(\r\nFROM t", "SELECT 1 -- it's",
+		`SELECT "set_config", "a.set_config("(1) FROM t WHERE x IN (1) AND "it's" . b = 2`,
 	} {
 		assert.False(t, callsSessionFunction(s), s)
 	}
+}
+
+func TestRefuseWriteHoweverItIsWritten(t *testing.T) {
+	refused := func(statement string) bool { return refuseWrite(statement) != nil }
+	refusesEveryVariation(t, syntax, refused, "select {set_config} ( 'a' , 'b' , false )", "select e'it\\'s' , \"x'y\" , {pg_catalog} . {set_config} ( 'a' , # , false ) from t", "select $$'$$ , {set_config} ( 'a' , 'b' , false )", "insert into t values ( # )", "drop table t")
+	refusesNothingEveryday(t, refused, `SELECT "it's", E'it\'s', $$it's$$, 'a\' FROM "set_config"`, "/* /* a */ b */ SELECT 1", "SELECT a::INT, window_start FROM TUMBLE(t, ts, INTERVAL '1 MINUTE')")
 }

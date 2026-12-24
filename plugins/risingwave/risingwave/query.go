@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -140,114 +139,22 @@ func readOnly(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) er
 
 var readKeywords = map[string]bool{"select": true, "with": true, "values": true, "table": true}
 
+// syntax is RisingWave's.
+var syntax = sqlSyntax{lineComments: []string{"--"}, nests: true, names: `"`, texts: `'`, escapesAfter: []string{"e"}, tags: true}
+
 // isReadStatement reports whether a statement's first keyword, after any comments and opening parentheses, is a read.
 func isReadStatement(statement string) bool {
-	rest := statement
-	for {
-		rest = strings.TrimLeft(rest, " \t\r\n(")
-		switch {
-		case strings.HasPrefix(rest, "--"):
-			end := strings.IndexByte(rest, '\n')
-			if end < 0 {
-				return false
-			}
-			rest = rest[end+1:]
-		case strings.HasPrefix(rest, "/*"):
-			end := strings.Index(rest[2:], "*/")
-			if end < 0 {
-				return false
-			}
-			rest = rest[end+4:]
-		default:
-			end := strings.IndexFunc(rest, func(r rune) bool { return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') })
-			if end < 0 {
-				end = len(rest)
-			}
-			return readKeywords[strings.ToLower(rest[:end])]
-		}
-	}
+	words, err := syntax.read(statement)
+	return err == nil && words.first().kind == kindWord && readKeywords[words.first().text]
 }
-
-var callPattern = regexp.MustCompile(`((?:"(?:[^"]|"")+"|[A-Za-z_][A-Za-z0-9_$]*)(?:\.(?:"(?:[^"]|"")+"|[A-Za-z_][A-Za-z0-9_$]*))*)\s*\(`)
 
 // sessionFunctions change the session rather than compute a value. A rolled-back transaction does not undo a session-level set_config, which a pooled connection would carry into the next caller's query, so a call is refused outright.
 var sessionFunctions = map[string]bool{"set_config": true}
 
-// loneReturn finds a carriage return that is not part of a line's end. Engines differ in whether one ends a comment, so a comment that has one cannot be read for certain.
-var loneReturn = regexp.MustCompile(`\r[^\n]`)
-
-// What else a statement can put in quotes: a name, a string that begins with E, and a string between dollar signs, which no query needs.
-var (
-	quotedName   = regexp.MustCompile(`^"(?:[^"]|"")*"`)
-	escapeString = regexp.MustCompile(`(?:^|[^\w$])[eE]$`)
-	dollarQuote  = regexp.MustCompile(`^\$(?:[A-Za-z_\x80-\xff][\w\x80-\xff]*)?\$`)
-)
-
 // callsSessionFunction reports whether a statement calls a session-changing function, ignoring comments and string literals. A statement it cannot read cleanly, such as one with an unterminated literal or comment, counts as calling one, so the check fails closed.
 func callsSessionFunction(statement string) bool {
-	var code strings.Builder
-	for i := 0; i < len(statement); i++ {
-		switch {
-		case strings.HasPrefix(statement[i:], "--"):
-			end := strings.IndexByte(statement[i:], '\n')
-			if end < 0 {
-				end = len(statement) - i
-			}
-			if loneReturn.MatchString(statement[i:min(i+end+1, len(statement))]) {
-				return true
-			}
-			i += end
-		case strings.HasPrefix(statement[i:], "/*"):
-			end := strings.Index(statement[i+2:], "*/")
-			if end < 0 || strings.Contains(statement[i+2:i+2+end], "/*") {
-				// Comments nest
-				return true
-			}
-			i += end + 3
-			code.WriteByte(' ')
-		case dollarQuote.MatchString(statement[i:]):
-			return true
-		case statement[i] == '"':
-			name := quotedName.FindString(statement[i:])
-			if name == "" {
-				return true
-			}
-			code.WriteString(name)
-			i += len(name) - 1
-		case statement[i] == '\'':
-			// A backslash is an escape in E'...' alone
-			escapes := escapeString.MatchString(statement[max(i-2, 0):i])
-			closed := false
-			for i++; i < len(statement); i++ {
-				if escapes && statement[i] == '\\' {
-					i++
-					continue
-				}
-				if statement[i] == '\'' {
-					if i+1 < len(statement) && statement[i+1] == '\'' {
-						i++
-						continue
-					}
-					closed = true
-					break
-				}
-			}
-			if !closed {
-				return true
-			}
-			code.WriteString("''")
-		default:
-			code.WriteByte(statement[i])
-		}
-	}
-	for _, m := range callPattern.FindAllStringSubmatch(code.String(), -1) {
-		name := strings.ToLower(strings.Trim(m[1], `"`))
-		name = strings.TrimPrefix(name, "pg_catalog.")
-		if sessionFunctions[name] {
-			return true
-		}
-	}
-	return false
+	words, err := syntax.read(statement)
+	return err != nil || words.called(func(name string) bool { return sessionFunctions[name] })
 }
 
 // refuseWrite reports why a statement cannot run as a Marmot data query, or nil when it can go to RisingWave.
