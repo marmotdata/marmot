@@ -240,6 +240,8 @@ func (s *store) deleteStale(ctx context.Context, before, now time.Time) (int64, 
 type claimed struct {
 	history json.RawMessage
 	held    []held
+	// decided is the call whose change was just decided on, and which the model hears of for the first time.
+	decided string
 	nonce   string
 	// read is where the results in history came from. One that is not among them was stored before that was kept, or is judged once and for all.
 	read []readFrom

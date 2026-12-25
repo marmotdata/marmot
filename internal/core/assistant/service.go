@@ -604,6 +604,7 @@ func (s *Service) carryOn(ctx context.Context, c Caller, a *Action, state *claim
 		h := &state.held[i]
 		if h.ActionID == a.ID && h.Pending {
 			h.Content, h.IsError, h.From, h.Pending = content, isErr, label(contentFrom), false
+			state.decided = h.CallID
 		}
 		if h.Pending {
 			waiting = true
@@ -996,7 +997,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 	if told {
 		s.notice(saveCtx, convID, movedNotice(conn.Name, foreign)+decided.moved(moved), sink)
 	}
-	turn.Results = s.owed(saveCtx, chat, turn.Results)
+	turn.Results = s.owed(saveCtx, chat, turn.Results, state.decided)
 	if foreign {
 		if turn, before, err = s.carryOver(saveCtx, convID, state, turn, q, told || judgedOut, sink); err != nil {
 			return giveUp(err)
