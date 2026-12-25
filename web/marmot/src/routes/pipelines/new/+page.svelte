@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { holdsPassword } from '#lib/connect/parse.ts';
 	import FoundSources from '#components/runs/FoundSources.svelte';
 	import { listSuggestions, type SourceSuggestion } from '#lib/connect/suggestions.ts';
 	import { pluginLogo } from '#lib/plugins/logo.ts';
@@ -324,9 +325,8 @@
 		);
 		fromPaste = pasted !== null;
 		if (pasted) {
-			const secrets = assistant.pasted?.secrets ?? [];
 			const inSight = (f: ConfigField) =>
-				!f.sensitive && secrets.some((s) => String(pasted[f.name]).includes(s));
+				!f.sensitive && !!assistant.pasted && holdsPassword(assistant.pasted, f.name);
 			// An older version of a plugin may show or keep a setting that a password is part of
 			const taken = spec.filter((f) => pasted[f.name] !== undefined && !inSight(f));
 			said.config = Object.fromEntries(taken.map((f) => [f.name, pasted[f.name]]));

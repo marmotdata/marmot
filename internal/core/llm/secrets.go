@@ -32,6 +32,9 @@ type secretPattern struct {
 	guess bool
 }
 
+// passwordInURL is the kind of a password in an address.
+const passwordInURL = "a password in a URL"
+
 // secretPatterns recognise credentials by their published formats, plus a password inside a URL and a value assigned to a credential's name. They are tuned to miss rather than refuse ordinary text: a value that is a placeholder, such as <password> or ${TOKEN}, is never matched. A quote may be escaped, as in JSON that is a string in other JSON.
 var secretPatterns = []secretPattern{
 	// The whole key, or what follows the header when the text was cut before the key's end
@@ -46,7 +49,7 @@ var secretPatterns = []secretPattern{
 	{kind: "a Stripe key", re: regexp.MustCompile(`\b(?:sk|rk)_live_[0-9A-Za-z]{20,}`)},
 	{kind: "a Marmot API key", re: regexp.MustCompile(`\bmrmt_[a-z]_[A-Za-z0-9_-]{16,}`)},
 	{kind: "a signed token (JWT)", re: regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`)},
-	{kind: "a password in a URL", re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:([^/\s@]+(?:@[^/\s@?]+)*)@`), value: 1},
+	{kind: passwordInURL, re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+:([^/\s@]+(?:@[^/\s@?]+)*)@`), value: 1},
 	{kind: "a password or secret", re: regexp.MustCompile(`(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|client[_-]?secret|token)\\*["']?\s*[:=]\s*\\*["']?((?:\\*[^\s"',;\\]){8,})`), value: 1, guess: true},
 }
 
@@ -89,7 +92,21 @@ func CheckNoSecrets(text string) error {
 // likelyPatterns are looked for in a person's own message besides secretPatterns: a name that ends in a word for a password, such as DB_PASSWORD, PGPASSWORD or AWS_SECRET_ACCESS_KEY, and an address with a password and no user. The message is sent all the same, so a wrong guess costs a line of text and no more.
 var likelyPatterns = []secretPattern{
 	{re: regexp.MustCompile(`(?i)\b\w+(?:password|passwd|pwd|secret|secret_access_key)["']?\s*[:=]\s*["']?([^\s"',;\\]{8,})`), value: 1, guess: true},
-	{kind: "a password in a URL", re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://:([^/\s@]+(?:@[^/\s@?]+)*)@`), value: 1},
+	{kind: passwordInURL, re: regexp.MustCompile(`\b[a-zA-Z][a-zA-Z0-9+.-]*://:([^/\s@]+(?:@[^/\s@?]+)*)@`), value: 1},
+	// Among the settings of an address, and in the form of Go's MySQL driver
+	{kind: passwordInURL, re: regexp.MustCompile(`(?i)://[^\s"']*?[?&;](?:password|pwd)=([^\s"'&;]+)`), value: 1, guess: true},
+	{kind: passwordInURL, re: regexp.MustCompile(`[^\s:@/"']+:([^\s@/]+)@tcp\(`), value: 1, guess: true},
+}
+
+// addressMark is what stands where a password goes in an address without being one, as the web app reads it too (isMark in web/marmot/src/lib/connect/parse.ts).
+var addressMark = regexp.MustCompile(`(?i)^(?:<.*>|\$?\{.*\}|\[.*\]|\$\(.*\)|\$\w+|%[a-z]|%\w+%|%3C.*%3E|[*•.…x_-]+|\*{3}.*\*{3}|(?-i:[A-Z_]*(?:PASSWORD|PASS|PWD|SECRET)[A-Z_]*)|(?:your|enter|insert|replace)(?:[_-]|pass)[a-z_-]*|null|none|undefined|redacted|hidden|masked|removed)$`)
+
+// inMessage reports whether a match in a person's message is likely a credential. In an address the place alone tells, whatever the word: very many local databases have postgres:postgres.
+func inMessage(p secretPattern, match []string) bool {
+	if p.kind == passwordInURL {
+		return !addressMark.MatchString(match[p.value])
+	}
+	return credentialValue(p, match)
 }
 
 // messagePatterns are all that a person's own message is looked through for.
@@ -98,7 +115,7 @@ var messagePatterns = slices.Concat(secretPatterns, likelyPatterns)
 // MayHoldSecret reports whether a message a person wrote looks like it holds a credential, for them to be told so.
 func MayHoldSecret(text string) bool {
 	return slices.ContainsFunc(messagePatterns, func(p secretPattern) bool {
-		return slices.ContainsFunc(p.re.FindAllStringSubmatch(text, -1), func(m []string) bool { return credentialValue(p, m) })
+		return slices.ContainsFunc(p.re.FindAllStringSubmatch(text, -1), func(m []string) bool { return inMessage(p, m) })
 	})
 }
 
@@ -142,12 +159,12 @@ func SureSecrets(text string) []string {
 }
 
 // RedactMessage takes out of a person's message what MayHoldSecret goes by, for where Marmot repeats it, such as a title.
-func RedactMessage(text string) string { return redact(messagePatterns, text) }
+func RedactMessage(text string) string { return redact(messagePatterns, text, inMessage) }
 
 // RedactSecrets replaces what looks like a credential in text from outside the conversation, such as a tool's result, so it never reaches the model. Refusing would stop a run over text nobody in it wrote, so the value is removed instead.
-func RedactSecrets(text string) string { return redact(secretPatterns, text) }
+func RedactSecrets(text string) string { return redact(secretPatterns, text, credentialValue) }
 
-func redact(patterns []secretPattern, text string) string {
+func redact(patterns []secretPattern, text string, isOne func(p secretPattern, match []string) bool) string {
 	for _, p := range patterns {
 		if !p.re.MatchString(text) {
 			continue
@@ -155,7 +172,7 @@ func redact(patterns []secretPattern, text string) string {
 		text = p.re.ReplaceAllStringFunc(text, func(s string) string {
 			m := p.re.FindStringSubmatchIndex(s)
 			groups := p.re.FindStringSubmatch(s)
-			if !credentialValue(p, groups) {
+			if !isOne(p, groups) {
 				return s
 			}
 			if p.value == 0 {

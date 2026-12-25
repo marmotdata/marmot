@@ -1,6 +1,6 @@
 import { page } from '$app/state';
 import type { ConfigObject } from '#components/runs/pipeline.ts';
-import { parse, type Pasted } from '#lib/connect/parse.ts';
+import { parse, pastedAfter, withoutPasted, type Pasted } from '#lib/connect/parse.ts';
 import { markReauthRequired } from '#lib/auth/stepUpApi.ts';
 import {
 	AssistantError,
@@ -130,6 +130,9 @@ class AssistantState {
 	/** The last connection pasted, whose password is kept here and nowhere else until it is connected. */
 	pasted = $state.raw<Pasted | null>(null);
 
+	/** Every connection pasted, kept in this tab until the conversation is left, to know its password again. */
+	private pastes: Pasted[] = [];
+
 	/** The messages that a password was taken out of. */
 	masked = $state.raw<string[]>([]);
 
@@ -156,6 +159,7 @@ class AssistantState {
 	/** Starts a new conversation; the next message opens it. */
 	reset(): void {
 		this.pasted = null;
+		this.pastes = [];
 		this.masked = [];
 		this.controller?.abort();
 		this.controller = null;
@@ -183,7 +187,10 @@ class AssistantState {
 		this.controller?.abort();
 		this.controller = null;
 		this.running = false;
-		if (detail.id !== this.conversationId) this.pasted = null;
+		if (detail.id !== this.conversationId) {
+			this.pasted = null;
+			this.pastes = [];
+		}
 		this.conversationId = detail.id;
 		this.title = detail.title;
 		this.messages = detail.messages;
@@ -274,11 +281,13 @@ class AssistantState {
 			return;
 		}
 		// A password that is pasted with where it goes stays here, for the form it is needed in, also when a later message has it again
-		const pasted = parse(message);
-		if (pasted) this.pasted = pasted;
-		let sent = pasted?.text ?? message;
-		for (const secret of this.pasted?.secrets ?? [])
-			if (secret.length >= 6) sent = sent.replaceAll(secret, '…');
+		const read = parse(message);
+		const pasted = read && pastedAfter(read, this.pastes);
+		if (pasted) {
+			this.pasted = pasted;
+			this.pastes = [...this.pastes, pasted];
+		}
+		const sent = pasted?.text ?? withoutPasted(message, this.pastes);
 		if (sent !== message) this.masked = [...this.masked, sent];
 		this.open = true;
 		this.view = 'chat';

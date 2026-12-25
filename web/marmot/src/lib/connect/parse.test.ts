@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_LENGTH, parse } from './parse.ts';
+import { holdsPassword, MAX_LENGTH, parse, pastedAfter, withoutPasted } from './parse.ts';
 
 /** What a text gives, as its plugin, the host and the password. */
 function read(text: string) {
@@ -207,11 +207,8 @@ test('takes nothing where a text is not wholly understood', () => {
 		'psql -h db.acme.io -U app -d "ANALYST password Sekret991"',
 		'SENTRY_DSN=https://abc123def456@o1234.ingest.sentry.io/5678\nLOG_LEVEL=info',
 		'API_URL=https://svc:pwpw12@api.x.io',
-		'postgres://myuser:mypassword@localhost/db',
 		'postgres://postgres:YOUR_PASSWORD@db.abcd.supabase.co/x',
 		'postgres://dbuser:dbpass@db.example.com/x',
-		'redis://:password@localhost',
-		'mongodb+srv://user:pass@c.mongodb.net/x',
 		'postgres://a:Sekret991@h1.io/x postgres://b@h2.io/x password Sekret991',
 		'redis://u@a.io and postgres://b:Sekret991@h.io/x',
 		'Server=db1;Encrypt=true;Password=a;b;Server=db2',
@@ -226,12 +223,168 @@ test('takes nothing where a text is not wholly understood', () => {
 		'redis-cli -h a -a Sekret991 -h b',
 		'redis-cli -h a -a Sekret991; psql -h b',
 		'postgres://me@db.internal/shop',
-		'postgres://postgres:postgres@db.internal/shop',
 		'what does postgres:// mean?',
 		'my password is hunter2',
 		''
 	])
 		assert.equal(parse(text), null, text);
+});
+
+// Its place in an address tells a password, so none of these words is left for the model
+test('any word is a password in its place in an address', () => {
+	for (const [text, password, want] of [
+		[
+			'connect postgres://postgres:postgres@localhost:5432/shop',
+			'postgres',
+			'connect postgres://postgres:…@localhost:5432/shop'
+		],
+		[
+			'Connect my postgres: postgres://postgres:postgres@localhost/postgres',
+			'postgres',
+			'Connect my postgres: postgres://postgres:…@localhost/postgres'
+		],
+		[
+			'jdbc:postgresql://localhost/shop?user=postgres&password=postgres',
+			'postgres',
+			'jdbc:postgresql://localhost/shop?user=postgres&password=…'
+		],
+		['mysql://root:root@localhost/shop', 'root', 'mysql://root:…@localhost/shop'],
+		['root:root@tcp(localhost:3306)/shop', 'root', 'root:…@tcp(localhost:3306)/shop'],
+		['mongodb://admin:admin@localhost:27017', 'admin', 'mongodb://admin:…@localhost:27017'],
+		[
+			'postgres://postgres:password@localhost/shop',
+			'password',
+			'postgres://postgres:…@localhost/shop'
+		],
+		['redis://:password@localhost', 'password', 'redis://:…@localhost'],
+		['postgres://a:mysecretpassword@h.io/db', 'mysecretpassword', 'postgres://a:…@h.io/db'],
+		['postgres://a:my-secret-pw@h.io/db', 'my-secret-pw', 'postgres://a:…@h.io/db'],
+		['postgres://a:password123@h.io/db', 'password123', 'postgres://a:…@h.io/db'],
+		[
+			'our example shop postgres://a:example@h.io/db',
+			'example',
+			'our example shop postgres://a:…@h.io/db'
+		]
+	]) {
+		const pasted = parse(text);
+		assert.equal(pasted?.config.password, password, text);
+		assert.equal(pasted?.text, want);
+		assert.deepEqual(pasted?.secrets, [], 'an ordinary word stays in what is said later');
+	}
+	assert.equal(
+		parse('mongodb+srv://user:pass@c.mongodb.net/x')?.text,
+		'mongodb+srv://user:…@c.mongodb.net/x'
+	);
+});
+
+test('a password that stands beside its address too is taken out there as well', () => {
+	for (const [text, want] of [
+		[
+			'kestrel is for postgres://me:kestrel@db.internal/shop',
+			'… is for postgres://me:…@db.internal/shop'
+		],
+		[
+			'a small db is at postgres://me:db@pg.internal/shop',
+			'a small … is at postgres://me:…@pg.internal/shop'
+		],
+		[
+			'a small adb is at postgres://me:db@pg.internal/shop',
+			'a small adb is at postgres://me:…@pg.internal/shop'
+		],
+		[
+			'blue moon is postgres://me:blue%20moon@pg.internal/shop',
+			'… is postgres://me:…@pg.internal/shop'
+		]
+	])
+		assert.equal(parse(text)?.text, want);
+	assert.deepEqual(parse('postgres://me:kestrel@db.internal/shop')?.secrets, ['kestrel']);
+});
+
+test('the place tells in the other forms too', () => {
+	for (const password of ['sa', 'password']) {
+		const settings = (shown: string) =>
+			`jdbc:sqlserver://localhost:1433;databaseName=shop;user=sa;password=${shown};encrypt=true`;
+		const pasted = parse(settings(password));
+		assert.equal(pasted?.config.password, password);
+		assert.equal(pasted?.text, settings('…'));
+	}
+	assert.equal(
+		parse('Our shop database:\nshop:shop@tcp(localhost:3306)/shop')?.text,
+		'Our shop database:\nshop:…@tcp(localhost:3306)/shop'
+	);
+});
+
+test('ordinary words stay whole', () => {
+	assert.equal(
+		parse('reorders sit in postgres://me:orders@h.io/shop')?.text,
+		'reorders sit in postgres://me:…@h.io/shop'
+	);
+	assert.deepEqual(parse('mysql://app:postgres@localhost/shop')?.secrets, []);
+});
+
+test('later messages lose every password pasted before them and no ordinary word', () => {
+	const before = [
+		'postgres://me:Blu3moon@db.internal/shop',
+		'postgres://postgres:postgres@localhost/shop',
+		'jdbc:mysql://localhost/shop?user=root&password=root'
+	].map((text) => parse(text)!);
+	for (const [message, want] of [
+		['the login Blu3moon failed on the first one', 'the login … failed on the first one'],
+		[
+			'why does postgres://postgres:postgres@localhost/shop not work on port 5433?',
+			'why does postgres://postgres:…@localhost/shop not work on port 5433?'
+		],
+		['how big is my postgres database, root?', 'how big is my postgres database, root?'],
+		['password=root is refused', 'password=… is refused']
+	])
+		assert.equal(withoutPasted(message, before), want);
+});
+
+test('a password of letters is known again where it touches other text', () => {
+	for (const password of ['kestrel', 'KxqZvbTrnm']) {
+		const before = [parse(`postgres://me:${password}@db.internal/shop`)!];
+		for (const text of [
+			`mysql -h h -u me -p${password} fails`,
+			`mongosh -p${password}`,
+			`["mysql","-p${password}"]`,
+			`密码是${password}吗`
+		])
+			assert.ok(!withoutPasted(text, before).includes(password), text);
+	}
+	const short = [parse('jdbc:postgresql://localhost/shop?user=sa&password=sa')!];
+	assert.equal(withoutPasted('password=sausage', short), 'password=sausage');
+	const dollars = [parse('postgres://a$$b:a$$b@h.io/shop')!];
+	assert.equal(withoutPasted('postgres://a$$b:a$$b@h.io/x', dollars), 'postgres://a$$b:…@h.io/x');
+});
+
+test('a new paste keeps its host and loses the passwords pasted before', () => {
+	const docker = parse('mysql://app:docker@h1.io/shop')!;
+	const strong = parse('mysql://app:KxqZvbTrnm@h1.io/shop')!;
+	const next = parse('postgres://me:Blu3moon@docker/shop')!;
+	assert.equal(pastedAfter(next, [docker, strong]).text, 'postgres://me:…@docker/shop');
+	const cache = parse('redis://default:shop_1234567@cache/0')!;
+	const other = parse('postgres://me:Blu3moon@h.io/shop_1234567')!;
+	assert.equal(pastedAfter(other, [cache]).text, 'postgres://me:…@h.io/shop_1234567');
+	const told = parse('KxqZvbTrnm was the old one, now postgres://me:Blu3moon@docker/shop')!;
+	assert.ok(!pastedAfter(told, [strong]).text.includes('KxqZvbTrnm'));
+});
+
+test('a heading may hold the word that is the password', () => {
+	for (const [text, want] of [
+		['Our home database:\napp:home@tcp(localhost:3306)/shop', 'app:…@tcp(localhost:3306)/shop'],
+		['Some shop database:\napp:me@tcp(localhost:3306)/shop', 'app:…@tcp(localhost:3306)/shop']
+	])
+		assert.equal(parse(text)?.text.split('\n')[1], want);
+});
+
+test('a form knows which settings hold the password, also when it is an ordinary word', () => {
+	const pasted = parse('mongodb+srv://shop:shop@c.mongodb.net/x')!;
+	assert.ok(holdsPassword(pasted, 'connection_uri'));
+	const plain = parse('postgres://postgres:postgres@localhost/shop')!;
+	assert.deepEqual(
+		Object.keys(plain.config).filter((name) => holdsPassword(plain, name)),
+		['password']
+	);
 });
 
 test('never less encryption than the text asks for', () => {
@@ -385,15 +538,7 @@ test('nothing when a host, a password or another secret could be read wrongly', 
 		'sqlserver://sa:Blu3moon@h.io/SQLEXPRESS?database=x',
 		'Server=h.io;Initial Catalog=x;User Id=me;Password=Blu3moon please connect',
 		'postgres://a:Blu3moon@h.io/db password for admin is hunter2',
-		...[
-			'REDACTED',
-			'null',
-			'mysecretpassword',
-			'my-secret-pw',
-			'password123',
-			'$db_password',
-			'%s'
-		].map((p) => `postgres://a:${p}@h.io/db`),
+		...['REDACTED', 'null', '$db_password', '%s'].map((p) => `postgres://a:${p}@h.io/db`),
 		'postgres://a:Blu3moon@HOST/db',
 		'postgres://a:Blu3moon@your-host/db',
 		'postgres://a:Blu3@moon@h.io/db'

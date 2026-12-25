@@ -14,6 +14,8 @@ export interface Pasted {
 	secrets: string[];
 	/** Pasted outside the chat, where no button leads to its form a second time. */
 	once?: boolean;
+	/** The login of an address as it was written there, and as it may be shown. */
+	login?: { written: string; shown: string };
 }
 
 /** The longest text looked at. */
@@ -106,12 +108,15 @@ function decoded(text: string): string | null {
 /** A sign that ends a password and may as well be the sentence's own, or what a chat puts around code. */
 const LOOSE_END = /[^\p{L}\p{N}$#%&@+=^/]$/u;
 
-/** Whether a password only marks where one goes, or is one that pages of documentation use. */
-const isExample = (password: string) =>
+/** Whether a password only marks where one goes. */
+const isMark = (password: string) =>
 	/^\$?[A-Z_]*(PASSWORD|PASS|PWD|SECRET)[A-Z_]*$|^\$[A-Z_]+$/.test(password) ||
 	/^[<[{(].*[>\]})]$|\$\{|^\$[a-z_]*(pass|pwd|_pw|secret|token)[a-z_]*$|^%[a-z_]*%?[a-z]?$|^[*•.…x_-]+$|^process\.env\.|^(your|enter|insert|replace)([_ -]|strong|pass)|[_-]here$|^(null|none|undefined|redacted|hidden|masked|removed|todo|foo|bar)$/i.test(
 		password
-	) ||
+	);
+
+/** Whether a password is one that pages of documentation use, and as many local databases really have. */
+const isExample = (password: string) =>
 	/^((my|your|the|a|db|some|user|super|new|strong|mysql|postgres|redis|root|admin)[ _-]?){0,3}(secret[ _-]?)?(passw[o0]rd|passwd|pass|pwd|pw|secret|changeme|change[ _-]me|example)([ _-]?(here|123|1234|1))?$/i.test(
 		password
 	);
@@ -241,7 +246,11 @@ function readAddress(text: string): Pasted | null {
 		},
 		hosts,
 		text,
-		secret
+		secret,
+		from.index +
+			(inQuery
+				? from[0].search(/[?&]password=/i) + '?password='.length
+				: from[0].indexOf('://') + `://${parts[2]}:`.length)
 	);
 }
 
@@ -519,7 +528,7 @@ function driverOf(names: Set<string>, port?: string): string | null {
 }
 
 /** Reads Server=…;User ID=…;Password=… */
-function readADO(line: string, text = line, java = false): Pasted | null {
+function readADO(line: string, text = line, java = false, at?: number): Pasted | null {
 	const given: Parts = {};
 	const names = new Set<string>();
 	const own = line.replace(/^Driver=\{ODBC Driver \d+ for SQL Server\};/i, '');
@@ -539,7 +548,7 @@ function readADO(line: string, text = line, java = false): Pasted | null {
 	const plugin = java ? 'mssql' : driverOf(names, given.port);
 	// Whether that checks the certificate differs between versions of the driver
 	if (plugin !== 'mssql' && /trust ?server ?certificate/i.test(line)) return null;
-	return plugin ? settle(plugin, given, text) : null;
+	return plugin ? settle(plugin, given, text, at) : null;
 }
 
 /** Reads the address of Go's MySQL driver, user:password@tcp(host:port)/database. */
@@ -560,7 +569,8 @@ function readGo(line: string): Pasted | null {
 	return settle(
 		'mysql',
 		{ user, password, host, port, database: database || undefined, tls },
-		line
+		line,
+		`${user}:`.length
 	);
 }
 
@@ -574,7 +584,7 @@ function readAzureRedis(line: string): Pasted | null {
 }
 
 /** Puts together the parts that stood apart in a text. */
-function settle(plugin: string, given: Parts, text: string): Pasted | null {
+function settle(plugin: string, given: Parts, text: string, at?: number): Pasted | null {
 	let { host = '', port } = given;
 	if (plugin === 'mssql') {
 		const [, name = '', own] = /^(?:tcp:)?([^,]*)(?:,(.*))?$/.exec(host) ?? [];
@@ -589,16 +599,86 @@ function settle(plugin: string, given: Parts, text: string): Pasted | null {
 		{ plugin, scheme: '', host, user, password, database, tls, proof: binding === 'require' },
 		[{ host, port: portOf(port) }],
 		text,
-		password
+		password,
+		at
 	);
 }
 
-/** Checks a login, gives its settings and takes the password, as it is written there, out of the text. */
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** What makes a word longer. Scripts without small letters often put no blanks between words. */
+const LETTER = '[\\p{Ll}\\p{Lu}\\p{N}]';
+
+/** A password that can be a word of a sentence too. */
+const PLAIN = /^\p{Ll}+$/u;
+
+/** A text without a password. A plain or a short one may be a part of any word, so only a whole word is taken out, or one right behind the -p of a command. */
+const without = (text: string, secret: string) =>
+	PLAIN.test(secret) || secret.length < 6
+		? text.replace(
+				new RegExp(
+					`(?:(?<!${LETTER})|(?<=(?<!${LETTER})-[apP]))${escaped(secret)}(?!${LETTER})`,
+					'gu'
+				),
+				'…'
+			)
+		: text.replaceAll(secret, '…');
+
+/** The text without the password that stands at a place in it, and what else to take out from now on. One that is also the user, the database or a kind of source, or a word of examples, is taken out only beside its login: elsewhere it is an ordinary word. */
+function takenAt(text: string, written: string, password: string, at: number) {
+	const before = text.slice(0, at);
+	const after = text.slice(at + written.length);
+	const start = /\S*$/.exec(before)?.[0] ?? '';
+	const end = /^\S*/.exec(after)?.[0] ?? '';
+	const address = `${start} ${end}`.toLowerCase();
+	const secrets = [...new Set([written, password])];
+	// Its user and the @ behind it, or the name of the setting it is
+	const login = [/[^\s/;?&]*$/.exec(start)?.[0] ?? '', end.startsWith('@') ? '@' : ''];
+	const ordinary =
+		isExample(password) ||
+		SCHEMES.has(password.toLowerCase()) ||
+		secrets.some((secret) => address.includes(secret.toLowerCase()));
+	const clean = (words: string) => (ordinary ? words : secrets.reduce(without, words));
+	return {
+		text: `${clean(before)}…${clean(after)}`,
+		secrets: ordinary ? [] : secrets,
+		login: { written: login.join(written), shown: login.join('…') }
+	};
+}
+
+/** A message without the passwords of connections pasted before it. */
+export function withoutPasted(message: string, before: Pasted[]): string {
+	for (const { login, secrets } of before) {
+		if (login) {
+			const end = login.written.endsWith('@') ? '' : `(?!${LETTER})`;
+			message = message.replace(new RegExp(escaped(login.written) + end, 'gu'), () => login.shown);
+		}
+		for (const secret of secrets) if (secret.length >= 6) message = without(message, secret);
+	}
+	return message;
+}
+
+/** A connection pasted after others, its text without their passwords too, but for one that its own settings have, such as its host. */
+export const pastedAfter = (pasted: Pasted, before: Pasted[]): Pasted => {
+	const settings = Object.entries(pasted.config).filter(([name]) => name !== 'password');
+	const has = (secret: string) => settings.some(([, value]) => String(value).includes(secret));
+	const others = before.map((p) => ({ ...p, secrets: p.secrets.filter((secret) => !has(secret)) }));
+	return { ...pasted, text: withoutPasted(pasted.text, others) };
+};
+
+/** Whether a setting pasted holds the password, by its name where the password is a word that others may hold too. */
+export const holdsPassword = (pasted: Pasted, name: string) =>
+	name === 'password' ||
+	name === 'connection_uri' ||
+	pasted.secrets.some((secret) => String(pasted.config[name]).includes(secret));
+
+/** Checks a login, gives its settings and takes the password, as it is written there, out of the text. In an address it is what stands at a place, whatever the word. */
 function paste(
 	login: Login,
 	hosts: { host: string; port?: number | null }[],
 	text: string,
-	written: string
+	written: string,
+	at?: number
 ): Pasted | null {
 	const { user, password } = login;
 	if (login.plugin === 'postgresql') {
@@ -616,17 +696,18 @@ function paste(
 	if (login.uri?.startsWith('mongodb:') && !asked && !hosts.every(({ host }) => isHere(host)))
 		return null;
 	if ((login.tls !== undefined && !asked) || (login.proof && asked === 'off')) return null;
-	if (isExample(password) || /\p{C}/u.test(password) || (user && !USER.test(user))) return null;
+	if (isMark(password) || /\p{C}/u.test(password) || (user && !USER.test(user))) return null;
+	const taken = {
+		plugin: login.plugin,
+		config: settingsOf({ ...login, port: hosts[0].port ?? undefined }),
+		place: hosts.map(({ host, port }) => (port ? `${host}:${port}` : host)).join(', ')
+	};
+	if (at !== undefined) return { ...taken, ...takenAt(text, written, password, at) };
+	if (isExample(password)) return null;
 	const [before, after, ...more] = text.split(written);
 	// A password that also stands elsewhere, such as in the user's name, cannot be taken out for certain
 	if (after === undefined || more.length || (before + after).includes(password)) return null;
-	return {
-		plugin: login.plugin,
-		config: settingsOf({ ...login, port: hosts[0].port ?? undefined }),
-		place: hosts.map(({ host, port }) => (port ? `${host}:${port}` : host)).join(', '),
-		text: `${before}…${after}`,
-		secrets: [...new Set([password, written])]
-	};
+	return { ...taken, text: `${before}…${after}`, secrets: [...new Set([password, written])] };
 }
 
 /** Whether a host is this machine itself, where a password never crosses a network. */
@@ -724,8 +805,15 @@ export function parse(pasted: string): Pasted | null {
 		.trim();
 	// SQL Server's driver for Java has its address first and then the same settings as elsewhere
 	const java = /^(?:jdbc:)?sqlserver:\/\/([^;:,/?@\s]+)(?::(\d+))?;([^\r\n]*)$/i.exec(text);
-	if (java)
-		return readADO(`Data Source=${java[1]}${java[2] ? `,${java[2]}` : ''};${java[3]}`, text, true);
+	if (java) {
+		const setting = /; ?(?:password|pwd)=/i.exec(text);
+		return readADO(
+			`Data Source=${java[1]}${java[2] ? `,${java[2]}` : ''};${java[3]}`,
+			text,
+			true,
+			setting ? setting.index + setting[0].length : undefined
+		);
+	}
 	if (text.includes('://')) return readAddress(text);
 	// "Our database:" may stand on a line of its own above the rest
 	const lead = /^[\p{L} ,']{1,80}:[ \t]*\r?\n\s*/u.exec(text)?.[0] ?? '';
@@ -739,6 +827,9 @@ export function parse(pasted: string): Pasted | null {
 			readGo(body) ??
 			readAzureRedis(body) ??
 			readADO(body));
-	if (!read || !isProse(lead) || lead.includes(String(read.config.password))) return null;
-	return { ...read, text: lead + (conninfo ? `psql "${read.text}"` : read.text) };
+	if (!read || !isProse(lead)) return null;
+	return {
+		...read,
+		text: read.secrets.reduce(without, lead) + (conninfo ? `psql "${read.text}"` : read.text)
+	};
 }

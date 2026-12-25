@@ -101,6 +101,37 @@ func TestRedactSecretsRemovesTheWholeCredential(t *testing.T) {
 	assert.Equal(t, "postgres://admin77:[redacted]@db/x", RedactSecrets("postgres://admin77:admin77@db/x"), "a password that is also the user name")
 }
 
+// The place in an address tells a password, whatever the word. Only a person's own message is judged so: text that would be refused or that a tool returned is not.
+func TestAnyWordIsAPasswordInTheAddressOfAMessage(t *testing.T) {
+	for text, want := range map[string]string{
+		"connect postgres://postgres:postgres@localhost:5432/shop please":  "connect postgres://postgres:[redacted]@localhost:5432/shop please",
+		"mysql://root:root@127.0.0.1/shop":                                 "mysql://root:[redacted]@127.0.0.1/shop",
+		"postgres://postgres:password@localhost/shop":                      "postgres://postgres:[redacted]@localhost/shop",
+		"redis://:changeme@cache":                                          "redis://:[redacted]@cache",
+		"redis://default:123456@cache":                                     "redis://default:[redacted]@cache",
+		"postgres://me:%40dmin123@db/shop":                                 "postgres://me:[redacted]@db/shop",
+		"jdbc:postgresql://localhost/shop?user=postgres&password=postgres": "jdbc:postgresql://localhost/shop?user=postgres&password=[redacted]",
+		"jdbc:sqlserver://localhost:1433;user=sa;password=password":        "jdbc:sqlserver://localhost:1433;user=sa;password=[redacted]",
+		"root:root@tcp(localhost:3306)/shop":                               "root:[redacted]@tcp(localhost:3306)/shop",
+	} {
+		assert.True(t, MayHoldSecret(text), text)
+		assert.Equal(t, want, RedactMessage(text))
+	}
+	for _, text := range []string{"postgres://postgres:postgres@localhost/shop", "jdbc:mysql://localhost/shop?user=root&password=root77", "root:root77@tcp(localhost:3306)/shop"} {
+		assert.NoError(t, CheckNoSecrets(text), text)
+		assert.NoError(t, CheckNoSureSecrets(text), text)
+		assert.Empty(t, SureSecrets(text), text)
+		assert.Equal(t, text, RedactSecrets(text))
+	}
+	for _, text := range []string{
+		"postgres://postgres:…@localhost/shop", "postgres://me:<password>@db/shop", "postgres://me:${PG_PASSWORD}@db/shop", "postgres://me:$PGPASSWORD@db/shop", "postgres://me:YOUR_PASSWORD@db/shop",
+		"postgres://me:{password}@db/shop", "postgres://me:****@db/shop", "postgres://me:%s@db/shop", "postgres://me:%PASSWORD%@db/shop", "postgres://me:%3Cpassword%3E@db/shop", "postgres://me@db/shop", "is postgres:postgres the default login of postgres?", "our postgres password is kept in vault",
+	} {
+		assert.False(t, MayHoldSecret(text), text)
+		assert.Equal(t, text, RedactMessage(text))
+	}
+}
+
 func TestMayHoldSecret(t *testing.T) {
 	for _, text := range []string{
 		"DB_PASSWORD=Sekret991", "AWS_SECRET_ACCESS_KEY=Sekret991/x", "PGPASSWORD='Sekret991' psql -h db", "MYSQL_PWD: Sekret991", `"client_secret": "Sekret-991"`,
