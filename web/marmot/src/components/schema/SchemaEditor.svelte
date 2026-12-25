@@ -162,7 +162,7 @@
 		return () => stop.abort();
 	});
 
-	// Turns off a line that Marmot counted, or takes that back, and shows what is told since
+	// Turns off a line that Marmot counted or a test showed, or takes that back, and shows what is told since
 	async function changeFact(method: 'DELETE' | 'PUT', line: string) {
 		// The page may be on another table by the time of the answer
 		const of = asset;
@@ -292,6 +292,7 @@
 	function takeFacts(of: Asset, data: Partial<Asset>) {
 		of.column_facts = data.column_facts ?? [];
 		of.joins = data.joins ?? [];
+		of.tested_keys = data.tested_keys ?? [];
 		of.table_facts = data.table_facts;
 	}
 

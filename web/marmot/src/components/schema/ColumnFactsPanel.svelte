@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { Asset, KnownJoin } from '#lib/assets/types.ts';
+	import type { Asset, KnownJoin, TestedKey } from '#lib/assets/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { discoverPath, discoverPathname } from '#lib/mrn.ts';
 	import { formatDate, formatNumber } from '#lib/utils/format.ts';
 	import { columnList, referenced, shareOf, valueText, type ColumnKnown } from './columnFacts.ts';
 
-	// All that is known of the open column, why, and the way to turn off what Marmot counted. What the source declares is changed at the source.
+	// All that is known of the open column, why, and the way to turn off what Marmot counted or a test showed. What the source declares is changed at the source.
 	let {
 		known,
 		pointsTo,
@@ -95,6 +95,15 @@
 	{/if}
 {/snippet}
 
+{#snippet test(t: TestedKey)}
+	<p class="from">
+		{t.tested
+			? m.schema_known_tested({ source: t.source, day: formatDate(`${t.tested}T00:00`) })
+			: m.schema_known_test_unknown({ source: t.source })}
+	</p>
+	{@render notRight(t.id)}
+{/snippet}
+
 <div class="known">
 	{#each known.words as w (w.asset_id)}
 		<div>
@@ -119,8 +128,20 @@
 					? m.schema_known_key_enforced({ provider })
 					: m.schema_known_key_written({ provider })}
 			</p>
+			{#if known.keyTest}{@render test(known.keyTest)}{/if}
 		</div>
 	{/if}
+
+	{#each known.tested as t (t.id)}
+		<div>
+			<p>
+				{t.columns.length > 1
+					? m.schema_known_key_together({ columns: columnList(t.columns) })
+					: m.schema_known_key({ column: t.columns[0] })}
+			</p>
+			{@render test(t)}
+		</div>
+	{/each}
 
 	{#each known.references as r (`${r.to}:${r.columns}`)}
 		<div>

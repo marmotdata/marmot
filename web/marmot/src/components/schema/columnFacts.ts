@@ -1,5 +1,5 @@
 import type { SchemaColumn } from '@marmotdata/elements/classes/schema-table.js';
-import type { Asset, ColumnFact, KnownJoin, TableFacts } from '#lib/assets/types.ts';
+import type { Asset, ColumnFact, KnownJoin, TableFacts, TestedKey } from '#lib/assets/types.ts';
 import type { KnowledgeAboutItem } from '#lib/knowledge/api.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { formatList } from '#lib/utils/format.ts';
@@ -10,6 +10,10 @@ export interface ColumnKnown {
 	words: KnowledgeAboutItem[];
 	/** The columns of the table's key when this is one of them. */
 	key?: string[];
+	/** The test of that key, where there is one that says more than the source does. */
+	keyTest?: TestedKey;
+	/** The other tested keys this is a column of. */
+	tested: TestedKey[];
 	references: NonNullable<TableFacts['references']>;
 	joins: KnownJoin[];
 	/** Set when the count has something to say: values, or rows without any. */
@@ -18,7 +22,13 @@ export interface ColumnKnown {
 }
 
 /** A column that nothing is known of. */
-export const NOTHING: ColumnKnown = { words: [], references: [], joins: [], turnedOff: [] };
+export const NOTHING: ColumnKnown = {
+	words: [],
+	tested: [],
+	references: [],
+	joins: [],
+	turnedOff: []
+};
 
 /** Marks the columns of a table's key, which not every source marks in its list of columns. */
 export function withKey(columns: SchemaColumn[], key: string[]): SchemaColumn[] {
@@ -30,13 +40,18 @@ export function withKey(columns: SchemaColumn[], key: string[]): SchemaColumn[] 
 /** Whether something of it belongs in the column's row; the rest is for the panel alone. */
 export function inRow(k: ColumnKnown): boolean {
 	return (
-		!!k.words.length || !!k.key || !!k.references.length || !!k.joins.length || !!k.fact?.values
+		!!k.words.length ||
+		!!k.key ||
+		!!k.tested.length ||
+		!!k.references.length ||
+		!!k.joins.length ||
+		!!k.fact?.values
 	);
 }
 
 /** Sorts what is known of a table by column. Names match whatever their case, as the lists of keys and of columns may be written differently. */
 export function knownColumns(
-	asset: Pick<Asset, 'column_facts' | 'joins' | 'table_facts'>,
+	asset: Pick<Asset, 'column_facts' | 'joins' | 'tested_keys' | 'table_facts'>,
 	words: KnowledgeAboutItem[],
 	columns: string[]
 ): Map<string, ColumnKnown> {
@@ -48,7 +63,7 @@ export function knownColumns(
 		if (!column) return undefined;
 		let k = known.get(column);
 		if (!k) {
-			k = { words: [], references: [], joins: [], turnedOff: [] };
+			k = { words: [], tested: [], references: [], joins: [], turnedOff: [] };
 			known.set(column, k);
 		}
 		return k;
@@ -58,6 +73,19 @@ export function knownColumns(
 	for (const c of facts?.key ?? []) {
 		const k = at(c);
 		if (k) k.key = facts?.key;
+	}
+	const named = (list: string[]) =>
+		list
+			.map((c) => c.toLowerCase())
+			.sort()
+			.join('\n');
+	for (const t of asset.tested_keys ?? []) {
+		const ofKey = named(t.columns) === named(facts?.key ?? []);
+		for (const c of t.columns) {
+			const k = at(c);
+			if (k && ofKey) k.keyTest = t;
+			else k?.tested.push(t);
+		}
 	}
 	for (const r of facts?.references ?? []) for (const c of r.columns) at(c)?.references.push(r);
 	for (const j of asset.joins ?? []) for (const c of j.columns) at(c)?.joins.push(j);

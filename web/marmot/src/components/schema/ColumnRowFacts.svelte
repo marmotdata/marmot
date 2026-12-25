@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { TestedKey } from '#lib/assets/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate, formatNumber } from '#lib/utils/format.ts';
 	import { columnList, valueText, type ColumnKnown } from './columnFacts.ts';
@@ -14,6 +15,10 @@
 
 	// A line about several columns stands on the first of them
 	const leads = (columns: string[]) => columns[0]?.toLowerCase() === column.toLowerCase();
+	const testedBy = (t: TestedKey) =>
+		t.tested
+			? m.schema_known_tested_short({ source: t.source, day: formatDate(`${t.tested}T00:00`) })
+			: m.schema_known_test_unknown_short({ source: t.source });
 	const target = (to: string, columns?: string[]) =>
 		columns?.length ? `${to}.${columnList(columns)}` : to;
 </script>
@@ -35,9 +40,23 @@
 				? m.schema_known_key_together({ columns: columnList(known.key) })
 				: m.schema_known_key({ column: known.key[0] })}
 		</span>
-		<span class="from">{m.schema_known_declared({ provider })}</span>
+		<span class="from">
+			{known.keyTest ? testedBy(known.keyTest) : m.schema_known_declared({ provider })}
+		</span>
 	</span>
 {/if}
+{#each known.tested as t (t.id)}
+	{#if leads(t.columns)}
+		<span class="line">
+			<span class="said">
+				{t.columns.length > 1
+					? m.schema_known_key_together({ columns: columnList(t.columns) })
+					: m.schema_known_key({ column: t.columns[0] })}
+			</span>
+			<span class="from">{testedBy(t)}</span>
+		</span>
+	{/if}
+{/each}
 {#each known.references as r (`${r.to}:${r.columns}`)}
 	{#if leads(r.columns)}
 		<span class="line">

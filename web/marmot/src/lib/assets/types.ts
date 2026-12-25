@@ -67,6 +67,8 @@ export interface Asset {
 	column_facts?: ColumnFact[];
 	/** What the columns refer to by Marmot's own count, where the source declares nothing. */
 	joins?: KnownJoin[];
+	/** The columns that tests showed to hold one row for each value, where the source declares no such key. */
+	tested_keys?: TestedKey[];
 	table_facts?: TableFacts;
 }
 
@@ -101,6 +103,16 @@ export interface KnownJoin {
 	seen_in?: string;
 	checked_at: string;
 	source: string;
+}
+
+/** Columns that a test of another tool looks at. */
+export interface TestedKey {
+	id: string;
+	columns: string[];
+	/** What ran the test, such as dbt. */
+	source: string;
+	/** The day it last passed; absent when no result is known. */
+	tested?: string;
 }
 
 /** What else is known of a table: the keys its source declares, the lines people turned off and why nothing was counted. */

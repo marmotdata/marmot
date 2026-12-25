@@ -140,3 +140,25 @@ test('a field is placed only where the server reads it under the same name', () 
 	// Protobuf is no JSON, so it has no document
 	assert.equal(isPlaced(undefined, 'email'), false);
 });
+
+test('a tested key stands on its columns, and once where it is the key the source writes down', () => {
+	const tested = (id: string, ...columns: string[]) => ({
+		id,
+		columns,
+		source: 'dbt',
+		tested: '2026-12-03'
+	});
+	const known = knownColumns(
+		{
+			table_facts: { key: ['ID'] },
+			tested_keys: [tested('a', 'id'), tested('b', 'order_no', 'line_no')]
+		},
+		[],
+		['id', 'order_no', 'line_no', 'plain']
+	);
+	assert.equal(known.get('id')?.keyTest?.id, 'a');
+	assert.equal(known.get('id')?.tested.length, 0);
+	assert.equal(known.get('line_no')?.tested[0].id, 'b');
+	assert.equal(inRow(known.get('order_no')!), true);
+	assert.equal(known.has('plain'), false);
+});
