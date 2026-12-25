@@ -133,8 +133,8 @@ func TestALineLeavesOutTheDayNotOver(t *testing.T) {
 	if c.Rows[0][0] != "2026-12-04" || c.Rows[6][0] != "2026-12-10" {
 		t.Errorf("not in time order: %v", c.Rows)
 	}
-	if !strings.Contains(chartNote(c, cardDisplay{}), "leaves out 2026-12-11") {
-		t.Errorf("note = %s", chartNote(c, cardDisplay{}))
+	if !strings.Contains(whole(chartNote(c, cardDisplay{})), "leaves out 2026-12-11") {
+		t.Errorf("note = %s", whole(chartNote(c, cardDisplay{})))
 	}
 
 	month := result("month,usage_usd", "2026-09-01,10", "2026-10-01,12", "2026-11-01,9", "2026-12-01,3")
@@ -252,16 +252,16 @@ func TestTheChartIsStoredWithTheCard(t *testing.T) {
 // The note asks for the answer in words beside the chart, and for a ranking gives the total the card shows and the largest, as the result rounds them
 func TestTheChartNoteAsksForTheAnswerInWords(t *testing.T) {
 	c := cardChart(nil, rowsOf(result("service,usage_usd", "Amazon S3,12.50", "Amazon Elastic Compute Cloud - Compute,190.2500000001", "Amazon RDS,80.2")), chartNow)
-	note := chartNote(c, cardDisplay{value: "usage_usd", format: "currency"})
-	for _, want := range []string{"never only that it is in the chart", "the total, 282.95", "the largest, Amazon Elastic Compute Cloud - Compute at 190.25", "Do not list the rows again."} {
+	note := whole(chartNote(c, cardDisplay{value: "usage_usd", format: "currency"}))
+	for _, want := range []string{"never only that it is in the chart", "The total, which the card shows over the chart, is 282.95", "The largest is Amazon Elastic Compute Cloud - Compute at 190.25", "Do not list the rows again."} {
 		if !strings.Contains(note, want) {
 			t.Errorf("note lacks %q: %s", want, note)
 		}
 	}
-	if note := chartNote(cardChart(nil, rowsOf(result("service,avg_latency_ms", "a,12", "b,30")), chartNow), cardDisplay{}); strings.Contains(note, "total") || !strings.Contains(note, "the largest, b at 30") {
+	if note := whole(chartNote(cardChart(nil, rowsOf(result("service,avg_latency_ms", "a,12", "b,30")), chartNow), cardDisplay{})); strings.Contains(note, "total") || !strings.Contains(note, "The largest is b at 30") {
 		t.Errorf("an average has no total: %s", note)
 	}
-	if note := chartNote(cardChart(nil, rowsOf(result("service,share", "a,0.5", "b,0.5")), chartNow), cardDisplay{value: "share", format: "percent"}); strings.Contains(note, "total") {
+	if note := whole(chartNote(cardChart(nil, rowsOf(result("service,share", "a,0.5", "b,0.5")), chartNow), cardDisplay{value: "share", format: "percent"})); strings.Contains(note, "total") {
 		t.Errorf("a percentage has no total: %s", note)
 	}
 	var rows []string
@@ -269,11 +269,11 @@ func TestTheChartNoteAsksForTheAnswerInWords(t *testing.T) {
 		day := chartNow.AddDate(0, 0, -4+i).Format("2006-01-02")
 		rows = append(rows, day+",EC2,"+[]string{"18.1", "18.2", "17.9", "18.0000000001"}[i], day+",S3,1.1")
 	}
-	multiples := chartNote(cardChart(nil, rowsOf(result("day,service,usage_usd", rows...)), chartNow), cardDisplay{value: "usage_usd", format: "currency"})
+	multiples := whole(chartNote(cardChart(nil, rowsOf(result("day,service,usage_usd", rows...)), chartNow), cardDisplay{value: "usage_usd", format: "currency"}))
 	if !strings.Contains(multiples, "Each service's total over the span the chart draws, largest first: EC2 72.20, S3 4.40.") {
 		t.Errorf("multiples note = %s", multiples)
 	}
-	line := chartNote(cardChart(nil, rowsOf(result("day,usage_usd", days(chartNow.AddDate(0, 0, -1), 8, "2006-01-02")...)), chartNow), cardDisplay{})
+	line := whole(chartNote(cardChart(nil, rowsOf(result("day,usage_usd", days(chartNow.AddDate(0, 0, -1), 8, "2006-01-02")...)), chartNow), cardDisplay{}))
 	if !strings.Contains(line, "never only that it is in the chart") || strings.Contains(line, "largest") {
 		t.Errorf("line note = %s", line)
 	}
@@ -373,7 +373,7 @@ func TestSmallMultiplesFoldTheSmallestSeries(t *testing.T) {
 	if v, _ := cellNumber(folded[first]); v != 136-3 || len(folded) != 14 {
 		t.Errorf("folded = %v", folded)
 	}
-	note := chartNote(c, cardDisplay{value: "usage_usd", unit: "USD"})
+	note := whole(chartNote(c, cardDisplay{value: "usage_usd", unit: "USD"}))
 	for _, want := range []string{"It folds the 16 smallest into one panel, of", "service 00 322.91", "the 16 others "} {
 		if !strings.Contains(note, want) {
 			t.Errorf("note lacks %q: %s", want, note)

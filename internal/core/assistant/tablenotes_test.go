@@ -130,7 +130,7 @@ func TestAQueryResultCarriesWhatTheCatalogueSaysOfItsTables(t *testing.T) {
 		}
 	}
 	// The note is data, inside the result's tag, like the rest of it
-	if !strings.HasSuffix(strings.TrimSpace(got), ">") || strings.LastIndex(got, "</") < strings.Index(got, "## About these tables") {
+	if !strings.HasSuffix(strings.TrimSpace(got), string(checkTables)) || strings.LastIndex(got, "</") < strings.Index(got, "## About these tables") {
 		t.Errorf("the note is outside the data tag:\n%s", got)
 	}
 	// The columns a statement names come first, so they survive the bound
@@ -181,7 +181,7 @@ func TestAFailedQueryCarriesWhatTheCatalogueSaysOfTheTablesItNamed(t *testing.T)
 	if !result.IsError || !strings.Contains(result.Content, "Missing columns") {
 		t.Fatalf("result = %+v", result)
 	}
-	want := "## About these tables\nWhat the catalogue says each table read holds, in its owners' words. Check the query against it.\n- aws_daily: Spend before credits: sum(amount_usd) WHERE record_type = 'Usage'. Columns: amount_usd: Cost in USD."
+	want := "## About these tables\nWhat the catalogue says each table read holds, in its owners' words.\n- aws_daily: Spend before credits: sum(amount_usd) WHERE record_type = 'Usage'. Columns: amount_usd: Cost in USD."
 	if !strings.Contains(result.Content, want) {
 		t.Errorf("result lacks %q:\n%s", want, result.Content)
 	}

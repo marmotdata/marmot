@@ -69,24 +69,15 @@ func TestSmallTalkIsNotChecked(t *testing.T) {
 	}
 }
 
-func TestTheIndexLeavesOutCoveredReads(t *testing.T) {
+func TestTheHintsLeaveOutCoveredReads(t *testing.T) {
 	_, ops, err := Operations()
 	if err != nil {
 		t.Fatal(err)
 	}
-	prompt := systemPrompt(ops, nil, "", "")
+	index()
 	for _, op := range ops {
-		listed := strings.Contains(prompt, "- "+op.Name+" ") || strings.Contains(prompt, "- "+op.Name+":")
-		if op.Covered != "" && listed {
-			t.Errorf("%s is covered by %s but listed", op.Name, op.Covered)
-		}
-		if op.Covered == "" && !listed {
-			t.Errorf("%s is not listed", op.Name)
-		}
-	}
-	for _, g := range groupOrder {
-		if !strings.Contains(prompt, "\n"+string(g)+"\n") {
-			t.Errorf("group %q is missing", g)
+		if listed := byName[op.Name] != nil; listed != (op.Covered == "") {
+			t.Errorf("%s, covered by %q, may be a hint: %v", op.Name, op.Covered, listed)
 		}
 	}
 	for _, def := range ownTools(ops) {
@@ -320,7 +311,7 @@ func TestAFigureQuestionAsksForData(t *testing.T) {
 	}
 }
 
-// gpt-oss gave a long how-to answer, and menus its page did not name, though the system prompt asks for neither: the question itself carries the rule.
+// gpt-oss gave a long how-to answer, and menus its page did not name, so the question itself carries the rule.
 func TestAQuestionThatAsksHowCarriesTheRuleForItsAnswer(t *testing.T) {
 	for _, q := range []string{"How do I connect my AI agents over MCP?", "how can we set up SSO", "How to add Kafka"} {
 		if note := howToNote(q, ""); !strings.Contains(note, "under 120 words") || !strings.Contains(note, "only the screens") {

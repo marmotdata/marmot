@@ -99,7 +99,7 @@ func TestAWordNoConditionNamesIsRemarkedOnOnlyBesideTheRows(t *testing.T) {
 	if !slices.Equal(replies, []string{"The average deposit is **20.4**."}) || len(h.model.Turns) != 2 {
 		t.Errorf("replies = %q after %d turns", replies, len(h.model.Turns))
 	}
-	if note := h.model.Turns[1].Results[0].Content; !strings.Contains(note, "## Check the query before you answer") || !strings.Contains(note, "'worn'") {
+	if note := h.model.Turns[1].Results[0].Content; !strings.Contains(note, "## About this query") || !strings.Contains(note, "'worn'") {
 		t.Errorf("the result says %q", note)
 	}
 }

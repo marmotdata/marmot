@@ -23,10 +23,10 @@ const (
 	EffectRemove Effect = "remove"
 )
 
-// Group is what people ask for, which is how the operations are listed to the model.
+// Group is what people ask for, which orders the operations in call_api.
 type Group string
 
-// The groups, in the order the system prompt lists them.
+// The groups, in the order their operations are listed.
 const (
 	GroupMine      Group = "My work and attention"
 	GroupHealth    Group = "Catalogue health and numbers"
@@ -40,7 +40,7 @@ const (
 // groupOrder is the order groups are listed in.
 var groupOrder = []Group{GroupMine, GroupHealth, GroupPipelines, GroupAgents, GroupQueries, GroupEditing, GroupSettings}
 
-// AllowedOperation is one API operation the assistant may call. Name is how the model refers to it: the spec's operation ID where it has one. UseWhen is the hand-written line the model reads instead of the spec's summary, Keywords are extra words people use for it (matched against what they write) and Alias names the model may write for it instead. Covered names the catalog tool that already answers what the operation reads, so it is left out of the index and the hints but stays callable.
+// AllowedOperation is one API operation the assistant may call. Name is how the model refers to it: the spec's operation ID where it has one. UseWhen is the hand-written line the model reads instead of the spec's summary, Keywords are extra words people use for it (matched against what they write) and Alias names the model may write for it instead. Covered names the catalog tool that already answers what the operation reads, so it is left out of the hints but stays callable.
 type AllowedOperation struct {
 	Name string
 	// Step is what the panel says once the operation has run, in the past tense, such as "Looked at your assets". {name} is the name of what it found. Empty says "Looked something up", and HideStep leaves out housekeeping no one needs to see.

@@ -9,19 +9,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
-	"github.com/marmotdata/marmot/internal/core/marmotdocs"
 )
 
 // The clients take a chat template's markers out of all they send, which must leave Marmot's own prompt and tools byte for byte as they are.
 func TestThePromptAndToolsHoldNoMarker(t *testing.T) {
 	_, ops, err := Operations()
 	require.NoError(t, err)
-	docs, err := marmotdocs.Bundled()
-	require.NoError(t, err)
-	for _, d := range []*marmotdocs.Docs{nil, docs} {
-		prompt := systemPrompt(ops, d, "https://marmot.example.com", "")
-		assert.Equal(t, prompt, llm.PlainMarkers(prompt))
-	}
+	assert.Equal(t, systemPrompt(), llm.PlainMarkers(systemPrompt()))
 	var tools bytes.Buffer
 	enc := json.NewEncoder(&tools)
 	enc.SetEscapeHTML(false)

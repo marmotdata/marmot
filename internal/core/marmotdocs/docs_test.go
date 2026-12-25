@@ -34,44 +34,6 @@ func TestTheBundledDocsArePresentAndPinned(t *testing.T) {
 	}
 }
 
-func TestTheOutlineIsShortAndGroupsEveryDocsPage(t *testing.T) {
-	d := bundled(t)
-	o := d.Outline()
-	if len(o)/4 > 1000 || len(o)*5 > len(d.Index()) {
-		t.Errorf("the outline is at most 1k tokens and a fifth of the index: %d of %d bytes", len(o), len(d.Index()))
-	}
-	for _, line := range []string{
-		"- Cloud/Tasks: Access, roles and limits; ",
-		"- General: What an agent may do; ",
-		"- Configure/Authentication: Auth0 OIDC; ",
-		"- Blog: ",
-	} {
-		if !strings.Contains(o+"\n", line) {
-			t.Errorf("the outline has %q:\n%s", line, o)
-		}
-	}
-	// The MCP group lists the overview, the page for connecting a client and Skills
-	mcpGroup := ""
-	for _, l := range strings.Split(o, "\n") {
-		if strings.HasPrefix(l, "- MCP: ") {
-			mcpGroup = l
-		}
-	}
-	for _, title := range []string{"MCP server", "Connect an AI client", "Skills"} {
-		if !strings.Contains(mcpGroup, title) {
-			t.Errorf("the outline's MCP group has %q: %q", title, mcpGroup)
-		}
-	}
-	for _, p := range d.Pages() {
-		if p.Section == "Documentation" && !strings.Contains(o, p.Title) {
-			t.Errorf("the outline names %q", p.Title)
-		}
-	}
-	if strings.Contains(o, "https://") {
-		t.Error("the outline has titles, not addresses")
-	}
-}
-
 func TestEachPageHoldsItsOwnText(t *testing.T) {
 	d := bundled(t)
 	mcp, ok := d.Page("/docs/MCP/")

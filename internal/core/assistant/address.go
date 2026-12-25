@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// instanceAddress is the address people reach this Marmot at, from server.root_url, without a trailing slash: empty when it is not set or is not an http or https address with a host. It is fixed for the instance, so the system prompt that names it stays the same for every turn.
+// instanceAddress is the address people reach this Marmot at, from server.root_url, without a trailing slash: empty when it is not set or is not an http or https address with a host.
 func instanceAddress(root string) string {
 	u, err := url.Parse(strings.TrimSpace(root))
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {

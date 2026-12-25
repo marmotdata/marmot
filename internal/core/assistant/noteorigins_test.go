@@ -120,7 +120,7 @@ func TestANoteIsJudgedAsTheResultsItRepeats(t *testing.T) {
 		"a state an earlier result showed":            {[]string{states, byState}, "'open'", sensitivity.Clean},
 		"a state, after a result with names":          {[]string{names, states, byState}, "'open'", sensitivity.Clean},
 		"no note at all, after a result with names":   {[]string{names, "SELECT count(*) AS n FROM orders"}, "", sensitivity.Clean},
-		"nothing of another column shown before it":   {[]string{names, "SELECT count(*) AS n FROM orders WHERE state = 'late'"}, "Read its values with", sensitivity.Clean},
+		"nothing of another column shown before it":   {[]string{names, "SELECT count(*) AS n FROM orders WHERE state = 'late'"}, "Its values are listed by", sensitivity.Clean},
 		"an earlier query, beside a look at a column": {[]string{"SELECT full_name FROM customers WHERE town = 'wexby'", "SELECT town, count(*) AS n FROM customers GROUP BY town"}, "Your earlier query", sensitivity.Sensitive},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -147,20 +147,20 @@ func TestANoteAdvisesNoQueryThatWouldBeHeldBack(t *testing.T) {
 		// outside and inside are what a model that may have only what is clean, and one that may have all, is told to read
 		outside, inside string
 	}{
-		"names":                             {plain, count + "customers WHERE full_name = 'Quil'", "", "Read its values with SELECT full_name,"},
-		"names left out":                    {plain, count + "customers WHERE full_name <> 'Quil'", "", "Read its values with SELECT full_name,"},
-		"names like a word":                 {plain, count + "customers WHERE full_name LIKE '%Quil%'", "", "Read its values with SELECT full_name,"},
-		"names in a join":                   {plain, count + "orders o JOIN customers c ON c.id = o.customer_id WHERE c.full_name = 'Quil'", "", "Read its values with SELECT full_name,"},
-		"states":                            {plain, count + "orders WHERE state = 'late'", "Read its values with SELECT state,", "Read its values with SELECT state,"},
-		"states in a join with the people":  {plain, count + "orders o JOIN customers c ON c.id = o.customer_id WHERE o.state = 'late'", "Read its values with SELECT state,", "Read its values with SELECT state,"},
-		"a town nobody asked the query for": {"How many customers do we have in Hartle?", count + "customers", "Read the values of the likeliest, as with SELECT town,", "Read the values of the likeliest, as with SELECT full_name,"},
-		"which customers":                   {"Which customers ordered most?", "SELECT customer_id, count(*) AS n FROM orders GROUP BY customer_id", "", "The table customers has full_name: join it"},
-		"which depots":                      {"Which depots ordered most?", "SELECT depot_id, count(*) AS n FROM orders GROUP BY depot_id", "The table depots has depot_name: join it", "The table depots has depot_name: join it"},
+		"names":                             {plain, count + "customers WHERE full_name = 'Quil'", "", "Its values are listed by SELECT full_name,"},
+		"names left out":                    {plain, count + "customers WHERE full_name <> 'Quil'", "", "Its values are listed by SELECT full_name,"},
+		"names like a word":                 {plain, count + "customers WHERE full_name LIKE '%Quil%'", "", "Its values are listed by SELECT full_name,"},
+		"names in a join":                   {plain, count + "orders o JOIN customers c ON c.id = o.customer_id WHERE c.full_name = 'Quil'", "", "Its values are listed by SELECT full_name,"},
+		"states":                            {plain, count + "orders WHERE state = 'late'", "Its values are listed by SELECT state,", "Its values are listed by SELECT state,"},
+		"states in a join with the people":  {plain, count + "orders o JOIN customers c ON c.id = o.customer_id WHERE o.state = 'late'", "Its values are listed by SELECT state,", "Its values are listed by SELECT state,"},
+		"a town nobody asked the query for": {"How many customers do we have in Hartle?", count + "customers", "The values of one are listed by a statement such as SELECT town,", "The values of one are listed by a statement such as SELECT full_name,"},
+		"which customers":                   {"Which customers ordered most?", "SELECT customer_id, count(*) AS n FROM orders GROUP BY customer_id", "", "The table customers has their names in full_name"},
+		"which depots":                      {"Which depots ordered most?", "SELECT depot_id, count(*) AS n FROM orders GROUP BY depot_id", "The table depots has their names in depot_name", "The table depots has their names in depot_name"},
 	} {
 		for may, advice := range map[string]string{"outside": c.outside, "inside": c.inside} {
 			t.Run(name+" "+may, func(t *testing.T) {
 				contents, _ := ranQueries(t, c.asked, may == "inside", answers, c.statement)
-				for _, words := range []string{"Read its values with", "Read the values of the likeliest, as with", ": join it"} {
+				for _, words := range []string{"Its values are listed by", "The values of one are listed by a statement such as", "has their names in"} {
 					assert.Equal(t, strings.Contains(advice, words), strings.Contains(contents[0], words), contents[0])
 				}
 				assert.Contains(t, contents[0], advice)
@@ -170,7 +170,8 @@ func TestANoteAdvisesNoQueryThatWouldBeHeldBack(t *testing.T) {
 	contents, _ := ranQueries(t, plain, false, nil, count+"customers WHERE full_name = 'Quil'")
 	assert.Contains(t, contents[0], "count the rows that hold part of the word with LIKE")
 	contents, _ = ranQueries(t, "How many customers do we have in Hartle?", false, answers, count+"customers")
-	assert.Contains(t, contents[0], "Do not list the values of customers.full_name, which may be sensitive.")
+	assert.Contains(t, contents[0], "The values of customers.full_name may be sensitive.")
+	assert.Contains(t, contents[0], "Do not list the values that may be sensitive.")
 	contents, _ = ranQueries(t, plain, false, nil, "WITH o AS (SELECT * FROM orders) SELECT count(*) AS n FROM o WHERE state = 'late'")
 	assert.NotContains(t, contents[0], "sensitive")
 }
@@ -184,7 +185,7 @@ func (goesOnInside) MayGoOn(context.Context, string, sensitivity.Held) bool { re
 func TestAnExampleStaysWithTheModelInUse(t *testing.T) {
 	const statement = "SELECT count(*) AS n FROM customers"
 	h := newHarness(t, PlanLimits{}, calls(call("q", "query_data", queryIn{Source: "tools", Statement: statement})), func(turn llm.Turn) *llm.Reply {
-		assert.Contains(t, turn.Results[0].Content, "as with SELECT town,")
+		assert.Contains(t, turn.Results[0].Content, "such as SELECT town,")
 		assert.NotContains(t, turn.Results[0].Content, "Do not list")
 		return answer("There are 40.")
 	}, answer("There are 40."), answer("There are 40."))
@@ -245,7 +246,7 @@ func TestANoteAdvisesNamesWhereAnotherModelGoesOnWithThem(t *testing.T) {
 						}
 						return q, nil
 					}
-					if advised = advised || strings.Contains(r.Turn.Results[0].Content, "The table customers has full_name: join it"); advised {
+					if advised = advised || strings.Contains(r.Turn.Results[0].Content, "The table customers has their names in full_name"); advised {
 						return query(byName), nil
 					}
 					return answer("Customer 4 ordered most, 3 times."), nil

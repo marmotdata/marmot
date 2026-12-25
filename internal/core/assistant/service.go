@@ -1311,6 +1311,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 				called, last = true, wrote.Name
 				r, _ := s.tool(ctx, saveCtx, c, convID, state.nonce, turnID, sess, wrote, rows, sink)
 				rv.ran(wrote, r.ToolResult)
+				r.Content += besidePage(wrote, r.ToolResult)
 				looked = looked || !r.IsError && wrote.Name != "search"
 				turn = modelconn.Turn{Text: say(ranWritten(wrote, r.Content), r.From)}
 				acted = acted || sess.extra[wrote.Name] && !readsOnly(wrote.Name)
@@ -1540,7 +1541,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			}
 			rv.ran(call, r.ToolResult)
 			tried = tried || call.Name == "query_data"
-			r.Content += note + rv.tablesInstead(call, r.ToolResult)
+			r.Content += note + rv.tablesInstead(call, r.ToolResult) + besidePage(call, r.ToolResult)
 			rv.changed = rv.changed || sess.extra[call.Name] && !r.IsError && !readsOnly(call.Name)
 			results = append(results, r)
 		}
@@ -2330,6 +2331,8 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if call.Name == "fetch" && !isErr {
 			rows.add(fetchRefs(text))
 		}
+		// after is what Marmot says itself beside a query's result, in fixed words outside the data tag
+		var after string
 		if call.Name == "query_data" {
 			var in struct {
 				Source    string `json:"source"`
@@ -2353,7 +2356,9 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 					}
 					card.Chart = cardChart(call.Input, q, s.now())
 					card.Chart.ofPart(in.Statement, q.count, !q.whole)
-					notes = chartNote(card.Chart, card.display()) + currentPeriodNote(in.Statement, card) + cancelledNote(in.Statement, q.columns, q.rows, card.display())
+					var chart []fixedWords
+					notes, chart = chartNote(card.Chart, card.display())
+					after = besideTag(append(chart, currentPeriodNote(in.Statement, card), cancelledNote(in.Statement, q.columns, q.rows, card.display()))...)
 					rows.look = func(source, statement, column string) *queryResult {
 						values, look := s.columnValues(ctx, saveCtx, c, convID, sess, cat, source, statement, column, from)
 						if values != nil {
@@ -2372,20 +2377,21 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 					}
 					rows.from = from
 					// A note may repeat what any look of the turn showed, so it goes where all of them may, and is judged as all of them if the result is kept back and sent later
-					note := rows.readQuery(ctx, tr, card, in.Statement, q)
+					note, asks := rows.readQuery(ctx, tr, card, in.Statement, q)
 					all := from
 					if len(rows.listed) > 0 && (strings.Contains(note, heldValuesAre) || strings.Contains(note, joinRepeats)) {
 						all = withLooks(from, rows.listed...)
 						if sess.chat.Classify(ctx, all).Class != sensitivity.Clean {
-							note = ""
+							note, asks = "", nil
 						}
 					}
 					if note != "" {
 						// What it repeats of an earlier result the model was given already, so it goes with it, and is judged as that result is
 						from, notes = withLooks(all, rows.drew...), notes+note
+						after += besideTag(checkQuery) + listed(asks)
 					}
 					if money && card.currency() == "" {
-						notes += noCurrency
+						after += besideTag(noCurrency)
 					}
 					text = q.text(card.display())
 					rows.cards = append(rows.cards, card)
@@ -2393,7 +2399,10 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			}
 			about, both := rows.tableNote(ctx, tr, in.Source, in.Statement, text, isErr, from, func(o sensitivity.Origin) sensitivity.Held { return sess.chat.Classify(ctx, o) })
 			from = both
-			notes += withoutAddresses(about)
+			if about = withoutAddresses(about); about != "" {
+				notes += about
+				after += besideTag(checkTables)
+			}
 			// from is where the rows came from and says nothing of what the catalogue adds to them, so that goes without the addresses in it
 			if i := strings.LastIndex(text, tablesReadHeading); i >= 0 && !isErr {
 				text = text[:i] + withoutAddresses(text[i:])
@@ -2401,12 +2410,12 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			if card != nil {
 				card.read = numbersIn(text + notes)
 			}
-			if room := max(maxResultRunes-utf8.RuneCountInString(notes), maxResultRunes/2); utf8.RuneCountInString(text) > room {
+			if room := max(maxResultRunes-utf8.RuneCountInString(notes+after), maxResultRunes/2); utf8.RuneCountInString(text) > room {
 				text = truncate(text, room-utf8.RuneCountInString(resultCut)-1) + resultCut
 			}
 			text += notes
 		}
-		return toolResult(call, llm.WrapData(nonce, truncate(text, maxResultRunes)), isErr, from), nil
+		return toolResult(call, llm.WrapData(nonce, truncate(text, maxResultRunes))+after, isErr, from), nil
 	}
 	if s.extras != nil && sess.extra[call.Name] {
 		s.audit(saveCtx, c.UserID, convID, "", "tool", map[string]any{"tool": call.Name})

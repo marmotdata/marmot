@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/marmotdata/marmot/internal/core/consolepages"
-	"github.com/marmotdata/marmot/internal/core/marmotdocs"
 )
 
 // early is what the page index held when a page was registered before any of the package's init functions ran, as it is from an init function of a file sorted before pages.go.
@@ -125,29 +124,18 @@ func TestAnAddedChangeHasItsOwnCardAndUndo(t *testing.T) {
 	}
 }
 
-func TestAddedGuidanceIsInTheInstructionsBeforeTheLastReminder(t *testing.T) {
-	before := systemPrompt(nil, nil, "https://marmot.example", DocsSelfHosted)
+func TestAddedGuidanceEndsTheInstructions(t *testing.T) {
+	before := systemPrompt()
 	usual := guidance
 	t.Cleanup(func() { guidance = usual })
 	guidance = append(slices.Clone(usual), "## Jobs\nA job runs once a night.", "## Orders\nAn order is read only.")
-	got := systemPrompt(nil, nil, "https://marmot.example", DocsSelfHosted)
-	added := "\n## Jobs\nA job runs once a night.\n\n## Orders\nAn order is read only.\n"
-	at := strings.Index(got, added)
-	if at < 0 || !strings.HasPrefix(got[at+len(added):], "\n## Before you finish") {
-		t.Fatalf("the sections are missing or not before the last reminder: %d", at)
-	}
-	if strings.Replace(got, added, "", 1) != before {
-		t.Error("the rest of the instructions changed")
+	if got := systemPrompt(); got != before+"\n## Jobs\nA job runs once a night.\n\n## Orders\nAn order is read only.\n" {
+		t.Errorf("the instructions are\n%s", got)
 	}
 }
 
-// A build whose console lists pipelines on another page: every link and instruction names that page, and none the usual one.
+// A build whose console lists pipelines on another page: every link names that page, and none the usual one.
 func TestPipelinesCanBeOnAnotherPage(t *testing.T) {
-	docs, err := marmotdocs.Bundled()
-	if err != nil {
-		t.Fatal(err)
-	}
-	usual := systemPrompt(nil, docs, "", DocsSelfHosted)
 	patterns, routes, page := pagePatterns, pageRoutes, consolepages.Pipelines
 	t.Cleanup(func() {
 		pagePatterns, pageRoutes, consolepages.Pipelines = patterns, routes, page
@@ -182,8 +170,5 @@ func TestPipelinesCanBeOnAnotherPage(t *testing.T) {
 	}
 	if got := pluginOfPath(t.Context(), tr, "/flows/s1"); got != "snowflake" {
 		t.Errorf("a button to the pipeline shows the logo of %q", got)
-	}
-	if got := systemPrompt(nil, docs, "", DocsSelfHosted); strings.Count(got, "/flows") != 3 || got != strings.ReplaceAll(usual, page, "/flows") {
-		t.Errorf("the instructions name /flows %d times, or still name %s", strings.Count(got, "/flows"), page)
 	}
 }

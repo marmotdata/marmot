@@ -88,7 +88,7 @@ func readTurnAt(now time.Time, tables *noteTables, asked string, queries ...ranQ
 		}
 		result := rowsOf(b.String())
 		card = result.card("tools", q.statement)
-		note = rows.readQuery(context.Background(), nil, card, q.statement, result)
+		note = whole(rows.readQuery(context.Background(), nil, card, q.statement, result))
 		card.read = numbersIn(b.String())
 		rows.cards = append(rows.cards, card)
 	}
@@ -209,7 +209,7 @@ func TestAQueryThatAsksTheWrongThingIsRemarkedOn(t *testing.T) {
 		"one row for each of many": {
 			"What did the deposits for each condition come to?",
 			[]ranQuery{{"SELECT sum(deposit) AS total FROM loans", one("total", "450")}},
-			[]string{"GROUP BY", "condition in the select list"},
+			[]string{"GROUP BY", "tells them apart is condition"},
 		},
 		"a month without its last day": {
 			"How many loans were made in August 2026?",
@@ -224,7 +224,7 @@ func TestAQueryThatAsksTheWrongThingIsRemarkedOn(t *testing.T) {
 		"a word looked for in the wrong column": {
 			"How many loans did the Ludlow branch make?",
 			[]ranQuery{{"SELECT branch_name, count(*) FROM branches GROUP BY branch_name", [][]string{{"branch_name", "count"}, {"Castle Yard", "1"}}}, {"SELECT count(*) AS n FROM loans l JOIN branches b ON b.branch_id = l.branch_id WHERE b.branch_name = 'Ludlow'", one("n", "0")}},
-			[]string{"never holds 'Ludlow'", "another column of branches: town"},
+			[]string{"never holds 'Ludlow'", "other text columns of branches are town"},
 		},
 		"branches by their ids": {
 			"How many loans has each branch made?",

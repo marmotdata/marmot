@@ -8,7 +8,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/marmotdocs"
 )
 
-// A docs answer names where things are, such as **Account → API keys**, and gpt-oss named places no page it read named: "register a loopback redirect URI under **Settings → OAuth**", where the page said the client registers it itself. The prompt already asks for only the page's own names; a path the answer bolds is checked against the pages the turn read, and an answer with one they do not hold is asked for once more.
+// A docs answer names where things are, such as **Account → API keys**, and gpt-oss named places no page it read named: "register a loopback redirect URI under **Settings → OAuth**", where the page said the client registers it itself. A path the answer bolds is checked against the pages the turn read, and an answer with one they do not hold is asked for once more.
 
 // boldSpan is a phrase the reply bolds.
 var boldSpan = regexp.MustCompile(`\*\*([^*\n]+)\*\*`)

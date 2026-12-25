@@ -85,56 +85,6 @@ func Bundled() (*Docs, error) {
 // Index is llms.txt as bundled: every page's title, address and summary.
 func (d *Docs) Index() string { return d.index }
 
-// Outline is a short map of the docs for a prompt: the documentation's
-// page titles grouped by the part of the site they are in, and a count of
-// the articles and posts in each other section. It is a tenth of the
-// index's size, enough to know what the docs cover; search finds the
-// pages themselves.
-func (d *Docs) Outline() string {
-	var groups []string
-	titles := map[string][]string{}
-	others := map[string]int{}
-	var otherOrder []string
-	for _, p := range d.pages {
-		if p.Section != "Documentation" {
-			if others[p.Section] == 0 {
-				otherOrder = append(otherOrder, p.Section)
-			}
-			others[p.Section]++
-			continue
-		}
-		g := pageGroup(p.Path)
-		if _, ok := titles[g]; !ok {
-			groups = append(groups, g)
-		}
-		titles[g] = append(titles[g], p.Title)
-	}
-	var b strings.Builder
-	for _, g := range groups {
-		fmt.Fprintf(&b, "- %s: %s\n", g, strings.Join(titles[g], "; "))
-	}
-	for _, s := range otherOrder {
-		fmt.Fprintf(&b, "- %s: %d articles\n", s, others[s])
-	}
-	return strings.TrimSpace(b.String())
-}
-
-// pageGroup is the part of the site a documentation page is in, from its
-// path: /docs/Cloud/Tasks/create-a-task is in Cloud/Tasks, and so is the
-// part's own page, /docs/Cloud/Tasks/. A page at the top, such as
-// /docs/glossary, is in General.
-func pageGroup(path string) string {
-	rest := strings.TrimPrefix(strings.TrimPrefix(path, "/docs/"), "next/")
-	parts := strings.Split(strings.TrimSuffix(rest, "/"), "/")
-	if !strings.HasSuffix(rest, "/") {
-		parts = parts[:len(parts)-1]
-	}
-	if len(parts) == 0 {
-		return "General"
-	}
-	return strings.Join(parts, "/")
-}
-
 // Source is the commit the docs were built from.
 func (d *Docs) Source() string { return d.source }
 

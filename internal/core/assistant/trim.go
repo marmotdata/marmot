@@ -131,7 +131,7 @@ func kept(tool, text string) string {
 	return truncate(text, keptRunes)
 }
 
-// shortenResult is what is kept of r and a note of its length, or false when it is short enough already. Data stays inside its data tag, so the part kept is still read as data; the note outside it is the harness's. Marmot's own text before or after the data, such as the note on an approved change, is kept whole outside the tag.
+// shortenResult is what is kept of r and a note of its length, or false when it is short enough already. Data stays inside its data tag, so the part kept is still read as data; the note outside it is the harness's. Marmot's own text before or after the data, such as the note on an approved change, is kept whole outside the tag, but for what it says of a query, which points at notes that are cut.
 func shortenResult(r llm.PastResult, nonce string) (string, bool) {
 	n := utf8.RuneCountInString(r.Content)
 	if n <= oldResultRunes || strings.HasSuffix(r.Content, shortenedNote) {
@@ -142,7 +142,10 @@ func shortenResult(r llm.PastResult, nonce string) (string, bool) {
 	i, j := strings.Index(r.Content, open), strings.LastIndex(r.Content, end)
 	if i >= 0 && j >= i+len(open) {
 		body := r.Content[i+len(open) : j]
-		head = r.Content[:i] + llm.WrapData(nonce, kept(r.Tool, body)) + r.Content[j+len(end):]
+		head = r.Content[:i] + llm.WrapData(nonce, kept(r.Tool, body))
+		if r.Tool != "query_data" {
+			head += r.Content[j+len(end):]
+		}
 	} else {
 		head = kept(r.Tool, r.Content)
 	}

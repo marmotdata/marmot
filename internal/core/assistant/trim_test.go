@@ -124,18 +124,9 @@ func TestTokensPerAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	docs := bundledDocs(t)
-	after := systemPrompt(ops, docs, "", "")
-	before := strings.Replace(after,
-		"<marmot-docs-outline>\n"+docs.Outline()+"\n</marmot-docs-outline>",
-		"<marmot-docs-index>\n"+docs.Index()+"\n</marmot-docs-index>", 1)
-	if before == after {
-		t.Fatal("the full index replaces the outline")
-	}
-	t.Logf("system prompt: %d tokens before, %d after; docs outline %d tokens, full index %d",
-		len(before)/4, len(after)/4, len(docs.Outline())/4, len(docs.Index())/4)
-	if n := len(docs.Outline()) / 4; n > 1000 {
-		t.Errorf("the docs outline is at most 1k tokens: %d", n)
-	}
+	after := systemPrompt()
+	before := after + "<marmot-docs-index>\n" + docs.Index() + "\n</marmot-docs-index>"
+	t.Logf("system prompt: %d tokens before, %d after", len(before)/4, len(after)/4)
 
 	mcp, _ := docs.Page("/docs/MCP/")
 	steps := []struct {

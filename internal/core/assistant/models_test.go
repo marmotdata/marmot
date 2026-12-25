@@ -258,7 +258,7 @@ func TestTheSmallestWindowHoldsThePromptAndTheTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	need := llm.EstimateTokens(systemPrompt(ops, bundledDocs(t), "https://marmot.example.com", ""), ownTools(ops))
+	need := llm.EstimateTokens(systemPrompt(), ownTools(ops))
 	// The catalogue's tools are not loaded here; they are about 5,000 tokens
 	if err := modelconn.CheckContext(modelconn.Connection{ContextTokens: llm.MinContextTokens}, need+5000); err != nil {
 		t.Error(err)

@@ -28,7 +28,7 @@ func TestANestedNameIsNotTheNameOfTheThing(t *testing.T) {
 	tables := libraryTables()
 	tables.assets["members"].Schema = map[string]string{"json_schema": `{"type":"object","properties":{"member_id":{"type":"integer"},"address":{"type":"object","properties":{"street_name":{"type":"string"}}},"full_name":{"type":"string"}}}`}
 	note, _ := readTurnOn(tables, "Which members borrow the most?", ranQuery{"SELECT member_id, count(*) AS n FROM loans GROUP BY member_id ORDER BY n DESC", [][]string{{"member_id", "n"}, {"4", "31"}, {"9", "12"}}})
-	if !strings.Contains(note, "members has full_name:") {
+	if !strings.Contains(note, "members has their names in full_name") {
 		t.Errorf("the note names another column: %q", note)
 	}
 }

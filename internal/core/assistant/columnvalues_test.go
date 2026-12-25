@@ -239,7 +239,7 @@ func TestALookAtAColumnSaysNothingFalse(t *testing.T) {
 		},
 		"a column kept apart by its quotes": {
 			statements: []string{"SELECT count(*) AS n FROM loans WHERE condition = 'gone'", `SELECT count(*) AS n FROM loans WHERE "Condition" = 'LENT'`},
-			values:     map[string][]string{"SELECT condition, count(*) FROM loans GROUP BY condition": {"worn"}}, never: []string{"never holds 'LENT'"}, says: `Read its values with SELECT "Condition", count(*) FROM loans GROUP BY "Condition"`,
+			values:     map[string][]string{"SELECT condition, count(*) FROM loans GROUP BY condition": {"worn"}}, never: []string{"never holds 'LENT'"}, says: `Its values are listed by SELECT "Condition", count(*) FROM loans GROUP BY "Condition"`,
 		},
 		"a value that differs by its accents": {
 			statements: []string{"SELECT count(*) AS n FROM loans WHERE lower(condition) = 'prete' AND lent_on = '2031-01-01'"},
@@ -259,7 +259,7 @@ func TestALookAtAColumnSaysNothingFalse(t *testing.T) {
 			var note string
 			for _, statement := range c.statements {
 				q := rowsOf("# Query result: 1 row(s)\n\n| n |\n| --- |\n| 0 |\n")
-				note = rows.readQuery(t.Context(), nil, q.card("tools", statement), statement, q)
+				note = whole(rows.readQuery(t.Context(), nil, q.card("tools", statement), statement, q))
 			}
 			for _, w := range c.never {
 				if strings.Contains(note, w) {

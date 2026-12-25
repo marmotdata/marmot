@@ -65,8 +65,8 @@ func (r *reading) repeated() []doubt {
 			if len(repeating) == 0 || slices.Contains(by, strings.ToLower(s.tables[0].alias)) {
 				continue
 			}
-			if note := r.repeats(s, tableOf(s, summed[0]), by, grouped, sqlText(s.items[i:end+1])); note != "" {
-				return []doubt{{"repeats " + summed[0] + " " + strings.Join(by, " "), note}}
+			if note, ask := r.repeats(s, tableOf(s, summed[0]), by, grouped, sqlText(s.items[i:end+1])); note != "" {
+				return []doubt{{"repeats " + summed[0] + " " + strings.Join(by, " "), note, ask}}
 			}
 			break
 		}
@@ -74,15 +74,15 @@ func (r *reading) repeated() []doubt {
 	return nil
 }
 
-// repeats is what to say of a figure over the rows of one, which the joins to many may repeat, or empty when they repeat none or that cannot be counted.
-func (r *reading) repeats(s *sqlSelect, one tableRef, many []string, grouped []sqlToken, figure string) string {
+// repeats is what to say and to do of a figure over the rows of one, which the joins to many may repeat, or empty when they repeat none or that cannot be counted.
+func (r *reading) repeats(s *sqlSelect, one tableRef, many []string, grouped []sqlToken, figure string) (note string, ask fixedWords) {
 	a := r.asset(one)
 	if a == nil || r.turn.looks >= maxLooks {
-		return ""
+		return "", ""
 	}
 	own := asset.PrimaryKey(a.Schema)
 	if len(own) != 1 || slices.ContainsFunc(grouped, func(t sqlToken) bool { return t.named() && strings.EqualFold(t.text, own[0]) }) {
-		return ""
+		return "", ""
 	}
 	key := one.alias + "." + own[0]
 	statement := "SELECT count(" + key + ") AS joined, count(DISTINCT " + key + ") AS own FROM " + sqlText(s.from)
@@ -92,22 +92,19 @@ func (r *reading) repeats(s *sqlSelect, one tableRef, many []string, grouped []s
 	r.turn.looks++
 	q := r.turn.look(r.source, statement, own[0])
 	if q == nil || len(q.rows) != 1 || len(q.rows[0]) != 2 || q.rows[0][0] == q.rows[0][1] {
-		return ""
+		return "", ""
 	}
 	var names []string
 	for _, m := range many {
 		names = append(names, tableOf(s, m).short())
 	}
-	instead := "look in %s with EXISTS or total it in a subquery instead of joining it"
+	ask = askOnce
 	if slices.ContainsFunc(s.from, func(t sqlToken) bool { return t.is("left", "right", "full") }) {
 		// The rows without a match are wanted too, which EXISTS would leave out
-		instead = "total %s in a subquery with one row for each value it is joined on, and join that"
-	}
-	if len(names) > 1 {
-		instead = strings.NewReplacer("total it", "total each", "joining it", "joining them", "total %s in", "total each of %s in").Replace(instead)
+		ask = askOnceAll
 	}
 	all := strings.Join(names, " and ")
-	return fmt.Sprintf(joinRepeats+"%s rows for %s rows of %s, since %s can have several for one, so %s takes some of them in more than once. To take each in once, "+instead+".", q.rows[0][0], q.rows[0][1], one.short(), all, figure, all)
+	return fmt.Sprintf(joinRepeats+"%s rows for %s rows of %s, since %s can have several for one, so %s takes some of them in more than once.", q.rows[0][0], q.rows[0][1], one.short(), all, figure), ask
 }
 
 // repeatedBy is the tables whose joins may repeat the rows of one. It goes from table to table by what joins them, and no table from the one with the many rows on may be grouped by.

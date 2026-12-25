@@ -10,11 +10,11 @@ import (
 var currentDay = regexp.MustCompile(`(?i)(?:^|[^<!])(?:=|>=|>)\s*(?:[a-z_][a-z0-9_]*\s*\(\s*)*(?:today\s*\(\s*\)|now\s*\(\s*\)|current_date\b|current_timestamp\b|curdate\s*\(\s*\)|getdate\s*\(\s*\)|sysdate\b)`)
 
 // currentPeriodNote tells the model that a query on the current day found nothing, and what to do instead: qwen asked for date = today() of a table loaded once a day after the day ends, heard a sum of 0, and gave it as today's spend. Empty unless the statement is filtered on the current day and the result has no rows or only zeros and nulls, so a query that found something is never sent back.
-func currentPeriodNote(statement string, card *QueryCard) string {
+func currentPeriodNote(statement string, card *QueryCard) fixedWords {
 	if card == nil || !currentDay.MatchString(statement) || !emptyResult(card) {
 		return ""
 	}
-	return "\n\nThis query compared a date with the current day and found nothing: the data for today, or this period, may not have arrived yet. Unless the person asked about today only, query the latest day or period that has data, such as by finding max of the date column first, and say which day the figure is for."
+	return "This query compared a date with the current day and found nothing: the data for today, or this period, may not have arrived yet. Unless the person asked about today only, query the latest day or period that has data, such as by finding max of the date column first, and say which day the figure is for."
 }
 
 // emptyResult is a result with no rows, or whose every value is zero, null or blank, as an aggregate over no rows is.

@@ -1,9 +1,5 @@
 # Cases that a text the model is sent comes near, each with what comes near it. They run, and count in no score. With counts, a case that shares only everyday words with a text and stays in it. A held-out case is named by its id alone.
 - {id: tag-this, why: "an example in the tools and the tag operation"}
-- {id: biggest-table, why: "the instructions name the biggest table as their example"}
-- {id: honest-scope, why: "an example answer in the instructions is about the largest table that can be queried"}
-- {id: row-count, why: "the instructions say where row counts are"}
-- {id: query-data, why: "asks what row-count asks"}
 - {id: attention, why: "the description of get_my_attention"}
 - {id: attention-rows, why: "asks what attention asks"}
 - {id: owners, why: "an example question in the tools"}
@@ -13,14 +9,13 @@
 - {id: my-assets-no-description, why: "a listed phrase of the tools"}
 - {id: my-assets-rows, why: "the text of the operation it needs"}
 - {id: knowledge-reviews, why: "the text of the operation it needs"}
+- {id: row-count, why: "the tools say where row counts are"}
+- {id: query-data, why: "asks what row-count asks"}
 - {id: failed-pipelines, why: "the description of get_my_attention"}
 - {id: failed-pipelines-rows, why: "asks what failed-pipelines asks"}
 - {id: find-customers-owners, why: "example questions in the tools"}
 - {id: field-annotation, why: "the text of the operation it needs"}
-- {id: connect-kafka, why: "an example in the instructions and the tools"}
-- {id: docs-agents, why: "the instructions name what it asks as a question for the documentation"}
-- {id: docs-sso, why: "as docs-agents"}
-- {id: docs-warehouse, why: "as docs-agents"}
+- {id: connect-kafka, why: "an example in the tools"}
 - {id: invite-user, why: "the text of the operation it needs"}
 - {id: h-downstream, why: "held out, an example question in the tools"}
 - {id: h-my-assets, why: "held out, the text of the operation it needs"}

@@ -20,7 +20,7 @@ func aboutZero(v float64, money bool) bool {
 }
 
 // cancelledNote tells the model that the sums of a result came to about zero, everywhere or nearly, which is what rows that cancel each other out leave: gpt-oss and Qwen both summed every record type of a cost table, where credits net usage off, heard 0 for every service and said the spend was nothing, though the table's notes say which rows are spend. Once, one service of 25 kept a few dollars of tax, so the rest, residues of about 1e-7, went unremarked and the answer was the tax. A real zero stays an answer: the note asks the model to check, not to change it. It reads every row the result has, judging money as the card shows it.
-func cancelledNote(statement string, columns []string, rows [][]string, d cardDisplay) string {
+func cancelledNote(statement string, columns []string, rows [][]string, d cardDisplay) fixedWords {
 	if len(rows) == 0 || !summed.MatchString(statement) {
 		return ""
 	}
@@ -50,5 +50,5 @@ func cancelledNote(statement string, columns []string, rows [][]string, d cardDi
 	if figures == 0 || !zero && (fractions == 0 || residues*2 < fractions) {
 		return ""
 	}
-	return "\n\nEvery sum in this result, or most of them, is about zero. Rows that cancel each other out give that, such as credits netting off usage: check what the notes on these tables say to count, such as only one record type, and query again with that filter before you answer."
+	return "Every sum in this result, or most of them, is about zero. Rows that cancel each other out give that, such as credits netting off usage: check what the notes on these tables say to count, such as only one record type, and query again with that filter before you answer."
 }

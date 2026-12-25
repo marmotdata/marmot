@@ -87,7 +87,7 @@ func (e *evidence) givesCurrency(code, text string) bool {
 }
 
 // noCurrency is what the model hears beside figures of money whose currency nothing names.
-const noCurrency = "\n\nNothing you read says which currency these figures are in, so the card shows plain numbers. Give them with no currency sign or code."
+const noCurrency fixedWords = "Nothing you read says which currency these figures are in, so the card shows plain numbers. Give them with no currency sign or code."
 
 // currencySign is a sign, code or name beside a figure.
 var currencySign = regexp.MustCompile(`[$£€¥]|\b[A-Z]{3}\b|\b(?:euros?|dollars|pounds)\b`)

@@ -12,23 +12,25 @@ import (
 	"unicode"
 )
 
-// A candidate is a tool or an operation that may fit what the person wrote. Weak models pick tools far better from a short list beside the question than from a long one in the system prompt, so each turn names the few that fit best, scored on words alone with no extra model call.
+// A candidate is a tool or an operation that may fit what the person wrote. Weak models pick tools far better from a short list beside the question than from a long one before the conversation, so each turn names the few that fit best, scored on words alone with no extra model call.
 type candidate struct {
 	Name string
 	// Tool is a tool of its own; otherwise an operation for call_api.
 	Tool    bool
 	UseWhen string
 	// Body is a minimal example of a change's body, when it is short enough to show beside it.
-	Body  string
+	Body string
+	// Mark is [change] or [remove] for an operation that is one.
+	Mark  string
 	terms map[string]float64
 }
 
-// toolNote is a tool's line in the prompt and the hints, and the words people use for it.
+// toolNote is a tool's line in the hints, and the words people use for it.
 type toolNote struct {
 	Name, UseWhen, Keywords string
 }
 
-// toolNotes are the tools besides call_api, in the order the prompt lists them. The catalog tools are the MCP server's; the rest are the assistant's own.
+// toolNotes are the tools besides call_api. The catalog tools are the MCP server's; the rest are the assistant's own.
 var toolNotes = []toolNote{
 	{"search", "find anything in the catalogue by words, kind, type, provider, tag or owner (owner=me for mine): tables, topics, dashboards, glossary terms, data products, teams and knowledge", "find search look where which tables table topic dashboard assets owner owns owned who team product glossary term mean meaning definition define about pii tagged"},
 	{"fetch", "read anything in full by the id search returned, an MRN or an exact name: an asset with its owners, schema, metadata such as its row count and size, docs, lineage and terms, a term, a product or a team with its people", "read detail details owner owns who describe schema columns column fields docs about this tell more size big rows metadata"},
@@ -46,7 +48,7 @@ var toolNotes = []toolNote{
 	{"show_items", "show a list of things you looked up as rows with their name, status and a link, after one short sentence, instead of writing them out", "rows"},
 }
 
-// extraNotes are the tools of ExtraTools the hints know, for the people who are offered them. The prompt says when to use them where it speaks of what they do, since not everyone has them.
+// extraNotes are the tools of ExtraTools the hints know, for the people who are offered them.
 var extraNotes = []toolNote{
 	{toolDraftAgent, "draft an agent that Marmot runs on its own, for the person to save", "agent agents automate automation automatic automatically schedule scheduled monitor watch alert every day daily morning week weekly hourly regularly whenever create make build set up new"},
 	{toolPrepare, "offer the page to connect a source with its address filled in, when they ask to connect or add one", "connect add source sources database warehouse pipeline ingest catalog plug hook link set up everything"},
@@ -137,7 +139,7 @@ func buildCandidates() {
 		if op.Covered != "" {
 			continue
 		}
-		c := &candidate{Name: op.Name, UseWhen: useWhen(op), terms: map[string]float64{}}
+		c := &candidate{Name: op.Name, UseWhen: useWhen(op), Mark: effectMark(op.Effect), terms: map[string]float64{}}
 		if body := exampleBody(op); body != nil && op.Effect != EffectRead {
 			if raw := plainJSON(body); len(raw) <= maxHintBody {
 				c.Body = raw
@@ -361,7 +363,7 @@ func credentialNote(credential bool) string {
 	return "\n\n(Their message looks like it holds a password, key or token, and Marmot marks it for them. Where … stands for a password, Marmot took it out. Never write one in your answer, a lookup, a query or a change. To connect a source, offer its page, where they enter it. Answer the rest as usual.)"
 }
 
-// howToNote is added to a question that asks how to do something. gpt-oss answered "How do I connect my AI agents over MCP?" with five clients set up in turn, and described menus in the console the page it read does not name, though the system prompt says both: it weighs the person's own message far more than a rule some thousands of tokens before it.
+// howToNote is added to a question that asks how to do something. gpt-oss answered "How do I connect my AI agents over MCP?" with five clients set up in turn, and described menus in the console the page it read does not name. The rule stands in the person's own message, which a model weighs far more than the system prompt.
 func howToNote(text, edition string) string {
 	if !howTo.MatchString(text) {
 		return ""
@@ -370,7 +372,7 @@ func howToNote(text, edition string) string {
 	if edition == DocsCloud {
 		places = ": where it names two places, such as the Marmot Cloud console and the instance's own Settings, keep each step in its own"
 	}
-	return "\n\n(Answer from the documentation page you read, in under 120 words: a sentence or two, or at most five short steps, with only what they need to do next. Name only the screens, menus, buttons and settings that page names, as it names them, in the place it puts them" + places + ". Leave out other ways to do it, other tools and anything the page does not say, and offer more detail if they want it.)"
+	return "\n\n(Answer from the documentation page you read, in under 120 words: a sentence or two, or at most five short steps, with only what they need to do next. Name only the screens, menus, buttons and settings that page names, as it names them, in the place it puts them" + places + ". Leave out other ways to do it, other tools and anything the page does not say.)"
 }
 
 // periodAverage matches a question for an average per day, week, month or other period.
@@ -465,7 +467,7 @@ func hintLines(list []*candidate) string {
 		if c.Tool {
 			fmt.Fprintf(&b, "- %s (tool): %s\n", c.Name, c.UseWhen)
 		} else {
-			fmt.Fprintf(&b, "- %s (call_api operation): %s", c.Name, c.UseWhen)
+			fmt.Fprintf(&b, "- %s (call_api operation): %s%s", c.Name, c.UseWhen, c.Mark)
 			if c.Body != "" {
 				fmt.Fprintf(&b, "; body such as %s", c.Body)
 			}
@@ -821,4 +823,12 @@ func Fit(text string, tools []string) bool {
 		}
 	}
 	return false
+}
+
+// effectMark says in a list of operations that one changes or removes something, which waits for the person on a card.
+func effectMark(e Effect) string {
+	if e == EffectRead {
+		return ""
+	}
+	return " [" + string(e) + "]"
 }

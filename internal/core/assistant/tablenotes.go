@@ -31,7 +31,7 @@ const (
 )
 
 // tableNoteHeading leads the note, inside the result's data tag like the rest of it.
-const tableNoteHeading = "\n\n## About these tables\nWhat the catalogue says each table read holds, in its owners' words. Check the query against it.\n"
+const tableNoteHeading = "\n\n## About these tables\nWhat the catalogue says each table read holds, in its owners' words.\n"
 
 // tablesReadLine is a table the query result lists under the tables it read, ending with its MRN.
 var tablesReadLine = regexp.MustCompile("(?m)^- \\*\\*.*· `([^`\\n]+)`$")

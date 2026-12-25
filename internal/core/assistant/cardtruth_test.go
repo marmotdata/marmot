@@ -192,8 +192,8 @@ func TestATextThatIsNowhereInAColumnIsLookedFor(t *testing.T) {
 		"not looked at":              {[]ranQuery{{loans("b.branch_name ILIKE '%Ludlow%'"), one("n", "0")}}, []string{"found nothing", "SELECT branch_name, count(*) FROM branches GROUP BY branch_name"}},
 		"a sum of nothing":           {[]ranQuery{{"SELECT sum(deposit) AS n FROM loans WHERE insurer LIKE 'Fen%'", one("n", none)}}, []string{"GROUP BY insurer"}},
 		"no rows":                    {[]ranQuery{{"SELECT branch_id FROM branches WHERE branch_name ILIKE '%Ludlow%'", [][]string{{"branch_id"}}}}, []string{"GROUP BY branch_name"}},
-		"looked at before":           {[]ranQuery{names("Castle Yard"), {loans("b.branch_name ILIKE '%Ludlow%'"), one("n", "0")}}, []string{"never holds anything like '%Ludlow%'", "It holds 'Castle Yard'", "another column of branches: town", "say so"}},
-		"looked at after":            {[]ranQuery{{loans("b.branch_name ILIKE '%Ludlow%'"), one("n", "0")}, names("Castle Yard")}, []string{"Your earlier query", "another column of branches: town"}},
+		"looked at before":           {[]ranQuery{names("Castle Yard"), {loans("b.branch_name ILIKE '%Ludlow%'"), one("n", "0")}}, []string{"never holds anything like '%Ludlow%'", "It holds 'Castle Yard'", "other text columns of branches are town", "say so"}},
+		"looked at after":            {[]ranQuery{{loans("b.branch_name ILIKE '%Ludlow%'"), one("n", "0")}, names("Castle Yard")}, []string{"Your earlier query", "other text columns of branches are town"}},
 		"written another way":        {[]ranQuery{conditions, {"SELECT count(*) AS n FROM loans WHERE condition LIKE '%written-off%'", one("n", "0")}}, []string{"It holds 'written_off'"}},
 		"in another case":            {[]ranQuery{conditions, {"SELECT count(*) AS n FROM loans WHERE condition LIKE 'Worn%'", one("n", "0")}}, []string{"It holds 'worn'"}},
 		"in any case":                {[]ranQuery{conditions, {"SELECT count(*) AS n FROM loans WHERE condition ILIKE 'Worn%' AND deposit > 900", one("n", "0")}}, nil},
@@ -229,7 +229,7 @@ func TestAColumnTooLongToListIsLookedAtOnce(t *testing.T) {
 	} {
 		result := rowsOf(q.result)
 		card := result.card("tools", q.statement)
-		notes = append(notes, rows.readQuery(t.Context(), nil, card, q.statement, result))
+		notes = append(notes, whole(rows.readQuery(t.Context(), nil, card, q.statement, result)))
 		rows.cards = append(rows.cards, card)
 	}
 	if !strings.Contains(notes[0], "GROUP BY branch_name") || notes[1] != "" || notes[2] != "" {

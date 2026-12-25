@@ -235,7 +235,7 @@ func (r *review) wrong(answer string) (fault, string) {
 		for _, d := range doubts {
 			notes = append(notes, "- "+d.note)
 		}
-		return faultQuery, "Marmot checked the query behind your answer, and it may not ask what the person asked:\n" + llm.WrapData(r.nonce, strings.Join(notes, "\n")) + "\nPut it right with query_data and answer from the new result. If the query was right as it is, keep its figures."
+		return faultQuery, "Marmot checked the query behind your answer, and it may not ask what the person asked:\n" + llm.WrapData(r.nonce, strings.Join(notes, "\n")) + listed(asksOf(doubts)) + "\nPut it right with query_data and answer from the new result. If the query was right as it is, keep its figures."
 	}
 	return noFault, ""
 }

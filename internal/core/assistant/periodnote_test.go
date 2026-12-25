@@ -38,7 +38,7 @@ func TestAQueryOnTodayThatFoundNothingSaysToTryTheLatestDay(t *testing.T) {
 		if (got != "") != c.want {
 			t.Errorf("%s: note %q, want one: %v", c.name, got, c.want)
 		}
-		if got != "" && !strings.Contains(got, "latest day") {
+		if got != "" && !strings.Contains(string(got), "latest day") {
 			t.Errorf("%s: the note does not say what to query instead: %q", c.name, got)
 		}
 	}

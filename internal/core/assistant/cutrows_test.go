@@ -109,7 +109,7 @@ func TestAChartOfTheTopHasNoTotal(t *testing.T) {
 		require.NotNil(t, card.Chart)
 		assert.Equal(t, cut, card.Chart.Cut, bound)
 		_, shown, _ := card.Headline()
-		note := chartNote(card.Chart, card.display())
+		note := whole(chartNote(card.Chart, card.display()))
 		if cut {
 			assert.Empty(t, shown)
 			assert.NotContains(t, note, "618259")
@@ -159,7 +159,7 @@ func TestNoTotalOfASeriesThatMayBeCut(t *testing.T) {
 		card := PageCard(QueryCard{Statement: "SELECT day, service, sum(cost) AS cost FROM costs GROUP BY day, service ORDER BY day" + bound}, []string{"day", "service", "cost"}, rows, false, time.Now())
 		require.NotNil(t, card.Chart)
 		require.Equal(t, ChartMultiples, card.Chart.Kind)
-		assert.Equal(t, total, strings.Contains(chartNote(card.Chart, card.display()), "total over the span"), bound)
+		assert.Equal(t, total, strings.Contains(whole(chartNote(card.Chart, card.display())), "total over the span"), bound)
 	}
 }
 

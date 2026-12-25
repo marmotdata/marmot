@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -17,51 +18,23 @@ func bundledDocs(t *testing.T) *marmotdocs.Docs {
 	return docs
 }
 
-func TestTheSystemPromptCarriesTheDocsOutlineAndNeverChanges(t *testing.T) {
-	_, ops, err := Operations()
-	if err != nil {
-		t.Fatal(err)
-	}
-	docs := bundledDocs(t)
-	first := systemPrompt(ops, docs, "", "")
-	if !strings.Contains(first, "<marmot-docs-outline>\n"+docs.Outline()+"\n</marmot-docs-outline>") {
-		t.Fatal("the docs outline is in the system prompt, whole and in its tag")
-	}
-	if !strings.HasSuffix(first, "</marmot-docs-outline>\n") {
-		t.Error("the outline ends the system prompt")
-	}
-	// Every call sends the prompt, so the full index, with its addresses and summaries, is left to search_docs
-	if strings.Contains(first, "marmotdata.io/docs/Cloud/single-sign-on") || len(docs.Outline())/4 > 1000 {
-		t.Errorf("the prompt carries titles only, in at most 1k tokens: %d", len(docs.Outline())/4)
-	}
-	if !strings.Contains(first, "read_docs_page before you describe it") {
-		t.Error("the prompt still asks for the page to be read before a feature is described")
-	}
-	// A how-to answer is short, links each page once and names pages rather than writing their paths
-	for _, want := range []string{"at most five steps", "never end with a list of links", "Never write the path of a page in Marmot as text"} {
-		if !strings.Contains(first, want) {
-			t.Errorf("the prompt says %q", want)
-		}
-	}
-	// A prompt cache matches byte for byte, so the prompt is the same for every request
-	for range 3 {
-		if systemPrompt(ops, docs, "", "") != first {
-			t.Fatal("the system prompt differs between requests")
-		}
-	}
-
-	// And a conversation is opened with that same prompt on every turn
+// A prompt cache matches byte for byte, so the prompt is the same on every turn, and with it the tools.
+func TestTheSystemPromptNeverChanges(t *testing.T) {
+	first := systemPrompt()
 	h := newHarness(t, PlanLimits{}, answer("One."), answer("Two."))
 	e := &events{}
 	if err := h.svc.Send(t.Context(), h.alice, "", "hi", nil, e); err != nil {
 		t.Fatal(err)
 	}
-	opened := h.model.System
+	opened, tools := h.model.System, h.model.Tools
 	if err := h.svc.Send(t.Context(), h.alice, conversationID(t, e), "again", nil, &events{}); err != nil {
 		t.Fatal(err)
 	}
 	if opened != first || h.model.System != first {
-		t.Error("each turn sends the same system prompt, with the outline")
+		t.Error("each turn sends the same system prompt")
+	}
+	if !reflect.DeepEqual(tools, h.model.Tools) {
+		t.Error("each turn sends the same tools")
 	}
 	names := map[string]bool{}
 	for _, def := range h.model.Tools {
@@ -159,22 +132,27 @@ func TestThePipelinesPageTheDocsNoteNamesExists(t *testing.T) {
 	}
 }
 
-// Where the documentation covers a thing twice, the person is answered from the pages for the Marmot they use.
-func TestTheEditionSaysWhichDocumentationComesFirst(t *testing.T) {
-	_, ops, err := Operations()
-	if err != nil {
-		t.Fatal(err)
+// Only Marmot Cloud has a console beside its own Settings to tell apart.
+func TestTheHowToNoteNamesMarmotCloudOnlyThere(t *testing.T) {
+	const asked = "how do I add Kafka?"
+	if self, cloud := howToNote(asked, DocsSelfHosted), howToNote(asked, DocsCloud); strings.Contains(self, "Cloud") || !strings.Contains(cloud, "Cloud") {
+		t.Errorf("self-hosted: %s\nCloud: %s", self, cloud)
 	}
-	docs := bundledDocs(t)
-	self, cloud := systemPrompt(ops, docs, "", DocsSelfHosted), systemPrompt(ops, docs, "", DocsCloud)
-	if !strings.Contains(self, "answer from the self-hosted one") || strings.Contains(self, "the person uses Marmot Cloud") {
-		t.Error("a self-hosted Marmot prefers the self-hosted pages")
-	}
-	if !strings.Contains(cloud, "answer from the Cloud one") || strings.Contains(cloud, "answer from the self-hosted one") {
-		t.Error("Marmot Cloud prefers its own pages")
-	}
-	if note := howToNote("how do I add Kafka?", DocsSelfHosted); strings.Contains(note, "Cloud") {
-		t.Errorf("a self-hosted how-to note names Marmot Cloud: %s", note)
+}
+
+// The words beside a page say to link it. They follow a page that was read alone, and the address in them is no page the model may give.
+func TestAPageThatWasReadIsFollowedByWhatToDoWithIt(t *testing.T) {
+	h := newHarness(t, PlanLimits{},
+		calls(
+			call("s", toolDocs, map[string]any{"query": "webhooks"}),
+			call("page", toolDocsPage, map[string]any{"url": "https://marmotdata.io/docs/Notifications/webhooks"}),
+			call("none", toolDocsPage, map[string]any{"url": "/docs/no-such-page"}),
+		), answer("See the page."))
+	_, _, _ = ask(t, h, "", "How do I set up a webhook?")
+	for _, r := range h.model.Turns[1].Results {
+		if got, want := strings.HasSuffix(r.Content, ">\n\n"+string(linkPage)), r.CallID == "page"; got != want || strings.Contains(r.Content, string(linkPage)) != want {
+			t.Errorf("%s: the words follow it: %v\n%s", r.CallID, got, r.Content[max(0, len(r.Content)-300):])
+		}
 	}
 }
 

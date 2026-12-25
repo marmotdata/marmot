@@ -725,13 +725,13 @@ func periodEnd(points []point, last time.Time) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// chartNote tells the model what the card draws, so its answer reads the same figures, and what the chart left out. A chart supports the answer and never replaces it: gpt-oss wrote only that spend by service was "shown in the bar chart below", so the note asks for the answer in words and, for a ranking, gives the total the card heads it with and the largest, as the card shows them. d is how the card shows its values, whose format says when they do not add up.
-func chartNote(c *Chart, d cardDisplay) string {
+// chartNote tells the model what the card draws, so its answer reads the same figures, and what the chart left out. A chart supports the answer and never replaces it: gpt-oss wrote only that spend by service was "shown in the bar chart below", so the note asks for the answer in words and, for a ranking, gives the total the card heads it with and the largest, as the card shows them. d is how the card shows its values, whose format says when they do not add up. facts holds names and figures from the result, so it goes inside the data tag, and asks outside it.
+func chartNote(c *Chart, d cardDisplay) (facts string, asks []fixedWords) {
 	if c == nil {
-		return ""
+		return "", nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n\nThe card under your answer draws these rows as a %s chart of %s by %s", chartWord[c.Kind], c.Y, c.X)
+	fmt.Fprintf(&b, "\n\n## The chart\nThe card draws these rows as a %s chart of %s by %s", chartWord[c.Kind], c.Y, c.X)
 	if c.Series != "" {
 		fmt.Fprintf(&b, " and %s", c.Series)
 	}
@@ -744,27 +744,29 @@ func chartNote(c *Chart, d cardDisplay) string {
 		fmt.Fprintf(&b, " It folds the %d smallest into one %s, of %s in all.", c.Other.Count, unit, figureAs(c.Other.Value, 0, d.money(c.Y, c.Other.Value)))
 	}
 	if c.Partial != "" {
-		fmt.Fprintf(&b, " It leaves out %s, which is not over yet: leave it out of the figures you give too, or say they include a partial period.", c.Partial)
+		fmt.Fprintf(&b, " It leaves out %s, which is not over yet.", c.Partial)
+		asks = append(asks, chartPartial)
 	}
-	b.WriteString(" The chart only supports your answer: still give the answer itself in your sentence, with its figures as this result gives them, never only that it is in the chart")
+	ask := chartAnswer
 	if (c.Kind == ChartBar || c.Kind == ChartStacked) && len(c.Rows) > 0 {
-		largest, _ := cellNumber(c.Rows[0][1])
-		b.WriteString(", such as")
+		ask = chartLargest
 		if total, ok := chartTotal(c, d.format); ok {
+			ask = chartRanked
 			text := strconv.FormatFloat(total, 'f', -1, 64)
-			fmt.Fprintf(&b, " the total, %s, which the card shows over the chart, and", figureAs(text, total, d.money(c.Y, text)))
+			fmt.Fprintf(&b, " The total, which the card shows over the chart, is %s.", figureAs(text, total, d.money(c.Y, text)))
 		}
-		fmt.Fprintf(&b, " the largest, %s at %s", c.Rows[0][0], figureAs(c.Rows[0][1], math.Abs(largest), d.money(c.Y, c.Rows[0][1])))
+		largest, _ := cellNumber(c.Rows[0][1])
+		fmt.Fprintf(&b, " The largest is %s at %s.", c.Rows[0][0], figureAs(c.Rows[0][1], math.Abs(largest), d.money(c.Y, c.Rows[0][1])))
 	}
 	// gpt-oss summed each service's days in its head and called them thousands: the totals are worked out for it
 	if totals := seriesTotals(c, d); len(totals) > 0 {
-		fmt.Fprintf(&b, ", such as the largest over the whole span by its total. Each %s's total over the span the chart draws, largest first: %s. Name the one or two that matter rather than every one", c.Series, strings.Join(totals, ", "))
+		ask = chartTotals
+		fmt.Fprintf(&b, " Each %s's total over the span the chart draws, largest first: %s.", c.Series, strings.Join(totals, ", "))
 	}
 	if c.Cut {
-		b.WriteString(". The query may have left out rows, so never give the sum of these as the total of all")
+		asks = append(asks, chartCut)
 	}
-	b.WriteString(". Do not list the rows again.")
-	return b.String()
+	return b.String(), append(asks, ask)
 }
 
 // seriesTotals is each series of small multiples with the sum of its values, as "EC2 256.65", in the order the panel draws them, largest first, each shown as the card shows the values; none when the values do not add up or may not all be there.

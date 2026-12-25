@@ -54,23 +54,6 @@ func TestPlaceholdersForMarmotsAddressBecomeTheInstances(t *testing.T) {
 	}
 }
 
-func TestThePromptNamesTheInstancesAddressOnlyWhenKnown(t *testing.T) {
-	_, ops, err := Operations()
-	if err != nil {
-		t.Fatal(err)
-	}
-	with := systemPrompt(ops, nil, "https://acme.marmotdata.cloud", "")
-	if !strings.Contains(with, "https://acme.marmotdata.cloud/api/v1/mcp") || !strings.Contains(with, "https://acme.marmotdata.cloud/api/v1.") {
-		t.Errorf("the prompt does not give the MCP server and API addresses")
-	}
-	if with != systemPrompt(ops, nil, "https://acme.marmotdata.cloud", "") {
-		t.Errorf("the prompt changed between turns of one instance")
-	}
-	if strings.Contains(systemPrompt(ops, nil, "", ""), "This Marmot is at") {
-		t.Errorf("the prompt names an address none was given for")
-	}
-}
-
 // The model reads the docs with the instance's own address in them, and an answer that still writes a placeholder shows the address.
 func TestATurnGivesTheInstancesAddressForTheDocsPlaceholder(t *testing.T) {
 	h := newHarness(t, PlanLimits{},

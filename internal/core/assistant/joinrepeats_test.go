@@ -35,7 +35,7 @@ func orchardTables() *noteTables {
 	return nt
 }
 
-// repeatsNote is what a query is told of its join when a count of the joined rows gives those cells, or cannot run when there are none, and the statement that counted.
+// repeatsNote is what a query is told of its join, and to do about it after a line break, when a count of the joined rows gives those cells, or cannot run when there are none, and the statement that counted.
 func repeatsNote(t *testing.T, statement string, counts ...string) (note, counted string) {
 	t.Helper()
 	rows := &turnRows{tables: orchardTables(), read: &evidence{}}
@@ -47,20 +47,20 @@ func repeatsNote(t *testing.T, statement string, counts ...string) (note, counte
 		return &queryResult{columns: []string{"joined", "own"}, rows: [][]string{counts}}
 	}
 	q := rowsOf("# Query result: 1 row(s)\n\n| n |\n| --- |\n| 7 |\n")
-	note = rows.readQuery(t.Context(), nil, q.card("orchard", statement), statement, q)
+	note, asks := rows.readQuery(t.Context(), nil, q.card("orchard", statement), statement, q)
 	if !strings.Contains(note, "The join gives") {
 		return "", counted
 	}
-	return note, counted
+	return note + "\n" + listed(asks), counted
 }
 
 func TestAJoinThatRepeatsTheRowsAddedUpIsSaid(t *testing.T) {
 	for name, c := range map[string]struct{ statement, says string }{
-		"a sum":                       {"SELECT sum(o.total) FROM orders o JOIN crates c ON c.order_id = o.id", "rows of orders, since crates can have several for one, so sum(o.total) takes some of them in more than once. To take each in once, look in crates with EXISTS or total it in a subquery instead of joining it."},
+		"a sum":                       {"SELECT sum(o.total) FROM orders o JOIN crates c ON c.order_id = o.id", "rows of orders, since crates can have several for one, so sum(o.total) takes some of them in more than once.\n\n- To take each row in once, look in the table that can have several for one with EXISTS or total it in a subquery instead of joining it."},
 		"without the table's alias":   {"SELECT round(avg(weight)) FROM public.orders JOIN public.crates ON crates.order_id = orders.id", "so avg(weight) takes"},
-		"rows without a match too":    {"SELECT sum(o.total) FROM orders o LEFT JOIN payments p ON o.id = p.order_id", "To take each in once, total payments in a subquery with one row for each value it is joined on, and join that."},
+		"rows without a match too":    {"SELECT sum(o.total) FROM orders o LEFT JOIN payments p ON o.id = p.order_id", "To take each row in once, total the table that can have several for one in a subquery with one row for each value it is joined on, and join that."},
 		"grouped by its own side":     {"SELECT o.grower_id, sum(o.total) FROM orders o JOIN crates c ON c.order_id = o.id GROUP BY o.grower_id", "since crates can"},
-		"two tables of many rows":     {"SELECT sum(o.total) FROM orders o JOIN payments p ON p.order_id = o.id JOIN crates c ON c.order_id = o.id", "since payments and crates can have several for one, so sum(o.total) takes some of them in more than once. To take each in once, look in payments and crates with EXISTS or total each in a subquery instead of joining them."},
+		"two tables of many rows":     {"SELECT sum(o.total) FROM orders o JOIN payments p ON p.order_id = o.id JOIN crates c ON c.order_id = o.id", "since payments and crates can have several for one, so sum(o.total) takes some of them in more than once.\n\n- To take each row in once, look in the table that can have several for one with EXISTS or total it in a subquery instead of joining it."},
 		"both sides added up":         {"SELECT sum(p.amount), sum(c.kilos) FROM orders o JOIN payments p ON p.order_id = o.id JOIN crates c ON c.order_id = o.id", "rows of payments, since crates can"},
 		"listed after a comma":        {"SELECT sum(o.total) FROM orders o, crates c WHERE c.order_id = o.id", "since crates can"},
 		"through a table between":     {"SELECT sum(o.total) FROM orders o JOIN crates c ON c.order_id = o.id JOIN fruits f ON f.id = c.fruit_id", "since crates can"},

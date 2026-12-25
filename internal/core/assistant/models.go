@@ -104,7 +104,7 @@ func (s *Service) open(ctx context.Context, c Caller) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	sess := &session{res: res, tr: s.transport(c), byName: byName, system: systemPrompt(ops, s.docs, s.address, s.cfg.DocsEdition)}
+	sess := &session{res: res, tr: s.transport(c), byName: byName, system: systemPrompt()}
 	sess.cat, err = openCatalog(ctx, sess.tr)
 	if err != nil {
 		log.Warn().Err(err).Msg("The assistant runs without catalog tools")

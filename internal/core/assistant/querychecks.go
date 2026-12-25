@@ -20,7 +20,11 @@ import (
 // Every figure an answer gives comes from a query, but the query can ask the wrong thing: gpt-oss took in 1 September for August, left out 'called-off' where the column holds called_off, lost every row with no value to refunded = false and averaged all repairs when asked about engine ones. Each is something the statement, the catalogue and the results already read can tell, without judging what was meant. What the model is told of it goes beside the result, and most of it again with its answer when it answers from that query as it stands (besideOnly). After that the answer is shown, and its card says what the query covers (querybasis.go).
 
 // doubt is something a query probably does that was not meant. key tells it from the turn's others, so each is raised with an answer once.
-type doubt struct{ key, note string }
+// note says what it is about, with names and values, so it goes inside the data tag; ask is what to do, in fixed words outside it.
+type doubt struct {
+	key, note string
+	ask       fixedWords
+}
 
 // kind is what sort of doubt it is, without what it is about.
 func (d doubt) kind() string {
@@ -77,10 +81,10 @@ func (h *heldValues) add(v string) {
 }
 
 // readQuery reads the statement of a query that ran and what its result shows of the columns it lists, and gives what the model is to check, to go beside the result.
-func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard, statement string, q *queryResult) string {
+func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard, statement string, q *queryResult) (facts string, asks []fixedWords) {
 	selects, ok := readSQL(statement)
 	if !ok {
-		return ""
+		return "", nil
 	}
 	r := &reading{turn: t, source: card.Source, statement: statement, selects: selects, tables: map[string]*noteAsset{}, empty: emptyResult(card), from: t.from}
 	for _, s := range selects {
@@ -113,7 +117,7 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 		if c.reading != nil && r.looksAt(c.reading) {
 			for _, d := range c.doubts() {
 				if d.kind() != "stale" && !slices.Contains(found, d) {
-					found = append(found, doubt{d.key, "Your earlier query: " + d.note})
+					found = append(found, doubt{d.key, "Your earlier query: " + d.note, d.ask})
 					drew = append(append(drew, c.reading), c.reading.drew...)
 				}
 			}
@@ -126,7 +130,7 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 		}
 	}
 	if len(found) == 0 {
-		return ""
+		return "", nil
 	}
 	notes := make([]string, 0, len(found))
 	for _, d := range found {
@@ -134,7 +138,7 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 		log.Debug().Str("doubt", d.kind()).Msg("Remarked on a query's result")
 		notes = append(notes, "- "+d.note)
 	}
-	return "\n\n## Check the query before you answer\n" + strings.Join(notes, "\n")
+	return "\n\n## About this query\n" + strings.Join(notes, "\n"), asksOf(found)
 }
 
 // maxLooks bounds how many columns a turn lists the values of by itself, each at the cost of a query on the person's source.
@@ -511,7 +515,7 @@ func (r *reading) periods(s *sqlSelect, asked string) []doubt {
 		column := t.column.String()
 		if t.op == "=" && moment {
 			if d, bare, ok := dayOf(t.values[0]); ok && bare {
-				out = append(out, doubt{"day " + column, fmt.Sprintf("%s holds a time of day, so %s = '%s' finds only what happened at midnight. Use %s >= '%s' AND %s < '%s'.", column, column, d.Format(time.DateOnly), column, d.Format(time.DateOnly), column, d.AddDate(0, 0, 1).Format(time.DateOnly))})
+				out = append(out, doubt{"day " + column, fmt.Sprintf("%s holds a time of day, so %s = '%s' finds only what happened at midnight. The whole day is %s >= '%s' AND %s < '%s'.", column, column, d.Format(time.DateOnly), column, d.Format(time.DateOnly), column, d.AddDate(0, 0, 1).Format(time.DateOnly)), askRange})
 			}
 			continue
 		}
@@ -541,21 +545,21 @@ func (r *reading) periods(s *sqlSelect, asked string) []doubt {
 			continue
 		}
 		again := func(before time.Time) string {
-			return fmt.Sprintf("Run it again with %s >= '%s' AND %s < '%s'.", column, start.Format(time.DateOnly), column, before.Format(time.DateOnly))
+			return fmt.Sprintf("The whole period is %s >= '%s' AND %s < '%s'.", column, start.Format(time.DateOnly), column, before.Format(time.DateOnly))
 		}
 		switch {
 		case t.op == "<":
 			// Up to the last day of a month and without it, unless the question names a day or stops short itself
 			if next := end.AddDate(0, 0, 1); start.Day() == 1 && next.Day() == 1 && !stopsShort.MatchString(asked) {
-				out = append(out, doubt{"period " + column, fmt.Sprintf("The period stops before %s and leaves out that day, the last of %s. %s", end.Format(dayWords), end.Format("January 2006"), again(next))})
+				out = append(out, doubt{"period " + column, fmt.Sprintf("The period stops before %s and leaves out that day, the last of %s. %s", end.Format(dayWords), end.Format("January 2006"), again(next)), askRange})
 			}
 		case start.Day() == 1 && end.Day() == 1:
 			if monthNamed[end.Month()-1].MatchString(asked) || strings.Contains(asked, end.Format(time.DateOnly)) || strings.Contains(asked, end.Format("2006-01")) {
 				continue
 			}
-			out = append(out, doubt{"period " + column, fmt.Sprintf("The period runs on into %s, the day after %s ends. %s", end.Format(dayWords), end.AddDate(0, 0, -1).Format("January 2006"), again(end))})
+			out = append(out, doubt{"period " + column, fmt.Sprintf("The period runs on into %s, the day after %s ends. %s", end.Format(dayWords), end.AddDate(0, 0, -1).Format("January 2006"), again(end)), askRange})
 		case moment && bare:
-			out = append(out, doubt{"period " + column, fmt.Sprintf("%s holds a time of day, so the period stops at the first moment of %s and leaves out the rest of that day. %s", column, end.Format(dayWords), again(end.AddDate(0, 0, 1)))})
+			out = append(out, doubt{"period " + column, fmt.Sprintf("%s holds a time of day, so the period stops at the first moment of %s and leaves out the rest of that day. %s", column, end.Format(dayWords), again(end.AddDate(0, 0, 1))), askRange})
 		}
 	}
 	return out
@@ -688,30 +692,26 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 		} else if len(h.seen) > 0 {
 			note += " " + heldValuesAre + " " + h.list() + "."
 			if keeps {
-				note += " Run the query again with the one that is meant, or look for the person's word"
-				if others := a.textColumns(t.column.name); len(others) > 0 {
-					note += " in another column of " + table.short() + ": " + strings.Join(others, ", ") + ", or"
-				}
-				return doubt{"value " + key, note + " in another table or source. If you find it nowhere, say so instead of giving 0."}, true
+				return doubt{"value " + key, note + a.otherColumns(table, t.column.name), askMeant}, true
 			}
 		}
-		return doubt{"value " + key, note + " Run the query again with the values the column holds."}, true
+		return doubt{"value " + key, note, askHeld}, true
 	case len(unknown) > 0 && !h.whole && (!keeps || r.empty && len(unknown) == len(t.values)):
 		why := "nothing you read shows that the column holds " + quotedList(unknown) + ", and if it writes them another way this leaves nothing out"
 		if keeps {
 			why = "it found nothing, and nothing you read shows how the column writes " + quotedList(unknown)
 		}
 		if h.looked {
-			return doubt{"look " + key, fmt.Sprintf("%s: %s. The column has too many values to list, so look for part of the word with LIKE.", t, why)}, true
+			return doubt{"look " + key, fmt.Sprintf("%s: %s.", t, why), askPart}, true
 		}
 		if givenByWith(r.statement, table.name) {
 			// Outside this statement there is no such table to read the values of
-			return doubt{"look " + key, fmt.Sprintf("%s: %s. Look for part of the word with LIKE.", t, why)}, true
+			return doubt{"look " + key, fmt.Sprintf("%s: %s.", t, why), askLike}, true
 		}
 		if r.heldBack(table, a, t.column.name) {
-			return doubt{"look " + key, fmt.Sprintf("%s: %s. Its values may be sensitive, so do not list them: count the rows that hold part of the word with LIKE.", t, why)}, true
+			return doubt{"look " + key, fmt.Sprintf("%s: %s. Its values may be sensitive.", t, why), askCount}, true
 		}
-		return doubt{"look " + key, fmt.Sprintf("%s: %s. Read its values with %s, then run your query again if they differ.", t, why, valuesOf(table, r.written(t.column.name)))}, true
+		return doubt{"look " + key, fmt.Sprintf("%s: %s. Its values are listed by %s.", t, why, valuesOf(table, r.written(t.column.name))), askLook}, true
 	}
 	return doubt{}, false
 }
@@ -790,21 +790,27 @@ func (r *reading) unmatched(s *sqlSelect, t columnTest) (doubt, bool) {
 	}
 	switch {
 	case len(near) > 0 && (h.whole || h.looked):
-		return doubt{"value " + key, fmt.Sprintf("%s found nothing, and %s writes it another way. %s %s. Run the query again with the values the column holds.", t, column, heldValuesAre, quotedList(near))}, true
+		return doubt{"value " + key, fmt.Sprintf("%s found nothing, and %s writes it another way. %s %s.", t, column, heldValuesAre, quotedList(near)), askHeld}, true
 	case !h.whole && (h.looked || givenByWith(r.statement, table.name) || r.heldBack(table, a, t.column.name)):
 		// Its values are too many to list, or the model cannot read them, so another look would show no more
 		return doubt{}, false
 	case !h.whole:
-		return doubt{"look " + key, fmt.Sprintf("%s: it found nothing, and nothing you read shows that the column holds anything like it. Read its values with %s, then run your query again if they write it another way.", t, valuesOf(table, r.written(t.column.name)))}, true
+		return doubt{"look " + key, fmt.Sprintf("%s: it found nothing, and nothing you read shows that the column holds anything like it. Its values are listed by %s.", t, valuesOf(table, r.written(t.column.name))), askLook}, true
 	}
 	note := fmt.Sprintf("%s never holds anything like %s, so that condition finds nothing.", column, quotedList([]string{pattern}))
 	if len(h.seen) > 0 {
 		note += " " + heldValuesAre + " " + h.list() + "."
 	}
-	if others := a.textColumns(t.column.name); len(others) > 0 {
-		note += " The person's word may be in another column of " + table.short() + ": " + strings.Join(others, ", ") + ". Look there, and run the query again if it is."
+	return doubt{"value " + key, note + a.otherColumns(table, t.column.name), askElsewhere}, true
+}
+
+// otherColumns names a table's other text columns, where a word its column does not hold may be, or is empty when it has none.
+func (a *noteAsset) otherColumns(table tableRef, but string) string {
+	others := a.textColumns(but)
+	if len(others) == 0 {
+		return ""
 	}
-	return doubt{"value " + key, note + " It may be in another table or source too. If you find it nowhere, say so instead of giving 0."}, true
+	return " The other text columns of " + table.short() + " are " + strings.Join(others, ", ") + "."
 }
 
 // textColumns are the names of a table's text columns but one.
@@ -869,7 +875,7 @@ func (r *reading) blanksLost(s *sqlSelect, t columnTest) (doubt, bool) {
 	if blanks != "" {
 		rows = "the " + blanks + " rows"
 	}
-	return doubt{"blank " + strings.ToLower(t.column.name), fmt.Sprintf("%s also leaves out %s where %s has no value. Unless the person wants those left out, run it again with (%s OR %s IS NULL).", t, rows, t.column.name, t, t.column)}, true
+	return doubt{"blank " + strings.ToLower(t.column.name), fmt.Sprintf("%s also leaves out %s where %s has no value. The condition that keeps them is (%s OR %s IS NULL).", t, rows, t.column.name, t, t.column), askBlanks}, true
 }
 
 // otherwise reports whether a statement narrows what it reads in a way the question's words do not account for, so it may be how the data says one of them. A period never is, and a condition on paid = false is accounted for by a question about what is not paid. words are the stems the question gives, less the one looked for.
@@ -1042,14 +1048,18 @@ func (r *reading) unfiltered(ctx context.Context, tr *transport, asked string, r
 		about = tableRef{}
 	}
 	if len(missing) == 1 && about.name != "" && !r.reads(about) {
-		return []doubt{{"kind " + strings.ToLower(missing[0]), fmt.Sprintf("The question says '%s', and the statement has no condition for it, so the figures cover all the others too. The table %s has the text columns %s: join it and run the query again with a condition on the one that holds '%s'.", missing[0], about.name, strings.Join(r.tables[strings.ToLower(about.name)].textColumns(""), ", "), missing[0])}}
+		return []doubt{{"kind " + strings.ToLower(missing[0]), fmt.Sprintf("The question says '%s', and the statement has no condition for it, so the figures cover all the others too. The table %s has the text columns %s.", missing[0], about.name, strings.Join(r.tables[strings.ToLower(about.name)].textColumns(""), ", ")), askJoinKind}}
 	}
 	// Without a text column to look at there is nothing to tell the model to do
-	if len(missing) > 0 && r.whereToLook(about) != "" {
-		return []doubt{{"kind " + strings.ToLower(strings.Join(missing, " ")), fmt.Sprintf("The question says %s, and the statement has no condition for it, so the figures cover all the others too.%s", quotedList(missing), r.whereToLook(about))}}
+	if len(missing) > 0 {
+		if where, ask := r.whereToLook(about); where != "" {
+			return []doubt{{"kind " + strings.ToLower(strings.Join(missing, " ")), fmt.Sprintf("The question says %s, and the statement has no condition for it, so the figures cover all the others too.%s", quotedList(missing), where), ask}}
+		}
 	}
-	if m := leftOut.FindString(asked); m != "" && !r.narrowed() && !setsApart(asked[strings.Index(asked, m)+len(m):], rows) && r.whereToLook(tableRef{}) != "" {
-		return []doubt{{"exclusion", fmt.Sprintf("The question says %q, and the statement has no condition that leaves anything out.%s", strings.ToLower(m), r.whereToLook(tableRef{}))}}
+	if m := leftOut.FindString(asked); m != "" && !r.narrowed() && !setsApart(asked[strings.Index(asked, m)+len(m):], rows) {
+		if where, ask := r.whereToLook(tableRef{}); where != "" {
+			return []doubt{{"exclusion", fmt.Sprintf("The question says %q, and the statement has no condition that leaves anything out.%s", strings.ToLower(m), where), ask}}
+		}
 	}
 	return nil
 }
@@ -1094,7 +1104,7 @@ func (r *reading) unread(ctx context.Context, tr *transport, asked string) []dou
 			continue
 		}
 		if of, a := r.thing(ctx, tr, owner); a != nil {
-			return []doubt{{"through " + owner, fmt.Sprintf("The question asks about the %s's %s, and the statement does not read %s, so it finds the %s another way. Join %s through %s and run the query again.", owner, thing, of.name, thing, thing, of.name)}}
+			return []doubt{{"through " + owner, fmt.Sprintf("The question asks about the %s's %s, and the statement does not read %s, so it finds the %s another way. The way the question gives joins %s through %s.", owner, thing, of.name, thing, thing, of.name), askThrough}}
 		}
 	}
 	// Said without the possessive, as "the vets at our Thornbury practice", the table the statement went through has to be one the question does not name and the one it names has to fit in its place
@@ -1119,7 +1129,7 @@ func (r *reading) unread(ctx context.Context, tr *transport, asked string) []dou
 				}
 				for base, from := range read {
 					if base != by && base != thing && r.asset(from).points(owner) && r.asset(from).points(by) {
-						return []doubt{{"through " + owner, fmt.Sprintf("The question speaks of %s and not of %s, and the statement finds %s through %s without reading %s. Join %s through %s and run the query again.", t.name, through.short(), of.short(), through.short(), t.name, of.short(), t.name)}}
+						return []doubt{{"through " + owner, fmt.Sprintf("The question speaks of %s and not of %s, and the statement finds %s through %s without reading %s. The way the question gives joins %s through %s.", t.name, through.short(), of.short(), through.short(), t.name, of.short(), t.name), askThrough}}
 					}
 				}
 			}
@@ -1193,7 +1203,7 @@ func (r *reading) ungrouped(asked string, rows [][]string) []doubt {
 			if !ok || slices.ContainsFunc(s.tests(), func(t columnTest) bool { return strings.EqualFold(t.column.name, c.Name) }) {
 				continue
 			}
-			return []doubt{{"each " + thing, fmt.Sprintf("The question asks for each %s, and the statement gives one row for all of them together. Run it again with %s in the select list and in GROUP BY.", thing, c.Name)}}
+			return []doubt{{"each " + thing, fmt.Sprintf("The question asks for each %s, and the statement gives one row for all of them together. The column that tells them apart is %s.", thing, c.Name), askEach}}
 		}
 	}
 	return nil
@@ -1202,8 +1212,8 @@ func (r *reading) ungrouped(asked string, rows [][]string) []doubt {
 // narrowed reports whether a statement has any condition other than a period.
 func (r *reading) narrowed() bool { return r.otherwise(nil) }
 
-// whereToLook names the text columns a missing condition may be on, those of the table it is about, or of every table the statement reads, or is empty when the catalogue has none.
-func (r *reading) whereToLook(of tableRef) string {
+// whereToLook names the text columns a missing condition may be on, those of the table it is about, or of every table the statement reads, and what to do with them, or is empty when the catalogue has none.
+func (r *reading) whereToLook(of tableRef) (note string, ask fixedWords) {
 	var columns, kept []string
 	// A column the model in use may read comes first as the example, so that the turn moves to another model only for want of one
 	example, elsewhere := "", ""
@@ -1228,18 +1238,18 @@ func (r *reading) whereToLook(of tableRef) string {
 		}
 	}
 	if len(columns) == 0 {
-		return ""
+		return "", ""
 	}
 	names := strings.Join(columns, ", ")
 	example = cmp.Or(example, elsewhere)
 	if example == "" {
-		return fmt.Sprintf(" The text columns are %s. Their values may be sensitive, so do not list them: run the query again with a condition on the likeliest.", names)
+		return fmt.Sprintf(" The text columns are %s. Their values may be sensitive.", names), askUnseen
 	}
-	note := fmt.Sprintf(" The text columns are %s. Read the values of the likeliest, as with %s, and run the query again with a condition on it.", names, example)
+	note, ask = fmt.Sprintf(" The text columns are %s. The values of one are listed by a statement such as %s.", names, example), askCondition
 	if len(kept) > 0 {
-		note += " Do not list the values of " + strings.Join(kept, ", ") + ", which may be sensitive."
+		note, ask = note+" The values of "+strings.Join(kept, ", ")+" may be sensitive.", askSome
 	}
-	return note
+	return note, ask
 }
 
 var (
@@ -1296,7 +1306,7 @@ func (r *reading) unnamed(ctx context.Context, tr *transport, asked string, colu
 		if i < 0 || r.heldBack(of, a, names[i].Name) {
 			continue
 		}
-		return []doubt{{"name " + thing, fmt.Sprintf("The rows say which %s only by %s, which means nothing to the person. The table %s has %s: join it, run the query again with %s in place of the id, and answer with the names.", thing, it.column.name, of.short(), names[i].Name, names[i].Name)}}
+		return []doubt{{"name " + thing, fmt.Sprintf("The rows say which %s only by %s, which means nothing to the person. The table %s has their names in %s.", thing, it.column.name, of.short(), names[i].Name), askNames}}
 	}
 	return nil
 }
