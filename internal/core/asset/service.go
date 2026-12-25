@@ -1116,7 +1116,7 @@ func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, er
 	return updated, nil
 }
 
-// RemoveTag takes a tag off an asset by withdrawing it from every writer's contribution. A source that keeps sending the tag puts it back on its next run, as it always has.
+// RemoveTag takes a tag off an asset by withdrawing it from every writer's contribution. It stays off for as long as the same sources keep sending it, unless a person adds it again.
 func (s *service) RemoveTag(ctx context.Context, assetId string, tag string) (*Asset, error) {
 	asset, err := s.repo.Get(ctx, assetId)
 	if err != nil {

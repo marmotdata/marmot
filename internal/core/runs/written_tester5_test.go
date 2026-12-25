@@ -61,13 +61,10 @@ func TestTester5_TakingATagOff(t *testing.T) {
 			}
 			assert.Equal(t, said(before, tag), said(after, ""))
 
-			// A source that still sends it puts it back once it has something new to say, and no other tag comes back.
+			// Decided on 2026-12-25: a source that still sends it doesn't put it back when it has something new to say.
 			changed := taggedTable("old", "all", "raw")
 			changed.Description = ptr("changed")
 			e.run(wordsRun{}, changed, whTable("new"))
-			if tag == "all" || tag == "raw" {
-				want = append(want, tag)
-			}
 			assert.ElementsMatch(t, want, e.find(*whTable("old").MRN).Tags)
 		})
 	}

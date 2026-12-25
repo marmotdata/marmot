@@ -1404,8 +1404,12 @@ func (r *PostgresRepository) AddTerms(ctx context.Context, assetID string, termI
 		author = &createdBy
 	}
 
-	// Held, so a merge moves the links made here or lets them fail.
-	held, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR KEY SHARE`, assetID)
+	// Held, so a merge moves the links made here or lets them fail. Whoever asks for a link also changes what the sources' words note, one at a time.
+	lock, asked := `FOR KEY SHARE`, source == "user" || source == "service_account"
+	if asked {
+		lock = `FOR NO KEY UPDATE`
+	}
+	held, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 `+lock, assetID)
 	if err != nil {
 		return fmt.Errorf("holding the asset: %w", err)
 	}
@@ -1422,11 +1426,20 @@ func (r *PostgresRepository) AddTerms(ctx context.Context, assetID string, termI
 		return ErrTermNotFound
 	}
 
-	// A person's link takes over a rule's or a pipeline's, so it stays when that one goes.
+	if asked {
+		if _, err := tx.Exec(ctx, `
+			WITH asked AS (SELECT ARRAY(SELECT LOWER(t) FROM unnest($2::text[]) t) AS ids)
+			UPDATE asset_contributions SET fields = jsonb_set(fields, '{terms_off}', (fields->'terms_off') - ids) FROM asked WHERE asset_id = $1 AND fields->'terms_off' ?| ids`, assetID, termIDs); err != nil {
+			return fmt.Errorf("linking terms again: %w", err)
+		}
+	}
+
+	// A person's link takes over a rule's or a pipeline's, so it stays when that one goes. A term taken off stays off until somebody asks for it again.
 	for _, termID := range termIDs {
 		query := `
 			INSERT INTO asset_terms (asset_id, glossary_term_id, source, created_by, created_at)
-			VALUES ($1, $2, $3, $4, NOW())
+			SELECT $1::text, ($2::text)::uuid, $3::text, $4::uuid, NOW()
+			WHERE NOT EXISTS (SELECT 1 FROM asset_contributions WHERE asset_id = $1::text AND fields->'terms_off' ? LOWER($2::text))
 			ON CONFLICT (asset_id, glossary_term_id) DO UPDATE SET source = EXCLUDED.source, created_by = EXCLUDED.created_by
 			WHERE EXCLUDED.source = 'user' AND asset_terms.source IS DISTINCT FROM 'user'`
 
@@ -1443,20 +1456,26 @@ func (r *PostgresRepository) AddTerms(ctx context.Context, assetID string, termI
 	return nil
 }
 
-// RemoveTerm removes a glossary term association from an asset
+// RemoveTerm removes a glossary term association from an asset and notes it in the sources' words, so that neither a run nor a rule links it again.
 func (r *PostgresRepository) RemoveTerm(ctx context.Context, assetID string, termID string) error {
-	query := `DELETE FROM asset_terms WHERE asset_id = $1 AND glossary_term_id = $2`
-
-	result, err := r.db.Exec(ctx, query, assetID, termID)
-	if err != nil {
-		return fmt.Errorf("removing asset term: %w", err)
-	}
-
-	if result.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-
-	return nil
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR NO KEY UPDATE`, assetID); err != nil {
+			return fmt.Errorf("holding the asset: %w", err)
+		}
+		result, err := tx.Exec(ctx, `DELETE FROM asset_terms WHERE asset_id = $1 AND glossary_term_id = $2`, assetID, termID)
+		if err != nil {
+			return fmt.Errorf("removing asset term: %w", err)
+		}
+		if result.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE asset_contributions c SET fields = fields || jsonb_build_object('terms_off', COALESCE(fields->'terms_off', '[]') || jsonb_build_array(LOWER($2::text)))
+			WHERE asset_id = $1 AND NOT `+edits+` AND NOT COALESCE(fields->'terms_off', '[]') ? LOWER($2::text)`, assetID, termID); err != nil {
+			return fmt.Errorf("noting the removed term: %w", err)
+		}
+		return nil
+	})
 }
 
 // GetTerms retrieves all glossary terms associated with an asset

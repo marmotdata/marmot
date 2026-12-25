@@ -115,6 +115,8 @@ type ContributionFields struct {
 	ExternalLinks []ExternalLink         `json:"external_links,omitempty"`
 	Query         *string                `json:"query,omitempty"`
 	QueryLanguage *string                `json:"query_language,omitempty"`
+	// SaidBefore is set when the writer says the same as the last time, apart from days and numbers, so that a tag missing since is one that people took off, also where an earlier release did not note it.
+	SaidBefore bool `json:"-"`
 }
 
 // Contribution is one writer's latest word on an asset. Writer names the pipeline run owner, API principal or integration, and Role ranks it.
@@ -127,6 +129,8 @@ type Contribution struct {
 	LastSeenAt time.Time          `json:"last_seen_at"`
 	// ChangedAt is when the writer last said something else than before.
 	ChangedAt time.Time `json:"-"`
+	// Past is set on a pipeline that was deleted while its assets were kept. It only counts where no other source says anything.
+	Past bool `json:"-"`
 	// WriterInfo is Writer split into what a person reading it needs, filled in by the API so clients never parse writer keys.
 	WriterInfo *WriterInfo `json:"writer_info,omitempty"`
 } // @name AssetContribution
@@ -190,6 +194,12 @@ const silentAfter = `30 days`
 // inOrder ranks what writers say. Of people the latest to write comes first. Of sources with the same rank it is the one whose words changed last, so that two that describe one asset don't take them from each other at every run.
 func inOrder(contribs []Contribution) []Contribution {
 	return slices.SortedStableFunc(slices.Values(contribs), func(a, b Contribution) int {
+		if a.Past != b.Past {
+			if a.Past {
+				return 1
+			}
+			return -1
+		}
 		if a.Role != b.Role {
 			return cmp.Compare(roleRank[a.Role], roleRank[b.Role])
 		}
@@ -200,7 +210,7 @@ func inOrder(contribs []Contribution) []Contribution {
 	})
 }
 
-// MergeContributions works out an asset's fields from every contribution: a single-valued field comes from the best-ranked writer that set it, metadata is overlaid so the best-ranked writer wins each key, and tags are the union. A description a source made up itself only counts where nobody wrote one.
+// MergeContributions works out an asset's fields from every contribution: a single-valued field comes from the best-ranked writer that set it, metadata is overlaid so the best-ranked writer wins each key, and tags are the union, without those of a deleted pipeline once another source has any. A description a source made up itself only counts where nobody wrote one.
 func MergeContributions(contribs []Contribution) ContributionFields {
 	sorted := inOrder(contribs)
 
@@ -245,7 +255,11 @@ func MergeContributions(contribs []Contribution) ContributionFields {
 
 	seen := map[string]bool{}
 	out.Tags = []string{}
+	tagged := slices.ContainsFunc(sorted, func(c Contribution) bool { return !c.Past && !c.Edited() && len(c.Fields.Tags) > 0 })
 	for _, c := range sorted {
+		if c.Past && tagged {
+			continue
+		}
 		for _, t := range c.Fields.Tags {
 			if t != "" && !seen[t] {
 				seen[t] = true
@@ -391,7 +405,7 @@ func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID 
 	return nil
 }
 
-// moveWritten carries over what marmot_merge_assets does not: the description people wrote and their notes on columns, below the winner's own where both have one, the other markers on columns, what one person changed on both apart from the name, and that a person linked a term a rule or a pipeline had linked too.
+// moveWritten carries over what marmot_merge_assets does not: the description people wrote and their notes on columns, below the winner's own where both have one, the other markers on columns, what one person changed on both apart from the name, the tags and terms people took off, and that a person linked a term a rule or a pipeline had linked too.
 var moveWritten = []string{
 	`UPDATE assets w SET user_description = CASE WHEN btrim(COALESCE(w.user_description, '')) = '' THEN l.user_description ELSE w.user_description || E'\n\n' || l.user_description END
 		FROM assets l WHERE l.id = $1 AND w.id = $2 AND btrim(COALESCE(l.user_description, '')) <> '' AND l.user_description IS DISTINCT FROM l.description AND l.user_description IS DISTINCT FROM w.user_description`,
@@ -409,6 +423,8 @@ var moveWritten = []string{
 			'tags', (SELECT COALESCE(jsonb_agg(DISTINCT v), '[]') FROM jsonb_path_query(jsonb_build_array(w.fields, l.fields), '$[*].tags[*]') v),
 			'external_links', (SELECT COALESCE(jsonb_agg(DISTINCT v), '[]') FROM jsonb_path_query(jsonb_build_array(w.fields, l.fields), '$[*].external_links[*]') v))
 		FROM asset_contributions l WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.writer = w.writer AND (l.writer = '` + uiWriter + `' OR starts_with(l.writer, 'api:user:'))`,
+	`UPDATE asset_contributions w SET fields = ` + withoutTakenOff("w.fields", "l.fields", "false") + ` FROM asset_contributions l
+		WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.writer = w.writer AND (l.fields ? 'tags_off' OR l.fields ? 'terms_off')`,
 	`DELETE FROM asset_field_annotations WHERE asset_id = $1 AND EXISTS (SELECT 1 FROM assets WHERE id = $2)`,
 }
 
@@ -424,7 +440,7 @@ func (r *PostgresRepository) Aliases(ctx context.Context, assetID string) ([]str
 // ListContributions returns every writer's contribution to an asset.
 func (r *PostgresRepository) ListContributions(ctx context.Context, assetID string) ([]Contribution, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT asset_id, writer, role, fields, first_seen_at, last_seen_at, COALESCE(changed_at, first_seen_at)
+		SELECT asset_id, writer, role, fields, first_seen_at, last_seen_at, COALESCE(changed_at, first_seen_at), past
 		FROM asset_contributions WHERE asset_id = $1 ORDER BY writer`, assetID)
 	if err != nil {
 		return nil, fmt.Errorf("listing contributions: %w", err)
@@ -434,7 +450,7 @@ func (r *PostgresRepository) ListContributions(ctx context.Context, assetID stri
 	for rows.Next() {
 		var c Contribution
 		var raw []byte
-		if err := rows.Scan(&c.AssetID, &c.Writer, &c.Role, &raw, &c.FirstSeen, &c.LastSeenAt, &c.ChangedAt); err != nil {
+		if err := rows.Scan(&c.AssetID, &c.Writer, &c.Role, &raw, &c.FirstSeen, &c.LastSeenAt, &c.ChangedAt, &c.Past); err != nil {
 			return nil, fmt.Errorf("scanning contribution: %w", err)
 		}
 		if err := json.Unmarshal(raw, &c.Fields); err != nil {
@@ -445,21 +461,36 @@ func (r *PostgresRepository) ListContributions(ctx context.Context, assetID stri
 	return out, rows.Err()
 }
 
-// An asset's other writers, o, that no longer count once me, which finds the asset now, is there.
+// An asset's other writers, o, that count less or no more once me, a pipeline that finds the asset now, is there.
 const (
-	byRank = `ARRAY['manual', 'native', 'federated', 'community', 'reference']`
-	// isPast is the same pipeline under a name it had before, and one of no higher rank that was deleted.
-	isPast = `o.writer <> me.writer AND o.role NOT IN ('manual', 'reference') AND me.writer LIKE 'run:%' AND o.writer ~ '^run:.*#schedule:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-		AND (regexp_replace(o.writer, '^.*#schedule:', '') = regexp_replace(me.writer, '^.*#schedule:', '')
-			OR array_position(` + byRank + `, o.role::text) >= array_position(` + byRank + `, me.role::text)
-				AND NOT EXISTS (SELECT 1 FROM ingestion_schedules s WHERE s.id::text = regexp_replace(o.writer, '^.*#schedule:', '')))`
+	scheduled = `o.writer <> me.writer AND o.role NOT IN ('manual', 'reference') AND me.writer LIKE 'run:%' AND o.writer ~ '^run:.*#schedule:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'`
+	deleted   = `NOT EXISTS (SELECT 1 FROM ingestion_schedules s WHERE s.id::text = regexp_replace(o.writer, '^.*#schedule:', ''))`
+	sameName  = `regexp_replace(o.writer, '#[^#]*$', '') = regexp_replace(me.writer, '#[^#]*$', '')`
+	// isReplaced is the same pipeline as me, under a name it had before or as it was before it was deleted and made anew. What it said goes.
+	isReplaced = scheduled + ` AND (regexp_replace(o.writer, '^.*#schedule:', '') = regexp_replace(me.writer, '^.*#schedule:', '') OR ` + sameName + ` AND ` + deleted + `)`
+	// isGone is another pipeline that was deleted while its assets were kept. It ranks last from now on.
+	isGone = scheduled + ` AND NOT o.past AND NOT ` + sameName + ` AND ` + deleted
 	// isSilent is a source of the same rank that has not looked for the asset for long, though its words changed last.
-	isSilent = `o.writer <> me.writer AND o.role = me.role AND o.role <> 'manual' AND o.last_seen_at < NOW() - INTERVAL '` + silentAfter + `' AND COALESCE(o.changed_at, o.first_seen_at) > COALESCE(me.changed_at, me.first_seen_at)`
+	isSilent = `o.writer <> me.writer AND NOT o.past AND o.role = me.role AND o.role <> 'manual' AND o.last_seen_at < NOW() - INTERVAL '` + silentAfter + `' AND COALESCE(o.changed_at, o.first_seen_at) > COALESCE(me.changed_at, me.first_seen_at)`
 )
 
-// withoutDays is a contribution's fields as text, without the days its facts were tested.
-func withoutDays(fields string) string {
-	return `regexp_replace(` + fields + `::text, ', "` + testDay + `": "[^"]*"|"` + testDay + `": "[^"]*"(, )?', '', 'g')`
+// words is a contribution's fields as text without what a source measures: the days its facts were tested, numbers such as a row count, dates and the statistics dbt copies from the warehouse, and without what is noted there about people.
+func words(fields string) string {
+	days := `regexp_replace((` + fields + ` - 'tags_off' - 'terms_off')::text, ', "` + testDay + `": "[^"]*"|"` + testDay + `": "[^"]*"(, )?', '', 'g')`
+	return `regexp_replace(` + days + `, '([^\\]": )(-?[0-9][0-9.eE+-]*|"[0-9]{4}-[0-9]{2}-[0-9]{2}[0-9T:.,+ UTCZ-]*")|("stat_[^"]*": )"[^"]*"', '\1\3_', 'g')`
+}
+
+// withoutTakenOff is, in SQL, what a source sends, without the tags people took off the asset. Those stay noted in its stored words, was, under tags_off for as long as it sends them, and the glossary terms under terms_off until a person links them again. saidBefore is whether it sends the same as the last time.
+func withoutTakenOff(sent, was, saidBefore string) string {
+	list := func(fields, key string) string {
+		return `COALESCE(NULLIF(` + fields + `->'` + key + `', 'null'), '[]')`
+	}
+	return `(SELECT ` + sent + ` || jsonb_strip_nulls(jsonb_build_object(
+			'tags', CASE WHEN cardinality(off.tags) > 0 THEN ` + list(sent, "tags") + ` - off.tags END,
+			'tags_off', CASE WHEN cardinality(off.tags) > 0 THEN ` + list(sent, "tags_off") + ` || to_jsonb(off.tags) END,
+			'terms_off', CASE WHEN ` + was + ` ? 'terms_off' THEN ` + list(sent, "terms_off") + ` || (` + was + `->'terms_off') END))
+		FROM (SELECT ARRAY(SELECT DISTINCT t FROM jsonb_array_elements_text(` + list(sent, "tags") + `) t
+			WHERE ` + list(was, "tags_off") + ` ? t OR ` + saidBefore + ` AND ` + was + ` ? 'tags' AND NOT ` + list(was, "tags") + ` ? t) AS tags) off)`
 }
 
 // UpsertContribution records a writer's latest word on an asset. It locks the asset first, as whatever changes several writers does, so a merge either moves the word or lets it fail with ErrNotFound.
@@ -470,14 +501,17 @@ func (r *PostgresRepository) UpsertContribution(ctx context.Context, c Contribut
 	}
 	tag, err := r.db.Exec(ctx, `
 		WITH held AS (SELECT id FROM assets WHERE id = $1 FOR NO KEY UPDATE),
-		past AS (DELETE FROM asset_contributions o USING held, (SELECT $2::text AS writer, $3::text AS role) me WHERE o.asset_id = held.id AND `+isPast+`)
+		me AS (SELECT $2::text AS writer),
+		replaced AS (DELETE FROM asset_contributions o USING held, me WHERE o.asset_id = held.id AND `+isReplaced+` RETURNING o.fields),
+		gone AS (UPDATE asset_contributions o SET past = true FROM held, me WHERE o.asset_id = held.id AND `+isGone+`)
 		INSERT INTO asset_contributions AS me (asset_id, writer, role, fields, changed_at)
-		SELECT id, $2, $3, $4, NOW() FROM held
-		ON CONFLICT (asset_id, writer) DO UPDATE SET role = EXCLUDED.role, fields = EXCLUDED.fields, last_seen_at = NOW(),
-			changed_at = CASE WHEN `+withoutDays("me.fields")+` = `+withoutDays("EXCLUDED.fields")+`
+		SELECT id, $2, $3, `+withoutTakenOff("$4::jsonb", "COALESCE((SELECT fields FROM replaced LIMIT 1), '{}')", "false")+`, NOW() FROM held
+		ON CONFLICT (asset_id, writer) DO UPDATE SET role = EXCLUDED.role, last_seen_at = NOW(), past = false,
+			fields = `+withoutTakenOff("EXCLUDED.fields", "me.fields", "$5")+`,
+			changed_at = CASE WHEN ($5 OR `+words("me.fields")+` = `+words(withoutTakenOff("EXCLUDED.fields", "me.fields", "$5"))+`)
 				AND NOT EXISTS (SELECT 1 FROM asset_contributions o WHERE o.asset_id = me.asset_id AND `+isSilent+`)
 				THEN COALESCE(me.changed_at, me.first_seen_at) ELSE NOW() END`,
-		c.AssetID, c.Writer, c.Role, raw)
+		c.AssetID, c.Writer, c.Role, raw, c.Fields.SaidBefore)
 	if err != nil {
 		return fmt.Errorf("writing contribution: %w", err)
 	}
@@ -505,10 +539,11 @@ func (r *PostgresRepository) ContributeTag(ctx context.Context, assetID, tag str
 	return nil
 }
 
-// WithdrawTag takes a tag out of what every writer says about an asset, in one step so that tags changed at once all count.
+// WithdrawTag takes a tag out of what every writer says about an asset, in one step so that tags changed at once all count. In a source's words it is noted, so that the source doesn't bring it back.
 func (r *PostgresRepository) WithdrawTag(ctx context.Context, assetID, tag string) error {
 	err := r.changeWriters(ctx, assetID, `
 		UPDATE asset_contributions SET last_seen_at = NOW(), fields = jsonb_set(fields, '{tags}', (fields->'tags') - $2::text)
+			|| CASE WHEN role <> 'manual' THEN jsonb_build_object('tags_off', COALESCE(fields->'tags_off', '[]') || jsonb_build_array($2::text)) ELSE '{}' END
 		WHERE asset_id = $1 AND fields->'tags' @> jsonb_build_array($2::text)`, assetID, tag)
 	if err != nil {
 		return fmt.Errorf("writing contribution: %w", err)
@@ -554,7 +589,7 @@ func (r *PostgresRepository) DropContributedFields(ctx context.Context, assetID 
 	return nil
 }
 
-// TouchContribution marks a writer as having seen an asset again without changing what it said, so a run that found nothing new still shows when it last saw the asset. A tag that an earlier release stored twice or empty is left out, and nothing that a person changed comes back. It reports false when the writer has to say it again: when it had said nothing yet, or another whose words stand no longer counts.
+// TouchContribution marks a writer as having seen an asset again without changing what it said, so a run that found nothing new still shows when it last saw the asset. A tag that an earlier release stored twice or empty is left out, and nothing that a person changed comes back. It reports false when the writer has to say it again: when it had said nothing yet, or another whose words stand was deleted, made anew or silent for long.
 func (r *PostgresRepository) TouchContribution(ctx context.Context, assetID, writer string) (bool, error) {
 	var stands bool
 	err := r.db.QueryRow(ctx, `
@@ -564,7 +599,7 @@ func (r *PostgresRepository) TouchContribution(ctx context.Context, assetID, wri
 		),
 		me AS (UPDATE asset_contributions SET last_seen_at = NOW() WHERE asset_id = $1 AND writer = $2 RETURNING *)
 		SELECT EXISTS (SELECT 1 FROM me WHERE NOT EXISTS (
-			SELECT 1 FROM asset_contributions o WHERE o.asset_id = me.asset_id AND (`+isPast+` OR `+isSilent+`)))`, assetID, writer).Scan(&stands)
+			SELECT 1 FROM asset_contributions o WHERE o.asset_id = me.asset_id AND (`+isReplaced+` OR `+isGone+` OR `+isSilent+`)))`, assetID, writer).Scan(&stands)
 	if err != nil {
 		return false, fmt.Errorf("touching contribution: %w", err)
 	}
@@ -666,13 +701,14 @@ func (r *PostgresRepository) WrittenByPeople(ctx context.Context, assetID string
 	return written, nil
 }
 
-// KeptByPeople reports whether people wrote on an asset, follow it, drew lineage to or from it or put it in a data product themselves.
+// KeptByPeople reports whether people wrote on an asset, took a tag or term off it, follow it, drew lineage to or from it or put it in a data product themselves.
 func (r *PostgresRepository) KeptByPeople(ctx context.Context, assetID string) (bool, error) {
 	kept, err := r.WrittenByPeople(ctx, assetID)
 	if err != nil || kept {
 		return kept, err
 	}
 	err = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM asset_subscriptions WHERE asset_id = $1) OR EXISTS (SELECT 1 FROM data_product_memberships WHERE asset_id = $1 AND source = 'manual')
+		OR EXISTS (SELECT 1 FROM asset_contributions WHERE asset_id = $1 AND (fields->'tags_off' <> '[]' OR fields->'terms_off' <> '[]'))
 		OR EXISTS (SELECT 1 FROM lineage_edges e JOIN assets a ON a.mrn IN (e.source_mrn, e.target_mrn) WHERE a.id = $1 AND e.origin = 'declared'
 			AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.pipeline_name = e.declared_by))`, assetID).Scan(&kept)
 	if err != nil {
@@ -1004,7 +1040,7 @@ func (s *service) WrittenByPeople(ctx context.Context, assetID string) (bool, er
 	return s.repo.WrittenByPeople(ctx, assetID)
 }
 
-// KeptByPeople reports whether people wrote on an asset, follow it, drew lineage to or from it or put it in a data product themselves.
+// KeptByPeople reports whether people wrote on an asset, took a tag or term off it, follow it, drew lineage to or from it or put it in a data product themselves.
 func (s *service) KeptByPeople(ctx context.Context, assetID string) (bool, error) {
 	return s.repo.KeptByPeople(ctx, assetID)
 }

@@ -49,7 +49,7 @@ func TestARenamedPipelineIsTheSameWriter(t *testing.T) {
 	assert.Equal(t, []string{"run:renamed/postgresql#schedule:" + keptPipeline}, env.writers(t, now))
 }
 
-func TestADeletedPipelineStopsCountingAtTheNextRunOfAnother(t *testing.T) {
+func TestADeletedPipelineRanksLastFromTheNextRunOfAnother(t *testing.T) {
 	env, db := newScheduledEnv(t)
 	env.runOf(t, keptPipeline, "kept", tableWith("kept", "here"))
 	env.runOf(t, gonePipeline, "gone", tableWith("gone", "there"))
@@ -64,8 +64,84 @@ func TestADeletedPipelineStopsCountingAtTheNextRunOfAnother(t *testing.T) {
 	require.Equal(t, StatusUnchanged, same.Assets[0].Status)
 	now := env.find(t, warehouseOrders)
 	assert.Equal(t, "kept", *now.Description)
-	assert.NotContains(t, now.Metadata, "there")
-	assert.Len(t, env.writers(t, now), 1)
+	assert.Contains(t, now.Metadata, "there", "nobody else says it, and the assets were kept")
+	assert.Contains(t, now.Metadata, "here")
+}
+
+// Deleting a pipeline and keeping its assets must not empty them, even where the source that stays outranks it.
+func TestWhatADeletedPipelineSaidStaysUntilAnotherSaysIt(t *testing.T) {
+	env, db := newScheduledEnv(t)
+	comment := func(text string, tags ...string) CreateAssetInput {
+		in := warehouseTable(text)
+		in.Tags = tags
+		return in
+	}
+	env.runOf(t, keptPipeline, "kept", comment(""))
+	gone := tableWith("Orders that were paid", "owner")
+	gone.Tags = []string{"finance", "daily"}
+	env.runOf(t, gonePipeline, "gone", gone)
+	_, err := env.assets.RemoveTag(t.Context(), env.find(t, warehouseOrders).ID, "daily")
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(), `DELETE FROM ingestion_schedules WHERE id = $1`, gonePipeline)
+	require.NoError(t, err)
+
+	for range 2 {
+		env.runOf(t, keptPipeline, "kept", comment(""))
+		now := env.find(t, warehouseOrders)
+		assert.Equal(t, "Orders that were paid", *now.Description)
+		assert.Equal(t, "yes", now.Metadata["owner"])
+		assert.Equal(t, []string{"finance"}, now.Tags, "somebody took the other off")
+	}
+
+	next := comment("Paid orders", "warehouse")
+	next.Metadata["owner"] = "ana"
+	env.runOf(t, keptPipeline, "kept", next)
+	now := env.find(t, warehouseOrders)
+	assert.Equal(t, "Paid orders", *now.Description)
+	assert.Equal(t, "ana", now.Metadata["owner"])
+	assert.Equal(t, []string{"warehouse"}, now.Tags)
+}
+
+func TestAPipelineMadeAnewUnderItsNameReplacesTheOldOne(t *testing.T) {
+	env, db := newScheduledEnv(t)
+	env.runOf(t, gonePipeline, "shop", tableWith("before", "dropped"))
+	_, err := db.Exec(t.Context(), `DELETE FROM ingestion_schedules WHERE id = $1`, gonePipeline)
+	require.NoError(t, err)
+	env.runOf(t, keptPipeline, "shop", tableWith("after", "added"))
+	now := env.find(t, warehouseOrders)
+	assert.Equal(t, "after", *now.Description)
+	assert.NotContains(t, now.Metadata, "dropped")
+	assert.Equal(t, []string{"run:shop/postgresql#schedule:" + keptPipeline}, env.writers(t, now))
+}
+
+// Metadata an ordinary run renews all the time takes nothing from another source, while a word does.
+func TestOnlyWordsTakeOver(t *testing.T) {
+	for name, tc := range map[string]struct {
+		key         string
+		before, now any
+		takes       bool
+	}{
+		"a row count":        {"row_count", 1, 2, false},
+		"a day":              {"updated", "2026-12-23 10:00:00", "2026-12-24 10:00:00", false},
+		"dbt's size":         {"stat_size", "2 MB", "3 MB", false},
+		"an owner":           {"owner", "ana", "ben", true},
+		"a number in a word": {"contact", "room: 4", "room: 5", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, _ := newScheduledEnv(t)
+			with := func(value any) CreateAssetInput {
+				in := warehouseTable("kept")
+				in.Metadata[tc.key] = value
+				return in
+			}
+			env.runOf(t, keptPipeline, "kept", with(tc.before))
+			env.runOf(t, gonePipeline, "gone", warehouseTable("other"))
+			env.runOf(t, keptPipeline, "kept", with(tc.now))
+			want := map[bool]string{true: "kept", false: "other"}[tc.takes]
+			assert.Equal(t, want, *env.find(t, warehouseOrders).Description)
+			assert.EqualValues(t, tc.now, env.find(t, warehouseOrders).Metadata[tc.key], "the new value itself is stored either way")
+		})
+	}
 }
 
 func TestAnotherSourceTakesOverFromOneThatIsSilent(t *testing.T) {

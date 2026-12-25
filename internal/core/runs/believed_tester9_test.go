@@ -126,7 +126,8 @@ func TestRunsAtOnceWhileOneIsRenamedAndOneDeleted(t *testing.T) {
 		}
 		assert.Equal(t, "end", e.sends(t, "schedule:"+keptPipeline, "kept", says("end", nil)))
 		now := e.find(t, warehouseOrders)
-		assert.ElementsMatch(t, []string{"run:kept/postgresql#schedule:" + keptPipeline, "run:cli/postgresql#" + byHand}, e.writers(t, now))
-		assert.Equal(t, map[string]any{"schema": "marts", "bycli": 19.0}, now.Metadata)
+		// Decided after this test was written: what a deleted pipeline said stays where nobody else says it, instead of going.
+		assert.ElementsMatch(t, []string{"run:kept/postgresql#schedule:" + keptPipeline, "run:gone/postgresql#schedule:" + gonePipeline, "run:cli/postgresql#" + byHand}, e.writers(t, now))
+		assert.Equal(t, map[string]any{"schema": "marts", "bycli": 19.0, "bygone": 19.0}, now.Metadata)
 	}
 }
