@@ -306,14 +306,20 @@ func (m *InstanceManager) ExecuteQueryOn(ctx context.Context, key string, source
 		return nil, err
 	}
 
+	streaming := false
+	defer func() {
+		if !streaming {
+			m.release(key, process)
+		}
+	}()
 	stream, err := process.Source.ExecuteQuery(ctx, pluginsdk.RawConfig(config), req)
 	if err != nil {
-		m.release(key, process)
 		return nil, err
 	}
 	if src, ok := source.(*CommunitySource); ok {
 		stream = src.limitQuery(stream)
 	}
+	streaming = true
 	return &managedStream{
 		QueryStream: stream,
 		release:     func() { m.release(key, process) },
@@ -347,9 +353,8 @@ type managedStream struct {
 }
 
 func (s *managedStream) Close() error {
-	err := s.QueryStream.Close()
-	s.releaseOnce.Do(s.release)
-	return err
+	defer s.releaseOnce.Do(s.release)
+	return s.QueryStream.Close()
 }
 
 // pinsOf returns the approved manifest digests of the community plugin a live process runs, or nil for any other process.

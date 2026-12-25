@@ -77,6 +77,12 @@ func (a *ToolHost) gated(ctx context.Context, pluginID string, config map[string
 	if err != nil {
 		return nil, "", err
 	}
+	passed := false
+	defer func() {
+		if !passed {
+			a.m.release(key, process)
+		}
+	}()
 	if _, community := source.(*CommunitySource); community && req.Identity == "" {
 		err = fmt.Errorf("%w: a tool of community plugin %s runs only on behalf of a named principal", ErrCapabilityNotApproved, pluginID)
 	}
@@ -88,9 +94,9 @@ func (a *ToolHost) gated(ctx context.Context, pluginID string, config map[string
 		err = gate(specs)
 	}
 	if err != nil {
-		a.m.release(key, process)
 		return nil, "", err
 	}
+	passed = true
 	return process, key, nil
 }
 
@@ -177,6 +183,12 @@ func (a *ToolHost) WatchTrigger(ctx context.Context, pluginID string, config map
 	if err != nil {
 		return nil, err
 	}
+	watching := false
+	defer func() {
+		if !watching {
+			a.m.release(key, process)
+		}
+	}()
 	specs, err := a.triggerManifest(ctx, process)
 	if err == nil {
 		err = gate(specs)
@@ -186,9 +198,9 @@ func (a *ToolHost) WatchTrigger(ctx context.Context, pluginID string, config map
 		stream, err = process.Source.WatchTrigger(ctx, pluginsdk.RawConfig(config), trigger, params)
 	}
 	if err != nil {
-		a.m.release(key, process)
 		return nil, err
 	}
+	watching = true
 	return &heldStream{TriggerStream: stream, release: func() { a.m.release(key, process) }}, nil
 }
 
@@ -221,7 +233,6 @@ type heldStream struct {
 }
 
 func (s *heldStream) Close() error {
-	err := s.TriggerStream.Close()
-	s.once.Do(s.release)
-	return err
+	defer s.once.Do(s.release)
+	return s.TriggerStream.Close()
 }

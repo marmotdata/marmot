@@ -161,3 +161,32 @@ func TestToolHostRefusesPluginsWithoutTools(t *testing.T) {
 	_, err := NewToolHost(manager).ToolManifest(context.Background(), "fakequerier")
 	assert.ErrorIs(t, err, ErrNoTools)
 }
+
+func TestWhatPanicsLetsItsPluginProcessGo(t *testing.T) {
+	registerFakeActor(t)
+	manager := NewInstanceManager(time.Minute)
+	t.Cleanup(manager.Stop)
+	host := NewToolHost(manager)
+	ctx := context.Background()
+	config := map[string]any{"state_file": filepath.Join(t.TempDir(), "count")}
+	assert.Panics(t, func() {
+		_, _ = host.PlanTool(ctx, "faketools", config, pluginsdk.ToolRequest{Tool: "set_count", Identity: "user:alice"}, func([]pluginsdk.ToolSpec) error { panic("gate") })
+	})
+	assert.Panics(t, func() {
+		_, _ = host.WatchTrigger(ctx, "faketools", config, "file_added", nil, func([]pluginsdk.TriggerSpec) error { panic("gate") })
+	})
+	statuses := manager.Status()
+	require.NotEmpty(t, statuses)
+	for _, s := range statuses {
+		assert.Zero(t, s.ActiveQueries, "one that is held is never reaped as idle")
+	}
+
+	released := 0
+	stream := &heldStream{TriggerStream: brokenTriggers{}, release: func() { released++ }}
+	assert.Panics(t, func() { _ = stream.Close() })
+	assert.Equal(t, 1, released)
+}
+
+type brokenTriggers struct{ pluginsdk.TriggerStream }
+
+func (brokenTriggers) Close() error { panic("close") }
