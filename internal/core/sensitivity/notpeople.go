@@ -28,6 +28,13 @@ func (a *Asset) Heed(said assetdetail.NotPeople) bool {
 	a.notPeople = said.Name != "" && !slices.ContainsFunc(a.SignsOfPeople(), func(c string) bool {
 		return !slices.ContainsFunc(said.Signs, func(known string) bool { return strings.EqualFold(known, c) })
 	})
+	if said.OfTable && a.notPeople {
+		// Anybody who may edit assets can put a table under another as a partition of it
+		of := schemaColumns(said.TableSchema)
+		a.notPeople = !slices.ContainsFunc(a.Columns, func(c Column) bool {
+			return !slices.ContainsFunc(of, func(known Column) bool { return strings.EqualFold(known.Name, c.Name) })
+		})
+	}
 	return a.notPeople
 }
 

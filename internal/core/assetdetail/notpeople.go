@@ -18,6 +18,8 @@ type NotPeople struct {
 	At    time.Time `json:"-"`
 	// OfTable is set when it was said of the table that this one is a partition of.
 	OfTable bool `json:"-"`
+	// TableSchema is the schema of that table now, which its partitions share.
+	TableSchema map[string]string `json:"-"`
 }
 
 // notPeopleSource stands where the lines somebody turned off have an ID and measurements a pipeline.
@@ -60,7 +62,7 @@ func (s *Store) SaidNotPeople(ctx context.Context, assetIDs []string) (map[strin
 			FROM of JOIN lineage_edges e ON e.target_mrn = of.mrn AND e.type = 'CONTAINS' JOIN assets t ON t.mrn = e.source_mrn
 			WHERE t.metadata ? 'partition_key' AND of.up < 8
 		)
-		SELECT DISTINCT ON (of.asked) of.asked, f.fact, f.measured_at, of.up > 0
+		SELECT DISTINCT ON (of.asked) of.asked, f.fact, f.measured_at, of.up > 0, CASE WHEN of.up > 0 THEN a.schema END
 		FROM of JOIN assets a ON a.id = of.id
 		JOIN asset_facts f ON f.asset_id = of.id AND f.schema_name = '' AND f.field_path = '' AND f.kind = 'refused' AND f.source = $2
 		WHERE f.fact->>'name' = a.name
@@ -74,7 +76,7 @@ func (s *Store) SaidNotPeople(ctx context.Context, assetIDs []string) (map[strin
 		var id string
 		var raw []byte
 		var said NotPeople
-		if err := rows.Scan(&id, &raw, &said.At, &said.OfTable); err != nil {
+		if err := rows.Scan(&id, &raw, &said.At, &said.OfTable, &said.TableSchema); err != nil {
 			return nil, fmt.Errorf("reading that a table is not about people: %w", err)
 		}
 		if err := json.Unmarshal(raw, &said); err != nil {
