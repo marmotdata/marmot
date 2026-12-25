@@ -48,8 +48,6 @@ type reading struct {
 	// from is where the result came from, and drew is the readings of other results that its doubts repeat something of
 	from sensitivity.Origin
 	drew []*reading
-	// heldBack reports whether what a statement that reads one of the tables gives would be kept from the model
-	heldBack func(table tableRef, statement string, columns ...string) bool
 }
 
 // heldValues is what results have shown a column to hold.
@@ -84,9 +82,6 @@ func (t *turnRows) readQuery(ctx context.Context, tr *transport, card *QueryCard
 		return ""
 	}
 	r := &reading{turn: t, source: card.Source, statement: statement, selects: selects, tables: map[string]*noteAsset{}, empty: emptyResult(card), from: t.from}
-	r.heldBack = func(table tableRef, statement string, columns ...string) bool {
-		return t.heldBack != nil && t.heldBack(r.from, sensitivity.Origin{Kind: sensitivity.Rows, Source: r.source, Statement: statement, Columns: columns, MRNs: onlyOf(table, r.from.MRNs)})
-	}
 	for _, s := range selects {
 		for _, table := range s.tables {
 			key := strings.ToLower(table.name)
@@ -708,11 +703,14 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 		if h.looked {
 			return doubt{"look " + key, fmt.Sprintf("%s: %s. The column has too many values to list, so look for part of the word with LIKE.", t, why)}, true
 		}
-		look := valuesOf(table, r.written(t.column.name))
-		if r.heldBack(table, look, t.column.name, "count") {
+		if givenByWith(r.statement, table.name) {
+			// Outside this statement there is no such table to read the values of
+			return doubt{"look " + key, fmt.Sprintf("%s: %s. Look for part of the word with LIKE.", t, why)}, true
+		}
+		if r.heldBack(table, a, t.column.name) {
 			return doubt{"look " + key, fmt.Sprintf("%s: %s. Its values may be sensitive, so do not list them: count the rows that hold part of the word with LIKE.", t, why)}, true
 		}
-		return doubt{"look " + key, fmt.Sprintf("%s: %s. Read its values with %s, then run your query again if they differ.", t, why, look)}, true
+		return doubt{"look " + key, fmt.Sprintf("%s: %s. Read its values with %s, then run your query again if they differ.", t, why, valuesOf(table, r.written(t.column.name)))}, true
 	}
 	return doubt{}, false
 }
@@ -720,18 +718,17 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 // heldValuesAre opens the part of a note that names values, which the note then came from too.
 const heldValuesAre = "It holds"
 
-// onlyOf is which of the tables a query read is the one it names so, or all of them when that is not certain, as for a view, whose tables only the log tells.
-func onlyOf(table tableRef, mrns []string) []string {
-	var named []string
-	for _, mrn := range mrns {
-		if strings.HasSuffix("."+strings.ToLower(mrn[strings.LastIndex(mrn, "/")+1:]), "."+strings.ToLower(table.name)) {
-			named = append(named, mrn)
-		}
+// heldBack reports whether the values of a table's column would be kept from the model, so that it is not told to read them.
+func (r *reading) heldBack(table tableRef, a *noteAsset, column string) bool {
+	if r.turn.mayHave == nil {
+		return false
 	}
-	if len(named) != 1 {
-		return mrns
+	read := r.from.MRNs
+	// A view the statement reads is not in the log, which has the tables under it
+	if a != nil && a.MRN != "" && (slices.Contains(read, a.MRN) || !r.reads(table)) {
+		read = []string{a.MRN}
 	}
-	return named
+	return !r.turn.mayHave(sensitivity.Origin{Kind: sensitivity.Rows, Source: r.source, Statement: valuesOf(table, column), Columns: []string{column, "count"}, MRNs: read})
 }
 
 // valuesOf is the statement that lists a column's values.
@@ -788,8 +785,8 @@ func (r *reading) unmatched(s *sqlSelect, t columnTest) (doubt, bool) {
 	switch {
 	case len(near) > 0 && (h.whole || h.looked):
 		return doubt{"value " + key, fmt.Sprintf("%s found nothing, and %s writes it another way. %s %s. Run the query again with the values the column holds.", t, column, heldValuesAre, quotedList(near))}, true
-	case !h.whole && (h.looked || r.heldBack(table, valuesOf(table, r.written(t.column.name)), t.column.name, "count")):
-		// Its values are too many to list, or not the model's to see, so another look would show no more
+	case !h.whole && (h.looked || givenByWith(r.statement, table.name) || r.heldBack(table, a, t.column.name)):
+		// Its values are too many to list, or the model cannot read them, so another look would show no more
 		return doubt{}, false
 	case !h.whole:
 		return doubt{"look " + key, fmt.Sprintf("%s: it found nothing, and nothing you read shows that the column holds anything like it. Read its values with %s, then run your query again if they write it another way.", t, valuesOf(table, r.written(t.column.name)))}, true
@@ -1201,7 +1198,7 @@ func (r *reading) narrowed() bool { return r.otherwise(nil) }
 
 // whereToLook names the text columns a missing condition may be on, those of the table it is about, or of every table the statement reads, or is empty when the catalogue has none.
 func (r *reading) whereToLook(of tableRef) string {
-	var columns []string
+	var columns, kept []string
 	example := ""
 	for _, s := range r.selects {
 		for _, t := range s.tables {
@@ -1211,7 +1208,9 @@ func (r *reading) whereToLook(of tableRef) string {
 			for _, c := range r.tables[strings.ToLower(t.name)].allColumns() {
 				if isText(c) && len(columns) < maxListedValues && !slices.Contains(columns, t.short()+"."+c.Name) {
 					columns = append(columns, t.short()+"."+c.Name)
-					if example == "" {
+					if r.heldBack(t, r.asset(t), c.Name) {
+						kept = append(kept, t.short()+"."+c.Name)
+					} else if example == "" {
 						example = fmt.Sprintf("SELECT %s, count(*) FROM %s GROUP BY %s", c.Name, t.name, c.Name)
 					}
 				}
@@ -1221,7 +1220,15 @@ func (r *reading) whereToLook(of tableRef) string {
 	if len(columns) == 0 {
 		return ""
 	}
-	return fmt.Sprintf(" The text columns are %s. Read the values of the likeliest, as with %s, and run the query again with a condition on it.", strings.Join(columns, ", "), example)
+	names := strings.Join(columns, ", ")
+	if example == "" {
+		return fmt.Sprintf(" The text columns are %s. Their values may be sensitive, so do not list them: run the query again with a condition on the likeliest.", names)
+	}
+	note := fmt.Sprintf(" The text columns are %s. Read the values of the likeliest, as with %s, and run the query again with a condition on it.", names, example)
+	if len(kept) > 0 {
+		note += " Do not list the values of " + strings.Join(kept, ", ") + ", which may be sensitive."
+	}
+	return note
 }
 
 var (
@@ -1275,7 +1282,7 @@ func (r *reading) unnamed(ctx context.Context, tr *transport, asked string, colu
 		i := slices.IndexFunc(names, func(c asset.SchemaColumn) bool {
 			return nameColumn.MatchString(c.Name) && !strings.Contains(c.Name, ".") && (c.Type == "" || isText(c))
 		})
-		if i < 0 {
+		if i < 0 || r.heldBack(of, a, names[i].Name) {
 			continue
 		}
 		return []doubt{{"name " + thing, fmt.Sprintf("The rows say which %s only by %s, which means nothing to the person. The table %s has %s: join it, run the query again with %s in place of the id, and answer with the names.", thing, it.column.name, of.short(), names[i].Name, names[i].Name)}}

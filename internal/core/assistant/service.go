@@ -2296,11 +2296,10 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 						}
 						return values
 					}
-					rows.heldBack = func(from, other sensitivity.Origin) bool {
+					rows.mayHave = func(other sensitivity.Origin) bool {
 						// The query is looked at again when an answer rests on it, after this call has ended
 						ctx := context.WithoutCancel(ctx)
-						has := sess.chat.Holds().With(sess.chat.Classify(ctx, from))
-						return has.With(sess.chat.Classify(ctx, other)).Class != has.Class
+						return s.models.MayHave(ctx, sess.chat.Connection().ID, sess.chat.Holds().With(sess.chat.Classify(ctx, other)))
 					}
 					rows.from = from
 					// A note may repeat what any look of the turn showed, so it goes where all of them may, and is judged as all of them if the result is kept back and sent later

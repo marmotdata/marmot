@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -16,11 +17,18 @@ import (
 // noRows is what a query for names gives when it finds none.
 const noRows = "# Query result: 0 row(s)\n\n| full_name |\n| --- |\n"
 
-// ranQueries is what the model reads of each statement of one reply, over a table of customers with their names and towns and one of orders with their states, and how the gate judges it. answers has what a statement gives, and one that is not in it gives a count of 0.
-func ranQueries(t *testing.T, answers map[string]string, statements ...string) (contents []string, classes []sensitivity.Class) {
+// outside is a model that may have only what is clean.
+type outside struct{ judged }
+
+func (outside) MayHave(ctx context.Context, id string, h sensitivity.Held) bool {
+	return outsideOnly{}.MayHave(ctx, id, h)
+}
+
+// ranQueries is what the model reads of each statement of one reply, over customers with their names and towns, orders with their states and depots with their names, and how the gate judges it. answers has what a statement gives, and one that is not in it gives a count of 0.
+func ranQueries(t *testing.T, asks string, inside bool, answers map[string]string, statements ...string) (contents []string, classes []sensitivity.Class) {
 	t.Helper()
 	const at = "mrn://asset/table/postgresql/shop.public."
-	tables := map[string][]string{"customers": {"full_name", "town"}, "orders": {"state"}}
+	tables := map[string][]string{"customers": {"full_name", "town"}, "orders": {"state"}, "depots": {"depot_name"}}
 	gate, api, queries := shelf{}, map[string]string{}, &queryLog{}
 	var listed []string
 	for table, columns := range tables {
@@ -31,7 +39,7 @@ func ranQueries(t *testing.T, answers map[string]string, statements ...string) (
 			known.Columns = append(known.Columns, sensitivity.Column{Name: c})
 			schema = append(schema, map[string]any{"column_name": c, "data_type": "text"})
 		}
-		gate[known.MRN], api["/api/v1/assets/"+table] = known, assetJSON(t, table, table, "", "", schema)
+		gate[known.MRN], api["/api/v1/assets/"+table] = known, strings.Replace(assetJSON(t, table, table, "", "", schema), "{", `{"mrn":"`+known.MRN+`",`, 1)
 	}
 	api["/api/v1/query/sources/tools/tables"] = "[" + strings.Join(listed, ",") + "]"
 	given := map[string]string{}
@@ -58,10 +66,13 @@ func ranQueries(t *testing.T, answers map[string]string, statements ...string) (
 	}, answer("Nothing was found."), answer("Nothing was found."))
 	h.api.get = api
 	h.svc.models = judged{h.models, sensitivity.NewClassifier(gate)}
+	if !inside {
+		h.svc.models = outside{judged{h.models, sensitivity.NewClassifier(gate)}}
+	}
 	h.svc.SetQueryLog(queries)
 	var ran []string
 	h.api.mcp = statementServer(&ran, given)
-	ask(t, h, "", "How many were there?")
+	ask(t, h, "", asks)
 	for _, r := range h.models.opened[0].Said[1].Results {
 		classes = append(classes, sensitivity.NewClassifier(gate).Classify(t.Context(), r.From).Class)
 	}
@@ -96,7 +107,7 @@ func TestANoteIsJudgedAsTheResultsItRepeats(t *testing.T) {
 		"an earlier query, beside a look at a column": {[]string{"SELECT full_name FROM customers WHERE town = 'wexby'", "SELECT town, count(*) AS n FROM customers GROUP BY town"}, "Your earlier query", sensitivity.Sensitive},
 	} {
 		t.Run(name, func(t *testing.T) {
-			contents, classes := ranQueries(t, answers, c.statements...)
+			contents, classes := ranQueries(t, "How many were there?", true, answers, c.statements...)
 			last := len(contents) - 1
 			assert.Contains(t, contents[last], c.says)
 			assert.Equal(t, c.class, classes[last], contents[last])
@@ -104,28 +115,45 @@ func TestANoteIsJudgedAsTheResultsItRepeats(t *testing.T) {
 	}
 }
 
-// What a note says to run next is something the model may be given.
+// What a note says to run next is something the model may be given, and one that may have everything is told to read as before.
 func TestANoteAdvisesNoQueryThatWouldBeHeldBack(t *testing.T) {
-	const advice = "Read its values with"
-	for name, c := range map[string]struct {
-		statement string
-		advised   bool
-	}{
-		"names":                              {"SELECT count(*) AS n FROM customers WHERE full_name = 'Quil'", false},
-		"names left out":                     {"SELECT count(*) AS n FROM customers WHERE full_name <> 'Quil'", false},
-		"names like a word":                  {"SELECT count(*) AS n FROM customers WHERE full_name LIKE '%Quil%'", false},
-		"names in a join":                    {"SELECT count(*) AS n FROM orders o JOIN customers c ON c.id = o.id WHERE c.full_name = 'Quil'", false},
-		"states":                             {"SELECT count(*) AS n FROM orders WHERE state = 'late'", true},
-		"states in a join with the people":   {"SELECT count(*) AS n FROM orders o JOIN customers c ON c.id = o.id WHERE o.state = 'late'", true},
-		"names, where the result names some": {"SELECT full_name FROM customers WHERE full_name = 'Quil'", true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			answers := map[string]string{"SELECT full_name FROM customers WHERE full_name = 'Quil'": noRows}
-			contents, _ := ranQueries(t, answers, c.statement)
-			assert.Equal(t, c.advised, strings.Contains(contents[0], advice), contents[0])
-			if name == "names" {
-				assert.Contains(t, contents[0], "count the rows that hold part of the word with LIKE")
-			}
-		})
+	const count = "SELECT count(*) AS n FROM "
+	answers := map[string]string{
+		count + "customers": resultOf("| n |", "| --- |", "| 40 |"),
+		count + "orders":    resultOf("| n |", "| --- |", "| 90 |"),
+		"SELECT customer_id, count(*) AS n FROM orders GROUP BY customer_id": resultOf("| customer_id | n |", "| --- | --- |", "| 4 | 3 |", "| 7 | 2 |", "| 9 | 1 |"),
+		"SELECT depot_id, count(*) AS n FROM orders GROUP BY depot_id":       resultOf("| depot_id | n |", "| --- | --- |", "| 4 | 3 |", "| 7 | 2 |", "| 9 | 1 |"),
 	}
+	const plain = "How many were there?"
+	for name, c := range map[string]struct {
+		asked, statement string
+		// outside and inside are what a model that may have only what is clean, and one that may have all, is told to read
+		outside, inside string
+	}{
+		"names":                             {plain, count + "customers WHERE full_name = 'Quil'", "", "Read its values with SELECT full_name,"},
+		"names left out":                    {plain, count + "customers WHERE full_name <> 'Quil'", "", "Read its values with SELECT full_name,"},
+		"names like a word":                 {plain, count + "customers WHERE full_name LIKE '%Quil%'", "", "Read its values with SELECT full_name,"},
+		"names in a join":                   {plain, count + "orders o JOIN customers c ON c.id = o.customer_id WHERE c.full_name = 'Quil'", "", "Read its values with SELECT full_name,"},
+		"states":                            {plain, count + "orders WHERE state = 'late'", "Read its values with SELECT state,", "Read its values with SELECT state,"},
+		"states in a join with the people":  {plain, count + "orders o JOIN customers c ON c.id = o.customer_id WHERE o.state = 'late'", "Read its values with SELECT state,", "Read its values with SELECT state,"},
+		"a town nobody asked the query for": {"How many customers do we have in Hartle?", count + "customers", "Read the values of the likeliest, as with SELECT town,", "Read the values of the likeliest, as with SELECT full_name,"},
+		"which customers":                   {"Which customers ordered most?", "SELECT customer_id, count(*) AS n FROM orders GROUP BY customer_id", "", "The table customers has full_name: join it"},
+		"which depots":                      {"Which depots ordered most?", "SELECT depot_id, count(*) AS n FROM orders GROUP BY depot_id", "The table depots has depot_name: join it", "The table depots has depot_name: join it"},
+	} {
+		for may, advice := range map[string]string{"outside": c.outside, "inside": c.inside} {
+			t.Run(name+" "+may, func(t *testing.T) {
+				contents, _ := ranQueries(t, c.asked, may == "inside", answers, c.statement)
+				for _, words := range []string{"Read its values with", "Read the values of the likeliest, as with", ": join it"} {
+					assert.Equal(t, strings.Contains(advice, words), strings.Contains(contents[0], words), contents[0])
+				}
+				assert.Contains(t, contents[0], advice)
+			})
+		}
+	}
+	contents, _ := ranQueries(t, plain, false, nil, count+"customers WHERE full_name = 'Quil'")
+	assert.Contains(t, contents[0], "count the rows that hold part of the word with LIKE")
+	contents, _ = ranQueries(t, "How many customers do we have in Hartle?", false, answers, count+"customers")
+	assert.Contains(t, contents[0], "Do not list the values of customers.full_name, which may be sensitive.")
+	contents, _ = ranQueries(t, plain, false, nil, "WITH o AS (SELECT * FROM orders) SELECT count(*) AS n FROM o WHERE state = 'late'")
+	assert.NotContains(t, contents[0], "sensitive")
 }
