@@ -33,6 +33,7 @@ class TestSearchResponse(unittest.TestCase):
         model = SearchResponse()
         if include_optional:
             return SearchResponse(
+                documents_searched = 'some',
                 facets = marmot.generated.models.facets.Facets(
                     asset_types = [
                         marmot.generated.models.facet_value.FacetValue(

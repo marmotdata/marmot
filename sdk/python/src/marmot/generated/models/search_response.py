@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -29,12 +29,33 @@ class SearchResponse(BaseModel):
     SearchResponse
     """
 
+    documents_searched: StrictStr | None = Field(
+        default=None,
+        description='DocumentsSearched is left out when the text of every document was looked at, as far as this search has a use for it. "some" and "none" say that a document with the words may be missing.',
+    )
     facets: Facets | None = None
     limit: StrictInt | None = None
     offset: StrictInt | None = None
     results: list[Result] | None = None
     total: StrictInt | None = None
-    __properties: ClassVar[list[str]] = ["facets", "limit", "offset", "results", "total"]
+    __properties: ClassVar[list[str]] = [
+        "documents_searched",
+        "facets",
+        "limit",
+        "offset",
+        "results",
+        "total",
+    ]
+
+    @field_validator("documents_searched")
+    def documents_searched_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["some", "none"]):
+            raise ValueError("must be one of enum values ('some', 'none')")
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -95,6 +116,7 @@ class SearchResponse(BaseModel):
 
         return cls.model_validate(
             {
+                "documents_searched": obj.get("documents_searched"),
                 "facets": Facets.from_dict(obj["facets"])
                 if obj.get("facets") is not None
                 else None,
