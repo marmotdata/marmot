@@ -194,13 +194,35 @@ test('a tested key stands on its columns, and once where it is the key the sourc
 
 test('a column is shown where any schema of the page holds it', () => {
 	const schemas = {
-		columns: '[{"column_name":"family"},{"column_name":"pr\\u00e9nom"}]',
-		other: '{"properties":{"login":{}}}',
+		columns:
+			'[{"column_name":"family","data_type":"text"},{"column_name":"pr\\u00e9nom","data_type":"text"}]',
+		other:
+			'{"type":"object","properties":{"login":{"type":"string"},"owner":{"type":"object","properties":{"email":{"type":"string"}}}}}',
+		avro: '{"type":"record","name":"User","fields":[{"name":"prefs","type":["null",{"type":"record","name":"P","fields":[{"name":"nickname","type":"string"}]}]}]}',
+		index: '[{"name":"site.phone","type":"keyword"}]',
 		proto: 'message A {}'
 	};
 	assert.ok(isShown(schemas, 'family'));
 	assert.ok(isShown(schemas, 'prénom'));
 	assert.ok(isShown(schemas, 'login'));
-	assert.equal(isShown(schemas, 'first_name'), false);
+	assert.ok(isShown(schemas, 'owner.email'));
+	assert.ok(isShown(schemas, 'prefs.nickname'));
+	assert.ok(isShown(schemas, 'site.phone'));
+	for (const path of ['first_name', 'email', 'nickname', 'phone', 'prefs.name'])
+		assert.equal(isShown(schemas, path), false, path);
 	assert.equal(isShown(undefined, 'family'), false);
+});
+
+test('a nested column that is left out is found under the name the server has for it', () => {
+	const avro =
+		'{"type":"record","name":"User","fields":[{"name":"prefs","type":{"type":"record","name":"P","fields":[{"name":"theme","type":"string"}]}}]}';
+	const index = '[{"name":"site.theme","type":"keyword"}]';
+	assert.equal(pathOfRow(parseSchema(avro).columns, 'User.prefs.theme'), 'prefs.theme');
+	assert.equal(pathOfRow(parseSchema(index).columns, 'theme'), 'site.theme');
+	const all = withPersonal(parseSchema(avro).columns, new Map(), true);
+	assert.equal(
+		all[0].fields?.[0].fields?.[0].pii,
+		true,
+		'a table that is held whole has every row held'
+	);
 });

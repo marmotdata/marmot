@@ -3,7 +3,7 @@ import type { Asset, ColumnFact, KnownJoin, TableFacts, TestedKey } from '#lib/a
 import type { KnowledgeAboutItem } from '#lib/knowledge/api.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { formatList } from '#lib/utils/format.ts';
-import { fieldPath, WHOLE_SCHEMA } from './schemaColumns.ts';
+import { fieldPath, parseSchema, WHOLE_SCHEMA } from './schemaColumns.ts';
 
 /** What is known of one column. Whatever is not known is left out, so a column without any of it has no entry. */
 export interface ColumnKnown {
@@ -154,13 +154,12 @@ export function isPlaced(source: unknown, path: string): boolean {
 	return source !== undefined && path !== WHOLE_SCHEMA;
 }
 
-/** Whether one of an asset's schemas, as the page has them, holds a field that the server names. */
+/** Whether one of an asset's schemas, as the page has them, shows a field that the server names. */
 export function isShown(schemas: Record<string, unknown> | undefined, path: string): boolean {
-	return Object.values(schemas ?? {}).some((held) => {
-		try {
-			return isPlaced(typeof held === 'string' ? JSON.parse(held) : held, path);
-		} catch {
-			return false;
-		}
-	});
+	const shows = (columns: SchemaColumn[], above: string): boolean =>
+		columns.some((c) => {
+			const row = above ? `${above}.${c.name}` : c.name;
+			return plainPath(fieldPath(c, row)) === plainPath(path) || shows(c.fields ?? [], row);
+		});
+	return Object.values(schemas ?? {}).some((held) => shows(parseSchema(held).columns, ''));
 }
