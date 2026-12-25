@@ -107,3 +107,14 @@ func TestValuesATestAllowsReachAnAgentUntilTheColumnIsMarked(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, strings.Join(data.Notes, "\n"), "positive")
 }
+
+func TestASampleRowIsNoSchemaToAnAgent(t *testing.T) {
+	a := newActionHarness(t)
+	table := orderLinesAsset()
+	table.Schema = map[string]string{"value": `{"outcome":"positive"}`}
+	a.catalog.assets = map[string]*asset.Asset{orderLinesMRN: table}
+	a.exec(t, `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('lines', 'order_lines', $1, 'Table', '{postgresql}', 't')`, orderLinesMRN)
+	got, err := (&governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}).GetAsset(t.Context(), orderLinesMRN)
+	require.NoError(t, err)
+	assert.Equal(t, asset.NotRead, got.Columns[0].Type)
+}
