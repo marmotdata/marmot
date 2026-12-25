@@ -29,7 +29,7 @@ A source Marmot can't reach, such as a database on a private network, can still 
 
 ## Tables Marmot checks by itself
 
-After each successful pipeline run, Marmot counts what a source's tables hold, so that Ask Marmot, agents and MCP clients know which values a status takes, which columns are often empty and which tables join before they write a query. It does so for every source that answers queries, with the pipeline's own connection, and never makes a source answer queries by itself.
+After each successful pipeline run, Marmot counts what a source's tables hold, so that Ask Marmot, agents and MCP clients know which values a status takes, which columns are often empty and which tables join before they write a query. It does so for every source that answers queries, with the pipeline's own connection, and never makes a source answer queries by itself. After an upgrade from a release without these counts, the pipelines whose sources already answer queries are counted from their next run on, and the others never.
 
 To keep Marmot from counting in a source, edit its pipeline and turn off **Let Marmot count what the tables hold** under **Answer queries**. What was counted there is then deleted. Anyone who may edit the pipeline can turn it off, and turning it on again needs `access:manage`. To do it with the API, read the pipeline, set `check_tables` and send it back:
 
