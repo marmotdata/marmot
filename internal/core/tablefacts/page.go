@@ -36,6 +36,12 @@ type Known struct {
 type People struct {
 	// Columns are those that aren't counted for no other reason, of the first that would be.
 	Columns []string `json:"columns,omitempty"`
+	// Signs are the columns that speak of people. Saying that the table isn't about any takes them, as what was seen.
+	Signs []string `json:"signs,omitempty"`
+	// RowsHeld is whether models and public pages are kept from some of its columns for this alone.
+	RowsHeld bool `json:"rows_held,omitempty"`
+	// Table is the partitioned table of which it was said, where this is a partition.
+	Table string `json:"table,omitempty"`
 	// NotBy said that the table isn't about people, on NotAt.
 	NotBy string     `json:"not_by,omitempty"`
 	NotAt *time.Time `json:"not_at,omitempty"`
@@ -302,7 +308,7 @@ func (r *Reader) people(ctx context.Context, a *asset.Asset, counts bool) (*Peop
 	}
 	if about.IsNotPeople() {
 		if about.not.OfTable {
-			return nil, nil
+			return &People{Table: about.not.Name, NotBy: about.not.By, NotAt: &about.not.At}, nil
 		}
 		return &People{NotBy: about.not.By, NotAt: &about.not.At}, nil
 	}
@@ -325,7 +331,7 @@ func (r *Reader) people(ctx context.Context, a *asset.Asset, counts bool) (*Peop
 	if len(out) == 0 {
 		return nil, nil
 	}
-	return &People{Columns: out}, nil
+	return &People{Columns: out, Signs: about.SignsOfPeople(), RowsHeld: about.RowsHeld()}, nil
 }
 
 // NotPeople is what to keep when by says that a table isn't about people, and whether Marmot takes it to be at all.

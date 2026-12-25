@@ -117,7 +117,7 @@ func (s store) looks(ctx context.Context, source string, assetIDs []string) (map
 func (s store) save(ctx context.Context, source, assetID string, all bool, facts ...fact) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if all {
-			if _, err := tx.Exec(ctx, `DELETE FROM asset_facts WHERE asset_id = $1 AND source = $2 AND kind <> '`+kindJoin+`'`, assetID, source); err != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM asset_facts WHERE asset_id = $1 AND source = $2 AND kind NOT IN ('`+kindJoin+`', '`+kindRefused+`')`, assetID, source); err != nil {
 				return err
 			}
 		}
@@ -151,7 +151,7 @@ func (s store) expire(ctx context.Context, before time.Time) error {
 
 // forgetSource deletes all that one source was measured to hold.
 func (s store) forgetSource(ctx context.Context, source string) error {
-	if _, err := s.db.Exec(ctx, `DELETE FROM asset_facts WHERE source = $1`, source); err != nil {
+	if _, err := s.db.Exec(ctx, `DELETE FROM asset_facts WHERE source = $1 AND kind <> '`+kindRefused+`'`, source); err != nil {
 		return fmt.Errorf("deleting what was measured of a source: %w", err)
 	}
 	return nil

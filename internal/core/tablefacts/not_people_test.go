@@ -42,6 +42,8 @@ func TestATableSaidNotToBeAboutPeopleIsLikeAnyOther(t *testing.T) {
 	assert.Contains(t, left.Columns, "seen_at")
 	assert.NotContains(t, left.Columns, "status", "it is counted")
 	assert.NotContains(t, left.Columns, "email", "its own name holds it")
+	assert.Equal(t, []string{"email"}, left.Signs)
+	assert.True(t, left.RowsHeld)
 
 	b.notPeople(agents)
 	assert.True(t, b.open(agents, "SELECT family FROM shop.user_agents", "family"))
@@ -105,10 +107,47 @@ func TestWhatIsSaidOfATableHoldsForItsPartitions(t *testing.T) {
 	require.False(t, b.open(part, read, "family"))
 	b.notPeople(whole)
 	assert.True(t, b.open(part, read, "family"))
-	assert.Nil(t, b.page(part).People, "it is taken back where it was said")
+	from := b.page(part).People
+	require.NotNil(t, from)
+	assert.Equal(t, "user_agents", from.Table, "it is taken back where it was said")
+	assert.Equal(t, "Ana", from.NotBy)
 	said, err := b.marks.SaidNotPeople(context.Background(), []string{whole.ID, part.ID})
 	require.NoError(t, err)
 	assert.False(t, said[whole.ID].OfTable)
 	assert.True(t, said[part.ID].OfTable)
 	assert.Equal(t, assetdetail.NotPeople{Name: "user_agents", Signs: []string{}, By: "Ana", At: said[whole.ID].At}, said[whole.ID])
+}
+
+// Whoever may make pipelines may give one any name, that of what presses are kept under too.
+func TestWhatIsSaidOfATableIsNoPipelinesToDelete(t *testing.T) {
+	b := newBench(t)
+	a := b.table("user_agents", "family text")
+	b.notPeople(a)
+	require.NoError(t, b.reader.store.forgetSource(context.Background(), "not about people"))
+	require.NoError(t, b.reader.store.save(context.Background(), "not about people", a.ID, true))
+	assert.True(t, b.open(a, "SELECT family FROM shop.user_agents", "family"))
+}
+
+// Models may read the rows of a table whose name only closes its counts, and the page may not say otherwise.
+func TestThePageKnowsWhetherRowsAreHeld(t *testing.T) {
+	b := newBench(t)
+	a := b.table("medical_records", "ward text", "status text", "amount numeric")
+	b.exec(`INSERT INTO asset_schedules (asset_id, schedule_id) SELECT $1, id FROM ingestion_schedules WHERE name = 'shop'`, a.ID)
+	b.exec(`INSERT INTO shop.medical_records SELECT 'A', 'open', 1 FROM generate_series(1, 100)`)
+	b.check()
+	assert.True(t, b.open(a, "SELECT ward FROM shop.medical_records", "ward"))
+	left := b.page(a).People
+	require.NotNil(t, left)
+	assert.False(t, left.RowsHeld)
+}
+
+func TestANameThatComesLaterEndsIt(t *testing.T) {
+	b := newBench(t)
+	a := b.table("user_devices", "username text", "kind text")
+	b.notPeople(a)
+	require.Equal(t, "Ana", b.page(a).People.NotBy)
+	for _, later := range []string{"name", "display_name", "nickname", "gender", "contact", "birthplace"} {
+		b.exec(`UPDATE assets SET schema = jsonb_build_object('columns', $2::text) WHERE id = $1`, a.ID, `[{"column_name":"username","data_type":"text"},{"column_name":"`+later+`","data_type":"text"}]`)
+		assert.Nil(t, b.page(a).People, later)
+	}
 }

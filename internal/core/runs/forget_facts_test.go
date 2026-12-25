@@ -52,17 +52,18 @@ func TestWhatWasCountedGoesWithTheSwitch(t *testing.T) {
 			asset := uuid.NewString()
 			_, err = repo.db.Exec(ctx, `INSERT INTO assets (id, name, mrn, type, providers, created_by, created_at, updated_at) VALUES ($1::text, 'jobs', 'mrn://asset/table/postgresql/' || $1::text, 'Table', '{PostgreSQL}', 'test', now(), now())`, asset)
 			require.NoError(t, err)
-			_, err = repo.db.Exec(ctx, `INSERT INTO asset_facts (asset_id, field_path, kind, fact, source) VALUES ($1, 'status', 'counts', '{}', $2), ($1, 'status', 'counts', '{}', 'other')`, asset, source)
+			_, err = repo.db.Exec(ctx, `INSERT INTO asset_facts (asset_id, field_path, kind, fact, source) VALUES ($1, 'status', 'counts', '{}', $2), ($1, 'status', 'counts', '{}', 'other'), ($1, '', 'refused', '{}', $2)`, asset, source)
 			require.NoError(t, err)
 
 			require.NoError(t, c.change(s))
 
-			count := func(of string) (n int) {
-				require.NoError(t, repo.db.QueryRow(ctx, `SELECT count(*) FROM asset_facts WHERE asset_id = $1 AND source = $2`, asset, of).Scan(&n))
+			count := func(of, kind string) (n int) {
+				require.NoError(t, repo.db.QueryRow(ctx, `SELECT count(*) FROM asset_facts WHERE asset_id = $1 AND source = $2 AND kind = $3`, asset, of, kind).Scan(&n))
 				return n
 			}
-			assert.Equal(t, c.left, count(source))
-			assert.Equal(t, 1, count("other"), "another source's stay")
+			assert.Equal(t, c.left, count(source, "counts"))
+			assert.Equal(t, 1, count("other", "counts"), "another source's stay")
+			assert.Equal(t, 1, count(source, "refused"), "what people said is no pipeline's, though it has the same name")
 		})
 	}
 }

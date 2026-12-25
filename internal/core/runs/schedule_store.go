@@ -512,7 +512,7 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 
 	ownerUserID, ownerTeamID := scheduleOwnerColumns(schedule)
 	trustedFingerprint, trustedBy, trustedAt := certificateColumns(schedule)
-	// What Marmot counted in the source's tables goes with the switch, and with the name it is kept under
+	// What Marmot counted in the source's tables goes with the switch, and with the name it is kept under. What people said of a table is no pipeline's, whatever that is called
 	query := `
 		WITH before AS (SELECT name FROM ingestion_schedules WHERE id = $8),
 		updated AS (
@@ -522,7 +522,7 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 			next_run_at = CASE WHEN cron_expression = $4::varchar THEN next_run_at ELSE $16::timestamptz END
 		WHERE id = $8 AND ($15::text IS NULL OR COALESCE(config->>'certificate_fingerprint', '') = $15)
 		RETURNING name, updated_at, ` + ChecksTablesSQL + ` AS checked),
-		forgotten AS (DELETE FROM asset_facts f USING before, updated WHERE f.source = before.name AND (NOT updated.checked OR updated.name <> before.name))
+		forgotten AS (DELETE FROM asset_facts f USING before, updated WHERE f.kind <> 'refused' AND f.source = before.name AND (NOT updated.checked OR updated.name <> before.name))
 		SELECT updated_at FROM updated`
 
 	err = r.db.QueryRow(ctx, query,
@@ -569,7 +569,7 @@ func (r *SchedulePostgresRepository) DeleteSchedule(ctx context.Context, id stri
 	query := `
 		WITH deleted AS (DELETE FROM ingestion_schedules WHERE id = $1 RETURNING id, name),
 		cleared AS (DELETE FROM community_plugin_allowances WHERE pipeline_name IN (SELECT name FROM deleted)),
-		forgotten AS (DELETE FROM asset_facts WHERE source IN (SELECT name FROM deleted))
+		forgotten AS (DELETE FROM asset_facts WHERE kind <> 'refused' AND source IN (SELECT name FROM deleted))
 		SELECT id FROM deleted`
 
 	var returnedID string
@@ -726,7 +726,7 @@ func claimServedSource(ctx context.Context, tx pgx.Tx, schedule *Schedule) error
 		return fmt.Errorf("claiming served source: %w", err)
 	}
 	// Marmot checks no tables of a source served from elsewhere
-	if _, err := tx.Exec(ctx, `DELETE FROM asset_facts WHERE source = $1`, schedule.Name); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM asset_facts WHERE kind <> 'refused' AND source = $1`, schedule.Name); err != nil {
 		return fmt.Errorf("deleting what was measured of a source: %w", err)
 	}
 	return linkServedSourceAssets(ctx, tx, schedule)
