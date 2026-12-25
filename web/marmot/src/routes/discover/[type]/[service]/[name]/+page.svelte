@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { fetchApi } from '#lib/api.ts';
+	import { setPageShows } from '#lib/assistant/onPage.ts';
 	import { getAssetQueryPreview } from '#lib/dataquery/api.ts';
 	import type { Asset, AssetTabCounts, EnrichedExternalLink } from '#lib/assets/types.ts';
 	import { setCrumbs, BladeSlot } from '#lib/mm/index.ts';
@@ -514,6 +515,11 @@
 			? `${resolve('/query')}?${new URLSearchParams({ source: queryPreview.source, q: queryPreview.statement }).toString()}`
 			: ''
 	);
+
+	// So that a change Marmot makes to this asset, and to no other, says the page is out of date
+	$effect(() => {
+		if (asset) setPageShows(page.url.pathname, [asset.id, asset.mrn]);
+	});
 
 	$effect(() => {
 		if (assetType && assetService && assetName) {

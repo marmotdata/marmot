@@ -57,6 +57,7 @@
 
 	// SvelteKit resets the window scroll, but under mm-app-shell its shadow <main> is what scrolls.
 	afterNavigate(({ type, from, to }) => {
+		if (from?.url.pathname !== to?.url.pathname) assistant.pageOpened();
 		if (type === 'link' && !to?.url.hash && from?.url.pathname !== to?.url.pathname) {
 			shell?.mainElement?.scrollTo({ top: 0 });
 		}

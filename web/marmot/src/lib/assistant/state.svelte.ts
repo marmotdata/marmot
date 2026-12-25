@@ -1,3 +1,4 @@
+import { page } from '$app/state';
 import type { ConfigObject } from '#components/runs/pipeline.ts';
 import { parse, type Pasted } from '#lib/connect/parse.ts';
 import { markReauthRequired } from '#lib/auth/stepUpApi.ts';
@@ -22,6 +23,7 @@ import {
 } from './api.ts';
 import { applyInPlace } from './applied.ts';
 import { movedOn, toolChange } from './held.ts';
+import { onPage } from './onPage.ts';
 
 const SESSION_KEY = 'marmot:assistant';
 
@@ -49,8 +51,8 @@ class AssistantState {
 	/** What the server said about it, for the refusals whose words only it knows. */
 	errorDetail = $state('');
 	history = $state<Conversation[]>([]);
-	/** Set when a change ran that the app could not show in place, so the open page can be reloaded to show it. */
-	changed = $state(false);
+	/** The page that was open when a change to something on it ran that the app could not show in place, so that it can be reloaded. Any page opened since has read the change. */
+	private outdated = $state('');
 	/** What the person was writing, kept across opening and closing. */
 	draft = $state('');
 
@@ -62,6 +64,20 @@ class AssistantState {
 	/** Whether the shell offers Marmot: everyone signed in sees it, and the panel says so when they can't use it, unless this instance does not have it. */
 	get offered(): boolean {
 		return this.availability !== null && this.availability !== 'off';
+	}
+
+	/** Whether the open page still shows something as it was before a change. */
+	get changed(): boolean {
+		return this.outdated !== '' && this.outdated === page.url.pathname;
+	}
+
+	/** Another page is open, which has read what changed before. */
+	pageOpened(): void {
+		this.outdated = '';
+	}
+
+	private ran(action: Action): void {
+		if (!applyInPlace(action) && onPage(action, page)) this.outdated = page.url.pathname;
 	}
 
 	/** Whether a message can be sent now. */
@@ -145,7 +161,7 @@ class AssistantState {
 		this.streaming = '';
 		this.running = false;
 		this.clearError();
-		this.changed = false;
+		this.outdated = '';
 		this.view = 'chat';
 		this.save();
 	}
@@ -169,7 +185,7 @@ class AssistantState {
 		this.undoErrors = {};
 		this.streaming = '';
 		this.clearError();
-		this.changed = false;
+		this.outdated = '';
 		this.view = 'chat';
 		this.save();
 	}
@@ -297,7 +313,7 @@ class AssistantState {
 			const undone = await undoAction(action.id);
 			this.actions = { ...this.actions, [undone.id]: undone };
 			const back = { ...undone, operation: action.undo.operation, body: action.undo.body };
-			if (!applyInPlace(back)) this.changed = true;
+			this.ran(back);
 		} catch (err) {
 			if (err instanceof AssistantError && err.code.startsWith('undo_'))
 				this.undoErrors = { ...this.undoErrors, [action.id]: err.code };
@@ -466,7 +482,7 @@ class AssistantState {
 			case 'action':
 				this.actions = { ...this.actions, [e.data.id]: e.data };
 				// A change the app can show at once, such as the theme, needs no reload, and nor does one with a card that says what became of it
-				if (e.data.status === 'done' && !e.data.ref && !applyInPlace(e.data)) this.changed = true;
+				if (e.data.status === 'done' && !e.data.ref) this.ran(e.data);
 				break;
 			case 'error':
 				this.fail(new AssistantError(e.data.code, e.data.error));
