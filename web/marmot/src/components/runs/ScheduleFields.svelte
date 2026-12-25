@@ -51,7 +51,7 @@
 	}
 </script>
 
-<!-- A fieldset greys its fields out, and inert also reaches the tags and links, which have no such state -->
+<!-- A fieldset greys its fields out. The links have no such state, so they take the same colours here, and inert reaches them and the tags -->
 <div class="mm-stack" style="--mm-gap: var(--space-6)" inert={locked}>
 	<mm-fieldset disabled={locked}>
 		<mm-heading slot="label" level={3} variant="heading-sm">
@@ -121,6 +121,7 @@
 				<mm-text variant="label" tone="secondary">{m.pipelines_external_links_label()}</mm-text>
 				<mm-text variant="caption" tone="secondary">{m.pipelines_external_links_hint()}</mm-text>
 				<mm-key-value-editor
+					class:locked
 					label={m.pipelines_external_links_label()}
 					key-label={m.common_name()}
 					value-label={m.pipelines_url_label()}
@@ -135,3 +136,10 @@
 		</div>
 	</mm-fieldset>
 </div>
+
+<style>
+	.locked {
+		--mm-surface: var(--mm-sunken);
+		--mm-text: var(--mm-text-3);
+	}
+</style>
