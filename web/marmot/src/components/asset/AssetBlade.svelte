@@ -212,9 +212,9 @@
 			{#if a.parent_mrn}
 				<mm-description term={m.discover_blade_parent()} mono>{a.parent_mrn}</mm-description>
 			{/if}
-			<mm-description term={m.discover_blade_created_by()}>
-				{a.created_by || m.common_unknown()}
-			</mm-description>
+			{#if a.created_by}
+				<mm-description term={m.discover_blade_created_by()}>{a.created_by}</mm-description>
+			{/if}
 			<mm-description term={m.discover_blade_created()}>
 				{a.created_at ? formatDateTime(a.created_at) : m.common_unknown()}
 			</mm-description>

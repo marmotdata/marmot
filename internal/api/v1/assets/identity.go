@@ -495,10 +495,12 @@ func (h *Handler) getIdentity(w http.ResponseWriter, r *http.Request) {
 	if contribs == nil {
 		contribs = []asset.Contribution{}
 	}
+	reader, _ := common.PrincipalFromContext(ctx)
+	visitor := common.IsVisitor(reader)
 	names := map[string]string{}
 	for i := range contribs {
 		info := asset.ParseWriter(contribs[i].Writer)
-		if info.PrincipalType == "user" && info.PrincipalID != "" {
+		if info.PrincipalType == "user" && info.PrincipalID != "" && !visitor {
 			if _, seen := names[info.PrincipalID]; !seen {
 				names[info.PrincipalID] = ""
 				if u, err := h.userService.Get(ctx, info.PrincipalID); err == nil && u != nil {

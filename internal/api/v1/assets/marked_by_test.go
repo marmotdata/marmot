@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -64,4 +65,21 @@ func TestAVisitorDoesNotSeeWhoCreatedAnAsset(t *testing.T) {
 	})
 	assert.Contains(t, w.Body.String(), "Shade")
 	assert.NotContains(t, w.Body.String(), "ada")
+}
+
+type named struct{ user.Service }
+
+func (named) Get(context.Context, string) (*user.User, error) { return &user.User{Name: "Ada"}, nil }
+
+func TestAVisitorDoesNotSeeWhoWroteOfAnAsset(t *testing.T) {
+	m := newMarked(t)
+	m.h.userService = named{}
+	_, err := m.db.Exec(t.Context(), `INSERT INTO asset_contributions (asset_id, writer, role, fields) VALUES ($1, 'api:user:u7', 'manual', '{}')`, m.id)
+	require.NoError(t, err)
+	w := m.as(auth.NewUserPrincipal(&user.User{ID: "u1", Username: "grace"}), http.MethodGet, nil, m.h.getIdentity)
+	assert.Contains(t, w.Body.String(), `"principal_name":"Ada"`)
+	w = m.as(auth.NewUserPrincipal(&user.User{Username: "anonymous"}), http.MethodGet, nil, m.h.getIdentity)
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), `"kind":"api"`)
+	assert.NotContains(t, w.Body.String(), "Ada")
 }
