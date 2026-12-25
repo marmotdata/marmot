@@ -26,6 +26,7 @@
 		CERTIFICATE_FIELD,
 		certificateField,
 		TrustedHere,
+		changedSwitch,
 		configToSave,
 		unshownErrors,
 		detectSourceType,
@@ -70,7 +71,7 @@
 	let queryEnabled = $state(false);
 	let ingestOnQuery = $state(false);
 	let checkTables = $state<boolean>();
-	let counting = $state(true);
+	let loadedCheckTables = $state<boolean>();
 	let served = $state(false);
 	let scheduled = $state(false);
 	let cronExpression = $state('');
@@ -156,7 +157,7 @@
 			queryEnabled = pipeline.queryable === true;
 			ingestOnQuery = pipeline.ingest_on_query === true;
 			checkTables = pipeline.check_tables;
-			counting = pipeline.check_tables !== false;
+			loadedCheckTables = pipeline.check_tables;
 			served = !!pipeline.served_by_id;
 
 			const spec = plugins.find((p) => p.id === pipeline.plugin_id)?.config_spec;
@@ -326,7 +327,7 @@
 					enabled: scheduled ? !disableSchedule : true,
 					queryable: queryCapable && queryEnabled,
 					ingest_on_query: queryCapable && queryEnabled && ingestOnQuery,
-					check_tables: checkTables
+					check_tables: changedSwitch(loadedCheckTables, checkTables)
 				})
 			});
 			if (!res.ok) {
@@ -407,7 +408,7 @@
 							bind:ingestOnQuery
 							bind:checkTables
 							checkable={plugin?.checks_tables && !served}
-							{counting}
+							counting={loadedCheckTables !== false}
 							bills={pluginId === 'bigquery'}
 						/>
 					{/if}

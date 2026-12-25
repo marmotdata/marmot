@@ -21,6 +21,7 @@ registerHooks({
 });
 
 const {
+	changedSwitch,
 	cleanConfigForSubmit,
 	configToSave,
 	CLOUD_SIGN_IN,
@@ -312,4 +313,13 @@ test('a look at the connection leaves out details and nothing that is listed', (
 		include_pages: true
 	});
 	assert.equal(config.include_columns, true);
+});
+
+test('a switch is sent only when somebody moved it, so an old page never undoes what another person chose', () => {
+	assert.equal(changedSwitch(true, true), undefined);
+	assert.equal(changedSwitch(false, false), undefined);
+	assert.equal(changedSwitch(undefined, undefined), undefined);
+	assert.equal(changedSwitch(true, false), false);
+	assert.equal(changedSwitch(false, true), true);
+	assert.equal(changedSwitch(undefined, false), false);
 });

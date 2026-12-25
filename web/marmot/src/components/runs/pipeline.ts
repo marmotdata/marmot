@@ -474,6 +474,11 @@ export interface EditedConfig {
 	shown: ConfigObject;
 }
 
+/** What to send of a switch: nothing unless somebody moved it, so that an old page never undoes what another person chose meanwhile. */
+export function changedSwitch(loaded: boolean | undefined, now: boolean | undefined) {
+	return now === loaded ? undefined : now;
+}
+
 /** Fills the form for a saved pipeline. A default is only shown: configToSave leaves it out again until somebody chooses it. */
 export function openConfig(
 	stored: ConfigObject | null | undefined,
