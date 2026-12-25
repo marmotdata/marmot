@@ -43,25 +43,31 @@ func TestAPrivateProjectIsLeftOutWithItsTasks(t *testing.T) {
 	for name, tc := range map[string]struct {
 		privacy, visibility any
 		teams               []string
+		member              string
 		kept                bool
 	}{
-		"for the workspace":                    {"public_to_workspace", "public", nil, true},
-		"for the workspace, team by request":   {"public_to_workspace", "request_to_join", nil, true},
-		"for an open team":                     {"private_to_team", "public", nil, true},
-		"for a team by request":                {"private_to_team", "request_to_join", nil, false},
-		"for a team by request that is named":  {"private_to_team", "request_to_join", []string{"2001"}, true},
-		"private":                              {"private", "public", nil, false},
-		"private in a named team":              {"private", "public", []string{"2001"}, false},
-		"not sent":                             {nil, "public", nil, false},
-		"not known here":                       {"other", "public", nil, false},
-		"secret team":                          {"public_to_workspace", "secret", nil, false},
-		"secret team that is named":            {"private_to_team", "secret", []string{"data platform"}, true},
-		"team without a visibility":            {"public_to_workspace", nil, nil, false},
-		"team of a visibility not known here ": {"public_to_workspace", "other", nil, false},
+		"for the workspace":                    {"public_to_workspace", "public", nil, "", true},
+		"for the workspace, team by request":   {"public_to_workspace", "request_to_join", nil, "", true},
+		"for an open team":                     {"private_to_team", "public", nil, "", true},
+		"for a team by request":                {"private_to_team", "request_to_join", nil, "", false},
+		"for a team by request that is named":  {"private_to_team", "request_to_join", []string{"2001"}, "", true},
+		"private":                              {"private", "public", nil, "", false},
+		"private in a named team":              {"private", "public", []string{"2001"}, "", false},
+		"private, team a member":               {"private", "public", nil, "2001", true},
+		"private, other team a member":         {"private", "public", nil, "2002", false},
+		"private, team by request a member":    {"private", "request_to_join", nil, "2001", false},
+		"private, named team a member":         {"private", "secret", []string{"2001"}, "2001", true},
+		"not sent":                             {nil, "public", nil, "", false},
+		"not known here":                       {"other", "public", nil, "", false},
+		"secret team":                          {"public_to_workspace", "secret", nil, "", false},
+		"secret team that is named":            {"private_to_team", "secret", []string{"data platform"}, "", true},
+		"team without a visibility":            {"public_to_workspace", nil, nil, "", false},
+		"team of a visibility not known here ": {"public_to_workspace", "other", nil, "", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
 			f.projects["3001"]["privacy_setting"] = tc.privacy
+			f.members = map[string][]string{"3001": {tc.member}}
 			f.teams["1001"][0]["visibility"] = tc.visibility
 			f.goals[0]["team"] = ref("2002", "team", "Marketing")
 			result, err := (&Source{baseURL: f.srv.URL}).Discover(pluginsdk.AcceptNotRead(t.Context()), pluginsdk.RawConfig{"token": testToken, "teams": tc.teams})
@@ -88,4 +94,31 @@ func TestAPrivateProjectIsLeftOutWithItsTasks(t *testing.T) {
 			assert.Empty(t, result.NotRead)
 		})
 	}
+}
+
+func TestAPrivateProjectWhoseMembersCannotBeRead(t *testing.T) {
+	for status, fails := range map[int]bool{403: false, 404: false, 400: true} {
+		f := newFake(t)
+		f.projects["3001"]["privacy_setting"] = "private"
+		f.fail["/memberships"] = status
+		result, err := (&Source{baseURL: f.srv.URL}).Discover(t.Context(), pluginsdk.RawConfig{"token": testToken})
+		if fails {
+			require.Error(t, err, status)
+			continue
+		}
+		require.NoError(t, err, status)
+		for _, a := range result.Assets {
+			assert.NotEqual(t, "Warehouse migration", *a.Name)
+		}
+	}
+}
+
+// The team list holds the teams the account may see, so it does not say who may see a goal's team that is not in it.
+func TestAGoalOfATeamThatIsNotListedIsLeftOut(t *testing.T) {
+	f := newFake(t)
+	f.goals[1]["team"] = ref("2999", "team", "Unlisted")
+	raw, err := json.Marshal(discover(t, f, pluginsdk.RawConfig{}))
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "Migrate the warehouse")
+	assert.Contains(t, string(raw), "Reliable data")
 }

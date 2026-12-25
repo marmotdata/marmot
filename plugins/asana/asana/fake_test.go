@@ -38,15 +38,17 @@ type fake struct {
 	// fail answers this path with the status.
 	fail map[string]int
 
-	workspaces    []map[string]any
-	teams         map[string][]map[string]any
-	projects      map[string]map[string]any
-	teamProjects  map[string][]string
-	wsProjects    map[string][]string
-	sections      map[string][]map[string]any
-	portfolios    map[string][]map[string]any
-	items         map[string][]map[string]any
-	customFields  map[string][]map[string]any
+	workspaces   []map[string]any
+	teams        map[string][]map[string]any
+	projects     map[string]map[string]any
+	teamProjects map[string][]string
+	wsProjects   map[string][]string
+	sections     map[string][]map[string]any
+	portfolios   map[string][]map[string]any
+	items        map[string][]map[string]any
+	customFields map[string][]map[string]any
+	// members holds the teams each project is shared with.
+	members       map[string][]string
 	goals         []map[string]any
 	relationships map[string][]map[string]any
 	tasks         map[string]map[string]any
@@ -254,6 +256,14 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		f.list(w, r, f.projectList(f.teamProjects[parts[1]], q.Get("archived")))
 	case get && r.URL.Path == "/projects":
 		f.list(w, r, f.projectList(f.wsProjects[q.Get("workspace")], q.Get("archived")))
+	case get && r.URL.Path == "/memberships":
+		var out []map[string]any
+		for _, m := range f.members[q.Get("parent")] {
+			if q.Get("member") == m {
+				out = append(out, map[string]any{"gid": "9" + m, "resource_type": "membership", "resource_subtype": "project_membership", "member": map[string]any{"gid": m, "resource_type": "team"}})
+			}
+		}
+		f.list(w, r, out)
 	case get && len(parts) == 2 && parts[0] == "projects":
 		p, ok := f.projects[parts[1]]
 		if !ok {

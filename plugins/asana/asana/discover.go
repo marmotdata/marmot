@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -95,6 +96,8 @@ type project struct {
 	parentMRN, workspace string
 	// forTeam says that what the whole team may see may be catalogued.
 	forTeam bool
+	// teamGID is the team it was listed under.
+	teamGID string
 }
 
 // statusUpdateRef is the compact form of a status update, which has a title rather than a name.
@@ -169,6 +172,11 @@ type task struct {
 	Memberships     []membership `json:"memberships"`
 }
 
+// projectMember is a user or team a project is shared with.
+type projectMember struct {
+	Member *named `json:"member"`
+}
+
 // membership places a task in a project and one of its sections.
 type membership struct {
 	Project *named `json:"project"`
@@ -188,7 +196,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	b := &builder{
 		config: config, c: c, result: &pluginsdk.DiscoveryResult{},
 		projectMRN: map[string]string{}, portfolioMRN: map[string]string{}, goalMRN: map[string]string{},
-		goalName: map[string]string{}, parents: map[string][]string{}, seen: map[string]bool{}, edges: map[string]bool{}, hiddenTeams: map[string]bool{},
+		goalName: map[string]string{}, parents: map[string][]string{}, seen: map[string]bool{}, edges: map[string]bool{},
 	}
 
 	workspaces, err := listAll[workspace](ctx, c, "/workspaces", url.Values{"opt_fields": {workspaceFields}})
@@ -241,8 +249,6 @@ type builder struct {
 	edges   map[string]bool
 	// leftOut counts what only some of the workspace may see.
 	leftOut int
-	// hiddenTeams holds the teams left out for that, by ID.
-	hiddenTeams map[string]bool
 }
 
 type pendingEdge struct {
@@ -267,7 +273,6 @@ func (b *builder) workspace(ctx context.Context, w workspace) error {
 			named := len(b.config.Teams) > 0
 			// Only its members see that a secret team exists. Others see a team they have to ask to join, but not what it holds.
 			if !named && t.Visibility != "public" && t.Visibility != "request_to_join" {
-				b.hiddenTeams[t.GID] = true
 				b.leftOut++
 				continue
 			}
@@ -285,7 +290,7 @@ func (b *builder) workspace(ctx context.Context, w workspace) error {
 				return fmt.Errorf("listing the projects of Asana team %s: %w", t.GID, err)
 			}
 			for i := range projects {
-				projects[i].forTeam = named || t.Visibility == "public"
+				projects[i].forTeam, projects[i].teamGID = named || t.Visibility == "public", t.GID
 				projects[i].parentMRN, projects[i].workspace = mrn, wsName
 				if err := b.project(ctx, &projects[i]); err != nil {
 					return err
@@ -347,8 +352,37 @@ func (b *builder) projectQuery() url.Values {
 	return q
 }
 
+// mayCatalogue reports whether everyone in the workspace, or in a team that is open or named, may see a project.
+func (b *builder) mayCatalogue(ctx context.Context, p *project) (bool, error) {
+	switch p.PrivacySetting {
+	case "public_to_workspace":
+		return true, nil
+	case "private_to_team":
+		return p.forTeam, nil
+	case "private":
+		if !p.forTeam {
+			return false, nil
+		}
+	default:
+		return false, nil
+	}
+	// Asana turns private_to_team into private with the team as a member, so only the members tell the two apart.
+	members, err := listAll[projectMember](ctx, b.c, "/memberships", url.Values{"parent": {p.GID}, "member": {p.teamGID}, "opt_fields": {"member.gid"}})
+	if s := statusOf(err); s == http.StatusForbidden || s == http.StatusNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading whether the team is a member of Asana project %s: %w", p.GID, err)
+	}
+	return slices.ContainsFunc(members, func(m projectMember) bool { return m.Member != nil && m.Member.GID == p.teamGID }), nil
+}
+
 func (b *builder) project(ctx context.Context, p *project) error {
-	if p.PrivacySetting != "public_to_workspace" && (p.PrivacySetting != "private_to_team" || !p.forTeam) {
+	open, err := b.mayCatalogue(ctx, p)
+	if err != nil {
+		return err
+	}
+	if !open {
 		b.leftOut++
 		return nil
 	}
@@ -589,7 +623,7 @@ func (b *builder) goals(ctx context.Context, w workspace, wsMRN, wsName string, 
 	for i := range goals {
 		g := &goals[i]
 		mrn := b.config.AssetMRN(goalType, provider, g.GID)
-		if !public(g.PrivacySetting) || g.Team != nil && b.hiddenTeams[g.Team.GID] {
+		if !public(g.PrivacySetting) || g.Team != nil && !slices.Contains(teamGIDs, g.Team.GID) {
 			b.leftOut++
 			continue
 		}
@@ -609,9 +643,8 @@ func (b *builder) goals(ctx context.Context, w workspace, wsMRN, wsName string, 
 		b.goalAssets[g.GID] = len(b.result.Assets) - 1
 		b.document(mrn, g.Notes)
 		added = append(added, g.GID)
-		// A team goal hangs under its team when the team is catalogued; any other under the workspace.
 		parent := wsMRN
-		if g.Team != nil && slices.Contains(teamGIDs, g.Team.GID) {
+		if g.Team != nil {
 			parent = b.config.AssetMRN(teamType, provider, g.Team.GID)
 		}
 		b.edge(parent, mrn, "CONTAINS")
