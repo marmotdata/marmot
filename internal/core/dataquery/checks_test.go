@@ -2,6 +2,7 @@ package dataquery
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -310,9 +311,11 @@ func TestADayHoldsForServersBesideEachOther(t *testing.T) {
 func TestWhatADatabaseQuotesInAnErrorOfACheckIsNotKept(t *testing.T) {
 	db := pgtest.TempDB(t)
 	for statement, code := range map[string]string{
-		"SELECT v::numeric FROM (SELECT '1 High Street'::text AS v) x":             "22P02",
-		"SELECT v::date FROM (SELECT '1 High Street'::text AS v) x":                "22007",
-		"DO $$ BEGIN RAISE EXCEPTION 'no such town as %', '1 High Street'; END $$": "P0001",
+		"SELECT v::numeric FROM (SELECT '1 High Street'::text AS v) x":                  "22P02",
+		"SELECT v::date FROM (SELECT '1 High Street'::text AS v) x":                     "22007",
+		"DO $$ BEGIN RAISE EXCEPTION 'no such town as %', '1 High Street'; END $$":      "P0001",
+		"SELECT v::tsquery FROM (SELECT '1 High Street'::text AS v) x":                  "42601",
+		"SELECT v::numeric FROM (SELECT '(SQLSTATE 08000) 1 High Street'::text AS v) x": "22P02",
 	} {
 		_, quoted := db.Exec(t.Context(), statement)
 		require.ErrorContains(t, quoted, "1 High Street")
@@ -326,10 +329,14 @@ func TestWhatADatabaseQuotesInAnErrorOfACheckIsNotKept(t *testing.T) {
 		assert.Contains(t, *q.Error, code)
 		assert.NotContains(t, *q.Error, "High Street")
 	}
-	// What says nothing of the rows stays
+	// What the plan meets says nothing of the rows, and neither does a permission
 	_, plain := db.Exec(t.Context(), "SELECT count(gone) FROM pg_class")
 	f, checks := checking(t)
-	f.runner.execErr = plain
+	f.runner.planErr = plain
 	_, err := checks.RunCheck(t.Context(), "warehouse", "SELECT count(*) FROM orders", 5, new(int64), checkedOrders)
 	require.ErrorContains(t, err, `column "gone" does not exist`)
+	f, checks = checking(t)
+	f.runner.execErr = errors.New("ERROR: permission denied for table orders (SQLSTATE 42501)")
+	_, err = checks.RunCheck(t.Context(), "warehouse", "SELECT count(*) FROM orders", 5, new(int64), checkedOrders)
+	require.ErrorContains(t, err, "permission denied for table orders")
 }

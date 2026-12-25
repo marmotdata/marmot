@@ -201,7 +201,7 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	case status.Code(err) == codes.Aborted:
 		return nil, ErrCheckBusy
 	case err != nil && failureReason(err) == ReasonSourceError:
-		return nil, fmt.Errorf("%w: %s", ErrCheckFailed, checkMessage(err))
+		return nil, fmt.Errorf("%w: %s", ErrCheckFailed, checkMessage(err, planStates))
 	case err != nil:
 		return nil, ErrCheckUnplanned
 	case plan == nil || plan.Incomplete || len(plan.ReferencedMRNs) == 0:
@@ -271,7 +271,7 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 			}
 			return nil, ctx.Err()
 		}
-		msg := checkMessage(err)
+		msg := checkMessage(err, runStates)
 		// A source may report the end of its time as an error of its own
 		timedOut := failureReason(err) == ReasonTimeout || queryCtx.Err() != nil
 		reason := failureReason(err)
@@ -292,19 +292,26 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	return result, nil
 }
 
-// plainStates are the classes of SQLSTATE whose messages name tables, columns and limits. The others may quote what a row holds, as in invalid input syntax for type numeric: "1 High Street".
 var (
-	sqlState    = regexp.MustCompile(`\(SQLSTATE ([0-9A-Z]{2})[0-9A-Z]{3}\)`)
-	plainStates = strings.Fields("08 25 28 3D 3F 40 42 53 54 55 57 58")
+	sqlState = regexp.MustCompile(`\(SQLSTATE ([0-9A-Z]{5})\)`)
+	// planStates begin the SQLSTATEs whose messages name tables, columns and limits, and runStates those that do so also of a statement that reads rows. The others may quote what a row holds, as in invalid input syntax for type numeric: "1 High Street".
+	planStates = strings.Fields("08 25 28 3D 3F 42 53 54 55 57 58")
+	runStates  = strings.Fields("08 25 28 42501 53 55 57")
 )
 
 // checkMessage is pluginMessage without what a row holds, as nobody asked for the statement and its values are kept nowhere.
-func checkMessage(err error) string {
+func checkMessage(err error, plain []string) string {
 	msg := pluginMessage(err)
-	if m := sqlState.FindStringSubmatch(msg); m != nil && !slices.Contains(plainStates, m[1]) {
-		return "the database could not read a value " + m[0]
+	// The database's own stands last, after anything it quotes
+	all := sqlState.FindAllStringSubmatch(msg, -1)
+	if len(all) == 0 {
+		return msg
 	}
-	return msg
+	last := all[len(all)-1]
+	if slices.ContainsFunc(plain, func(p string) bool { return strings.HasPrefix(last[1], p) }) {
+		return msg
+	}
+	return "the database stopped with an error " + last[0]
 }
 
 // costOf is the most a statement may read of a source that bills by use, in whole megabytes as they are billed, or an error when that is not known or is more than this run may still read.
