@@ -62,6 +62,48 @@ test('Home says what was found, and nothing once there is nothing', async ({ pag
 	await expect(page.getByText(/Found, not connected/)).toHaveCount(0);
 });
 
+test('ignoring by keyboard goes on to the next row, with Undo one Tab away', async ({ page }) => {
+	const names = ['kelp-db', 'kelp-two', 'kelp-three', 'kelp-four'];
+	const state = await fake(page, names);
+	await page.route('**/api/v1/ingestion/suggestions/**', (route) => {
+		const [, name, restore] = /found-([\w-]+)(\/restore)?$/.exec(route.request().url())!;
+		state.names = names.filter((n) => (n === name ? !!restore : state.names.includes(n)));
+		return route.fulfill({ status: 204 });
+	});
+	await page.goto('/runs');
+	const actions = (name: string) => page.locator(`mm-menu-button[data-found="found-${name}"]`);
+	const undo = page.getByRole('button', { name: 'Undo' });
+	const ignore = async (name: string) => {
+		await expect(actions(name)).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('menuitem', { name: 'Ignore' })).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(actions(name)).toHaveCount(0);
+	};
+	await actions('kelp-two').focus();
+	await ignore('kelp-two');
+	await expect(actions('kelp-three')).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(undo).toBeFocused();
+	await expect(undo).toBeInViewport({ ratio: 1 });
+	// It would have gone after 8 seconds
+	await page.waitForTimeout(9000);
+	await expect(undo).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(actions('kelp-two')).toBeVisible();
+	await expect(actions('kelp-three')).toBeFocused();
+
+	// The last row goes back to the one before it, and with none left Undo has the focus
+	state.names = ['kelp-db', 'kelp-two'];
+	await page.reload();
+	await actions('kelp-two').focus();
+	await ignore('kelp-two');
+	await ignore('kelp-db');
+	await expect(undo).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(actions('kelp-db')).toBeVisible();
+});
+
 test('while the first run of Docker is under way the list says so, and fills itself', async ({ page }) => {
 	const state = await fake(page, [], [{ id: 'd1', name: 'Docker here', plugin_id: 'docker', asset_count: 0 }]);
 	await page.goto('/pipelines/new');

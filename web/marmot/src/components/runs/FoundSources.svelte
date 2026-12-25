@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { auth } from '#lib/stores/auth.ts';
-	import { toast } from '@marmotdata/elements/toast.js';
+	import { toast, type MmToaster } from '@marmotdata/elements/toast.js';
+	import type { MmMenuButton } from '@marmotdata/elements/menu-button.js';
 	import { toasts } from '#lib/stores/toast.ts';
 	import { pluginLogo } from '#lib/plugins/logo.ts';
 	import { formatNumber } from '#lib/utils/format.ts';
@@ -111,20 +112,41 @@
 			: m.found_sources_seen({ name, host });
 	}
 
-	async function ignore(s: SourceSuggestion) {
+	let list = $state<HTMLElement>();
+	// The row that got the focus after the one before it was ignored by keyboard, and the notice right behind it
+	let focused = $state('');
+	let behind = $state<MmToaster>();
+
+	async function ignore(s: SourceSuggestion, byKeyboard: boolean) {
+		const at = shown.findIndex((f) => f.id === s.id);
 		try {
 			await ignoreSuggestion(s.id);
 			await load();
-			toast({
+			focused = byKeyboard ? ((shown[at] ?? shown.at(-1))?.id ?? '') : '';
+			await tick();
+			const notice = toast({
 				tone: 'success',
 				message: m.found_sources_ignored({ name: nameOf(s) }),
 				action: m.found_sources_undo(),
 				duration: 8000,
+				toaster: focused ? behind : undefined,
 				onAction: () => restore(s)
 			});
+			if (!byKeyboard) return;
+			if (focused) await focusRow(focused);
+			else {
+				await notice.updateComplete;
+				notice.shadowRoot?.querySelector<HTMLElement>('[part=action]')?.focus();
+			}
 		} catch {
 			toasts.error(m.found_sources_ignore_error());
 		}
+	}
+
+	async function focusRow(id: string) {
+		const button = list?.querySelector<MmMenuButton>(`[data-found="${CSS.escape(id)}"]`);
+		await button?.updateComplete;
+		button?.focus();
 	}
 
 	async function restore(s: SourceSuggestion) {
@@ -158,7 +180,7 @@
 {#if shown.length > 0}
 	<div class="mm-stack" style="--mm-gap: var(--space-1)">
 		<mm-text variant="label" block>{m.found_sources_heading()}</mm-text>
-		<mm-list aria-label={m.found_sources_heading()}>
+		<mm-list bind:this={list} aria-label={m.found_sources_heading()}>
 			{#each shown as s (s.id)}
 				<mm-list-item interactive secondary={whereSeen(s)} onmm-activate={() => onconnect(s)}>
 					<mm-provider-logo
@@ -170,6 +192,7 @@
 					{s.name}
 					{#if menu}<mm-menu-button
 							slot="end"
+							data-found={s.id}
 							variant="ghost"
 							size="sm"
 							icon="more-horiz"
@@ -179,7 +202,8 @@
 						>
 							<mm-menu
 								label={m.found_sources_actions({ name: nameOf(s) })}
-								onmm-select={() => ignore(s)}
+								onmm-select={(e: CustomEvent<{ item: HTMLElement }>) =>
+									ignore(s, e.detail.item.matches(':focus-visible'))}
 							>
 								<mm-menu-item value="ignore" icon="visibility-off">
 									{m.found_sources_ignore()}
@@ -187,6 +211,7 @@
 							</mm-menu>
 						</mm-menu-button>{/if}
 				</mm-list-item>
+				{#if s.id === focused}<mm-toaster bind:this={behind}></mm-toaster>{/if}
 			{/each}
 		</mm-list>
 		{#if shown.length < matching.length}
