@@ -18,6 +18,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/tasks"
 	"github.com/marmotdata/marmot/internal/core/team"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/localrunner"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -36,7 +37,8 @@ type runEnds []runs.FinishObserver
 
 func (r runEnds) IngestionFinished(ctx context.Context, run *plugin.Run) {
 	for _, observer := range r {
-		observer.IngestionFinished(ctx, run)
+		// The run is over and stored, whatever comes of telling somebody
+		_ = fault.Try(nil, "Telling of a finished run failed", func() error { observer.IngestionFinished(ctx, run); return nil })
 	}
 }
 

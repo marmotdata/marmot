@@ -274,18 +274,13 @@ func (s *Scheduler) jobDispatcher() {
 			go func(j *JobRun) {
 				defer s.workers.Done()
 				defer func() {
-					if r := recover(); r != nil {
-						log.Error().
-							Interface("panic", r).
-							Str("run_id", j.ID).
-							Msg("Worker panic recovered")
-						errorMsg := fmt.Sprintf("Worker panic: %v", r)
-						_ = s.service.CompleteJobRun(context.Background(), j.ID, false, &errorMsg, 0, 0, 0, 0, 0)
-						s.endPluginRun(context.Background(), j.ID, plugin.StatusFailed, errorMsg)
-					}
 					<-s.semaphore
 					s.activeWorkers.Add(-1)
 				}()
+				why := fault.Err.Error()
+				defer fault.Caught(fault.About{"run_id": j.ID}, "A pipeline run failed",
+					func() { _ = s.service.CompleteJobRun(context.Background(), j.ID, false, &why, 0, 0, 0, 0, 0) },
+					func() { s.endPluginRun(context.Background(), j.ID, plugin.StatusFailed, why) })
 
 				worker := newWorker(s.service, s.runsService, s.encryptor, s.registry, s.linkAssets)
 				worker.versions = s.pluginVersions

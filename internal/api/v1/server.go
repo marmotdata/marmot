@@ -1406,6 +1406,7 @@ type runCompletionNotifier struct {
 }
 
 func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.Run) {
+	defer fault.Caught(fault.About{"run_id": run.RunID}, "Telling of a finished run failed")
 	// Skip notifications for system/synthetic users that have no DB entry
 	switch run.CreatedBy {
 	case "scheduler", "system", "operator", "anonymous", "query":

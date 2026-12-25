@@ -39,7 +39,7 @@ func (panickingSource) Validate(raw plugin.RawPluginConfig) (plugin.RawPluginCon
 }
 
 func (panickingSource) Discover(context.Context, plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
-	panic("index out of range")
+	panic("the row of Ada")
 }
 
 // However a scheduled run ends, exactly one end is heard of.
@@ -60,7 +60,7 @@ func TestEveryScheduledRunThatEndsIsHeardOfOnce(t *testing.T) {
 	t.Cleanup(func() { s.cancel(); <-stopped })
 
 	for i, tc := range []struct{ what, pluginID, reason string }{
-		{"a worker that panics after the run started", panics, "index out of range"},
+		{"a worker that panics after the run started", panics, "inside Marmot"},
 		{"a plugin that is not there", "test-missing-" + uuid.NewString()[:8], "test-missing-"},
 	} {
 		schedule, err := svc.CreateSchedule(ctx, "ends-"+uuid.NewString()[:8], tc.pluginID, map[string]interface{}{}, "", true, false, false, nil)
@@ -75,6 +75,11 @@ func TestEveryScheduledRunThatEndsIsHeardOfOnce(t *testing.T) {
 		assert.Equal(t, schedule.Name, ended[i].PipelineName, tc.what)
 		assert.Equal(t, plugin.StatusFailed, ended[i].Status, tc.what)
 		assert.Contains(t, ended[i].ErrorMessage, tc.reason, tc.what)
+		assert.NotContains(t, ended[i].ErrorMessage, "Ada", "a panic can quote data, and people read this")
+		job, err = svc.GetJobRun(ctx, job.ID)
+		require.NoError(t, err)
+		require.NotNil(t, job.ErrorMessage)
+		assert.NotContains(t, *job.ErrorMessage, "Ada")
 	}
 
 	schedule, err := svc.CreateSchedule(ctx, "cancelled-"+uuid.NewString()[:8], panics, map[string]interface{}{}, "", true, false, false, nil)
