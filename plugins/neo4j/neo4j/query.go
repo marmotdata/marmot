@@ -7,8 +7,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
@@ -22,15 +20,13 @@ const (
 
 var errReadOnly = errors.New("only a single read-only Cypher query can run through Marmot")
 
-var (
-	// gateWord is a word the gate looks for: a clause that changes data, schema or the server or reads outside the graph, CALL or USE.
-	gateWord = regexp.MustCompile(`^(?:CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|LOAD|FOREACH|ALTER|RENAME|GRANT|REVOKE|DENY|START|STOP|TERMINATE|ENABLE|SHOW|TRANSACTIONS|INSERT|FINISH|CALL|USE)$`)
-	// afterNumber is a number that runs into one, as in 1.5e3DELETE.
-	afterNumber = regexp.MustCompile(`^[0-9][0-9A-Z_]*?(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|LOAD|FOREACH|ALTER|RENAME|GRANT|REVOKE|DENY|START|STOP|TERMINATE|ENABLE|SHOW|TRANSACTIONS|INSERT|FINISH|CALL|USE)$`)
-	leadingUse  = regexp.MustCompile(`(?i)^\s*USE\s+`)
-	plainName   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*`)
-	procName    = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_.]*)`)
-)
+// syntax is how Cypher writes comments, strings and names.
+var syntax = sqlSyntax{lineComments: []string{"//"}, returnEnds: true, flat: true, names: "`", texts: `'"`, escapes: `'"`}
+
+// clauses are the words that change data, schema or the server or read outside the graph.
+var clauses = strings.Fields("create merge delete detach set remove drop load foreach alter rename grant revoke deny start stop terminate enable show transactions insert finish")
+
+var plainName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*`)
 
 // readProcedures are the procedures a query may call: they read the graph's schema, never its data.
 var readProcedures = map[string]bool{
@@ -62,187 +58,95 @@ func checkStatement(cypher string) (*checked, error) {
 	return out, nil
 }
 
-var (
-	// escaped is a character by its number.
-	escaped = regexp.MustCompile(`\\u+[0-9A-Fa-f]{4}`)
-	errOpen = fmt.Errorf("%w", errReadOnly)
-)
-
-// span is a word the gate looks for and where it stands.
-type span struct {
-	word       string
-	start, end int
-}
-
-// gateWords finds the words the gate looks for in what codeOf left. A word ends where a character stands that is no letter, mark, digit or underscore, whatever blank that is.
-func gateWords(code string) []span {
-	var out []span
-	inWord := func(r rune) bool { return r == '_' || unicode.In(r, unicode.L, unicode.M, unicode.N) }
-	for i := 0; i < len(code); {
-		if r, size := utf8.DecodeRuneInString(code[i:]); !inWord(r) {
-			i += size
-			continue
-		}
-		end := strings.IndexFunc(code[i:], func(r rune) bool { return !inWord(r) })
-		if end < 0 {
-			end = len(code) - i
-		}
-		// Some letters outside ASCII become one inside it in capitals
-		word := strings.ToUpper(strings.ToLower(code[i : i+end]))
-		start := i
-		i += end
-		if m := afterNumber.FindStringSubmatch(word); m != nil {
-			out = append(out, span{m[1], start, i})
-			continue
-		}
-		// A property such as n.set or a parameter such as $remove is a name, not a clause. After a number a dot is part of it.
-		if gateWord.MatchString(word) && (start == 0 || code[start-1] != '$' && (code[start-1] != '.' || afterDigits(code[:start-1]))) {
-			out = append(out, span{word, start, i})
-		}
-	}
-	return out
-}
-
-// afterDigits reports whether code ends in a number, and not in a name with a digit at its end.
-func afterDigits(code string) bool {
-	word := code[strings.LastIndexFunc(code, func(r rune) bool { return r != '_' && !unicode.In(r, unicode.L, unicode.M, unicode.N) })+1:]
-	return word != "" && word[0] >= '0' && word[0] <= '9'
-}
+// escaped is a character by its number.
+var escaped = regexp.MustCompile(`\\u+[0-9A-Fa-f]{4}`)
 
 func checkText(cypher string) (*checked, error) {
-	code, err := codeOf(cypher)
+	words, err := syntax.read(cypher)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errReadOnly, err)
 	}
-	trimmed := strings.TrimRight(code, " \t\r\n")
-	if strings.HasSuffix(trimmed, ";") {
-		trimmed = strings.TrimRight(strings.TrimSuffix(trimmed, ";"), " \t\r\n")
-	}
-	if strings.TrimSpace(trimmed) == "" {
-		return nil, fmt.Errorf("%w: the statement is empty", errReadOnly)
-	}
-	if strings.Contains(trimmed, ";") {
+	end, single := words.single()
+	if !single {
 		return nil, fmt.Errorf("%w: the text holds more than one statement", errReadOnly)
 	}
+	if end == 0 {
+		return nil, fmt.Errorf("%w: the statement is empty", errReadOnly)
+	}
 	uses := 0
-	for _, found := range gateWords(trimmed) {
-		if found.word == "USE" {
+	for i, w := range words {
+		switch {
+		case words.isProperty(i):
+		case w.is(clauses...):
+			return nil, fmt.Errorf("%w: %s is not allowed", errReadOnly, strings.ToUpper(w.text))
+		case w.is("use"):
 			uses++
-			continue
-		}
-		if found.word != "CALL" {
-			return nil, fmt.Errorf("%w: %s is not allowed", errReadOnly, found.word)
-		}
-		rest := strings.TrimLeft(trimmed[found.end:], " \t\r\n")
-		// CALL { ... } and CALL (x) { ... } are subqueries, which the rest of the gate already covers.
-		if strings.HasPrefix(rest, "{") || strings.HasPrefix(rest, "(") {
-			continue
-		}
-		m := procName.FindStringSubmatch(rest)
-		if m == nil || !readProcedures[strings.ToLower(m[1])] {
-			return nil, fmt.Errorf("%w: only the schema procedures db.labels, db.relationshipTypes, db.propertyKeys and db.schema.* can be called", errReadOnly)
+		case w.is("call"):
+			// CALL { ... } and CALL (x) { ... } are subqueries, which the rest of the gate already covers
+			if next := words.at(i + 1); !next.sign("{") && !next.sign("(") && !readProcedures[words.procedure(i+1)] {
+				return nil, fmt.Errorf("%w: only the schema procedures db.labels, db.relationshipTypes, db.propertyKeys and db.schema.* can be called", errReadOnly)
+			}
 		}
 	}
 
-	out := &checked{cypher: strings.TrimSpace(cypher[:len(trimmed)])}
+	out := &checked{cypher: strings.TrimSpace(cypher[:end])}
 	if uses > 0 {
-		lead := leadingUse.FindStringIndex(trimmed)
-		if lead == nil || uses > 1 {
+		if uses > 1 || !words.at(0).is("use") {
 			return nil, fmt.Errorf("%w: USE may only start the statement", errReadOnly)
 		}
-		rest := cypher[lead[1]:]
-		switch {
-		case strings.HasPrefix(rest, "`"):
-			end := strings.Index(rest[1:], "`")
-			for end >= 0 && strings.HasPrefix(rest[1+end+1:], "`") {
-				next := strings.Index(rest[1+end+2:], "`")
-				if next < 0 {
-					end = -1
-					break
-				}
-				end += 2 + next
-			}
-			if end < 0 {
-				return nil, fmt.Errorf("%w: a quoted name is not closed", errReadOnly)
-			}
-			out.database = strings.ReplaceAll(rest[1:1+end], "``", "`")
-		default:
-			name := plainName.FindString(rest)
-			after := strings.TrimLeft(rest[len(name):], " \t")
-			if name == "" || strings.HasPrefix(after, "(") {
-				return nil, fmt.Errorf("%w: USE must name a database", errReadOnly)
-			}
-			out.database = name
+		if out.database = words.database(cypher); out.database == "" {
+			return nil, fmt.Errorf("%w: USE must name a database", errReadOnly)
 		}
 	}
 	return out, nil
 }
 
-// codeOf returns a statement with comments, strings and backtick-quoted names overwritten, byte for byte the same length, so what is left is keywords, plain names and punctuation.
-func codeOf(cypher string) (string, error) {
-	out := []byte(cypher)
-	fill := func(from, to int, with byte) {
-		for i := from; i < to && i < len(out); i++ {
-			if out[i] != '\n' {
-				out[i] = with
+// isProperty reports whether the word at i is a property such as n.set or a parameter such as $remove, which is a name and not a clause. After a number a dot is part of it.
+func (words sqlWords) isProperty(i int) bool {
+	before, number := words.at(i-1), words.at(i-2)
+	if before.to != words[i].from {
+		return false
+	}
+	return before.sign("$") || before.sign(".") && (number.to != before.from || number.kind != kindNumber && !number.glued)
+}
+
+// procedure is the name of the procedure that begins at i, in small letters, or empty where that is not certain.
+func (words sqlWords) procedure(i int) string {
+	path := ""
+	for ; ; i += 2 {
+		w := words.at(i)
+		if w.kind != kindWord || !w.exact {
+			return ""
+		}
+		path += w.text
+		if !words.at(i + 1).sign(".") {
+			return path
+		}
+		path += "."
+	}
+}
+
+// database is the one that USE names at the start of a statement, or empty.
+func (words sqlWords) database(cypher string) string {
+	w := words.at(1)
+	if w.kind == kindName {
+		return strings.ReplaceAll(cypher[w.from+1:w.to-1], "``", "`")
+	}
+	if w.kind != kindWord {
+		return ""
+	}
+	name := plainName.FindString(cypher[w.from:])
+	end := w.from + len(name)
+	for _, next := range words[1:] {
+		if next.to > end {
+			// A name that goes on is another one, and graph.byName('x') is a function
+			if next.from <= end || next.sign("(") || next.sign(".") {
+				return ""
 			}
+			break
 		}
 	}
-	for i := 0; i < len(cypher); {
-		switch {
-		case strings.HasPrefix(cypher[i:], "//"):
-			// A carriage return ends the line too
-			end := strings.IndexAny(cypher[i:], "\r\n")
-			if end < 0 {
-				end = len(cypher) - i
-			}
-			fill(i, i+end, ' ')
-			i += end
-		case strings.HasPrefix(cypher[i:], "/*"):
-			end := strings.Index(cypher[i+2:], "*/")
-			if end < 0 {
-				return "", fmt.Errorf("%w: a comment is not closed", errOpen)
-			}
-			fill(i, i+end+4, ' ')
-			i += end + 4
-		case cypher[i] == '\'' || cypher[i] == '"':
-			quote := cypher[i]
-			j := i + 1
-			for ; j < len(cypher); j++ {
-				if cypher[j] == '\\' {
-					j++
-					continue
-				}
-				if cypher[j] == quote {
-					break
-				}
-			}
-			if j >= len(cypher) {
-				return "", fmt.Errorf("%w: a string is not closed", errOpen)
-			}
-			fill(i, j+1, '\'')
-			i = j + 1
-		case cypher[i] == '`':
-			j := i + 1
-			for ; j < len(cypher); j++ {
-				if cypher[j] == '`' {
-					if j+1 < len(cypher) && cypher[j+1] == '`' {
-						j++
-						continue
-					}
-					break
-				}
-			}
-			if j >= len(cypher) {
-				return "", fmt.Errorf("%w: a quoted name is not closed", errOpen)
-			}
-			fill(i, j+1, '`')
-			i = j + 1
-		default:
-			i++
-		}
-	}
-	return string(out), nil
+	return name
 }
 
 // prepare checks a statement and works out the database it runs on, which must be one the pipeline catalogues.

@@ -3,6 +3,7 @@ package neo4j
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -238,5 +239,28 @@ func TestWhereCommentsAndStringsEnd(t *testing.T) {
 	} {
 		_, err := checkStatement(s)
 		assert.NoError(t, err, s)
+	}
+}
+
+func TestEveryVariationIsRefused(t *testing.T) {
+	refused := func(s string) bool {
+		_, err := checkStatement(s)
+		return err != nil
+	}
+	refusesEveryVariation(t, syntax, refused, "create ( n )", "match ( n ) detach delete n", "match ( n ) where n . a = # delete n", "match ( n ) set n . a = #", "match ( n ) where n . a = 'it\\'s' remove n . b", "match ( n ) return n ; match ( m ) return m", "call {apoc} . {create} . {node} ( # )", "call db . {createLabel} ( 'a' )", "match ( n ) use other return n", "show users", "load csv from 'a' as b return b")
+	// Cypher has other comments than SQL
+	refusesNothingEveryday(t, func(s string) bool { return refused(strings.ReplaceAll(s, "--", "//")) }, "MATCH (a)-[:KNOWS*1..3]->(b) RETURN a.name, b {.name, .age}", "MATCH (n) RETURN [x IN range(1, 10) WHERE x % 2 = 0 | x ^ 2]")
+}
+
+func TestDatabaseThatUseNames(t *testing.T) {
+	for statement, want := range map[string]string{"USE a RETURN 1": "a", "USE /* b */ a.b-c // d\nRETURN 1": "a.b-c", "USE `a``b` RETURN 1": "a`b", "USE a": "a"} {
+		c, err := checkStatement(statement)
+		if assert.NoError(t, err, statement) {
+			assert.Equal(t, want, c.database, statement)
+		}
+	}
+	for _, statement := range []string{"USE", "USE 1 RETURN 1", "USE m\u00fcnchen RETURN 1", `USE ne\u006f4j RETURN 1`, "USE graph.byName ('x') RETURN 1", "USE graph . byName('x') RETURN 1"} {
+		_, err := checkStatement(statement)
+		assert.ErrorIs(t, err, errReadOnly, statement)
 	}
 }
