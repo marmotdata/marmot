@@ -53,7 +53,7 @@ type Config struct {
 	// connected, Marmot sets both from the GitLab connection before every
 	// run.
 	InstanceURL string `json:"instance_url,omitempty" label:"GitLab URL" description:"Your GitLab instance, such as https://gitlab.example.com. Leave it empty for GitLab.com." show_when:"connection:unset"`
-	Token       string `json:"token,omitempty" label:"Access token" description:"A personal, group or project access token with the read_api scope, or the api scope for tools that make changes." sensitive:"true" show_when:"connection:unset"`
+	Token       string `json:"token,omitempty" label:"Access token" description:"A personal, group or project access token with the read_api scope, or the api scope for tools that make changes. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to GitLab" stores, through GitLab's OAuth
 	// authorization at <instance>/oauth/authorize on GitLab.com or a
 	// self-managed instance, asking for read_api. It is not a credential:

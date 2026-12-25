@@ -2,7 +2,7 @@ The GitLab plugin catalogues the groups and projects of GitLab.com or a self-man
 
 ## Required permissions
 
-A personal, group or project access token works; a group access token covers one group, which makes it the narrowest choice. Give it only the scope you use:
+A personal, group or project access token works; a group access token covers one group, which makes it the narrowest choice. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may see a private project or one whose issues are for its members, so connect with an account that sees only what everyone may. Give the token only the scope you use:
 
 - discovery, `get_pipeline`, `list_files`, `read_file`, `read_merge_request` and the triggers need `read_api`;
 - `open_merge_request` and `undo_merge_request` need `api` and the Developer role;
