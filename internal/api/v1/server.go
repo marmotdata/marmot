@@ -1193,6 +1193,15 @@ func servedRunner(hub *pluginserve.Hub) queryService.ServedRunner {
 	return hub
 }
 
+// AccessChecks answers whether a person may make a request to this server, without making it.
+func (s *Server) AccessChecks() http.Handler {
+	var routes []common.Route
+	for _, handler := range s.handlers {
+		routes = append(routes, handler.Routes()...)
+	}
+	return accessChecks(routes)
+}
+
 // accessChecks serves the same routes with the same middleware, sign-in and permission checks included, and no content in place of what each route does.
 func accessChecks(routes []common.Route) http.Handler {
 	handlers := map[string]http.HandlerFunc{}

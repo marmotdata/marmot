@@ -125,15 +125,13 @@ func testChangeOnceApproved(t *testing.T, call caller) {
 
 // Alice may change her own settings and may not tag assets. Asking about either answers from the route's own checks and does neither.
 func testAccessChecks(t *testing.T, s *Server, token string, call caller) {
-	var routes []common.Route
-	for _, h := range s.handlers {
-		routes = append(routes, h.Routes()...)
-	}
-	ask := signedIn(accessChecks(routes), token)
+	ask := signedIn(s.AccessChecks(), token)
 	assert.Equal(t, http.StatusNoContent, ask(http.MethodPut, "/api/v1/users/preferences", `{"preferences":{"theme":"dark"}}`).Code)
 	assert.NotContains(t, call(http.MethodGet, "/api/v1/users/me", "").Body.String(), `"theme":"dark"`)
 	assert.Equal(t, http.StatusForbidden, ask(http.MethodPost, "/api/v1/assets/tags/a1", `{"tag":"pii"}`).Code)
-	assert.Equal(t, http.StatusUnauthorized, signedIn(accessChecks(routes), "not-a-token")(http.MethodPut, "/api/v1/users/preferences", `{}`).Code)
+	assert.Equal(t, http.StatusUnauthorized, signedIn(s.AccessChecks(), "not-a-token")(http.MethodPut, "/api/v1/users/preferences", `{}`).Code)
+
+	assert.Equal(t, http.StatusForbidden, ask(http.MethodGet, "/api/v1/query/sources", "").Code, "she may not query, which is how the assistant knows why it has no tool for it")
 
 	// The answer is the server's own for every change the assistant can ask for
 	_, ops, err := core.Operations()
@@ -150,6 +148,38 @@ func testAccessChecks(t *testing.T, s *Server, token string, call caller) {
 			t.Errorf("%s: asked %d, made %d", op.Name, got, real)
 		}
 	}
+}
+
+// Whatever checks a route has, asking about it never reaches what the route does.
+func TestAskingAboutARouteNeverRunsIt(t *testing.T) {
+	ran := 0
+	writes := func(w http.ResponseWriter, _ *http.Request) { ran++; w.WriteHeader(http.StatusOK) }
+	gate := func(status int) func(http.HandlerFunc) http.HandlerFunc {
+		return func(next http.HandlerFunc) http.HandlerFunc {
+			return func(w http.ResponseWriter, r *http.Request) {
+				if status != 0 {
+					w.WriteHeader(status)
+					return
+				}
+				next(w, r)
+			}
+		}
+	}
+	type gates = []func(http.HandlerFunc) http.HandlerFunc
+	ask := signedIn(accessChecks([]common.Route{
+		{Path: "/open", Method: http.MethodPost, Handler: writes},
+		{Path: "/may/{id}", Method: http.MethodPost, Handler: writes, Middleware: gates{gate(0), gate(0)}},
+		{Path: "/may-not/{id}", Method: http.MethodPost, Handler: writes, Middleware: gates{gate(0), gate(http.StatusForbidden)}},
+		{Path: "/expired", Method: http.MethodPost, Handler: writes, Middleware: gates{gate(http.StatusUnauthorized), gate(http.StatusForbidden)}},
+	}), "token")
+	for path, want := range map[string]int{
+		"/open": http.StatusNoContent, "/open/": http.StatusNoContent, "/may/a1": http.StatusNoContent, "/may-not/a1": http.StatusForbidden, "/may-not/a1/": http.StatusForbidden,
+		"/expired": http.StatusUnauthorized, "/nowhere": http.StatusNotFound,
+	} {
+		assert.Equal(t, want, ask(http.MethodPost, path, `{}`).Code, path)
+	}
+	assert.Equal(t, http.StatusMethodNotAllowed, ask(http.MethodDelete, "/open", "").Code)
+	assert.Zero(t, ran)
 }
 
 // An operation the server does not serve would be offered to the model and always fail.

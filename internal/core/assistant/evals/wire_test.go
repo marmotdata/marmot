@@ -6,17 +6,23 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
+	v1 "github.com/marmotdata/marmot/internal/api/v1"
 	tasksAPI "github.com/marmotdata/marmot/internal/api/v1/tasks"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
@@ -30,6 +36,9 @@ import (
 	"github.com/marmotdata/marmot/internal/core/tasks"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/evals/spend"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+	"github.com/marmotdata/marmot/internal/telemetry/lookups"
+	"github.com/marmotdata/marmot/pkg/config"
 )
 
 // This file is all of the evals that builds the assistant and its model. A change to how either is built is followed here, in the same commit, and nowhere else in the evals.
@@ -147,8 +156,149 @@ func newAssistant(db *pgxpool.Pool, model llm.ChatModel, api modelAPI, address, 
 	conn := modelconn.Resolved{Model: model, Connection: modelconn.Connection{ID: "eval", Name: api.Model, ContextTokens: api.Context}}
 	svc := assistant.New(db, connected{conn, sensitivity.NewClassifier(sensitivity.NewLookup(catalogue, catalogue, nil))}, assistant.Config{BaseURL: address})
 	svc.SetAPI(handler)
+	svc.SetAccess(accessOf(db, catalogue))
 	svc.SetQueryLog(catalogue)
 	return svc.WithTools(assistant.JoinTools(assistant.ToolSet{Name: "agents", Tools: agentDrafts{tasksAPI.NewHandler(&tasks.Service{}, nil, nil, nil, nil, nil).AssistantTools()}}))
+}
+
+// signedInTo is a sign-in to a Marmot, and the database that holds its twin.
+type signedInTo struct {
+	instance
+	db *pgxpool.Pool
+}
+
+// checked keeps accessOf's answer, since each builds a server.
+var checked = struct {
+	sync.Mutex
+	by map[signedInTo]http.Handler
+}{by: map[signedInTo]http.Handler{}}
+
+// accessOf answers whether the evals' sign-in may make a request, by the checks of a server built from this checkout and someone in db with the same roles, since the Marmot asked about has no way to say so from outside. Without it the assistant offers changes that the person may not make and doesn't know why it has no query tool, as the product never does.
+func accessOf(db *pgxpool.Pool, m instance) http.Handler {
+	checked.Lock()
+	defer checked.Unlock()
+	key := signedInTo{m, db}
+	if checked.by[key] == nil {
+		h, err := twinAccess(context.Background(), db, m)
+		if err != nil {
+			panic(fmt.Sprintf("finding what the evals' sign-in may do: %v", err))
+		}
+		checked.by[key] = h
+	}
+	return checked.by[key]
+}
+
+func twinAccess(ctx context.Context, db *pgxpool.Pool, m instance) (http.Handler, error) {
+	var me struct {
+		Roles []struct {
+			Name        string `json:"name"`
+			Permissions []struct {
+				ResourceType string `json:"resource_type"`
+				Action       string `json:"action"`
+			} `json:"permissions"`
+		} `json:"roles"`
+	}
+	if err := m.get(ctx, "/api/v1/users/me", nil, &me); err != nil {
+		return nil, err
+	}
+	// Someone with no role at all is given one that allows nothing, since a new person must have one
+	in := user.CreateUserInput{Username: "evals-" + uuid.NewString(), Name: "Evals", Password: uuid.NewString(), RoleNames: []string{"evals-nothing"}}
+	if _, err := db.Exec(ctx, `INSERT INTO roles (name, description) VALUES ('evals-nothing', '') ON CONFLICT DO NOTHING`); err != nil {
+		return nil, err
+	}
+	for _, r := range me.Roles {
+		in.RoleNames = append(in.RoleNames, r.Name)
+		// The role allows here what it does there, also one that was made or changed there
+		if _, err := db.Exec(ctx, `INSERT INTO roles (name, description) VALUES ($1, '') ON CONFLICT DO NOTHING`, r.Name); err != nil {
+			return nil, err
+		}
+		if _, err := db.Exec(ctx, `DELETE FROM role_permissions WHERE role_id = (SELECT id FROM roles WHERE name = $1)`, r.Name); err != nil {
+			return nil, err
+		}
+		for _, p := range r.Permissions {
+			if _, err := db.Exec(ctx, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.name = $1 AND p.resource_type = $2 AND p.action = $3 ON CONFLICT DO NOTHING`, r.Name, p.ResourceType, p.Action); err != nil {
+				return nil, err
+			}
+		}
+	}
+	users := user.NewService(user.NewPostgresRepository(db))
+	twin, err := users.Create(ctx, in)
+	if err != nil {
+		return nil, fmt.Errorf("someone with the roles %q: %w", in.RoleNames, err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE users SET must_change_password = false WHERE id = $1`, twin.ID); err != nil {
+		return nil, err
+	}
+	cfg := &config.Config{}
+	// Where queries are off there is no such route, which is no matter of rights
+	err = m.get(ctx, "/api/v1/query/sources", nil, &struct{}{})
+	cfg.Query.Enabled = err == nil || !strings.HasSuffix(err.Error(), " 404")
+	// A server registers its metrics once in a process, and this one's are nobody's
+	registerer := prometheus.DefaultRegisterer
+	prometheus.DefaultRegisterer = prometheus.NewRegistry()
+	server := v1.New(cfg, db, lookups.NewRecorder())
+	prometheus.DefaultRegisterer = registerer
+	checks := server.AccessChecks()
+	// Only its checks are used, so nothing it runs beside them goes on
+	server.Stop()
+	signIn := auth.NewService(auth.NewPostgresRepository(db), users)
+	access := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A launch may outlast one token
+		token, err := signIn.GenerateToken(r.Context(), twin, nil)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		r = r.Clone(r.Context())
+		r.Header.Set("Authorization", "Bearer "+token)
+		checks.ServeHTTP(w, r)
+	})
+	// An answer that is neither yes nor no would offer every change and say nothing of it
+	probe := httptest.NewRecorder()
+	access.ServeHTTP(probe, httptest.NewRequest(http.MethodGet, "/api/v1/users/me", nil))
+	if probe.Code != http.StatusNoContent {
+		return nil, fmt.Errorf("asking the checks answered %d: %s", probe.Code, probe.Body)
+	}
+	return access, nil
+}
+
+func TestTheAssistantKnowsWhatThePersonMayDo(t *testing.T) {
+	const tag, sources, settings = "POST /api/v1/assets/tags/a1", "GET /api/v1/query/sources", "PUT /api/v1/users/preferences"
+	const may, mayNot = http.StatusNoContent, http.StatusForbidden
+	allows := func(resource, action string) string {
+		return fmt.Sprintf(`{"resource_type":%q,"action":%q}`, resource, action)
+	}
+	for name, c := range map[string]struct {
+		roles string
+		off   bool
+		want  map[string]int
+	}{
+		"user":        {`[{"name":"user","permissions":[` + allows("assets", "view") + `]}]`, false, map[string]int{tag: mayNot, sources: mayNot, settings: may}},
+		"custom role": {`[{"name":"taggers","permissions":[` + allows("assets", "manage") + `]}]`, false, map[string]int{tag: may, sources: mayNot}},
+		"no role":     {`[]`, false, map[string]int{tag: mayNot, sources: mayNot}},
+		"queries off": {`[{"name":"taggers","permissions":[` + allows("assets", "manage") + `]}]`, true, map[string]int{tag: may, sources: http.StatusNotFound}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			marmot := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/api/v1/users/me":
+					_, _ = io.WriteString(w, `{"roles":`+c.roles+`}`)
+				case c.off:
+					http.NotFound(w, r)
+				default:
+					w.WriteHeader(http.StatusForbidden)
+				}
+			}))
+			defer marmot.Close()
+			access := accessOf(pgtest.TempDB(t), instance{marmot.URL, "token"})
+			for asked, want := range c.want {
+				method, path, _ := strings.Cut(asked, " ")
+				w := httptest.NewRecorder()
+				access.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+				require.Equal(t, want, w.Code, asked)
+			}
+		})
+	}
 }
 
 // agentDrafts offers the tool that drafts an agent as the product does, by the same name and description and to the same messages, and answers it with a card that waits and holds no draft: whether an agent is offered is the assistant's doing, and how good a draft is has a suite of its own.
