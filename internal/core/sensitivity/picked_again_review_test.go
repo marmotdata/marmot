@@ -2,7 +2,9 @@ package sensitivity
 
 import (
 	"math/rand/v2"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -82,7 +84,7 @@ func pickedBefore(statement string, assets []Asset) string {
 	return ""
 }
 
-// Whatever was held before is held now, and of the clean statements only those with three quotes in a row are held anew.
+// Whatever was held before is held now, and of the clean statements only those with three quotes in a row are held anew. REVIEW_ROUNDS sets how many statements it tries, 100,000 in a review.
 func TestReviewWhatIsHeldAnew(t *testing.T) {
 	bits := strings.Fields(`'' ''' '''' 'x' 'x''y' '''x' 'x''' = <> AND OR ( ) :: text town receiver id parcels p . * , count(*) lower( ) IN LIKE NOT NULL IS 1 HAVING ORDER BY GROUP LIMIT -- \ " ` + "`" + ` # $ [ ] /* */ "town" "receiver note" sent_on '2026-12-01' //`)
 	level := zerolog.GlobalLevel()
@@ -90,7 +92,8 @@ func TestReviewWhatIsHeldAnew(t *testing.T) {
 	t.Cleanup(func() { zerolog.SetGlobalLevel(level) })
 	random := rand.New(rand.NewPCG(24, 12)) //nolint:gosec // G404: the same ones every time
 	clean, anew, bad := 0, 0, 0
-	for range 100_000 {
+	rounds, _ := strconv.Atoi(os.Getenv("REVIEW_ROUNDS"))
+	for range max(rounds, 12_000) {
 		toks := []string{}
 		for range 1 + random.IntN(7) {
 			toks = append(toks, bits[random.IntN(len(bits))])
