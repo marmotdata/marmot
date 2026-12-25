@@ -13,6 +13,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/background"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // marmot is who an entry's history names for what no person did.
@@ -139,7 +140,7 @@ func (u *Upkeep) follow(ctx context.Context) {
 		u.changed = map[string]bool{}
 		u.mu.Unlock()
 		for id := range changed {
-			if err := u.flag(ctx, id); err != nil && ctx.Err() == nil {
+			if err := fault.Try(nil, "Looking at the facts about a changed asset failed", func() error { return u.flag(ctx, id) }); err != nil && ctx.Err() == nil {
 				log.Warn().Err(err).Str("asset_id", id).Msg("Could not tell which facts about a changed asset still hold")
 			}
 		}

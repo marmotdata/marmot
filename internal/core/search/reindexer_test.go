@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 type scanningRepo struct {
@@ -185,5 +187,23 @@ func TestAReindexThatCannotBeginSaysSo(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, err, told.failed, "the page that waits for it hears of it")
 		assert.False(t, r.Running())
+	}
+}
+
+type brokenRepo struct{ scanningRepo }
+
+func (*brokenRepo) CountSearchDocuments(context.Context) (int, error) { panic("count") }
+
+func TestAReindexThatPanicsCanRunAgain(t *testing.T) {
+	r := NewReindexer(&trackingIndexer{}, &brokenRepo{}, 2)
+	said := &failureBroadcast{}
+	r.SetBroadcaster(said)
+	for range 2 {
+		if err := r.RunOnce(context.Background()); !errors.Is(err, fault.Err) || !errors.Is(said.failed, fault.Err) {
+			t.Fatalf("it ended with %v and said %v", err, said.failed)
+		}
+	}
+	if r.Running() {
+		t.Error("it is still running")
 	}
 }

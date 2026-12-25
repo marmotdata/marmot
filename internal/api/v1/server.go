@@ -19,6 +19,7 @@ import (
 	workloadidentityAPI "github.com/marmotdata/marmot/internal/api/v1/workloadidentity"
 	"github.com/marmotdata/marmot/internal/background"
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/integrations/chatops/converse"
 	"github.com/marmotdata/marmot/internal/integrations/githubapp"
@@ -457,17 +458,17 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		// Without the manager, which needs only a valid config, every pinned plugin is installed as before.
 		installNames := install.CoreNames()
 		if pluginVersions != nil {
-			if err := pluginVersions.Load(pluginVersionsCtx); err != nil {
+			if err := fault.Try(nil, "Reading plugin versions failed", func() error { return pluginVersions.Load(pluginVersionsCtx) }); err != nil {
 				log.Warn().Err(err).Msg("Failed to read plugin versions; using the versions this release pins")
 			}
-			if err := pluginVersions.Preinstall(pluginVersionsCtx, config.Plugins.Preinstall); err != nil {
+			if err := fault.Try(nil, "Adding preinstalled plugins failed", func() error { return pluginVersions.Preinstall(pluginVersionsCtx, config.Plugins.Preinstall) }); err != nil {
 				log.Warn().Err(err).Msg("Failed to add the plugins plugins.preinstall names")
 			}
 			installOpts = pluginVersions.InstallOptions()
 			installNames = pluginVersions.InstalledNames()
 		}
 		if config.Plugins.Autoinstall {
-			if err := install.Ensure(context.Background(), installOpts, installNames); err != nil {
+			if err := fault.Try(nil, "Installing core plugins failed", func() error { return install.Ensure(context.Background(), installOpts, installNames) }); err != nil {
 				log.Warn().Err(err).Msg("Failed to install core plugins; continuing with what is available")
 			}
 		}
@@ -481,7 +482,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		// Approved community plugins are installed and registered after the core ones, under their own IDs, which no core plugin can take.
 		communityPlugins.Start(pluginVersionsCtx)
 		if scheduleEncryptor != nil {
-			if err := scheduleSvc.EncryptPlaintextSecrets(context.Background(), scheduleEncryptor); err != nil {
+			if err := fault.Try(nil, "Encrypting plaintext pipeline secrets failed", func() error { return scheduleSvc.EncryptPlaintextSecrets(context.Background(), scheduleEncryptor) }); err != nil {
 				log.Error().Err(err).Msg("Failed to encrypt plaintext pipeline secrets")
 			}
 		}
@@ -1627,6 +1628,7 @@ func (n *assetChangeNotifier) OnAssetDeleted(ctx context.Context, a *asset.Asset
 }
 
 func (n *assetChangeNotifier) notifyLineageNeighborsOfSchemaChange(ctx context.Context, assetMRN, assetName string) {
+	defer fault.Caught(fault.About{"asset_mrn": assetMRN}, "Notifying the neighbours of a changed asset failed")
 	// Notify downstream asset owners (they have an upstream schema change)
 	downstreamMRNs, err := n.lineageSvc.GetImmediateNeighbors(ctx, assetMRN, "downstream")
 	if err != nil {

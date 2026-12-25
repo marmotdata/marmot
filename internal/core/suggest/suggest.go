@@ -18,6 +18,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/install"
 )
@@ -91,6 +92,7 @@ func (s *Service) IngestionFinished(ctx context.Context, run *plugin.Run) {
 		return
 	}
 	go func() {
+		defer fault.Caught(fault.About{"pipeline": run.PipelineName}, "Finding sources to suggest failed")
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
 		defer cancel()
 		if err := s.refresh(ctx, run); err != nil {

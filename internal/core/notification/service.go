@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/background"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/worker"
 	"github.com/rs/zerolog/log"
 )
@@ -440,7 +441,10 @@ func (s *Service) doFanout(ctx context.Context, input CreateNotificationInput) (
 	if s.externalNotifier != nil {
 		for _, r := range input.Recipients {
 			if r.Type == RecipientTypeTeam {
-				go s.externalNotifier.DispatchToTeam(ctx, r.ID, input.Type, input.Title, input.Message, input.Data)
+				go func() {
+					defer fault.Caught(fault.About{"team_id": r.ID}, "Notifying a team's webhooks failed")
+					s.externalNotifier.DispatchToTeam(ctx, r.ID, input.Type, input.Title, input.Message, input.Data)
+				}()
 			}
 		}
 	}

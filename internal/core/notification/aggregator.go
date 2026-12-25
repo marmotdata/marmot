@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	coreasset "github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/fault"
 	"strings"
 	"sync"
 	"time"
@@ -194,6 +195,7 @@ func (a *assetChangeAggregator) flush() {
 }
 
 func (a *assetChangeAggregator) sendAssetNotification(owner Recipient, asset assetChangeEvent) {
+	defer fault.Caught(fault.About{"owner_id": owner.ID}, "Failed to send asset change notification")
 	var title, message string
 	data := make(map[string]interface{})
 
@@ -261,6 +263,7 @@ func (a *assetChangeAggregator) sendAssetNotification(owner Recipient, asset ass
 }
 
 func (a *assetChangeAggregator) sendBatchedNotification(owner Recipient, events []*assetChangeEvent, batchType string) {
+	defer fault.Caught(fault.About{"owner_id": owner.ID}, "Failed to send asset change notification")
 	eventCount := len(events)
 
 	// Count unique assets

@@ -19,6 +19,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/netpolicy"
 	"github.com/marmotdata/marmot/internal/core/sysinfo"
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // FoundModel is a model that answers at one of the addresses where people run models themselves.
@@ -112,6 +113,7 @@ func findModels(ctx context.Context, client *http.Client, contained bool) []Foun
 			continue
 		}
 		wg.Go(func() {
+			defer fault.Caught(fault.About{"address": a.address}, "Looking for a model failed")
 			ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 			defer cancel()
 			look := lookOllama

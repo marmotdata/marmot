@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // BatchProcessor collects items and processes them in batches.
@@ -189,7 +191,7 @@ func (b *BatchProcessor[T]) flushLocked() {
 			ctx = context.Background()
 		}
 
-		if err := b.processFn(ctx, items); err != nil {
+		if err := fault.Try(fault.About{"processor": b.name}, "Processing a batch failed", func() error { return b.processFn(ctx, items) }); err != nil {
 			log.Error().
 				Str("processor", b.name).
 				Err(err).

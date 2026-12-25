@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -367,10 +368,10 @@ func (s *Service) Run(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for {
-		if err := s.Sweep(ctx); err != nil && ctx.Err() == nil {
+		if err := fault.Try(nil, "Expiring changes failed", func() error { return s.Sweep(ctx) }); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("Expiring changes failed")
 		}
-		if err := s.settleNotices(ctx, "", false); err != nil && ctx.Err() == nil {
+		if err := fault.Try(nil, "Saying in notifications what became of changes failed", func() error { return s.settleNotices(ctx, "", false) }); err != nil && ctx.Err() == nil {
 			log.Warn().Err(err).Msg("Saying in notifications what became of changes failed")
 		}
 		select {

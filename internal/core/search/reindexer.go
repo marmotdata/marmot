@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 var ErrReindexInProgress = errors.New("reindex already in progress")
@@ -63,14 +65,18 @@ func (r *Reindexer) Running() bool {
 // RunOnce performs a full reindex from the search_index table to the
 // external search backend. It is idempotent and can be called concurrently
 // (subsequent calls are rejected if one is already running).
-func (r *Reindexer) RunOnce(ctx context.Context) error {
+func (r *Reindexer) RunOnce(ctx context.Context) (err error) {
 	if !r.running.CompareAndSwap(false, true) {
 		return ErrReindexInProgress
 	}
 	defer r.running.Store(false)
+	defer fault.Caught(nil, "Search reindex failed", func() {
+		err = fault.Err
+		r.broadcaster.BroadcastFailed(err, 0, 0, 0)
+	})
 
 	// Ensure the index exists. Healthy goes first as it does not wait long for an index that hangs
-	err := ErrIndexUnavailable
+	err = ErrIndexUnavailable
 	if r.indexer.Healthy(ctx) {
 		err = r.indexer.CreateIndex(ctx)
 	}

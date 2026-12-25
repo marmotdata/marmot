@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // SearchObserver is notified when non-asset entities change.
@@ -183,6 +185,7 @@ func (s *IndexSyncService) inBackground(entityType, entityID string, work func(c
 
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
+		defer fault.Caught(fault.About{"type": entityType, "id": entityID}, "Failed to sync entity to search index", s.missed)
 		work(ctx)
 	}()
 }
