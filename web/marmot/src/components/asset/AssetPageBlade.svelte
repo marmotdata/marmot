@@ -212,9 +212,9 @@
 
 	<mm-blade-section heading={m.asset_page_more_details()} collapsible>
 		<mm-description-list>
-			<mm-description term={m.asset_page_created_by()}>
-				{asset.created_by || m.common_unknown()}
-			</mm-description>
+			{#if asset.created_by}
+				<mm-description term={m.asset_page_created_by()}>{asset.created_by}</mm-description>
+			{/if}
 			<mm-description term={m.asset_page_created()}>
 				{asset.created_at ? formatDateTime(asset.created_at) : m.common_unknown()}
 			</mm-description>
