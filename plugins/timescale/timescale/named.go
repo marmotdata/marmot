@@ -186,10 +186,10 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	return out, nil
 }
 
-// usedTypes lists the types a statement can meet: those it names, those of its tables' columns, those its functions return, those a value can turn into unasked and all that these are made of.
+// usedTypes lists the types a statement can meet: those it names, those of its tables' columns, those its functions return, those a value can turn into unasked and all that these are made of. A dropped column has 0 for its type, which would find every constraint that is of no domain.
 const usedTypes = `used AS (
 			(SELECT oid FROM pg_catalog.pg_type WHERE typname = ANY ($1::text[])
-			UNION SELECT atttypid FROM pg_catalog.pg_attribute WHERE attrelid = ANY ($2::oid[])
+			UNION SELECT atttypid FROM pg_catalog.pg_attribute WHERE attrelid = ANY ($2::oid[]) AND NOT attisdropped
 			UNION SELECT prorettype FROM pg_catalog.pg_proc WHERE proname = ANY ($1::text[])
 			UNION SELECT casttarget FROM pg_catalog.pg_cast WHERE castcontext = 'i' AND castsource < 16384)
 			UNION
