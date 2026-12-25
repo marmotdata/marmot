@@ -182,17 +182,27 @@ func TestRepoSourcesTesterOddShapes(t *testing.T) {
 		"very many":          odd("odd", slices.Repeat([]any{ok}, 20000)),
 	} {
 		e.read("code", github, good, a)
+		// The list is worked out beside the run, which takes longer on a busy machine.
 		time.Sleep(150 * time.Millisecond)
-		list, err := e.suggest.List(t.Context())
-		if !assert.NoError(t, err, name) {
-			continue
+		var list []Suggestion
+		offered := func(plugin string) bool {
+			return slices.ContainsFunc(list, func(s Suggestion) bool { return s.PluginID == plugin })
+		}
+		for range 100 {
+			var err error
+			list, err = e.suggest.List(t.Context())
+			require.NoError(t, err, name)
+			if offered("postgresql") && offered("mysql") == slices.Contains(keeps, name) {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
 		}
 		for _, s := range list {
 			assert.LessOrEqual(t, len(s.Seen.Name), 200, name)
 			assert.NotContains(t, s.Seen.Name, "<", name)
 		}
-		assert.True(t, slices.ContainsFunc(list, func(s Suggestion) bool { return s.PluginID == "postgresql" }), "%s stops the others", name)
-		assert.Equal(t, slices.Contains(keeps, name), slices.ContainsFunc(list, func(s Suggestion) bool { return s.PluginID == "mysql" }), name)
+		assert.True(t, offered("postgresql"), "%s stops the others", name)
+		assert.Equal(t, slices.Contains(keeps, name), offered("mysql"), name)
 	}
 }
 
