@@ -128,7 +128,8 @@ func up(ctx context.Context, o options) (err error) {
 
 	say("building Marmot and its PostgreSQL plugin")
 	if err := errors.Join(
-		build(ctx, root, s.Binary, "./cmd/main.go"),
+		// The tag has it answer the evals as it does the assistant in its own process
+		build(ctx, root, s.Binary, "./cmd/main.go", "-tags", "evalstack"),
 		build(ctx, filepath.Join(root, "plugins", "postgresql"), filepath.Join(o.out, "plugins", "marmot-plugin-postgresql"), "."),
 	); err != nil {
 		return err
@@ -320,8 +321,8 @@ func (s *stack) seed(ctx context.Context, seed *seeds.Seed, o seeds.Options) (bu
 	return b, truth, nil
 }
 
-func build(ctx context.Context, dir, to, what string) error {
-	cmd := exec.CommandContext(ctx, "go", "build", "-o", to, what) //nolint:gosec // G204: the paths are this command's own
+func build(ctx context.Context, dir, to, what string, flags ...string) error {
+	cmd := exec.CommandContext(ctx, "go", append(append([]string{"build"}, flags...), "-o", to, what)...) //nolint:gosec // G204: the paths and flags are this command's own
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOWORK=off")
 	if b, err := cmd.CombinedOutput(); err != nil {

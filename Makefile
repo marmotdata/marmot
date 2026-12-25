@@ -69,7 +69,7 @@ test-sandbox-container:
 		-e MARMOT_SANDBOX_FIXTURES=/work -e MARMOT_SANDBOX_REQUIRE=restricted \
 		$(SANDBOX_TEST_IMAGE) /work/sandbox.test -test.v -test.count=1
 
-# assistant-eval asks a real model the assistant's eval questions about a running, seeded Marmot. See internal/core/assistant/evals/eval_test.go for the settings.
+# assistant-eval asks a real model the assistant's eval questions about a running, seeded Marmot, which answers its tools as the product does only when built with -tags evalstack, as the stack of make evals is. See internal/core/assistant/evals/eval_test.go for the settings.
 assistant-eval:
 	@if [ -z "$(MODEL)" ]; then echo "Set MODEL, such as make assistant-eval MODEL=gpt-oss-32k:latest"; exit 1; fi
 	MARMOT_EVAL_MODEL=$(MODEL) GOWORK=off go test -tags eval -run TestAssistantEval -count=1 -timeout 4h -v ./internal/core/assistant/evals/
@@ -125,6 +125,7 @@ verify-go:
 	GOWORK=off go vet -tags eval ./internal/core/assistant/evals ./internal/core/tasks
 	GOWORK=off $(MAKE) server-lint
 	GOWORK=off go test -timeout 20m ./...
+	GOWORK=off go test -tags evalstack ./internal/api/v1/mcp
 
 verify-web: frontend-typecheck frontend-lint frontend-i18n-check
 

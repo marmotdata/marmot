@@ -52,6 +52,7 @@ func (h *Handler) handleMCP(w http.ResponseWriter, r *http.Request) {
 		Str("mcp-session-id", r.Header.Get("Mcp-Session-Id")).
 		Msg("MCP request received")
 
+	r = r.WithContext(asker(r.Context()))
 	mcpHandler := mcpsdk.NewStreamableHTTPHandler(
 		func(req *http.Request) *mcpsdk.Server {
 			rootURL, _ := common.PublicRootURL(req, h.config)
