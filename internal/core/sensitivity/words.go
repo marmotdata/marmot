@@ -202,7 +202,7 @@ var customerWords = strings.Fields(`customer customers user users member members
 
 // AboutPeople reports whether a table is about people, and whether nothing of it is to be read: closed is set where its name says so and also speaks of people of another kind or of something sensitive.
 func (a Asset) AboutPeople() (people, closed bool) {
-	if !personTable(a.Name) {
+	if a.notPeople || !personTable(a.Name) {
 		return a.HoldsPeople(), false
 	}
 	rest := strings.Join(slices.DeleteFunc(words(a.Name), func(w string) bool { return slices.Contains(customerWords, w) }), " ")

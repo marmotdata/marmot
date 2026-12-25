@@ -58,6 +58,11 @@ func (l *lookup) Asset(ctx context.Context, mrn string) (*Asset, error) {
 	}
 	out := Describe(a, terms, marks)
 	out.MRN = mrn
+	said, err := SaidNotPeople(ctx, l.marks, []string{a.ID})
+	if err != nil {
+		return nil, err
+	}
+	out.Heed(said[a.ID])
 	return out, nil
 }
 

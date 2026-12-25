@@ -28,6 +28,8 @@ type Asset struct {
 	Marked []Column
 	// who is set by judged.
 	who *lazily
+	// notPeople is set by Heed.
+	notPeople bool
 }
 
 // Lookup reads assets from the catalogue.

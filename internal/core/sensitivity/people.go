@@ -273,6 +273,9 @@ type lazily struct {
 
 // people works out what a table has to do with people, once for an asset that judged has made.
 func (a Asset) people() peopleIn {
+	if a.notPeople {
+		return peopleIn{}
+	}
 	if a.namedForPeople() {
 		return peopleIn{about: true}
 	}
@@ -285,7 +288,7 @@ func (a Asset) people() peopleIn {
 
 // namedForPeople reports whether a table's name says that it is about people.
 func (a Asset) namedForPeople() bool {
-	return tablesOfPeople.get(a.Name, func(of string) bool {
+	return !a.notPeople && tablesOfPeople.get(a.Name, func(of string) bool {
 		name := foldedName(of[strings.LastIndex(of, ".")+1:])
 		_, atEnd, _ := people.in(name)
 		return personTable(of) || personTable(name) || atEnd && !kindsOf.anywhere(name) && (strings.Count(name, " ") == 2 || !notNamed.anywhere(name)) || twoScripts(name)
@@ -385,6 +388,10 @@ func (a Asset) peopleBeside() peopleIn {
 // tellsOnePerson reports whether a column names someone, tells one person from the next in a table that is about people or whose name has letters that the lists of words may not know it by, or may hold what was written of one of the people a table holds. Marmot counts no such text, so it is taken to be of them unless its name says otherwise.
 func (a Asset) tellsOnePerson(c Column) bool {
 	m, text := meaningOf(c.Name), isText(c.Type)
+	if a.notPeople {
+		// What the column holds by its own name
+		return m.someone || m.someoneInText && text || !m.aggregate && (m.part || m.own || m.login || m.role && !m.key)
+	}
 	if m.someone || m.someoneInText && text || m.tells && otherLetters(a.Name) {
 		return true
 	}
