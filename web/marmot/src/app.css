@@ -89,6 +89,11 @@ html[data-theme='dark'] {
 	}
 }
 
+/* Only the page inside the shell scrolls. Hidden overflow can still be moved by scrollIntoView or by focus, which takes the top bar off the screen */
+mm-app-shell {
+	overflow: clip;
+}
+
 body {
 	background: var(--mm-paper);
 	color: var(--mm-text);
