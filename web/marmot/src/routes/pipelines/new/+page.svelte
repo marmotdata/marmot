@@ -654,6 +654,8 @@
 		filling = true;
 		await tick();
 		filling = false;
+		// What stands above the settings has its height only once it is drawn
+		await new Promise(requestAnimationFrame);
 		for (const f of selectedPlugin?.config_spec ?? []) {
 			const isSecret = f.sensitive || f.type === 'password';
 			const isNeeded = f.required || (databaseWanted && f.name === 'query_database');
@@ -666,7 +668,10 @@
 			el.scrollIntoView({ block: 'nearest' });
 			return;
 		}
-		focusFirst();
+		// Nothing is left to fill in, so checking starts at the first setting
+		const first = stepContent?.querySelector<HTMLElement>('[data-field-path]');
+		first?.focus({ preventScroll: true });
+		first?.scrollIntoView({ block: 'nearest' });
 	}
 
 	async function validateConfig(): Promise<boolean> {

@@ -67,14 +67,16 @@ async function paste(page: Page, message: string) {
 
 for (const width of [1440, 390]) {
 	test(`a pasted password goes into the form and nowhere else, ${width} px wide`, async ({ page }) => {
-		await page.setViewportSize({ width, height: 844 });
-		const { requests, holds } = await fake(page);
+		await page.setViewportSize({ width, height: 600 });
+		const { requests, holds } = await fake(page, { plugin: { supports_query: true } });
 		await paste(page, PASTE);
 		await expect(page.getByText('postgres://reader:…@db.kelp.test:5433/shop')).toBeVisible();
 		await page.getByRole('link', { name: 'Connect db.kelp.test:5433' }).click();
 
 		await expect(page.getByText('Filled in from what you pasted: Host, Port, User, Password and Database. Check it before you connect.')).toBeVisible();
 		await expect(page.getByRole('textbox', { name: 'Host' })).toHaveValue('db.kelp.test');
+		await expect(page.locator('[data-field-path="host"] input')).toBeFocused();
+		await expect(page.locator('[data-field-path="host"] input')).toBeInViewport({ ratio: 1 });
 		await expect(page.locator('[data-field-path="password"] input')).toHaveValue(PASSWORD);
 		expect(await holds()).toEqual([]);
 
