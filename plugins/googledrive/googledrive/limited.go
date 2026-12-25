@@ -40,7 +40,7 @@ func withoutLimited(files []driveItem, config *Config) ([]driveItem, int) {
 	return kept, len(files) - len(kept)
 }
 
-// unread names the spreadsheets whose sheets could not be read, so that Marmot keeps the sheets earlier runs found. A Marmot that cannot keep them is not told.
+// unread names the spreadsheets whose sheets could not be read this time, so that Marmot keeps the sheets earlier runs found. A Marmot that cannot keep them is not told.
 func (c *collector) unread(ctx context.Context) []pluginsdk.NotRead {
 	if !pluginsdk.AcceptsNotRead(ctx) {
 		return nil
@@ -48,7 +48,7 @@ func (c *collector) unread(ctx context.Context) []pluginsdk.NotRead {
 	slices.Sort(c.unreadSheets)
 	var parts []pluginsdk.NotRead
 	for _, m := range slices.Compact(c.unreadSheets) {
-		parts = append(parts, pluginsdk.NotRead{Under: m, Type: "Table", Reason: "The sheets of some spreadsheets could not be read. The login may lack the right to read them."})
+		parts = append(parts, pluginsdk.NotRead{Under: m, Type: "Table", Reason: "The sheets of some spreadsheets could not be read."})
 	}
 	return parts
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -108,7 +109,7 @@ func newClients(ctx context.Context, config *Config) (*clients, error) {
 		if err != nil {
 			return nil, fmt.Errorf("creating Sheets client: %w", err)
 		}
-		built.sheets = &sheetsClient{service: sheetsService}
+		built.sheets = &sheetsClient{service: sheetsService, sleep: sleep}
 	}
 
 	return built, nil
@@ -278,14 +279,19 @@ func toDriveItem(f *drive.File) driveItem {
 
 type sheetsClient struct {
 	service *sheets.Service
+	// sleep waits between tries.
+	sleep func(context.Context, time.Duration) error
+	// gaveUp is set once a read failed on every try.
+	gaveUp atomic.Bool
 }
 
 func (s *sheetsClient) sheets(ctx context.Context, spreadsheetID string, headerRow int) ([]sheetTab, error) {
 	// A range with no sheet name addresses only the first visible sheet, and grid data comes back only for the sheets the ranges intersect, so every sheet is listed first and its header row is then asked for by name.
-	listing, err := s.service.Spreadsheets.Get(spreadsheetID).
-		Fields("sheets.properties").
-		Context(ctx).
-		Do()
+	var listing *sheets.Spreadsheet
+	err := s.again(ctx, func() (err error) {
+		listing, err = s.service.Spreadsheets.Get(spreadsheetID).Fields("sheets.properties").Context(ctx).Do()
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -316,11 +322,11 @@ func (s *sheetsClient) sheets(ctx context.Context, spreadsheetID string, headerR
 		return tabs, nil
 	}
 
-	resp, err := s.service.Spreadsheets.Get(spreadsheetID).
-		IncludeGridData(true).
-		Ranges(ranges...).
-		Context(ctx).
-		Do()
+	var resp *sheets.Spreadsheet
+	err = s.again(ctx, func() (err error) {
+		resp, err = s.service.Spreadsheets.Get(spreadsheetID).IncludeGridData(true).Ranges(ranges...).Context(ctx).Do()
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}

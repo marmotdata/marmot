@@ -146,6 +146,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	c := newCollector(s.config)
 	c.driveMRN = c.addDrive(s.config.driveName())
 	c.build(ctx, files, s.sheets)
+	if c.allRefused {
+		// The login lost a right or never had it, which says nothing about the sheets.
+		return nil, fmt.Errorf("the login may not read any spreadsheet; enable the Google Sheets API and grant its scope, or turn off include_worksheets: %w", c.refusal)
+	}
+	if limited > 0 && len(c.unreadSheets) > 0 {
+		return nil, fmt.Errorf("the sheets of %d spreadsheets could not be read, and what was left out can't be told from what they hold; run it again", len(c.unreadSheets))
+	}
 
 	log.Info().
 		Int("assets", len(c.assets)).
@@ -184,8 +191,12 @@ type collector struct {
 	collisions []collision
 	// driveMRN is the drive everything in this run belongs to.
 	driveMRN string
-	// unreadSheets holds the spreadsheets whose sheets could not be read.
+	// unreadSheets holds the spreadsheets whose sheets could not be read this time.
 	unreadSheets []string
+	// refusedSheets counts the spreadsheets the login may not read, refusal is what Google said of one and allRefused is set when it may read none.
+	refusedSheets int
+	refusal       error
+	allRefused    bool
 }
 
 // collision is two Drive items that resolved to one Marmot asset.
