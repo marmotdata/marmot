@@ -35,7 +35,7 @@
 		CERTIFICATE_FIELD,
 		certificateField,
 		TrustedHere,
-		cleanConfigForSubmit,
+		configToCreate,
 		refusedLogin,
 		withoutDetails,
 		unshownErrors,
@@ -473,7 +473,7 @@
 		if (!trusting) answer.clear();
 		error = '';
 		try {
-			const tested = cleanConfigForSubmit(config, selectedPlugin.config_spec ?? []);
+			const tested = configToCreate(config, selectedPlugin.config_spec);
 			const res = creates
 				? await testConnection(
 						selectedPluginId,
@@ -658,7 +658,7 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					plugin_id: selectedPluginId,
-					config: cleanConfigForSubmit(config, selectedPlugin.config_spec ?? [])
+					config: configToCreate(config, selectedPlugin.config_spec)
 				})
 			});
 			if (!res.ok) throw new Error(m.pipelines_error_validate());
@@ -734,9 +734,7 @@
 		}
 		saving = true;
 		try {
-			const cleaned = selectedPlugin?.config_spec
-				? cleanConfigForSubmit(config, selectedPlugin.config_spec)
-				: config;
+			const cleaned = configToCreate(config, selectedPlugin?.config_spec);
 			const here = onStep.signal;
 			// The look starts the plugin, so a community plugin's question comes first
 			if (!(await gate.check(name.trim(), selectedPluginId, cleaned)) || here.aborted) return;

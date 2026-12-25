@@ -466,6 +466,21 @@ export function cleanConfigForSubmit(configObj: ConfigObject, fields: ConfigFiel
 	return cleaned;
 }
 
+const ENCRYPTION_SWITCH = /^(tls|ssl|secure|encrypt|encrypted)$/;
+
+/** The settings of a new pipeline as they are sent. An encryption switch that is off because the plugin has it off is left out: some plugins turn it on for a secret that needs it, and refuse a config that says off. */
+export function configToCreate(
+	config: ConfigObject,
+	fields: ConfigField[] | null | undefined
+): ConfigObject {
+	const cleaned = cleanConfigForSubmit(config, fields ?? []);
+	for (const f of fields ?? []) {
+		if (f.type === 'bool' && f.default === false && ENCRYPTION_SWITCH.test(f.name))
+			if (cleaned[f.name] === false) delete cleaned[f.name];
+	}
+	return cleaned;
+}
+
 /** A saved pipeline's settings while they are edited. */
 export interface EditedConfig {
 	/** As the server gave them. */

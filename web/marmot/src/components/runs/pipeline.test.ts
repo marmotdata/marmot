@@ -23,6 +23,7 @@ registerHooks({
 const {
 	changedSwitch,
 	cleanConfigForSubmit,
+	configToCreate,
 	configToSave,
 	CLOUD_SIGN_IN,
 	FOLDED_GROUPS,
@@ -322,4 +323,20 @@ test('a switch is sent only when somebody moved it, so an old page never undoes 
 	assert.equal(changedSwitch(true, false), false);
 	assert.equal(changedSwitch(false, true), true);
 	assert.equal(changedSwitch(undefined, false), false);
+});
+
+test('an encryption switch is sent as off only where the plugin has it on', () => {
+	const off = { ...field('tls', 'bool'), default: false };
+	const on = { ...field('secure', 'bool'), default: true };
+	const other = { ...field('include_views', 'bool'), default: false };
+	assert.deepEqual(
+		configToCreate({ tls: false, secure: false, include_views: false, api_key: 'k' }, [
+			off,
+			on,
+			other,
+			field('api_key', 'password')
+		]),
+		{ secure: false, include_views: false, api_key: 'k' }
+	);
+	assert.deepEqual(configToCreate({ tls: true }, [off]), { tls: true });
 });
