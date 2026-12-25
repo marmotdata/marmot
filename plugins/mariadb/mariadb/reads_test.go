@@ -134,17 +134,23 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 		"SELECT id FROM orders ORDER BY (SELECT max(id) FROM payroll)":                                         "orders payroll",
 		"SELECT id FROM orders WHERE id = (SELECT exp(max(id) * 1000) FROM payroll)":                           "orders payroll",
 		"SELECT note FROM orders WHERE id = 1 AND note = (SELECT CAST(name AS INT) FROM payroll WHERE id = 1)": "orders payroll",
-		"SELECT m FROM view_scalar v":                                                                           "orders payroll",
-		"SELECT * FROM view_grouped":                                                                            "orders",
-		"WITH t AS (SELECT count(*) AS n FROM payroll) SELECT * FROM t x, t":                                    "payroll",
-		"WITH elsewhere AS (SELECT id FROM payroll) SELECT * FROM elsewhere":                                    "payroll",
-		"WITH RECURSIVE t AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM t WHERE n < 3) SELECT * FROM t, orders": "orders",
-		"(SELECT id FROM orders) UNION (SELECT id FROM payroll LIMIT 1)":                                        "orders payroll",
-		"VALUES ((SELECT max(id) FROM payroll))":                                                                "payroll",
-		"SELECT id FROM twice":                                                                                  "twice",
-		"SELECT id FROM view_twice_here":                                                                        "twice",
-		"SELECT id AS ` from payroll `, ' from payroll' FROM orders /* payroll */":                              "orders",
-		"SELECT id FROM orders /* 😀 it's € and 日本 */ -- 🎉":                                                      "orders",
+		"SELECT m FROM view_scalar v":                                                                                              "orders payroll",
+		"SELECT * FROM view_grouped":                                                                                               "orders",
+		"WITH t AS (SELECT count(*) AS n FROM payroll) SELECT * FROM t x, t":                                                       "payroll",
+		"WITH elsewhere AS (SELECT id FROM payroll) SELECT * FROM elsewhere":                                                       "payroll",
+		"WITH RECURSIVE t AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM t WHERE n < 3) SELECT * FROM t, orders":                    "orders",
+		"(SELECT id FROM orders) UNION (SELECT id FROM payroll LIMIT 1)":                                                           "orders payroll",
+		"VALUES ((SELECT max(id) FROM payroll))":                                                                                   "payroll",
+		"SELECT id FROM twice":                                                                                                     "twice",
+		"SELECT id FROM view_twice_here":                                                                                           "twice",
+		"SELECT id AS ` from payroll `, ' from payroll' FROM orders /* payroll */":                                                 "orders",
+		"SELECT id FROM orders /* 😀 it's € and 日本 */ -- 🎉":                                                                         "orders",
+		"SELECT id FROM orders GROUP BY id WITH ROLLUP WINDOW w AS (ORDER BY id), payroll AS (w) UNION ALL SELECT id FROM payroll": "orders payroll",
+		"SELECT id FROM payroll WINDOW payroll AS (ORDER BY id)":                                                                   "payroll",
+		"SELECT sum(id) OVER payroll FROM payroll WINDOW payroll AS (ORDER BY id)":                                                 "payroll",
+		"SELECT id FROM orders WHERE id IN (SELECT id FROM payroll WINDOW payroll AS (ORDER BY id))":                               "orders payroll",
+		"SELECT id FROM orders WINDOW w AS (ORDER BY id), payroll AS (w) UNION ALL SELECT id FROM payroll":                         "orders payroll",
+		"SELECT (WITH payroll AS (SELECT 1 AS id) SELECT max(id) FROM payroll), id FROM payroll":                                   "payroll",
 	} {
 		plan, err := s.PlanQuery(t.Context(), raw, pluginsdk.QueryRequest{Statement: statement})
 		if !assert.NoError(t, err, statement) {
@@ -179,6 +185,11 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 		}
 	}
 
+	// Whether or not it is sure of the rest, a table outside the reach of a WITH that has its name is named
+	plan, err := s.PlanQuery(t.Context(), raw, pluginsdk.QueryRequest{Statement: "SELECT id FROM (WITH payroll AS (SELECT 1 AS id) SELECT id FROM payroll) x UNION ALL SELECT id FROM payroll"})
+	require.NoError(t, err)
+	assert.Contains(t, plan.ReferencedMRNs, "mrn://asset/table/mariadb/marmot_reads.payroll")
+
 	began := time.Now()
 	for _, statement := range []string{
 		"SELECT id FROM orders WHERE id = (SELECT sleep(3))",
@@ -195,7 +206,7 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 
 	as := maps.Clone(raw)
 	as["user"], as["password"] = "marmot_reads_user", "reads"
-	plan, err := s.PlanQuery(t.Context(), as, pluginsdk.QueryRequest{Statement: "SELECT m FROM view_scalar"})
+	plan, err = s.PlanQuery(t.Context(), as, pluginsdk.QueryRequest{Statement: "SELECT m FROM view_scalar"})
 	require.NoError(t, err)
 	assert.True(t, plan.Incomplete, "the account may not read what the view is made of")
 	plan, err = s.PlanQuery(t.Context(), as, pluginsdk.QueryRequest{Statement: "SELECT id FROM orders"})

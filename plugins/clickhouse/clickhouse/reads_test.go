@@ -239,6 +239,12 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 		"SELECT id\u00a0FROM orders",
 		`SELECT id FROM orders WHERE id IN big`,
 		`SELECT id FROM orders WHERE id IN (payroll AS t) OR id IN t`,
+		`SELECT id FROM orders GROUP BY id WITH ROLLUP WINDOW w AS (ORDER BY id), payroll AS (w) UNION ALL SELECT id FROM payroll`,
+		`SELECT salary FROM payroll WINDOW payroll AS (ORDER BY id)`,
+		`SELECT sum(salary) OVER payroll FROM payroll WINDOW payroll AS (ORDER BY id)`,
+		`SELECT id FROM orders WHERE id IN (SELECT id FROM payroll WINDOW payroll AS (ORDER BY id))`,
+		`SELECT id FROM orders WINDOW w AS (ORDER BY id), payroll AS (w) UNION ALL SELECT id FROM payroll`,
+		`SELECT id FROM (WITH payroll AS (SELECT 1 AS id) SELECT id FROM payroll) AS x UNION ALL SELECT id FROM payroll`,
 	} {
 		assert.True(t, plan(statement).Incomplete, statement)
 	}

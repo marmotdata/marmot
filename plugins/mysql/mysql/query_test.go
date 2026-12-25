@@ -251,8 +251,15 @@ func TestQuery_Integration(t *testing.T) {
 		"SELECT trim(both ' ' from data) FROM secret":                                                           "secret",
 		"(SELECT id FROM orders) UNION (SELECT id FROM secret LIMIT 1)":                                         "orders secret",
 		"TABLE secret": "secret",
-		"SELECT id FROM secret WHERE data = '😀' /* 🎉 it's € */":                     "secret",
-		"SELECT id FROM orders WHERE id = (SELECT exp(max(id) * 1000) FROM secret)": "orders secret",
+		"SELECT id FROM secret WHERE data = '😀' /* 🎉 it's € */":                                                                  "secret",
+		"SELECT id FROM orders WHERE id = (SELECT exp(max(id) * 1000) FROM secret)":                                              "orders secret",
+		"SELECT id FROM orders GROUP BY id WITH ROLLUP WINDOW w AS (ORDER BY id), secret AS (w) UNION ALL SELECT id FROM secret": "orders secret",
+		"SELECT id FROM secret WINDOW secret AS (ORDER BY id)":                                                                   "secret",
+		"SELECT sum(id) OVER secret FROM secret WINDOW secret AS (ORDER BY id)":                                                  "secret",
+		"SELECT id FROM orders WHERE id IN (SELECT id FROM secret WINDOW secret AS (ORDER BY id))":                               "orders secret",
+		"SELECT id FROM orders WINDOW w AS (ORDER BY id), secret AS (w) UNION ALL SELECT id FROM secret":                         "orders secret",
+		"SELECT (WITH secret AS (SELECT 1 AS id) SELECT max(id) FROM secret), id FROM secret":                                    "secret",
+		"SELECT id FROM (WITH secret AS (SELECT 1 AS id) SELECT id FROM secret) x UNION ALL SELECT id FROM secret":               "secret",
 	} {
 		plan, err := s.PlanQuery(ctx, raw, pluginsdk.QueryRequest{Statement: statement})
 		if !assert.NoError(t, err, statement) {

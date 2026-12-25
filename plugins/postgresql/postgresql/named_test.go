@@ -67,10 +67,16 @@ func TestPlanNamesEveryTableOfAStatement(t *testing.T) {
 
 	both, visits := []string{"open", "shut", "shut_child"}, []string{"visits_a_1", "visits_b"}
 	for statement, want := range map[string][]string{
-		`SELECT v FROM @.open`:                                            {"open"},
-		`SELECT v FROM @.open LIMIT 0`:                                    {"open"},
-		`SELECT v FROM @.open WHERE false`:                                {"open"},
-		`SELECT v FROM @.open UNION ALL SELECT v FROM @.shut WHERE false`: both,
+		`SELECT v FROM @.open`: {"open"},
+		`SELECT v FROM @.open WHERE at::timestamp with time zone < now() WINDOW w AS (ORDER BY id), shut AS (w) UNION ALL SELECT v FROM @.shut`: both,
+		`SELECT v FROM @.open WINDOW open AS (ORDER BY id)`:                                                  {"open"},
+		`SELECT sum(id) OVER open FROM @.open WINDOW open AS (ORDER BY id)`:                                  {"open"},
+		`SELECT v FROM @.open WINDOW w AS (ORDER BY id), shut AS (w) UNION ALL SELECT v FROM @.shut`:         both,
+		`SELECT (WITH visits_b AS (SELECT 1 AS id) SELECT max(id) FROM visits_b), v FROM @.open`:             {"open"},
+		`SELECT v FROM (WITH open AS (SELECT 'x' AS v) SELECT v FROM open) x UNION ALL SELECT v FROM @.open`: {"open"},
+		`SELECT v FROM @.open LIMIT 0`:                                                                                    {"open"},
+		`SELECT v FROM @.open WHERE false`:                                                                                {"open"},
+		`SELECT v FROM @.open UNION ALL SELECT v FROM @.shut WHERE false`:                                                 both,
 		`SELECT v FROM @.open UNION ALL SELECT v FROM @.shut WHERE 'now'::timestamptz < '2001-01-01'`:                     both,
 		`SELECT v FROM @.open UNION ALL SELECT v FROM @.shut WHERE now() < '2001-01-01'`:                                  both,
 		`SELECT v FROM @.open UNION ALL SELECT v FROM @.shut WHERE clock_timestamp() < '2001-01-01' OR random() > 2`:      both,
