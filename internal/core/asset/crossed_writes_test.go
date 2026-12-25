@@ -2,9 +2,14 @@ package asset
 
 import (
 	"context"
+	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -87,5 +92,98 @@ func TestTwoWritesThatCrossBothStay(t *testing.T) {
 			require.NoError(t, err)
 			c.check(t, a)
 		})
+	}
+}
+
+type toldOfUpdates struct {
+	NotificationObserver
+	times atomic.Int32
+}
+
+func (o *toldOfUpdates) OnAssetUpdated(context.Context, *Asset, string, []string) { o.times.Add(1) }
+
+// A pipeline that finds the asset while a person's edit is being saved must not take the edit for its own, as nobody would be told of it.
+func TestAnEditIsToldOfWhenSomeoneElseWritesAtTheSameMoment(t *testing.T) {
+	svc := NewService(NewPostgresRepository(crossedAsset(t), quietRecorder{})).(*service)
+	told := &toldOfUpdates{}
+	svc.SetNotificationObserver(told)
+	const edits = 100
+	for i := range edits {
+		var both sync.WaitGroup
+		both.Go(func() {
+			_, err := svc.Contribute(context.Background(), "a", "api:user:ana", RoleManual, ContributionFields{Type: "Table", Description: new(strconv.Itoa(i))}, false)
+			assert.NoError(t, err)
+		})
+		for range 3 {
+			both.Go(func() {
+				_, err := svc.AddTag(context.Background(), "a", uuid.NewString())
+				assert.NoError(t, err)
+			})
+		}
+		both.Wait()
+	}
+	assert.EqualValues(t, edits, told.times.Load())
+}
+
+// Everybody's edits count towards the same totals, which stay as they are when an edit changes no total.
+func TestAnUpdateDoesNotWaitForOneOfAnotherAsset(t *testing.T) {
+	db := crossedAsset(t)
+	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('b', 'items', 'mrn://asset/table/postgresql/items', 'Table', '{PostgreSQL}', 'p')`)
+	require.NoError(t, err)
+	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+	other, err := db.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = other.Rollback(context.Background()) }()
+	_, err = other.Exec(t.Context(), `UPDATE assets SET description = 'New' WHERE id = 'b'`)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	_, err = svc.Update(ctx, "a", UpdateInput{Description: new("New")})
+	require.NoError(t, err)
+}
+
+// A new lineage edge or note refers to the asset until it is committed, which must not hold up an edit of it.
+func TestAnUpdateDoesNotWaitForWhoRefersToTheAsset(t *testing.T) {
+	db := crossedAsset(t)
+	other, err := db.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = other.Rollback(context.Background()) }()
+	_, err = other.Exec(t.Context(), `SELECT 1 FROM assets WHERE id = 'a' FOR KEY SHARE`)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	_, err = NewService(NewPostgresRepository(db, quietRecorder{})).AddTag(ctx, "a", "gold")
+	require.NoError(t, err)
+}
+
+func crossedAsset(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	db := pgtest.TempDB(t)
+	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('a', 'orders', 'mrn://asset/table/postgresql/orders', 'Table', '{PostgreSQL}', 'p')`)
+	require.NoError(t, err)
+	return db
+}
+
+// The totals of every type, provider and tag stay right through each change of an asset.
+func TestTheTotalsFollowEveryChange(t *testing.T) {
+	db := crossedAsset(t)
+	for _, change := range []string{
+		`tags = '{pii,raw}'`, `description = 'New'`, `tags = '{raw,gold}'`, `type = 'View'`, `providers = '{MySQL,PostgreSQL}'`, `providers = '{MySQL}', tags = '{}'`, `is_stub = true`, `is_stub = true, tags = '{raw}'`, `is_stub = false`,
+	} {
+		_, err := db.Exec(t.Context(), `UPDATE assets SET `+change)
+		require.NoError(t, err)
+		var wrong int
+		require.NoError(t, db.QueryRow(t.Context(), `
+			WITH really AS (
+				SELECT 'entity_type' AS dimension, 'asset' AS key FROM assets WHERE NOT is_stub
+				UNION ALL SELECT 'type', type FROM assets WHERE NOT is_stub
+				UNION ALL SELECT 'provider', unnest(providers) FROM assets WHERE NOT is_stub
+				UNION ALL SELECT 'tag', unnest(tags) FROM assets WHERE NOT is_stub
+			), counted AS (SELECT dimension, key, count(*) AS n FROM really GROUP BY 1, 2)
+			SELECT count(*) FROM counted c FULL JOIN (SELECT * FROM summary_counts WHERE count <> 0 AND dimension IN ('type', 'provider', 'tag') OR dimension = 'entity_type' AND key = 'asset' AND count <> 0) s USING (dimension, key)
+			WHERE c.n IS DISTINCT FROM s.count`).Scan(&wrong))
+		assert.Zero(t, wrong, change)
 	}
 }

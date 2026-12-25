@@ -1156,12 +1156,9 @@ func (s *service) Contribute(ctx context.Context, assetID, writer, role string, 
 			return nil, err
 		}
 	}
-	if err := s.repo.UpsertContribution(ctx, Contribution{AssetID: assetID, Writer: writer, Role: role, Fields: fields}); errors.Is(err, ErrNotFound) {
-		return nil, ErrAssetNotFound
-	} else if err != nil {
-		return nil, err
-	}
-	return s.recompute(ctx, assetID, skipNotification, gone...)
+	return s.recomputeAfter(ctx, assetID, skipNotification, func(repo Repository) error {
+		return repo.UpsertContribution(ctx, Contribution{AssetID: assetID, Writer: writer, Role: role, Fields: fields})
+	}, gone...)
 }
 
 // ownTags tells the tags a person put on an asset from those it had already, which the asset page sends along, and says which of their own they took off.
@@ -1295,7 +1292,15 @@ func (s *service) DeleteZoneBinding(ctx context.Context, provider, host string) 
 
 // recompute rewrites an asset's writer-owned fields from its contributions. Fields people edit in Marmot itself, such as the user description, are not writer-owned and are left alone. The contributions are read and the asset written while it is held, so whoever writes last has seen what everyone said.
 func (s *service) recompute(ctx context.Context, assetID string, skipNotification bool, gone ...string) (*Asset, error) {
+	return s.recomputeAfter(ctx, assetID, skipNotification, func(Repository) error { return nil }, gone...)
+}
+
+// recomputeAfter changes what a writer says about an asset and rewrites the asset from it in one step. Were the asset let go in between, another writer would store the change as its own and nobody would be told of this one.
+func (s *service) recomputeAfter(ctx context.Context, assetID string, skipNotification bool, change func(Repository) error, gone ...string) (*Asset, error) {
 	return s.updateHeld(ctx, assetID, func(repo Repository, now *Asset) (UpdateInput, error) {
+		if err := change(repo); err != nil {
+			return UpdateInput{}, err
+		}
 		contribs, err := repo.ListContributions(ctx, assetID)
 		if err != nil {
 			return UpdateInput{}, err

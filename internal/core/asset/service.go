@@ -1150,12 +1150,10 @@ func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, er
 		return asset, nil
 	}
 
-	if err := s.repo.ContributeTag(ctx, id, tag); errors.Is(err, ErrNotFound) {
-		return nil, ErrAssetNotFound
-	} else if err != nil {
-		return nil, fmt.Errorf("failed to add tag to asset: %w", err)
+	updated, err := s.recomputeAfter(ctx, id, true, func(repo Repository) error { return repo.ContributeTag(ctx, id, tag) })
+	if errors.Is(err, ErrAssetNotFound) {
+		return nil, err
 	}
-	updated, err := s.recompute(ctx, id, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to add tag to asset: %w", err)
 	}
@@ -1180,10 +1178,7 @@ func (s *service) RemoveTag(ctx context.Context, assetId string, tag string) (*A
 		return asset, nil
 	}
 
-	if err := s.repo.WithdrawTag(ctx, assetId, tag); err != nil {
-		return nil, fmt.Errorf("failed to remove tag from asset: %w", err)
-	}
-	updated, err := s.recompute(ctx, assetId, true, tag)
+	updated, err := s.recomputeAfter(ctx, assetId, true, func(repo Repository) error { return repo.WithdrawTag(ctx, assetId, tag) }, tag)
 	if err != nil {
 		return nil, fmt.Errorf("failed to remove tag from asset: %w", err)
 	}

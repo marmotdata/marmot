@@ -285,19 +285,20 @@ func (r *PostgresRepository) update(ctx context.Context, asset *Asset, words, sq
 		return err
 	}
 
+	// The MRN is left out, as only MoveMRN changes it. An update that names it waits for everybody who refers to the asset, such as a new lineage edge, and with someone in line for the asset that is a deadlock.
 	query := `
    	UPDATE assets
-   	SET name = $1, description = $2, user_description = CASE WHEN $18 THEN $3 ELSE user_description END, metadata = $4, schema = $5,
+   	SET name = $1, description = $2, user_description = CASE WHEN $17 THEN $3 ELSE user_description END, metadata = $4, schema = $5,
    		tags = $6, updated_at = $7, sources = $8, environments = $9,
-   		external_links = $10, providers = $11, mrn = $12,
-   		type = $13, query = CASE WHEN $19 THEN $14 ELSE query END, query_language = CASE WHEN $19 THEN $15 ELSE query_language END, is_stub = $16
-   	WHERE id = $17
+   		external_links = $10, providers = $11,
+   		type = $12, query = CASE WHEN $18 THEN $13 ELSE query END, query_language = CASE WHEN $18 THEN $14 ELSE query_language END, is_stub = $15
+   	WHERE id = $16
    	RETURNING is_stub, user_description`
 
 	err = r.db.QueryRow(ctx, query,
 		asset.Name, asset.Description, asset.UserDescription, metadataJSON, asset.Schema,
 		asset.Tags, asset.UpdatedAt, sourcesJSON, environmentsJSON,
-		externalLinksJSON, asset.Providers, asset.MRN,
+		externalLinksJSON, asset.Providers,
 		asset.Type, asset.Query, asset.QueryLanguage, asset.IsStub, asset.ID, words, sql).Scan(&asset.IsStub, &asset.UserDescription)
 
 	if errors.Is(err, pgx.ErrNoRows) {

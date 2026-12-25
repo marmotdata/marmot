@@ -581,18 +581,18 @@ func TestSQLTester_WithdrawalsAndMerges(t *testing.T) {
 
 // --- at the same time ---
 
-// between lets something happen after an update read the asset and before it writes it.
+// between lets something happen after an update was asked for and before it holds the asset, which is the last moment at which something can.
 type between struct {
 	*asset.PostgresRepository
 	then func()
 }
 
-func (r *between) UpdateKeepingWords(ctx context.Context, a *asset.Asset, sql bool) error {
+func (r *between) Hold(ctx context.Context, id string, do func(asset.Repository) error) error {
 	if then := r.then; then != nil {
 		r.then = nil
 		then()
 	}
-	return r.PostgresRepository.UpdateKeepingWords(ctx, a, sql)
+	return r.PostgresRepository.Hold(ctx, id, do)
 }
 
 // Every run and every OpenLineage event that updates an asset writes its sources in an update of their own, which takes the SQL it read a moment before along. Nothing mends that later, as the run that stored the new text calls it unchanged from then on.
