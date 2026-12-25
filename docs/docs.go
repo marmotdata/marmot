@@ -37691,6 +37691,10 @@ const docTemplate = `{
                     "description": "DeclaredIn is the source that declares it, where two list keys of the table.",
                     "type": "string"
                 },
+                "id": {
+                    "description": "ID names the line for turning it off, which one that a source declares has none of.",
+                    "type": "string"
+                },
                 "tested": {
                     "type": "string"
                 },

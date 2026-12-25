@@ -964,7 +964,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		server.pluginInstances = pluginInstances
 		server.handlers = append(server.handlers, queryAPI.NewHandler(querySvc, userSvc, authSvc, config))
 		catalog := sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))
-		first := firstquestions.NewService(querySvc, assetSvc, sensitivity.NewClassifier(catalog))
+		first := firstquestions.NewService(querySvc, assetSvc, sensitivity.NewClassifier(catalog)).WithTold(measured)
 		server.handlers = append(server.handlers, queryAPI.NewWorkspaceHandler(querySvc, queryService.NewSavedQueryStore(db), queryService.NewPostgresRepository(db), first, userSvc, authSvc, config))
 		pages, err := datapage.New(datapage.Deps{
 			DB: db, Encryptor: scheduleEncryptor, Queries: querySvc, Reader: pagesAPI.Reader{}, Notifier: notificationSvc,

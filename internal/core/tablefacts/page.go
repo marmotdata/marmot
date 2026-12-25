@@ -49,6 +49,8 @@ type People struct {
 
 // Reference is a foreign key a source declares or a test showed. ToColumns pair with Columns by position, and are none when the source does not name them.
 type Reference struct {
+	// ID names the line for turning it off, which one that a source declares has none of.
+	ID        string   `json:"id,omitempty"`
 	Columns   []string `json:"columns"`
 	To        string   `json:"to"`
 	ToColumns []string `json:"to_columns,omitempty"`
@@ -117,12 +119,15 @@ func (r *Reader) WithoutCounts() *Reader {
 
 // Page is what the page of a table says of it. counted is whether Of had anything. A nil reader still gives what the source declares.
 func (r *Reader) Page(ctx context.Context, a *asset.Asset, counted bool) (*Known, error) {
-	t := Of(a.Providers, a.Schema, a.Metadata)
+	told, untold := r.Told(ctx, a)
+	t := Of(a.Providers, a.Schema, told[0].Metadata)
 	k := &Known{Key: t.Key, KeyEnforced: t.Unique}
+	columns := asset.Columns(a.Schema)
 	for _, ref := range t.References {
-		k.References = append(k.References, Reference{Columns: ref.Columns, To: ref.ReferencedTable, ToColumns: ref.ReferencedColumns, DeclaredIn: ref.DeclaredIn, TestedBy: ref.TestedBy, Tested: ref.Tested})
+		test, _ := foreignTest(columns, ref)
+		k.References = append(k.References, Reference{ID: test.id, Columns: ref.Columns, To: ref.ReferencedTable, ToColumns: ref.ReferencedColumns, DeclaredIn: ref.DeclaredIn, TestedBy: ref.TestedBy, Tested: ref.Tested})
 	}
-	var err error
+	err := untold
 	if r != nil {
 		var off, why, who error
 		k.TurnedOff, off = r.turnedOff(ctx, a)
@@ -130,7 +135,7 @@ func (r *Reader) Page(ctx context.Context, a *asset.Asset, counted bool) (*Known
 			k.Uncounted, why = r.uncounted(ctx, a)
 		}
 		k.People, who = r.people(ctx, a, counted || k.Uncounted != nil && k.Uncounted.Why == whySensitive)
-		err = errors.Join(off, why, who)
+		err = errors.Join(untold, off, why, who)
 	}
 	if len(k.Key) == 0 && len(k.References) == 0 && len(k.TurnedOff) == 0 && k.Uncounted == nil && k.People == nil {
 		return nil, err
@@ -215,6 +220,13 @@ func (r *Reader) line(ctx context.Context, a *asset.Asset, sees Sees, id string)
 	if i := slices.IndexFunc(measured, func(m Measured) bool { return m.ID == id }); i >= 0 {
 		return refusal{id: id, path: measured[i].Column, Types: [][2]string{{measured[i].columnType}}}, nil
 	}
+	told, err := r.Told(ctx, a)
+	if err != nil {
+		return refusal{}, err
+	}
+	if tests := foreignTests(told[0]); slices.ContainsFunc(tests, func(f refusal) bool { return f.id == id }) {
+		return tests[slices.IndexFunc(tests, func(f refusal) bool { return f.id == id })], nil
+	}
 	tested, err := r.Tested(ctx, a)
 	if err != nil {
 		return refusal{}, err
@@ -280,10 +292,10 @@ func (r *Reader) turnedOff(ctx context.Context, a *asset.Asset) ([]TurnedOff, er
 		types[c.Name] = c.Type
 	}
 	var out []TurnedOff
-	keys := testedOf(a.Schema, a.Metadata)
+	keys, foreign := testedOf(a.Schema, a.Metadata), foreignTests(a)
 	for _, f := range list {
 		// Nobody is told what was counted, so what was turned off of it is no news either
-		if r.countsOff && !slices.ContainsFunc(keys, func(k Tested) bool { return k.ID == f.id }) {
+		if r.countsOff && !slices.ContainsFunc(keys, func(k Tested) bool { return k.ID == f.id }) && !slices.ContainsFunc(foreign, func(o refusal) bool { return o.id == f.id }) {
 			continue
 		}
 		columns := f.columns()

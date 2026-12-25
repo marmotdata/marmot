@@ -123,6 +123,8 @@ export interface TableFacts {
 	/** The source keeps the key from repeating and does not only write it down. */
 	key_enforced?: boolean;
 	references?: {
+		/** Names the line for turning it off, where only a test shows it. */
+		id?: string;
 		columns: string[];
 		to: string;
 		to_columns?: string[];

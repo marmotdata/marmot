@@ -713,6 +713,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		b.WriteString("\nCaution: tagged deprecated. Don't build anything new on it; look for what replaced it.")
 	}
 
+	a = tc.told(ctx, a)
 	facts, marks := tc.factsOf(ctx, a)
 	if origin.IsAssistant(ctx) {
 		if termsErr != nil {
@@ -913,6 +914,15 @@ func (tc *ToolContext) writeAppliedKnowledge(ctx context.Context, b *strings.Bui
 	if page.Total > len(page.Entries) {
 		fmt.Fprintf(b, "\n%d more: search_knowledge {\"about\": %q}.", page.Total-len(page.Entries), idFor(a))
 	}
+}
+
+// told is an asset without what people turned off of what tests showed.
+func (tc *ToolContext) told(ctx context.Context, a *asset.Asset) *asset.Asset {
+	told, err := tc.measured.Told(ctx, a)
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what was turned off of a table")
+	}
+	return told[0]
 }
 
 // factsOf is what the catalogue knows of a table, and what people marked on its columns.

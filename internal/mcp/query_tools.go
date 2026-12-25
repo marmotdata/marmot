@@ -147,7 +147,7 @@ func (tc *ToolContext) tableFacts(ctx context.Context, result *dataquery.QueryRe
 			log.Warn().Err(err).Str("mrn", c.MRN).Msg("Could not read a table to say what is known of it beside a query's result")
 			continue
 		}
-		facts, _ := tc.factsOf(ctx, a)
+		facts, _ := tc.factsOf(ctx, tc.told(ctx, a))
 		out[c.MRN] = facts.MeasuredIn(source).Lines(statement, tablefacts.Room)
 	}
 	return out

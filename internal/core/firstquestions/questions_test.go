@@ -211,6 +211,27 @@ func TestTheNumberOfRowsIsNotTheNumberSold(t *testing.T) {
 	assert.Empty(t, catalog{lines: lines}.ask(t))
 }
 
+// without tells of no foreign keys, as when somebody turned them all off.
+type without struct{}
+
+func (without) Told(_ context.Context, list ...*asset.Asset) ([]*asset.Asset, error) {
+	out := make([]*asset.Asset, len(list))
+	for i, a := range list {
+		told := *a
+		told.Metadata = nil
+		out[i] = &told
+	}
+	return out, nil
+}
+
+func TestAKeyThatWasTurnedOffIsNotAskedAbout(t *testing.T) {
+	c := catalog{lines: []string{"countries: id integer, name text", "orders: id integer, country_id>countries.id integer"}, plugin: "postgresql"}
+	out, err := NewService(c, c, sensitivity.NewClassifier(c)).WithTold(without{}).For(t.Context(), nil, "")
+	require.NoError(t, err)
+	assert.NotEmpty(t, c.ask(t))
+	assert.Empty(t, out)
+}
+
 func TestTwoKeysToOneTableSayNotWhich(t *testing.T) {
 	assert.Empty(t, catalog{lines: []string{"countries: id integer, name text", "shipments: id integer, origin_country_id>countries.id integer, destination_country_id>countries.id integer"}}.ask(t))
 }

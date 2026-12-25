@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -68,33 +67,13 @@ func testedOf(schema map[string]string, metadata map[string]any) []Tested {
 	}
 	columns := asset.Columns(schema)
 	var out []Tested
-next:
 	for _, k := range listed {
 		if _, err := time.Parse(time.DateOnly, k.Day); err != nil && k.Day != "" {
 			continue
 		}
-		var names []string
-		typeOf := map[string]string{}
-		for _, n := range k.Columns {
-			c := asset.SchemaColumn{Name: n}
-			if len(columns) > 0 {
-				// The last of several lists of columns gives the type, as everywhere here
-				i := lastColumn(columns, func(name string) bool { return name == n })
-				if i < 0 {
-					i = lastColumn(columns, func(name string) bool { return strings.EqualFold(name, n) })
-				}
-				if i < 0 {
-					continue next
-				}
-				c = columns[i]
-			}
-			if strings.TrimSpace(c.Name) == "" {
-				continue next
-			}
-			if !slices.Contains(names, c.Name) {
-				names = append(names, c.Name)
-				typeOf[c.Name] = c.Type
-			}
+		names, typeOf, ok := columnsNamed(columns, k.Columns)
+		if !ok {
+			continue
 		}
 		k.Columns = names
 		k.ID = lineID(testedList, "", k.byName()...)
@@ -108,6 +87,33 @@ next:
 		}
 	}
 	return out
+}
+
+// columnsNamed are the columns that go by some names, each once as the schema writes it, with their types. ok is false when the schema has not all of them; without a schema the names stand as they are.
+func columnsNamed(columns []asset.SchemaColumn, listed []string) (names []string, typeOf map[string]string, ok bool) {
+	typeOf = map[string]string{}
+	for _, n := range listed {
+		c := asset.SchemaColumn{Name: n}
+		if len(columns) > 0 {
+			// The last of several lists of columns gives the type, as everywhere here
+			i := lastColumn(columns, func(name string) bool { return name == n })
+			if i < 0 {
+				i = lastColumn(columns, func(name string) bool { return strings.EqualFold(name, n) })
+			}
+			if i < 0 {
+				return nil, nil, false
+			}
+			c = columns[i]
+		}
+		if strings.TrimSpace(c.Name) == "" {
+			return nil, nil, false
+		}
+		if !slices.Contains(names, c.Name) {
+			names = append(names, c.Name)
+			typeOf[c.Name] = c.Type
+		}
+	}
+	return names, typeOf, true
 }
 
 func (k Tested) byName() []string { return slices.Sorted(slices.Values(k.Columns)) }
@@ -213,14 +219,9 @@ func (r *Reader) Tested(ctx context.Context, a *asset.Asset) ([]Tested, error) {
 	if r == nil || a == nil {
 		return nil, nil
 	}
-	t := Of(a.Providers, a.Schema, a.Metadata)
-	if len(t.Tested) == 0 {
-		return nil, nil
-	}
-	off, err := r.store.refused(ctx, a.ID)
+	told, err := r.Told(ctx, a)
 	if err != nil {
-		return nil, fmt.Errorf("reading the tested keys of a table: %w", err)
+		return nil, err
 	}
-	t.Tested = slices.DeleteFunc(t.Tested, func(k Tested) bool { return off.has(k.ID, k.types...) })
-	return t.told(), nil
+	return Of(a.Providers, a.Schema, told[0].Metadata).told(), nil
 }

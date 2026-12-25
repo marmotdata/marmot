@@ -196,3 +196,62 @@ func TestWhoSaysAForeignKeyIsSaidWhereAnotherSaysOtherwise(t *testing.T) {
 	assert.Equal(t, []string{"customer_id points to shop.customers.id."}, lines(key("shop.customers", "", "2026-12-03")))
 	assert.Equal(t, []string{"customer_id points to shop.customers.id (dbt has a test, no result known)."}, lines(key("shop.customers", "", "")))
 }
+
+func (b *bench) say(a *asset.Asset, metadata map[string]any) *asset.Asset {
+	b.Helper()
+	raw, err := json.Marshal(metadata)
+	require.NoError(b, err)
+	b.exec(`UPDATE assets SET metadata = $2 WHERE id = $1`, a.ID, string(raw))
+	a, err = b.assets.Get(context.Background(), a.ID)
+	require.NoError(b, err)
+	return a
+}
+
+func TestAForeignKeyThatOnlyATestShowedIsTurnedOffAndTakenBack(t *testing.T) {
+	b := newBench(t)
+	key := func(column, to, day string) map[string]any {
+		return map[string]any{"columns": []any{column}, "referenced_table": to, "referenced_columns": []any{"id"}, "source": "dbt", "tested": day}
+	}
+	declared := map[string]any{"columns": []any{"shop_id"}, "referenced_table": "shop.shops", "referenced_columns": []any{"id"}, "declared_in": "PostgreSQL"}
+	lines := b.table("lines", "customer_id integer", "shop_id integer")
+	a := b.say(lines, map[string]any{"foreign_keys": []any{declared, key("customer_id", "shop.clients", "2026-12-03")}, testedList: []any{tested("2026-12-03", "shop_id")}})
+	refs := b.page(lines).References
+	require.Len(t, refs, 2)
+	assert.Empty(t, refs[0].ID, "what a source declares is put right there")
+	require.NotEmpty(t, refs[1].ID)
+	assert.ErrorIs(t, b.reader.TurnOff(t.Context(), a, allBut(), "another", "Raj"), ErrNoLine)
+
+	for _, countsOff := range []bool{false, true} {
+		b.reader.countsOff = countsOff
+		require.NoError(t, b.turnOff(lines, refs[1].ID))
+		off := b.page(lines)
+		require.Len(t, off.References, 1)
+		require.Len(t, off.TurnedOff, 1)
+		assert.Equal(t, []string{"customer_id"}, off.TurnedOff[0].Columns)
+
+		a = b.say(lines, map[string]any{"foreign_keys": []any{declared, key("CUSTOMER_ID", "SHOP.clients", "2026-12-09")}, testedList: []any{tested("2026-12-03", "shop_id")}})
+		told, err := b.reader.Told(t.Context(), a, nil, a)
+		require.NoError(t, err)
+		assert.Equal(t, []any{declared}, told[0].Metadata["foreign_keys"], "tested again and written in another case")
+		assert.Len(t, told[0].Metadata[testedList], 1)
+		assert.Equal(t, told[0].Metadata, told[2].Metadata)
+		assert.Len(t, a.Metadata["foreign_keys"], 2, "the asset itself is as it was")
+
+		b.say(lines, map[string]any{"foreign_keys": []any{key("customer_id", "shop.customers", "2026-12-09")}})
+		assert.Len(t, b.page(lines).References, 1, "another table is another line")
+		a = b.say(lines, map[string]any{"foreign_keys": []any{declared, key("customer_id", "shop.clients", "2026-12-03")}})
+		require.NoError(t, b.reader.TurnOn(t.Context(), a, allBut(), refs[1].ID))
+		assert.Len(t, b.page(lines).References, 2)
+	}
+
+	require.NoError(t, b.turnOff(lines, refs[1].ID))
+	a = b.say(lines, map[string]any{"foreign_keys": []any{key("customer_id", "shop.clients", "2026-12-03")}})
+	told, err := b.reader.Told(t.Context(), a)
+	require.NoError(t, err)
+	assert.NotContains(t, told[0].Metadata, "foreign_keys")
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	told, err = b.reader.Told(gone, a)
+	require.Error(t, err)
+	assert.NotContains(t, told[0].Metadata, "foreign_keys", "nobody knows what was turned off")
+}

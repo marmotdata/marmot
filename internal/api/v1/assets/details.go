@@ -280,13 +280,19 @@ func (h *Handler) tableFacts(r *http.Request, a *asset.Asset) (TableFactsRespons
 	var counted, joined, tested, known error
 	out.Joins, joined = h.measured.Joins(r.Context(), a, h.sees(r))
 	out.TestedKeys, tested = h.measured.Tested(r.Context(), a)
-	reader := h.measured
+	reader, of := h.measured, a
 	// What comes from a table's rows, who changed it and the pipeline it is from are not for people without an account
 	if p, _ := common.PrincipalFromContext(r.Context()); common.IsVisitor(p) {
 		reader = nil
+		// Nor is what was turned off for them
+		told, err := h.measured.Told(r.Context(), a)
+		if err != nil {
+			joined = errors.Join(joined, err)
+		}
+		of = told[0]
 	}
 	out.ColumnFacts, counted = reader.Of(r.Context(), a)
-	out.TableFacts, known = reader.Page(r.Context(), a, len(out.ColumnFacts) > 0)
+	out.TableFacts, known = reader.Page(r.Context(), of, len(out.ColumnFacts) > 0)
 	return out, errors.Join(counted, joined, tested, known)
 }
 

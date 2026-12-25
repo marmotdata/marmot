@@ -156,6 +156,7 @@
 						: m.schema_known_test_unknown({ source: r.tested_by })
 					: m.schema_known_declared_long({ provider: r.declared_in ?? provider })}
 			</p>
+			{#if r.id}{@render notRight(r.id)}{/if}
 		</div>
 	{/each}
 

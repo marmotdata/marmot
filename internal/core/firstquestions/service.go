@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -38,10 +39,22 @@ type Service struct {
 	sources Sources
 	assets  Assets
 	check   sensitivity.Classifier
+	told    Told
+}
+
+// Told gives assets as people are told of them.
+type Told interface {
+	Told(ctx context.Context, list ...*asset.Asset) ([]*asset.Asset, error)
 }
 
 func NewService(sources Sources, assets Assets, check sensitivity.Classifier) *Service {
 	return &Service{sources: sources, assets: assets, check: check}
+}
+
+// WithTold leaves out what people turned off of what tests showed.
+func (s *Service) WithTold(told Told) *Service {
+	s.told = told
+	return s
 }
 
 // For gives up to three questions about one source. Without a source's name it is the one with the most to ask, and the first of those.
@@ -85,6 +98,21 @@ func (s *Service) of(ctx context.Context, principal auth.Principal, source *data
 	assets, err := s.assets.GetByMRNs(ctx, mrns)
 	if err != nil {
 		return nil, fmt.Errorf("reading tables: %w", err)
+	}
+	if s.told != nil {
+		called := slices.Collect(maps.Keys(assets))
+		list := make([]*asset.Asset, len(called))
+		for i, name := range called {
+			list[i] = assets[name]
+		}
+		told, err := s.told.Told(ctx, list...)
+		if err != nil {
+			return nil, err
+		}
+		assets = map[string]*asset.Asset{}
+		for i, name := range called {
+			assets[name] = told[i]
+		}
 	}
 	var tables []*table
 	for _, l := range listed {

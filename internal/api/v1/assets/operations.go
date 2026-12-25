@@ -11,6 +11,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assetrule"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/team"
@@ -301,6 +302,11 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 	facts, err := h.tableFacts(r, result)
 	if err != nil {
 		log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get all that is known of the asset as a table")
+	}
+	// Others get the metadata as its sources sent it, since a list written back without a key would become that person's own
+	if origin.IsAssistant(r.Context()) {
+		told, _ := h.measured.Told(r.Context(), result) //nolint:errcheck // logged above, and with an error it holds nothing that a test showed
+		resp.Asset = told[0]
 	}
 	resp.ColumnFacts, resp.Joins, resp.TestedKeys, resp.TableFacts = facts.ColumnFacts, facts.Joins, facts.TestedKeys, facts.TableFacts
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -137,7 +138,7 @@ func TestSomebodyWhoMayEditATableTurnsOffWhatWasCounted(t *testing.T) {
 func TestSomebodyTurnsOffAKeyThatATestShowed(t *testing.T) {
 	const id = "11111111-1111-1111-1111-111111111111"
 	db := pgtest.TempDB(t)
-	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, schema, metadata, created_by, created_at, updated_at) VALUES ($1, 'orders', 'mrn://asset/table/postgresql/shop.orders', 'Table', '{PostgreSQL}', '{"columns": "[{\"column_name\": \"id\", \"data_type\": \"integer\"}]"}', '{"unique_keys": [{"columns": ["id"], "source": "dbt", "tested": "2026-12-03"}]}', 't', now(), now())`, id)
+	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, schema, metadata, created_by, created_at, updated_at) VALUES ($1, 'orders', 'mrn://asset/table/postgresql/shop.orders', 'Table', '{PostgreSQL}', '{"columns": "[{\"column_name\": \"id\", \"data_type\": \"integer\"}]"}', '{"unique_keys": [{"columns": ["id"], "source": "dbt", "tested": "2026-12-03"}], "foreign_keys": [{"columns": ["id"], "referenced_table": "shop.carts", "referenced_columns": ["id"], "source": "dbt", "tested": "2026-12-03"}]}', 't', now(), now())`, id)
 	require.NoError(t, err)
 	service := asset.NewService(asset.NewPostgresRepository(db, noRecorder{}))
 	details := assetdetail.NewStore(db)
@@ -175,5 +176,19 @@ func TestSomebodyTurnsOffAKeyThatATestShowed(t *testing.T) {
 	out = call(http.MethodPut, told[0].ID)
 	require.Len(t, out.TestedKeys, 1)
 	assert.Equal(t, "2026-12-03", out.TestedKeys[0].Day)
-	assert.Nil(t, out.TableFacts)
+	assert.Empty(t, out.TableFacts.TurnedOff)
+
+	require.Len(t, out.TableFacts.References, 1)
+	foreign := out.TableFacts.References[0].ID
+	out = call(http.MethodDelete, foreign)
+	assert.Empty(t, out.TableFacts.References)
+	assert.Equal(t, foreign, out.TableFacts.TurnedOff[0].ID)
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	h.assetService, h.assetRuleService = noRuns{}, noLinks{}
+	assert.Contains(t, h.enrichAssetResponse(r, a).Metadata, "foreign_keys", "as dbt sent it")
+	assert.NotContains(t, h.enrichAssetResponse(r.WithContext(origin.WithAssistant(r.Context())), a).Metadata, "foreign_keys")
+	h.assetService = service
+	out = call(http.MethodPut, foreign)
+	require.Len(t, out.TableFacts.References, 1)
+	assert.Empty(t, out.TableFacts.TurnedOff)
 }

@@ -194,6 +194,11 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 	if err != nil {
 		return nil, err
 	}
+	told, err := g.svc.measured.Told(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	a = told[0]
 	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithTested(tested).WithoutAddresses()
 	columns := asset.Columns(a.Schema)
 	if len(facts.Words) > 0 || len(facts.Declared) > 0 || slices.ContainsFunc(columns, asset.SchemaColumn.Lists) {
@@ -368,6 +373,8 @@ func (g *governed) tableNotes(ctx context.Context, id Identity, statement string
 		if err != nil {
 			log.Warn().Err(err).Str("mrn", c.MRN).Msg("Could not read which keys tests showed of a table to say them beside a query's result")
 		}
+		told, _ := g.svc.measured.Told(ctx, a) //nolint:errcheck // logged above, and with an error it holds nothing that a test showed
+		a = told[0]
 		facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithTested(tested).WithoutAddresses()
 		facts, from = facts.Told(statement, c.MRN, from, func(o sensitivity.Origin) sensitivity.Held { return g.svc.sensitive.Classify(ctx, o) })
 		for _, l := range facts.Lines(statement, tablefacts.Room) {

@@ -14,6 +14,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -133,4 +134,31 @@ func TestAnAgentReadsAKeyThatATestShowed(t *testing.T) {
 	got, err := (&governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}).GetAsset(t.Context(), orderLinesMRN)
 	require.NoError(t, err)
 	assert.Equal(t, "dbt tested on 3 December 2026 that order_id and line_no together have one row for each combination.", got.Key)
+}
+
+func TestAnAgentIsNotToldAForeignKeyTestThatWasTurnedOff(t *testing.T) {
+	a := newActionHarness(t)
+	table := orderLinesAsset()
+	table.Schema = map[string]string{"columns": `[{"column_name":"customer_id","data_type":"integer"}]`}
+	table.Metadata = map[string]any{"foreign_keys": []any{map[string]any{"columns": []any{"customer_id"}, "referenced_table": "shop.clients", "referenced_columns": []any{"id"}, "source": "dbt", "tested": "2026-12-03"}}}
+	a.catalog.assets = map[string]*asset.Asset{orderLinesMRN: table}
+	a.exec(t, `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1, 'order_lines', $2, 'Table', '{postgresql}', 't')`, table.ID, orderLinesMRN)
+	a.queries.result = &dataquery.QueryResult{Columns: []dataquery.QueryColumn{{Name: "n"}}, ReferencedMRNs: []string{orderLinesMRN}, Context: []dataquery.AssetContext{{MRN: orderLinesMRN, Name: "order_lines"}}}
+	g := &governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}
+	told := func() (column, notes string) {
+		got, err := g.GetAsset(t.Context(), orderLinesMRN)
+		require.NoError(t, err)
+		data, err := g.Query(t.Context(), "warehouse", "SELECT count(customer_id) AS n FROM order_lines", 10)
+		require.NoError(t, err)
+		return got.Columns[0].PointsTo, strings.Join(data.Notes, "\n")
+	}
+	column, notes := told()
+	assert.Equal(t, "shop.clients.id", column)
+	assert.Contains(t, notes, "customer_id points to shop.clients.id.")
+	page, err := a.svc.measured.Page(t.Context(), table, false)
+	require.NoError(t, err)
+	require.NoError(t, a.svc.measured.TurnOff(t.Context(), table, tablefacts.SeesAll(true), page.References[0].ID, "Ana"))
+	column, notes = told()
+	assert.Empty(t, column)
+	assert.NotContains(t, notes, "clients")
 }
