@@ -38,7 +38,11 @@ var writeWords = map[string]bool{
 // remote connections and deliberate delays. They are refused when called.
 var sideEffectCalls = map[string]bool{
 	"PG_TERMINATE_BACKEND": true, "PG_CANCEL_BACKEND": true, "PG_RELOAD_CONF": true,
-	"PG_DROP_REPLICATION_SLOT": true, "PG_LOGICAL_EMIT_MESSAGE": true,
+	"PG_SYNC_REPLICATION_SLOTS": true, "PG_PROMOTE": true, "PG_EXPORT_SNAPSHOT": true,
+	"PG_START_BACKUP": true, "PG_STOP_BACKUP": true, "PG_STAT_FORCE_NEXT_FLUSH": true,
+	"PG_STAT_STATEMENTS_RESET": true, "PG_IMPORT_SYSTEM_COLLATIONS": true, "PG_NEXTOID": true,
+	"PG_STOP_MAKING_PINNED_OBJECTS": true, "PG_EXTENSION_CONFIG_DUMP": true,
+	"GIN_CLEAN_PENDING_LIST": true, "LOWRITE": true,
 	"PG_ROTATE_LOGFILE": true, "SET_CONFIG": true, "PG_NOTIFY": true,
 	"TXID_CURRENT": true, "PG_CURRENT_XACT_ID": true, "PG_SLEEP": true,
 	"PG_SLEEP_FOR": true, "PG_SLEEP_UNTIL": true, "DBLINK": true, "DBLINK_EXEC": true,
@@ -59,7 +63,11 @@ var sideEffectCalls = map[string]bool{
 }
 
 // sideEffectPrefixes are families of such functions.
-var sideEffectPrefixes = []string{"PG_ADVISORY", "PG_TRY_ADVISORY", "LO_", "PG_READ_", "PG_LS_", "PG_STAT_FILE", "PG_STAT_RESET"}
+var sideEffectPrefixes = []string{"PG_ADVISORY", "PG_TRY_ADVISORY", "LO_", "PG_READ_", "PG_LS_", "PG_STAT_FILE", "PG_STAT_RESET",
+	// PostgreSQL's replication, backups, log, statistics and upkeep. The logical ones also hand out the rows of any table
+	"PG_CREATE_", "PG_COPY_", "PG_DROP_", "PG_LOGICAL_", "PG_REPLICATION_SLOT_", "PG_REPLICATION_ORIGIN_", "PG_BACKUP_", "PG_SWITCH_", "PG_WAL_REPLAY_",
+	"PG_LOG_", "PG_RESTORE_", "PG_CLEAR_", "BINARY_UPGRADE_", "BRIN_SUMMARIZE_", "BRIN_DESUMMARIZE_",
+}
 
 // sideEffectRelations are views that show other sessions' statements.
 var sideEffectRelations = map[string]bool{"PG_STAT_ACTIVITY": true, "PG_LOCKS": true}
