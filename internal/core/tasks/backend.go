@@ -195,7 +195,8 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 		return nil, err
 	}
 	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithTested(tested).WithoutAddresses()
-	if len(facts.Words) > 0 || len(facts.Declared) > 0 {
+	columns := asset.Columns(a.Schema)
+	if len(facts.Words) > 0 || len(facts.Declared) > 0 || slices.ContainsFunc(columns, asset.SchemaColumn.Lists) {
 		terms, err := g.svc.catalog.GetTerms(ctx, a.ID)
 		if err != nil {
 			return nil, fmt.Errorf("reading the asset's glossary terms: %w", err)
@@ -210,7 +211,6 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 		detail.Joins = append(detail.Joins, more)
 	}
 	pointsTo, _ := asset.ColumnReferences(a.Metadata)
-	columns := asset.Columns(a.Schema)
 	if n := len(columns) - maxAssetColumns; n > 0 {
 		columns, detail.MoreColumns = columns[:maxAssetColumns], n
 	}
@@ -220,7 +220,7 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 			// Half an address is not known for one
 			comment = truncate(sensitivity.NoAddress(c.Comment), maxColumnWords)
 		}
-		column := agent.AssetColumn{Name: c.Name, Type: c.Type, PointsTo: pointsTo[c.Name], Description: comment}
+		column := agent.AssetColumn{Name: c.Name, Type: facts.TypeOf(c), PointsTo: pointsTo[c.Name], Description: comment}
 		if d, ok := facts.DeclaredOn(c.Name); ok && !strings.Contains(c.Type, "'") {
 			column.Declared = d.Said(maxColumnWords)
 		}

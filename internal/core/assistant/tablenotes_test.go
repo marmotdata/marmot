@@ -249,3 +249,21 @@ func TestATablesCommentIsToldWhereverItsPluginKeepsIt(t *testing.T) {
 		t.Errorf("no comment of the column: %q", note)
 	}
 }
+
+func TestTheTypesOfHeldColumnsDoNotListTheirValues(t *testing.T) {
+	asset := func(marks string) string {
+		return `{"id":"a","mrn":"mrn://table/clickhouse/runs","name":"runs","schema":{"columns":"[{\"column_name\":\"kind\",\"data_type\":\"Enum8('CANARY' = 1)\"},{\"column_name\":\"size\",\"data_type\":\"Enum8('small' = 1)\"}]"},"field_annotations":` + marks + `}`
+	}
+	const marked = `[{"schema":"columns","path":"kind","pii":true}]`
+	for name, tt := range map[string]struct{ asset, terms, want string }{
+		"unmarked":           {asset("[]"), "null", "kind Enum8('CANARY' = 1), size Enum8('small' = 1)"},
+		"marked":             {asset(marked), "[]", "kind Enum8, size Enum8('small' = 1)"},
+		"a term on it whole": {asset("[]"), `[{"term_name":"Personal data"}]`, "kind Enum8, size Enum8"},
+		"no terms read":      {asset("[]"), "{", "kind Enum8, size Enum8"},
+	} {
+		tr := &transport{api: &fakeAPI{get: map[string]string{"/api/v1/assets/a": tt.asset, "/api/v1/assets/terms/a": tt.terms}}, token: "t"}
+		if got := readNoteAsset(t.Context(), tr, "a").columns(maxNoteColumns); got != tt.want {
+			t.Errorf("%s: %q, want %q", name, got, tt.want)
+		}
+	}
+}

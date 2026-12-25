@@ -716,7 +716,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	facts, marks := tc.factsOf(ctx, a)
 	if origin.IsAssistant(ctx) {
 		if termsErr != nil {
-			facts.Words, facts.Declared = nil, nil
+			facts = facts.Without(func(string) bool { return true })
 		}
 		facts = facts.Without(sensitivity.Describe(a, terms, marks).ColumnHeld)
 	}
@@ -946,8 +946,7 @@ func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.
 	if err != nil {
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what people wrote of a table's columns")
 		// A list of a marked column may not be told, and nobody knows which are marked
-		facts.Declared = nil
-		return facts, nil
+		return facts.Without(func(string) bool { return true }), nil
 	}
 	return facts.With(a.Schema, marks), marks
 }
@@ -965,7 +964,7 @@ func writeSchema(b *strings.Builder, schema, keys map[string]string, facts table
 			fmt.Fprintf(b, "\n[%d more columns not shown]", len(cols)-maxSchemaColumns)
 			break
 		}
-		fmt.Fprintf(b, "\n- %s: %s", oneLine(col.Name), truncate(oneLine(col.Type), 80))
+		fmt.Fprintf(b, "\n- %s: %s", oneLine(col.Name), truncate(oneLine(facts.TypeOf(col)), 80))
 		if key := keys[col.Name]; key != "" {
 			fmt.Fprintf(b, " -> %s", truncate(oneLine(key), maxColumnKey))
 			shown++

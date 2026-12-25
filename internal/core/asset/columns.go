@@ -38,6 +38,25 @@ var (
 	listedValue  = regexp.MustCompile(`'((?:[^'\\]|''|\\.)*)'`)
 )
 
+var (
+	// quotedInType is a quoted part of a type with the comma before it and an enum's number after it. The last quote may be missing, as in a type that was cut.
+	quotedInType = regexp.MustCompile(`(?:,\s*)?'(?:[^'\\]|\\.|'')*(?:'|\\?$)(?:\s*=\s*-?\d+)?`)
+	// barelyListed is a list of values that stand without quotes or in double ones.
+	barelyListed = regexp.MustCompile(`(?i)\b(enum(?:8|16)?|set)\s*\((?:"(?:[^"\\]|\\.|"")*(?:"|\\?$)|[^()"])*(?:\)|$)`)
+)
+
+// TypeAlone is a column's type without the values it lists, for a reader who may not have what the column holds: Enum8('open' = 1) is Enum8. Any other quoted part goes with them, such as a time zone.
+func TypeAlone(kind string) string {
+	if !strings.ContainsAny(kind, `'(`) {
+		return kind
+	}
+	kind = barelyListed.ReplaceAllString(quotedInType.ReplaceAllString(kind, ""), "$1")
+	return strings.TrimSpace(strings.ReplaceAll(kind, "()", ""))
+}
+
+// Lists reports whether the column's type lists values.
+func (c SchemaColumn) Lists() bool { return TypeAlone(c.Type) != c.Type }
+
 func valuesOfType(kind string) []string {
 	m := listedEnum.FindStringSubmatch(strings.TrimSpace(kind))
 	if m == nil {

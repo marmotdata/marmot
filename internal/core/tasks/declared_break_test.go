@@ -42,3 +42,20 @@ func TestWhatIsDeclaredOfAColumnReachesAnAgentUntilItIsMarked(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, strings.Join(data.Notes, "\n"), "status is declared")
 }
+
+func TestTheTypeOfAMarkedColumnDoesNotListItsValuesToAnAgent(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	table := orderLinesAsset()
+	table.Schema["columns"] = `[{"column_name":"kind","data_type":"enum('a','b')"}]`
+	a.catalog.assets = map[string]*asset.Asset{orderLinesMRN: table}
+	a.exec(t, `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('lines', 'order_lines', $1, 'Table', '{postgresql}', 't')`, orderLinesMRN)
+	g := &governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}
+	got, err := g.GetAsset(ctx, orderLinesMRN)
+	require.NoError(t, err)
+	assert.Equal(t, "enum('a','b')", got.Columns[0].Type)
+	require.NoError(t, a.svc.marks.(*assetdetail.Store).SetFieldAnnotation(ctx, "lines", assetdetail.FieldAnnotationInput{Schema: "columns", Path: "kind", PII: new(true)}, "alice"))
+	got, err = g.GetAsset(ctx, orderLinesMRN)
+	require.NoError(t, err)
+	assert.Equal(t, "enum", got.Columns[0].Type)
+}

@@ -255,3 +255,12 @@ func TestAFactThatNoLongerNamesAColumnDoesNotRestOnIt(t *testing.T) {
 	_, why := look(wordsOf("Loaded by hand"), was, target{id: "t1", name: "orders", schema: columns("total integer")})
 	assert.Empty(t, why)
 }
+
+func TestAChangedTypeIsToldWithoutTheValuesItLists(t *testing.T) {
+	columns := func(kind string) map[string]string {
+		return map[string]string{"columns": `[{"column_name":"kind","data_type":"` + kind + `"}]`}
+	}
+	was, _ := look(wordsOf("Set late"), seen{}, target{id: "t1", name: "orders", field: "kind", schema: columns("enum('ada','grace')")})
+	_, why := look(wordsOf("Set late"), was, target{id: "t1", name: "orders", field: "kind", schema: columns("integer")})
+	assert.Equal(t, "The column kind of orders is now integer and was enum.", why)
+}

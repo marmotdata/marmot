@@ -249,6 +249,9 @@ type noteAsset struct {
 	Joins []tablefacts.KnownJoin `json:"joins"`
 	// TestedKeys are those tests showed and nobody turned off.
 	TestedKeys []tablefacts.Tested `json:"tested_keys"`
+	Tags       []string            `json:"tags"`
+	// held is whether a column is sensitive, for a table with a type that lists values.
+	held func(column string) bool
 }
 
 // readNoteAsset reads an asset as the person, or nil when they may not read it.
@@ -256,6 +259,15 @@ func readNoteAsset(ctx context.Context, tr *transport, id string) *noteAsset {
 	var a noteAsset
 	if !getJSON(ctx, tr, "/api/v1/assets/"+url.PathEscape(id), &a) {
 		return nil
+	}
+	if slices.ContainsFunc(asset.Columns(a.Schema), asset.SchemaColumn.Lists) {
+		var terms []asset.AssetTerm
+		if getJSON(ctx, tr, "/api/v1/assets/terms/"+url.PathEscape(id), &terms) {
+			about := asset.Asset{MRN: &a.MRN, Name: &a.Name, Tags: a.Tags, Metadata: a.Metadata, Schema: a.Schema, Description: &a.Description, UserDescription: &a.UserDescription}
+			a.held = sensitivity.Describe(&about, terms, a.FieldAnnotations).ColumnHeld
+		} else {
+			a.held = func(string) bool { return true }
+		}
 	}
 	return &a
 }
@@ -332,6 +344,9 @@ func (a *noteAsset) columns(limit int) string {
 	var out, refs []string
 	room := limit
 	for _, c := range asset.Columns(a.Schema) {
+		if a.held != nil && a.held(c.Name) {
+			c.Type = asset.TypeAlone(c.Type)
+		}
 		column := strings.TrimSpace(catalogueLine(c.Name) + " " + truncate(catalogueLine(c.Type), 40))
 		ref := ""
 		if keys[c.Name] != "" {

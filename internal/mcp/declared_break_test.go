@@ -70,3 +70,24 @@ func TestNothingIsDeclaredToTheAssistantWhenTheTermsCannotBeRead(t *testing.T) {
 	assert.Contains(t, card(both), "is declared to be", "the terms can be read")
 	assert.NotContains(t, card(&noTermsRead{*both}), "is declared to be", "the terms cannot be read")
 }
+
+func TestTheTypeOfAHeldColumnDoesNotListItsValuesToTheAssistant(t *testing.T) {
+	a := orderLines()
+	a.Schema = map[string]string{"columns": `[{"column_name":"outcome","data_type":"Nullable(Enum8('positive' = 1, 'negative' = 2))"},{"column_name":"size","data_type":"enum('s','l')"}]`}
+	both := &readAssets{assets: []*asset.Asset{a}}
+	tc := readContext(both)
+	card := func(ctx context.Context) string { return must(t)(tc.discoverData(ctx, nil, DiscoverDataInput{ID: a1})) }
+	ours := origin.WithAssistant(context.Background())
+	tc.marks = columnMarks{}
+	assert.Contains(t, card(ours), "'positive'", "unmarked")
+	tc.marks = columnMarks{{Path: "outcome", PII: true}}
+	assert.Contains(t, card(context.Background()), "'positive'", "a person's own client may read the rows")
+	got := card(ours)
+	assert.Contains(t, got, "- outcome: Nullable(Enum8)\n")
+	assert.Contains(t, got, "- size: enum('s','l')")
+	assert.NotContains(t, got, "positive")
+	tc.marks = noAnswer{}
+	assert.NotContains(t, card(ours), "positive", "the marks cannot be read")
+	tc.marks, tc.assetService = columnMarks{}, &noTermsRead{*both}
+	assert.NotContains(t, card(ours), "positive", "the terms cannot be read")
+}

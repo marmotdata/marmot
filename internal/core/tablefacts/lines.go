@@ -45,6 +45,8 @@ type Table struct {
 	Measured []Measured
 	// Joins are those to other tables that Marmot found and nobody declared, which WithJoins adds.
 	Joins []KnownJoin
+	// held is the columns Without was told of.
+	held func(column string) bool
 }
 
 // Of reads the facts of a table from what its plugins store. Nothing is guessed: a key or reference that names a column the table does not have is left out.

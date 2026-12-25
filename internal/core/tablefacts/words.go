@@ -126,11 +126,24 @@ func (t Table) named(statement string) []Word {
 	return out
 }
 
-// Without is the table without the words on columns that held names and what is declared of them, which a card for a model of Marmot's leaves out: a card is catalogue text as a whole, and what is written of a marked column may quote what it holds.
+// Without is the table without the words on columns that held names and what is declared of them, and tells their types without the values listed in them, for a card for a model of Marmot's: a card is catalogue text as a whole, and what is written of a marked column may quote what it holds.
 func (t Table) Without(held func(column string) bool) Table {
 	t.Words = slices.DeleteFunc(slices.Clone(t.Words), func(w Word) bool { return held(w.Path) })
 	t.Declared = slices.DeleteFunc(slices.Clone(t.Declared), func(d Declared) bool { return held(d.Column) })
+	if before := t.held; before != nil {
+		t.held = func(column string) bool { return before(column) || held(column) }
+	} else {
+		t.held = held
+	}
 	return t
+}
+
+// TypeOf is a column's type, without the values it lists when the column is held.
+func (t Table) TypeOf(c asset.SchemaColumn) string {
+	if t.held != nil && t.held(c.Name) {
+		return asset.TypeAlone(c.Type)
+	}
+	return c.Type
 }
 
 // Told is the table with the words and measurements that may stand beside the result of a query of it, and the origin of the two together. from is the result's and mrn the table's in it. Words on a column count as a read of it, so that they are judged again with the result whenever it is; those that would change how sensitive it is are left out, and so are those Lines would have no Room for.

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 )
 
@@ -62,7 +63,7 @@ func look(text *words, was seen, now target) (seen, string) {
 		case !there:
 			is.Columns[name] = was.Columns[name]
 		case !sameType(was.Columns[name], c.Type):
-			return is, fmt.Sprintf("The column %s of %s is now %s and was %s.", name, now.name, c.Type, was.Columns[name])
+			return is, fmt.Sprintf("The column %s of %s is now %s and was %s.", name, now.name, asset.TypeAlone(c.Type), asset.TypeAlone(was.Columns[name]))
 		case was.Columns[name] != "":
 			// Kept, so that small steps do not add up to a change nobody hears of
 			is.Columns[c.Name] = was.Columns[name]
