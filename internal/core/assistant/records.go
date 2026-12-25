@@ -21,14 +21,14 @@ import (
 func (s *Service) record(ctx context.Context, conn modelconn.Connection, tr *transport, op *Operation, path string, res *apiResult) (string, sensitivity.Origin) {
 	own, names, held := s.ownWords(ctx, op, res)
 	if len(names) == 0 {
-		return describeResult(res), s.apiOrigin(ctx, tr, op, path, res)
+		return describeAnswer(ctx, tr, path, res), s.apiOrigin(ctx, tr, op, path, res)
 	}
 	rest := s.apiOrigin(ctx, tr, op, path, own)
 	all := together(ctx, rest, derived(held))
 	if s.models.MayHave(ctx, conn.ID, withoutLookup.Classify(ctx, all)) {
-		return describeResult(res), all
+		return describeAnswer(ctx, tr, path, res), all
 	}
-	return describeResult(own) + fmt.Sprintf("\n%s: %s", LeftOut, strings.Join(names, ", ")), rest
+	return describeAnswer(ctx, tr, path, own) + fmt.Sprintf("\n%s: %s", LeftOut, strings.Join(names, ", ")), rest
 }
 
 // jobValues are what Marmot itself writes in the fields of a job's run that otherwise hold what an OpenLineage event said.

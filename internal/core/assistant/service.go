@@ -858,9 +858,9 @@ func (s *Service) execute(ctx context.Context, c Caller, a *Action, nonce string
 		from = s.apiOrigin(ctx, tr, ops[a.Operation], a.Path, res)
 	}
 	if note, ok := shownInPlace[a.Operation]; ok && status == ActionDone {
-		return llm.WrapData(nonce, describeResult(res)) + "\n" + note, from, false
+		return llm.WrapData(nonce, describeAnswer(ctx, tr, a.Path, res)) + "\n" + note, from, false
 	}
-	return llm.WrapData(nonce, describeResult(res)), from, res.Status >= 400
+	return llm.WrapData(nonce, describeAnswer(ctx, tr, a.Path, res)), from, res.Status >= 400
 }
 
 // noAccess is what the model hears when it asks for a change the person's account may not make.
@@ -2567,9 +2567,9 @@ func docsPage(p *marmotdocs.Page, edition string) string {
 	return p.Title + cloudOnly(p.URL, edition) + "\n" + p.URL + "\n\n" + text
 }
 
-// describeResult is a response as the model reads it: the status, and the body without the values a schema lists, cut to a size it can use.
+// describeResult is a response as the model reads it: the status, and the body cut to a size it can use.
 func describeResult(res *apiResult) string {
-	body := strings.TrimSpace(string(withoutListedValues(res.Body)))
+	body := strings.TrimSpace(string(res.Body))
 	if body == "" {
 		body = "(no body)"
 	}

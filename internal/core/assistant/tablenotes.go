@@ -250,7 +250,7 @@ type noteAsset struct {
 	// TestedKeys are those tests showed and nobody turned off.
 	TestedKeys []tablefacts.Tested `json:"tested_keys"`
 	Tags       []string            `json:"tags"`
-	// held is whether a column is sensitive, for a table with a type that lists values.
+	// held is whether a column is sensitive, once judge was asked.
 	held func(column string) bool
 }
 
@@ -261,15 +261,23 @@ func readNoteAsset(ctx context.Context, tr *transport, id string) *noteAsset {
 		return nil
 	}
 	if slices.ContainsFunc(asset.Columns(a.Schema), asset.SchemaColumn.Lists) {
-		var terms []asset.AssetTerm
-		if getJSON(ctx, tr, "/api/v1/assets/terms/"+url.PathEscape(id), &terms) {
-			about := asset.Asset{MRN: &a.MRN, Name: &a.Name, Tags: a.Tags, Metadata: a.Metadata, Schema: a.Schema, Description: &a.Description, UserDescription: &a.UserDescription}
-			a.held = sensitivity.Describe(&about, terms, a.FieldAnnotations).ColumnHeld
-		} else {
-			a.held = func(string) bool { return true }
-		}
+		a.judge(ctx, tr, id)
 	}
 	return &a
+}
+
+// judge finds which columns are held, every one when the asset's glossary terms cannot be read.
+func (a *noteAsset) judge(ctx context.Context, tr *transport, id string) {
+	if a.held != nil {
+		return
+	}
+	var terms []asset.AssetTerm
+	if !getJSON(ctx, tr, "/api/v1/assets/terms/"+url.PathEscape(id), &terms) {
+		a.held = func(string) bool { return true }
+		return
+	}
+	about := asset.Asset{MRN: &a.MRN, Name: &a.Name, Tags: a.Tags, Metadata: a.Metadata, Schema: a.Schema, Description: &a.Description, UserDescription: &a.UserDescription}
+	a.held = sensitivity.Describe(&about, terms, a.FieldAnnotations).ColumnHeld
 }
 
 // inFull is the table with its database and schema before its name, as its MRN has them.
