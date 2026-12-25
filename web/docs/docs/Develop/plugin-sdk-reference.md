@@ -459,7 +459,7 @@ Marmot detects the format when the first element has a string `column_name` and 
 | `column_name` | string | Required. The column name. |
 | `data_type` | string | Rendered as the type badge. Falls back to `unknown` when absent. |
 | `is_nullable` | bool or string | Drives the Required/Optional badge. Boolean `false`, or the Trino-style string `"NO"`, marks the column Required. Omit the key to show no badge. |
-| `is_primary_key` | bool | `true` adds a Primary Key annotation. `primary_key` is also accepted. |
+| `is_primary_key` | bool | `true` marks the column as part of the primary key. `primary_key` is also accepted. |
 | `is_sorting_key` | bool | `true` adds a Sorting Key annotation. |
 | `description` | string | Column description. `comment` is also accepted. |
 | `default_expression` | any | Shown as the column default. |
