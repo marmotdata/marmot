@@ -104,7 +104,7 @@ func Meta() pluginsdk.Meta {
 		Icon:                         "gitlab",
 		Category:                     "source-control",
 		Status:                       "experimental",
-		Features:                     []string{"Assets", "Lineage", "Documentation"},
+		Features:                     []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
@@ -295,7 +295,7 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 	var projects []project
 	seenGroups := map[int]bool{}
 	seenProjects := map[int]bool{}
-	for _, root := range roots {
+	for i, root := range roots {
 		if seenGroups[root.ID] {
 			continue
 		}
@@ -326,6 +326,9 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 		remaining := cfg.MaxProjects - len(projects)
 		if remaining <= 0 {
 			log.Warn().Int("limit", cfg.MaxProjects).Msg("Stopped listing GitLab projects at the configured limit")
+			for _, r := range roots[i:] {
+				b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Under: b.mrn(groupType, r.FullPath), Type: projectType, Reason: "The pipeline's max_projects was reached before every group was read. Raise it to read the rest."})
+			}
 			break
 		}
 		list, err := getPaged[project](ctx, b.client, "/groups/"+escapeID(fmt.Sprint(root.ID))+"/projects", q, remaining)

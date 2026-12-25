@@ -171,7 +171,8 @@ func (f *fakeGitLab) serve(w http.ResponseWriter, r *http.Request) {
 			{"iid": 8, "title": "From a fork", "state": "opened", "source_branch": "fork-head", "target_branch": "main", "source_project_id": 99},
 		})
 	case path == "/api/v4/projects/20/issues":
-		paged([]map[string]any{{"iid": 3, "title": "Loads are slow", "description": "They take hours.", "state": "opened",
+		assert.Equal(f.t, "false", q.Get("confidential"))
+		paged([]map[string]any{{"iid": 3, "confidential": false, "title": "Loads are slow", "description": "They take hours.", "state": "opened",
 			"assignees": []any{map[string]any{"username": "dave"}}, "labels": []string{"perf"}, "milestone": map[string]any{"title": "Q1"},
 			"web_url": f.web("acme/data/pipelines/-/issues/3")}})
 	case strings.HasSuffix(path, "/issues"):

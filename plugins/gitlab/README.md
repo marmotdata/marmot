@@ -26,6 +26,6 @@ Only existing UTF-8 text files are changed. Symbolic links, submodules, files in
 
 ## Limits
 
-Up to 1000 branches, merge requests and issues are read per project. A rate-limited request is retried after `Retry-After`, or until `RateLimit-Reset`, up to a minute. GitLab.com and self-managed instances set their own limits.
+Confidential issues are left out, and one that is made confidential leaves the catalog with the next run. Up to 1000 branches, merge requests and issues are read per project. A rate-limited request is retried after `Retry-After`, or until `RateLimit-Reset`, up to a minute. GitLab.com and self-managed instances set their own limits.
 
 A tool runs only once it is switched on, and a change happens only in the projects listed under **Projects** in the pipeline's **Tools** settings (`tools.projects`), which is empty unless you set it. Pipelines are started or cancelled only on the branches and tags `tools.pipeline_refs` lists, with only the variables `tools.pipeline_variables` names, and a pipeline has the project's CI/CD variables, so list only refs an agent may run. `close_issue` and `reopen_issue` act only on issues `open_issue` opened, proven by the receipt it returns, which stops working if the token, or the connection, changes.

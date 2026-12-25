@@ -2,6 +2,7 @@ package gitlab
 
 import (
 	"context"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -94,6 +95,7 @@ type issue struct {
 	Title          string   `json:"title"`
 	Description    string   `json:"description"`
 	State          string   `json:"state"`
+	Confidential   *bool    `json:"confidential"`
 	Author         *user    `json:"author"`
 	Assignees      []user   `json:"assignees"`
 	Labels         []string `json:"labels"`
@@ -273,9 +275,15 @@ func (b *builder) children(ctx context.Context, p *project, parent string) {
 	// A project with issues turned off answers 403 or 404, as one does whose issues the token may not read.
 	issuesOff := p.IssuesAccessLevel == "disabled" || (p.IssuesEnabled != nil && !*p.IssuesEnabled)
 	if b.config.IncludeIssues && !issuesOff {
-		issues, err := getPaged[issue](ctx, b.client, base+"/issues", open, maxChildren)
+		shared := maps.Clone(open)
+		shared.Set("confidential", "false")
+		issues, err := getPaged[issue](ctx, b.client, base+"/issues", shared, maxChildren)
 		b.warn(err, p, parent, issueType, "issues")
 		for i := range issues {
+			// Only some of a project's members may read a confidential issue, so one has to say that it is not.
+			if c := issues[i].Confidential; c == nil || *c {
+				continue
+			}
 			b.addIssue(p, parent, &issues[i])
 		}
 	}

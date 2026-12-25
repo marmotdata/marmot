@@ -415,6 +415,9 @@
           "state": {
             "equalTo": "opened"
           },
+          "confidential": {
+            "equalTo": "false"
+          },
           "order_by": {
             "equalTo": "updated_at"
           },
@@ -435,6 +438,7 @@
           {
             "id": 9005,
             "iid": 5,
+            "confidential": false,
             "project_id": 200,
             "title": "Crash on start",
             "description": "It crashes.",
@@ -617,6 +621,9 @@
         "queryParameters": {
           "state": {
             "equalTo": "opened"
+          },
+          "confidential": {
+            "equalTo": "false"
           },
           "order_by": {
             "equalTo": "updated_at"
