@@ -83,8 +83,8 @@ func (w spoken) under(nonce string) string {
 const maxQuoted = 80
 
 var (
-	quoteMarks = regexp.MustCompile("[\"`“”„‟«»″＂]")
-	brackets   = strings.NewReplacer("<", "‹", ">", "›")
+	quoteMarks = regexp.MustCompile("[\"`“”„‟«»″‶＂❝❞〝〞〟ˮʺ״⹂🙶🙷「」『』]")
+	brackets   = strings.NewReplacer("<", "‹", ">", "›", "＜", "‹", "＞", "›")
 )
 
 // quotedValue is a value between quotation marks that it cannot close, on one line that it cannot end, without a credential, a character nobody can see or what a model's template or the data tag is written with.
