@@ -22,7 +22,6 @@ type FieldAnnotationsResponse struct {
 	Annotations []assetdetail.FieldAnnotation `json:"annotations"`
 	// PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.
 	PersonalColumns []PersonalColumn `json:"personal_columns,omitempty"`
-	HeldBy          *HeldBy          `json:"held_by,omitempty"`
 	// What is told of a table's columns goes by the marks as well: the values of a personal one are not.
 	TableFactsResponse
 } // @name FieldAnnotationsResponse
@@ -136,7 +135,7 @@ func (h *Handler) listFieldAnnotations(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Warn().Err(err).Str("asset_id", a.ID).Msg("Failed to get all that is known of the asset as a table")
 	}
-	common.RespondJSON(w, http.StatusOK, FieldAnnotationsResponse{annotations, personalColumns(a, annotations), h.heldBy(r, a), facts})
+	common.RespondJSON(w, http.StatusOK, FieldAnnotationsResponse{annotations, personalColumns(a, annotations), facts})
 }
 
 // @Summary Set a field annotation
@@ -218,6 +217,7 @@ type TableFactsResponse struct {
 	Joins       []tablefacts.KnownJoin `json:"joins"`
 	TestedKeys  []tablefacts.Tested    `json:"tested_keys"`
 	TableFacts  *tablefacts.Known      `json:"table_facts,omitempty"`
+	HeldBy      *HeldBy                `json:"held_by,omitempty"`
 } // @name TableFactsResponse
 
 // @Summary Turn off what Marmot counted
@@ -293,6 +293,9 @@ func (h *Handler) tableFacts(r *http.Request, a *asset.Asset) (TableFactsRespons
 	}
 	out.ColumnFacts, counted = reader.Of(r.Context(), a)
 	out.TableFacts, known = reader.Page(r.Context(), of, len(out.ColumnFacts) > 0)
+	if h.details != nil {
+		out.HeldBy = h.heldBy(r, a)
+	}
 	return out, errors.Join(counted, joined, tested, known)
 }
 

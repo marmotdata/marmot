@@ -293,7 +293,7 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 			if len(annotations) > 0 {
 				resp.FieldAnnotations = annotations
 			}
-			resp.PersonalColumns, resp.HeldBy = personalColumns(result, annotations), h.heldBy(r, result)
+			resp.PersonalColumns = personalColumns(result, annotations)
 		}
 	}
 	facts, err := h.tableFacts(r, result)
@@ -301,7 +301,7 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 		log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get all that is known of the asset as a table")
 	}
 	resp.Asset = common.ForReader(r.Context(), h.measured, result)[0]
-	resp.ColumnFacts, resp.Joins, resp.TestedKeys, resp.TableFacts = facts.ColumnFacts, facts.Joins, facts.TestedKeys, facts.TableFacts
+	resp.ColumnFacts, resp.Joins, resp.TestedKeys, resp.TableFacts, resp.HeldBy = facts.ColumnFacts, facts.Joins, facts.TestedKeys, facts.TableFacts, facts.HeldBy
 
 	return resp
 }

@@ -348,6 +348,7 @@
 		of.joins = data.joins ?? [];
 		of.tested_keys = data.tested_keys ?? [];
 		of.table_facts = data.table_facts;
+		of.held_by = data.held_by;
 	}
 
 	function takeMarks(
@@ -358,7 +359,6 @@
 		if (!isNewest(of, turn)) return;
 		of.field_annotations = data.annotations ?? [];
 		of.personal_columns = data.personal_columns;
-		of.held_by = data.held_by;
 		takeFacts(of, data);
 	}
 

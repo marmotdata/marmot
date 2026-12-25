@@ -122,9 +122,13 @@ func TestOnlyAnAdministratorOnThePageSaysThatATableIsNotAboutPeople(t *testing.T
 	exec(`UPDATE assets SET name = 'password_rules', description = 'PostgreSQL table shop.password_rules in database shop' WHERE id = $1`, id)
 	assert.Equal(t, &HeldBy{By: "name"}, heldBy())
 	seen = `{"name": "password_rules", "signs": []}`
-	code, _ = call(http.MethodPut, "Authorization", ada)
+	code, out := call(http.MethodPut, "Authorization", ada)
 	assert.Equal(t, http.StatusOK, code)
+	assert.Nil(t, out.HeldBy, "the page goes by the answer to the press")
 	assert.Nil(t, heldBy())
+	_, out = call(http.MethodDelete, "Authorization", ada)
+	assert.Equal(t, &HeldBy{By: "name"}, out.HeldBy)
+	_, _ = call(http.MethodPut, "Authorization", ada)
 	exec(`UPDATE assets SET user_description = 'Confidential' WHERE id = $1`, id)
 	assert.Equal(t, &HeldBy{By: "description"}, heldBy())
 }
