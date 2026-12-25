@@ -32,6 +32,8 @@ ALTER ROLE db_datareader ADD MEMBER marmot_query;
 GRANT SHOWPLAN TO marmot_query;
 ```
 
+SQL Server sends the result of a query that ends in `FOR JSON` or `FOR XML` in pieces of about 2,000 characters. Each piece counts as a row, so raise the row limit if the text is cut off.
+
 A query that calls a built-in function which can show more than its plan names, such as `OBJECT_DEFINITION` or `sys.dm_exec_sql_text`, needs access to the whole source. So does one that sends text to a model, such as `AI_GENERATE_EMBEDDINGS`. Functions that read files, such as `sys.fn_get_audit_file`, are refused.
 
 The activity counters the table and index reads return need `GRANT VIEW SERVER STATE TO marmot_reader` in master. Writing a description back needs `ALTER` on the table, and the table listed in the tools settings.
