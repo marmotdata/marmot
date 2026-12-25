@@ -4,6 +4,7 @@ package sandbox
 
 import (
 	"os"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,21 +12,27 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Counting the user's processes never lowers the limit of the process that asks, in which Go could then start no thread and would end it.
-func TestCountingTasksLeavesTheOwnLimitAlone(t *testing.T) {
+// Go may need a new thread at any moment, also while the user's processes are counted, and ends the process when it gets none. A goroutine that ends on a thread of its own takes the thread with it, so here it always needs one.
+func TestCountingTasksLeavesRoomForThreads(t *testing.T) {
 	var before unix.Rlimit
 	require.NoError(t, unix.Getrlimit(unix.RLIMIT_NPROC, &before))
-	stop, changed := make(chan struct{}), make(chan bool)
+	stop, lowered := make(chan struct{}), make(chan bool)
 	go func() {
 		seen := false
 		for {
+			var now unix.Rlimit
+			seen = unix.Getrlimit(unix.RLIMIT_NPROC, &now) != nil || now != before || seen
+			ended := make(chan struct{})
+			go func() {
+				defer close(ended)
+				runtime.LockOSThread()
+			}()
+			<-ended
 			select {
 			case <-stop:
-				changed <- seen
+				lowered <- seen
 				return
 			default:
-				var now unix.Rlimit
-				seen = unix.Getrlimit(unix.RLIMIT_NPROC, &now) != nil || now != before || seen
 			}
 		}
 	}()
@@ -36,9 +43,9 @@ func TestCountingTasksLeavesTheOwnLimitAlone(t *testing.T) {
 		require.NoError(t, err)
 		// The kernel holds root to no limit, so there is nothing to count
 		if os.Geteuid() != 0 {
-			assert.GreaterOrEqual(t, tasks, uint64(len(own)))
+			assert.GreaterOrEqual(t, tasks+countMargin, uint64(len(own)))
 		}
 	}
 	close(stop)
-	assert.False(t, <-changed)
+	assert.False(t, <-lowered, "the limit of the process that asks is never touched")
 }

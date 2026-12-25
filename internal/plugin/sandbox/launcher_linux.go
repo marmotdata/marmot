@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/landlock-lsm/go-landlock/landlock"
@@ -180,8 +181,11 @@ func measureTasks() (uint64, error) {
 	}
 	defer func() { _ = unix.Munmap(shared) }()
 	count := (*tasksCount)(unsafe.Pointer(&shared[0])) //nolint:gosec // G103: the mapping has the size of the struct and starts on a page
-	// Once more if the count was cut short. Without one the plugin does not start, as its limit would be a guess.
-	for range 2 {
+	// Again if the count was cut short or cannot be right, as when many processes started or ended meanwhile. Without one the plugin does not start, as its limit would be a guess.
+	for try := range 20 {
+		if try > 0 {
+			time.Sleep(10 * time.Millisecond)
+		}
 		if err := unix.Getrlimit(unix.RLIMIT_NPROC, &count.limit); err != nil {
 			return 0, err
 		}
@@ -199,21 +203,26 @@ func measureTasks() (uint64, error) {
 		if err == nil && status.Exited() && count.tasks > 0 {
 			return count.tasks, nil
 		}
-		err = errors.New("this user is already at its process limit, or the count was cut short")
+		err = errors.New("this user is already at its process limit, or its processes could not be counted")
 	}
 	return 0, err
 }
 
-// startCounting starts the process that counts. It is a copy of this thread alone, in which nothing of Go's runtime runs: it may only make raw system calls, and may neither allocate nor grow its stack.
+// countMargin is how far off a count may be, well within processSlack.
+const countMargin = 256
+
+// startCounting starts the process that counts. It is a copy of this thread alone, in which nothing of Go's runtime runs: it may only make raw system calls, those of syscall as unix wraps them once more, and may neither allocate nor grow its stack.
 //
 //go:noinline
 //go:norace
 //go:nosplit
 func startCounting(count *tasksCount) (int, unix.Errno) {
-	pid, _, errno := unix.RawSyscall6(unix.SYS_CLONE, uintptr(unix.SIGCHLD), 0, 0, 0, 0, 0)
+	pid, _, errno := syscall.RawSyscall6(unix.SYS_CLONE, uintptr(unix.SIGCHLD), 0, 0, 0, 0, 0)
 	if errno != 0 || pid != 0 {
 		return int(pid), errno //nolint:gosec // G115: a process id
 	}
+	// It holds the plugin's output open, so it may not outlive the launcher, for instance when it was stopped.
+	_, _, _ = syscall.RawSyscall6(unix.SYS_PRCTL, unix.PR_SET_PDEATHSIG, uintptr(unix.SIGKILL), 0, 0, 0, 0)
 	low, high := uint64(0), uint64(1<<22)
 	if count.limit.Max < high {
 		high = count.limit.Max
@@ -226,14 +235,21 @@ func startCounting(count *tasksCount) (int, unix.Errno) {
 				low = middle
 			}
 		}
-		// The process that counts is one of those it counted. No other number may come out as 0, which means not known.
-		if high > 1 {
-			high--
+		// A start also fails while the cgroup is full, which would make the count far too high, so what was found is tried on both sides. The user's other processes may come and go meanwhile.
+		above := high + countMargin
+		if above > count.limit.Max {
+			above = count.limit.Max
 		}
-		count.tasks = high
+		if canFork(count, above) && (high <= countMargin || !canFork(count, high-countMargin)) && canFork(count, above) {
+			// The process that counts is one of those it counted. No other number may come out as 0, which means not known.
+			if high > 1 {
+				high--
+			}
+			count.tasks = high
+		}
 	}
 	for {
-		_, _, _ = unix.RawSyscall(unix.SYS_EXIT_GROUP, 0, 0, 0)
+		_, _, _ = syscall.RawSyscall6(unix.SYS_EXIT_GROUP, 0, 0, 0, 0, 0, 0)
 	}
 }
 
@@ -243,19 +259,19 @@ func startCounting(count *tasksCount) (int, unix.Errno) {
 //go:nosplit
 func canFork(count *tasksCount, limit uint64) bool {
 	count.limit.Cur = limit
-	if _, _, errno := unix.RawSyscall6(unix.SYS_PRLIMIT64, 0, unix.RLIMIT_NPROC, uintptr(unsafe.Pointer(&count.limit)), 0, 0, 0); errno != 0 { //nolint:gosec // G103: prlimit takes a pointer to the limit
+	if _, _, errno := syscall.RawSyscall6(unix.SYS_PRLIMIT64, 0, unix.RLIMIT_NPROC, uintptr(unsafe.Pointer(&count.limit)), 0, 0, 0); errno != 0 { //nolint:gosec // G103: prlimit takes a pointer to the limit
 		return false
 	}
 	// It sends no signal when it ends, as Go's handler must not run here.
-	pid, _, errno := unix.RawSyscall6(unix.SYS_CLONE, 0, 0, 0, 0, 0, 0)
+	pid, _, errno := syscall.RawSyscall6(unix.SYS_CLONE, 0, 0, 0, 0, 0, 0)
 	if errno != 0 {
 		return false
 	}
 	for pid == 0 {
-		_, _, _ = unix.RawSyscall(unix.SYS_EXIT_GROUP, 0, 0, 0)
+		_, _, _ = syscall.RawSyscall6(unix.SYS_EXIT_GROUP, 0, 0, 0, 0, 0, 0)
 	}
 	for {
-		if _, _, errno := unix.RawSyscall6(unix.SYS_WAIT4, pid, 0, unix.WALL, 0, 0, 0); errno != unix.EINTR {
+		if _, _, errno := syscall.RawSyscall6(unix.SYS_WAIT4, pid, 0, unix.WALL, 0, 0, 0); errno != unix.EINTR {
 			return true
 		}
 	}
