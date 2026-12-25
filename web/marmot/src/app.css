@@ -171,3 +171,9 @@ html.dark input[type='checkbox']:checked {
 html.dark input[type='checkbox']:indeterminate {
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 8h8' stroke='%23151210' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
 }
+
+/* A button that waits says what is going on, so its words stay as readable as before it was pressed. */
+mm-button[loading]::part(button) {
+	opacity: 1;
+	cursor: progress;
+}
