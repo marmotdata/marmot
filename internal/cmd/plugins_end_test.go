@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -14,10 +15,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -138,9 +141,22 @@ func TestNoPluginOutlivesTheServer(t *testing.T) {
 					require.NoError(t, err)
 				}
 				add("answers")
+				var last atomic.Value
+				t.Cleanup(func() {
+					if t.Failed() {
+						noted, _ := filepath.Glob(filepath.Join(pids, "*"))
+						t.Logf("the last query: %v; plugins that ever noted themselves: %v", last.Load(), noted)
+						rows, _ := db.Query(context.Background(), `SELECT s.name || ' ' || j.status || ' ' || COALESCE(j.error_message, '') || ' created ' || j.created_at::time || ' claimed ' || COALESCE(j.claimed_at::time::text, '') || ' finished ' || COALESCE(j.finished_at::time::text, '') FROM ingestion_job_runs j JOIN ingestion_schedules s ON s.id = j.schedule_id`)
+						jobs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+						t.Logf("the runs: %q %v", jobs, err)
+					}
+				})
 				require.Eventually(t, func() bool {
+					last.Store("asked at " + time.Now().Format(time.TimeOnly))
 					r, err := http.Post(server.url+"/api/v1/query/run", "application/json", strings.NewReader(`{"source": "answers", "statement": "SELECT 1"}`)) //nolint:noctx // a request of this test
 					if err == nil {
+						body, _ := io.ReadAll(r.Body)
+						last.Store(time.Now().Format(time.TimeOnly) + " " + r.Status + " " + string(body))
 						_ = r.Body.Close()
 					}
 					alive := strings.Join(plugins(t, pids), " ")

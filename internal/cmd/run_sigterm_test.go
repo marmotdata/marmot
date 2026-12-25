@@ -6,11 +6,15 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -29,20 +33,30 @@ const dockerStops = 10 * time.Second
 // realServer is a Marmot in a process of its own.
 type realServer struct {
 	cmd    *exec.Cmd
-	said   *bytes.Buffer
+	said   *lockedBuffer
 	exited chan error
 	url    string
 }
 
+// freePort returns a port below those a system gives to whoever asks for any. Between looking for one and Marmot's listening on it, another test's server could be given such a port, and would then answer for Marmot and get what is meant for it.
+func freePort(t *testing.T) string {
+	t.Helper()
+	for range 100 {
+		port := strconv.Itoa(20000 + rand.IntN(12000)) //nolint:gosec // G404: any port will do
+		if l, err := net.Listen("tcp", "127.0.0.1:"+port); err == nil {
+			require.NoError(t, l.Close())
+			return port
+		}
+	}
+	t.Fatal("no free port")
+	return ""
+}
+
 func startMarmot(t *testing.T, db *pgxpool.Pool) *realServer {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
-	require.NoError(t, l.Close())
-
+	port := freePort(t)
 	c := db.Config().ConnConfig
-	s := &realServer{cmd: exec.CommandContext(context.WithoutCancel(t.Context()), os.Args[0], "run"), said: &bytes.Buffer{}, exited: make(chan error, 1), url: "http://127.0.0.1:" + port} //nolint:gosec // G204: this test binary
+	s := &realServer{cmd: exec.CommandContext(context.WithoutCancel(t.Context()), os.Args[0], "run"), said: &lockedBuffer{}, exited: make(chan error, 1), url: "http://127.0.0.1:" + port} //nolint:gosec // G204: this test binary
 	s.cmd.Dir = t.TempDir()
 	s.cmd.Env = append(os.Environ(), asMarmot+"=1", "HOME="+s.cmd.Dir, "MARMOT_SERVER_HOST=127.0.0.1", "MARMOT_SERVER_PORT="+port, "MARMOT_SERVER_ALLOW_UNENCRYPTED=true",
 		"MARMOT_DATABASE_HOST="+c.Host, "MARMOT_DATABASE_PORT="+strconv.Itoa(int(c.Port)), "MARMOT_DATABASE_USER="+c.User, "MARMOT_DATABASE_PASSWORD="+c.Password, "MARMOT_DATABASE_NAME="+c.Database, "MARMOT_DATABASE_SSLMODE=disable",
@@ -50,8 +64,20 @@ func startMarmot(t *testing.T, db *pgxpool.Pool) *realServer {
 	s.cmd.Stdout, s.cmd.Stderr = s.said, s.said
 	require.NoError(t, s.cmd.Start())
 	go func() { s.exited <- s.cmd.Wait() }()
-	t.Cleanup(func() { _ = s.cmd.Process.Kill() })
+	t.Cleanup(func() {
+		if t.Failed() && s.cmd.Process.Signal(syscall.SIGQUIT) == nil {
+			// It writes where each of its goroutines is, and ends
+			time.Sleep(time.Second)
+		}
+		_ = s.cmd.Process.Kill()
+		if t.Failed() {
+			t.Logf("the server said:\n%s", withoutMigrations(s.said.String()))
+		}
+	})
 	require.Eventually(t, func() bool {
+		if len(s.exited) > 0 {
+			return true
+		}
 		r, err := http.Get(s.url + "/readyz") //nolint:noctx // a poll of this test
 		if err != nil {
 			return false
@@ -59,7 +85,31 @@ func startMarmot(t *testing.T, db *pgxpool.Pool) *realServer {
 		_ = r.Body.Close()
 		return r.StatusCode == http.StatusOK
 	}, time.Minute, 50*time.Millisecond)
+	require.Empty(t, s.exited, "the server ended before it was ready")
 	return s
+}
+
+// lockedBuffer may be read while the server still writes to it.
+type lockedBuffer struct {
+	mu   sync.Mutex
+	said bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.said.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.said.String()
+}
+
+func withoutMigrations(said string) string {
+	lines := strings.Split(said, "\n")
+	return strings.Join(slices.DeleteFunc(lines, func(l string) bool { return strings.Contains(l, "Running migration") }), "\n")
 }
 
 // terminated waits until the server told to stop has, which has to be before Docker would kill it.
