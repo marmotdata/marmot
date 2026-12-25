@@ -120,6 +120,7 @@ func (c *collector) addWorksheets(ctx context.Context, spreadsheets []spreadshee
 			case <-ctx.Done():
 				mu.Lock()
 				c.unreadSheets = append(c.unreadSheets, s.mrn)
+				c.unreadOne, c.unreadWhy = s.name, ctx.Err()
 				mu.Unlock()
 				return
 			}
@@ -136,6 +137,7 @@ func (c *collector) addWorksheets(ctx context.Context, spreadsheets []spreadshee
 					c.refusal = err
 				} else {
 					c.unreadSheets = append(c.unreadSheets, s.mrn)
+					c.unreadOne, c.unreadWhy = s.name, err
 				}
 				mu.Unlock()
 				return

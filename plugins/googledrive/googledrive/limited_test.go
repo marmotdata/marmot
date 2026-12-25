@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -84,6 +88,10 @@ func TestWhatASpreadsheetThatCannotBeReadDoesToTheRun(t *testing.T) {
 		"over a quota":                       {answeringSheets{"a": quota}, false, false, 1},
 		"no right":                           {answeringSheets{"a": forbidden}, false, false, 0},
 		"no right, a folder left out":        {answeringSheets{"a": forbidden}, true, false, 0},
+		"not one to read, a folder left out": {answeringSheets{"a": &googleapi.Error{Code: 400}}, true, false, 0},
+		"login ran out":                      {answeringSheets{"a": &googleapi.Error{Code: 401}}, false, false, 1},
+		"login ran out, a folder left out":   {answeringSheets{"a": &googleapi.Error{Code: 401}}, true, true, 0},
+		"down, a folder left out":            {answeringSheets{"a": &googleapi.Error{Code: 500}}, true, true, 0},
 		"gone, a folder left out":            {answeringSheets{"a": gone}, true, false, 0},
 		"no right to any":                    {answeringSheets{"a": forbidden, "b": forbidden}, false, true, 0},
 		"no right to one and the other busy": {answeringSheets{"a": forbidden, "b": busy}, false, false, 1},
@@ -96,6 +104,10 @@ func TestWhatASpreadsheetThatCannotBeReadDoesToTheRun(t *testing.T) {
 			result, err := (&Source{drive: &fakeDrive{items: items}, sheets: tc.answers}).Discover(pluginsdk.AcceptNotRead(t.Context()), pluginsdk.RawConfig{})
 			if tc.fail {
 				require.Error(t, err)
+				if tc.limited {
+					assert.Contains(t, err.Error(), "Budget", "somebody has to know which one")
+					assert.ErrorIs(t, err, tc.answers["a"], "and why")
+				}
 				return
 			}
 			require.NoError(t, err)
@@ -221,6 +233,53 @@ func TestAtMaxFilesAnEmptiedFolderIsUnreadUnlessSomethingWasLeftOut(t *testing.T
 			for _, n := range result.NotRead {
 				assert.Equal(t, *findAsset(result, "Folder", "HR").MRN, n.Under)
 			}
+		})
+	}
+}
+
+// minuteQuota answers 60 reads a minute, as Google does for one user, and 429 past that. It never answers for the spreadsheet broken.
+type minuteQuota struct {
+	mu     sync.Mutex
+	start  time.Time
+	minute int
+	used   int
+}
+
+func (q *minuteQuota) RoundTrip(r *http.Request) (*http.Response, error) {
+	time.Sleep(300 * time.Millisecond)
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if m := int(time.Since(q.start) / time.Minute); m != q.minute {
+		q.minute, q.used = m, 0
+	}
+	code, body := http.StatusOK, `{"sheets":[{"properties":{"sheetId":1,"title":"Q1","gridProperties":{"rowCount":9}}}]}`
+	if q.used++; q.used > 60 {
+		code, body = http.StatusTooManyRequests, `{}`
+	} else if strings.Contains(r.URL.Path, "broken") {
+		code, body = http.StatusInternalServerError, `{}`
+	}
+	return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+}
+
+// A drive of many spreadsheets takes many minutes of the quota, which isn't an outage, and neither is one spreadsheet that never answers.
+func TestADriveOfManySpreadsheetsIsReadWithinTheQuota(t *testing.T) {
+	for name, broken := range map[string]int{"all answer": 0, "one never answers": 1} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				service, err := sheets.NewService(t.Context(), option.WithHTTPClient(&http.Client{Transport: &minuteQuota{start: time.Now()}}))
+				require.NoError(t, err)
+				var items []driveItem
+				if broken > 0 {
+					items = append(items, spreadsheetItem("broken", "Broken"))
+				}
+				for i := range 300 {
+					items = append(items, spreadsheetItem(fmt.Sprint("s", i), fmt.Sprint("Sheet ", i)))
+				}
+				source := &Source{drive: &fakeDrive{items: items}, sheets: &sheetsClient{service: service, sleep: sleep}}
+				result, err := source.Discover(pluginsdk.AcceptNotRead(t.Context()), pluginsdk.RawConfig{})
+				require.NoError(t, err)
+				assert.Len(t, result.NotRead, broken)
+			})
 		})
 	}
 }

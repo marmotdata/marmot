@@ -13,7 +13,7 @@ https://www.googleapis.com/auth/drive.metadata.readonly
 https://www.googleapis.com/auth/spreadsheets.readonly
 ```
 
-A spreadsheet the login may not read is catalogued without its sheets, and the run fails when it may not read any. While Google has too much to do, a read is tried again for about a minute.
+A spreadsheet the login may not read is catalogued without its sheets, and the run fails when it may not read any. While Google has too much to do, a read is tried again for about a minute, and past its quota for as long as other reads get through. A spreadsheet takes two reads and Google allows 60 a minute for one user by default, so a drive of 1,000 spreadsheets takes about half an hour.
 
 A service account sees only files **shared with its email address**, which suits a handful of shared folders. To read a whole organisation's Drive, give it [domain-wide delegation](https://developers.google.com/workspace/guides/create-credentials#optional_set_up_domain-wide_delegation_for_a_service_account) for those scopes and set `impersonate_user` to a Workspace user to act as. Impersonating a user needs a service account key.
 

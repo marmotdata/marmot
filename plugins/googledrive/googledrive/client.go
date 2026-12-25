@@ -281,8 +281,10 @@ type sheetsClient struct {
 	service *sheets.Service
 	// sleep waits between tries.
 	sleep func(context.Context, time.Duration) error
-	// gaveUp is set once a read failed on every try.
+	// gaveUp is set while reads fail on every try.
 	gaveUp atomic.Bool
+	// last is when a read last succeeded, in Unix nanoseconds.
+	last atomic.Int64
 }
 
 func (s *sheetsClient) sheets(ctx context.Context, spreadsheetID string, headerRow int) ([]sheetTab, error) {
