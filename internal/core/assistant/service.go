@@ -415,6 +415,7 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 		}
 		return err
 	}
+	defer s.freeIfHeld(ctx, id, state)
 	page = page.clean()
 	body := map[string]any{"text": text}
 	if page != nil && page.shows() {
@@ -531,6 +532,7 @@ func (s *Service) DecideOn(ctx context.Context, c Caller, actionID string, d Dec
 		}
 		return err
 	}
+	defer s.freeIfHeld(ctx, a.ConversationID, state)
 	status := ActionRejected
 	if approve {
 		status = ActionRunning
@@ -1867,6 +1869,13 @@ func heldFrom(results []modelconn.Result) []held {
 func (s *Service) releaseQuietly(ctx context.Context, convID string, state *claimed) {
 	if err := s.store.release(ctx, convID, state, state.history, state.held, s.now()); err != nil {
 		log.Error().Err(err).Str("conversation", convID).Msg("Could not release the assistant's conversation")
+	}
+}
+
+// freeIfHeld is deferred by whoever claimed a conversation, so that a turn that panics does not leave it busy.
+func (s *Service) freeIfHeld(ctx context.Context, convID string, state *claimed) {
+	if state.kept.Err() == nil {
+		s.releaseQuietly(context.WithoutCancel(ctx), convID, state)
 	}
 }
 

@@ -243,7 +243,8 @@ type claimed struct {
 	holds sensitivity.Held
 	// token is this claim's; only it can release the conversation.
 	token string
-	// letGo stops the claim being kept up.
+	// kept lasts as long as the claim is kept up, which letGo ends.
+	kept  context.Context
 	letGo context.CancelFunc
 }
 
@@ -289,8 +290,8 @@ func (s *store) claim(ctx context.Context, userID, id string, now, until time.Ti
 		c.holds.Class = sensitivity.Clean
 	}
 	c.holds.Class = c.holds.Class.Known()
-	ctx, c.letGo = context.WithDeadline(context.WithoutCancel(ctx), time.Now().Add(until.Sub(now)))
-	go s.keepClaim(ctx, id, token, now, until, claimStep)
+	c.kept, c.letGo = context.WithDeadline(context.WithoutCancel(ctx), time.Now().Add(until.Sub(now)))
+	go s.keepClaim(c.kept, id, token, now, until, claimStep)
 	return &c, nil
 }
 

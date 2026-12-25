@@ -344,6 +344,7 @@ func (s *Service) decideStaying(ctx context.Context, c Caller, a *Action, d Deci
 		}
 		return err
 	}
+	defer s.freeIfHeld(ctx, a.ConversationID, state)
 	saveCtx := context.WithoutCancel(ctx)
 	dctx, cancel := context.WithTimeout(saveCtx, extraTimeout)
 	defer cancel()

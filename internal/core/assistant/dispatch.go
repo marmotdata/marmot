@@ -16,6 +16,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	faults "github.com/marmotdata/marmot/internal/fault"
 )
 
 // maxResponseBytes bounds what one in-process call may return. The model sees far less (maxResultRunes); this only stops a huge response from being held in memory.
@@ -102,6 +103,14 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		ContentLength: int64(rec.body.Len()),
 		Request:       req,
 	}, nil
+}
+
+// caught is a transport for a client with goroutines of its own, where nobody else would catch a panic of the server's handler.
+type caught struct{ next http.RoundTripper }
+
+func (t caught) RoundTrip(req *http.Request) (res *http.Response, err error) {
+	defer faults.Caught(faults.About{"path": req.URL.Path}, "A call of the assistant to Marmot failed", func() { res, err = nil, faults.Err })
+	return t.next.RoundTrip(req)
 }
 
 // isolate is the context an in-process call runs in: a new one that ends when parent does, and carries nothing else from it. The person's own request has already been authenticated, its grants resolved and its connection recorded; none of that may reach the call, which must be authenticated afresh from its token alone, as any request is. Carrying the connection's local address would also make handlers that guard against DNS rebinding, such as MCP's, read a call from no network as a browser on this machine naming another host. release frees it.
@@ -423,7 +432,7 @@ func openCatalog(ctx context.Context, t *transport) (*catalog, error) {
 	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "marmot-assistant", Version: "1"}, nil)
 	session, err := client.Connect(ctx, &mcpsdk.StreamableClientTransport{
 		Endpoint:             internalBase + "/api/v1/mcp",
-		HTTPClient:           &http.Client{Transport: t},
+		HTTPClient:           &http.Client{Transport: caught{t}},
 		MaxRetries:           -1,
 		DisableStandaloneSSE: true,
 	}, nil)
