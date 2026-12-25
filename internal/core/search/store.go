@@ -157,8 +157,8 @@ const (
 	queryTypeFullText
 )
 
-// betweenQuotes is the dot of a name copied from SQL, as in "shop"."marts", which the parser of queries sets apart.
-var betweenQuotes = regexp.MustCompile("[\"`]\\s*\\.\\s*[\"`]")
+// besideQuote is the dot of a name copied from SQL, as in "shop"."marts" or shop."marts", which the parser of queries sets apart.
+var besideQuote = regexp.MustCompile("[\"`]\\s*\\.\\s*[\"`]?|\\.\\s*[\"`]")
 
 // levelName is a level of a name in a path.
 var levelName = regexp.MustCompile(`^([\p{L}\p{N}_][\p{L}\p{N}_-]*)?\p{L}[\p{L}\p{N}_-]*$|^\d{3,}$`)
@@ -499,8 +499,9 @@ func Levels(word string) []string {
 
 // FullName is a search for one name written with its levels, without the quotes and the punctuation around it, or nothing. A text wholly in double quotes is asked for as it stands.
 func FullName(q string) string {
-	q = strings.Trim(strings.TrimSpace(q), "'`,;:?!")
-	if joined := betweenQuotes.ReplaceAllString(q, "."); joined != q {
+	// The parser of queries can put a space before the punctuation
+	q = strings.TrimRight(strings.Trim(q, " \t\n'`,;:?!"), ".")
+	if joined := besideQuote.ReplaceAllString(q, "."); joined != q {
 		q = strings.Trim(joined, "\"`")
 	}
 	if parts := Levels(q); len(parts) < 2 || slices.ContainsFunc(parts, func(part string) bool { return part[0] == '-' }) || strings.Trim(q, "0123456789./") == "" {
