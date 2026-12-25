@@ -1,6 +1,6 @@
 The Asana plugin catalogues the workspaces, teams, portfolios, projects, sections, goals and custom fields of Asana, and the open tasks of each project, so the plan behind a pipeline and the work open against it sit next to it in the catalogue. Each workspace contains its teams, portfolios and custom fields, each team its projects, each project its sections, and each section its tasks. A portfolio contains its projects and the portfolios inside it, and a parent goal contains its sub-goals. The projects and portfolios that support a goal become `DEPENDS_ON` edges to it. A project's custom fields become the columns of its schema, and project, goal and task notes become documentation.
 
-People appear by display name only, as owners and assignees. The plugin never asks Asana for email addresses or photos. Goals and portfolios for their members only and private custom fields are left out. It also leaves out comments, attachments, completion percentages, task counts and goal progress.
+People appear by display name only, as owners and assignees. The plugin never asks Asana for email addresses or photos. Private projects, goals and portfolios for their members only and private custom fields are left out, with the tasks in them. So is a secret team with all it holds, unless `teams` names it, and a project for its team only when others have to ask to join that team. It also leaves out comments, attachments, completion percentages, task counts and goal progress.
 
 ## Before you start
 

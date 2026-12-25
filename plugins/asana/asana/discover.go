@@ -23,8 +23,8 @@ const (
 // Fields asked for on each list. People appear only by display name: user objects are never asked for their email or photo.
 const (
 	workspaceFields   = "name,is_organization"
-	teamFields        = "name,description,permalink_url"
-	projectFields     = "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description,custom_field_settings.custom_field.privacy_setting"
+	teamFields        = "name,description,visibility,permalink_url"
+	projectFields     = "name,notes,archived,privacy_setting,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description,custom_field_settings.custom_field.privacy_setting"
 	sectionFields     = "name,created_at"
 	portfolioFields   = "name,privacy_setting,permalink_url,created_at,owner.name,current_status_update.title"
 	itemFields        = "name,resource_type"
@@ -63,6 +63,7 @@ type team struct {
 	GID          string `json:"gid"`
 	Name         string `json:"name"`
 	Description  string `json:"description"`
+	Visibility   string `json:"visibility"`
 	PermalinkURL string `json:"permalink_url"`
 }
 
@@ -81,6 +82,7 @@ type project struct {
 	Name                 string               `json:"name"`
 	Notes                string               `json:"notes"`
 	Archived             bool                 `json:"archived"`
+	PrivacySetting       string               `json:"privacy_setting"`
 	PermalinkURL         string               `json:"permalink_url"`
 	CreatedAt            string               `json:"created_at"`
 	StartOn              string               `json:"start_on"`
@@ -91,6 +93,8 @@ type project struct {
 	CreatedFromTemplate  *named               `json:"created_from_template"`
 	CustomFieldSettings  []customFieldSetting `json:"custom_field_settings"`
 	parentMRN, workspace string
+	// forTeam says that what the whole team may see may be catalogued.
+	forTeam bool
 }
 
 // statusUpdateRef is the compact form of a status update, which has a title rather than a name.
@@ -184,7 +188,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	b := &builder{
 		config: config, c: c, result: &pluginsdk.DiscoveryResult{},
 		projectMRN: map[string]string{}, portfolioMRN: map[string]string{}, goalMRN: map[string]string{},
-		goalName: map[string]string{}, parents: map[string][]string{}, seen: map[string]bool{}, edges: map[string]bool{},
+		goalName: map[string]string{}, parents: map[string][]string{}, seen: map[string]bool{}, edges: map[string]bool{}, hiddenTeams: map[string]bool{},
 	}
 
 	workspaces, err := listAll[workspace](ctx, c, "/workspaces", url.Values{"opt_fields": {workspaceFields}})
@@ -205,10 +209,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 	b.finishGoals()
-	if len(b.left) > 0 {
-		log.Info().Int("items", len(b.left)).Msg("Left out goals, portfolios and custom fields that Asana does not say everyone in the workspace may see")
+	if b.leftOut > 0 {
+		log.Info().Int("items", b.leftOut).Msg("Left out teams, projects, goals, portfolios and custom fields that Asana does not say everyone around them may see")
 	}
-	takeBack(ctx, b.result, b.left, workspaceType, teamType, portfolioType, goalType)
 
 	log.Info().
 		Int("assets", len(b.result.Assets)).
@@ -236,8 +239,10 @@ type builder struct {
 	pending []pendingEdge
 	seen    map[string]bool
 	edges   map[string]bool
-	// left holds what only some of the workspace may see.
-	left []leftOut
+	// leftOut counts what only some of the workspace may see.
+	leftOut int
+	// hiddenTeams holds the teams left out for that, by ID.
+	hiddenTeams map[string]bool
 }
 
 type pendingEdge struct {
@@ -259,6 +264,13 @@ func (b *builder) workspace(ctx context.Context, w workspace) error {
 			if !b.teamWanted(t) {
 				continue
 			}
+			named := len(b.config.Teams) > 0
+			// Only its members see that a secret team exists. Others see a team they have to ask to join, but not what it holds.
+			if !named && t.Visibility != "public" && t.Visibility != "request_to_join" {
+				b.hiddenTeams[t.GID] = true
+				b.leftOut++
+				continue
+			}
 			teamGIDs = append(teamGIDs, t.GID)
 			mrn := b.config.AssetMRN(teamType, provider, t.GID)
 			metadata := map[string]any{"team_id": t.GID, "workspace": wsName}
@@ -273,6 +285,7 @@ func (b *builder) workspace(ctx context.Context, w workspace) error {
 				return fmt.Errorf("listing the projects of Asana team %s: %w", t.GID, err)
 			}
 			for i := range projects {
+				projects[i].forTeam = named || t.Visibility == "public"
 				projects[i].parentMRN, projects[i].workspace = mrn, wsName
 				if err := b.project(ctx, &projects[i]); err != nil {
 					return err
@@ -335,6 +348,10 @@ func (b *builder) projectQuery() url.Values {
 }
 
 func (b *builder) project(ctx context.Context, p *project) error {
+	if p.PrivacySetting != "public_to_workspace" && (p.PrivacySetting != "private_to_team" || !p.forTeam) {
+		b.leftOut++
+		return nil
+	}
 	mrn := b.config.AssetMRN(projectType, provider, p.GID)
 	metadata := map[string]any{
 		"project_id":    p.GID,
@@ -483,7 +500,7 @@ func (b *builder) portfolios(ctx context.Context, w workspace, wsMRN, wsName str
 		if public(pf.PrivacySetting) {
 			return false
 		}
-		b.left = append(b.left, leftOut{b.config.AssetMRN(portfolioType, provider, pf.GID), portfolioType})
+		b.leftOut++
 		return true
 	})
 	for _, pf := range portfolios {
@@ -523,7 +540,7 @@ func (b *builder) portfolios(ctx context.Context, w workspace, wsMRN, wsName str
 func (b *builder) customField(f *customField, wsMRN, wsName string) {
 	mrn := b.config.AssetMRN(customFieldType, provider, f.GID)
 	if !public(f.PrivacySetting) {
-		b.left = append(b.left, leftOut{mrn, customFieldType})
+		b.leftOut++
 		return
 	}
 	metadata := map[string]any{
@@ -572,8 +589,8 @@ func (b *builder) goals(ctx context.Context, w workspace, wsMRN, wsName string, 
 	for i := range goals {
 		g := &goals[i]
 		mrn := b.config.AssetMRN(goalType, provider, g.GID)
-		if !public(g.PrivacySetting) {
-			b.left = append(b.left, leftOut{mrn, goalType})
+		if !public(g.PrivacySetting) || g.Team != nil && b.hiddenTeams[g.Team.GID] {
+			b.leftOut++
 			continue
 		}
 		metadata := map[string]any{"goal_id": g.GID, "workspace": wsName, "is_workspace_level": g.IsWorkspaceLevel}

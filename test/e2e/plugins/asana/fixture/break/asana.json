@@ -19,7 +19,7 @@
             "equalTo": "100"
           },
           "opt_fields": {
-            "equalTo": "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description,custom_field_settings.custom_field.privacy_setting"
+            "equalTo": "name,notes,archived,privacy_setting,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description,custom_field_settings.custom_field.privacy_setting"
           },
           "archived": {
             "equalTo": "false"
@@ -41,6 +41,7 @@
               "resource_type": "project",
               "name": "Warehouse move",
               "notes": "Redescribed.",
+              "privacy_setting": "public_to_workspace",
               "archived": false,
               "permalink_url": "https://app.asana.com/0/3001/3001",
               "created_at": "2026-01-05T10:00:00.000Z",
@@ -101,6 +102,7 @@
               "resource_type": "project",
               "name": "Legacy ETL",
               "notes": "",
+              "privacy_setting": "public_to_workspace",
               "archived": false,
               "permalink_url": "https://app.asana.com/0/3002/3002",
               "created_at": "2025-06-01T09:00:00.000Z",

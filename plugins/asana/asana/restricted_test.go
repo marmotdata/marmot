@@ -32,15 +32,60 @@ func TestOnlyWhatTheWorkspaceMaySeeIsKept(t *testing.T) {
 			for _, kept := range []string{"Reliable data", "Data roadmap", "Estimate", "Warehouse migration"} {
 				assert.Contains(t, string(raw), kept)
 			}
-			var named []string
-			for _, a := range result.Assets {
-				if a.AttachOnly {
-					assert.Nil(t, a.Name)
-					named = append(named, *a.MRN)
+			assert.NotContains(t, string(raw), "7202")
+			assert.Empty(t, result.NotRead, "what is left out isn't unread, or Marmot would keep it")
+			assert.Empty(t, f.reqs("GET", "/portfolios/5102"), "its items are not even read")
+		})
+	}
+}
+
+func TestAPrivateProjectIsLeftOutWithItsTasks(t *testing.T) {
+	for name, tc := range map[string]struct {
+		privacy, visibility any
+		teams               []string
+		kept                bool
+	}{
+		"for the workspace":                    {"public_to_workspace", "public", nil, true},
+		"for the workspace, team by request":   {"public_to_workspace", "request_to_join", nil, true},
+		"for an open team":                     {"private_to_team", "public", nil, true},
+		"for a team by request":                {"private_to_team", "request_to_join", nil, false},
+		"for a team by request that is named":  {"private_to_team", "request_to_join", []string{"2001"}, true},
+		"private":                              {"private", "public", nil, false},
+		"private in a named team":              {"private", "public", []string{"2001"}, false},
+		"not sent":                             {nil, "public", nil, false},
+		"not known here":                       {"other", "public", nil, false},
+		"secret team":                          {"public_to_workspace", "secret", nil, false},
+		"secret team that is named":            {"private_to_team", "secret", []string{"data platform"}, true},
+		"team without a visibility":            {"public_to_workspace", nil, nil, false},
+		"team of a visibility not known here ": {"public_to_workspace", "other", nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.projects["3001"]["privacy_setting"] = tc.privacy
+			f.teams["1001"][0]["visibility"] = tc.visibility
+			f.goals[0]["team"] = ref("2002", "team", "Marketing")
+			result, err := (&Source{baseURL: f.srv.URL}).Discover(pluginsdk.AcceptNotRead(t.Context()), pluginsdk.RawConfig{"token": testToken, "teams": tc.teams})
+			require.NoError(t, err)
+			raw, err := json.Marshal(result)
+			require.NoError(t, err)
+			for _, s := range []string{"Warehouse migration", "Move the orders table", "To do", "Copy orders"} {
+				if tc.kept {
+					assert.Contains(t, string(raw), s)
+				} else {
+					assert.NotContains(t, string(raw), s)
 				}
 			}
-			assert.ElementsMatch(t, []string{"mrn://asset/goal/asana/7202", "mrn://asset/portfolio/asana/5102", "mrn://asset/custom-field/asana/6001"}, named)
-			assert.Empty(t, f.reqs("GET", "/portfolios/5102"), "its items are not even read")
+			if !tc.kept {
+				assert.Empty(t, f.reqs("GET", "/projects/3001"), "its tasks are not even read")
+			}
+			if tc.teams == nil {
+				assert.Contains(t, string(raw), "Write launch copy")
+				if v := tc.visibility; v != "public" && v != "request_to_join" {
+					assert.NotContains(t, string(raw), "Data Platform")
+					assert.NotContains(t, string(raw), "Migrate the warehouse", "a secret team's goal goes with it")
+				}
+			}
+			assert.Empty(t, result.NotRead)
 		})
 	}
 }
