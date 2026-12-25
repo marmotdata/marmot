@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -189,7 +190,7 @@ func TestTheSameCallIDTwiceIsLeftOutTwice(t *testing.T) {
 	s := &Service{models: outside{judged{connect(m), sensitivity.NewClassifier(gate)}}}
 	chat, err := s.models.Open(t.Context(), modelconn.Opening{})
 	require.NoError(t, err)
-	stay, holds, ok := s.judgeAgain(t.Context(), chat, []readFrom{{"0", of("mrn://asset/table/postgresql/shop.public.orders")}, {"0", of(depotsAt)}, {"1", of("mrn://asset/table/postgresql/shop.public.orders")}})
+	stay, holds, ok := s.judgeAgain(t.Context(), chat, []readFrom{{Call: "0", From: of("mrn://asset/table/postgresql/shop.public.orders")}, {Call: "0", From: of(depotsAt)}, {Call: "1", From: of("mrn://asset/table/postgresql/shop.public.orders")}})
 	assert.True(t, ok)
 	assert.Equal(t, sensitivity.Clean, holds.Class)
 	require.Len(t, stay, 1)
@@ -214,8 +215,90 @@ func TestAHistoryIsJudgedWithOneReadOfEachTable(t *testing.T) {
 	s := &Service{models: outside{judged{connect(&llmtest.Recorder{}), sensitivity.NewClassifier(gate)}}}
 	chat, err := s.models.Open(t.Context(), modelconn.Opening{})
 	require.NoError(t, err)
-	stay, _, ok := s.judgeAgain(t.Context(), chat, []readFrom{{"1", from}, {"2", from}, {"3", from}})
+	stay, _, ok := s.judgeAgain(t.Context(), chat, []readFrom{{Call: "1", From: from}, {Call: "2", From: from}, {Call: "3", From: from}})
 	assert.True(t, ok)
 	assert.Len(t, stay, 3)
 	assert.Equal(t, 1, reads)
+}
+
+// breaking is a sink that panics at one kind of event.
+type breaking struct {
+	events
+	at string
+}
+
+func (b *breaking) Event(name string, data any) {
+	if name == b.at {
+		panic("broken")
+	}
+	b.events.Event(name, data)
+}
+
+// A turn that breaks stores the history with where its results came from, whichever way they were given.
+func TestATurnThatBreaksKeepsWhatItsResultsAreOf(t *testing.T) {
+	for _, asText := range []bool{false, true} {
+		for _, at := range []string{"message", "turn", "text"} {
+			t.Run(fmt.Sprint(at, " ", asText), func(t *testing.T) {
+				m := &llmtest.Recorder{Protocol: "a", Answer: llmtest.Script(
+					queriesOf(map[string]string{"depots": depotsSQL}), answer("Three."), answer("Fine."), answer("Fine."))}
+				h, gate, id := readDepots(t, m)
+				if asText {
+					_, err := h.svc.store.db.Exec(t.Context(), `UPDATE assistant_conversations SET read_from = read_from #- '{0,call}' WHERE id = $1`, id)
+					require.NoError(t, err)
+				}
+				tagged(gate)
+				assert.Panics(t, func() {
+					_ = h.svc.Send(t.Context(), h.alice, id, "Thanks.", nil, &breaking{at: at}) //nolint:errcheck // it breaks
+				})
+				ask(t, h, id, "Once more.")
+				sent := m.Requests()
+				assert.Empty(t, sent[len(sent)-1].Find("Canary Wharf"))
+			})
+		}
+	}
+}
+
+// A note of Marmot's may repeat a value of any result before it, and can't be left out by itself.
+func TestANoteDrawnFromAResultThatGoesTakesTheHistoryWithIt(t *testing.T) {
+	const orders = "mrn://asset/table/postgresql/shop.public.orders"
+	gate := shelf{depotsAt: {MRN: depotsAt, Name: "depots", Tags: []string{"pii"}}, orders: {MRN: orders, Name: "orders", Columns: []sensitivity.Column{{Name: "state"}}}}
+	of := func(mrn string) label {
+		return label{Kind: sensitivity.Rows, MRNs: []string{mrn}, Source: "tools", Statement: "SELECT state FROM orders", Columns: []string{"state"}}
+	}
+	s := &Service{models: outside{judged{connect(&llmtest.Recorder{}), sensitivity.NewClassifier(gate)}}}
+	chat, err := s.models.Open(t.Context(), modelconn.Opening{})
+	require.NoError(t, err)
+	note := readFrom{From: label(byMarmot), Draws: true}
+	for name, c := range map[string]struct {
+		read []readFrom
+		ok   bool
+		stay int
+	}{
+		"on what goes":           {[]readFrom{{Call: "0", From: of(depotsAt)}, note}, false, 0},
+		"before what goes":       {[]readFrom{{Call: "1", From: of(orders)}, note, {Call: "0", From: of(depotsAt)}}, true, 2},
+		"on what stays":          {[]readFrom{{Call: "1", From: of(orders)}, note}, true, 2},
+		"on a look at what goes": {[]readFrom{{Draws: true, From: label(withLooks(byMarmot, sensitivity.Origin(of(depotsAt))))}}, false, 0},
+	} {
+		stay, _, ok := s.judgeAgain(t.Context(), chat, c.read)
+		assert.Equal(t, c.ok, ok, name)
+		assert.Len(t, stay, c.stay, name)
+	}
+}
+
+func TestANoteOnTheFiguresOfAnAnswerIsRecorded(t *testing.T) {
+	m := &llmtest.Recorder{Protocol: "a", Answer: llmtest.Script(
+		queriesOf(map[string]string{"states": statesSQL}), answer("There were 9.05 sent orders."), answer("There were 9 sent orders."), answer("Fine."))}
+	h, gate, id := readDepots(t, m)
+	sent := m.Requests()
+	require.Contains(t, sent[len(sent)-1].Turn.Text, "(the nearest a result gives is 9)")
+
+	const orders = "mrn://asset/table/postgresql/shop.public.orders"
+	marked := *gate[orders]
+	marked.Tags = []string{"pii"}
+	gate[orders] = &marked
+	ask(t, h, id, "Thanks.")
+	sent = m.Requests()
+	last := sent[len(sent)-1]
+	assert.Empty(t, last.Find("nearest a result gives"))
+	assert.NotEmpty(t, last.Find("There were 9 sent orders."), "what the person saw stays")
 }

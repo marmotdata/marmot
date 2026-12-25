@@ -13,6 +13,8 @@ import (
 type readFrom struct {
 	Call string `json:"call,omitempty"`
 	From label  `json:"from"`
+	// Draws is set for a note of Marmot's that may repeat something of any result before it.
+	Draws bool `json:"draws,omitempty"`
 }
 
 // readIn is what a turn holds that the catalogue has a say in. Anything else is judged once and for all when it is sent.
@@ -29,6 +31,11 @@ func readIn(t modelconn.Turn) []readFrom {
 		}
 	}
 	return out
+}
+
+// told is where the looks at columns came from that the model may be told of.
+func (t *turnRows) told() sensitivity.Origin {
+	return withLooks(byMarmot, slices.DeleteFunc(slices.Clone(t.listed), func(o sensitivity.Origin) bool { return !t.mayHave(o, true) })...)
 }
 
 // judgeAgain leaves out of chat's history the results that its connection may no longer be given, as when a table was tagged after it was read. It returns what stays and what that holds, and false when the model was given one of them as text, which can't be left out by itself.
@@ -50,9 +57,15 @@ func (s *Service) judgeAgain(ctx context.Context, chat modelconn.Session, read [
 	// Some servers give the calls of every reply the same IDs, so one that goes takes any other of its ID with it
 	gone := map[string]bool{}
 	for _, r := range read {
-		if h := chat.Classify(ctx, sensitivity.Origin(r.From)); may(h) {
+		h := chat.Classify(ctx, sensitivity.Origin(r.From))
+		switch {
+		case !may(h):
+			gone[r.Call] = true
+		case !r.Draws || len(gone) == 0:
 			holds = holds.With(h)
-		} else if gone[r.Call] = true; r.Call == "" {
+			continue
+		}
+		if r.Call == "" {
 			return nil, holds, false
 		}
 	}

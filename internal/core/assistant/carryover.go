@@ -227,7 +227,7 @@ func (s *Service) startAnew(ctx context.Context, o modelconn.Opening, state *cla
 		r.Content = again.Replace(r.Content)
 		out.Results = append(out.Results, r)
 	}
-	state.nonce, state.read = nonce, nil
+	state.nonce = nonce
 	return chat, out, nil
 }
 

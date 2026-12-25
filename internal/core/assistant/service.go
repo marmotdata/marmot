@@ -958,9 +958,11 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 	foreign := errors.Is(err, llm.ErrForeignHistory)
 	stays := sensitivity.Held{Class: sensitivity.Clean}
 	judgedOut := false
+	// read goes into state together with the history it is of
+	read := state.read
 	if err == nil {
 		var ok bool
-		if state.read, stays, ok = s.judgeAgain(saveCtx, chat, state.read); !ok {
+		if read, stays, ok = s.judgeAgain(saveCtx, chat, read); !ok {
 			chat.Close(saveCtx)
 			foreign, judgedOut = true, true
 		}
@@ -968,7 +970,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 	if foreign {
 		tag := llm.DataTag(state.nonce)
 		chat, turn, err = s.startAnew(saveCtx, opening, state, turn)
-		carried = true
+		carried, read = true, nil
 		if q != nil {
 			q.retag(tag, llm.DataTag(state.nonce))
 		}
@@ -1055,6 +1057,8 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		first stoodBy
 		// again is what is wrong with an answer that came beside a call, which the model hears with the call's result
 		again string
+		// draws is set while what the model hears next says something of the results it read
+		draws bool
 		// sent is how many of the turn's queries the model has the result of, and asked for a change once a tool that may make one was called
 		sent  int
 		acted bool
@@ -1187,7 +1191,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 					q.retag(tag, llm.DataTag(state.nonce))
 				}
 				defer next.Close(saveCtx)
-				chat, sess.chat, carried, rv.nonce = next, next, true, state.nonce
+				chat, sess.chat, carried, read, rv.nonce = next, next, true, nil, state.nonce
 				if turn, before, cerr = s.carryOver(saveCtx, convID, state, first, q, told, sink); cerr == nil {
 					rv.read.answered(before.text)
 					continue
@@ -1241,7 +1245,12 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			break
 		}
 		untried, replied, garbled, sent = false, true, false, len(rows.cards)
-		state.read = append(slices.Clip(state.read), readIn(turn)...)
+		read = slices.Clip(read)
+		if draws {
+			read = append(read, readFrom{Draws: true, From: label(rows.told())})
+			draws = false
+		}
+		read = append(read, readIn(turn)...)
 		used += s.count(saveCtx, turnID, reply.Usage.Plus(reply.Broken...))
 		if reply.Stop == llm.StopMaxTokens {
 			// Nothing it asked for has run, so it can be asked again
@@ -1384,11 +1393,11 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 						first.keep(text, rv.cards())
 					}
 					rv.tell(f, text)
-					turn = ours(problem)
+					turn, draws = ours(problem), true
 					continue
 				default:
 					rv.tell(f, text)
-					again, text = problem, ""
+					again, text, draws = problem, "", true
 				}
 				hold = true
 			}
@@ -1574,7 +1583,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 	}
 
 	// The next turn sends what this one read as well, as much of it as fits
-	history, read := state.history, kept.read
+	history := state.history
 	if chat != nil {
 		state.holds = state.holds.With(chat.Holds())
 		if status != "waiting" {
@@ -1584,10 +1593,9 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		if err != nil {
 			log.Error().Err(err).Str("conversation", convID).Msg("Could not read the assistant's history")
 		} else {
-			history, read = h, state.read
+			history, state.read = h, read
 		}
 	}
-	state.read = read
 	if err := s.store.release(saveCtx, convID, state, history, pending, s.now()); err != nil {
 		log.Error().Err(err).Str("conversation", convID).Msg("Could not save the assistant's conversation")
 	}
