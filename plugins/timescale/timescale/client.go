@@ -141,6 +141,7 @@ func (s *Source) connect(ctx context.Context, database string) error {
 	config.MaxConnIdleTime = 30 * time.Second
 	// Closing the pool waits for a connection that is still being made, which knows nothing of the context.
 	config.ConnConfig.ConnectTimeout = connectTimeout
+	tellErrorFromNoTLS(&config.ConnConfig.Config)
 
 	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
 	config.ConnConfig.RuntimeParams["statement_timeout"] = "30000"
