@@ -110,12 +110,12 @@ func Describe(a *asset.Asset, terms []asset.AssetTerm, marks []assetdetail.Field
 // alsoMark marks what else a sensitive mark may be on: every field of a schema that is marked as a whole, or the whole asset when its fields cannot be read, and every field of the same last name when the asset has none of the mark's own.
 func (a *Asset) alsoMark(schema map[string]string, m assetdetail.FieldAnnotation) {
 	mark := func(name string) { a.Marked = append(a.Marked, Column{Name: name, Labels: []string{"pii"}}) }
-	if m.Path == asset.WholeSchema || asset.IsMessage(schema[m.Schema], m.Path) {
-		fields := asset.FieldsOf(m.Schema, schema[m.Schema]).List
-		for _, f := range fields {
-			mark(f.Name)
+	in, whole := asset.FieldsOf(m.Schema, schema[m.Schema]).Whole(m.Path)
+	if whole || asset.IsMessage(schema[m.Schema], m.Path) {
+		for _, name := range in {
+			mark(name)
 		}
-		if len(fields) == 0 {
+		if len(in) == 0 {
 			a.Tags = append(slices.Clone(a.Tags), "pii")
 		}
 		return

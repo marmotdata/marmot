@@ -187,6 +187,8 @@ type fieldReader struct {
 	// fields are out by the names that Fields gives them, and was the older name of each.
 	fields []Field
 	was    map[string]string
+	// records are the names of the fields in each record of a document that lists several.
+	records map[string][]string
 }
 
 type visit struct {

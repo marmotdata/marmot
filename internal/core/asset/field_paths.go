@@ -1,12 +1,15 @@
 package asset
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"reflect"
 	"regexp"
 	"slices"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // WholeSchema is the name of everything a schema describes, for what is said of it as a whole.
@@ -26,46 +29,114 @@ type Field struct {
 // Fields are what one schema of an asset describes.
 type Fields struct {
 	List []Field
-	// tops are what the schema tab called the whole of it, such as an Avro record's name.
-	tops []string
+	// tops are what the schema tab called the whole of it, such as an Avro record's name, and options what it called each of several options.
+	tops, options []string
+	// records are the names of the fields in each of several Avro records that one schema lists.
+	records map[string][]string
+	// has are the names there are, those that only hold others included, and called the fields by each name they went by.
+	has    map[string]bool
+	called map[string][]string
 }
 
 // FieldPath is a path without the signs of lists.
 func FieldPath(path string) string {
-	return strings.TrimSpace(strings.ReplaceAll(path, "[]", ""))
+	return strings.ReplaceAll(path, "[]", "")
 }
 
 func lastPart(name string) string { return name[strings.LastIndex(name, ".")+1:] }
 
 // FieldsOf reads one schema, which an asset keeps under key. Nothing is left out for being long, but what a reference leads to is read only so far.
 func FieldsOf(key, raw string) Fields {
-	if OneType(raw) {
-		return Fields{List: []Field{{Name: key, Column: SchemaColumn{Name: key, Type: strings.TrimSpace(raw)}, was: key}}, tops: []string{"root"}}
-	}
+	var out Fields
 	var doc any
-	if key == "indexes" || json.Unmarshal([]byte(raw), &doc) != nil {
-		return Fields{}
+	notJSON := json.Unmarshal([]byte(raw), &doc)
+	_, word := doc.(string)
+	switch {
+	case OneType(raw), word:
+		out = Fields{List: []Field{{Name: key, Column: SchemaColumn{Name: key, Type: strings.TrimSpace(raw)}, was: key}}, tops: []string{"root"}}
+	case key == "indexes":
+	case notJSON != nil:
+		out.tops = []string{"root"}
+		doc = nil
+		if yaml.Unmarshal([]byte(raw), &doc) != nil {
+			break
+		}
+		if m, ok := doc.(map[string]any); ok {
+			out.read(doc)
+			if title := firstText(m, "title", "name"); title != "" {
+				out.tops = append(out.tops, title, lastPart(title))
+			}
+		}
+	default:
+		out.tops = topsOf(doc)
+		out.read(doc)
 	}
-	out := Fields{tops: topsOf(doc)}
+	out.index()
+	return out
+}
+
+func (f *Fields) read(doc any) {
 	r := newFieldReader(doc)
 	r.define(doc)
 	r.document(doc)
-	out.List = r.fields
-	if r.full() {
-		known := map[string]bool{}
-		for _, f := range out.List {
-			known[f.Name] = true
+	f.List, f.records = r.fields, r.records
+	f.options = r.options(doc)
+	if !r.full() {
+		return
+	}
+	known := map[string]bool{}
+	for _, one := range f.List {
+		known[one.Name] = true
+	}
+	rest := newFieldReader(doc)
+	rest.plain = true
+	rest.document(doc)
+	for _, one := range rest.fields {
+		if !known[one.Name] {
+			f.List = append(f.List, one)
 		}
-		rest := newFieldReader(doc)
-		rest.plain = true
-		rest.document(doc)
-		for _, f := range rest.fields {
-			if !known[f.Name] {
-				out.List = append(out.List, f)
+	}
+	for name, in := range rest.records {
+		f.records[name] = append(f.records[name], in...)
+	}
+}
+
+func (f *Fields) index() {
+	f.has, f.called = map[string]bool{WholeSchema: true}, map[string][]string{}
+	call := func(name string, as ...string) {
+		for _, a := range as {
+			for _, a := range []string{a, strings.TrimSpace(a)} {
+				if !slices.Contains(f.called[a], name) {
+					f.called[a] = append(f.called[a], name)
+				}
 			}
 		}
 	}
-	return out
+	for _, one := range f.List {
+		f.has[one.Name] = true
+		for i := range one.Name {
+			if one.Name[i] == '.' {
+				f.has[one.Name[:i]] = true
+			}
+		}
+		call(one.Name, one.Name, one.was)
+	}
+	for name := range f.records {
+		f.has[name] = true
+		call(name, name, lastPart(name))
+	}
+}
+
+// Whole are the names of all the fields in what name stands for when that is the whole schema or one of the records it lists.
+func (f Fields) Whole(name string) (in []string, ok bool) {
+	if name != WholeSchema {
+		in, ok = f.records[name]
+		return in, ok
+	}
+	for _, one := range f.List {
+		in = append(in, one.Name)
+	}
+	return in, true
 }
 
 // document reads a whole document, which may be a list of columns too.
@@ -76,13 +147,29 @@ func (r *fieldReader) document(doc any) {
 			list, isList = columns, true
 		}
 	}
-	if !isList || isRecords(list) {
+	if !isList {
 		r.within("", doc, nil, 0)
+		return
+	}
+	if isRecords(list) {
+		r.records = map[string][]string{}
+		for _, one := range list {
+			before := len(r.fields)
+			r.within("", one, nil, 0)
+			record, _ := one.(map[string]any)
+			if name := firstText(record, "name"); name != "" {
+				in := r.records[name]
+				for _, f := range r.fields[before:] {
+					in = append(in, f.Name)
+				}
+				r.records[name] = in
+			}
+		}
 		return
 	}
 	for _, item := range list {
 		c, _ := item.(map[string]any)
-		name := strings.TrimSpace(firstText(c, "column_name", "name", "field", "column"))
+		name := firstText(c, "column_name", "name", "field", "column")
 		if name == "" {
 			continue
 		}
@@ -97,12 +184,6 @@ func (r *fieldReader) document(doc any) {
 func topsOf(doc any) []string {
 	var out []string
 	switch d := doc.(type) {
-	case []any:
-		if isRecords(d) {
-			for _, record := range d {
-				out = append(out, topsOf(record)...)
-			}
-		}
 	case map[string]any:
 		if name := firstText(d, "name"); name != "" && d["fields"] != nil {
 			return []string{lastPart(name)}
@@ -123,8 +204,37 @@ func topsOf(doc any) []string {
 }
 
 // Has reports whether name is a field here, one that holds fields or the whole.
-func (f Fields) Has(name string) bool {
-	return name == WholeSchema || slices.ContainsFunc(f.List, func(o Field) bool { return o.Name == name || strings.HasPrefix(o.Name, name+".") })
+func (f Fields) Has(name string) bool { return name == WholeSchema || f.has[name] }
+
+// options are the titles or descriptions of what the document says something is one of, the longest first.
+func (r *fieldReader) options(node any) []string {
+	found := map[string]bool{}
+	var look func(any)
+	look = func(node any) {
+		switch n := node.(type) {
+		case []any:
+			for _, one := range n {
+				look(one)
+			}
+		case map[string]any:
+			for _, key := range []string{"anyOf", "oneOf", "allOf"} {
+				parts, _ := n[key].([]any)
+				for _, one := range parts {
+					as, _ := one.(map[string]any)
+					for _, o := range []map[string]any{as, r.resolve(one)} {
+						if name := firstText(o, "title", "description"); name != "" {
+							found[name] = true
+						}
+					}
+				}
+			}
+			for _, one := range n {
+				look(one)
+			}
+		}
+	}
+	look(node)
+	return slices.SortedFunc(maps.Keys(found), func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
 }
 
 // saying are the parts of a document that say something of the field described at node: itself, what it refers to, what it is made of and what it is a list of, with the last what it resolves to.
@@ -173,41 +283,93 @@ var unnamed = regexp.MustCompile(`^Option \d+$`)
 
 // Meant are the names of the fields a path may mean: the field of that name or, failing that, those the schema tab used to call so. With old set the path is known to be from then, when the name of one field could stand for others too, and all of them are given.
 func (f Fields) Meant(path string, old bool) []string {
-	path = FieldPath(path)
 	found := map[string]bool{}
-	if path != "" && f.Has(path) {
+	take := func(names []string) {
+		for _, name := range names {
+			found[name] = true
+		}
+	}
+	plain := FieldPath(path)
+	if plain != "" && f.Has(plain) {
 		if !old {
-			return []string{path}
+			return []string{plain}
 		}
-		found[path] = true
+		found[plain] = true
 	}
-	called := func(path string) {
-		for _, o := range f.List {
-			if o.Name == path || o.was == path {
-				found[o.Name] = true
-			}
+	call := func(path string) {
+		if take(f.called[path]); len(f.called[path]) == 0 {
+			take(f.called[strings.TrimSpace(path)])
 		}
 	}
-	called(path)
-	parts := strings.Split(path, ".")
-	if slices.Contains(f.tops, parts[0]) {
-		if parts = parts[1:]; len(parts) == 0 {
+	call(plain)
+	rest := []string{path}
+	for _, top := range f.tops {
+		if plain == top {
 			found[WholeSchema] = true
-		} else {
-			called(strings.Join(parts, "."))
+		} else if under, ok := strings.CutPrefix(path, top+"."); ok {
+			call(FieldPath(under))
+			rest = append(rest, under)
 		}
 	}
-	if len(found) == 0 {
-		// A list of what a reference leads to had a row of its own, called after the list, and so had each option
-		var kept []string
-		for _, p := range parts {
-			if !unnamed.MatchString(p) && (len(kept) == 0 || kept[len(kept)-1] != p) {
-				kept = append(kept, p)
+	if len(found) > 0 {
+		return slices.Sorted(maps.Keys(found))
+	}
+	// A list of what a reference leads to had a row of its own, called after the list, and so had each option
+	for _, twice := range []bool{false, true} {
+		longest := 0
+		for i, path := range rest {
+			for _, kept := range f.without(path, twice) {
+				if len(kept) == 0 && i > 0 {
+					found[WholeSchema] = true
+				}
+				names := f.called[strings.Join(kept, ".")]
+				if len(names) == 0 || twice && len(kept) < longest {
+					continue
+				}
+				if twice && len(kept) > longest {
+					longest = len(kept)
+					clear(found)
+				}
+				take(names)
 			}
 		}
-		called(strings.Join(kept, "."))
+		if len(found) > 0 {
+			break
+		}
 	}
 	return slices.Sorted(maps.Keys(found))
+}
+
+// without gives the parts of an older path that may be names of fields, in each way there is to leave out those of options and those of lists. With twice set any part that is there twice in a row may be one of a list, not only one that has its sign.
+func (f Fields) without(path string, twice bool) [][]string {
+	const most = 64
+	var out [][]string
+	steps := 0
+	var look func(rest string, kept []string)
+	look = func(rest string, kept []string) {
+		if steps++; steps > most*len(path) || len(out) >= most {
+			return
+		}
+		if rest == "" {
+			out = append(out, slices.Clone(kept))
+			return
+		}
+		part, after, _ := strings.Cut(rest, ".")
+		name := FieldPath(part)
+		look(after, append(slices.Clip(kept), name))
+		if unnamed.MatchString(name) || len(kept) > 0 && kept[len(kept)-1] == name && (twice || name != part) {
+			look(after, kept)
+		}
+		for _, o := range f.options {
+			if after, ok := strings.CutPrefix(rest, o); ok {
+				if after = strings.TrimPrefix(after, "[]"); after == "" || after[0] == '.' {
+					look(strings.TrimPrefix(after, "."), kept)
+				}
+			}
+		}
+	}
+	look(path, nil)
+	return out
 }
 
 // OneType reports whether a schema is no more than the type of the one column its key names, as NUMERIC or {"type": "DATE"}.

@@ -154,9 +154,8 @@ func (s *Store) ListFieldAnnotationsOf(ctx context.Context, assetIDs []string) (
 
 // SetFieldAnnotation merges the input into the field's markers. A field left with no markers at all is removed rather than kept as an empty row. One the asset does not have is refused, unless it has markers already, which can still be changed and cleared.
 func (s *Store) SetFieldAnnotation(ctx context.Context, assetID string, in FieldAnnotationInput, updatedBy string) error {
-	in.Path = strings.TrimSpace(in.Path)
 	in.Schema = strings.TrimSpace(in.Schema)
-	if in.Path == "" {
+	if strings.TrimSpace(in.Path) == "" {
 		return fmt.Errorf("%w: path is required", ErrInvalidInput)
 	}
 	if in.Description != nil {
@@ -184,7 +183,7 @@ func (s *Store) SetFieldAnnotation(ctx context.Context, assetID string, in Field
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // a no-op after commit
 
-	schema, err := settle(ctx, tx, assetID)
+	schema, err := settle(ctx, tx, assetID, in.Schema, in.Path)
 	if err != nil {
 		return err
 	}
@@ -278,7 +277,8 @@ func (s *Store) DeleteFieldAnnotation(ctx context.Context, assetID, schema, path
 		return fmt.Errorf("starting transaction: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // a no-op after commit
-	has, err := settle(ctx, tx, assetID)
+	schema = strings.TrimSpace(schema)
+	has, err := settle(ctx, tx, assetID, schema, path)
 	if errors.Is(err, ErrInvalidInput) {
 		// An asset that is gone has none
 		return nil
@@ -286,8 +286,7 @@ func (s *Store) DeleteFieldAnnotation(ctx context.Context, assetID, schema, path
 	if err != nil {
 		return err
 	}
-	schema, path = strings.TrimSpace(schema), strings.TrimSpace(path)
-	keys, paths := []string{schema}, []string{path}
+	keys, paths := []string{schema, schema}, []string{path, strings.TrimSpace(path)}
 	if key, name, sure, err := Place(has, schema, path); err == nil && sure {
 		keys, paths = append(keys, key), append(paths, name)
 	}

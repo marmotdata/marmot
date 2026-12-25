@@ -228,10 +228,11 @@ func schemaColumns(schema map[string]string) []Column {
 	var out []Column
 	for key, raw := range schema {
 		var doc any
-		if json.Unmarshal([]byte(raw), &doc) == nil {
-			out = appendColumns(out, "", doc)
+		if json.Unmarshal([]byte(raw), &doc) != nil {
+			continue
 		}
-		if !asset.OneType(raw) {
+		out = appendColumns(out, "", doc)
+		if _, word := doc.(string); !word && !asset.OneType(raw) {
 			out = appendReferred(out, asset.FieldsOf(key, raw).List)
 		}
 	}
