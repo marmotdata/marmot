@@ -28,7 +28,7 @@ class UpdateScheduleRequest(BaseModel):
 
     check_tables: StrictBool | None = Field(
         default=None,
-        description="CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it to leave it unchanged; changing it needs the access:manage permission.",
+        description="CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it to leave it unchanged; switching it on again needs the access:manage permission.",
     )
     config: dict[str, Any] | None = None
     cron_expression: StrictStr | None = None

@@ -488,7 +488,7 @@ type CreateScheduleRequest struct {
 	// IngestOnQuery refreshes the source's catalog in the background after
 	// data queries, rate-limited per source.
 	IngestOnQuery bool `json:"ingest_on_query"`
-	// CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it for the default, which is on for every plugin whose tables Marmot can check; setting it needs the access:manage permission.
+	// CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it for the default, which is on for every plugin whose tables Marmot can check.
 	CheckTables *bool `json:"check_tables,omitempty"`
 	// Description says what the pipeline catalogs. Omit it to leave it unchanged; an empty string clears it.
 	Description *string `json:"description,omitempty"`
@@ -507,7 +507,7 @@ type UpdateScheduleRequest struct {
 	Queryable *bool `json:"queryable,omitempty"`
 	// IngestOnQuery refreshes the source's catalog in the background after data queries, rate-limited per source. Omit it to leave it unchanged; changing it needs the access:manage permission.
 	IngestOnQuery *bool `json:"ingest_on_query,omitempty"`
-	// CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it to leave it unchanged; changing it needs the access:manage permission.
+	// CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it to leave it unchanged; switching it on again needs the access:manage permission.
 	CheckTables *bool `json:"check_tables,omitempty"`
 	// Description says what the pipeline catalogs. Omit it to leave it unchanged; an empty string clears it.
 	Description *string `json:"description,omitempty"`
@@ -573,7 +573,7 @@ func (h *Handler) createSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !mayCheckTables(w, r, req.PluginID, req.CheckTables, nil) {
+	if !mayCheckTables(w, r, req.PluginID, &req.CheckTables, nil) {
 		return
 	}
 
@@ -846,7 +846,7 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !mayCheckTables(w, r, req.PluginID, req.CheckTables, existing.CheckTables) {
+	if !mayCheckTables(w, r, req.PluginID, &req.CheckTables, existing.CheckTables) {
 		return
 	}
 
@@ -929,16 +929,20 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 	common.RespondJSON(w, http.StatusOK, schedule)
 }
 
-// mayCheckTables reports whether the caller may set the switch that lets Marmot check a source's tables, and answers the request when not.
-func mayCheckTables(w http.ResponseWriter, r *http.Request, pluginID string, asked, stored *bool) bool {
-	if asked == nil || stored != nil && *stored == *asked {
-		return true
+// mayCheckTables reports whether the caller may set the switch that lets Marmot check a source's tables as asked, and answers the request when not. Anyone who may edit the pipeline may switch it off. Asking for what holds already, as a pipeline that is read and sent back does, is no change and empties asked.
+func mayCheckTables(w http.ResponseWriter, r *http.Request, pluginID string, asked **bool, stored *bool) bool {
+	holds := runs.CheckTablesByDefault && dataquery.ChecksTables(pluginID)
+	if stored != nil {
+		holds = *stored
 	}
-	if !canManageQueries(r) {
-		common.RespondError(w, http.StatusForbidden, "Changing whether Marmot checks a source's tables requires the access:manage permission")
+	switch {
+	case *asked == nil, !**asked && holds:
+	case **asked == holds:
+		*asked = nil
+	case !canManageQueries(r):
+		common.RespondError(w, http.StatusForbidden, "Letting Marmot check a source's tables requires the access:manage permission")
 		return false
-	}
-	if *asked && !dataquery.ChecksTables(pluginID) {
+	case !dataquery.ChecksTables(pluginID):
 		common.RespondError(w, http.StatusBadRequest, "Marmot cannot check the tables of this plugin's sources")
 		return false
 	}

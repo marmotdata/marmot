@@ -9,6 +9,8 @@
 		checkTables?: boolean;
 		/** Whether Marmot can count what this source's tables hold. */
 		checkable?: boolean;
+		/** Whether it is on now, so that anyone who may edit the pipeline can switch it off. */
+		counting?: boolean;
 		/** Whether the source bills by what is read. */
 		bills?: boolean;
 	}
@@ -18,6 +20,7 @@
 		ingestOnQuery = $bindable(false),
 		checkTables = $bindable(),
 		checkable = false,
+		counting = true,
 		bills = false
 	}: Props = $props();
 
@@ -57,7 +60,7 @@
 						? m.pipelines_check_tables_hint_bills()
 						: m.pipelines_check_tables_hint()}
 					checked={checkTables ?? true}
-					disabled={!canManage}
+					disabled={!canManage && !counting}
 					onmm-change={(e: CustomEvent<{ checked: boolean }>) => (checkTables = e.detail.checked)}
 				></mm-switch>
 			{/if}

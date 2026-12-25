@@ -32,9 +32,11 @@ func TestWhoMayHaveMarmotCheckTables(t *testing.T) {
 		status int
 		want   *bool
 	}{
-		"on, without permission":  {send: true, status: http.StatusForbidden},
-		"on":                      {manage: true, send: true, status: http.StatusOK, want: &on},
-		"off, without permission": {stored: &on, send: false, status: http.StatusForbidden, want: &on},
+		"on, without permission":  {stored: &off, send: true, status: http.StatusForbidden, want: &off},
+		"on":                      {manage: true, stored: &off, send: true, status: http.StatusOK, want: &on},
+		"on, as nobody chose":     {send: true, status: http.StatusOK},
+		"off, without permission": {stored: &on, send: false, status: http.StatusOK, want: &off},
+		"off, as nobody chose":    {send: false, status: http.StatusOK, want: &off},
 		"off":                     {manage: true, stored: &on, send: false, status: http.StatusOK, want: &off},
 		"left out":                {stored: &on, status: http.StatusOK, want: &on},
 		"sent unchanged":          {stored: &on, send: true, status: http.StatusOK, want: &on},

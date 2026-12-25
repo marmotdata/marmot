@@ -24,7 +24,7 @@ type Schedule struct {
 		TrustedCertificate
 	} `json:"certificate,omitempty"`
 
-	// CheckTables is whether Marmot counts empty values, lists what category columns hold and finds joins in this source's tables after a pipeline run; absent while nobody has chosen.
+	// CheckTables is whether Marmot counts empty values, lists what category columns hold and finds joins in this source's tables after a pipeline run while it answers queries: what somebody chose, or else true. Absent for a plugin whose tables Marmot cannot check.
 	CheckTables bool `json:"check_tables,omitempty"`
 
 	// config

@@ -37,6 +37,24 @@ func TestMarmotCountsUnlessSomebodySwitchedItOff(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, closed.Queryable || closed.ChecksTables())
 
+	// Whoever reads a pipeline sees whether its tables are counted, also while nobody has chosen
+	for name, want := range map[string]bool{"new": true, "upgraded": true, "off": false, "closed": true} {
+		s, err := svc.GetScheduleByName(t.Context(), name)
+		require.NoError(t, err)
+		require.NotNil(t, s.CheckTables, name)
+		assert.Equal(t, want, *s.CheckTables, name)
+	}
+	listed, _, err := svc.ListQueryableSchedules(t.Context(), "", 10, 0)
+	require.NoError(t, err)
+	for _, s := range listed {
+		assert.NotNil(t, s.CheckTables, s.Name)
+	}
+	unknown, err := svc.CreateSchedule(t.Context(), "a plugin it cannot count for", "trino", config, "", true, true, false, nil)
+	require.NoError(t, err)
+	unknown, err = svc.GetSchedule(t.Context(), unknown.ID)
+	require.NoError(t, err)
+	assert.Nil(t, unknown.CheckTables)
+
 	// What somebody chose stays when the pipeline is saved without the switch
 	s, err := svc.GetScheduleByName(t.Context(), "off")
 	require.NoError(t, err)

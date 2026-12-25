@@ -190,7 +190,7 @@ export interface Pipeline {
 	enabled: boolean;
 	queryable?: boolean;
 	ingest_on_query?: boolean;
-	/** Absent while nobody has chosen, which is on. */
+	/** Whether Marmot counts in its tables while it answers queries. Absent for a plugin it cannot count for. */
 	check_tables?: boolean;
 	last_run_at?: string;
 	last_run_status?: string;

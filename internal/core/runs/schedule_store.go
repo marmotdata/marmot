@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/robfig/cron/v3"
 )
@@ -59,7 +60,7 @@ type Schedule struct {
 	Enabled        bool                   `json:"enabled"`
 	Queryable      bool                   `json:"queryable"`
 	IngestOnQuery  bool                   `json:"ingest_on_query"`
-	// CheckTables is whether Marmot counts empty values, lists what category columns hold and finds joins in this source's tables after a pipeline run; absent while nobody has chosen.
+	// CheckTables is whether Marmot counts empty values, lists what category columns hold and finds joins in this source's tables after a pipeline run while it answers queries: what somebody chose, or else true. Absent for a plugin whose tables Marmot cannot check.
 	CheckTables *bool `json:"check_tables,omitempty"`
 	// SetCheckTables is what CheckTables is to become. A save without it leaves what is stored alone, whatever was read before.
 	SetCheckTables *bool      `json:"-"`
@@ -142,6 +143,16 @@ func (s *Schedule) ChecksTables() bool {
 		return *s.CheckTables
 	}
 	return CheckTablesByDefault
+}
+
+// showChecks fills in what holds while nobody has chosen, and nothing for a plugin whose tables are never checked.
+func (s *Schedule) showChecks() {
+	switch {
+	case !dataquery.ChecksTables(s.PluginID):
+		s.CheckTables = nil
+	case s.CheckTables == nil:
+		s.CheckTables = new(CheckTablesByDefault)
+	}
 }
 
 // ChecksTablesSQL is ChecksTables as a condition on a row of ingestion_schedules.
@@ -309,6 +320,7 @@ func (r *SchedulePostgresRepository) CreateSchedule(ctx context.Context, schedul
 		}
 		return fmt.Errorf("failed to create schedule: %w", err)
 	}
+	schedule.showChecks()
 
 	return nil
 }
@@ -437,6 +449,7 @@ func scanSchedule(row pgx.Row) (*Schedule, error) {
 	); err != nil {
 		return nil, err
 	}
+	schedule.showChecks()
 	if createdByName != nil {
 		schedule.CreatedByName = *createdByName
 	}
@@ -849,6 +862,7 @@ func (r *SchedulePostgresRepository) GetSchedulesDueForRun(ctx context.Context, 
 		if err := json.Unmarshal(configJSON, &schedule.Config); err != nil {
 			return nil, fmt.Errorf("unmarshaling config: %w", err)
 		}
+		schedule.showChecks()
 		schedules = append(schedules, schedule)
 	}
 
@@ -907,6 +921,7 @@ func (r *SchedulePostgresRepository) ListQueryableSchedules(ctx context.Context,
 		if err := json.Unmarshal(configJSON, &schedule.Config); err != nil {
 			return nil, 0, fmt.Errorf("unmarshaling config: %w", err)
 		}
+		schedule.showChecks()
 		schedules = append(schedules, schedule)
 	}
 
