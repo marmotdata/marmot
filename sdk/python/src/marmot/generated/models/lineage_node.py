@@ -35,6 +35,10 @@ class LineageNode(BaseModel):
         default=None,
         description="LastRunStatus is the outcome of the latest run recorded against the asset: succeeded, failed or running. Empty when it has no runs.",
     )
+    lowest_partitions: StrictInt | None = Field(
+        default=None,
+        description="LowestPartitions is how many partitions hold its rows, given when some of its partitions are partitioned again.",
+    )
     partitions: StrictInt | None = Field(
         default=None,
         description="Partitions is how many partitions a partitioned table has. Their links are shown as the table's, and they are nodes of their own only in the lineage of that table.",
@@ -45,6 +49,7 @@ class LineageNode(BaseModel):
         "depth",
         "id",
         "last_run_status",
+        "lowest_partitions",
         "partitions",
         "type",
     ]
@@ -106,6 +111,7 @@ class LineageNode(BaseModel):
                 "depth": obj.get("depth"),
                 "id": obj.get("id"),
                 "last_run_status": obj.get("last_run_status"),
+                "lowest_partitions": obj.get("lowest_partitions"),
                 "partitions": obj.get("partitions"),
                 "type": obj.get("type"),
             }

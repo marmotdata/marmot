@@ -32413,6 +32413,10 @@ const docTemplate = `{
                     "description": "LastRunStatus is the outcome of the latest run recorded against the asset: succeeded, failed or running. Empty when it has no runs.",
                     "type": "string"
                 },
+                "lowest_partitions": {
+                    "description": "LowestPartitions is how many partitions hold its rows, given when some of its partitions are partitioned again.",
+                    "type": "integer"
+                },
                 "partitions": {
                     "description": "Partitions is how many partitions a partitioned table has. Their links are shown as the table's, and they are nodes of their own only in the lineage of that table.",
                     "type": "integer"

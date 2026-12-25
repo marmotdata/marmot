@@ -81,7 +81,7 @@ func readLinks(resp *lineage.LineageResponse, root *asset.Asset) ([]lineageLink,
 	split := map[string]int{rootID: 0}
 	for _, n := range resp.Nodes {
 		if n.Asset != nil && n.Partitions > 0 {
-			split[idFor(n.Asset)] = n.Partitions
+			split[idFor(n.Asset)] = max(n.Partitions, n.LowestPartitions)
 		}
 		if n.Asset != nil && n.Asset.ID != root.ID {
 			names[idFor(n.Asset)] = oneLine(deref(n.Asset.Name))

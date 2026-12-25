@@ -95,7 +95,9 @@ export function partOfLink(
 	if (partition && edges.every((e) => e.partition === partition)) return { partition };
 	const of = Math.max(
 		0,
-		...(data?.nodes ?? []).filter((n) => n.id === a || n.id === b).map((n) => n.partitions ?? 0)
+		...(data?.nodes ?? [])
+			.filter((n) => n.id === a || n.id === b)
+			.map((n) => Math.max(n.partitions ?? 0, n.lowest_partitions ?? 0))
 	);
 	// Two jobs can each link a partition of their own, which are then two edges.
 	const named = new Set(edges.map((e) => e.partition).filter(Boolean));

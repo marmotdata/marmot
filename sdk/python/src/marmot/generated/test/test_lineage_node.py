@@ -89,6 +89,7 @@ class TestLineageNode(unittest.TestCase):
                 depth = 56,
                 id = '',
                 last_run_status = '',
+                lowest_partitions = 56,
                 partitions = 56,
                 type = ''
             )

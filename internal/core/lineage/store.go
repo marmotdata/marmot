@@ -58,6 +58,8 @@ type LineageNode struct {
 	LastRunStatus string `json:"last_run_status,omitempty"`
 	// Partitions is how many partitions a partitioned table has. Their links are shown as the table's, and they are nodes of their own only in the lineage of that table.
 	Partitions int `json:"partitions,omitempty"`
+	// LowestPartitions is how many partitions hold its rows, given when some of its partitions are partitioned again.
+	LowestPartitions int `json:"lowest_partitions,omitempty"`
 } // @name LineageNode
 
 type LineageEdge struct {
@@ -438,6 +440,9 @@ func (r *PostgresRepository) GetAssetLineage(ctx context.Context, assetID string
 	}
 	for i := range nodes {
 		nodes[i].Partitions = len(w.direct[nodes[i].ID])
+		if n := w.lowest[nodes[i].ID]; n != nodes[i].Partitions {
+			nodes[i].LowestPartitions = n
+		}
 	}
 
 	if err := r.fillLastRunStatus(ctx, tx, nodes); err != nil {

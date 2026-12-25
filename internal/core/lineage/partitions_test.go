@@ -203,6 +203,12 @@ func TestALinkOfPartitionsSaysHowManyAndWhichWhenItIsOne(t *testing.T) {
 				assert.Equal(t, want.links, e.PartitionLinks, near)
 			}
 		}
+		for _, n := range resp.Nodes {
+			if n.ID == shopMRN("payment") {
+				assert.Equal(t, 3, n.Partitions)
+				assert.Equal(t, 4, n.LowestPartitions, "p1, p2, p3a and p3b")
+			}
+		}
 		assert.True(t, found, near)
 	}
 }

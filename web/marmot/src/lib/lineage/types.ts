@@ -9,6 +9,8 @@ export interface LineageNode {
 	last_run_status?: 'succeeded' | 'failed' | 'running';
 	/** How many partitions a partitioned table has; their links are given as the table's. */
 	partitions?: number;
+	/** How many partitions hold its rows, when some are partitioned again. */
+	lowest_partitions?: number;
 }
 
 export interface ColumnEdge {

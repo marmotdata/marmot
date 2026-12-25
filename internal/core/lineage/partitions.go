@@ -79,6 +79,8 @@ func climb(ctx context.Context, q querier, found []member, root string) ([]membe
 type partition struct {
 	table, mrn string
 	level      int
+	// split is whether it is partitioned again, so that its rows are in partitions of its own.
+	split bool
 }
 
 // partitionsIn reads the partitions of the given tables, those of a partition that is partitioned again among them.
@@ -97,12 +99,12 @@ func partitionsIn(ctx context.Context, q querier, tables []string) ([]partition,
 			JOIN assets c ON c.mrn = e.target_mrn AND c.type = 'Table'
 			WHERE i.level < $2
 		)
-		SELECT top, mrn, min(level) FROM inside WHERE mrn <> top GROUP BY top, mrn ORDER BY top, mrn`, tables, maxPartitionLevels)
+		SELECT i.top, i.mrn, min(i.level), bool_or(`+isPartitioned("a")+`) FROM inside i JOIN assets a ON a.mrn = i.mrn WHERE i.mrn <> i.top GROUP BY i.top, i.mrn ORDER BY i.top, i.mrn`, tables, maxPartitionLevels)
 	if err != nil {
 		return nil, fmt.Errorf("reading the partitions of a table: %w", err)
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (p partition, err error) {
-		err = row.Scan(&p.table, &p.mrn, &p.level)
+		err = row.Scan(&p.table, &p.mrn, &p.level, &p.split)
 		return p, err
 	})
 }
@@ -115,10 +117,12 @@ type walk struct {
 	table map[string]string
 	// direct are the partitions directly in each partitioned table met.
 	direct map[string][]string
+	// lowest is how many partitions hold the rows of each, at whatever level.
+	lowest map[string]int
 }
 
 func newWalk(ctx context.Context, tx pgx.Tx, root string) (*walk, error) {
-	w := &walk{tx: tx, root: root, table: map[string]string{}, direct: map[string][]string{}}
+	w := &walk{tx: tx, root: root, table: map[string]string{}, direct: map[string][]string{}, lowest: map[string]int{}}
 	at, err := members(ctx, tx, `SELECT $1::text AS mrn`, root)
 	if err != nil {
 		return nil, err
@@ -149,6 +153,9 @@ func (w *walk) open(ctx context.Context, assets []member) ([]string, error) {
 	for _, p := range parts {
 		if p.level == 1 && !opened[p.table] {
 			w.direct[p.table] = append(w.direct[p.table], p.mrn)
+		}
+		if !p.split && !opened[p.table] {
+			w.lowest[p.table]++
 		}
 		// The root is read first, so what is in it stays its own when a table around it is opened.
 		if p.mrn != w.root && w.table[p.mrn] == "" {
