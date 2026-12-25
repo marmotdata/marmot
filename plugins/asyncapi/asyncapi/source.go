@@ -38,7 +38,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "asyncapi",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Federates:     true,
 		Name:          "AsyncAPI",
 		Description:   "Discover metadata from AsyncAPI v3 specifications including services, channels, and message schemas",

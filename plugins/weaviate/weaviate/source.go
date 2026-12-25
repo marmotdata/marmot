@@ -69,7 +69,7 @@ func signInMethods() []pluginsdk.SignInMethod {
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "weaviate",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Weaviate",
 		Description:   "Discover collections, their properties, vector settings, tenants and aliases from Weaviate, with cross-references as lineage",
 		Icon:          "weaviate",

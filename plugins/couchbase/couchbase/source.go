@@ -25,7 +25,7 @@ const provider = "Couchbase"
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "couchbase",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Couchbase",
 		Description:   "Discover buckets, scopes and collections from Couchbase clusters",
 		Icon:          "couchbase",

@@ -20,7 +20,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "mongodb",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "MongoDB",
 		Description:   "Discover databases and collections from MongoDB instances",
 		Icon:          "mongodb",

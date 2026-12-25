@@ -22,7 +22,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "openapi",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "OpenAPI",
 		Description:   "Discover OpenAPI v3 specifications",
 		Icon:          "openapi",

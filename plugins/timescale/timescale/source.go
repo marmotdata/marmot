@@ -26,7 +26,7 @@ const provider = "PostgreSQL"
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "timescale",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "TimescaleDB",
 		Description:   "Discover databases, tables, hypertables and continuous aggregates from TimescaleDB instances",
 		Icon:          "postgresql",

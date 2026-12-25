@@ -20,7 +20,7 @@ import (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "mysql",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "MySQL",
 		Description:   "Discover databases and tables from MySQL instances",
 		Icon:          "mysql",
