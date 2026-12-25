@@ -164,7 +164,7 @@ func TestSensitiveReadNamesWhatMatched(t *testing.T) {
 		"a people table":         {customers, "SELECT country FROM customers", []string{"country"}, "Read customers.country"},
 		"counting people is not": {customers, "SELECT count(*) AS customer_count FROM customers", []string{"customer_count"}, ""},
 	} {
-		if got := sensitiveRead(tc.t, tc.statement, tc.columns); got != tc.want {
+		if got := sensitiveRead(tc.t, tc.statement, tc.columns, false); got != tc.want {
 			t.Errorf("%s: got %q, want %q", name, got, tc.want)
 		}
 	}

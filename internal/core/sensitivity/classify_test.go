@@ -43,7 +43,7 @@ const (
 func testCatalog() fakeCatalog {
 	return fakeCatalog{
 		assets: map[string]Asset{
-			orders:    {MRN: orders, Name: "orders", Columns: []Column{{Name: "id"}, {Name: "total"}, {Name: "customer_email"}}},
+			orders:    {MRN: orders, Name: "orders", Columns: []Column{{Name: "id"}, {Name: "total"}, {Name: "at"}, {Name: "customer_email"}}},
 			leads:     {MRN: leads, Name: "leads", Tags: []string{"PII"}, Columns: []Column{{Name: "id"}}},
 			customers: {MRN: customers, Name: "customers", Columns: []Column{{Name: "id"}, {Name: "country"}}},
 			events:    {MRN: events, Name: "events"},

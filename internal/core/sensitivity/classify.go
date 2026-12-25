@@ -183,7 +183,7 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 	}
 	// A plan can leave out a table that the query reads all the same, and what is marked on that one would go unseen.
 	setting := func(key string) (string, bool) { return c.setting(ctx, o.Source, key) }
-	unsure, aliases := namesIn(o.Statement, named, setting, false)
+	unsure, aliases, whole := namesIn(o.Statement, named, setting, false)
 	if slices.ContainsFunc(named, dotsIntoColumns) {
 		aliases = nil
 	}
@@ -201,7 +201,7 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 		held = Held{Class: Sensitive, Why: "Ran a query" + on + " that may read a table Marmot could not check"}
 	}
 	for _, a := range tables {
-		if why := sensitiveRead(a, o.Statement, o.Columns); why != "" {
+		if why := sensitiveRead(a, o.Statement, o.Columns, slices.Contains(whole, a.MRN)); why != "" {
 			return Held{Class: Sensitive, Why: why}
 		}
 		if len(a.Columns) == 0 && (len(o.Columns) == 0 || readsWhole(o.Statement, a)) {
@@ -447,7 +447,7 @@ func (a Asset) held(name string, is func(Column) bool) bool {
 // ReadHeld reports whether a plain read of one column would not be clean: what holds the column, and a table that is about people by its name.
 func (a Asset) ReadHeld(column string) bool {
 	names := tableNames(a)
-	return a.ColumnHeld(column) || len(names) == 0 || sensitiveRead(a, "SELECT "+column+" FROM "+names[0], []string{column}) != ""
+	return a.ColumnHeld(column) || len(names) == 0 || sensitiveRead(a, "SELECT "+column+" FROM "+names[0], []string{column}, false) != ""
 }
 
 // within reports whether two columns are one, or one is nested in the other, whatever their case.
@@ -458,15 +458,15 @@ func within(a, b string) bool {
 	return (len(a) == len(b) || b[len(a)] == '.') && strings.EqualFold(a, b[:len(a)])
 }
 
-// sensitiveRead says why a query's read of a table looks sensitive, such as "Read customers.email", or "" when it does not.
-func sensitiveRead(t Asset, statement string, resultColumns []string) string {
+// sensitiveRead says why a query's read of a table looks sensitive, such as "Read customers.email", or "" when it does not. whole says that the query is known to read every column.
+func sensitiveRead(t Asset, statement string, resultColumns []string, whole bool) string {
 	if why := labelled(t); why != "" {
 		return why
 	}
 	if sensitiveText(t.Description) {
 		return "Read " + t.Name + ", described as holding sensitive data"
 	}
-	selected := selectedColumns(slices.Concat(t.Columns, t.Marked), statement, resultColumns, readsWhole(statement, t))
+	selected := selectedColumns(slices.Concat(t.Columns, t.Marked), statement, resultColumns, whole || readsWhole(statement, t))
 	for _, c := range selected {
 		switch {
 		case sensitiveColumnName(c.Name):

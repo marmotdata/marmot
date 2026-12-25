@@ -84,6 +84,8 @@ type nameReader struct {
 	dotted bool
 	// aliases are the names the statement gives to what it reads from.
 	aliases []tableAlias
+	// unnamed are the tables and queries it gives no other name, under their own.
+	unnamed []tableAlias
 	// anyLetters is how many names of any letters stood where a table's does.
 	anyLetters int
 	// misspelt is a name written in a way that could mean another table.
@@ -124,6 +126,51 @@ func (a tableAlias) names(toks []token, i int, columns []string) bool {
 	return (of.kind == wordToken || of.kind == quotedToken) && (of.text == "count" || slices.Contains(columns, of.text))
 }
 
+// readByName are the MRNs of the tables of which a statement names something that is no column the catalogue lists, as p.row_to_json. PostgreSQL gives the whole row to a function of that name when the table has no such column. A table with no columns listed is left out, since nothing tells them apart there.
+func (r *nameReader) readByName() []string {
+	var out []string
+	for i, t := range r.toks {
+		if t.kind != wordToken && t.kind != quotedToken || r.at(i+1) != (token{symbolToken, "."}) || r.at(i+3) == (token{symbolToken, "."}) {
+			continue
+		}
+		of := r.at(i + 2)
+		if of.kind != wordToken && of.kind != quotedToken {
+			continue
+		}
+		// More than one where two names differ only in capitals, which look the same here
+		var nearest []tableAlias
+		for _, a := range slices.Concat(r.aliases, r.unnamed) {
+			if a.name != t.text || i < a.from || i >= a.to {
+				continue
+			}
+			if len(nearest) > 0 && a.to-a.from < nearest[0].to-nearest[0].from {
+				nearest = nil
+			}
+			if len(nearest) == 0 || a.from == nearest[0].from && a.to == nearest[0].to {
+				nearest = append(nearest, a)
+			}
+		}
+		for _, a := range nearest {
+			if a.table == nil || !rowsHaveFunctions(*a.table) {
+				continue
+			}
+			listed := slices.Concat(a.table.Columns, a.table.Marked)
+			if len(listed) > 0 && !slices.ContainsFunc(listed, func(c Column) bool {
+				name, _, _ := strings.Cut(strings.ToLower(c.Name), ".")
+				return name == of.text || strings.EqualFold(c.Name, of.text)
+			}) {
+				out = append(out, a.table.MRN)
+			}
+		}
+	}
+	return out
+}
+
+// rowsHaveFunctions reports whether a source is PostgreSQL or made to be like it, where p.f can be the function f of a whole row.
+func rowsHaveFunctions(a Asset) bool {
+	return slices.Contains([]string{"postgresql", "postgres", "timescale", "cockroachdb", "redshift", "risingwave"}, providerOf(a.MRN))
+}
+
 // columnNamesOf are the names of a table's columns in small letters.
 func columnNamesOf(a Asset) []string {
 	out := make([]string, 0, len(a.Columns))
@@ -148,16 +195,16 @@ func doubtOf(statement string, tables []Asset, setting func(key string) (string,
 
 // doubtOfNames is doubtOf, which with anyLetters set reads names of tables in any letters too. That is only for a result known to be of counts, since what else is judged by names cannot read them.
 func doubtOfNames(statement string, tables []Asset, setting func(key string) (string, bool), anyLetters bool) *doubt {
-	d, _ := namesIn(statement, tables, setting, anyLetters)
+	d, _, _ := namesIn(statement, tables, setting, anyLetters)
 	return d
 }
 
-// namesIn is doubtOfNames with the names given to tables, which are certain only without a doubt.
-func namesIn(statement string, tables []Asset, setting func(key string) (string, bool), anyLetters bool) (*doubt, []tableAlias) {
+// namesIn is doubtOfNames with the names given to tables, and the MRNs of the tables whose whole row is read by a name after theirs, both certain only without a doubt.
+func namesIn(statement string, tables []Asset, setting func(key string) (string, bool), anyLetters bool) (d *doubt, aliases []tableAlias, whole []string) {
 	statement, plain := withoutComments(divided(statement, tables))
 	toks, raw, ok := tokensOf(statement, anyLetters)
 	if !plain || !ok {
-		return &doubt{}, nil
+		return &doubt{}, nil, nil
 	}
 	toks, raw = withoutTop(toks, raw, tables)
 	r := &nameReader{countReader: countReader{toks: toks}, ctes: map[string]string{}, raw: raw, written: map[*Asset]string{}, setting: setting}
@@ -172,10 +219,10 @@ func namesIn(statement string, tables []Asset, setting func(key string) (string,
 		r.dotted = r.mysql || r.dotted || provider == "clickhouse" || provider == "sqlite"
 	}
 	if r.take("with") && !r.with() || !r.query() {
-		return &doubt{word: r.word(r.pos)}, nil
+		return &doubt{word: r.word(r.pos)}, nil, nil
 	}
 	if r.take(";"); !r.done() {
-		return &doubt{word: r.word(r.pos)}, nil
+		return &doubt{word: r.word(r.pos)}, nil, nil
 	}
 	others := -r.anyLetters
 	for _, t := range toks {
@@ -185,12 +232,12 @@ func namesIn(statement string, tables []Asset, setting func(key string) (string,
 	}
 	if others > 0 {
 		// One of them names something else than a table
-		return &doubt{}, nil
+		return &doubt{}, nil, nil
 	}
 	if r.misspelt != "" {
-		return &doubt{word: r.misspelt, spelling: true}, nil
+		return &doubt{word: r.misspelt, spelling: true}, nil, nil
 	}
-	return nil, r.aliases
+	return nil, r.aliases, r.readByName()
 }
 
 // withoutComments takes out the comments from two dashes and a space to the end of the line, the only ones every dialect reads alike. It reports false when it cannot tell where a string ends.
@@ -299,17 +346,19 @@ func (r *nameReader) query() bool {
 				return false
 			}
 		} else {
-			from, given := r.pos, len(r.aliases)
+			from, given, unnamed := r.pos, len(r.aliases), len(r.unnamed)
 			if !r.take("select") || !r.words("", func(w string) bool { return w == "from" || setWords[w] }) || r.take("from") && !r.tables() {
 				return false
 			}
 			if !r.words("", func(w string) bool { return setWords[w] }) {
 				return false
 			}
-			for i := given; i < len(r.aliases); i++ {
-				// Those of a query within have theirs
-				if r.aliases[i].to == 0 {
-					r.aliases[i].from, r.aliases[i].to = from, r.pos
+			for _, names := range [][]tableAlias{r.aliases[given:], r.unnamed[unnamed:]} {
+				for i := range names {
+					// Those of a query within have theirs
+					if names[i].to == 0 {
+						names[i].from, names[i].to = from, r.pos
+					}
 				}
 			}
 		}
@@ -375,7 +424,7 @@ func (r *nameReader) table() bool {
 		if r.word(inner) == "select" && !r.query() || r.word(inner) != "select" && !r.tables() {
 			return false
 		}
-		return r.take(")") && r.alias(nil)
+		return r.take(")") && r.alias(nil, "")
 	}
 	var path []string
 	from := r.pos
@@ -424,7 +473,7 @@ func (r *nameReader) table() bool {
 		}
 		r.written[found] = raw
 	}
-	return r.alias(found)
+	return r.alias(found, path[len(path)-1])
 }
 
 // filledIn reports whether the parts of a table's path that the statement leaves out are those its source fills in. In another schema the same name can be a view, of which a plan shows only the tables.
@@ -572,10 +621,11 @@ func pathOf(name string) []string {
 	return m.Path()
 }
 
-// alias reads the name a table, or nil for a query, may be given, with names for its columns.
-func (r *nameReader) alias(table *Asset) bool {
+// alias reads the name a table, or nil for a query, may be given, with names for its columns. own is what it is called without one.
+func (r *nameReader) alias(table *Asset, own string) bool {
 	as := r.take("as")
 	if !r.isName(r.pos) || r.common(r.pos) {
+		r.unnamed = append(r.unnamed, tableAlias{name: own, at: r.pos, table: table})
 		return !as && !r.next("(")
 	}
 	r.aliases = append(r.aliases, tableAlias{name: r.at(r.pos).text, at: r.pos, table: table})
