@@ -14,6 +14,6 @@ On a Marmot with an Outline connection, select **Connect to Outline** to sign in
 
 ## Limits
 
-The plugin lists each collection's documents with their text, 100 at a time, and keeps up to 128 KiB of each document's text. A rate-limited request (429) is retried after Outline's `Retry-After`, up to a minute.
+With a private collection left out, documents past `max_documents` leave the catalog. The plugin lists each collection's documents with their text, 100 at a time, and keeps up to 128 KiB of each document's text. A rate-limited request (429) is retried after Outline's `Retry-After`, up to a minute.
 
 Only links to the same Outline count as references: relative links and links on the configured or workspace address, such as `https://acme.getoutline.com/doc/orders-pipeline-Z41UmY20ku`.

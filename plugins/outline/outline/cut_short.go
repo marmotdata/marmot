@@ -2,13 +2,12 @@ package outline
 
 import (
 	"context"
-	"slices"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
-// nameCutShort names the containers of a type that a run whose listing a limit cut short sends empty, so that Marmot keeps what they held instead of taking it for removed. A Marmot that cannot keep it is not told.
-func nameCutShort(ctx context.Context, result *pluginsdk.DiscoveryResult, reason string, containers []string, held ...string) {
+// nameCutShort names the collections that max_documents cut short and that the run sends empty, so that Marmot keeps their documents instead of taking them for removed. A Marmot that cannot keep them is not told.
+func nameCutShort(ctx context.Context, result *pluginsdk.DiscoveryResult, cut []string) {
 	if !pluginsdk.AcceptsNotRead(ctx) {
 		return
 	}
@@ -16,12 +15,9 @@ func nameCutShort(ctx context.Context, result *pluginsdk.DiscoveryResult, reason
 	for _, e := range result.Lineage {
 		holds[e.Source] = holds[e.Source] || e.Type == "CONTAINS"
 	}
-	for _, a := range result.Assets {
-		if holds[*a.MRN] || !slices.Contains(containers, a.Type) {
-			continue
-		}
-		for _, t := range held {
-			result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: *a.MRN, Type: t, Reason: reason})
+	for _, mrn := range cut {
+		if !holds[mrn] {
+			result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: mrn, Type: documentType, Reason: "The pipeline's max_documents was reached before every document was read. Raise it to read the rest."})
 		}
 	}
 }

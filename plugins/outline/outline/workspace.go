@@ -87,10 +87,10 @@ type workspace struct {
 	collections []collection
 	documents   []document
 	groups      []group
-	// left holds the private collections left out.
-	left []leftOut
-	// truncated says that documents past max_documents were not read.
-	truncated bool
+	// private counts the private collections left out.
+	private int
+	// cut holds the MRNs of the collections with documents past max_documents.
+	cut []string
 }
 
 // read lists the collections, their published documents and the groups. A configured collection the key cannot see fails the run.
@@ -111,7 +111,6 @@ func (w *workspace) read(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listing collections: %w", err)
 	}
-	private := 0
 	for _, c := range all {
 		if c.ArchivedAt != nil && *c.ArchivedAt != "" || c.DeletedAt != nil && *c.DeletedAt != "" {
 			continue
@@ -121,14 +120,13 @@ func (w *workspace) read(ctx context.Context) error {
 		}
 		// A private collection has members of its own, so it is read only when the pipeline names it.
 		if len(w.config.Collections) == 0 && !c.open() {
-			private++
-			w.left = append(w.left, leftOut{w.config.AssetMRN(collectionType, provider, c.ID), collectionType, provider})
+			w.private++
 			continue
 		}
 		w.collections = append(w.collections, c)
 	}
-	if private > 0 {
-		log.Info().Int("collections", private).Msg("Left out private collections the pipeline does not name")
+	if w.private > 0 {
+		log.Info().Int("collections", w.private).Msg("Left out private collections the pipeline does not name")
 	}
 	for _, id := range w.config.Collections {
 		if !slices.ContainsFunc(w.collections, func(c collection) bool { return strings.EqualFold(c.ID, id) }) {
@@ -146,7 +144,7 @@ func (w *workspace) read(ctx context.Context) error {
 				continue
 			}
 			if len(w.documents) >= w.config.MaxDocuments {
-				w.truncated = true
+				w.cut = append(w.cut, w.config.AssetMRN(collectionType, provider, c.ID))
 				log.Warn().Int("max_documents", w.config.MaxDocuments).Msg("Reached max_documents; the remaining documents are not catalogued")
 				break
 			}

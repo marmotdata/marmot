@@ -253,18 +253,24 @@ func TestMeta(t *testing.T) {
 	require.Len(t, m.AssetSchemas, 3)
 }
 
-func TestAtMaxDocumentsAnEmptiedCollectionIsUnreadButNotAPrivateOne(t *testing.T) {
+func TestAtMaxDocumentsOnlyACollectionCutShortIsUnread(t *testing.T) {
 	const third = "11111111-2222-4333-8444-555555555555"
-	f := workspaceFake(t)
-	private := collectionData(third, "zzbfccA6uW", "Board")
-	private["permission"] = nil
-	f.on("collections.list", []any{collectionData(testCollection, "mqbfccA6uV", "Engineering"), collectionData(otherColl, "zzbfccA6uV", "Archive"), private})
-	r, err := f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), f.config(map[string]any{"max_documents": 1, "include_groups": false}))
-	require.NoError(t, err)
-	require.Len(t, r.NotRead, 1)
-	assert.Equal(t, "mrn://asset/collection/outline/"+otherColl, r.NotRead[0].Under)
-	assert.Equal(t, documentType, r.NotRead[0].Type)
-	named := assetByMRN(t, r, "mrn://asset/collection/outline/"+third)
-	assert.True(t, named.AttachOnly)
-	assert.Nil(t, named.Name)
+	for name, permission := range map[string]any{"every collection open": "read", "one private": nil} {
+		t.Run(name, func(t *testing.T) {
+			f := workspaceFake(t)
+			last := collectionData(third, "zzbfccA6uW", "Board")
+			last["permission"] = permission
+			f.on("collections.list", []any{collectionData(testCollection, "mqbfccA6uV", "Engineering"), collectionData(otherColl, "zzbfccA6uV", "Archive"), last})
+			r, err := f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), f.config(map[string]any{"max_documents": 1, "include_groups": false}))
+			require.NoError(t, err)
+			if permission == nil {
+				assert.Empty(t, r.NotRead, "Marmot would keep a document moved to the private collection")
+				return
+			}
+			// The third holds no documents of its own, so the run read all of it.
+			require.Len(t, r.NotRead, 1)
+			assert.Equal(t, "mrn://asset/collection/outline/"+otherColl, r.NotRead[0].Under)
+			assert.Equal(t, documentType, r.NotRead[0].Type)
+		})
+	}
 }

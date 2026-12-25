@@ -209,10 +209,10 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := w.build()
-	if w.truncated {
-		nameCutShort(ctx, result, "The pipeline's max_documents was reached before every document was read. Raise it to read the rest.", []string{collectionType}, documentType)
+	// A document past the limit can't be told from one moved to a private collection, which must go.
+	if w.private == 0 {
+		nameCutShort(ctx, result, w.cut)
 	}
-	letGo(ctx, result, w.left)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Outline discovery completed")
 	return result, nil
 }
