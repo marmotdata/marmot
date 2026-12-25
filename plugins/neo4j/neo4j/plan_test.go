@@ -89,7 +89,7 @@ func serveBolt(c net.Conn, plan map[string]any) {
 			answer = map[string]any{"type": "r", "db": "neo4j", "plan": plan}
 		}
 		body := pack([]byte{0xB1, 0x70}, answer)
-		out := binary.BigEndian.AppendUint16(nil, uint16(len(body)))
+		out := size(nil, len(body))
 		_, _ = c.Write(append(append(out, body...), 0, 0))
 	}
 }
@@ -98,17 +98,21 @@ func serveBolt(c net.Conn, plan map[string]any) {
 func pack(to []byte, v any) []byte {
 	switch v := v.(type) {
 	case string:
-		to = append(binary.BigEndian.AppendUint16(append(to, 0xD1), uint16(len(v))), v...)
+		to = append(size(append(to, 0xD1), len(v)), v...)
 	case []any:
-		to = binary.BigEndian.AppendUint16(append(to, 0xD5), uint16(len(v)))
+		to = size(append(to, 0xD5), len(v))
 		for _, x := range v {
 			to = pack(to, x)
 		}
 	case map[string]any:
-		to = binary.BigEndian.AppendUint16(append(to, 0xD9), uint16(len(v)))
+		to = size(append(to, 0xD9), len(v))
 		for k, x := range v {
 			to = pack(pack(to, k), x)
 		}
 	}
 	return to
+}
+
+func size(to []byte, n int) []byte {
+	return binary.BigEndian.AppendUint16(to, uint16(n)) //nolint:gosec // nothing here is longer than a plan of a few operators
 }
