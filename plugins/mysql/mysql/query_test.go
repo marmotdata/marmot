@@ -191,6 +191,7 @@ func TestQuery_Integration(t *testing.T) {
 		"CREATE TABLE " + testDB + ".orders (id INT PRIMARY KEY, customer_id INT, amount DECIMAL(10,2))",
 		"CREATE TABLE " + testDB + ".customers (id INT PRIMARY KEY, name VARCHAR(100))",
 		"CREATE VIEW " + testDB + ".order_summary AS SELECT o.id, c.name, o.amount FROM " + testDB + ".orders o JOIN " + testDB + ".customers c ON o.customer_id = c.id",
+		"CREATE FUNCTION " + testDB + ".nap(s INT) RETURNS INT NO SQL RETURN sleep(s)",
 		"CREATE FUNCTION " + testDB + ".add_one(x INT) RETURNS INT DETERMINISTIC RETURN x + 1",
 		"INSERT INTO " + testDB + ".customers VALUES (1, 'Alice'), (2, 'Bob')",
 		"INSERT INTO " + testDB + ".orders VALUES (1, 1, 10.50), (2, 2, 20.00), (3, 1, 5.25)",
@@ -280,10 +281,10 @@ func TestQuery_Integration(t *testing.T) {
 	t.Run("planning runs no part of the statement", func(t *testing.T) {
 		began := time.Now()
 		for _, statement := range []string{
-			"SELECT id FROM orders WHERE id = (SELECT sleep(3))",
-			"SELECT id FROM orders WHERE id = 1 AND amount = (SELECT id + sleep(3) FROM secret WHERE id = 1)",
-			"SELECT * FROM (SELECT sleep(3)) z",
-			"SELECT id FROM orders WHERE sleep(3)",
+			"SELECT id FROM orders WHERE id = (SELECT nap(3))",
+			"SELECT id FROM orders WHERE id = 1 AND amount = (SELECT id + nap(3) FROM secret WHERE id = 1)",
+			"SELECT * FROM (SELECT nap(3)) z",
+			"SELECT id FROM orders WHERE nap(3)",
 		} {
 			_, err := s.PlanQuery(ctx, raw, pluginsdk.QueryRequest{Statement: statement})
 			assert.NoError(t, err, statement)

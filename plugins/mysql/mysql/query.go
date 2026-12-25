@@ -245,6 +245,14 @@ func classifyStatement(statement string) statementKind {
 	}
 }
 
+// refusesCall gives the error for a statement that can call one of the refusedFunctions.
+func refusesCall(statement string) error {
+	if words, err := syntax.read(statement); err != nil || words.callsRefused() {
+		return errRefusedFunction
+	}
+	return nil
+}
+
 // hasRefusedClause reports whether a statement has a clause that reaches
 // outside what the READ ONLY transaction stops. INTO OUTFILE and INTO DUMPFILE
 // write a file rather than a table, which a read-only transaction does not
@@ -337,6 +345,9 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 	if hasRefusedClause(req.Statement) || referencesUserVariable(req.Statement) {
 		return nil, errReadOnly
 	}
+	if err := refusesCall(req.Statement); err != nil {
+		return nil, err
+	}
 	if kind == readShow {
 		return nil, nil
 	}
@@ -403,6 +414,9 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest, emit func(pluginsdk.QueryResultChunk) error) error {
 	if classifyStatement(req.Statement) == notARead || hasRefusedClause(req.Statement) || referencesUserVariable(req.Statement) {
 		return errReadOnly
+	}
+	if err := refusesCall(req.Statement); err != nil {
+		return err
 	}
 
 	db, _, release, err := s.connect(ctx, raw)

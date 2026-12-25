@@ -18,9 +18,9 @@ GRANT SELECT ON information_schema.* TO 'marmot_reader'@'%';
 
 ## Querying
 
-Marmot can run read-only SQL against this source. Each statement runs alone in a `START TRANSACTION READ ONLY` transaction that is always rolled back. The plugin refuses anything that is not a read, along with `INTO OUTFILE`, `INTO DUMPFILE`, `FOR SHARE`, `LOCK IN SHARE MODE` and any use of a user variable (`@name`), and never reuses an idle connection, so one caller's session state cannot reach another.
+Marmot can run read-only SQL against this source. Each statement runs alone in a `START TRANSACTION READ ONLY` transaction that is always rolled back. The plugin refuses anything that is not a read, along with `INTO OUTFILE`, `INTO DUMPFILE`, `FOR SHARE`, `LOCK IN SHARE MODE`, any use of a user variable (`@name`) and functions that read files, wait, lock or reach another server, such as `LOAD_FILE` and `SLEEP`. It never reuses an idle connection, so one caller's session state cannot reach another.
 
-Before a statement runs, MySQL prepares it, which runs no part of it, and Marmot reads the tables from the optimizer trace, so a grant on a catalogued table applies to queries too. A statement that calls a stored function, or a `SHOW` or `DESCRIBE`, needs a grant on the whole source. So does one on a `MERGE` or `FEDERATED` table, and one on a view, unless the view has `SQL SECURITY INVOKER` and `marmot_reader` has `SHOW VIEW` on it and `SELECT` on the tables under it. The connecting user's own privileges are the real boundary on what can be read: give `marmot_reader` only `SELECT`.
+Before a statement runs, MySQL prepares it, which runs no part of it, and Marmot reads the tables from the optimizer trace, so a grant on a catalogued table applies to queries too. A statement that calls a stored function or one the plugin does not know, or a `SHOW` or `DESCRIBE`, needs a grant on the whole source. So does one on a `MERGE` or `FEDERATED` table, and one on a view, unless the view has `SQL SECURITY INVOKER` and `marmot_reader` has `SHOW VIEW` on it and `SELECT` on the tables under it. The connecting user's own privileges are the real boundary on what can be read: give `marmot_reader` only `SELECT`.
 
 ## Sign in with Marmot's identity
 
