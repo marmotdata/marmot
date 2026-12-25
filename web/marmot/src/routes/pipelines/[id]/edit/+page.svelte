@@ -391,6 +391,20 @@
 	<title>{m.pipelines_edit_pipeline()}</title>
 </svelte:head>
 
+{#snippet tested()}
+	<ConnectionTestCallout
+		result={answer.result}
+		error={answer.error}
+		counts={answer.counts}
+		bind:found
+		spec={plugin?.config_spec}
+		ongoto={focusField}
+		certificateField={certificateField(plugin?.config_spec, config)}
+		{testing}
+		ontrust={trustCertificate}
+	/>
+{/snippet}
+
 {#if loadError}
 	<mm-callout tone="danger" heading={loadError}>
 		<mm-button slot="actions" size="sm" variant="secondary" href={resolve('/runs')}>
@@ -462,17 +476,7 @@
 					{#if plugin?.config_spec && plugin.config_spec.length > 0}
 						<mm-section heading={m.pipelines_step_configure()}>
 							<div class="mm-stack" style="--mm-gap: var(--space-6)">
-								<ConnectionTestCallout
-									result={answer.result}
-									error={answer.error}
-									counts={answer.counts}
-									bind:found
-									spec={plugin?.config_spec}
-									ongoto={focusField}
-									certificateField={certificateField(plugin?.config_spec, config)}
-									{testing}
-									ontrust={trustCertificate}
-								/>
+								{@render tested()}
 								<ConfigFields
 									{pluginId}
 									spec={plugin.config_spec}
@@ -484,6 +488,8 @@
 								/>
 							</div>
 						</mm-section>
+					{:else}
+						{@render tested()}
 					{/if}
 
 					<mm-section heading={m.pipelines_step_schedule_filter()}>

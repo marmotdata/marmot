@@ -285,7 +285,9 @@ test('the check a run links to is made for a plugin without settings too', async
 	await page.route(`**/api/v1/plugins/installs/${PLUGIN}`, (route) => route.fulfill({ json: plugin }));
 	const id = await savedPipeline(page, 200, '');
 	await page.goto(`/pipelines/${id}/edit?test=1`);
-	await expect.poll(() => source.tested).toHaveLength(1);
+	await expect(page.getByText('Marmot could not connect')).toBeVisible();
+	await expect(page.getByText('not trusted')).toBeInViewport();
+	expect(source.tested).toHaveLength(1);
 });
 
 test('saving over a certificate someone else just changed says so and keeps the form', async ({ page }) => {
