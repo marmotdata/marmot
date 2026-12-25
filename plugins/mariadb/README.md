@@ -15,9 +15,9 @@ GRANT SELECT, SHOW VIEW ON your_database.* TO 'marmot_reader'@'%';
 
 ## Queries
 
-Marmot can run read-only queries against the server. Only a plain `SELECT`, `WITH` or `VALUES` is accepted; `FOR UPDATE`, `LOCK IN SHARE MODE`, `INTO OUTFILE`/`DUMPFILE` and user variables are refused. Each query runs on a fresh connection inside a read-only transaction that is always rolled back, with multiple statements off.
+Marmot can run read-only queries against the server. Only a plain `SELECT`, `WITH` or `VALUES` is accepted; `FOR UPDATE`, `LOCK IN SHARE MODE`, `INTO OUTFILE`/`DUMPFILE`, user variables and functions that read files, wait, lock or reach another server, such as `LOAD_FILE` and `SLEEP`, are refused. Each query runs on a fresh connection inside a read-only transaction that is always rolled back, with multiple statements off.
 
-Queries run as the same account discovery uses, so its privileges are the real boundary. If people should not query everything that account can see, give Marmot a narrower account. Before a statement runs, MariaDB prepares it, which runs no part of it, and Marmot reads the tables from the optimizer trace. Where that does not show every table, the query needs access to the whole source. This is so for a statement that calls a stored function, reads another database, or reads a table with `FOR SYSTEM_TIME` or one that shows the rows of others, such as a `MERGE` table. It is also so for a view, unless the view has `SQL SECURITY INVOKER` and the account has `SHOW VIEW` on it and `SELECT` on the tables under it.
+Queries run as the same account discovery uses, so its privileges are the real boundary. If people should not query everything that account can see, give Marmot a narrower account. Before a statement runs, MariaDB prepares it, which runs no part of it, and Marmot reads the tables from the optimizer trace. Where that does not show every table, the query needs access to the whole source. This is so for a statement that calls a stored function or one the plugin does not know, reads another database, or reads a table with `FOR SYSTEM_TIME` or one that shows the rows of others, such as a `MERGE` table. It is also so for a view, unless the view has `SQL SECURITY INVOKER` and the account has `SHOW VIEW` on it and `SELECT` on the tables under it.
 
 ## Sign in with Marmot's identity
 

@@ -57,6 +57,7 @@ var readsSeed = []string{
 	"CREATE TABLE marmot_reads.payroll (id INT PRIMARY KEY, name VARCHAR(50))",
 	"INSERT INTO marmot_reads.orders VALUES (1, 'x'), (2, 'y')", "INSERT INTO marmot_reads.payroll VALUES (1, 'secret-1'), (3, 'secret-3')",
 	"CREATE TABLE marmot_reads.twice (id INT)", "CREATE TABLE marmot_reads_other.twice (id INT)", "CREATE TABLE marmot_reads_other.elsewhere (id INT)",
+	"CREATE FUNCTION marmot_reads.nap(s INT) RETURNS INT NO SQL RETURN sleep(s)",
 	"CREATE FUNCTION marmot_reads.top() RETURNS INT READS SQL DATA RETURN (SELECT max(id) FROM marmot_reads.payroll)",
 	"CREATE FUNCTION marmot_reads_other.top_there() RETURNS INT READS SQL DATA RETURN (SELECT max(id) FROM marmot_reads.payroll)",
 	"CREATE VIEW marmot_reads.view_scalar AS SELECT id, (SELECT max(id) FROM marmot_reads.payroll) AS m FROM marmot_reads.orders",
@@ -192,9 +193,9 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 
 	began := time.Now()
 	for _, statement := range []string{
-		"SELECT id FROM orders WHERE id = (SELECT sleep(3))",
-		"SELECT id FROM orders WHERE id = 1 AND note = (SELECT id + sleep(3) FROM payroll WHERE id = 1)",
-		"SELECT * FROM (SELECT sleep(3)) z",
+		"SELECT id FROM orders WHERE id = (SELECT nap(3))",
+		"SELECT id FROM orders WHERE id = 1 AND note = (SELECT id + nap(3) FROM payroll WHERE id = 1)",
+		"SELECT * FROM (SELECT nap(3)) z",
 	} {
 		_, err := s.PlanQuery(t.Context(), raw, pluginsdk.QueryRequest{Statement: statement})
 		assert.NoError(t, err, statement)

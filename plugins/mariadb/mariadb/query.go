@@ -227,6 +227,9 @@ func classifyRead(statement string) (sqlWords, error) {
 	if words.has("into", "outfile") || words.has("into", "dumpfile") || words.has("for", "update") || words.has("lock", "in", "share", "mode") || referencesUserVariable(statement) {
 		return nil, errReadOnly
 	}
+	if words.callsRefused() {
+		return nil, errRefusedFunction
+	}
 	return words, nil
 }
 
@@ -365,6 +368,9 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		}
 		mrns, sure := read.resolve(config, req.Statement, places)
 		plan = &pluginsdk.QueryPlan{ReferencedMRNs: mrns, Incomplete: read.unsure || !sure || plain}
+		if !plan.Incomplete {
+			plan.Incomplete = len(words.opaqueCalls()) > 0
+		}
 		if !plan.Incomplete {
 			if plan.Incomplete, err = callsStored(ctx, tx, words, read.calls); err != nil {
 				return err
