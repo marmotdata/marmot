@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/marmotdata/plugin-sdk/mrn"
+
+	"github.com/marmotdata/marmot/internal/core/sqlwitness"
 )
 
 // statement is what is read off SQL to tell which joins it has. It is no parser: what it does not make out counts as not there, so a line too many is told and none too few.
@@ -17,7 +19,8 @@ type statement struct {
 	using  [][]string
 }
 
-type tablePlace struct{ table, called string }
+// tablePlace has a table as it is written, its last name and what the rest of the statement calls it.
+type tablePlace struct{ path, table, called string }
 
 // operand is a column as it is written, with what stands before its dot.
 type operand struct{ of, column string }
@@ -39,7 +42,9 @@ var (
 
 func readStatement(sql string) statement {
 	s := statement{words: strings.ToLower(sql)}
-	for rest := s.words; ; {
+	// What a comment or a string says is not done
+	code := strings.ToLower(sqlwitness.Code(sql, ""))
+	for rest := code; ; {
 		m := readsTable.FindStringSubmatchIndex(rest)
 		if m == nil {
 			break
@@ -60,15 +65,15 @@ func readStatement(sql string) statement {
 			m = moreTables.FindStringSubmatchIndex(rest)
 		}
 	}
-	for _, m := range isEqual.FindAllStringSubmatchIndex(s.words, -1) {
+	for _, m := range isEqual.FindAllStringSubmatchIndex(code, -1) {
 		// One of a sum is no column alone
-		before, after := strings.TrimRight(s.words[:m[0]], " \t\n\r"), strings.TrimLeft(s.words[m[1]:], " \t\n\r")
+		before, after := strings.TrimRight(code[:m[0]], " \t\n\r"), strings.TrimLeft(code[m[1]:], " \t\n\r")
 		if before != "" && strings.ContainsAny(before[len(before)-1:], "+-*/%|.") || after != "" && strings.ContainsAny(after[:1], "+-*/%|(.") {
 			continue
 		}
-		s.equal = append(s.equal, [2]operand{operandOf(s.words[m[2]:m[3]]), operandOf(s.words[m[4]:m[5]])})
+		s.equal = append(s.equal, [2]operand{operandOf(code[m[2]:m[3]]), operandOf(code[m[4]:m[5]])})
 	}
-	for _, m := range usesNames.FindAllStringSubmatch(s.words, -1) {
+	for _, m := range usesNames.FindAllStringSubmatch(code, -1) {
 		s.using = append(s.using, partsOf(m[1]))
 	}
 	return s
@@ -76,7 +81,7 @@ func readStatement(sql string) statement {
 
 func placeOf(path, called string, named bool) tablePlace {
 	parts := partsOf(path)
-	p := tablePlace{table: parts[len(parts)-1], called: parts[len(parts)-1]}
+	p := tablePlace{path: strings.Join(parts, "."), table: parts[len(parts)-1], called: parts[len(parts)-1]}
 	if called != "" && named {
 		p.called = partsOf(called)[0]
 	}
@@ -118,20 +123,23 @@ func (s statement) joins(table string, itself bool) bool {
 	return !alone && Names(s.words, target)
 }
 
-// has reports whether the statement joins on these columns already.
-func (s statement) has(table string, columns, to []string) bool {
-	target := lastName(table)
-	var called []string
+// has reports whether the statement joins the table that own knows to another on these columns already.
+func (s statement) has(own func(path string) bool, table string, columns, to []string) bool {
+	var here, called []string
 	for _, p := range s.places {
-		if p.table == target {
+		if own(p.path) {
+			here = append(here, p.called)
+		}
+		if sameTable(p.path, table) {
 			called = append(called, p.called)
 		}
 	}
-	if len(called) == 0 || len(columns) != len(to) {
+	if len(here) == 0 || len(called) == 0 || len(columns) != len(to) {
 		return false
 	}
 	is := func(from, other operand, column, toColumn string) bool {
-		return from.column == strings.ToLower(column) && other.column == strings.ToLower(toColumn) && (other.of == "" || slices.Contains(called, other.of))
+		return from.column == strings.ToLower(column) && (from.of == "" || slices.Contains(here, from.of)) &&
+			other.column == strings.ToLower(toColumn) && (other.of == "" || slices.Contains(called, other.of))
 	}
 	for i := range columns {
 		if !slices.ContainsFunc(s.equal, func(e [2]operand) bool { return is(e[0], e[1], columns[i], to[i]) || is(e[1], e[0], columns[i], to[i]) }) &&
@@ -152,6 +160,11 @@ func (t Table) itself(table string) bool {
 	if err != nil {
 		return false
 	}
-	own, other := "."+strings.ToLower(m.Name), "."+strings.ToLower(table)
-	return strings.HasSuffix(own, other) || strings.HasSuffix(other, own)
+	return sameTable(m.Name, table)
+}
+
+// sameTable reports whether two names may be of one table, as far as both say where it is.
+func sameTable(a, b string) bool {
+	a, b = "."+strings.ToLower(a), "."+strings.ToLower(b)
+	return strings.HasSuffix(a, b) || strings.HasSuffix(b, a)
 }

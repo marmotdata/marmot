@@ -199,6 +199,8 @@ func (t Table) KeyLine() string {
 // Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then what people wrote of the columns it names, then the values their source declares, then what was measured of them and last the joins Marmot found that it does not have already. A table that refers to itself counts as named when it is read twice. A line that does not fit is left out whole, since half a key is a wrong one.
 func (t Table) Lines(statement string, room int) []string {
 	sql := readStatement(statement)
+	// Without an MRN nobody knows which of the tables it is
+	own := func(path string) bool { return t.MRN == "" || t.itself(path) }
 	var joined, named, foundJoined, foundNamed []string
 	bearing := func(table string, columns []string, line string, joined, named *[]string) {
 		switch {
@@ -212,7 +214,7 @@ func (t Table) Lines(statement string, room int) []string {
 		bearing(ref.ReferencedTable, ref.Columns, referenceLine(ref), &joined, &named)
 	}
 	for _, j := range t.Joins {
-		if j.AsText || !sql.has(j.Table, j.Columns, j.ToColumns) {
+		if j.AsText || !sql.has(own, j.Table, j.Columns, j.ToColumns) {
 			bearing(j.Table, j.Columns, j.line(), &foundJoined, &foundNamed)
 		}
 	}

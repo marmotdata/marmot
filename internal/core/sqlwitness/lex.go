@@ -1,6 +1,7 @@
 package sqlwitness
 
 import (
+	"context"
 	"hash/fnv"
 	"regexp"
 	"slices"
@@ -340,6 +341,17 @@ func (l *lexer) template() {
 	}
 	l.out = append(l.out, token{kind: tableToken, parts: parts, start: l.i, end: end, line: l.line})
 	l.skipTo(end)
+}
+
+// Code is a text with blanks for what stands in its comments and strings, each thing at its place. After something that cannot be read there are only blanks.
+func Code(text string, d Dialect) string {
+	out := []byte(strings.Repeat(" ", len(text)))
+	for _, t := range lex(text, d, &stopper{ctx: context.Background()}) {
+		if t.kind != stringToken && t.kind != badToken {
+			copy(out[t.start:t.end], text[t.start:t.end])
+		}
+	}
+	return string(out)
 }
 
 // split parts tokens into statements, at semicolons and in SQL Server at GO on a line of its own and behind the short statements people leave without a semicolon.
