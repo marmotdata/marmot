@@ -959,12 +959,12 @@ func (tc *ToolContext) discoverLink(ctx context.Context, _ *mcpsdk.CallToolReque
 		msg := strings.TrimSpace(strings.Join(append(notes, capitalise(err.Error())+"."), " "))
 		return toolError(codeInvalidArgument, msg), nil, nil
 	}
-	total := 0
+	total, unread := 0, ""
 	if link.Countable && tc.searchService != nil {
 		filter := link.SearchFilter()
 		filter.Viewer = tc.principal
 		if resp, err := tc.searchService.Search(ctx, filter); err == nil && resp != nil {
-			total = resp.Total
+			total, unread = resp.Total, documentsNote(resp.DocumentsSearched)
 		}
 	}
 	u := tc.pageURL(link.Path)
@@ -973,7 +973,7 @@ func (tc *ToolContext) discoverLink(ctx context.Context, _ *mcpsdk.CallToolReque
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "[%s](%s)\n\nurl: %s", discoverlink.Label(total), u, u)
-	if link.Countable && total == 0 && tc.searchService != nil {
+	if link.Countable && total == 0 && tc.searchService != nil && unread == "" {
 		b.WriteString("\n\nNothing matches these filters right now, so the page will be empty.")
 	}
 	if len(notes) > 0 {

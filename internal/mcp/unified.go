@@ -71,10 +71,12 @@ type SearchHit struct {
 type SearchOutput struct {
 	Results []SearchHit `json:"results"`
 	// Total counts every match when Marmot can count them cheaply; word searches aren't counted, so there it is how many were seen and HasMore says whether there are more.
-	Total      int            `json:"total"`
-	HasMore    bool           `json:"has_more"`
-	Counts     map[string]int `json:"counts,omitempty"`
-	NextCursor string         `json:"next_cursor,omitempty"`
+	Total   int            `json:"total"`
+	HasMore bool           `json:"has_more"`
+	Counts  map[string]int `json:"counts,omitempty"`
+	// documents is for Note, which says it in words.
+	documents  search.DocumentsSearched
+	NextCursor string `json:"next_cursor,omitempty"`
 	// DiscoverURL opens the whole list in Discover, given when there are more results than shown.
 	DiscoverURL string `json:"discover_url,omitempty"`
 	// Note and Next carry the guidance the Markdown answer gives, for clients that show the model only this structured result.
@@ -294,7 +296,7 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 	}
 
 	results := resp.Results
-	out := SearchOutput{Total: resp.Total, Results: []SearchHit{}}
+	out := SearchOutput{Total: resp.Total, Results: []SearchHit{}, documents: resp.DocumentsSearched}
 	if textSearch {
 		if countsOnly {
 			out.Total, out.HasMore = len(results), len(results) == filter.Limit
@@ -535,6 +537,17 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 	return h
 }
 
+// documentsNote says that a search did not look at the text of every document, so that nobody takes what is missing for not there.
+func documentsNote(d search.DocumentsSearched) string {
+	switch d {
+	case search.NoDocuments:
+		return "The text of documents, such as READMEs and issues, wasn't searched this time, so don't conclude that nothing is written about it."
+	case search.SomeDocuments:
+		return "Only some of the documents with these words were looked at, so a better match may be missing. More or rarer words narrow it down."
+	}
+	return ""
+}
+
 func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool, ownerName string, haveKnowledge bool, hints ...step) string {
 	var b strings.Builder
 	var parts []string
@@ -560,11 +573,13 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 	if ownerName != "" {
 		what += " owned by " + oneLine(ownerName)
 	}
-	atLeast := ""
+	atLeast, unread := "", documentsNote(out.documents)
 	if out.HasMore && in.Query != "" {
 		atLeast = "at least "
 	}
 	switch {
+	case out.Total == 0 && unread != "":
+		fmt.Fprintf(&b, "No name or description in Marmot matches %s.", what)
 	case out.Total == 0:
 		fmt.Fprintf(&b, "Nothing in Marmot matches %s.", what)
 	case countsOnly:
@@ -578,13 +593,19 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 		}
 	case in.Query != "":
 		fmt.Fprintf(&b, "Results %d to %d for %s", offset+1, offset+len(out.Results), what)
-		if out.HasMore {
+		switch {
+		case out.HasMore:
 			b.WriteString("; there are more.")
-		} else {
+		case unread != "":
+			b.WriteString(".")
+		default:
 			b.WriteString("; that's all of them.")
 		}
 	default:
 		fmt.Fprintf(&b, "%d results match %s; showing %d to %d.", out.Total, what, offset+1, offset+len(out.Results))
+	}
+	if unread != "" {
+		b.WriteString(" " + unread)
 	}
 	for _, h := range out.Results {
 		fmt.Fprintf(&b, "\n- %s (%s", h.Title, h.Kind)
@@ -655,9 +676,12 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 			next = append(next, step{"written knowledge, matching any word", "search_knowledge", map[string]any{"query": in.Query}})
 		}
 	}
-	if out.Total == 0 {
+	switch {
+	case unread != "":
+		out.Note = unread
+	case out.Total == 0:
 		out.Note = "Nothing matched. Words are matched against names and descriptions, not tags; try fewer words, or a tag or type filter on its own."
-	} else if out.HasMore && in.Query != "" {
+	case out.HasMore && in.Query != "":
 		out.Note = "Word searches aren't counted; there are more results than shown."
 	}
 	if out.DiscoverURL != "" {

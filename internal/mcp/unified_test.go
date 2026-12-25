@@ -19,6 +19,8 @@ import (
 type fakeSearch struct {
 	results []*search.Result
 	got     []search.Filter
+	// documents is what a search says of the documents it looked at.
+	documents search.DocumentsSearched
 }
 
 func (f *fakeSearch) Search(_ context.Context, filter search.Filter) (*search.Response, error) {
@@ -37,7 +39,7 @@ func (f *fakeSearch) Search(_ context.Context, filter search.Filter) (*search.Re
 		// Like the real service, word searches aren't counted.
 		total = 0
 	}
-	return &search.Response{Results: res, Total: total, Facets: &search.Facets{Types: map[search.ResultType]int{search.ResultTypeAsset: len(f.results)}}}, nil
+	return &search.Response{Results: res, Total: total, Facets: &search.Facets{Types: map[search.ResultType]int{search.ResultTypeAsset: len(f.results)}}, DocumentsSearched: f.documents}, nil
 }
 
 func assetResult(id, name, typ, provider string, owners ...string) *search.Result {

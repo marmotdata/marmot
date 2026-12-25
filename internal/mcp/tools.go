@@ -378,6 +378,7 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		total  int
 		held   int
 		facets asset.AvailableFilters
+		unread string
 		err    error
 	)
 	partitions := map[string]int{}
@@ -387,7 +388,7 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		resp, err = tc.searchService.Search(ctx, search.Filter{Query: query, Types: []search.ResultType{search.ResultTypeAsset}, AssetTypes: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: filter.Limit, Offset: filter.Offset, Viewer: tc.principal})
 		if err == nil {
 			assets, held = tc.notHeld(ctx, searchResultsToAssets(resp.Results))
-			total = resp.Total
+			total, unread = resp.Total, documentsNote(resp.DocumentsSearched)
 			if countsOnly {
 				facets = assetFacets(resp.Facets)
 			}
@@ -433,7 +434,11 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	total = max(0, total-held)
 
 	if countsOnly {
-		return textResult(tc.catalogCounts(total, capped, facets, query, args, rewrites)), nil, nil
+		counts := tc.catalogCounts(total, capped, facets, query, args, rewrites)
+		if unread != "" {
+			counts += "\n\n" + unread
+		}
+		return textResult(counts), nil, nil
 	}
 
 	var b strings.Builder
@@ -447,6 +452,9 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		fmt.Fprintf(&b, "%d assets match %s, but none are left after offset %d.", total, desc, offset)
 	default:
 		fmt.Fprintf(&b, "%d assets match %s; showing %d to %d.", total, desc, offset+1, offset+len(assets))
+	}
+	if unread != "" {
+		b.WriteString(" " + unread)
 	}
 	if capped {
 		b.WriteString(cappedNote)

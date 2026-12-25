@@ -81,3 +81,25 @@ func TestPassagesMakeAListOfTenLittleLonger(t *testing.T) {
 	t.Logf("%d letters without passages, %d with", without, length())
 	assert.Less(t, length(), without*4/3)
 }
+
+func TestASearchSaysWhenDocumentsWereNotLookedAt(t *testing.T) {
+	found := &fakeSearch{}
+	tc := &ToolContext{principal: stubPrincipal{}, rootURL: root, assetService: &readAssets{}, searchService: found}
+	for _, documents := range []search.DocumentsSearched{search.NoDocuments, search.SomeDocuments} {
+		found.documents = documents
+		for _, results := range [][]*search.Result{nil, {assetResult("a", "orders", "Table", "PostgreSQL")}} {
+			found.results = results
+			text, out := must2[SearchOutput](t)(tc.search(t.Context(), nil, SearchInput{Query: "loyalty"}))
+			old, _ := must2[any](t)(tc.discoverData(t.Context(), nil, DiscoverDataInput{Query: "loyalty"}))
+			assert.Contains(t, text, documentsNote(documents))
+			assert.Contains(t, old, documentsNote(documents))
+			assert.Equal(t, documentsNote(documents), out.Note)
+			assert.NotContains(t, text, "Nothing in Marmot")
+			assert.NotContains(t, text, "all of them")
+		}
+	}
+	found.documents, found.results = search.AllDocuments, nil
+	text, out := must2[SearchOutput](t)(tc.search(t.Context(), nil, SearchInput{Query: "loyalty"}))
+	assert.Contains(t, text, "Nothing in Marmot")
+	assert.Contains(t, out.Note, "Nothing matched")
+}
