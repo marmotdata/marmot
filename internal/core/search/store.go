@@ -113,6 +113,12 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 	if err != nil {
 		parsedQuery = &query.Query{FreeText: searchQuery}
 	}
+	if slices.Contains(filter.Types, ResultTypeAsset) {
+		if filter.fold, err = r.foldFor(ctx, parsedQuery.GetFreeText(), filter, parsedQuery); err != nil {
+			r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
+			return nil, 0, nil, err
+		}
+	}
 
 	sqlQuery, params := r.buildOptimizedSearchQuery(parsedQuery.GetFreeText(), filter, parsedQuery)
 
@@ -200,7 +206,11 @@ func (r *PostgresRepository) buildListingQuery(filter Filter, parsedQuery *query
 	var params []interface{}
 	paramCount := 0
 
-	whereClauses, params, paramCount := r.buildFilterClauses(filter, parsedQuery, params, paramCount)
+	whereClauses, params, _ := r.buildFilterClauses(filter, parsedQuery, params, paramCount)
+	if fold, folded := foldClause(filter.fold, params); fold != "" {
+		whereClauses, params = append(whereClauses, fold), folded
+	}
+	paramCount = len(params)
 
 	whereSQL := ""
 	if len(whereClauses) > 0 {
@@ -389,21 +399,28 @@ func textArms(searchQuery string) ([]textArm, []any) {
 	return arms, params
 }
 
-// rows is the FROM and WHERE of an arm. OFFSET 0 keeps Postgres from moving the check for earlier arms down to the rows of the whole catalog.
-func (a textArm) rows(filters string) string {
+// rows is the FROM and WHERE of an arm. OFFSET 0 keeps Postgres from moving the checks for earlier arms and for partitions down to the rows of the whole catalog.
+func (a textArm) rows(filters, fold string) string {
 	matching := fmt.Sprintf("FROM %s WHERE %s AND %s", a.from, a.where, filters)
-	if a.but == "" {
+	var last []string
+	for _, clause := range []string{a.but, fold} {
+		if clause != "" {
+			last = append(last, clause)
+		}
+	}
+	if len(last) == 0 {
 		return matching
 	}
-	return fmt.Sprintf("FROM (SELECT * %s OFFSET 0) matching WHERE %s", matching, a.but)
+	return fmt.Sprintf("FROM (SELECT * %s OFFSET 0) matching WHERE %s", matching, strings.Join(last, " AND "))
 }
 
 // buildTextSearchQuery lists what a search's text matches: names like it first, then what the full text holds.
 func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Filter, parsedQuery *query.Query) (string, []interface{}) {
 	arms, params := textArms(searchQuery)
-	whereClauses, params, paramCount := r.buildFilterClauses(filter, parsedQuery, params, len(params))
+	whereClauses, params, _ := r.buildFilterClauses(filter, parsedQuery, params, len(params))
 	filters := strings.Join(whereClauses, " AND ")
-	limitParam, offsetParam := paramCount+1, paramCount+2
+	fold, params := foldClause(filter.fold, params)
+	limitParam, offsetParam := len(params)+1, len(params)+2
 	params = append(params, filter.Limit, filter.Offset)
 
 	var ctes, all []string
@@ -421,7 +438,7 @@ func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Fil
 			       updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
 			%s
 			%s
-		)`, i, arm.rank, arm.rows(filters), limit))
+		)`, i, arm.rank, arm.rows(filters, fold), limit))
 		all = append(all, fmt.Sprintf("SELECT * FROM arm%d", i))
 	}
 	return fmt.Sprintf(`
@@ -442,13 +459,14 @@ func (r *PostgresRepository) windowSQL(columns, searchQuery string, filter Filte
 	}
 	whereClauses, params, _ := r.buildFilterClauses(filter, parsedQuery, params, len(params))
 	filters := strings.Join(whereClauses, " AND ")
+	fold, params := foldClause(filter.fold, params)
 	var ctes, all []string
 	for i, arm := range arms {
 		left := fmt.Sprint(structuredResultWindow)
 		if i > 0 {
 			left = fmt.Sprintf("%d - (SELECT COUNT(*) FROM (%s) better)", structuredResultWindow, strings.Join(all, " UNION ALL "))
 		}
-		ctes = append(ctes, fmt.Sprintf("arm%d AS (SELECT %s %s LIMIT %s)", i, columns, arm.rows(filters), left))
+		ctes = append(ctes, fmt.Sprintf("arm%d AS (SELECT %s %s LIMIT %s)", i, columns, arm.rows(filters, fold), left))
 		all = append(all, fmt.Sprintf("SELECT * FROM arm%d", i))
 	}
 	return fmt.Sprintf("WITH %s %s", strings.Join(ctes, ", "), strings.Join(all, " UNION ALL ")), params
@@ -662,6 +680,10 @@ func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuer
 
 	baseWhere, baseParams := r.buildListingFacetWhereClause(filter)
 
+	// Owners take as long as all the other counts together, so they are counted beside them
+	owned := make(chan []OwnerFacetValue, 1)
+	go func() { owned <- r.ownerFacets(ctx, baseWhere, baseParams) }()
+
 	// For unfiltered empty queries, use cached facets from summary_counts
 	// This avoids expensive GROUP BY and UNNEST queries on the full table
 	if len(filter.AssetTypes) == 0 && len(filter.Providers) == 0 && len(filter.Tags) == 0 && len(filter.Owners) == 0 {
@@ -671,7 +693,7 @@ func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuer
 		}
 		// The cache counts every type the viewer may see, so it answers only when the search is for all of them; otherwise the counts are computed
 		if namesEveryType(filter.Types, facets.Types) {
-			r.addOwnerFacets(ctx, facets, baseWhere, baseParams)
+			facets.Owners = <-owned
 			return facets, total, nil
 		}
 	}
@@ -720,7 +742,7 @@ func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuer
 		facets.AssetTypes = facets.AssetTypes[:maxFacetResults]
 	}
 
-	r.addOwnerFacets(ctx, facets, baseWhere, baseParams)
+	defer func() { facets.Owners = <-owned }()
 
 	// Provider and tag facets (with unnest, but no search filter so faster)
 	if err := r.computeArrayFacets(ctx, baseWhere, baseParams, facets); err != nil {
@@ -748,7 +770,7 @@ func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery 
 		SELECT 'owner', o.owner_id, COUNT(*), o.owner_kind, MAX(o.owner_name)
 		FROM matches JOIN (%s) o ON o.entity_type = matches.type AND o.entity_id = matches.entity_id
 		GROUP BY o.owner_id, o.owner_kind
-		ORDER BY 3 DESC, 5 ASC, 2 ASC`, matches, entityOwnersSQL), params)
+		ORDER BY 3 DESC, 5 ASC, 2 ASC`, matches, entityOwnersSQL("ARRAY(SELECT entity_id FROM matches)")), params)
 	defer func() { _ = batch.Close() }()
 	rows, err := batch.Query()
 	if err != nil {
@@ -787,29 +809,31 @@ func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery 
 	return facets, total, nil
 }
 
-// addOwnerFacets counts results per owner for the owner facet of a listing. It is best effort: on failure the facet is left empty.
-func (r *PostgresRepository) addOwnerFacets(ctx context.Context, facets *Facets, whereSQL string, params []interface{}) {
+// ownerFacets counts results per owner for the owner facet of a listing. It is best effort: on failure the facet is left empty.
+func (r *PostgresRepository) ownerFacets(ctx context.Context, whereSQL string, params []interface{}) []OwnerFacetValue {
+	owners := []OwnerFacetValue{}
 	q := fmt.Sprintf(`
 		SELECT o.owner_id, o.owner_kind, MAX(o.owner_name), COUNT(*) AS cnt
 		FROM (SELECT type, entity_id FROM search_index %s) si
 		JOIN (%s) o ON o.entity_type = si.type AND o.entity_id = si.entity_id
 		GROUP BY o.owner_id, o.owner_kind
 		ORDER BY cnt DESC, 3 ASC
-		LIMIT %d`, whereSQL, entityOwnersSQL, maxFacetResults)
+		LIMIT %d`, whereSQL, entityOwnersSQL(""), maxFacetResults)
 	rows, err := r.db.Query(ctx, q, params...)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to compute owner facets")
-		return
+		return owners
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var v OwnerFacetValue
 		if err := rows.Scan(&v.Value, &v.Kind, &v.Label, &v.Count); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan owner facet")
-			return
+			return owners
 		}
-		facets.Owners = append(facets.Owners, v)
+		owners = append(owners, v)
 	}
+	return owners
 }
 
 // sortFacetValues sorts facet values by count descending
@@ -851,6 +875,9 @@ func (r *PostgresRepository) buildListingFacetWhereClause(filter Filter) (string
 		params = append(params, filter.Owners)
 	}
 
+	if fold, folded := foldClause(filter.fold, params); fold != "" {
+		whereClauses, params = append(whereClauses, fold), folded
+	}
 	return "WHERE " + strings.Join(whereClauses, " AND "), params
 }
 
@@ -1005,6 +1032,7 @@ const searchDocumentSQL = `
 	       COALESCE((SELECT concat_ws(E'\n', regexp_replace(asset_column_words(a.schema), '\S*qzq\S*', '', 'g'), asset_column_comments(a.schema),
 	               (SELECT string_agg(f.description, E'\n' ORDER BY f.field_path) FROM asset_field_annotations f WHERE f.asset_id = a.id))
 	        FROM assets a WHERE si.type = 'asset' AND a.id = si.entity_id), '') AS columns,
+	       (SELECT p.tables FROM asset_partitions p WHERE NOT p.own AND si.type = 'asset' AND p.asset_id = si.entity_id) AS partition_of,
 	       ` + versionSQL + ` AS version
 	FROM search_index si`
 
@@ -1014,7 +1042,7 @@ func scanSearchDocument(row pgx.Row) (*SearchDocument, error) {
 		&doc.Type, &doc.EntityID, &doc.Name, &doc.Description, &doc.URLPath,
 		&doc.AssetType, &doc.PrimaryProvider, &doc.Providers, &doc.Tags,
 		&doc.MRN, &doc.CreatedBy, &doc.CreatedAt, &doc.UpdatedAt, &doc.Metadata,
-		&doc.Documentation, &doc.Columns, &doc.Version,
+		&doc.Documentation, &doc.Columns, &doc.PartitionOf, &doc.Version,
 	)
 	return &doc, err
 }
@@ -1034,7 +1062,11 @@ func (r *PostgresRepository) GetSearchDocument(ctx context.Context, entityType, 
 // ScanSearchDocuments reads search_index rows using keyset pagination.
 // Pass empty strings for afterType/afterID to start from the beginning.
 func (r *PostgresRepository) ScanSearchDocuments(ctx context.Context, afterType, afterID string, limit int) ([]SearchDocument, error) {
-	rows, err := r.db.Query(ctx, searchDocumentSQL+` WHERE (si.type, si.entity_id) > ($1, $2) ORDER BY si.type, si.entity_id LIMIT $3`, afterType, afterID, limit)
+	return r.searchDocuments(ctx, ` WHERE (si.type, si.entity_id) > ($1, $2) ORDER BY si.type, si.entity_id LIMIT $3`, afterType, afterID, limit)
+}
+
+func (r *PostgresRepository) searchDocuments(ctx context.Context, which string, args ...any) ([]SearchDocument, error) {
+	rows, err := r.db.Query(ctx, searchDocumentSQL+which, args...)
 	if err != nil {
 		return nil, fmt.Errorf("scanning search documents: %w", err)
 	}
@@ -1164,7 +1196,7 @@ func (r *PostgresRepository) buildCachedFacets(ctx context.Context, filter Filte
 	}
 
 	// The cache counts every asset, so what the search leaves out is taken off again.
-	hidden, err := r.hiddenAssetCounts(ctx, filter.HiddenAssets)
+	hidden, err := r.hiddenAssetCounts(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1199,7 +1231,7 @@ func (r *PostgresRepository) buildCachedFacets(ctx context.Context, filter Filte
 		if err := rows.Scan(&dimension, &key, &count); err != nil {
 			return nil, 0, fmt.Errorf("scanning cached facet: %w", err)
 		}
-		if count -= hidden[facetKey{dimension, key}]; count <= 0 {
+		if count -= hidden[asset.CountKey{Dimension: dimension, Key: key}]; count <= 0 {
 			continue
 		}
 
@@ -1246,35 +1278,19 @@ func (r *PostgresRepository) buildCachedFacets(ctx context.Context, filter Filte
 	return facets, total, nil
 }
 
-type facetKey struct{ dimension, key string }
-
-// hiddenAssetCounts counts the given assets by the dimensions of summary_counts.
-func (r *PostgresRepository) hiddenAssetCounts(ctx context.Context, ids []string) (map[facetKey]int, error) {
-	if len(ids) == 0 {
+// hiddenAssetCounts counts the assets a listing of everything leaves out by the dimensions of summary_counts.
+func (r *PostgresRepository) hiddenAssetCounts(ctx context.Context, filter Filter) (map[asset.CountKey]int, error) {
+	if len(filter.HiddenAssets)+len(filter.fold.Tables) == 0 {
 		return nil, nil
 	}
-	rows, err := r.db.Query(ctx, `SELECT COALESCE(asset_type, ''), providers, tags FROM search_index WHERE type = 'asset' AND entity_id = ANY($1)`, ids)
+	rows, err := r.db.Query(ctx, `
+		SELECT COALESCE(asset_type, ''), providers, tags, count(*) FROM search_index
+		WHERE type = 'asset' AND entity_id = ANY(ARRAY(SELECT unnest($1::text[]) UNION SELECT asset_id FROM asset_partitions WHERE NOT own AND tables && $2::text[]))
+		GROUP BY 1, 2, 3`, filter.HiddenAssets, filter.fold.Tables)
 	if err != nil {
 		return nil, fmt.Errorf("counting hidden assets: %w", err)
 	}
-	defer rows.Close()
-	counts := map[facetKey]int{}
-	for rows.Next() {
-		var assetType string
-		var providers, tags []string
-		if err := rows.Scan(&assetType, &providers, &tags); err != nil {
-			return nil, fmt.Errorf("reading a hidden asset: %w", err)
-		}
-		counts[facetKey{"entity_type", string(ResultTypeAsset)}]++
-		counts[facetKey{"type", assetType}]++
-		for _, p := range providers {
-			counts[facetKey{"provider", p}]++
-		}
-		for _, t := range tags {
-			counts[facetKey{"tag", t}]++
-		}
-	}
-	return counts, rows.Err()
+	return asset.CountRows(rows)
 }
 
 // webLinksOnly leaves out stored asset links that are not http or https URLs, which writes have refused since but older rows can still hold.

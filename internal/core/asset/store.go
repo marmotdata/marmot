@@ -904,6 +904,11 @@ func (r *PostgresRepository) Summary(ctx context.Context) (*AssetSummary, error)
 		Tags:      make(map[string]int),
 	}
 
+	// As Discover counts, a partitioned table is one asset
+	folded, err := r.foldedCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.db.Query(ctx, `
 		SELECT dimension, key, count
 		FROM summary_counts
@@ -927,6 +932,9 @@ func (r *PostgresRepository) Summary(ctx context.Context) (*AssetSummary, error)
 		var count int
 		if err := rows.Scan(&dimension, &key, &count); err != nil {
 			return nil, fmt.Errorf("scanning summary row: %w", err)
+		}
+		if count -= folded[CountKey{dimension, key}]; count <= 0 {
+			continue
 		}
 
 		switch dimension {
@@ -1059,7 +1067,24 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 		}
 	}
 
-	wrappedQuery := fmt.Sprintf("WITH search_results AS (%s)", query)
+	noPartitions := func(params []any) (string, []any) { return "", params }
+	if filter.FoldPartitions {
+		tables, err := r.partitionedAmong(ctx, query, params)
+		if err != nil {
+			return nil, 0, AvailableFilters{}, err
+		}
+		fold := NewFold(filter.AskedName, searchQuery.ExactNames(), tables)
+		noPartitions = func(params []any) (string, []any) {
+			clause, params := fold.Clause("id", params)
+			if clause != "" {
+				clause = " AND " + clause
+			}
+			return clause, params
+		}
+	}
+	fold, params := noPartitions(params)
+
+	wrappedQuery := fmt.Sprintf("WITH search_results AS (%s)", query+fold)
 
 	var total int
 	err = r.db.QueryRow(ctx, wrappedQuery+" SELECT COUNT(*) FROM search_results", params...).Scan(&total)
@@ -1139,7 +1164,8 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 			countParams = append(countParams, *filter.OwnerID)
 		}
 
-		countQuery += `
+		fold, countParams := noPartitions(countParams)
+		countQuery += fold + `
        )
        SELECT 
            (

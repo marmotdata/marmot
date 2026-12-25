@@ -60,6 +60,10 @@ class Result(BaseModel):
         default=None,
         description="Owners are the people and teams that own an asset, glossary term or data product.",
     )
+    partitions: StrictInt | None = Field(
+        default=None,
+        description="Partitions is how many partitions hold the rows of a partitioned table. A search that finds the table leaves them out, but for one it asks for by name.",
+    )
     popularity: StrictInt | None = Field(
         default=None,
         description="Popularity is an asset's level from 0 to 4, from its views over the last 30 days.",
@@ -87,6 +91,7 @@ class Result(BaseModel):
         "metadata",
         "name",
         "owners",
+        "partitions",
         "popularity",
         "rank",
         "row_count",
@@ -165,6 +170,7 @@ class Result(BaseModel):
                 "owners": [SearchResultOwner.from_dict(_item) for _item in obj["owners"]]
                 if obj.get("owners") is not None
                 else None,
+                "partitions": obj.get("partitions"),
                 "popularity": obj.get("popularity"),
                 "rank": obj.get("rank"),
                 "row_count": obj.get("row_count"),

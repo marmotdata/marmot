@@ -256,3 +256,41 @@ func TestAnIndexMadeByElasticsearchUnderAnEarlierReleaseIsMadeAgain(t *testing.T
 	c.refresh(t)
 	assert.Equal(t, []string{"orders"}, found(t, c, search.Filter{Query: "order"}))
 }
+
+func TestASearchThatFindsATableLeavesOutItsPartitions(t *testing.T) {
+	c := liveClient(t)
+	require.NoError(t, c.CreateIndex(t.Context()))
+	payment := table("payment", "", "", "amount")
+	kind := "Table"
+	payment.AssetType, payment.Metadata = &kind, map[string]any{"partition_key": "RANGE (paid_at)"}
+	docs := []search.SearchDocument{payment, table("customer", "", "", "amount")}
+	for _, month := range []string{"01", "02", "03"} {
+		tags := []string{}
+		if month == "03" {
+			tags = append(tags, "disputed")
+		}
+		partition := table("payment_p2026_"+month, "", "", "amount", tags...)
+		partition.PartitionOf = []string{"payment"}
+		docs = append(docs, partition)
+	}
+	require.NoError(t, c.BulkIndex(t.Context(), docs))
+	c.refresh(t)
+	for q, want := range map[string][]string{
+		"payment": {"payment"}, "amount": {"payment", "customer"}, "shop.public.payment": {"payment"}, "paymnet": {"payment"},
+	} {
+		results, total, facets, err := c.Search(t.Context(), search.Filter{Query: q, Limit: 20})
+		require.NoError(t, err)
+		names := []string{}
+		for _, r := range results {
+			names = append(names, r.Name)
+		}
+		assert.ElementsMatch(t, want, names, q)
+		assert.Equal(t, len(want), total, q)
+		assert.Equal(t, len(want), facets.Types[search.ResultTypeAsset], q)
+	}
+	for _, q := range []string{"payment_p2026_02", "shop.public.payment_p2026_02"} {
+		assert.Equal(t, "payment_p2026_02", found(t, c, search.Filter{Query: q})[0], q)
+	}
+	assert.Len(t, found(t, c, search.Filter{Query: "payment_p2026"}), 3, "half a name")
+	assert.Equal(t, []string{"payment_p2026_03"}, found(t, c, search.Filter{Query: "payment", Tags: []string{"disputed"}}), "a filter the table does not meet")
+}

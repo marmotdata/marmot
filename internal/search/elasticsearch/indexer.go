@@ -2,15 +2,18 @@ package elasticsearch
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/opensearch-project/opensearch-go/v4/opensearchapi"
 	"github.com/rs/zerolog/log"
@@ -160,7 +163,16 @@ func (c *Client) Delete(ctx context.Context, entityType, entityID string, versio
 
 // Search executes a search query. When nothing holds every word of it, the closest is searched for: words spelled much like them, or all but one of several. A filter that leaves out what does hold them brings up nothing else instead.
 func (c *Client) Search(ctx context.Context, filter search.Filter) ([]*search.Result, int, *search.Facets, error) {
-	results, total, facets, err := c.search(ctx, buildSearchQuery(filter, textQuery))
+	query := buildSearchQuery(filter, textQuery)
+	// Which documents say that they are partitioned, those with words, is quicker to ask alone
+	folded, err := c.fold(ctx, query, filter, wordsQuery)
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	if folded != nil {
+		query = folded
+	}
+	results, total, facets, err := c.search(ctx, query)
 	if err != nil || total > 0 || !hasCloseMatches(filter.Query) {
 		return results, total, facets, err
 	}
@@ -171,7 +183,52 @@ func (c *Client) Search(ctx context.Context, filter search.Filter) ([]*search.Re
 			return results, total, facets, err
 		}
 	}
-	return c.search(ctx, buildSearchQuery(filter, closestQuery))
+	// Misspelled words take long to find and seldom find a partitioned table, so its partitions are looked for beside the search, which is made again when there are any
+	query = buildSearchQuery(filter, closestQuery)
+	failed := make(chan error, 1)
+	go func() {
+		var err error
+		folded, err = c.fold(ctx, query, filter, closestQuery)
+		failed <- err
+	}()
+	results, total, facets, err = c.search(ctx, query)
+	if foldErr := <-failed; err != nil || foldErr != nil {
+		return nil, 0, nil, cmp.Or(err, foldErr)
+	}
+	if total == 0 || folded == nil {
+		return results, total, facets, nil
+	}
+	return c.search(ctx, folded)
+}
+
+// maxTables is how many partitioned tables a search asks for at once, the most an index returns.
+const maxTables = 10000
+
+// fold is a query without the partitions of the tables that a text finds, or nil when there are none to leave out.
+func (c *Client) fold(ctx context.Context, query map[string]any, filter search.Filter, text func(string) clause) (map[string]any, error) {
+	if len(filter.Types) > 0 && !slices.Contains(filter.Types, search.ResultTypeAsset) {
+		return nil, nil
+	}
+	found, _, _, err := c.search(ctx, map[string]any{
+		"query":            clause{"bool": clause{"filter": []any{clause{"term": clause{"partitioned": true}}, buildSearchQuery(filter, text)["query"]}}},
+		"size":             maxTables,
+		"track_total_hits": false,
+		"_source":          []string{"type", "entity_id", "name"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	tables := make([]asset.NamedTable, 0, len(found))
+	for _, t := range found {
+		tables = append(tables, asset.NamedTable{ID: t.ID, Name: t.Name})
+	}
+	out := partitionsOf(asset.NewFold(search.AskedName(filter.Query), nil, tables))
+	if len(out) == 0 {
+		return nil, nil
+	}
+	folded := maps.Clone(query)
+	folded["query"] = clause{"bool": clause{"must": query["query"], "must_not": out}}
+	return folded, nil
 }
 
 func (c *Client) search(ctx context.Context, query map[string]any) ([]*search.Result, int, *search.Facets, error) {
@@ -322,7 +379,7 @@ func (c *Client) Entities(ctx context.Context, after *search.EntityRef, limit in
 }
 
 // indexVersion is the version of what documentToMap writes, kept with the mapping of an index that a full reindex has filled. Raise it when a search needs a field that older documents lack, and every index is filled again once.
-const indexVersion = 2
+const indexVersion = 3
 
 // Current reports whether a full reindex has filled the index with this version of the documents.
 func (c *Client) Current(ctx context.Context) (bool, error) {
@@ -395,6 +452,12 @@ func documentToMap(doc search.SearchDocument) map[string]interface{} {
 	}
 	if len(doc.Tags) > 0 {
 		m["tags"] = doc.Tags
+	}
+	if len(doc.PartitionOf) > 0 {
+		m["partition_of"] = doc.PartitionOf
+	}
+	if _, split := doc.Metadata["partition_key"]; split && deref(doc.AssetType) == "Table" {
+		m["partitioned"] = true
 	}
 	if doc.MRN != nil {
 		m["mrn"] = *doc.MRN

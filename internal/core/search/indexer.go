@@ -25,6 +25,8 @@ type SearchDocument struct {
 	Documentation   *string
 	// Columns holds the names of an asset's columns and fields, apart by spaces, and what its source and people say of them.
 	Columns string
+	// PartitionOf holds the ids of the tables that a search shows in place of a partition, the nearest first.
+	PartitionOf []string
 	// Version is when the document was read, by the clock of Postgres. The index keeps the newest, whatever the order they arrive in.
 	Version int64
 }

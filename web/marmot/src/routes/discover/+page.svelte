@@ -19,6 +19,7 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { containedName } from '#lib/lineage/names.ts';
 	import { mrnZone, mrnQualifiedName } from '#lib/mrn.ts';
 	import { formatRelativeTime } from '#lib/utils/format.ts';
 	import type { Asset } from '#lib/assets/types.ts';
@@ -72,6 +73,7 @@
 		popularity?: number;
 		row_count?: number;
 		column_count?: number;
+		partitions?: number;
 		matched_column?: string;
 		matched_comment?: string;
 		stale?: boolean;
@@ -435,6 +437,7 @@
 			if (r.matched_column)
 				parts.push(m.discover_result_matched_column({ name: r.matched_column }));
 			else if (r.column_count) parts.push(m.discover_result_columns({ count: r.column_count }));
+			if (r.partitions) parts.push(containedName(r.partitions, 'partition'));
 			if (r.row_count)
 				parts.push(
 					m.discover_result_rows({ count: r.row_count, rows: compactNumber(r.row_count) })

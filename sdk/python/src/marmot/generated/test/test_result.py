@@ -49,6 +49,7 @@ class TestResult(unittest.TestCase):
                         kind = '',
                         name = '', )
                     ],
+                partitions = 56,
                 popularity = 56,
                 rank = 1.337,
                 row_count = 56,

@@ -15,6 +15,8 @@ One word is compared with names first, where a small misspelling still matches a
 
 The last word matches from its first letters, so results appear as you type. A word of one or two letters matches the start of a name or a whole word elsewhere.
 
+A partitioned table is one result, with the number of its partitions, and is counted once. A partition with a tag, a provider or an owner that its table does not have is listed too. To find any other partition, search for its name.
+
 ## Build a query
 
 On **Discover**, select **Build query** to pick a field, an operator and values without writing the syntax. **All**, **Any** and **None** set how conditions combine, and the builder counts the matches before you select **Apply**. The query then appears in the search bar as tokens, and **Show as text** shows it as text you can copy or bookmark:

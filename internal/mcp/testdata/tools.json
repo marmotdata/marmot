@@ -875,6 +875,9 @@
                       "array"
                     ]
                   },
+                  "partitions": {
+                    "type": "integer"
+                  },
                   "snippet": {
                     "type": "string"
                   },
@@ -1897,6 +1900,9 @@
                       "array"
                     ]
                   },
+                  "partitions": {
+                    "type": "integer"
+                  },
                   "snippet": {
                     "type": "string"
                   },
@@ -2861,6 +2867,9 @@
                       "array"
                     ]
                   },
+                  "partitions": {
+                    "type": "integer"
+                  },
                   "snippet": {
                     "type": "string"
                   },
@@ -3772,6 +3781,9 @@
                       "null",
                       "array"
                     ]
+                  },
+                  "partitions": {
+                    "type": "integer"
                   },
                   "snippet": {
                     "type": "string"
@@ -4831,6 +4843,9 @@
                       "null",
                       "array"
                     ]
+                  },
+                  "partitions": {
+                    "type": "integer"
                   },
                   "snippet": {
                     "type": "string"

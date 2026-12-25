@@ -52,6 +52,9 @@ type Result struct {
 	// Owners are the people and teams that own an asset, glossary term or data product.
 	Owners []*SearchResultOwner `json:"owners"`
 
+	// Partitions is how many partitions hold the rows of a partitioned table. A search that finds the table leaves them out, but for one it asks for by name.
+	Partitions int64 `json:"partitions,omitempty"`
+
 	// Popularity is an asset's level from 0 to 4, from its views over the last 30 days.
 	Popularity int64 `json:"popularity,omitempty"`
 

@@ -364,7 +364,7 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		}
 	}
 
-	filter := asset.SearchFilter{Query: query, Types: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: limit, Offset: offset, IncludeStubs: true, NotHeld: true}
+	filter := asset.SearchFilter{Query: query, Types: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: limit, Offset: offset, IncludeStubs: true, NotHeld: true, FoldPartitions: len(args.MetadataFilters) == 0, AskedName: search.AskedName(query)}
 	if countsOnly {
 		filter.Limit, filter.Offset = 1, 0
 	}
@@ -379,13 +379,20 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		facets asset.AvailableFilters
 		err    error
 	)
-	// The search service ranks text queries better, but can't apply metadata filters or count facets the same way, so it is used for plain text lists only.
-	if tc.searchService != nil && query != "" && len(args.MetadataFilters) == 0 && !countsOnly {
+	partitions := map[string]int{}
+	// The search service ranks text queries better, but can't apply metadata filters, so it lists and counts plain text only.
+	if tc.searchService != nil && query != "" && len(args.MetadataFilters) == 0 {
 		var resp *search.Response
-		resp, err = tc.searchService.Search(ctx, search.Filter{Query: query, Types: []search.ResultType{search.ResultTypeAsset}, AssetTypes: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: limit, Offset: offset, Viewer: tc.principal})
+		resp, err = tc.searchService.Search(ctx, search.Filter{Query: query, Types: []search.ResultType{search.ResultTypeAsset}, AssetTypes: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: filter.Limit, Offset: filter.Offset, Viewer: tc.principal})
 		if err == nil {
 			assets, held = tc.notHeld(ctx, searchResultsToAssets(resp.Results))
 			total = resp.Total
+			if countsOnly {
+				facets = assetFacets(resp.Facets)
+			}
+			for _, r := range resp.Results {
+				partitions[r.ID] = r.Partitions
+			}
 		}
 	} else {
 		assets, total, facets, err = tc.assetService.Search(ctx, filter, true)
@@ -446,6 +453,9 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	}
 	for _, a := range assets {
 		b.WriteString("\n" + assetLine(a, tc.rootURL))
+		if n := partitions[a.ID]; n > 0 {
+			b.WriteString("\n  " + plural(n, "partition"))
+		}
 	}
 	if len(facets.Types)+len(facets.Providers) > 0 && total > len(assets) {
 		fmt.Fprintf(&b, "\n\nAcross all %d matches: types %s; providers %s.", total, facetLine(facets.Types, 8), facetLine(facets.Providers, 8))
@@ -597,6 +607,21 @@ func (tc *ToolContext) catalogCounts(total int, f asset.AvailableFilters, args D
 	}
 	writeNext(&b, next...)
 	return b.String()
+}
+
+// assetFacets are the counts of a search in the form that assets are counted in.
+func assetFacets(f *search.Facets) asset.AvailableFilters {
+	if f == nil {
+		return asset.AvailableFilters{}
+	}
+	counts := func(values []search.FacetValue) map[string]int {
+		m := make(map[string]int, len(values))
+		for _, v := range values {
+			m[v.Value] = v.Count
+		}
+		return m
+	}
+	return asset.AvailableFilters{Types: counts(f.AssetTypes), Providers: counts(f.Providers), Tags: counts(f.Tags)}
 }
 
 // searchResultsToAssets converts search results into lightweight assets for listing.

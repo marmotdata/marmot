@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/search"
 )
 
@@ -192,6 +193,22 @@ func operators(field, q string) clause {
 }
 
 // buildSearchQuery translates a search.Filter into an Elasticsearch query body, with its text searched for as the text function says.
+// wildcards are the letters that mean something in a wildcard query.
+var wildcards = strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`)
+
+// partitionsOf finds the partitions that a fold leaves out.
+func partitionsOf(f asset.Fold) []clause {
+	var out []clause
+	add := func(tables []string, unless clause) {
+		if len(tables) > 0 {
+			out = append(out, clause{"bool": clause{"filter": clause{"terms": clause{"partition_of": tables}}, "must_not": unless}})
+		}
+	}
+	add(f.Tables, clause{"terms": clause{"exact_name": f.Names}})
+	add(f.Unnamed, clause{"wildcard": clause{"exact_name": "*" + wildcards.Replace(f.Asked) + "*"}})
+	return out
+}
+
 func buildSearchQuery(filter search.Filter, text func(string) clause) map[string]interface{} {
 	must := []interface{}{}
 	filterClauses := []interface{}{}

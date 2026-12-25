@@ -7,6 +7,7 @@ import (
 
 	validator "github.com/go-playground/validator/v10"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 )
 
@@ -41,6 +42,8 @@ type Result struct {
 	RowCount *int64 `json:"row_count,omitempty"`
 	// ColumnCount is how many columns or top-level fields an asset's schema has, where it can be read.
 	ColumnCount *int `json:"column_count,omitempty"`
+	// Partitions is how many partitions hold the rows of a partitioned table. A search that finds the table leaves them out, but for one it asks for by name.
+	Partitions int `json:"partitions,omitempty"`
 	// MatchedColumn is the column an asset was found by, when nothing else shown of it has the word searched for.
 	MatchedColumn string `json:"matched_column,omitempty"`
 	// MatchedComment is what an asset's source says of it, when the word searched for is there and in nothing else shown of it.
@@ -103,6 +106,7 @@ type Filter struct {
 	Viewer auth.Principal `json:"-" validate:"-"`
 	// HiddenAssets are the ids of assets to leave out, set by the search service.
 	HiddenAssets []string `json:"-" validate:"-"`
+	fold         asset.Fold
 }
 
 type FacetValue struct {

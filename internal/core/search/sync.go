@@ -44,9 +44,17 @@ type IndexRepository interface {
 	MarkMissed(ctx context.Context) error
 	Missed(ctx context.Context) (string, error)
 	ClearMissed(ctx context.Context, mark string) error
+	// SendPartitions sends the documents of tables whose place as a partition changed, and returns how many there were.
+	SendPartitions(ctx context.Context, limit int, send func([]SearchDocument) error) (int, error)
 }
 
 const syncsAtOnce = 8
+
+// Lineage says what is a partition and is saved after the assets, so the index is told by looking for changes every partitionsEvery.
+const (
+	partitionsEvery  = 5 * time.Second
+	partitionsAtOnce = 500
+)
 
 // NewIndexSyncService creates a new sync service.
 func NewIndexSyncService(indexer SearchIndexer, repo IndexRepository) *IndexSyncService {
@@ -61,6 +69,38 @@ func NewIndexSyncService(indexer SearchIndexer, repo IndexRepository) *IndexSync
 // Start begins processing sync events.
 func (s *IndexSyncService) Start(ctx context.Context) {
 	s.ctx, s.cancel = context.WithCancel(ctx) //nolint:gosec // G118: cancel is called in Stop()
+	s.wg.Go(func() {
+		tick := time.NewTicker(partitionsEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-tick.C:
+				s.syncPartitions(s.ctx)
+			}
+		}
+	})
+}
+
+// syncPartitions sends the index what became or ceased to be a partition. What it does not take for want of an answer is sent again the next time.
+func (s *IndexSyncService) syncPartitions(ctx context.Context) {
+	for {
+		sent, err := s.repo.SendPartitions(ctx, partitionsAtOnce, func(docs []SearchDocument) error {
+			err := s.indexer.BulkIndex(ctx, docs)
+			if err != nil && !errors.Is(err, ErrIndexUnavailable) {
+				log.Warn().Err(err).Msg("The search index refused a partition")
+				return nil
+			}
+			return err
+		})
+		if err != nil && ctx.Err() == nil {
+			log.Warn().Err(err).Msg("Failed to send partitions to the search index, trying again")
+		}
+		if err != nil || sent < partitionsAtOnce {
+			return
+		}
+	}
 }
 
 // Stop stops processing sync events and waits for in-flight operations, but

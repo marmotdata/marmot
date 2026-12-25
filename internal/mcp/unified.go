@@ -62,7 +62,9 @@ type SearchHit struct {
 	Owners    []string `json:"owners"`
 	UpdatedAt string   `json:"updated_at,omitempty"`
 	Stale     bool     `json:"stale,omitempty"`
-	Flags     []string `json:"flags,omitempty"`
+	// Partitions is how many partitions a partitioned table is split into, which a search lists only when asked for one by name.
+	Partitions int      `json:"partitions,omitempty"`
+	Flags      []string `json:"flags,omitempty"`
 }
 
 type SearchOutput struct {
@@ -462,6 +464,9 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 			a.MRN = &m
 		}
 		h.URL = assetURL(tc.rootURL, a)
+		if h.Partitions = r.Partitions; r.Partitions > 0 {
+			h.Flags = append(h.Flags, plural(r.Partitions, "partition"))
+		}
 		if tags, ok := r.Metadata["tags"].([]interface{}); ok {
 			for _, t := range tags {
 				if s, ok := t.(string); ok && strings.EqualFold(s, "deprecated") {

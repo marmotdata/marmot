@@ -44,7 +44,7 @@ func buildTypeMappings() map[string]any {
 	return mappings
 }
 
-// wordMappings are the fields a text search asks, with their words split and stemmed as Postgres does, and as they are written to compare a misspelled word with. They use nothing from the index's settings, so an index made before them can take them on without being made again.
+// wordMappings are the fields added since the first release: those a text search asks, with their words split and stemmed as Postgres does, and as they are written to compare a misspelled word with. They use nothing from the index's settings, so an index made before them can take them on without being made again.
 func wordMappings() map[string]any {
 	words := map[string]any{"type": "text", "analyzer": "english"}
 	both := map[string]any{"type": "text", "analyzer": "english", "fields": map[string]any{"plain": map[string]any{"type": "text"}}}
@@ -53,6 +53,9 @@ func wordMappings() map[string]any {
 		"names":      both,
 		"about":      words,
 		"words":      both,
+		// The tables a partition is in, and whether a table has partitions
+		"partition_of": map[string]any{"type": "keyword"},
+		"partitioned":  map[string]any{"type": "boolean"},
 	}
 }
 

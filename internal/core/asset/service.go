@@ -139,9 +139,12 @@ type SearchFilter struct {
 	Offset       int      `json:"offset" validate:"omitempty,gte=0"`
 	IncludeStubs bool     `json:"include_stubs,omitempty"`
 	// NotHeld leaves out the knowledge entries held back from models.
-	NotHeld   bool    `json:"-"`
-	OwnerType *string `json:"owner_type,omitempty"`
-	OwnerID   *string `json:"owner_id,omitempty"`
+	NotHeld bool `json:"-"`
+	// FoldPartitions leaves out the partitions of the tables found, see Fold. AskedName is the name that the query asks for.
+	FoldPartitions bool    `json:"-"`
+	AskedName      string  `json:"-"`
+	OwnerType      *string `json:"owner_type,omitempty"`
+	OwnerID        *string `json:"owner_id,omitempty"`
 }
 
 type MetadataContext struct {

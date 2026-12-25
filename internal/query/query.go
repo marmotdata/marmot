@@ -64,3 +64,31 @@ const (
 	OpWildcard     Operator = "wildcard"
 	OpFreeText     Operator = "freetext"
 )
+
+// ExactNames lists the names that the conditions of a query ask for, whichever way they are combined, without those they rule out.
+func (q *Query) ExactNames() []string {
+	if q == nil {
+		return nil
+	}
+	return append(namesIn(q.Filters), q.Bool.names()...)
+}
+
+func (b *BooleanQuery) names() []string {
+	if b == nil {
+		return nil
+	}
+	return append(append(namesIn(b.Must), namesIn(b.Should)...), b.Nested.names()...)
+}
+
+func namesIn(filters []Filter) []string {
+	var names []string
+	for _, f := range filters {
+		if nested, ok := f.Value.(*BooleanQuery); ok {
+			names = append(names, nested.names()...)
+		}
+		if name, ok := f.Value.(string); ok && f.FieldType == FieldName && (f.Operator == OpEquals || f.Operator == OpContains) {
+			names = append(names, name)
+		}
+	}
+	return names
+}

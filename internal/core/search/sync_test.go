@@ -50,9 +50,9 @@ func (t *trackingIndexer) Entities(context.Context, *EntityRef, int) ([]EntityRe
 }
 func (t *trackingIndexer) Current(context.Context) (bool, error) { return true, nil }
 func (t *trackingIndexer) MarkCurrent(context.Context) error     { return nil }
-func (t *trackingIndexer) Healthy(ctx context.Context) bool    { return true }
+func (t *trackingIndexer) Healthy(ctx context.Context) bool      { return true }
 func (t *trackingIndexer) CreateIndex(ctx context.Context) error { return nil }
-func (t *trackingIndexer) Close() error                         { return nil }
+func (t *trackingIndexer) Close() error                          { return nil }
 
 // missedMarks stands in for the mark that Postgres keeps.
 type missedMarks struct{ made atomic.Int32 }
@@ -67,6 +67,9 @@ func (m *missedMarks) MarkMissed(context.Context) error {
 }
 func (m *missedMarks) Missed(context.Context) (string, error)    { return "", nil }
 func (m *missedMarks) ClearMissed(context.Context, string) error { return nil }
+func (m *missedMarks) SendPartitions(context.Context, int, func([]SearchDocument) error) (int, error) {
+	return 0, nil
+}
 
 type mockIndexRepo struct {
 	missedMarks
@@ -297,7 +300,7 @@ type failingIndexer struct {
 	err error
 }
 
-func (f *failingIndexer) Index(context.Context, SearchDocument) error  { return f.err }
+func (f *failingIndexer) Index(context.Context, SearchDocument) error         { return f.err }
 func (f *failingIndexer) Delete(context.Context, string, string, int64) error { return f.err }
 
 func TestOnlyAChangeTheIndexMissedIsRemembered(t *testing.T) {
