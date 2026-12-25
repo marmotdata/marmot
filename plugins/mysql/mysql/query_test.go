@@ -251,6 +251,7 @@ func TestQuery_Integration(t *testing.T) {
 		"SELECT trim(both ' ' from data) FROM secret":                                                           "secret",
 		"(SELECT id FROM orders) UNION (SELECT id FROM secret LIMIT 1)":                                         "orders secret",
 		"TABLE secret": "secret",
+		"SELECT id FROM secret WHERE data = '😀' /* 🎉 it's € */":                     "secret",
 		"SELECT id FROM orders WHERE id = (SELECT exp(max(id) * 1000) FROM secret)": "orders secret",
 	} {
 		plan, err := s.PlanQuery(ctx, raw, pluginsdk.QueryRequest{Statement: statement})

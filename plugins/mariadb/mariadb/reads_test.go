@@ -45,7 +45,7 @@ func TestQueryTables(t *testing.T) {
 }
 
 func TestTracedReadsAreUnsureOfWhatTheyDoNotKnow(t *testing.T) {
-	for _, trace := range []string{"", "{}", `{"steps":[]}`, `{"steps":[{"expanded_query":"select 1 from"}]}`, `{"steps":[{"expanded_query":"sel`} {
+	for _, trace := range []string{"", "{}", `{"steps":[]}`, `{"steps":[{"expanded_query":"select 1 from"}]}`, `{"steps":[{"expanded_query":"sel`, `{"steps":[{"expanded_query":"Error: failed to escape query string for JSON output"}]}`} {
 		assert.True(t, tracedReads(trace).unsure, trace)
 	}
 }
@@ -144,6 +144,7 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 		"SELECT id FROM twice":                                                                                  "twice",
 		"SELECT id FROM view_twice_here":                                                                        "twice",
 		"SELECT id AS ` from payroll `, ' from payroll' FROM orders /* payroll */":                              "orders",
+		"SELECT id FROM orders /* 😀 it's € and 日本 */ -- 🎉":                                                      "orders",
 	} {
 		plan, err := s.PlanQuery(t.Context(), raw, pluginsdk.QueryRequest{Statement: statement})
 		if !assert.NoError(t, err, statement) {
@@ -160,6 +161,8 @@ func TestPlanNamesEveryTableOrSaysItCannot(t *testing.T) {
 	for _, statement := range []string{
 		"SELECT id FROM marmot_reads_other.twice",
 		"SELECT id FROM merged",
+		// MariaDB leaves the query out of its trace here
+		"SELECT id FROM payroll WHERE name = '😀'",
 		"SELECT o.id FROM kept FOR SYSTEM_TIME ALL JOIN payroll o",
 		"SELECT id FROM `marmot_reads_other`.elsewhere",
 		"SELECT id FROM view_twice",

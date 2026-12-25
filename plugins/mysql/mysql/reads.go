@@ -42,11 +42,24 @@ func preparedReads(ctx context.Context, tx *sql.Tx, statement string) (refs map[
 		return nil, false, fmt.Errorf("reading optimizer trace: %w", err)
 	}
 	// Without a row of its own, the trace would be that of an earlier statement. MySQL shows nothing of a view whose definition the account may not read
-	if missing != 0 || hidden != 0 || !strings.Contains(statement, strings.TrimSpace(query)) {
+	if missing != 0 || hidden != 0 || !strings.Contains(asShown(statement), strings.TrimSpace(query)) {
 		return nil, false, nil
 	}
 	refs, sure = tracedReads(trace)
 	return refs, sure, nil
+}
+
+// asShown is a statement as the optimizer trace shows it, which writes characters beyond the Basic Multilingual Plane, such as emoji, each as one question mark.
+func asShown(statement string) string {
+	var out strings.Builder
+	for _, r := range statement {
+		if r > 0xFFFF {
+			out.WriteString("?")
+		} else {
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
 }
 
 // tracedReads collects the tables of every query in a trace. The names MySQL gives to a query, by WITH or as an alias, are marked in derived rather than left out, because a table can have the same one.

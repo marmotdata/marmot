@@ -57,10 +57,23 @@ func preparedReads(ctx context.Context, tx *sql.Tx, statement string) (reads, er
 		return reads{}, fmt.Errorf("reading optimizer trace: %w", err)
 	}
 	// Without a row of its own, the trace would be that of an earlier statement. MariaDB shows nothing of a view whose definition the account may not read
-	if missing != 0 || hidden != 0 || query == "" || !strings.Contains(statement, strings.TrimSpace(query)) {
+	if missing != 0 || hidden != 0 || query == "" || !strings.Contains(asShown(statement), strings.TrimSpace(query)) {
 		return reads{unsure: true}, nil
 	}
 	return tracedReads(trace), nil
+}
+
+// asShown is a statement as the optimizer trace shows it, which writes characters beyond the Basic Multilingual Plane, such as emoji, each as four question marks. One in a string stays unsure, because MariaDB then shows no query in its trace.
+func asShown(statement string) string {
+	var out strings.Builder
+	for _, r := range statement {
+		if r > 0xFFFF {
+			out.WriteString("????")
+		} else {
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
 }
 
 // tracedReads collects the tables of every query in a trace.
@@ -164,6 +177,11 @@ func queryTables(query string) (names, calls []string, ok bool) {
 			return traceToken{kind: other}
 		}
 		return toks[i]
+	}
+
+	// MariaDB writes an error here in place of a query it cannot show
+	if first := slices.IndexFunc(toks, func(t traceToken) bool { return !t.is("(") }); first < 0 || !toks[first].is("select") {
+		return nil, nil, false
 	}
 
 	// Each pair of brackets lists tables or not, and may need one next
