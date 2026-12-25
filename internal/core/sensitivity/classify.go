@@ -30,6 +30,9 @@ type Asset struct {
 	who *lazily
 	// notPeople is set by Heed.
 	notPeople bool
+	// byName is set by Describe where the plugin's own sentence is sensitive for the asset's name alone, lifts where Heed may take that sentence out, and unnamed is the description without it.
+	byName, lifts bool
+	unnamed       string
 }
 
 // Lookup reads assets from the catalogue.

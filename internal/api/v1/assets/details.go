@@ -337,7 +337,11 @@ func (h *Handler) heldBy(r *http.Request, a *asset.Asset) *HeldBy {
 	if err != nil {
 		log.Warn().Err(err).Str("asset_id", a.ID).Msg("Failed to get the terms that may mark the whole asset")
 	}
-	if by, what := sensitivity.Describe(a, terms, nil).MarkedBy(); by != "" {
+	about, err := sensitivity.DescribeAsSaid(r.Context(), h.details, a, terms, nil)
+	if err != nil {
+		log.Warn().Err(err).Str("asset_id", a.ID).Msg("Failed to read whether the asset is said not to be about people")
+	}
+	if by, what := about.MarkedBy(); by != "" {
 		return &HeldBy{By: by, What: what}
 	}
 	return nil

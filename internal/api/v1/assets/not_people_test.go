@@ -112,4 +112,19 @@ func TestOnlyAnAdministratorOnThePageSaysThatATableIsNotAboutPeople(t *testing.T
 	exec(`UPDATE assets SET name = 'shipments' WHERE id = $1`, id)
 	code, _ = call(http.MethodPut, "Authorization", ada)
 	assert.Equal(t, http.StatusConflict, code, "there is nothing to put right")
+
+	// Its name alone holds the whole of this one, which the page stops saying once it's lifted
+	heldBy := func() *HeldBy {
+		a, err := service.Get(t.Context(), id)
+		require.NoError(t, err)
+		return h.heldBy(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), a)
+	}
+	exec(`UPDATE assets SET name = 'password_rules', description = 'PostgreSQL table shop.password_rules in database shop' WHERE id = $1`, id)
+	assert.Equal(t, &HeldBy{By: "name"}, heldBy())
+	seen = `{"name": "password_rules", "signs": []}`
+	code, _ = call(http.MethodPut, "Authorization", ada)
+	assert.Equal(t, http.StatusOK, code)
+	assert.Nil(t, heldBy())
+	exec(`UPDATE assets SET user_description = 'Confidential' WHERE id = $1`, id)
+	assert.Equal(t, &HeldBy{By: "description"}, heldBy())
 }

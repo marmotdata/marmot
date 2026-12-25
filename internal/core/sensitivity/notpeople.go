@@ -2,6 +2,7 @@ package sensitivity
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -35,6 +36,9 @@ func (a *Asset) Heed(said assetdetail.NotPeople) bool {
 			return !slices.ContainsFunc(of, func(known Column) bool { return strings.EqualFold(known.Name, c.Name) })
 		})
 	}
+	if a.notPeople {
+		*a = a.lifted()
+	}
 	return a.notPeople
 }
 
@@ -58,12 +62,40 @@ var comesLater = wordLists("nickname", "nick", "handle", "person", "people", "co
 
 // RowsHeld reports whether some of a table's columns are kept from models and public pages only because it is taken to be about people, by name or by its columns.
 func (a Asset) RowsHeld() bool {
-	open := a
-	open.notPeople = true
-	return !a.notPeople && !markedWhole(a) && slices.ContainsFunc(a.Columns, func(c Column) bool { return marked(a, c) && !marked(open, c) })
+	open := a.lifted()
+	if a.notPeople || markedWhole(open) {
+		return false
+	}
+	return markedWhole(a) || slices.ContainsFunc(a.Columns, func(c Column) bool { return marked(a, c) && !marked(open, c) })
 }
 
-// MarkedBy is the tag, the glossary term or the description that has the whole asset held: by says which, and what is the tag or the term. It is the name where the description, as that of a source which says "PostgreSQL table shop.medical_devices", has the word from there alone.
+// HeldByName reports whether the whole of a table is held for its name alone, so that saying it isn't about people lifts that.
+func (a Asset) HeldByName() bool { return markedWhole(a) && !markedWhole(a.lifted()) }
+
+// lifted is the asset as it is once somebody said that it isn't about people. What a person wrote of the table stays, and so does a name that says itself that the data is sensitive, such as pii_export.
+func (a Asset) lifted() Asset {
+	a.notPeople = true
+	if a.lifts {
+		a.Description = a.unnamed
+	}
+	return a
+}
+
+// AddPartition takes over the description of a partition, whose rows are the table's too. What only the partition's name says goes with what the table's name does.
+func (a *Asset) AddPartition(part *Asset) {
+	alone := part.lifted().Description
+	if a.notPeople {
+		a.Description += alone
+		return
+	}
+	if !a.lifts {
+		// What the table itself says stays
+		a.unnamed = a.Description
+	}
+	a.Description, a.unnamed, a.lifts = a.Description+part.Description, a.unnamed+alone, a.lifts || part.lifts
+}
+
+// MarkedBy is the tag, the glossary term or the description that has the whole asset held: by says which, and what is the tag or the term. It is the name where a plugin's own sentence, such as "PostgreSQL table shop.medical_devices in database shop", has the word from there alone.
 func (a Asset) MarkedBy() (by, what string) {
 	for _, t := range a.Tags {
 		if sensitiveLabel(t) {
@@ -75,11 +107,35 @@ func (a Asset) MarkedBy() (by, what string) {
 			return "term", t
 		}
 	}
-	if sensitiveText(a.Description) {
-		if a.Name != "" && !sensitiveText(strings.ReplaceAll(a.Description, a.Name, " ")) {
-			return "name", ""
-		}
-		return "description", ""
+	switch {
+	case !sensitiveText(a.Description):
+		return "", ""
+	case a.byName && !sensitiveText(a.unnamed):
+		return "name", ""
 	}
-	return "", ""
+	return "description", ""
+}
+
+// madeUp is how plugins describe what has no description of its own, up to the name and after it: "PostgreSQL table shop.", "MongoDB collection db.", " in database shop".
+var (
+	madeUpStart = regexp.MustCompile(`^[\pL\d][\pL\d/&-]*(?: [\pL\d/&-]+){0,3} (?:table|view|index|stream|collection) (?:[^\s.]+\.)*$`)
+	madeUpEnd   = regexp.MustCompile(`^(?: in (?:database|project|cluster) \S+)?$`)
+)
+
+// namedOnly reports whether a plugin made up a description, which has a sensitive word that its asset's name has too and nothing else in it does.
+func namedOnly(description, name string) bool {
+	if name == "" || !sensitiveText(name) {
+		return false
+	}
+	for from := 0; ; {
+		i := strings.Index(description[from:], name)
+		if i < 0 {
+			return false
+		}
+		start, end := description[:from+i], description[from+i+len(name):]
+		if madeUpStart.MatchString(start) && madeUpEnd.MatchString(end) {
+			return !sensitiveText(start + end)
+		}
+		from += i + 1
+	}
 }

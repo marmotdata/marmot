@@ -193,3 +193,48 @@ func TestANameThatComesLaterEndsIt(t *testing.T) {
 		assert.Nil(t, b.page(a).People, later)
 	}
 }
+
+// Plugins repeat the name of a table in the description they make up for one that has none.
+func TestATableHeldForItsNameAloneIsLiftedToo(t *testing.T) {
+	ctx := context.Background()
+	for _, name := range []string{"medical_devices", "password_rules"} {
+		t.Run(name, func(t *testing.T) {
+			b := newBench(t)
+			a, part := b.table(name, "maker text", "status text"), b.table(name+"_2026", "maker text", "status text")
+			b.exec(`INSERT INTO asset_schedules (asset_id, schedule_id) SELECT $1, id FROM ingestion_schedules WHERE name = 'shop'`, a.ID)
+			b.exec(`INSERT INTO shop.` + name + ` SELECT 'Acme', 'open' FROM generate_series(1, 100)`)
+			b.exec(`UPDATE assets SET description = 'PostgreSQL table shop.' || name || ' in database shop' WHERE id = ANY($1)`, []string{a.ID, part.ID})
+			b.exec(`UPDATE assets SET metadata = metadata || '{"partition_key":"maker"}' WHERE id = $1`, a.ID)
+			b.exec(`INSERT INTO lineage_events (event_id, event_time, event_type, event_data) VALUES ('11111111-1111-4111-8111-111111111111', now(), 'T', '{}')`)
+			b.exec(`INSERT INTO lineage_edges (source_mrn, target_mrn, type, event_id) VALUES ($1, $2, 'CONTAINS', '11111111-1111-4111-8111-111111111111')`, *a.MRN, *part.MRN)
+			read := "SELECT maker FROM shop." + name
+			b.check()
+			assert.Empty(t, b.facts(a))
+			assert.False(t, b.open(a, read, "maker"))
+			left := b.page(a).People
+			require.NotNil(t, left)
+			assert.Equal(t, []string{"maker", "status"}, left.Columns)
+			assert.True(t, left.RowsHeld)
+
+			b.notPeople(a)
+			assert.True(t, b.open(a, read, "maker"))
+			assert.True(t, b.open(part, read+"_2026", "maker"))
+			b.now = b.now.Add(time.Minute)
+			b.check()
+			assert.Contains(t, b.facts(a), "status")
+
+			b.exec(`UPDATE assets SET user_description = 'Confidential' WHERE id = $1`, part.ID)
+			assert.False(t, b.open(part, read+"_2026", "maker"))
+			assert.Empty(t, b.facts(a), "what is said of a partition holds its table")
+			b.exec(`UPDATE assets SET user_description = NULL WHERE id = $1`, part.ID)
+			b.exec(`UPDATE assets SET user_description = 'The medical history of patients' WHERE id = $1`, a.ID)
+			assert.False(t, b.open(a, read, "maker"))
+			b.exec(`UPDATE assets SET user_description = NULL WHERE id = $1`, a.ID)
+			assert.True(t, b.open(a, read, "maker"))
+
+			require.NoError(t, b.marks.TakeBackNotPeople(ctx, a.ID))
+			assert.False(t, b.open(a, read, "maker"))
+			assert.Empty(t, b.facts(a))
+		})
+	}
+}

@@ -166,3 +166,32 @@ func TestASampleRowIsNoSchema(t *testing.T) {
 	assert.Contains(t, got, "- value: schema not readable")
 	assert.NotContains(t, got, "positive")
 }
+
+type saidMarks struct {
+	columnMarks
+	said assetdetail.NotPeople
+	err  error
+}
+
+func (m saidMarks) SaidNotPeople(_ context.Context, ids []string) (map[string]assetdetail.NotPeople, error) {
+	return map[string]assetdetail.NotPeople{ids[0]: m.said}, m.err
+}
+
+// Ask Marmot's model is told what a table declares as soon as somebody says that the name which held it means nothing, and not while that can't be read.
+func TestWhatATableDeclaresIsToldOnceItsNameIsLifted(t *testing.T) {
+	a := orderLines()
+	name, description := "medical_devices", "PostgreSQL table shop.medical_devices in database shop"
+	a.Name, a.Description, a.UserDescription = &name, &description, nil
+	a.Schema = map[string]string{"columns": `[{"column_name":"outcome","data_type":"text","allowed_values":["positive","negative"]}]`}
+	tc := readContext(&readAssets{assets: []*asset.Asset{a}})
+	card := func() string {
+		return must(t)(tc.discoverData(origin.WithAssistant(context.Background()), nil, DiscoverDataInput{ID: a1}))
+	}
+	said := assetdetail.NotPeople{Name: name}
+	tc.marks = saidMarks{}
+	assert.NotContains(t, card(), "is declared to be", "nobody said anything")
+	tc.marks = saidMarks{said: said}
+	assert.Contains(t, card(), "is declared to be")
+	tc.marks = saidMarks{said: said, err: errors.New("no answer")}
+	assert.NotContains(t, card(), "is declared to be", "it can't be read")
+}

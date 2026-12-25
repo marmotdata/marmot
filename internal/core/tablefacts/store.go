@@ -383,7 +383,7 @@ func (about *table) add(parts []dataquery.Partition, terms map[string][]asset.As
 		part := sensitivity.Describe(&p.Asset, terms[p.Asset.ID], marks[p.Asset.ID])
 		about.parts = append(about.parts, part.Name)
 		if first("description", part.Description) {
-			about.Description += part.Description
+			about.AddPartition(part)
 		}
 		about.Tags, about.Terms = append(about.Tags, news(part.Tags, "tag")...), append(about.Terms, news(part.Terms, "term")...)
 		for _, col := range slices.Concat(part.Marked, part.Columns) {

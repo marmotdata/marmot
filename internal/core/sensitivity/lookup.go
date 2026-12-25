@@ -56,11 +56,20 @@ func (l *lookup) Asset(ctx context.Context, mrn string) (*Asset, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading what is marked on the asset's columns: %w", err)
 	}
-	out := Describe(a, terms, marks)
-	out.MRN = mrn
-	said, err := SaidNotPeople(ctx, l.marks, []string{a.ID})
+	out, err := DescribeAsSaid(ctx, l.marks, a, terms, marks)
 	if err != nil {
 		return nil, err
+	}
+	out.MRN = mrn
+	return out, nil
+}
+
+// DescribeAsSaid is Describe that heeds whether somebody said that the table isn't about people, where store can tell. When that can't be read, the description comes with the error and holds what it would if nobody had.
+func DescribeAsSaid(ctx context.Context, store any, a *asset.Asset, terms []asset.AssetTerm, marks []assetdetail.FieldAnnotation) (*Asset, error) {
+	out := Describe(a, terms, marks)
+	said, err := SaidNotPeople(ctx, store, []string{a.ID})
+	if err != nil {
+		return out, err
 	}
 	out.Heed(said[a.ID])
 	return out, nil
@@ -88,6 +97,13 @@ func Describe(a *asset.Asset, terms []asset.AssetTerm, marks []assetdetail.Field
 	for _, d := range []*string{a.UserDescription, a.Description} {
 		if d != nil {
 			out.Description += *d + "\n"
+		}
+	}
+	out.unnamed = out.Description
+	if a.Description != nil && namedOnly(*a.Description, out.Name) {
+		out.byName, out.lifts, out.unnamed = true, !saysSensitive(*a.Description), ""
+		if a.UserDescription != nil {
+			out.unnamed = *a.UserDescription + "\n"
 		}
 	}
 	for _, t := range terms {

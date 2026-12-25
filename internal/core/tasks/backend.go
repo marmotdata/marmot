@@ -206,7 +206,11 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 		if err != nil {
 			return nil, fmt.Errorf("reading the asset's glossary terms: %w", err)
 		}
-		facts = facts.Without(sensitivity.Describe(a, terms, marks).ColumnHeld)
+		about, err := sensitivity.DescribeAsSaid(ctx, g.svc.marks, a, terms, marks)
+		if err != nil {
+			return nil, err
+		}
+		facts = facts.Without(about.ColumnHeld)
 	}
 	detail.Key = strings.Join(facts.KeyLines(), " ")
 	for _, l := range facts.JoinLines() {

@@ -324,7 +324,7 @@ func (r *Reader) people(ctx context.Context, a *asset.Asset, counts bool) (*Peop
 		}
 		return &People{NotBy: about.not.By, NotAt: &about.not.At}, nil
 	}
-	if people, closed := aboutPeople(about); !counts || !people && !closed {
+	if people, closed := aboutPeople(about); !counts || !people && !closed && !about.HeldByName() {
 		return nil, nil
 	}
 	columns := asset.Columns(a.Schema)
@@ -356,7 +356,7 @@ func (r *Reader) NotPeople(ctx context.Context, a *asset.Asset, by string) (asse
 		return assetdetail.NotPeople{}, false, err
 	}
 	people, closed := aboutPeople(about)
-	return assetdetail.NotPeople{Name: about.Name, Signs: about.SignsOfPeople(), By: by, At: r.now()}, people || closed, nil
+	return assetdetail.NotPeople{Name: about.Name, Signs: about.SignsOfPeople(), By: by, At: r.now()}, people || closed || about.HeldByName(), nil
 }
 
 // uncounted says why a table was never counted, or nothing when it was or is none that could be.

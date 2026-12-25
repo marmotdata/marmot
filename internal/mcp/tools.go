@@ -733,7 +733,11 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		if termsErr != nil {
 			facts = facts.WithoutAny()
 		}
-		facts = facts.Without(sensitivity.Describe(a, terms, marks).ColumnHeld)
+		about, err := sensitivity.DescribeAsSaid(ctx, tc.marks, a, terms, marks)
+		if err != nil {
+			log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read whether a table is said not to be about people")
+		}
+		facts = facts.Without(about.ColumnHeld)
 	}
 	for _, key := range facts.KeyLines() {
 		b.WriteString("\n" + key)
