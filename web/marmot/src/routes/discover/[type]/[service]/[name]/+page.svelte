@@ -19,7 +19,7 @@
 	import { kindOfType, knowledgeKinds, loadKinds } from '#lib/knowledge/kinds.ts';
 	import AssetMetadata from '#components/asset/AssetMetadata.svelte';
 	import Lineage from '#components/lineage/Lineage.svelte';
-	import { flowNeighbourCount, partitionIds } from '#components/lineage/graph.ts';
+	import { flowNeighbourCount, keyNeighbourIds, partitionIds } from '#components/lineage/graph.ts';
 	import AssetTools from '#components/asset/AssetTools.svelte';
 	import { getAssetTools, type AssetTools as ToolsOfAsset } from '#lib/changes/api.ts';
 	import AssetContents from '#components/asset/AssetContents.svelte';
@@ -75,6 +75,9 @@
 	let managed = $state<ToolsOfAsset['managed_by']>([]);
 	let children: Asset[] = $state([]);
 	let parents: Asset[] = $state([]);
+	// The tables this one's keys lead to, and those whose keys lead to it
+	let pointsTo: Asset[] = $state([]);
+	let pointedFrom: Asset[] = $state([]);
 	// Assets one data-flow edge away; null until known, so the tab falls back to the server's count meanwhile.
 	let flowNeighbours = $state<number | null>(null);
 	// How many partitions the table has, which its Contents tab lists
@@ -291,6 +294,8 @@
 		if (!asset?.id || !asset?.mrn) {
 			children = [];
 			parents = [];
+			pointsTo = [];
+			pointedFrom = [];
 			flowNeighbours = null;
 			partitions = 0;
 			return;
@@ -311,6 +316,9 @@
 				.filter((a: Asset | undefined): a is Asset => !!a);
 			children = assets.filter((a) => childMrns.has(a.mrn));
 			parents = assets.filter((a) => parentMrns.has(a.mrn));
+			const keys = keyNeighbourIds(data.edges || [], self);
+			pointsTo = assets.filter((a) => keys.to.has(a.mrn));
+			pointedFrom = assets.filter((a) => keys.from.has(a.mrn));
 			flowNeighbours = flowNeighbourCount(data.edges || [], self);
 			partitions = partitionIds(data, self).size;
 		} catch (err) {
@@ -733,7 +741,7 @@
 			{:else if activeTab === 'environments'}
 				<AssetEnvironmentsView environments={asset.environments ?? {}} />
 			{:else if activeTab === 'schema'}
-				<SchemaEditor {asset} />
+				<SchemaEditor {asset} {pointsTo} {pointedFrom} />
 			{:else if activeTab === 'run-history'}
 				<AssetRunHistory {asset} />
 			{:else if activeTab === 'contents'}

@@ -61,14 +61,11 @@ export function processSqlColumnSchema(schemaSection: unknown): Field[] {
 		const col = item as SqlColumn;
 		if (typeof col.column_name !== 'string') continue;
 
-		// Build description from column description + key annotations.
+		// The key is a marker of its own and no part of the description.
 		// Accept either `is_primary_key`/`primary_key` and `description`/`comment` so
 		// plugins that pick either naming convention render correctly.
 		const descParts: string[] = [];
 
-		if (col.is_primary_key === true || col.primary_key === true) {
-			descParts.push('Primary Key');
-		}
 		if (col.is_sorting_key === true) {
 			descParts.push('Sorting Key');
 		}
@@ -96,6 +93,7 @@ export function processSqlColumnSchema(schemaSection: unknown): Field[] {
 			type: typeof col.data_type === 'string' ? col.data_type : 'unknown',
 			description: descParts.length > 0 ? descParts.join(' · ') : undefined,
 			required,
+			primaryKey: col.is_primary_key === true || col.primary_key === true || undefined,
 			default: col.default_expression,
 			indentLevel: 0
 		});

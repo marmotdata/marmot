@@ -7,6 +7,8 @@ export interface Field {
 	description?: string;
 	format?: string;
 	required?: boolean;
+	/** Set when the source marks the column as part of the primary key. */
+	primaryKey?: boolean;
 	fields?: Field[];
 	items?: {
 		type: string;

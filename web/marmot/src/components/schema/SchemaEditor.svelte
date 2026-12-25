@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { fetchApi } from '#lib/api.ts';
 	import { auth } from '#lib/stores/auth.ts';
+	import { formatNumber } from '#lib/utils/format.ts';
 	import { toasts } from '#lib/stores/toast.ts';
 	import type { Asset, FieldAnnotation } from '#lib/assets/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -9,18 +10,32 @@
 	import FieldTermsDrawer from './FieldTermsDrawer.svelte';
 	import { resolve } from '$app/paths';
 	import { toast } from '@marmotdata/elements/toast.js';
-	import '@marmotdata/elements/schema-table.js';
+	import { knowledgeAbout, type KnowledgeAboutItem } from '#lib/knowledge/api.ts';
+	import { inRow, knownColumns, NOTHING, withKey } from './columnFacts.ts';
+	import ColumnFactsPanel from './ColumnFactsPanel.svelte';
+	import ColumnRowFacts from './ColumnRowFacts.svelte';
+	import './schemaOutline.ts';
 	import '@marmotdata/elements/code-sample.js';
 	import type { MenuSelectDetail } from '@marmotdata/elements/classes/menu.js';
 	import type { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 	import type {
 		MmFieldChangeDetail,
+		MmSelectFieldDetail,
 		MmTermDetail,
 		MmUnlinkTermDetail
 	} from '@marmotdata/elements/classes/schema-table.js';
 
 	// The Schema tab: the outline (with its own JSON and YAML views) for the selected schema, and adding, editing or removing a schema in place.
-	let { asset }: { asset: Asset } = $props();
+	let {
+		asset,
+		pointsTo = [],
+		pointedFrom = []
+	}: {
+		asset: Asset;
+		/** The tables that this one's keys lead to, and those whose keys lead to it. */
+		pointsTo?: Asset[];
+		pointedFrom?: Asset[];
+	} = $props();
 
 	let canManageAssets = $derived(auth.hasPermission('assets', 'manage'));
 
@@ -47,11 +62,95 @@
 	);
 
 	let annotations = $derived((asset.field_annotations ?? []).filter((a) => a.schema === activeKey));
+	let keyColumns = $derived(asset.table_facts?.key ?? []);
 	let columns = $derived(
 		parsed
-			? applyAnnotations(parsed.columns, annotations, (id) => resolve('/glossary/[[id]]', { id }))
+			? withKey(
+					applyAnnotations(parsed.columns, annotations, (id) =>
+						resolve('/glossary/[[id]]', { id })
+					),
+					keyColumns
+				)
 			: []
 	);
+
+	// What is known of the columns: what the source declares, what Marmot counted and what people kept
+	let words = $state<KnowledgeAboutItem[]>([]);
+	let openField = $state('');
+	let changingFact = $state(false);
+	let factsPanel = $state<HTMLElement>();
+	let known = $derived(
+		knownColumns(
+			asset,
+			words,
+			(parsed?.columns ?? []).map((c) => c.name)
+		)
+	);
+	let knownRows = $derived([...known].filter(([, k]) => inRow(k)));
+	let knownPaths = $derived(new Set(knownRows.map(([path]) => path)));
+	// In a long table the few columns that something is known of are many screens apart
+	let fewKnown = $derived(
+		columns.length > 30 && knownRows.length > 0 && knownRows.length * 2 <= columns.length
+	);
+	let onlyKnown = $state(false);
+	let shownColumns = $derived(
+		fewKnown && onlyKnown ? columns.filter((c) => knownPaths.has(c.name)) : columns
+	);
+	let openKnown = $derived(known.get(openField));
+	let provider = $derived(asset.providers?.[0] ?? m.schema_known_source());
+	let isKey = $derived(
+		keyColumns.length === 1 && keyColumns[0].toLowerCase() === openField.toLowerCase()
+	);
+	let uncounted = $derived(asset.table_facts?.uncounted);
+	const canViewPipelines =
+		auth.hasPermission('ingestion', 'view') || auth.hasPermission('ingestion', 'manage');
+	const UNCOUNTED = {
+		off: m.schema_uncounted_off,
+		too_large: m.schema_uncounted_too_large,
+		too_slow: m.schema_uncounted_too_slow,
+		sensitive: m.schema_uncounted_sensitive,
+		failed: m.schema_uncounted_failed,
+		waiting: m.schema_uncounted_waiting
+	};
+
+	$effect(() => {
+		const id = asset.id;
+		const stop = new AbortController();
+		words = [];
+		knowledgeAbout(id, { sources: ['direct'], readable: true, limit: 100 }, stop.signal)
+			.then((page) => (words = page.entries.filter((e) => e.field)))
+			// The rows then say less, which is no reason for an error
+			.catch(() => {});
+		return () => stop.abort();
+	});
+
+	// Turns off a line that Marmot counted, or takes that back, and shows what is told since
+	async function changeFact(method: 'DELETE' | 'PUT', line: string) {
+		changingFact = true;
+		try {
+			const response = await fetchApi(
+				`/assets/table-facts/${encodeURIComponent(asset.id)}/${encodeURIComponent(line)}`,
+				{ method }
+			);
+			const data = await response.json().catch(() => ({}));
+			if (!response.ok) throw new Error(data.error || m.schema_error_unknown());
+			asset.column_facts = data.column_facts ?? [];
+			asset.joins = data.joins ?? [];
+			asset.table_facts = data.table_facts;
+			changingFact = false;
+			// The button that was pressed is gone, so the one that takes it back has the focus
+			await tick();
+			factsPanel?.querySelector<HTMLElement>(`[data-line="${line}"]`)?.focus();
+		} catch (err) {
+			toasts.error(
+				m.schema_field_saved_error({
+					error: err instanceof Error ? err.message : m.schema_error_unknown()
+				})
+			);
+		} finally {
+			changingFact = false;
+		}
+	}
 	let termsFieldTerms = $derived(
 		termsField ? fieldTerms(termsField.schema, termsField.path) : ([] as FieldTerm[])
 	);
@@ -324,10 +423,33 @@
 				</mm-callout>
 			{/if}
 
+			{#if uncounted}
+				<p class="note">
+					{UNCOUNTED[uncounted.why]({ pipeline: uncounted.pipeline })}
+					{#if canViewPipelines}
+						<a class="mm-link" href={resolve('/runs/[id]', { id: uncounted.pipeline_id })}>
+							{m.schema_uncounted_pipeline()}
+						</a>
+					{/if}
+				</p>
+			{/if}
+
+			{#if fewKnown}
+				<p class="note">
+					{m.schema_known_only({
+						count: formatNumber(knownRows.length),
+						total: formatNumber(columns.length)
+					})}
+					<mm-button size="sm" variant="ghost" onclick={() => (onlyKnown = !onlyKnown)}>
+						{onlyKnown ? m.schema_known_only_all() : m.schema_known_only_these()}
+					</mm-button>
+				</p>
+			{/if}
+
 			{#key activeKey}
-				<mm-schema-table
+				<marmot-schema-outline
 					label={m.asset_page_schema_label({ name: asset.name })}
-					{columns}
+					columns={shownColumns}
 					source={parsed.source}
 					editable={canManageAssets}
 					empty-text={m.schema_no_fields_for({ name: activeKey })}
@@ -335,7 +457,32 @@
 					onmm-link-term={(e: CustomEvent<MmTermDetail>) =>
 						(termsField = { schema: activeKey, path: e.detail.path })}
 					onmm-unlink-term={onUnlinkTerm}
-				></mm-schema-table>
+					onmm-select-field={(e: CustomEvent<MmSelectFieldDetail>) => (openField = e.detail.path)}
+					known={knownPaths}
+				>
+					{#each knownRows as [path, k] (path)}
+						<span {...{ slot: `row:${path}` }}>
+							<ColumnRowFacts column={path} known={k} {provider} />
+						</span>
+					{/each}
+					{#if openKnown || (isKey && pointedFrom.length)}
+						<div slot="field" bind:this={factsPanel}>
+							{#key openField}
+								<ColumnFactsPanel
+									known={openKnown ?? NOTHING}
+									{provider}
+									{pointsTo}
+									pointedFrom={isKey ? pointedFrom : []}
+									keyEnforced={!!asset.table_facts?.key_enforced}
+									canEdit={canManageAssets}
+									busy={changingFact}
+									onturnoff={(id) => changeFact('DELETE', id)}
+									onundo={(id) => changeFact('PUT', id)}
+								/>
+							{/key}
+						</div>
+					{/if}
+				</marmot-schema-outline>
 			{/key}
 
 			{#if parsed.rawText}
@@ -383,6 +530,10 @@
 ></mm-confirm-dialog>
 
 <style>
+	.note {
+		margin: 0;
+		color: var(--mm-text-2);
+	}
 	.warnings {
 		margin: 0;
 		padding-inline-start: var(--space-5);

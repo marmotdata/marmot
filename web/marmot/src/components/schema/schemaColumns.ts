@@ -28,6 +28,7 @@ function toColumn(f: Field): SchemaColumn {
 		type: (f.format && FORMAT_TYPES[f.format]) || (symbols?.length ? 'enum' : f.type || 'unknown')
 	};
 	if (f.description) col.description = f.description;
+	if (f.primaryKey) col.primaryKey = true;
 	if (f.required === true) col.nullable = false;
 	else if (f.required === false) col.nullable = true;
 	if (symbols?.length) col.symbols = symbols;

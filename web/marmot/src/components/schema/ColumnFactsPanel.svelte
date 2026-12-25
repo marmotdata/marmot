@@ -1,0 +1,268 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import type { Asset, KnownJoin } from '#lib/assets/types.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { discoverPath, discoverPathname } from '#lib/mrn.ts';
+	import { formatDate, formatNumber } from '#lib/utils/format.ts';
+	import { columnList, referenced, shareOf, valueText, type ColumnKnown } from './columnFacts.ts';
+
+	// All that is known of the open column, why, and the way to turn off what Marmot counted. What the source declares is changed at the source.
+	let {
+		known,
+		pointsTo,
+		pointedFrom,
+		keyEnforced,
+		provider,
+		canEdit,
+		busy,
+		onturnoff,
+		onundo
+	}: {
+		known: ColumnKnown;
+		/** The tables that the keys of this one lead to. */
+		pointsTo: Asset[];
+		/** The tables with a key that leads here; given for the column that is the key. */
+		pointedFrom: Asset[];
+		keyEnforced: boolean;
+		/** What the table is in, such as PostgreSQL. */
+		provider: string;
+		canEdit: boolean;
+		busy: boolean;
+		onturnoff: (id: string) => void;
+		onundo: (id: string) => void;
+	} = $props();
+
+	const FROM_SHOWN = 8;
+
+	const href = (mrn: string | undefined) => {
+		const path = mrn ? discoverPath(mrn) : '';
+		return path ? resolve(discoverPathname(path)) : '';
+	};
+
+	function whyJoined(j: KnownJoin): string {
+		const parts: string[] = [];
+		if (j.values && j.values_found) {
+			parts.push(
+				j.values_found >= j.values
+					? m.schema_known_join_all({ count: formatNumber(j.values), table: j.to })
+					: m.schema_known_join_some({
+							found: formatNumber(j.values_found),
+							count: formatNumber(j.values),
+							table: j.to
+						})
+			);
+		}
+		if (j.seen_in) parts.push(m.schema_known_join_seen_in({ place: j.seen_in }));
+		else if (j.seen) parts.push(m.schema_known_join_seen());
+		if (j.as_text) parts.push(m.schema_known_join_text());
+		return parts.join(' ');
+	}
+</script>
+
+{#snippet points(to: string, columns: string[], toColumns: string[] | undefined, link: string)}
+	<p>
+		{columns.length > 1
+			? toColumns?.length
+				? m.schema_known_columns_point_in({
+						columns: columnList(columns),
+						target: columnList(toColumns)
+					})
+				: m.schema_known_columns_point({ columns: columnList(columns) })
+			: toColumns?.length
+				? m.schema_known_points_in({ target: columnList(toColumns) })
+				: m.schema_known_points_to()}
+		{#if link}
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in href() -->
+			<a class="mm-link" href={link}>{to}</a>
+		{:else}
+			{to}
+		{/if}
+	</p>
+{/snippet}
+
+{#snippet notRight(id: string)}
+	{#if canEdit}
+		<mm-button
+			size="sm"
+			variant="ghost"
+			icon="close"
+			disabled={busy}
+			data-line={id}
+			onclick={() => onturnoff(id)}
+		>
+			{m.schema_known_not_right()}
+		</mm-button>
+	{/if}
+{/snippet}
+
+<div class="known">
+	{#each known.words as w (w.asset_id)}
+		<div>
+			<p><a class="mm-link" href={resolve('/knowledge/[id]', { id: w.asset_id })}>{w.name}</a></p>
+			{#if w.confirmed}
+				<p class="from">
+					{m.schema_known_confirmed({ name: w.confirmed.by, day: formatDate(w.confirmed.at) })}
+				</p>
+			{/if}
+		</div>
+	{/each}
+
+	{#if known.key}
+		<div>
+			<p>
+				{known.key.length > 1
+					? m.schema_known_key_together({ columns: columnList(known.key) })
+					: m.schema_known_key({ column: known.key[0] })}
+			</p>
+			<p class="from">
+				{keyEnforced
+					? m.schema_known_key_enforced({ provider })
+					: m.schema_known_key_written({ provider })}
+			</p>
+		</div>
+	{/if}
+
+	{#each known.references as r (`${r.to}:${r.columns}`)}
+		<div>
+			{@render points(r.to, r.columns, r.to_columns, href(referenced(r.to, pointsTo)?.mrn))}
+			<p class="from">{m.schema_known_declared_long({ provider })}</p>
+		</div>
+	{/each}
+
+	{#each known.joins as j (j.id)}
+		<div>
+			{@render points(j.to, j.columns, j.to_columns, href(j.to_mrn))}
+			<p class="from">{whyJoined(j)}</p>
+			<p class="from">
+				{m.schema_known_counted_in({ day: formatDate(j.checked_at), source: j.source })}
+			</p>
+			{@render notRight(j.id)}
+		</div>
+	{/each}
+
+	{#if known.fact}
+		{@const f = known.fact}
+		<div>
+			{#if f.values?.length}
+				<ul class="values">
+					{#each f.values as v (v.value)}
+						<li>
+							<span class="what">{valueText(v.value)}</span>
+							<span class="count">{formatNumber(v.rows)}</span>
+							<span class="count">{shareOf(v.rows, f.rows)}</span>
+						</li>
+					{/each}
+				</ul>
+				{#if f.other_values}
+					<p class="from">
+						{m.schema_known_other_values({
+							count: f.other_values,
+							formatted: formatNumber(f.other_values)
+						})}
+					</p>
+				{/if}
+			{/if}
+			{#if f.empty}
+				<p>{m.schema_known_empty({ share: shareOf(f.empty, f.rows) })}</p>
+			{/if}
+			<p class="from">
+				{m.schema_known_counted_rows({
+					rows: formatNumber(f.rows),
+					day: formatDate(f.checked_at),
+					source: f.source
+				})}
+			</p>
+			{@render notRight(f.id)}
+		</div>
+	{/if}
+
+	{#if pointedFrom.length}
+		<div>
+			<p>{m.schema_known_pointed_from()}</p>
+			<ul class="tables">
+				{#each pointedFrom.slice(0, FROM_SHOWN) as a (a.id)}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in href() -->
+					<li><a class="mm-link" href={href(a.mrn)}>{a.name}</a></li>
+				{/each}
+			</ul>
+			{#if pointedFrom.length > FROM_SHOWN}
+				<p class="from">
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- another tab of this page -->
+					<a class="mm-link" href="?tab=lineage">
+						{m.schema_known_more_tables({
+							count: pointedFrom.length - FROM_SHOWN,
+							formatted: formatNumber(pointedFrom.length - FROM_SHOWN)
+						})}
+					</a>
+				</p>
+			{/if}
+		</div>
+	{/if}
+
+	{#each known.turnedOff as t (t.id)}
+		<div class="off">
+			<span class="from">
+				{t.by
+					? m.schema_known_turned_off_by({ name: t.by, day: formatDate(t.at) })
+					: m.schema_known_turned_off({ day: formatDate(t.at) })}
+			</span>
+			{#if canEdit}
+				<mm-button
+					size="sm"
+					variant="ghost"
+					disabled={busy}
+					data-line={t.id}
+					onclick={() => onundo(t.id)}
+				>
+					{m.glossary_undo()}
+				</mm-button>
+			{/if}
+		</div>
+	{/each}
+</div>
+
+<style>
+	.known {
+		display: grid;
+		gap: var(--space-4);
+		overflow-wrap: anywhere;
+	}
+	p {
+		margin: 0;
+	}
+	.from,
+	.count {
+		color: var(--mm-text-2);
+		font-variant-numeric: tabular-nums;
+	}
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.values {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		gap: var(--space-1) var(--space-4);
+	}
+	.values + * {
+		margin-block-start: var(--space-2);
+	}
+	.values li {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+	}
+	.values .count {
+		text-align: end;
+	}
+	.known mm-button {
+		margin-inline-start: calc(-1 * var(--space-2));
+	}
+	.off {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1) var(--space-4);
+	}
+</style>

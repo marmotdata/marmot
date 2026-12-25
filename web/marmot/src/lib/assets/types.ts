@@ -61,6 +61,58 @@ export interface Asset {
 	popularity?: number;
 	/** Markers people set on schema fields, merged onto the outline by schema key and dotted path. */
 	field_annotations?: FieldAnnotation[];
+	/** What Marmot counted in the table's columns; absent for a source it does not count. */
+	column_facts?: ColumnFact[];
+	/** What the columns refer to by Marmot's own count, where the source declares nothing. */
+	joins?: KnownJoin[];
+	table_facts?: TableFacts;
+}
+
+/** What Marmot counted in one column, by its latest count. */
+export interface ColumnFact {
+	id: string;
+	column: string;
+	rows: number;
+	/** How many of the rows have no value. */
+	empty: number;
+	/** The values that many rows share, the most frequent first. */
+	values?: { value: string; rows: number }[];
+	/** How many more values there are that are not told. */
+	other_values?: number;
+	checked_at: string;
+	source: string;
+}
+
+export interface KnownJoin {
+	id: string;
+	columns: string[];
+	to: string;
+	to_mrn: string;
+	to_columns: string[];
+	/** The two sides are written differently and match as text. */
+	as_text?: boolean;
+	/** How many different values the columns have, and how many of them the other table has. */
+	values?: number;
+	values_found?: number;
+	/** People's SQL has the join too, in `seen_in` when the person may view that. */
+	seen?: boolean;
+	seen_in?: string;
+	checked_at: string;
+	source: string;
+}
+
+/** What else is known of a table: the keys its source declares, the lines people turned off and why nothing was counted. */
+export interface TableFacts {
+	key?: string[];
+	/** The source keeps the key from repeating and does not only write it down. */
+	key_enforced?: boolean;
+	references?: { columns: string[]; to: string; to_columns?: string[] }[];
+	turned_off?: { id: string; columns: string[]; by: string; at: string }[];
+	uncounted?: {
+		why: 'off' | 'too_large' | 'too_slow' | 'sensitive' | 'failed' | 'waiting';
+		pipeline: string;
+		pipeline_id: string;
+	};
 }
 
 export interface FieldAnnotation {

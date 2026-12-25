@@ -50,6 +50,26 @@ export function flowNeighbourIds(
 	return ids;
 }
 
+/** The assets a key alone links to `mrn`: those it points to and those that point to it. The canvas draws keys beside the flow, but nothing flows along them. */
+export function keyNeighbourIds(
+	edges: Pick<LineageEdge, 'source' | 'target' | 'type'>[],
+	mrn: string
+): { to: Set<string>; from: Set<string> } {
+	const isKey = (e: { type?: string }) => (e.type ?? '').toUpperCase() === 'FOREIGN_KEY';
+	const flows = flowNeighbourIds(
+		edges.filter((e) => !isKey(e)),
+		mrn
+	);
+	const to = new Set<string>();
+	const from = new Set<string>();
+	for (const e of edges) {
+		if (!isKey(e) || e.source === e.target) continue;
+		if (e.source === mrn && !flows.has(e.target)) to.add(e.target);
+		else if (e.target === mrn && !flows.has(e.source)) from.add(e.source);
+	}
+	return { to, from };
+}
+
 /** The distinct assets one data-flow edge away from `mrn`, as the Lineage tab counts them. */
 export function flowNeighbourCount(
 	edges: Pick<LineageEdge, 'source' | 'target' | 'type'>[],

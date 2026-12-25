@@ -5462,6 +5462,58 @@
 	"schema_field_terms_search": "Search by name or definition",
 	"schema_field_terms_search_label": "Search glossary terms",
 	"schema_format_label": "Format: {format}",
+	"schema_known_by": "{name}, {day}",
+	"schema_known_columns_point": "{columns} together point to",
+	"schema_known_columns_point_in": "{columns} together point to {target} in",
+	"schema_known_confirmed": "Confirmed by {name}, {day}",
+	"schema_known_counted": "counted by Marmot, {day}",
+	"schema_known_counted_in": "Counted by Marmot in {source}, {day}",
+	"schema_known_counted_rows": "Counted by Marmot over {rows} rows in {source}, {day}",
+	"schema_known_declared": "declared in {provider}",
+	"schema_known_declared_long": "Declared in {provider} as a foreign key",
+	"schema_known_empty": "No value in {share} of rows",
+	"schema_known_join_all": "All {count} values in this column are in {table}.",
+	"schema_known_join_seen": "SQL that people wrote joins them this way too.",
+	"schema_known_join_seen_in": "Also joined this way in {place}.",
+	"schema_known_join_some": "{found} of {count} values in this column are in {table}.",
+	"schema_known_join_text": "The two columns have different types and match as text.",
+	"schema_known_key": "One row for each {column}",
+	"schema_known_key_enforced": "Declared in {provider} as the primary key, so no value repeats",
+	"schema_known_key_together": "One row for each {columns} together",
+	"schema_known_key_written": "Declared in {provider} as the primary key, but {provider} doesn't stop values from repeating",
+	"schema_known_more": "and {count} more",
+	"schema_known_more_tables": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "and {formatted} more table",
+				"countPlural=other": "and {formatted} more tables"
+			}
+		}
+	],
+	"schema_known_not_right": "Not right",
+	"schema_known_only": "Something is known about {count} of {total} columns.",
+	"schema_known_only_all": "Show all columns",
+	"schema_known_only_these": "Show only these",
+	"schema_known_other_values": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "and {formatted} more value",
+				"countPlural=other": "and {formatted} more values"
+			}
+		}
+	],
+	"schema_known_pointed_from": "Tables that point here",
+	"schema_known_points": "Points to {target}",
+	"schema_known_points_in": "Points to {target} in",
+	"schema_known_points_to": "Points to",
+	"schema_known_points_together": "Together with {columns}, points to {target}",
+	"schema_known_source": "the source",
+	"schema_known_turned_off": "1 line turned off, {day}.",
+	"schema_known_turned_off_by": "1 line turned off by {name}, {day}.",
 	"schema_max_constraint": "max: {value}",
 	"schema_maxlen_constraint": "maxLen: {value}",
 	"schema_min_constraint": "min: {value}",
@@ -5478,6 +5530,13 @@
 	"schema_show_formatted": "Show Formatted",
 	"schema_show_raw": "Show Raw",
 	"schema_tab_label": "{name} Schema",
+	"schema_uncounted_failed": "What the columns hold isn't known: Marmot tried to count in {pipeline} and got no answer.",
+	"schema_uncounted_off": "What the columns hold isn't known: counting is off for {pipeline}.",
+	"schema_uncounted_pipeline": "Open the pipeline",
+	"schema_uncounted_sensitive": "What the columns hold isn't counted, as they may be about people.",
+	"schema_uncounted_too_large": "What the columns hold isn't known: the table is too large to count.",
+	"schema_uncounted_too_slow": "What the columns hold isn't known: counting took too long.",
+	"schema_uncounted_waiting": "What the columns hold isn't known yet. It is counted after a run of {pipeline}.",
 	"schema_update_error": "Failed to update schema: {error}",
 	"schema_update_error_generic": "Error updating schema: {error}",
 	"schema_validation_warnings_heading": "Schema Validation Warnings",

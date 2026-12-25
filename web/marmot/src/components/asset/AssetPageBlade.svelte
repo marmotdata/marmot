@@ -14,6 +14,7 @@
 	import {
 		containedByType,
 		flowNeighbourIds,
+		keyNeighbourIds,
 		PARTITION,
 		partOfLink,
 		tableOfPartition
@@ -54,7 +55,12 @@
 
 	let isAgent = $derived((asset.type || '').toLowerCase() === 'agent');
 	// Containment is structure, not flow: a repository's branches are what it holds, not where its data goes, so they are summarised under "What it contains" instead.
-	let flowIds = $derived(flowNeighbourIds(lineage?.edges ?? [], asset.mrn));
+	let flowIds = $derived.by(() => {
+		const edges = lineage?.edges ?? [];
+		const keys = keyNeighbourIds(edges, asset.mrn);
+		// Nothing flows along a key, which stands on its column in the Schema tab
+		return flowNeighbourIds(edges, asset.mrn).difference(keys.to.union(keys.from));
+	});
 	let upstream = $derived(lineage?.nodes.filter((n) => n.depth < 0 && flowIds.has(n.id)) ?? []);
 	let downstream = $derived(lineage?.nodes.filter((n) => n.depth > 0 && flowIds.has(n.id)) ?? []);
 	let contained = $derived(containedByType(lineage, asset.mrn));
