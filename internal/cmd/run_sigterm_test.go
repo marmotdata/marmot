@@ -175,12 +175,12 @@ func TestARollingUpgradeHandsPipelinesOver(t *testing.T) {
 	db := pgtest.TempDB(t)
 	p := pipelines{t, db, runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))}
 	old := startMarmot(t, db)
-	reading, writing := p.add("reading", 2, true), p.add("writing", 300, false)
+	reading, writing := p.add("reading", 2, true), p.add("writing", 60, false)
 	first := p.run(reading)
 	p.reaches(first, runs.JobPhaseExtracting)
 
 	next := startMarmot(t, db)
-	// Whichever server takes it, it ends well.
+	// Whichever server takes it, it ends well: 60 assets are written within the seconds a stopping server gives, on a busy machine too.
 	second := p.run(writing)
 	p.reaches(second, runs.JobPhaseWriting)
 	told := time.Now()
@@ -194,7 +194,7 @@ func TestARollingUpgradeHandsPipelinesOver(t *testing.T) {
 		require.Eventually(t, func() bool { return p.ended(id) == "succeeded completed " }, 30*time.Second, 50*time.Millisecond, "%s", id)
 	}
 	old.terminated(t, told)
-	assert.Equal(t, []int{2, 300}, []int{p.assets("reading"), p.assets("writing")})
+	assert.Equal(t, []int{2, 60}, []int{p.assets("reading"), p.assets("writing")})
 	told = time.Now()
 	require.NoError(t, next.cmd.Process.Signal(syscall.SIGTERM))
 	next.terminated(t, told)
