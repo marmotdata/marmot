@@ -13954,9 +13954,9 @@ paths:
         caller wrote there, and what was written by an account that no longer exists
         or before Marmot kept track of writers: what a pipeline or someone else wrote
         shows again, and the request is refused with 409 when they wrote it and the
-        caller did not. Links are the exception: an empty external_links also takes
-        off those a pipeline sends, and they stay off while it keeps sending them,
-        until somebody adds them again.'
+        caller did not. Links are the exception: those a pipeline sends that external_links
+        leaves out come off, and they stay off while it keeps sending them, until
+        somebody adds them again.'
       operationId: putAssetsID
       parameters:
       - description: Asset ID

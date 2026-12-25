@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Clearing an asset's description, schema or links takes away what the caller wrote and never what a pipeline or another person did, and a request that can take nothing away is refused rather than answered as done.
+// Clearing an asset's description, schema or links takes away what the caller wrote and never what another person did, nor what a pipeline did apart from its links, and a request that can take nothing away is refused rather than answered as done.
 func TestUpdateClearsWhatTheCallerWrote(t *testing.T) {
 	db := pgtest.TempDB(t)
 	svc := asset.NewService(asset.NewPostgresRepository(db, noRecorder{}))
@@ -250,6 +250,20 @@ func TestUpdateClearsWhatTheCallerWrote(t *testing.T) {
 		run("five")
 		run("six", guide)
 		shows("the pipeline had stopped sending it, so it is new", guide)
+
+		run("seven", guide, runbook)
+		save("ana", guide, runbook, added)
+		save("ben", runbook, added)
+		save("ben", added)
+		shows("only the one ana wrote is left", added)
+		code, _ := send(t, "ben", a.ID, map[string]any{"external_links": []any{}})
+		assert.Equal(t, http.StatusConflict, code, "ana wrote it")
+		save("ana")
+		_, err := svc.Contribute(ctx, a.ID, "api:user:"+accounts["ana"], asset.RoleManual, asset.ContributionFields{ExternalLinks: []asset.ExternalLink{guide}}, true)
+		require.NoError(t, err)
+		shows("an earlier release stored a link that ana only kept as hers", guide)
+		save("ben")
+		shows("nobody wrote it")
 	})
 
 	t.Run("by MRN", func(t *testing.T) {

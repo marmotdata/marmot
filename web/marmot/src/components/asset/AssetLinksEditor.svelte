@@ -14,26 +14,26 @@
 	let urlError = $state('');
 	let saving = $state(false);
 	let saveError = $state('');
-	let sent = $state<ExternalLink[]>([]);
+	let off = $state<ExternalLink[]>([]);
 
 	// What the asset's sources send and somebody took off here, which can be put back in the same place
-	let removed = $derived(sent.filter((s) => !(links ?? []).some((l) => l.url === s.url)));
+	let removed = $derived(off.filter((s) => !(links ?? []).some((l) => l.url === s.url)));
 
-	async function readSent() {
+	async function readOff() {
 		try {
 			const response = await fetchApi(`/assets/identity/${encodeURIComponent(assetId)}`);
 			if (!response.ok) return;
 			const { contributions = [] } = (await response.json()) as {
 				contributions?: {
 					role: string;
-					fields?: { external_links?: ExternalLink[]; links_off?: ExternalLink[] };
+					fields?: { links_off?: ExternalLink[] };
 				}[];
 			};
 			const byUrl = contributions
 				.filter((c) => c.role !== 'manual')
-				.flatMap((c) => [...(c.fields?.external_links ?? []), ...(c.fields?.links_off ?? [])])
+				.flatMap((c) => c.fields?.links_off ?? [])
 				.map((l) => [l.url, l] as const);
-			sent = [...new Map(byUrl).values()];
+			off = [...new Map(byUrl).values()];
 		} catch {
 			// The links can still be edited without the ones to put back
 		}
@@ -50,6 +50,7 @@
 			});
 			if (!response.ok) throw new Error();
 			links = updated;
+			await readOff();
 			return true;
 		} catch {
 			saveError = m.asset_page_links_save_error();
@@ -86,7 +87,7 @@
 	{open}
 	onmm-toggle={(e: CustomEvent<{ open: boolean }>) => {
 		open = e.detail.open;
-		if (open) readSent();
+		if (open) readOff();
 	}}
 	style="--mm-popover-max-width: 26rem"
 >

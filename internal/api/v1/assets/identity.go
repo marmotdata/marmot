@@ -132,7 +132,7 @@ func (c clearing) keys() []string {
 }
 
 // heldBy lists the fields to clear that others wrote and where there is nothing the caller may remove. Links that only sources send are not held, as anyone who may edit the asset takes those off.
-func (c clearing) heldBy(removable, others asset.ContributionFields, peoplesLinks bool) heldByOthersError {
+func (c clearing) heldBy(removable, others asset.ContributionFields, othersWroteLinks bool) heldByOthersError {
 	var held heldByOthersError
 	if c.description && others.Description != nil && removable.Description == nil {
 		held = append(held, "description")
@@ -140,7 +140,7 @@ func (c clearing) heldBy(removable, others asset.ContributionFields, peoplesLink
 	if c.schema && others.Schema != nil && removable.Schema == nil {
 		held = append(held, "schema")
 	}
-	if c.links && peoplesLinks && removable.ExternalLinks == nil {
+	if c.links && othersWroteLinks && removable.ExternalLinks == nil {
 		held = append(held, "external links")
 	}
 	return held
@@ -197,10 +197,8 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 			others = append(others, c)
 		}
 	}
-	peoplesLinks := slices.ContainsFunc(others, func(c asset.Contribution) bool {
-		return c.Role == asset.RoleManual && len(c.Fields.ExternalLinks) > 0
-	})
-	if names := clears.heldBy(asset.MergeContributions(removable), asset.MergeContributions(others), peoplesLinks); held == refuseHeld && len(names) > 0 {
+	othersWroteLinks := writtenLinks(contribs, others)
+	if names := clears.heldBy(asset.MergeContributions(removable), asset.MergeContributions(others), othersWroteLinks); held == refuseHeld && len(names) > 0 {
 		return nil, names
 	}
 	// Nobody sends an asset any more that only people's edits are left of, so the tags its last source gave it come off here. A tag someone else put on it stays.
@@ -242,7 +240,7 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 		}
 		fields.ExternalLinks, touched = req.ExternalLinks, true
 		if held == refuseHeld {
-			if fields.ExternalLinks, err = h.ownLinks(ctx, id, writer, req.ExternalLinks, peoplesLinks); err != nil {
+			if fields.ExternalLinks, err = h.ownLinks(ctx, current, writer, req.ExternalLinks, othersWroteLinks); err != nil {
 				return nil, err
 			}
 		}
@@ -285,22 +283,45 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 	return updated, nil
 }
 
-// ownLinks takes the links sources send off an asset when a person leaves none, puts back those a person sends again, and returns what is left as the person's own: nothing when the list is the one the asset has without them, so that it keeps following its source.
-func (h *Handler) ownLinks(ctx context.Context, id, writer string, sent []asset.ExternalLink, peoplesLinks bool) ([]asset.ExternalLink, error) {
+// writtenLinks reports whether a person wrote a link on an asset, rather than only kept those its sources send or sent when they were taken off.
+func writtenLinks(contribs, people []asset.Contribution) bool {
+	var sent []asset.ExternalLink
+	for _, c := range contribs {
+		if c.Role != asset.RoleManual {
+			sent = append(append(sent, c.Fields.ExternalLinks...), c.Fields.LinksOff...)
+		}
+	}
+	return slices.ContainsFunc(people, func(c asset.Contribution) bool {
+		return c.Role == asset.RoleManual && slices.ContainsFunc(c.Fields.ExternalLinks, func(l asset.ExternalLink) bool { return !slices.Contains(sent, l) })
+	})
+}
+
+// ownLinks takes the links that sources send and a person left out off an asset, puts back those the person sends again, and returns what is left as the person's own: nothing when the list is the one the asset has without them, so that it keeps following its source.
+func (h *Handler) ownLinks(ctx context.Context, current *asset.Asset, writer string, sent []asset.ExternalLink, othersWrote bool) ([]asset.ExternalLink, error) {
 	if len(sent) == 0 {
-		if peoplesLinks {
+		if othersWrote {
 			return sent, nil
 		}
-		return sent, h.assetService.TakeLinksOff(ctx, id)
+		return sent, h.assetService.TakeLinksOff(ctx, current.ID)
 	}
-	urls := make([]string, len(sent))
-	for i, l := range sent {
-		urls[i] = l.URL
+	var kept, off []string
+	for _, l := range sent {
+		kept = append(kept, l.URL)
 	}
-	if err := h.assetService.PutLinksBack(ctx, id, urls); err != nil {
+	for _, l := range current.ExternalLinks {
+		if !slices.Contains(kept, l.URL) {
+			off = append(off, l.URL)
+		}
+	}
+	if len(off) > 0 {
+		if err := h.assetService.TakeLinksOff(ctx, current.ID, off...); err != nil {
+			return nil, err
+		}
+	}
+	if err := h.assetService.PutLinksBack(ctx, current.ID, kept); err != nil {
 		return nil, err
 	}
-	contribs, err := h.assetService.Contributions(ctx, id)
+	contribs, err := h.assetService.Contributions(ctx, current.ID)
 	if err != nil {
 		return nil, err
 	}

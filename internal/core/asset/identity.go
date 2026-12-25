@@ -249,6 +249,10 @@ func MergeContributions(contribs []Contribution) ContributionFields {
 	if out.Description == nil {
 		out.Description = madeUp
 	}
+	// People took off all there were, which is not the same as nobody having said anything about links.
+	if out.ExternalLinks == nil && slices.ContainsFunc(sorted, func(c Contribution) bool { return len(c.Fields.LinksOff) > 0 }) {
+		out.ExternalLinks = []ExternalLink{}
+	}
 
 	out.Metadata = map[string]interface{}{}
 	for i := len(sorted) - 1; i >= 0; i-- {
@@ -477,9 +481,9 @@ const (
 	isSilent = `o.writer <> me.writer AND NOT o.past AND o.role = me.role AND o.role <> 'manual' AND o.last_seen_at < NOW() - INTERVAL '` + silentAfter + `' AND COALESCE(o.changed_at, o.first_seen_at) > COALESCE(me.changed_at, me.first_seen_at)`
 )
 
-// words is a contribution's fields as text without what a source measures: the days its facts were tested, numbers such as a row count, dates and the statistics dbt copies from the warehouse, and without what is noted there about people.
+// words is a contribution's fields as text without what a source measures: the days its facts were tested, numbers such as a row count, dates and the statistics dbt copies from the warehouse, and without its links and what is noted there about people.
 func words(fields string) string {
-	days := `regexp_replace((` + fields + ` - 'tags_off' - 'links_off' - 'terms_off')::text, ', "` + testDay + `": "[^"]*"|"` + testDay + `": "[^"]*"(, )?', '', 'g')`
+	days := `regexp_replace((` + fields + ` - 'external_links' - 'tags_off' - 'links_off' - 'terms_off')::text, ', "` + testDay + `": "[^"]*"|"` + testDay + `": "[^"]*"(, )?', '', 'g')`
 	return `regexp_replace(` + days + `, '([^\\]": )(-?[0-9][0-9.eE+-]*|"[0-9]{4}-[0-9]{2}-[0-9]{2}[0-9T:.,+ UTCZ-]*")|("stat_[^"]*": )"[^"]*"', '\1\3_', 'g')`
 }
 
@@ -560,11 +564,18 @@ func (r *PostgresRepository) WithdrawTag(ctx context.Context, assetID, tag strin
 	return nil
 }
 
-// TakeLinksOff takes the links that sources send off an asset and notes them in the sources' words, so that a run doesn't bring them back.
-func (r *PostgresRepository) TakeLinksOff(ctx context.Context, assetID string) error {
+// TakeLinksOff takes the links with these addresses that sources send off an asset, or all of them without any address, and notes them in the sources' words, so that a run doesn't bring them back. A person's list that merely kept such a link loses it as well.
+func (r *PostgresRepository) TakeLinksOff(ctx context.Context, assetID string, urls ...string) error {
 	if err := r.changeWriters(ctx, assetID, `
-		UPDATE asset_contributions SET fields = (fields - 'external_links') || jsonb_build_object('links_off', COALESCE(fields->'links_off', '[]') || (fields->'external_links'))
-		WHERE asset_id = $1 AND role <> 'manual' AND fields->'external_links' NOT IN ('null', '[]')`, assetID); err != nil {
+		WITH sent AS (
+			SELECT l FROM asset_contributions s, jsonb_path_query(jsonb_build_array(s.fields->'external_links', s.fields->'links_off'), '$[*][*]') l WHERE s.asset_id = $1 AND s.role <> 'manual'
+		)
+		UPDATE asset_contributions c SET fields = c.fields || (
+			SELECT jsonb_build_object('external_links', COALESCE(jsonb_agg(l ORDER BY i) FILTER (WHERE NOT goes), '[]'))
+				|| CASE WHEN c.role = 'manual' THEN '{}' ELSE jsonb_build_object('links_off', COALESCE(c.fields->'links_off', '[]') || COALESCE(jsonb_agg(l ORDER BY i) FILTER (WHERE goes), '[]')) END
+			FROM (SELECT l, i, ($2::text[] IS NULL OR l->>'url' = ANY($2)) AND (c.role <> 'manual' OR l IN (SELECT l FROM sent)) AS goes
+				FROM jsonb_array_elements(c.fields->'external_links') WITH ORDINALITY x(l, i)) links)
+		WHERE asset_id = $1 AND fields->'external_links' NOT IN ('null', '[]')`, assetID, urls); err != nil {
 		return fmt.Errorf("taking links off: %w", err)
 	}
 	return nil
@@ -972,9 +983,9 @@ func (s *service) DropContributedFields(ctx context.Context, assetID string, wri
 	return s.repo.DropContributedFields(ctx, assetID, writers, fields)
 }
 
-// TakeLinksOff takes the links that sources send off an asset for as long as they send the same; the asset itself follows at the next Contribute.
-func (s *service) TakeLinksOff(ctx context.Context, assetID string) error {
-	return s.repo.TakeLinksOff(ctx, assetID)
+// TakeLinksOff takes the links with these addresses that sources send, or all of them without any address, off an asset for as long as they send them; the asset itself follows at the next Contribute.
+func (s *service) TakeLinksOff(ctx context.Context, assetID string, urls ...string) error {
+	return s.repo.TakeLinksOff(ctx, assetID, urls...)
 }
 
 // PutLinksBack undoes TakeLinksOff for the links with these addresses.
