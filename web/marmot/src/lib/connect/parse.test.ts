@@ -365,6 +365,8 @@ test('a password that has an earlier one in it leaves no tail', () => {
 		[second, first]
 	])
 		assert.equal(withoutPasted('it is Kestrel_77x-Two, not Kestrel_77x', before), 'it is …, not …');
+	const setting = parse('postgres://h1.io/shop?user=me&password=Kestrel_77x')!;
+	assert.equal(withoutPasted('password=Kestrel_77x-Two', [setting, second]), 'password=…');
 });
 
 test('a new paste keeps its host and loses the passwords pasted before', () => {
