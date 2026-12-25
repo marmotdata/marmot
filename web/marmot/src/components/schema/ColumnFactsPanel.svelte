@@ -240,6 +240,8 @@
 						</a>
 					{/if}
 				</p>
+			{:else if p.at_least}
+				<p class="from">{m.schema_known_maybe_more()}</p>
 			{/if}
 		</div>
 	{/each}

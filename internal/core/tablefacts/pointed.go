@@ -118,10 +118,19 @@ func (r *Reader) PointedFrom(ctx context.Context, a *asset.Asset, sees Sees, fou
 			}
 		}
 	}
+	read := 0
 	if len(counted) > 0 && found && !r.countsOff {
 		// What is declared stands without them
 		var joins []heldJoin
-		joins, err = JoinReader{r}.found(ctx, counted[:min(len(counted), maxFound)], a.ID, sees)
+		// Where people turned off most of the first ones, others are read in their place
+		for some := range slices.Chunk(counted[:min(len(counted), 3*maxFound)], maxFound) {
+			var next []heldJoin
+			next, err = JoinReader{r}.found(ctx, some, a.ID, sees)
+			joins, read = append(joins, next...), read+len(some)
+			if err != nil || len(joins) >= maxPointed {
+				break
+			}
+		}
 		for _, j := range joins {
 			at := j.CheckedAt
 			p := Pointing{Table: tableName(j.from), MRN: *j.from.MRN, Columns: j.Columns, to: j.ToColumns, CountedAt: &at, Seen: j.Seen, AsText: j.AsText, sure: 3, used: place[j.from.ID]}
@@ -133,7 +142,7 @@ func (r *Reader) PointedFrom(ctx context.Context, a *asset.Asset, sees Sees, fou
 	}
 	out := pointedTo(a, all)
 	for i := range out {
-		out[i].AtLeast = out[i].More > 0 && (unread || found && len(counted) > maxFound)
+		out[i].AtLeast = unread || found && !r.countsOff && read < len(counted)
 	}
 	return out, err
 }
@@ -278,12 +287,12 @@ func (t Table) WithPointedFrom(from []PointedFrom) Table {
 // PointedLines are what points to the table, a line for each of its columns that something does, for a card.
 func (t Table) PointedLines() []string {
 	var out []string
-	for _, p := range t.Pointed[:min(len(t.Pointed), maxPointedColumns)] {
-		if l := p.line(); l != "" {
+	for _, p := range t.Pointed {
+		if l := p.line(); l != "" && len(out) < maxPointedColumns {
 			out = append(out, l)
 		}
 	}
-	if n := len(t.Pointed) - maxPointedColumns; n > 0 {
+	if n := len(t.Pointed) - len(out); n > 0 {
 		out = append(out, fmt.Sprintf("and to %d more of its columns", n))
 	}
 	return out
@@ -292,7 +301,17 @@ func (t Table) PointedLines() []string {
 func (p PointedFrom) line() string {
 	line, before := "", ""
 	more, room := p.More, maxKeyLine
-	for _, from := range p.Tables {
+	for i, from := range p.Tables {
+		// The first of each way of knowing that follows keeps its room
+		kept := 0
+		for n, next := range p.Tables[i+1:] {
+			if !next.knownAlike(p.Tables[i+n]) {
+				kept += utf8.RuneCountInString("; " + next.known() + ": " + next.said(p.Columns))
+			}
+		}
+		if kept > maxKeyLine/2 {
+			kept = 0
+		}
 		// How it is known is said once for those that follow each other
 		known, s := from.known(), from.said(p.Columns)
 		switch {
@@ -303,7 +322,7 @@ func (p PointedFrom) line() string {
 		default:
 			s = "; " + known + ": " + s
 		}
-		if n := utf8.RuneCountInString(s); n <= room {
+		if n := utf8.RuneCountInString(s); n <= room-kept {
 			line, before, room = line+s, known, room-n
 		} else {
 			more++
@@ -330,6 +349,8 @@ func (p PointedFrom) line() string {
 			plus = "+"
 		}
 		line += fmt.Sprintf("; and %d%s more", more, plus)
+	} else if p.AtLeast {
+		line += "; and maybe more, as not all were read"
 	}
 	return line
 }

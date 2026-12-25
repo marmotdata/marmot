@@ -5489,6 +5489,7 @@
 	"schema_known_key_enforced": "Declared in {provider} as the primary key, so no value repeats",
 	"schema_known_key_together": "One row for each {columns} together",
 	"schema_known_key_written": "Declared in {provider} as the primary key, but {provider} doesn't stop values from repeating",
+	"schema_known_maybe_more": "and maybe more",
 	"schema_known_more": "and {count} more",
 	"schema_known_not_right": "Not right",
 	"schema_known_only": "Keys, links, values or notes are known for {count} of {total} columns.",

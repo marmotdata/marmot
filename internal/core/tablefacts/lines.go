@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -319,10 +320,12 @@ func name(s string) string {
 	if strings.ContainsFunc(s, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsMark(r) && !unicode.IsDigit(r) && !strings.ContainsRune("_.$[]-", r)
 	}) || strings.HasPrefix(s, "-") {
-		return `"` + strings.ReplaceAll(s, `"`, "'") + `"`
+		return `"` + quoteMarks.ReplaceAllString(s, "'") + `"`
 	}
 	return s
 }
+
+var quoteMarks = regexp.MustCompile("[\"“”„‟«»″‶＂❝❞〝〞〟ˮʺ״⹂🙶🙷「」『』]")
 
 // line keeps catalogue text on one line and drops what nobody can see in it, so that it cannot pass for a line of its own.
 func line(s string) string { return strings.Join(strings.Fields(safetext.Scrub(s, ' ')), " ") }
