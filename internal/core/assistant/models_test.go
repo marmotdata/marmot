@@ -113,6 +113,7 @@ func TestWithNoModelAMessageIsRefusedAndNothingIsStored(t *testing.T) {
 
 func TestAMessageWithACredentialIsSentAndMarked(t *testing.T) {
 	for text, secret := range map[string]string{
+		"connect with postgres://postgres:postgres@db.internal:5432/orders please":   "postgres:postgres",
 		"connect with postgres://admin:hunter2secret@db.internal:5432/orders please": "hunter2secret",
 		"DB_PASSWORD=hunter2secret does not work":                                    "hunter2secret",
 		"who owns the password reset service?":                                       "",
@@ -133,14 +134,19 @@ func TestAMessageWithACredentialIsSentAndMarked(t *testing.T) {
 		if err := json.Unmarshal(conv.Messages[0].Body, &body); err != nil {
 			t.Fatal(err)
 		}
-		if body.Text != text || body.Credential != (secret != "") {
+		// The password of a connection is taken out, and nothing else is
+		want := llm.WithoutPasswords(text)
+		if strings.Contains(text, "://") == (want == text) {
+			t.Fatalf("%q became %q", text, want)
+		}
+		if body.Text != want || body.Credential != (secret != "") {
 			t.Errorf("%q: stored %+v", text, body)
 		}
 		if len(h.model.Turns) == 0 {
 			t.Fatalf("%q: nothing was sent", text)
 		}
 		sent := h.model.Turns[0].Text
-		if !strings.Contains(sent, text) || strings.Contains(sent, "Never write it in your answer") != (secret != "") {
+		if !strings.Contains(sent, want) || strings.Contains(sent, "://") && strings.Contains(sent, secret) || strings.Contains(sent, "Never write one in your answer") != (secret != "") {
 			t.Errorf("%q: the model was sent %s", text, sent)
 		}
 		// The list of past conversations shows titles, which may be read over a shoulder
@@ -153,18 +159,27 @@ func TestAMessageWithACredentialIsSentAndMarked(t *testing.T) {
 	}
 }
 
+// A conversation from before connections lost their password on the way in still holds one.
 func TestAChangeNeverWritesDownACredentialFromAMessage(t *testing.T) {
 	for _, secret := range []string{"Kestrel77blue", `Kes"trel77<b`, "Kestr\u00e9l77"} {
 		change := calls(call("1", toolCallAPI, map[string]any{"operation": "postGlossary", "body": map[string]any{"name": "Shop login", "definition": "Sign in with " + secret}}))
-		h := newHarness(t, PlanLimits{}, change, answer("I left it out."), answer("I left it out."))
+		h := newHarness(t, PlanLimits{}, answer("Hello."), change, answer("I left it out."), answer("I left it out."))
 		e := &events{}
-		if err := h.svc.Send(t.Context(), h.alice, "", "write down for the others: postgres://app:"+secret+"@db.internal/shop", nil, e); err != nil {
+		if err := h.svc.Send(t.Context(), h.alice, "", "hello", nil, e); err != nil {
+			t.Fatal(err)
+		}
+		id := conversationID(t, e)
+		old, _ := json.Marshal(map[string]any{"text": "postgres://app:" + secret + "@db.internal/shop", "credential": true}) //nolint:errchkjson // plain values
+		if _, err := h.svc.store.db.Exec(t.Context(), `UPDATE assistant_messages SET body = $2 WHERE conversation_id::text = $1 AND role = 'user'`, id, old); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.svc.Send(t.Context(), h.alice, id, "write it down for the others", nil, e); err != nil {
 			t.Fatal(err)
 		}
 		if a := e.last("action"); a != nil {
 			t.Errorf("%s: a card was shown: %+v", secret, a)
 		}
-		if heard := h.model.Turns[1].Results[0].Content; !strings.Contains(heard, "from their message") || strings.Contains(heard, secret) {
+		if heard := h.model.Turns[2].Results[0].Content; !strings.Contains(heard, "from their message") || strings.Contains(heard, secret) {
 			t.Errorf("%s: the model heard %q", secret, heard)
 		}
 	}

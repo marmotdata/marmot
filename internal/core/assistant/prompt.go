@@ -332,11 +332,11 @@ func (p *PageContext) clean() *PageContext {
 	}
 	// A page can show a credential, such as a query with one in it, and nothing here is worth refusing the message for
 	for _, f := range []*string{&out.Path, &out.Title, &out.ID, &out.Detail} {
-		*f = llm.RedactSecrets(*f)
+		*f = llm.WithoutPasswords(llm.RedactSecrets(*f))
 	}
 	if t := p.Thread; t != nil {
 		kept := *t
-		kept.Text, kept.People = truncate(t.Text, maxThread), truncate(t.People, maxThread)
+		kept.Text, kept.People = truncate(llm.WithoutPasswords(t.Text), maxThread), truncate(llm.WithoutPasswords(t.People), maxThread)
 		out.Thread = &kept
 	}
 	if out.Thread == nil && !out.shows() {

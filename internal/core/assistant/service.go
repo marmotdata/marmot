@@ -386,6 +386,9 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 	if utf8.RuneCountInString(text) > maxMessageRunes {
 		return fmt.Errorf("%w: a message is at most %d characters", ErrInvalid, maxMessageRunes)
 	}
+	// Taken out before anything is stored or sent. What is left may still hold a key or a password on its own
+	pasted := text
+	text = llm.WithoutPasswords(text)
 	said = append(beside(said), modelconn.Piece{Text: text, From: byPerson})
 	if err := s.admit(ctx, c); err != nil {
 		return err
@@ -421,7 +424,8 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 	if page != nil && page.shows() {
 		body["page"] = map[string]string{"path": page.Path, "title": page.Title}
 	}
-	if llm.MayHoldSecret(text) {
+	credential := text != pasted || llm.MayHoldSecret(text)
+	if credential {
 		body["credential"] = true
 	}
 	inThread := page != nil && page.Thread != nil && (page.Thread.Failed || page.Thread.Text != "")
@@ -429,7 +433,7 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 		t := page.Thread
 		body["thread"] = threadRead{Read: t.Read, LeftOut: t.LeftOut, Secrets: t.Secrets, Until: t.Until}
 	}
-	q := &question{text: text, page: page}
+	q := &question{text: text, page: page, credential: credential}
 	if m, err := s.store.addMessage(ctx, id, "user", body, now); err == nil {
 		q.messageID = m.ID
 		sink.Event("message", m)
@@ -477,7 +481,7 @@ func beside(said []modelconn.Piece) []modelconn.Piece {
 	var out []modelconn.Piece
 	for _, p := range said {
 		if p.From.Kind != sensitivity.Person && strings.TrimSpace(p.Text) != "" {
-			out = append(out, modelconn.Piece{Text: truncate(llm.RedactSecrets(p.Text), maxThread), From: p.From})
+			out = append(out, modelconn.Piece{Text: truncate(llm.WithoutPasswords(llm.RedactSecrets(p.Text)), maxThread), From: p.From})
 		}
 	}
 	return out
@@ -877,6 +881,8 @@ var shownInPlace = map[string]string{
 type question struct {
 	text string
 	page *PageContext
+	// credential is set when it looks like it held one, which may have been taken out
+	credential bool
 	// messageID is the stored message it was written in.
 	messageID int64
 	// named are the parts of its turn that name changes.
@@ -914,7 +920,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		matches, lexical = match(q.text, q.page, func(name string) bool {
 			return cat.has(name) || ownTool(name) && (name != toolPrepare || sess.prepares) || sess.extra[name]
 		})
-		hints := hintText(matches, q.page) + sizeNote(q.text) + averageNote(q.text) + liveNote(q.text, sess.extra[toolFindActions]) + credentialNote(q.text)
+		hints := hintText(matches, q.page) + sizeNote(q.text) + averageNote(q.text) + liveNote(q.text, sess.extra[toolFindActions]) + credentialNote(q.credential)
 		if s.docs != nil {
 			hints += howToNote(q.text, s.cfg.DocsEdition)
 		}

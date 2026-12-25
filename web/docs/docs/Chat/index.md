@@ -93,7 +93,7 @@ An agent you ask for in chat is drafted there. You look the draft over and save 
 ## Limitations
 
 - The bot reads text. It can't open pictures, files or voice messages.
-- What you write goes to your model, a password included. When a message looks like it holds a password, key or token, Marmot answers it and warns you. Delete the message in chat and change the credential.
+- Marmot takes the password out of a connection you paste before your model reads it. Anything else you write goes to your model, a password or key on its own included. When a message looks like it holds one, Marmot answers it and warns you. Delete the message in chat, change the credential and add the connection in Marmot.
 - Messages in chat are also kept by the chat service, under its own rules.
 - One chat account can send 20 messages a minute, and one channel 60.
 

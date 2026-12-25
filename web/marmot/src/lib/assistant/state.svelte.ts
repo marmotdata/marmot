@@ -1,5 +1,6 @@
 import { page } from '$app/state';
 import type { ConfigObject } from '#components/runs/pipeline.ts';
+import { withoutLogins } from '#lib/connect/logins.ts';
 import { parse, pastedAfter, withoutPasted, type Pasted } from '#lib/connect/parse.ts';
 import { markReauthRequired } from '#lib/auth/stepUpApi.ts';
 import {
@@ -285,7 +286,7 @@ class AssistantState {
 		const read = parse(message);
 		const pasted = read && pastedAfter(read, this.pastes);
 		if (pasted) this.keepPaste(pasted);
-		const sent = pasted?.text ?? withoutPasted(message, this.pastes);
+		const sent = pasted?.text ?? withoutLogins(withoutPasted(message, this.pastes));
 		if (sent !== message) this.masked = [...this.masked, sent];
 		this.open = true;
 		this.view = 'chat';

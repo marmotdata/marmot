@@ -1,5 +1,6 @@
 // Takes a pasted connection apart in the browser, so that its password never leaves it. It reads three whole forms and nothing else: one address with its login inside, one client's command and one block of settings. Every part must be one it knows, because a password beside the wrong host is worse than a paste not understood.
 import type { ConfigObject, ConfigValue } from '#components/runs/pipeline.ts';
+import { withoutLogins } from './logins.ts';
 
 export interface Pasted {
 	/** The id of the plugin that reads this source. */
@@ -355,6 +356,12 @@ const CLIENTS = new Map<string, Client>([
 	]
 ]);
 
+/** Where the value of a setting starts in a text. */
+function valueAt(text: string, name: string): number | undefined {
+	const found = new RegExp(`(?:^|[\\s;,])${name}(?:=|: )["']?`, 'i').exec(text);
+	return found ? found.index + found[0].length : undefined;
+}
+
 function readCommand(line: string): Pasted | null {
 	const words = /[\r\n]/.test(line)
 		? null
@@ -387,7 +394,7 @@ function readCommand(line: string): Pasted | null {
 			if (!take(client.flags[flag], long ? value : rest[++i])) return null;
 		} else if (!client.database || i !== rest.length - 1 || !take('database', word)) return null;
 	}
-	return settle(client.plugin, given, line);
+	return settle(client.plugin, given, line, variable ? valueAt(line, variable[1]) : undefined);
 }
 
 /** The setting each name gives, without what stands before it in a .env file. */
@@ -459,7 +466,7 @@ function readEnv(text: string): Pasted | null {
 	}
 	const word = prefix?.replace('_', '').toLowerCase() ?? '';
 	const plugin = word === 'db' ? (kind ?? PORTS.get(given.port ?? '')) : KINDS.get(word);
-	return plugin ? settle(plugin, given, text) : null;
+	return plugin ? settle(plugin, given, text, valueAt(text, `${prefix}PASSWORD`)) : null;
 }
 
 /** Reads host=… user=… as PostgreSQL's own library does. */
@@ -476,7 +483,7 @@ function readLibpq(line: string): Pasted | null {
 		given[part] = value;
 	}
 	// The name dbname is this library's alone
-	return names.has('dbname') ? settle('postgresql', given, line) : null;
+	return names.has('dbname') ? settle('postgresql', given, line, valueAt(line, 'password')) : null;
 }
 
 const ADO = new Map<string, Part | undefined>([
@@ -528,7 +535,7 @@ function driverOf(names: Set<string>, port?: string): string | null {
 }
 
 /** Reads Server=…;User ID=…;Password=… */
-function readADO(line: string, text = line, java = false, at?: number): Pasted | null {
+function readADO(line: string, text = line, java = false): Pasted | null {
 	const given: Parts = {};
 	const names = new Set<string>();
 	const own = line.replace(/^Driver=\{ODBC Driver \d+ for SQL Server\};/i, '');
@@ -548,7 +555,7 @@ function readADO(line: string, text = line, java = false, at?: number): Pasted |
 	const plugin = java ? 'mssql' : driverOf(names, given.port);
 	// Whether that checks the certificate differs between versions of the driver
 	if (plugin !== 'mssql' && /trust ?server ?certificate/i.test(line)) return null;
-	return plugin ? settle(plugin, given, text, at) : null;
+	return plugin ? settle(plugin, given, text, valueAt(text, '(?:password|pwd)')) : null;
 }
 
 /** Reads the address of Go's MySQL driver, user:password@tcp(host:port)/database. */
@@ -580,7 +587,9 @@ function readAzureRedis(line: string): Pasted | null {
 		/^([\w.-]+):(\d+),password=([^\s,]+),ssl=(true|false)(?:,abortConnect=(?:true|false))?$/i.exec(
 			line
 		) ?? [];
-	return password ? settle('redis', { host, port, password, tls }, line) : null;
+	return password
+		? settle('redis', { host, port, password, tls }, line, valueAt(line, 'password'))
+		: null;
 }
 
 /** Puts together the parts that stood apart in a text. */
@@ -625,12 +634,12 @@ const without = (text: string, secret: string) =>
 		: text.replaceAll(secret, '…');
 
 /** The text without the password that stands at a place in it, and what else to take out from now on. One that is also the user, the database or a kind of source, or a word of examples, is taken out only beside its login: elsewhere it is an ordinary word. */
-function takenAt(text: string, written: string, password: string, at: number) {
+function takenAt(text: string, written: string, password: string, at: number, others: string) {
 	const before = text.slice(0, at);
 	const after = text.slice(at + written.length);
 	const start = /\S*$/.exec(before)?.[0] ?? '';
 	const end = /^\S*/.exec(after)?.[0] ?? '';
-	const address = `${start} ${end}`.toLowerCase();
+	const address = `${start} ${end} ${others}`.toLowerCase();
 	const secrets = [...new Set([written, password])];
 	// Its user and the @ behind it, or the name of the setting it is
 	const login = [/[^\s/;?&]*$/.exec(start)?.[0] ?? '', end.startsWith('@') ? '@' : ''];
@@ -664,7 +673,7 @@ export const pastedAfter = (pasted: Pasted, before: Pasted[]): Pasted => {
 	const settings = Object.entries(pasted.config).filter(([name]) => name !== 'password');
 	const has = (secret: string) => settings.some(([, value]) => String(value).includes(secret));
 	const others = before.map((p) => ({ ...p, secrets: p.secrets.filter((secret) => !has(secret)) }));
-	return { ...pasted, text: withoutPasted(pasted.text, others) };
+	return { ...pasted, text: withoutLogins(withoutPasted(pasted.text, others)) };
 };
 
 /** Whether a setting pasted holds the password, by its name where the password is a word that others may hold too. */
@@ -703,7 +712,10 @@ function paste(
 		config: settingsOf({ ...login, port: hosts[0].port ?? undefined }),
 		place: hosts.map(({ host, port }) => (port ? `${host}:${port}` : host)).join(', ')
 	};
-	if (at !== undefined) return { ...taken, ...takenAt(text, written, password, at) };
+	if (at !== undefined) {
+		const others = [user, login.database, login.host].join(' ');
+		return { ...taken, ...takenAt(text, written, password, at, others) };
+	}
 	if (isExample(password)) return null;
 	const [before, after, ...more] = text.split(written);
 	// A password that also stands elsewhere, such as in the user's name, cannot be taken out for certain
@@ -806,15 +818,8 @@ export function parse(pasted: string): Pasted | null {
 		.trim();
 	// SQL Server's driver for Java has its address first and then the same settings as elsewhere
 	const java = /^(?:jdbc:)?sqlserver:\/\/([^;:,/?@\s]+)(?::(\d+))?;([^\r\n]*)$/i.exec(text);
-	if (java) {
-		const setting = /; ?(?:password|pwd)=/i.exec(text);
-		return readADO(
-			`Data Source=${java[1]}${java[2] ? `,${java[2]}` : ''};${java[3]}`,
-			text,
-			true,
-			setting ? setting.index + setting[0].length : undefined
-		);
-	}
+	if (java)
+		return readADO(`Data Source=${java[1]}${java[2] ? `,${java[2]}` : ''};${java[3]}`, text, true);
 	if (text.includes('://')) return readAddress(text);
 	// "Our database:" may stand on a line of its own above the rest
 	const lead = /^[\p{L} ,']{1,80}:[ \t]*\r?\n\s*/u.exec(text)?.[0] ?? '';
