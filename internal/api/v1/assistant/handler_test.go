@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -10,11 +11,16 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	core "github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/user"
 )
 
@@ -126,4 +132,20 @@ func TestLocale(t *testing.T) {
 			t.Errorf("%q: %q", in, got)
 		}
 	}
+}
+
+// The panel hears of an answer that breaks in words, also when part of it is out by then, and nothing of what the panic says is logged.
+func TestAnAnswerThatBreaksSaysSoInThePanel(t *testing.T) {
+	f := newFixture(t, 200_000, func(llm.Turn) *llm.Reply { panic("the row of Ada") })
+	var logged bytes.Buffer
+	before := log.Logger
+	log.Logger = zerolog.New(&logged)
+	t.Cleanup(func() { log.Logger = before })
+	w := f.call(f.alice, http.MethodPost, "/api/v1/assistant/messages", `{"text":"hello"}`)
+	assert.Contains(t, w.Body.String(), "event: error\ndata: {\"error\":\"Marmot could not answer\",\"code\":\"failed\"}")
+	assert.NotContains(t, w.Body.String()+logged.String(), "Ada")
+	assert.Equal(t, 1, strings.Count(logged.String(), `"stack"`))
+	var busy int
+	require.NoError(t, f.db.QueryRow(t.Context(), `SELECT count(*) FROM assistant_conversations WHERE busy_until > NOW()`).Scan(&busy))
+	assert.Zero(t, busy, "and the next question can be asked at once")
 }

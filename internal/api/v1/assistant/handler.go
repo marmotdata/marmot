@@ -19,6 +19,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/pkg/config"
 )
 
@@ -371,7 +372,7 @@ func (h *Handler) send(w http.ResponseWriter, r *http.Request) {
 	if _, err := time.LoadLocation(req.TimeZone); err == nil {
 		c.TimeZone = req.TimeZone
 	}
-	if err := h.service.Send(r.Context(), c, req.ConversationID, req.Text, req.Page, s); err != nil {
+	if err := answered(r, func() error { return h.service.Send(r.Context(), c, req.ConversationID, req.Text, req.Page, s) }); err != nil {
 		s.fail(w, r, h, err)
 	}
 }
@@ -411,6 +412,11 @@ func (h *Handler) reject(w http.ResponseWriter, r *http.Request) {
 	h.decide(w, r, false)
 }
 
+// answered runs a turn. One that panics ends with an error, so that the panel hears of it even when part of the answer is out.
+func answered(r *http.Request, turn func() error) error {
+	return fault.Try(fault.About{"route": r.Pattern}, "Answering in the console failed", turn)
+}
+
 func (h *Handler) decide(w http.ResponseWriter, r *http.Request, approve bool) {
 	c, _ := h.caller(r)
 	var req DecisionRequest
@@ -422,7 +428,8 @@ func (h *Handler) decide(w http.ResponseWriter, r *http.Request, approve bool) {
 	}
 	s := newStream(w)
 	defer s.close()
-	if err := h.service.DecideOn(r.Context(), c, r.PathValue("id"), core.Decision{Approve: approve, Version: req.Version, Typed: req.Typed, Reason: req.Reason, DontAskAgain: req.DontAskAgain}, s); err != nil {
+	decision := core.Decision{Approve: approve, Version: req.Version, Typed: req.Typed, Reason: req.Reason, DontAskAgain: req.DontAskAgain}
+	if err := answered(r, func() error { return h.service.DecideOn(r.Context(), c, r.PathValue("id"), decision, s) }); err != nil {
 		s.fail(w, r, h, err)
 	}
 }

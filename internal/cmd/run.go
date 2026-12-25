@@ -283,7 +283,7 @@ func newMainHandler(mux *http.ServeMux, cfg *config.Config) (http.Handler, error
 	if err := staticHandler.SetupRoutes(mux); err != nil {
 		return nil, fmt.Errorf("failed to setup static file handler: %w", err)
 	}
-	return securityHeaders(common.LimitRequestBodies(apiPaths(mux), bodyLimits(cfg)), cfg.Server.CustomResponseHeaders), nil
+	return securityHeaders(common.LimitRequestBodies(apiPaths(common.AnswerFaults(mux)), bodyLimits(cfg)), cfg.Server.CustomResponseHeaders), nil
 }
 
 // bodyLimits holds every route to server.max_request_body_bytes and server.request_body_timeout except an ingestion run's batch, which carries everything the run found in one request and so has server.max_ingest_body_bytes and server.ingest_body_timeout.
