@@ -172,7 +172,11 @@ func (h *Hub) Start() error {
 
 	h.wg.Add(3)
 	go func() { defer h.wg.Done(); _ = h.replicaServer.Serve(h.replicaConns) }()
-	go func() { defer h.wg.Done(); h.acceptLoop() }()
+	go func() {
+		defer h.wg.Done()
+		defer fault.Caught(nil, "Serve listener stopped")
+		h.acceptLoop()
+	}()
 	go func() { defer h.wg.Done(); h.sweepLoop() }()
 
 	log.Info().Str("address", listener.Addr().String()).Msg("Accepting serving plugins")
@@ -428,6 +432,7 @@ func (h *Hub) openStream(s *session) (net.Conn, error) {
 	conn, err := s.mux.Open()
 	if errors.Is(err, yamux.ErrRemoteGoAway) && !s.draining.Swap(true) {
 		go func() {
+			defer fault.Caught(fault.About{"enrolment": s.enrolment.ID}, "Failed to delete serve session")
 			// Other replicas stop passing queries on to this one for it.
 			ctx, cancel := context.WithTimeout(context.Background(), handshakeTimeout)
 			defer cancel()
@@ -442,6 +447,7 @@ func (h *Hub) openStream(s *session) (net.Conn, error) {
 
 // watchDrain connects the gRPC channel again as soon as the serving process winds it down, which is how a session that is ending is found before anything is sent to it.
 func (s *session) watchDrain() {
+	defer fault.Caught(fault.About{"enrolment": s.enrolment.ID}, "Watching for the end of a serve connection failed")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
@@ -468,6 +474,7 @@ func (s *session) neverSent(err error, to *peer.Peer) bool {
 }
 
 func (h *Hub) closeSession(s *session) {
+	defer fault.Caught(fault.About{"enrolment": s.enrolment.ID}, "Closing a serve session failed")
 	s.closeOnce.Do(func() {
 		close(s.done)
 		h.mu.Lock()
@@ -502,6 +509,7 @@ func (h *Hub) sweepLoop() {
 }
 
 func (h *Hub) sweep() {
+	defer fault.Caught(nil, "Looking after the serve sessions failed")
 	ctx, cancel := context.WithTimeout(context.Background(), sweepInterval)
 	defer cancel()
 
@@ -538,7 +546,8 @@ func (h *Hub) sweep() {
 	pool := h.keyring.Pool()
 	live, ended := make([]string, 0, len(sessions)), func(s *session) bool { return s.draining.Load() || s.mux.IsClosed() }
 	for _, s := range sessions {
-		if err := h.stillValid(ctx, s, pool, revoked[s.enrolment.ID]); err != nil {
+		// One that breaks is closed too, as nothing says that it may stay, and the others are still checked
+		if err := fault.Try(fault.About{"enrolment": s.enrolment.ID}, "Checking a serve session failed", func() error { return h.stillValid(ctx, s, pool, revoked[s.enrolment.ID]) }); err != nil {
 			log.Info().Err(err).Str("enrolment", s.enrolment.ID).Str("principal", s.enrolment.AuditSubject).Msg("Closing serving plugin")
 			h.closeSession(s)
 			continue

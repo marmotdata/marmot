@@ -50,7 +50,11 @@ func (s *Service) runLoop(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		for {
-			r, err := s.store.claimRun(ctx, s.replica, s.cfg.MaxConcurrentRuns)
+			var r *Run
+			err := fault.Try(nil, "Claiming a run of an agent failed", func() (err error) {
+				r, err = s.store.claimRun(ctx, s.replica, s.cfg.MaxConcurrentRuns)
+				return err
+			})
 			if err != nil {
 				if ctx.Err() == nil {
 					log.Error().Err(err).Msg("Claiming a task run failed")
@@ -462,7 +466,12 @@ func (s *Service) heartbeat(ctx context.Context, runID string, cancel context.Ca
 			return
 		case <-ticker.C:
 		}
-		stop, lost, err := s.store.heartbeat(context.WithoutCancel(ctx), runID, s.replica)
+		var stop error
+		var lost bool
+		err := fault.Try(fault.About{"run_id": runID}, "Keeping the run of an agent failed", func() (err error) {
+			stop, lost, err = s.store.heartbeat(context.WithoutCancel(ctx), runID, s.replica)
+			return err
+		})
 		switch {
 		case err != nil:
 			log.Warn().Err(err).Str("run_id", runID).Msg("Task run heartbeat failed")

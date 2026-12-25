@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/rs/zerolog/log"
@@ -102,6 +103,7 @@ func (c *Collector) Run(ctx context.Context) {
 // sends it. On a successful send, the included lookup deltas are marked as
 // reported so subsequent sends carry only new counts.
 func (c *Collector) sendOnce(ctx context.Context, installID string) {
+	defer fault.Caught(nil, "telemetry: failed to send payload")
 	payload, lookupDeltas := c.buildPayload(ctx, installID)
 	if err := c.send(ctx, payload); err != nil {
 		log.Trace().Err(err).Msg("telemetry: failed to send payload")

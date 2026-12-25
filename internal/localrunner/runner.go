@@ -32,6 +32,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -690,7 +691,7 @@ func (a *auditSaver) flush(ctx context.Context) error {
 	a.mu.Unlock()
 	var failed error
 	for file, m := range batch {
-		if err := a.save(ctx, file, m.head, m.lines); err != nil {
+		if err := fault.Try(nil, "Recording the local runner's audit log failed", func() error { return a.save(ctx, file, m.head, m.lines) }); err != nil {
 			failed = err
 			a.mu.Lock()
 			if _, newer := a.pending[file]; !newer {

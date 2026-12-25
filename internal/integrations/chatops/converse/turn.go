@@ -126,7 +126,7 @@ func (t *turn) broke(ctx context.Context) {
 func (t *turn) hold(ctx context.Context) {
 	last := time.Now()
 	for chat.Sleep(ctx, lockExtend) == nil {
-		err := t.s.store.extend(ctx, t.thread, t.s.now())
+		err := fault.Try(t.about(), "Keeping a chat thread for its answer failed", func() error { return t.s.store.extend(ctx, t.thread, t.s.now()) })
 		switch {
 		case err == nil:
 			last = time.Now()

@@ -123,7 +123,8 @@ func TestTheLoopsBesideARunOutliveAPanic(t *testing.T) {
 		w := &worker{service: svc, watchInterval: time.Second, renewInterval: time.Second}
 		go w.renewRun(ctx, func() { stopped("renewing") }, "r1")
 		go w.watchRun(ctx, func(error) { stopped("watching") }, "r1")
-		time.Sleep(10 * time.Second)
+		defer svc.KeepIngest(ctx, "r2")()
+		time.Sleep(5 * time.Minute)
 		cancel()
 		synctest.Wait()
 	})

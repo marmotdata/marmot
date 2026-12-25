@@ -339,7 +339,7 @@ func (s *supervisor) watch(ctx context.Context, h *held) {
 		case <-time.After(checkInterval):
 		}
 		checkCtx, cancel := context.WithTimeout(ctx, checkTimeout)
-		err := h.lease.Check(checkCtx)
+		err := fault.Try(nil, "Checking the local runner's lock failed", func() error { return h.lease.Check(checkCtx) })
 		cancel()
 		if ctx.Err() != nil {
 			return
@@ -598,7 +598,8 @@ func (s *supervisor) cutWhenHeld(ctx context.Context, cut context.CancelFunc) {
 		case <-time.After(checkInterval):
 		}
 		readCtx, cancel := context.WithTimeout(ctx, checkTimeout)
-		held, err := s.backend.held(readCtx)
+		var held bool
+		err := fault.Try(nil, "Looking whether every agent was stopped failed", func() (err error) { held, err = s.backend.held(readCtx); return err })
 		cancel()
 		if err == nil && held {
 			log.Info().Msg("Every agent was stopped; the local runner ends what it is still running")

@@ -125,7 +125,7 @@ func (sv *supervisor) hold(ctx context.Context, until held) {
 		wg.Wait()
 		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dbTimeout)
 		defer cancel()
-		if err := sv.svc.lease.giveUp(cctx); err != nil {
+		if err := fault.Try(nil, "Giving up the lease to listen to chat failed", func() error { return sv.svc.lease.giveUp(cctx) }); err != nil {
 			log.Warn().Err(err).Msg("Giving up the lease to listen to chat failed, so another replica waits until it lapses")
 		}
 	}()
@@ -260,7 +260,7 @@ func (sv *supervisor) listen(ctx context.Context) {
 		}()
 		if time.Since(swept) >= sweepEvery {
 			swept = time.Now()
-			if err := sv.svc.sweep(ctx); err != nil && ctx.Err() == nil {
+			if err := fault.Try(nil, "Clearing old chat records failed", func() error { return sv.svc.sweep(ctx) }); err != nil && ctx.Err() == nil {
 				log.Warn().Err(err).Msg("Clearing old chat records failed")
 			}
 		}
@@ -278,12 +278,14 @@ func (sv *supervisor) listen(ctx context.Context) {
 func (sv *supervisor) watch(ctx context.Context, src watcher, look chan<- struct{}) {
 	said := false
 	for ctx.Err() == nil {
-		err := src.Watch(ctx, func() {
-			said = false
-			select {
-			case look <- struct{}{}:
-			default:
-			}
+		err := fault.Try(nil, "Hearing of changed chat bots failed", func() error {
+			return src.Watch(ctx, func() {
+				said = false
+				select {
+				case look <- struct{}{}:
+				default:
+				}
+			})
 		})
 		if ctx.Err() != nil {
 			return

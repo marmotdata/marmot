@@ -100,7 +100,9 @@ func (s *Service) watchStop(ctx context.Context, stop context.CancelCauseFunc) (
 				return
 			case <-tick.C:
 			}
-			if now, err := s.stopSeq(ctx); err == nil && now != was {
+			now := was
+			err := fault.Try(nil, "Looking whether everything was stopped failed", func() (err error) { now, err = s.stopSeq(ctx); return err })
+			if err == nil && now != was {
 				stop(ErrPaused)
 				return
 			}

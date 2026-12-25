@@ -479,6 +479,7 @@ func (s *ScheduleService) RenewIngest(ctx context.Context, runID string) error {
 func (s *ScheduleService) KeepIngest(ctx context.Context, runID string) (stop func()) {
 	ctx, stop = context.WithCancel(ctx)
 	renew := func() {
+		defer fault.Caught(fault.About{"run_id": runID}, "Failed to renew a run from outside")
 		if err := s.repo.RenewIngest(ctx, runID, false); err != nil && ctx.Err() == nil && !errors.Is(err, ErrJobRunNotFound) && !errors.Is(err, ErrJobRunNotActive) {
 			log.Warn().Err(err).Str("run_id", runID).Msg("Failed to renew a run from outside")
 		}

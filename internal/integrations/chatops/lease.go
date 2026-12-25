@@ -7,6 +7,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 const (
@@ -40,7 +42,8 @@ func (h held) lapsed(now time.Time) bool {
 }
 
 // take takes the lease when nobody holds it, or extends it. It returns false when another replica has it. connected are the connections listened to now, for other replicas to show.
-func (l *lease) take(ctx context.Context, connected []string) (held, bool, error) {
+func (l *lease) take(ctx context.Context, connected []string) (until held, mine bool, err error) {
+	defer fault.Caught(nil, "Taking the lease to listen to chat failed", func() { mine, err = false, fault.Err })
 	asked := time.Now()
 	if connected == nil {
 		connected = []string{}

@@ -12,11 +12,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	faults "github.com/marmotdata/marmot/internal/fault"
 )
 
 // Conversation is one person's chat with the assistant.
@@ -308,8 +310,12 @@ func (s *store) keepClaim(ctx context.Context, id, token string, from, until tim
 		}
 		// A database that is away for a moment is asked again at the next step
 		stepCtx, cancel := context.WithTimeout(ctx, claimStep)
-		tag, err := s.db.Exec(stepCtx, `UPDATE assistant_conversations SET busy_until = $3 WHERE id::text = $1 AND busy_token = $2`,
-			id, token, earlier(from.Add(time.Since(began)+claimFor), until))
+		var tag pgconn.CommandTag
+		err := faults.Try(faults.About{"conversation_id": id}, "Keeping a conversation for its turn failed", func() (err error) {
+			tag, err = s.db.Exec(stepCtx, `UPDATE assistant_conversations SET busy_until = $3 WHERE id::text = $1 AND busy_token = $2`,
+				id, token, earlier(from.Add(time.Since(began)+claimFor), until))
+			return err
+		})
 		cancel()
 		if err == nil && tag.RowsAffected() == 0 {
 			return

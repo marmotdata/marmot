@@ -83,11 +83,16 @@ func registerServeTestPlugin(t *testing.T) {
 type fakeChecker struct {
 	mu     sync.Mutex
 	denied map[string]bool
+	// breaks is a principal that nobody can ask about.
+	breaks string
 }
 
 func (c *fakeChecker) MayServe(_ context.Context, e *Enrolment) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if e.PrincipalID == c.breaks {
+		panic("the row of Ada")
+	}
 	return !c.denied[e.PrincipalID], nil
 }
 
@@ -681,6 +686,26 @@ func (h *harness) serviceAccountKey(withLookup bool) (auth.Principal, auth.Crede
 
 	principal := auth.NewServiceAccountPrincipal(saID, "ci", nil, []string{"ingestion:serve"})
 	return principal, auth.Credential{Type: auth.CredentialServiceAccountAPIKey, Lookup: lookup}, keyID
+}
+
+// A session that breaks when it is checked is closed, and the others are checked all the same.
+func TestACheckOfOneSessionThatPanicsLeavesTheOthersTheirs(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	hub := h.startHub()
+	broken, gone, stays := servePrincipal(), servePrincipal(), servePrincipal()
+	source := newSourceName()
+	for _, principal := range []auth.Principal{broken, gone, stays} {
+		h.serve(hub, principal, source+principal.ID()[:4], &fakeQuerier{rows: 1})
+	}
+	h.checker.deny(gone.ID())
+	h.checker.mu.Lock()
+	h.checker.breaks = broken.ID()
+	h.checker.mu.Unlock()
+	hub.sweep()
+	assert.Nil(t, h.sessionFor(hub, broken, source+broken.ID()[:4]))
+	assert.Nil(t, h.sessionFor(hub, gone, source+gone.ID()[:4]))
+	assert.NotNil(t, h.sessionFor(hub, stays, source+stays.ID()[:4]))
 }
 
 // Deleting the API key a serving process enrolled with cuts it off within one sweep, not when its certificate expires.

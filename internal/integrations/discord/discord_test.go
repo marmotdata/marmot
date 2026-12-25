@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -235,4 +236,16 @@ func TestChannelsAreThoseTheBotCanPostTo(t *testing.T) {
 	got, err := w.c.Channels(context.Background(), creds())
 	require.NoError(t, err)
 	assert.Equal(t, []chat.Channel{{ID: "7", Name: "another role"}, {ID: "5", Name: "let in by role"}, {ID: "3", Name: "news"}, {ID: "1", Name: "ops"}}, got)
+}
+
+type brokenConn struct{ chat.Conn }
+
+func (brokenConn) Write([]byte) error { panic("the token") }
+
+func TestAHeartbeatThatPanicsClosesTheConnection(t *testing.T) {
+	acked := &atomic.Bool{}
+	acked.Store(true)
+	closed := false
+	(&listener{}).heartbeat(t.Context(), &writer{conn: brokenConn{}}, time.Millisecond, acked, func() { closed = true })
+	assert.True(t, closed, "so that Listen opens another")
 }

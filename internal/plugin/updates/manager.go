@@ -356,7 +356,7 @@ func (m *Manager) Stop() {
 
 func (m *Manager) listen(ctx context.Context) {
 	for ctx.Err() == nil {
-		err := m.listenOnce(ctx)
+		err := fault.Try(nil, "Hearing of changed plugins failed", func() error { return m.listenOnce(ctx) })
 		if ctx.Err() != nil {
 			return
 		}

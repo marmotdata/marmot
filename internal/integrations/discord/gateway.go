@@ -275,6 +275,7 @@ func (l *listener) connect(parent context.Context) error {
 func readHello(conn chat.Conn) (time.Duration, error) {
 	got := make(chan time.Duration, 1)
 	go func() {
+		defer fault.Caught(nil, "Reading Discord's hello failed", func() { got <- 0 })
 		var p payload
 		var hello struct {
 			HeartbeatInterval int64 `json:"heartbeat_interval"`
@@ -300,6 +301,7 @@ func readHello(conn chat.Conn) (time.Duration, error) {
 
 // heartbeat keeps the connection alive. A heartbeat Discord did not acknowledge before the next is due means that the connection is dead, and it is closed so that the session resumes on another.
 func (l *listener) heartbeat(ctx context.Context, w *writer, interval time.Duration, acked *atomic.Bool, dead func()) {
+	defer fault.Caught(nil, "Keeping the connection to Discord alive failed", dead)
 	timer := time.NewTimer(rand.N(interval)) //nolint:gosec // G404: jitter, not a secret
 	defer timer.Stop()
 	for {

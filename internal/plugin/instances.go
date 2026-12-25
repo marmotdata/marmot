@@ -9,6 +9,8 @@ import (
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // InstanceStatus describes one long-running plugin instance for status
@@ -111,6 +113,7 @@ func (m *InstanceManager) reapLoop() {
 }
 
 func (m *InstanceManager) reapIdle() {
+	defer fault.Caught(nil, "Stopping idle plugin processes failed")
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for id, inst := range m.instances {
@@ -171,26 +174,7 @@ func (m *InstanceManager) acquireStarted(pluginID, displayID string, sum []byte,
 	starting.Lock()
 	defer starting.Unlock()
 
-	// Marking the instance busy before pinging it keeps the reaper from killing it in between.
-	m.mu.Lock()
-	inst, ok := m.instances[pluginID]
-	if ok && !bytes.Equal(inst.sha256, sum) {
-		// The plugin moved to another version: new queries start the new binary and the old process goes once its last query finishes.
-		log.Info().Str("plugin", pluginID).Msg("Plugin version changed, retiring instance")
-		delete(m.instances, pluginID)
-		if inst.active == 0 {
-			inst.kill()
-		} else {
-			m.retired[inst.process] = inst
-		}
-		ok = false
-	}
-	if ok {
-		inst.active++
-	}
-	m.mu.Unlock()
-
-	if ok {
+	if inst := m.busy(pluginID, sum); inst != nil {
 		if !inst.process.Exited() && inst.process.Ping() == nil {
 			m.mu.Lock()
 			inst.lastUsed = time.Now()
@@ -198,19 +182,7 @@ func (m *InstanceManager) acquireStarted(pluginID, displayID string, sum []byte,
 			return inst.process, nil
 		}
 		log.Warn().Str("plugin", pluginID).Msg("Plugin instance died, restarting")
-		m.mu.Lock()
-		inst.active--
-		if m.instances[pluginID] == inst {
-			delete(m.instances, pluginID)
-			m.restarts[pluginID]++
-		}
-		// Another query may still be streaming from this process after a ping that merely timed out, so it is only killed once nobody is using it.
-		if inst.active == 0 {
-			inst.kill()
-		} else {
-			m.retired[inst.process] = inst
-		}
-		m.mu.Unlock()
+		m.died(pluginID, inst)
 	}
 
 	process, cleanup, err := start()
@@ -231,6 +203,47 @@ func (m *InstanceManager) acquireStarted(pluginID, displayID string, sum []byte,
 	m.mu.Unlock()
 	log.Info().Str("plugin", pluginID).Msg("Started long-running plugin instance")
 	return process, nil
+}
+
+// busy marks the running instance of a plugin as in use, before it is pinged, so that the reaper does not kill it in between. It returns nil when none runs at the version sum stands for.
+func (m *InstanceManager) busy(pluginID string, sum []byte) *instance {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	inst, ok := m.instances[pluginID]
+	if !ok {
+		return nil
+	}
+	if !bytes.Equal(inst.sha256, sum) {
+		// The plugin moved to another version: new queries start the new binary and the old process goes once its last query finishes.
+		log.Info().Str("plugin", pluginID).Msg("Plugin version changed, retiring instance")
+		delete(m.instances, pluginID)
+		m.retire(inst)
+		return nil
+	}
+	inst.active++
+	return inst
+}
+
+// died takes an instance that no longer answers out of use.
+func (m *InstanceManager) died(pluginID string, inst *instance) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	inst.active--
+	if m.instances[pluginID] == inst {
+		delete(m.instances, pluginID)
+		m.restarts[pluginID]++
+	}
+	// Another query may still be streaming from this process after a ping that merely timed out
+	m.retire(inst)
+}
+
+// retire kills an instance once nobody uses it. The caller holds the lock.
+func (m *InstanceManager) retire(inst *instance) {
+	if inst.active > 0 {
+		m.retired[inst.process] = inst
+		return
+	}
+	inst.kill()
 }
 
 func (m *InstanceManager) startLock(pluginID string) *sync.Mutex {
