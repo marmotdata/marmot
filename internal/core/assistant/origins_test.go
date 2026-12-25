@@ -139,6 +139,17 @@ func TestAnAnswerFromTheAPIIsJudgedByItsRouteAndFields(t *testing.T) {
 	}
 }
 
+func TestADocumentQuotedInASearchIsJudgedByItsAsset(t *testing.T) {
+	origin := func(results string) sensitivity.Origin {
+		return (&Service{}).apiOrigin(t.Context(), nil, &Operation{Path: "/api/v1/search"}, "/api/v1/search?q=loyalty", &apiResult{Status: 200, Body: []byte(`{"results":[` + results + `]}`)})
+	}
+	const plain = `{"name":"orders","metadata":{"mrn":"mrn://asset/table/pg/orders"}}`
+	const quoted = `{"name":"Issue 7","metadata":{"mrn":"mrn://asset/issue/github/7"},"matched_passage":{"text":"canary"}}`
+	assert.Equal(t, sensitivity.Clean, classOf(t, origin(plain)))
+	assert.Equal(t, sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{"mrn://asset/issue/github/7"}}, origin(plain+","+quoted))
+	assert.Equal(t, sensitivity.UntracedText, sensitivity.NewClassifier(nil).Classify(t.Context(), origin(`{"matched_passage":{"text":"canary"}}`)).Class)
+}
+
 func TestATitleAModelMayNotHaveIsLeftOutOfItsRecapOnly(t *testing.T) {
 	waiting := recap{text: "- Post canary", from: untracedOrigin, plain: "- " + unnamed}
 	turn := modelconn.Turn{Text: []modelconn.Piece{{Text: "still waits: ", From: byMarmot}, {Text: waiting.text, From: waiting.from}, {Text: "and now?", From: byPerson}}}

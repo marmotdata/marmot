@@ -407,6 +407,9 @@ func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, p
 		return withAddresses(ctx, ofCatalog, text)
 	case strings.HasPrefix(op.Path, "/api/v1/assets/run-history/"):
 	case op.Path == "/api/v1/teams", op.Path == "/api/v1/teams/{id}", slices.Contains(catalogRoutes, parts[0]):
+		if parts[0] == "search" {
+			return withAddresses(ctx, together(ctx, append(passagesIn(body), ofCatalog)...), text)
+		}
 		from := withAddresses(ctx, ofCatalog, text)
 		if parts[0] != "assets" {
 			return from
@@ -430,6 +433,23 @@ func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, p
 		origins = append(origins, derived(held))
 	}
 	return withAddresses(ctx, together(ctx, origins...), text)
+}
+
+// passagesIn is where the documents quoted in the results of a search came from: each is judged by the marks on its asset, as a knowledge entry is.
+func passagesIn(body any) []sensitivity.Origin {
+	var from []sensitivity.Origin
+	eachObject(body, func(o map[string]any) bool {
+		if o["matched_passage"] != nil {
+			entry := sensitivity.Origin{Kind: sensitivity.Knowledge}
+			about, _ := o["metadata"].(map[string]any)
+			if mrn, _ := about["mrn"].(string); mrn != "" {
+				entry.MRNs = []string{mrn}
+			}
+			from = append(from, entry)
+		}
+		return true
+	})
+	return from
 }
 
 // docsOrigin is where documentation came from: a knowledge entry's write-up is the entry's own words, and any other's is the catalogue's. parts are the request's path, and a page in body says what it is about where the path does not.

@@ -22,6 +22,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -333,7 +334,11 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 	out.Total = max(0, out.Total-len(held))
 	for _, r := range results {
 		if held[r.ID] == "" {
-			out.Results = append(out.Results, tc.hit(r))
+			h := tc.hit(r)
+			if quote := tc.quote(ctx, r); quote != "" {
+				h.Snippet = quote
+			}
+			out.Results = append(out.Results, h)
 		}
 	}
 	if !countsOnly && out.HasMore && len(results) > 0 {
@@ -444,6 +449,26 @@ func normaliseSearchKinds(in []string) ([]string, []string) {
 }
 
 // hit turns a search result into what search returns, with the id fetch takes: the MRN for an asset, the ID for anything else.
+// quote is the passage of a document that a result was found by, with where it comes from and since when Marmot has it. One of an asset that is marked as sensitive, or that cannot be checked, is left out, and the asset is still found.
+func (tc *ToolContext) quote(ctx context.Context, r *search.Result) string {
+	p := r.MatchedPassage
+	mrn, _ := r.Metadata["mrn"].(string)
+	if p == nil || mrn == "" || tc.assetService == nil {
+		return ""
+	}
+	a, err := tc.assetService.GetByMRN(ctx, mrn)
+	if err == nil {
+		var terms []asset.AssetTerm
+		if terms, err = tc.assetService.GetTerms(ctx, a.ID); err == nil && !sensitivity.Describe(a, terms, nil).TextHeld() {
+			return fmt.Sprintf("%s, %s: %s", oneLine(p.Source), p.UpdatedAt.UTC().Format(time.DateOnly), named(p.Text))
+		}
+	}
+	if err != nil {
+		log.Warn().Err(err).Str("asset", r.ID).Msg("Could not check whether a document may be quoted, so the search leaves its passage out")
+	}
+	return ""
+}
+
 func (tc *ToolContext) hit(r *search.Result) SearchHit {
 	h := SearchHit{Title: oneLine(r.Name), Owners: []string{}}
 	switch r.Type {

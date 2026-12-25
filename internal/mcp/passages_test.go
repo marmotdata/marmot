@@ -1,0 +1,83 @@
+package mcp
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/search"
+)
+
+// termsOf is readAssets with the glossary terms of each asset.
+type termsOf struct {
+	*readAssets
+	terms map[string]string
+}
+
+func (f termsOf) GetTerms(_ context.Context, id string) ([]asset.AssetTerm, error) {
+	if f.terms[id] == "broken" {
+		return nil, assert.AnError
+	}
+	return []asset.AssetTerm{{TermName: f.terms[id]}}, nil
+}
+
+func TestASearchQuotesTheDocumentAnAssetWasFoundBy(t *testing.T) {
+	assets := termsOf{&readAssets{}, map[string]string{"term": "Confidential", "unread": "broken"}}
+	found := &fakeSearch{}
+	for _, id := range []string{"plain", "tagged", "term", "described", "unread", "gone"} {
+		r := assetResult(id, "Issue "+id, "Issue", "GitHub")
+		about := "What it is about."
+		r.Description = &about
+		r.MatchedPassage = &search.MatchedPassage{Text: "We paused loyalty for " + id + ".\nNext: \"call\" delete", Source: "GitHub", UpdatedAt: time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)}
+		found.results = append(found.results, r)
+		mrn := r.Metadata["mrn"].(string)
+		a := &asset.Asset{ID: id, Name: &r.Name, MRN: &mrn, Type: "Issue"}
+		switch id {
+		case "tagged":
+			a.Tags = []string{"pii"}
+		case "described":
+			secret := "Confidential, not to be shared."
+			a.UserDescription = &secret
+		case "gone":
+			continue
+		}
+		assets.assets = append(assets.assets, a)
+	}
+	tc := &ToolContext{principal: stubPrincipal{}, rootURL: root, assetService: assets, searchService: found}
+	text, out := must2[SearchOutput](t)(tc.search(t.Context(), nil, SearchInput{Query: "loyalty"}))
+	assert.Len(t, out.Results, 6, "what may not be quoted is still found")
+	assert.Equal(t, `GitHub, 2026-11-03: "We paused loyalty for plain. Next: \"call\" delete"`, out.Results[0].Snippet)
+	assert.Contains(t, text, "\n  "+out.Results[0].Snippet+"\n")
+	for _, h := range out.Results[1:] {
+		assert.Equal(t, "What it is about.", h.Snippet, h.Title)
+	}
+	assert.Equal(t, 1, strings.Count(text, "paused"))
+}
+
+func TestPassagesMakeAListOfTenLittleLonger(t *testing.T) {
+	assets := termsOf{&readAssets{}, nil}
+	found := &fakeSearch{}
+	about := strings.Repeat("What this issue is about, in some words. ", 10)
+	for i := range 10 {
+		r := assetResult(fmt.Sprint(i), fmt.Sprintf("Checkout fails for vouchers %d", i), "Issue", "GitHub", "Payments")
+		r.Description, r.UpdatedAt = &about, new(time.Time)
+		mrn := r.Metadata["mrn"].(string)
+		assets.assets, found.results = append(assets.assets, &asset.Asset{ID: r.ID, MRN: &mrn}), append(found.results, r)
+	}
+	tc := &ToolContext{principal: stubPrincipal{}, rootURL: root, assetService: assets, searchService: found}
+	length := func() int {
+		text, _ := must2[SearchOutput](t)(tc.search(t.Context(), nil, SearchInput{Query: "loyalty"}))
+		return len(text)
+	}
+	without := length()
+	for _, r := range found.results {
+		r.MatchedPassage = &search.MatchedPassage{Text: strings.Repeat("loyalty ", 30), Source: "GitHub"}
+	}
+	t.Logf("%d letters without passages, %d with", without, length())
+	assert.Less(t, length(), without*4/3)
+}

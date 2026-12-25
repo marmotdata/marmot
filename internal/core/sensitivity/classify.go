@@ -424,6 +424,9 @@ func labelled(a Asset) string {
 	return ""
 }
 
+// TextHeld reports whether an asset is marked as sensitive as a whole, by its tags, its terms or its description, so that what its documents say is not to be quoted.
+func (a Asset) TextHeld() bool { return labelled(a) != "" || saysSensitive(a.Description) }
+
 // ColumnHeld reports whether anything the catalogue says of a column, of one it is nested in or that is nested in it, or of the whole asset marks it as sensitive. One that is not among the asset's columns is held too, since what its schema says of it was not read, as in a document that is too long. What people wrote about such a column may quote what it holds.
 func (a Asset) ColumnHeld(name string) bool {
 	return sensitiveColumnName(name) || sensitiveText(a.Description) || a.held(name, func(c Column) bool { return sensitiveColumnName(c.Name) || markedSo(c) })
@@ -438,7 +441,7 @@ func markedSo(c Column) bool {
 
 // held reports whether the whole asset is marked, by a label or by words such as confidential in its description, a column is not listed or is holds for it or for one nested with it.
 func (a Asset) held(name string, is func(Column) bool) bool {
-	if labelled(a) != "" || saysSensitive(a.Description) {
+	if a.TextHeld() {
 		return true
 	}
 	name = strings.ReplaceAll(name, "[]", "")
