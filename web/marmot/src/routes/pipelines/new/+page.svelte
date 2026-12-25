@@ -580,7 +580,8 @@
 		onStep = new AbortController();
 	}
 	$effect(() => {
-		void step;
+		// The last step opens with what an earlier test turned down
+		if (step === 'schedule') bringIntoView(() => found);
 		return endVisit;
 	});
 	beforeNavigate(endVisit);

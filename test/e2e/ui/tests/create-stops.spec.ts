@@ -567,3 +567,33 @@ for (const what of ['answer', 'question'] as const) {
 		await expect(page.getByRole('link', { name: 'Marmot', exact: true }).or(page.getByRole('button', { name: 'Ask Marmot' })).first()).toBeInViewport({ ratio: 1 });
 	});
 }
+
+for (const [what, error, banner] of [['a long answer', `${refusedLogin} ${'why it was so '.repeat(120)}`, false], ['a short answer under a banner', refusedLogin, true]] as const) {
+	test(`the last step opens at the start of ${what}`, async ({ page }) => {
+		await fakeSource(page, error);
+		if (banner) {
+			await page.route('**/api/v1/ui/config', async (route) => {
+				const res = await route.fetch();
+				await route.fulfill({ response: res, json: { ...(await res.json()), banner: { enabled: true, dismissible: false, variant: 'info', message: 'Maintenance on Sunday.', id: 'kelp' } } });
+			});
+		}
+		for (const [width, height] of [[1440, 900], [390, 844], [320, 480]]) {
+			await page.setViewportSize({ width, height });
+			await page.goto(`/pipelines/new?plugin=${PLUGIN}&set.host=kelp.example.test`);
+			await page.getByRole('button', { name: 'Test connection' }).click();
+			await expect(page.getByText('password authentication failed')).toBeVisible();
+			if (banner) await expect(page.getByText('Maintenance on Sunday.')).toBeVisible();
+			await page.waitForTimeout(300);
+			await page.getByRole('button', { name: 'Check and continue' }).click();
+			await expect(createButton(page)).toBeVisible();
+			await page.waitForTimeout(500);
+			const callout = page.locator('mm-callout', { hasText: 'password authentication failed' });
+			const { top, under, end } = await callout.evaluate((e) => {
+				const screen = document.querySelector<HTMLElement & { mainElement: HTMLElement }>('mm-app-shell')!.mainElement.getBoundingClientRect();
+				return { top: e.getBoundingClientRect().top, under: screen.top, end: screen.bottom };
+			});
+			expect(top, `${width}`).toBeGreaterThanOrEqual(under);
+			expect(top, `${width}`).toBeLessThan(end - 80);
+		}
+	});
+}
