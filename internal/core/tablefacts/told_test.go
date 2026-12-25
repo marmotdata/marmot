@@ -2,6 +2,7 @@ package tablefacts
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -67,7 +68,7 @@ func TestTheRightTableIsFoundBesideACopyThatATestNamedWrongly(t *testing.T) {
 
 func TestAJoinSaidWronglyIsKnownHoweverItsTableIsWritten(t *testing.T) {
 	table := func(schema, name string) *known {
-		mrn := "mrn://asset/table/postgresql/db." + schema + "." + name
+		mrn := "mrn://asset/table/postgresql/db." + schema + "." + strings.ReplaceAll(name, " ", "-")
 		return &known{Asset: &asset.Asset{Name: &name, MRN: &mrn, Metadata: map[string]any{"schema": schema}}}
 	}
 	from := table("shop", "orders")
@@ -80,6 +81,7 @@ func TestAJoinSaidWronglyIsKnownHoweverItsTableIsWritten(t *testing.T) {
 		"customers":              {table("shop", "customers"), true},
 		"shop.my customers":      {table("shop", "my customers"), true},
 		"shop.my.customers":      {table("shop", "my.customers"), true},
+		"db.shop.my customers":   {table("shop", "my customers"), true},
 		"archive.shop.customers": {table("shop", "customers"), false},
 		"archive.customers":      {table("shop", "customers"), false},
 		"old_customers":          {table("shop", "customers"), false},
@@ -167,4 +169,36 @@ func TestAJoinStaysOffOnceItsTestIsGone(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, b.reader.TurnOn(t.Context(), a, allBut(), line))
 	assert.Equal(t, "shop.customers", b.told()["customer_id"].Table)
+}
+
+func TestARefusalSettlesNothingElsewhere(t *testing.T) {
+	key := func(to string) map[string]any {
+		k := wrongKey("shop."+to, "id")
+		k["referenced_columns"] = []any{"id"}
+		return k
+	}
+	for from, to := range map[string]string{"accounts": "members", "members": "accounts"} {
+		b := newJoinBench(t)
+		tables := map[string]*asset.Asset{"members": b.joinTable("members", "id uuid!"), "accounts": b.joinTable("accounts", "id uuid!")}
+		files := b.joinTable("files", "id integer!", "uploader uuid")
+		b.exec(`INSERT INTO shop.members SELECT gen_random_uuid() FROM generate_series(1, 200)`)
+		b.exec(`INSERT INTO shop.accounts SELECT id FROM shop.members`)
+		b.exec(`INSERT INTO shop.files SELECT row_number() OVER (), id FROM shop.accounts, generate_series(1, 3)`)
+		b.say(tables[from], map[string]any{"schema": "shop", "foreign_keys": []any{key(to)}})
+		require.NoError(t, b.turnOff(tables[from], b.page(tables[from]).References[0].ID))
+		b.orders = files
+		for range 2 {
+			b.next(24 * time.Hour)
+		}
+		assert.Empty(t, b.told()["uploader"].Table, "both fit, whatever is said of the two")
+
+		wrong := key(to)
+		wrong["columns"] = []any{"uploader"}
+		b.say(files, map[string]any{"schema": "shop", "foreign_keys": []any{wrong}})
+		require.NoError(t, b.turnOff(files, b.page(files).References[0].ID))
+		for range 2 {
+			b.next(24 * time.Hour)
+		}
+		assert.Equal(t, "shop."+from, b.told()["uploader"].Table, "the other is all that is left")
+	}
 }

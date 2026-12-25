@@ -263,8 +263,10 @@ func (t *known) names(name string, to *known) bool {
 	case said == is || schema(to) == "":
 		return strings.HasSuffix(said, is)
 	case strings.HasSuffix(said, is) && to.MRN != nil:
-		in := (*to.MRN)[strings.LastIndex(*to.MRN, "/")+1:]
-		return strings.HasSuffix("."+strings.ToLower(in), said)
+		// Names in an MRN have no blanks, and it may not name the database
+		in := "." + strings.ToLower((*to.MRN)[strings.LastIndex(*to.MRN, "/")+1:])
+		said, is = strings.ReplaceAll(said, " ", "-"), strings.ReplaceAll(is, " ", "-")
+		return in == is || strings.HasSuffix(in, said)
 	}
 	return false
 }
@@ -1015,10 +1017,6 @@ func (c *joinCounter) wrong(j joinfinder.Join) bool {
 func (c *joinCounter) Match(ctx context.Context, j joinfinder.Join, how joinfinder.Compare) (joinfinder.Match, error) {
 	if c.tables.read[j.From.ID].declares(j.FromColumns) {
 		return joinfinder.Match{}, joinfinder.ErrMayNot
-	}
-	if c.wrong(j) {
-		// As if no value was there. Only one that no name led to comes here
-		return joinfinder.Match{Rows: 1, Values: 1}, nil
 	}
 	if err := c.may(ctx, joinfinder.Side{Table: j.From.ID, Columns: j.FromColumns}, joinfinder.Side{Table: j.To.ID, Columns: j.ToColumns}); err != nil {
 		return joinfinder.Match{}, err

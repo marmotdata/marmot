@@ -352,6 +352,9 @@ func (n *nameless) tested(ctx context.Context, t *table, c column, before []Verd
 			continue
 		}
 		r := point(t, c.Name, k)
+		if n.isWrong(r) {
+			continue
+		}
 		rs := n.finder.tested(ctx, []*rival{r})
 		if r.Standing == NotChecked {
 			unknown = append(unknown, r)
@@ -367,6 +370,9 @@ func (n *nameless) tested(ctx context.Context, t *table, c column, before []Verd
 				if !known {
 					r.Standing, r.Reason = NotChecked, "too many tables to ask whether another has the same uuids"
 					rs = append(rs, r)
+					continue
+				}
+				if n.isWrong(r) {
 					continue
 				}
 				rs = append(rs, n.finder.tested(ctx, []*rival{r})...)
