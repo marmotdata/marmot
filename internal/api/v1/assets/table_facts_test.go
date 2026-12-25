@@ -97,6 +97,9 @@ func TestSomebodyWhoMayEditATableTurnsOffWhatWasCounted(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	assert.Len(t, out.ColumnFacts, 1)
 	assert.Nil(t, out.TableFacts)
-	code, _ = call(http.MethodPut, line)
+	code, out = call(http.MethodPut, line)
+	assert.Equal(t, http.StatusOK, code, "another tab was quicker")
+	assert.Len(t, out.ColumnFacts, 1)
+	code, _ = call(http.MethodPut, "another")
 	assert.Equal(t, http.StatusNotFound, code)
 }
