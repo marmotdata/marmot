@@ -134,13 +134,19 @@ type reader struct {
 	cardByID  map[string]*catalogCard
 	collected map[string]bool
 	full      bool
+	// private holds the cards left out because only some people may see them.
+	private map[string]bool
 }
+
+// shared reports whether everyone who can read the collection may read the card.
+func (c *card) shared() bool { return c.ShareStatus == "TEAM" || c.ShareStatus == "PUBLIC" }
 
 func (r *reader) read(ctx context.Context) error {
 	r.folderByID = map[string]*catalogFolder{}
 	r.homes = map[string]string{}
 	r.cardByID = map[string]*catalogCard{}
 	r.collected = map[string]bool{}
+	r.private = map[string]bool{}
 	cols, err := list[collection](ctx, r.client, "/collections", nil)
 	if err != nil {
 		return fmt.Errorf("listing collections: %w", err)
@@ -222,9 +228,13 @@ func (r *reader) addFolder(f folder, coll string) *catalogFolder {
 	return cf
 }
 
-// addCard records a card the first time it is seen and each folder it is seen in. Archived cards are left out; drafts are never listed by these endpoints.
+// addCard records a card the first time it is seen and each folder it is seen in. Archived and private cards are left out; drafts are never listed by these endpoints.
 func (r *reader) addCard(c card, coll, folderID string) {
 	if c.Archived || !idPattern.MatchString(c.ID) {
+		return
+	}
+	if !c.shared() {
+		r.private[c.ID] = true
 		return
 	}
 	cc := r.cardByID[c.ID]

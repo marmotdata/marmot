@@ -4,7 +4,9 @@ package guru
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -191,6 +193,14 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := r.build()
+	var left []leftOut
+	for _, id := range slices.Sorted(maps.Keys(r.private)) {
+		left = append(left, leftOut{config.AssetMRN(cardType, provider, id), cardType})
+	}
+	if len(left) > 0 {
+		log.Info().Int("cards", len(left)).Msg("Left out cards that Guru does not say everyone in their collection may see")
+	}
+	takeBack(ctx, result, left, collectionType, folderType)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Guru discovery completed")
 	return result, nil
 }
