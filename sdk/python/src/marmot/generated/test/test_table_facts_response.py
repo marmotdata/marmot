@@ -50,6 +50,9 @@ class TestTableFactsResponse(unittest.TestCase):
                                 value = '', )
                             ], )
                     ],
+                held_by = marmot.generated.models.asset_held_by.AssetHeldBy(
+                    by = 'tag',
+                    what = '', ),
                 joins = [
                     marmot.generated.models.known_join.KnownJoin(
                         all = True,
