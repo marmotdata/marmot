@@ -65,7 +65,7 @@ func (d ScheduleDetails) apply(schedule *Schedule) error {
 		schedule.Description = &description
 	}
 	if d.CheckTables != nil {
-		schedule.CheckTables = d.CheckTables
+		schedule.CheckTables, schedule.SetCheckTables = d.CheckTables, d.CheckTables
 	}
 	if d.OwnerType == nil && d.OwnerID == nil {
 		return nil

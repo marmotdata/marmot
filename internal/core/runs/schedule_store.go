@@ -60,11 +60,13 @@ type Schedule struct {
 	Queryable      bool                   `json:"queryable"`
 	IngestOnQuery  bool                   `json:"ingest_on_query"`
 	// CheckTables is whether Marmot counts empty values, lists what category columns hold and finds joins in this source's tables after a pipeline run; absent while nobody has chosen.
-	CheckTables   *bool      `json:"check_tables,omitempty"`
-	LastRunAt     *time.Time `json:"last_run_at,omitempty"`
-	LastRunStatus *string    `json:"last_run_status,omitempty"`
-	NextRunAt     *time.Time `json:"next_run_at,omitempty"`
-	ManagedBy     *string    `json:"managed_by,omitempty"`
+	CheckTables *bool `json:"check_tables,omitempty"`
+	// SetCheckTables is what CheckTables is to become. A save without it leaves what is stored alone, whatever was read before.
+	SetCheckTables *bool      `json:"-"`
+	LastRunAt      *time.Time `json:"last_run_at,omitempty"`
+	LastRunStatus  *string    `json:"last_run_status,omitempty"`
+	NextRunAt      *time.Time `json:"next_run_at,omitempty"`
+	ManagedBy      *string    `json:"managed_by,omitempty"`
 	// Identity is what a system must trust to accept this pipeline's
 	// tokens; attached by the API on servers with a workload identity
 	// issuer, absent otherwise.
@@ -298,7 +300,7 @@ func (r *SchedulePostgresRepository) CreateSchedule(ctx context.Context, schedul
 		trustedFingerprint,
 		trustedBy,
 		trustedAt,
-		schedule.CheckTables,
+		schedule.SetCheckTables,
 	).Scan(&schedule.ID, &schedule.CreatedAt, &schedule.UpdatedAt)
 
 	if err != nil {
@@ -502,11 +504,11 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 		updated AS (
 		UPDATE ingestion_schedules
 		SET name = $1, plugin_id = $2, config = $3, cron_expression = $4::varchar, enabled = $5, queryable = $6, ingest_on_query = $7,
-			description = NULLIF($9, ''), owner_user_id = $10, owner_team_id = $11, certificate_fingerprint = $12, certificate_trusted_by = $13, certificate_trusted_at = $14, check_tables = $17, updated_at = NOW(),
+			description = NULLIF($9, ''), owner_user_id = $10, owner_team_id = $11, certificate_fingerprint = $12, certificate_trusted_by = $13, certificate_trusted_at = $14, check_tables = COALESCE($17::boolean, check_tables), updated_at = NOW(),
 			next_run_at = CASE WHEN cron_expression = $4::varchar THEN next_run_at ELSE $16::timestamptz END
 		WHERE id = $8 AND ($15::text IS NULL OR COALESCE(config->>'certificate_fingerprint', '') = $15)
-		RETURNING name, updated_at),
-		forgotten AS (DELETE FROM asset_facts f USING before, updated WHERE f.source = before.name AND (NOT $18 OR updated.name <> before.name))
+		RETURNING name, updated_at, ` + ChecksTablesSQL + ` AS checked),
+		forgotten AS (DELETE FROM asset_facts f USING before, updated WHERE f.source = before.name AND (NOT updated.checked OR updated.name <> before.name))
 		SELECT updated_at FROM updated`
 
 	err = r.db.QueryRow(ctx, query,
@@ -526,8 +528,7 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 		trustedAt,
 		schedule.certificateBefore,
 		next,
-		schedule.CheckTables,
-		schedule.ChecksTables(),
+		schedule.SetCheckTables,
 	).Scan(&schedule.UpdatedAt)
 
 	if err != nil {
