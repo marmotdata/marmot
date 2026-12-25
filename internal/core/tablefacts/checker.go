@@ -205,7 +205,11 @@ func (c *Checker) tidy(ctx context.Context, source string) error {
 		if err != nil {
 			return fmt.Errorf("reading a measured table: %w", err)
 		}
-		if _, err := c.reader.Of(ctx, a); err != nil {
+		err = fault.Try(fault.About{"source": source, "asset_id": id}, "Tidying what was measured of a table failed", func() error {
+			_, err := c.reader.Of(ctx, a)
+			return err
+		})
+		if err != nil && !errors.Is(err, fault.Err) {
 			return err
 		}
 	}
@@ -275,8 +279,9 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 			return err
 		})
 		if errors.Is(err, fault.Err) {
-			done++
-			continue
+			// What was known of its columns stays, and it has its turn after the others
+			l, err = looked{table: t.AssetID, counted: before.counted}, nil
+			l.counted.Why, l.counted.Settled = brokeInMarmot, false
 		}
 		if err != nil {
 			return err
@@ -325,6 +330,9 @@ func (c *Checker) keep(ctx context.Context, source, assetID string, all bool, fa
 	defer cancel()
 	return c.store.save(ctx, source, assetID, all, facts...)
 }
+
+// brokeInMarmot is why a table has no measurement when Marmot broke on it.
+const brokeInMarmot = "something went wrong inside Marmot"
 
 // candidate is a table that may be measured.
 type candidate struct {
@@ -409,7 +417,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 		case errors.Is(err, dataquery.ErrCheckFailed):
 			l.counted.Why, l.refused = "the source reported an error", true
 		case errors.Is(err, fault.Err):
-			l.untouched = true
+			l.counted.Why = brokeInMarmot
 		default:
 			return nil, false, err
 		}

@@ -3,6 +3,8 @@ package tablefacts
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -12,7 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -75,21 +79,29 @@ func TestATableThatCannotBeKeptIsNotInTheWayOfTheNext(t *testing.T) {
 	assert.Contains(t, b.facts(tables[2]), "status")
 }
 
+// panicsOnce is a source that breaks the first time it is asked for its tables.
+type panicsOnce struct {
+	*database
+	panicked atomic.Bool
+}
+
+func (p *panicsOnce) TablesToCheck(ctx context.Context, source string) ([]dataquery.CheckTable, func(string) string, error) {
+	if p.panicked.CompareAndSwap(false, true) {
+		panic("a driver's")
+	}
+	return p.database.TablesToCheck(ctx, source)
+}
+
 func TestAPanicEndsOneCheckOnly(t *testing.T) {
 	b := newBench(t)
 	a := b.paid("jobs")[0]
-	var panicked atomic.Bool
-	b.source.answer = func(string) error {
-		if panicked.CompareAndSwap(false, true) {
-			panic("a driver's")
-		}
-		return nil
-	}
+	source := &panicsOnce{database: b.source}
+	b.checker.checks = source
 	b.checker.Start(context.Background())
 	defer b.checker.Stop()
 	for range 2 {
 		b.checker.IngestionFinished(context.Background(), &plugin.Run{PipelineName: "shop", Status: plugin.StatusCompleted})
-		require.Eventually(t, panicked.Load, 5*time.Second, 10*time.Millisecond)
+		require.Eventually(t, source.panicked.Load, 5*time.Second, 10*time.Millisecond)
 	}
 	require.Eventually(t, func() bool { return b.stored(a) > 0 }, 5*time.Second, 10*time.Millisecond)
 }
@@ -231,4 +243,69 @@ func TestATableThatPanicsHoldsUpNoOther(t *testing.T) {
 	b.now = b.now.Add(minAge + time.Hour)
 	b.check()
 	assert.Contains(t, b.facts(tables[0]), "status", "it has its turn again")
+}
+
+// A table that Marmot breaks on, on the way to the source or on its answer, was asked about, so it counts against what one run may ask and has its next turn after the others.
+func TestTablesThatAlwaysBreakLeaveTheOthersTheirTurnAndTheSourceItsRest(t *testing.T) {
+	t.Parallel()
+	for what, breaks := range map[string]func() error{
+		"in the check":    func() error { return fault.Err },
+		"with its answer": func() error { panic("the row of Ada") },
+	} {
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+			b := newBench(t)
+			var names []string
+			for i := range maxTablesARun + 5 {
+				names = append(names, fmt.Sprintf("bad%02d", i))
+			}
+			bad := b.paid(names...)
+			good := b.paid("zgood")[0]
+			b.source.answer = func(statement string) error {
+				if strings.Contains(statement, "shop.bad") {
+					return breaks()
+				}
+				return nil
+			}
+			b.check()
+			assert.LessOrEqual(t, len(b.source.asked), 2*maxTablesARun)
+			assert.Empty(t, b.facts(good))
+			var why string
+			require.NoError(t, b.db.QueryRow(context.Background(), "SELECT fact->>'why' FROM asset_facts WHERE asset_id = $1", bad[0].ID).Scan(&why))
+			assert.Equal(t, brokeInMarmot, why)
+			b.now = b.now.Add(time.Hour)
+			b.check()
+			assert.NotEmpty(t, b.facts(good), "those that broke rest meanwhile")
+			b.now = b.now.Add(time.Hour)
+			b.check()
+			assert.Empty(t, b.source.asked)
+		})
+	}
+}
+
+// brokenMarks breaks on what people said of one table.
+type brokenMarks struct {
+	Marks
+	assetID string
+}
+
+func (m brokenMarks) ListFieldAnnotationsOf(ctx context.Context, assetIDs []string) (map[string][]assetdetail.FieldAnnotation, error) {
+	if slices.Contains(assetIDs, m.assetID) {
+		panic("the row of Ada")
+	}
+	return m.Marks.ListFieldAnnotationsOf(ctx, assetIDs)
+}
+
+func TestAMeasuredTableThatCannotBeReadHoldsUpNoOther(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	one := b.paid("one")[0]
+	b.check()
+	require.NotZero(t, b.stored(one))
+	two := b.paid("two")[0]
+	b.checker.reader.marks = brokenMarks{b.checker.reader.marks, one.ID}
+	b.now = b.now.Add(minAge + time.Hour)
+	b.check()
+	assert.NotZero(t, b.stored(two))
+	assert.NotZero(t, b.stored(one), "what was measured of it stays")
 }
