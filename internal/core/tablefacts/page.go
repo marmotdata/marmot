@@ -293,16 +293,22 @@ func (r *Reader) uncounted(ctx context.Context, a *asset.Asset) (*Uncounted, err
 	if err != nil {
 		return nil, err
 	}
-	columns := measurable(a, about)
-	if len(columns) > 0 && len(categories(columns)) == 0 && !slices.ContainsFunc(columns, func(c asset.SchemaColumn) bool { return c.Nullable == nil || *c.Nullable }) {
-		// No column can be empty or holds kinds, so there is nothing to count
+	// A column that can be empty or holds kinds is one to count
+	columns := asset.Columns(a.Schema)
+	worth := slices.DeleteFunc(slices.Clone(columns), func(c asset.SchemaColumn) bool {
+		_, kind := categoryRank(c)
+		return c.Nullable != nil && !*c.Nullable && (!kind || len(c.Values) > 0)
+	})
+	if len(worth) == 0 {
 		return nil, nil
 	}
+	// One that may be counted is enough to know, and as many are asked about as would be counted
+	open := slices.ContainsFunc(worth[:min(len(worth), maxCounted)], mayRead(a, about, columns))
 	why := whyWaiting
 	rowCount, sized := assetdetail.RowCount(a.Metadata)
 	switch {
-	case len(columns) == 0:
-		if engine, _ := a.Metadata["engine"].(string); severalVersions.MatchString(engine) || len(asset.Columns(a.Schema)) == 0 {
+	case !open:
+		if engine, _ := a.Metadata["engine"].(string); severalVersions.MatchString(engine) {
 			return nil, nil
 		}
 		why = whySensitive

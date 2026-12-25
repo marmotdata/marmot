@@ -217,9 +217,12 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 	if err != nil {
 		return nil, err
 	}
-	columns := map[string]asset.SchemaColumn{}
-	for _, c := range measurable(a, about) {
-		columns[c.Name] = c
+	columns, all := map[string]asset.SchemaColumn{}, asset.Columns(a.Schema)
+	may := mayRead(a, about, all)
+	for _, c := range all {
+		if slices.ContainsFunc(facts, func(f fact) bool { return f.column == c.Name }) && may(c) {
+			columns[c.Name] = c
+		}
 	}
 	floor := floorOf(about)
 	// Of two sources that hold the table, or of one before and after a new name, the last to be measured is right about all of it

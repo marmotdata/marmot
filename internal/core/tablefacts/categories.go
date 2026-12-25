@@ -36,23 +36,29 @@ var severalVersions = regexp.MustCompile(`(?i)replacing|collapsing|summing|aggre
 // measurable are the columns of a table that Marmot may count: those of its own whose name says which is meant and that could be read without anything sensitive. Of a table about customers or users those that name a kind are counted, and no other.
 func measurable(a *asset.Asset, about *table) []asset.SchemaColumn {
 	columns := asset.Columns(a.Schema)
+	may := mayRead(a, about, columns)
+	return slices.DeleteFunc(columns, func(c asset.SchemaColumn) bool { return !may(c) })
+}
+
+// mayRead is measurable for one column at a time, as each is judged beside all others and a wide table has thousands.
+func mayRead(a *asset.Asset, about *table, columns []asset.SchemaColumn) func(asset.SchemaColumn) bool {
 	times := map[string]int{}
 	for _, c := range columns {
 		times[strings.ToLower(c.Name)]++
 	}
 	people, closed := aboutPeople(about)
 	if engine, _ := a.Metadata["engine"].(string); closed || severalVersions.MatchString(engine) {
-		return nil
+		return func(asset.SchemaColumn) bool { return false }
 	}
-	return slices.DeleteFunc(columns, func(c asset.SchemaColumn) bool {
+	return func(c asset.SchemaColumn) bool {
 		held := about.ReadHeld
 		if people {
 			held = func(name string) bool {
 				return !plainest.MatchString(name) || !kindOfPeople(c) || about.ColumnHeld(name)
 			}
 		}
-		return times[strings.ToLower(c.Name)] > 1 || !plainName.MatchString(c.Name) || held(c.Name)
-	})
+		return times[strings.ToLower(c.Name)] == 1 && plainName.MatchString(c.Name) && !held(c.Name)
+	}
 }
 
 // floorOf is how many rows of a table must share a value.
