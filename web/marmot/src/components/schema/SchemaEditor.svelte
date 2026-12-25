@@ -167,7 +167,6 @@
 	const canSayNotPeople = auth.hasPermission('models', 'manage');
 	let uncounted = $derived(asset.table_facts?.uncounted);
 	let people = $derived(asset.table_facts?.people);
-	let peopleNote = $state<HTMLElement>();
 	// Where nothing is counted the page says so once, above the columns
 	let leftOut = $derived(
 		!uncounted && !!openPath && !!people?.columns?.some((c) => plainPath(c) === plainPath(openPath))
@@ -229,7 +228,7 @@
 		await tick();
 		if (asset !== of) return;
 		if (line) factsPanel?.querySelector<HTMLElement>(`[data-line="${line}"]`)?.focus();
-		else peopleNote?.querySelector<HTMLElement>('mm-button')?.focus();
+		else document.querySelector<HTMLElement>('[data-not-people]')?.focus();
 	}
 	let termsFieldTerms = $derived(
 		termsField ? fieldTerms(termsField.schema, termsField.path) : ([] as FieldTerm[])
@@ -465,7 +464,13 @@
 {#snippet notPeople()}
 	{#if canSayNotPeople}
 		{m.schema_not_people_means()}
-		<mm-button size="sm" variant="ghost" disabled={changingFact} onclick={() => setNotPeople(true)}>
+		<mm-button
+			size="sm"
+			variant="ghost"
+			data-not-people
+			disabled={changingFact}
+			onclick={() => setNotPeople(true)}
+		>
 			{m.schema_not_people()}
 		</mm-button>
 	{:else if canManageAssets}
@@ -570,7 +575,7 @@
 			{/if}
 
 			{#if people?.not_at}
-				<p class="note" bind:this={peopleNote}>
+				<p class="note">
 					{people.not_by
 						? m.schema_not_people_said_by({
 								name: people.not_by,
@@ -581,6 +586,7 @@
 						<mm-button
 							size="sm"
 							variant="ghost"
+							data-not-people
 							disabled={changingFact}
 							onclick={() => setNotPeople(false)}
 						>
@@ -594,11 +600,13 @@
 				<p class="note">
 					{uncounted.why === 'sensitive' && asset.held_by
 						? HELD_BY[asset.held_by.by].table({ what: asset.held_by.what ?? '' })
-						: UNCOUNTED[uncounted.why]({ pipeline: uncounted.pipeline })}
+						: people?.columns
+							? m.schema_not_people_table()
+							: UNCOUNTED[uncounted.why]({ pipeline: uncounted.pipeline })}
 					{#if people?.columns}
 						{@render notPeople()}
 					{/if}
-					{#if canViewPipelines}
+					{#if canViewPipelines && uncounted.why !== 'sensitive'}
 						<a class="mm-link" href={resolve('/runs/[id]', { id: uncounted.pipeline_id })}>
 							{m.schema_uncounted_pipeline()}
 						</a>
