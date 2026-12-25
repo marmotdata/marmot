@@ -61,6 +61,7 @@ func (f *fakeSources) GetQueryableSource(_ context.Context, name string) (*Sourc
 }
 
 type fakeRunner struct {
+	mu       sync.Mutex
 	plan     *pluginsdk.QueryPlan
 	planErr  error
 	chunks   []pluginsdk.QueryResultChunk
@@ -76,11 +77,15 @@ type fakeRunner struct {
 }
 
 func (r *fakeRunner) PlanQuery(_ context.Context, _ string, config map[string]any, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.lastReq, r.lastCfg = req, config
 	return r.plan, r.planErr
 }
 
 func (r *fakeRunner) ExecuteQuery(ctx context.Context, _ string, config map[string]any, req pluginsdk.QueryRequest) (pluginsdk.QueryStream, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.executed, r.ranWith, r.lastReq = true, config, req
 	if r.execErr != nil {
 		return nil, r.execErr
@@ -117,6 +122,8 @@ func (s *fakeStream) Recv() (*pluginsdk.QueryResultChunk, error) {
 }
 
 func (s *fakeStream) Close() error {
+	s.runner.mu.Lock()
+	defer s.runner.mu.Unlock()
 	s.runner.streamsOK = true
 	return nil
 }
@@ -138,27 +145,37 @@ func newMemRepo() *memRepo {
 	return &memRepo{queries: map[string]*Query{}}
 }
 
-func (m *memRepo) ChecksReadToday(_ context.Context, sourceID string) (read int64, _ error) {
+func (m *memRepo) CreateCheck(_ context.Context, q *Query, most int64) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for _, q := range m.queries {
-		if q.SourceID != nil && *q.SourceID == sourceID {
-			read += q.MayRead
+	read := q.MayRead
+	for _, other := range m.queries {
+		if other.SourceID != nil && *other.SourceID == *q.SourceID {
+			read += other.MayRead
 		}
 	}
-	return read, nil
+	if read > most {
+		return false, nil
+	}
+	m.add(q)
+	return true, nil
 }
 
 func (m *memRepo) CreateQuery(_ context.Context, q *Query) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.add(q)
+	return nil
+}
+
+func (m *memRepo) add(q *Query) {
 	m.seq++
 	q.ID = "query-" + strconv.Itoa(m.seq)
 	q.StartedAt = time.Now()
 	cp := *q
 	m.queries[q.ID] = &cp
-	return nil
 }
+
 func (m *memRepo) CompleteQuery(_ context.Context, id string, o QueryOutcome) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

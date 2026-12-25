@@ -2,6 +2,8 @@ package dataquery
 
 import (
 	"context"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -223,7 +225,7 @@ func TestWhatChecksReadTodayIsKnownAfterARestart(t *testing.T) {
 	add(ids[1], 100)
 	_, err := db.Exec(ctx, `UPDATE data_queries SET started_at = now() - interval '1 day' WHERE id = $1`, add(ids[0], 1000))
 	require.NoError(t, err)
-	read, err := repo.ChecksReadToday(ctx, ids[0])
+	read, err := checksReadToday(ctx, db, ids[0])
 	require.NoError(t, err)
 	assert.Equal(t, int64(12), read)
 }
@@ -257,4 +259,26 @@ func TestACheckSaysWhoStartedIt(t *testing.T) {
 			assert.Equal(t, want, q.Statement, "the audit has what was run")
 		}
 	}
+}
+
+func TestADayHoldsForServersBesideEachOther(t *testing.T) {
+	db := pgtest.TempDB(t)
+	var id string
+	require.NoError(t, db.QueryRow(t.Context(), `INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable) VALUES ('shop', 'bigquery', '{}', '', true, true) RETURNING id`).Scan(&id))
+	origin := OriginTableCheck
+	var ran atomic.Int64
+	var wg sync.WaitGroup
+	for range 12 {
+		wg.Go(func() {
+			q := &Query{PrincipalType: PrincipalMarmot, PrincipalID: PrincipalMarmot, AuditSubject: PrincipalMarmot, Client: PrincipalMarmot, Origin: &origin, SourceID: &id, SourceName: "shop", Statement: "SELECT 1", Decision: DecisionAllowed, Status: StatusRunning, MayRead: 200}
+			within, err := NewPostgresRepository(db).CreateCheck(t.Context(), q, 1000)
+			assert.NoError(t, err)
+			assert.Equal(t, within, q.ID != "")
+			if within {
+				ran.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	assert.Equal(t, int64(5), ran.Load())
 }

@@ -171,8 +171,8 @@ type QueryOutcome struct {
 // stored here: they are ingestion sources, resolved through a SourceProvider.
 type Repository interface {
 	CreateQuery(ctx context.Context, q *Query) error
-	// ChecksReadToday is how many bytes the statements that measured a source's tables since midnight UTC may have read.
-	ChecksReadToday(ctx context.Context, sourceID string) (int64, error)
+	// CreateCheck records a statement that measures a source's tables, unless what such statements may read since midnight UTC would then be more than most. Statements that begin at the same moment, on any server, are added up as well.
+	CreateCheck(ctx context.Context, q *Query, most int64) (bool, error)
 	CompleteQuery(ctx context.Context, id string, outcome QueryOutcome) error
 	GetQuery(ctx context.Context, id string) (*Query, error)
 	ListQueries(ctx context.Context, filter QueryFilter) ([]*Query, int, error)
@@ -212,10 +212,35 @@ func (r *PostgresRepository) TablesOfPartitions(ctx context.Context, mrns []stri
 }
 
 func (r *PostgresRepository) CreateQuery(ctx context.Context, q *Query) error {
+	return createQuery(ctx, r.db, q)
+}
+
+func (r *PostgresRepository) CreateCheck(ctx context.Context, q *Query, most int64) (bool, error) {
+	within := false
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('table_check:' || $1, 0))`, q.SourceID); err != nil {
+			return fmt.Errorf("waiting for the other checks of a source: %w", err)
+		}
+		read, err := checksReadToday(ctx, tx, *q.SourceID)
+		if err != nil || read+q.MayRead > most {
+			return err
+		}
+		within = true
+		return createQuery(ctx, tx, q)
+	})
+	return within && err == nil, err
+}
+
+// rowQuerier is a pool or a transaction.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func createQuery(ctx context.Context, db rowQuerier, q *Query) error {
 	if q.ReferencedMRNs == nil {
 		q.ReferencedMRNs = []string{}
 	}
-	err := r.db.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
 		INSERT INTO data_queries (principal_type, principal_id, audit_subject, client, source_id, source_name,
 			statement, referenced_mrns, decision, decision_detail, status, outcome_reason, service_account, agent, credential, origin, may_read)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, ''), $13, $14, $15, $16, NULLIF($17::bigint, 0))
@@ -229,9 +254,10 @@ func (r *PostgresRepository) CreateQuery(ctx context.Context, q *Query) error {
 	return nil
 }
 
-func (r *PostgresRepository) ChecksReadToday(ctx context.Context, sourceID string) (int64, error) {
+// checksReadToday is how many bytes the statements that measured a source's tables since midnight UTC may have read.
+func checksReadToday(ctx context.Context, db rowQuerier, sourceID string) (int64, error) {
 	var read int64
-	err := r.db.QueryRow(ctx, `
+	err := db.QueryRow(ctx, `
 		SELECT COALESCE(SUM(may_read), 0)::bigint FROM data_queries
 		WHERE origin = $1 AND source_id = $2 AND started_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`, OriginTableCheck, sourceID).Scan(&read)
 	if err != nil {

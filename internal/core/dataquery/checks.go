@@ -213,10 +213,9 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	}
 	var cost int64
 	if dialect.bills {
-		if cost, err = s.costOf(ctx, source, plan, *budget, tables); err != nil {
+		if cost, err = costOf(plan, *budget, tables); err != nil {
 			return nil, err
 		}
-		*budget -= cost
 		if local, ok := runner.(localRunner); ok {
 			// Its own, as runnerFor copies it
 			local.config[dialect.limit] = lower(local.config[dialect.limit], cost)
@@ -229,7 +228,16 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 		SourceID: &source.ID, SourceName: source.Name, Statement: statement, ReferencedMRNs: plan.ReferencedMRNs,
 		Decision: DecisionAllowed, Status: StatusRunning, OutcomeReason: ReasonPolicy, MayRead: cost,
 	}
-	if err := s.repo.CreateQuery(ctx, record); err != nil {
+	if dialect.bills {
+		within, err := s.repo.CreateCheck(ctx, record, CheckBudget)
+		if err != nil {
+			return nil, err
+		}
+		if !within {
+			return nil, ErrCheckBudget
+		}
+		*budget -= cost
+	} else if err := s.repo.CreateQuery(ctx, record); err != nil {
 		return nil, err
 	}
 	timeoutCtx, cancelTimeout := context.WithTimeout(ctx, checkTimeout)
@@ -270,8 +278,8 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	return result, nil
 }
 
-// costOf is the most a statement may read of a source that bills by use, in whole megabytes as they are billed, or an error when that is not known or is more than is left.
-func (s *service) costOf(ctx context.Context, source *Source, plan *pluginsdk.QueryPlan, budget int64, tables []CheckTable) (int64, error) {
+// costOf is the most a statement may read of a source that bills by use, in whole megabytes as they are billed, or an error when that is not known or is more than this run may still read.
+func costOf(plan *pluginsdk.QueryPlan, budget int64, tables []CheckTable) (int64, error) {
 	// BigQuery says 0 of a table with row access policies, and also of one without rows
 	if plan.EstimatedBytes <= 0 && slices.ContainsFunc(tables, func(t CheckTable) bool { return t.RowCount == nil || *t.RowCount > 0 }) {
 		return 0, ErrCheckCost
@@ -281,11 +289,7 @@ func (s *service) costOf(ctx context.Context, source *Source, plan *pluginsdk.Qu
 	}
 	const mb = 1 << 20
 	cost := max((plan.EstimatedBytes+mb-1)/mb*mb, minBilled)
-	read, err := s.repo.ChecksReadToday(ctx, source.ID)
-	if err != nil {
-		return 0, err
-	}
-	if cost > min(budget, CheckBudget-read) {
+	if cost > budget {
 		return 0, ErrCheckBudget
 	}
 	return cost, nil
