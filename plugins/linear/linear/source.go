@@ -186,10 +186,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 	var kept []team
 	private := 0
+	var left []leftOut
 	for _, t := range teams {
 		// Only its members see a private team, or a team inside one.
 		if len(config.Teams) == 0 && t.Visibility != "public" {
 			private++
+			left = append(left, leftOut{config.AssetMRN(teamType, provider, t.Key), teamType, provider})
 			continue
 		}
 		if len(config.Teams) == 0 || slices.ContainsFunc(config.Teams, func(k string) bool { return strings.EqualFold(t.Key, k) }) {
@@ -233,6 +235,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			}
 		}
 	}
+
+	letGo(ctx, b.result, left)
 
 	log.Info().
 		Int("assets", len(b.result.Assets)).

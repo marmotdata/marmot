@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,4 +27,19 @@ func TestAPrivateTeamIsReadOnlyWhenNamed(t *testing.T) {
 			assert.ElementsMatch(t, []string{"Operations", "Ops only", "OPS-1"}, names(byName(f.discover(t, map[string]any{"teams": []string{"ops"}}))))
 		})
 	}
+}
+
+// With a team's issues unread Marmot keeps what it does not find, unless it was in something the run read, so the private team is named.
+func TestAPrivateTeamIsNamedWhenAnotherTeamsIssuesAreUnread(t *testing.T) {
+	left := []leftOut{{"mrn://asset/team/linear/ops", teamType, provider}}
+	result := &pluginsdk.DiscoveryResult{}
+	letGo(pluginsdk.AcceptNotRead(t.Context()), result, left)
+	assert.Empty(t, result.Assets, "nothing is unread")
+	result.NotRead = []pluginsdk.NotRead{notListed("mrn://asset/team/linear/eng", issueType, "issues of some teams")}
+	letGo(t.Context(), result, left)
+	assert.Empty(t, result.Assets, "Marmot does not know unread parts")
+	letGo(pluginsdk.AcceptNotRead(t.Context()), result, left)
+	require.Len(t, result.Assets, 1)
+	assert.True(t, result.Assets[0].AttachOnly)
+	assert.Equal(t, "mrn://asset/team/linear/ops", *result.Assets[0].MRN)
 }
