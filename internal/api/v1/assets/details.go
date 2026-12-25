@@ -320,7 +320,7 @@ func (h *Handler) fieldAnnotations(ctx context.Context, assetID string) ([]asset
 
 // HeldBy is the tag, the glossary term or the description that has Marmot treat a whole table as personal data, whichever of its columns.
 type HeldBy struct {
-	By string `json:"by" enums:"tag,term,description"`
+	By string `json:"by" enums:"tag,term,description,name"`
 	// What is the tag or the term.
 	What string `json:"what,omitempty"`
 } // @name AssetHeldBy

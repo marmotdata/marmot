@@ -63,7 +63,7 @@ func (a Asset) RowsHeld() bool {
 	return !a.notPeople && !markedWhole(a) && slices.ContainsFunc(a.Columns, func(c Column) bool { return marked(a, c) && !marked(open, c) })
 }
 
-// MarkedBy is the tag, the glossary term or the description that has the whole asset held: by says which, and what is the tag or the term.
+// MarkedBy is the tag, the glossary term or the description that has the whole asset held: by says which, and what is the tag or the term. It is the name where the description, as that of a source which says "PostgreSQL table shop.medical_devices", has the word from there alone.
 func (a Asset) MarkedBy() (by, what string) {
 	for _, t := range a.Tags {
 		if sensitiveLabel(t) {
@@ -76,6 +76,9 @@ func (a Asset) MarkedBy() (by, what string) {
 		}
 	}
 	if sensitiveText(a.Description) {
+		if a.Name != "" && !sensitiveText(strings.ReplaceAll(a.Description, a.Name, " ")) {
+			return "name", ""
+		}
 		return "description", ""
 	}
 	return "", ""
