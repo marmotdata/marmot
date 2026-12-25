@@ -48,7 +48,7 @@ func linkService(pool *pgxpool.Pool, wrap func(lineage.Service) lineage.Service)
 
 func tableMRN(name string) string { return "mrn://asset/table/postgresql/" + name }
 
-func rowsOf(t *testing.T, pool *pgxpool.Pool, query string) []string {
+func stringsOf(t *testing.T, pool *pgxpool.Pool, query string) []string {
 	t.Helper()
 	rows, err := pool.Query(t.Context(), query)
 	require.NoError(t, err)
@@ -118,11 +118,11 @@ func TestLinksWrittenTogetherAreThoseWrittenOneByOne(t *testing.T) {
 					}
 				}
 				left[way] = slices.Concat(said,
-					rowsOf(t, pool, `SELECT concat_ws('|', source_mrn, target_mrn, type, origin, job_mrn, declared_by, column_lineage) FROM lineage_edges ORDER BY 1`),
-					rowsOf(t, pool, `SELECT concat_ws('|', ev.event_type, ev.event_data) FROM lineage_edges e JOIN lineage_events ev USING (event_id) ORDER BY 1`),
-					rowsOf(t, pool, `SELECT concat_ws('|', r.pipeline_name, row_number() OVER (PARTITION BY c.entity_mrn ORDER BY r.started_at), c.entity_mrn, c.operation, c.source_fields) FROM run_checkpoints c JOIN runs r ON r.id = c.run_id ORDER BY 1`),
-					rowsOf(t, pool, `SELECT concat_ws('|', row_number() OVER (PARTITION BY c.entity_mrn ORDER BY r.started_at), c.entity_mrn, c.entity_name, c.status) FROM run_entities c JOIN runs r ON r.id = c.run_id ORDER BY 1`),
-					rowsOf(t, pool, `SELECT concat_ws('|', a.mrn, ARRAY(SELECT t.mrn FROM unnest(p.tables) x JOIN assets t ON t.id = x ORDER BY 1)) FROM asset_partitions p JOIN assets a ON a.id = p.asset_id ORDER BY 1`))
+					stringsOf(t, pool, `SELECT concat_ws('|', source_mrn, target_mrn, type, origin, job_mrn, declared_by, column_lineage) FROM lineage_edges ORDER BY 1`),
+					stringsOf(t, pool, `SELECT concat_ws('|', ev.event_type, ev.event_data) FROM lineage_edges e JOIN lineage_events ev USING (event_id) ORDER BY 1`),
+					stringsOf(t, pool, `SELECT concat_ws('|', r.pipeline_name, row_number() OVER (PARTITION BY c.entity_mrn ORDER BY r.started_at), c.entity_mrn, c.operation, c.source_fields) FROM run_checkpoints c JOIN runs r ON r.id = c.run_id ORDER BY 1`),
+					stringsOf(t, pool, `SELECT concat_ws('|', row_number() OVER (PARTITION BY c.entity_mrn ORDER BY r.started_at), c.entity_mrn, c.entity_name, c.status) FROM run_entities c JOIN runs r ON r.id = c.run_id ORDER BY 1`),
+					stringsOf(t, pool, `SELECT concat_ws('|', a.mrn, ARRAY(SELECT t.mrn FROM unnest(p.tables) x JOIN assets t ON t.id = x ORDER BY 1)) FROM asset_partitions p JOIN assets a ON a.id = p.asset_id ORDER BY 1`))
 			}
 			require.NotEmpty(t, left[0])
 			assert.Equal(t, left[1], left[0])
@@ -182,7 +182,7 @@ func TestWhatSomebodyHoldsIsWrittenByItself(t *testing.T) {
 			require.NoError(t, held.Commit(t.Context()))
 			require.NoError(t, <-done)
 			assert.NotZero(t, counted.single)
-			assert.Len(t, rowsOf(t, pool, `SELECT id::text FROM lineage_edges WHERE declared_by = 'two'`), 8)
+			assert.Len(t, stringsOf(t, pool, `SELECT id::text FROM lineage_edges WHERE declared_by = 'two'`), 8)
 		})
 	}
 }
@@ -221,7 +221,7 @@ func TestLinksAndTheirRecordStayTogetherWhenARunIsCutOff(t *testing.T) {
 	_, err = service.ProcessEntities(ctx, run.RunID, assets, links, nil, nil, nil, "one", "postgresql")
 	require.ErrorContains(t, err, "cut short")
 	require.NoError(t, service.CompleteRun(t.Context(), run.RunID, plugin.StatusFailed, &plugin.RunSummary{}, "cut"))
-	count := func(q string) string { return rowsOf(t, pool, q)[0] }
+	count := func(q string) string { return stringsOf(t, pool, q)[0] }
 	assert.Equal(t, fmt.Sprint(linksAtOnce), count(`SELECT count(*)::text FROM lineage_edges`))
 	assert.Equal(t, fmt.Sprint(linksAtOnce), count(`SELECT count(*)::text FROM run_checkpoints WHERE entity_type = 'lineage'`))
 	assert.Equal(t, fmt.Sprint(linksAtOnce), count(`SELECT count(*)::text FROM run_entities WHERE entity_type = 'lineage'`))
@@ -287,14 +287,14 @@ func TestLinksOfRunsAtOnceBesideMerges(t *testing.T) {
 	})
 	wg.Wait()
 	assert.Equal(t, before, deadlocks(t, pool))
-	assert.Empty(t, rowsOf(t, pool, `SELECT source_mrn || ' ' || target_mrn FROM lineage_edges e WHERE NOT EXISTS (SELECT 1 FROM assets WHERE mrn = e.source_mrn) OR NOT EXISTS (SELECT 1 FROM assets WHERE mrn = e.target_mrn)`))
-	assert.Len(t, rowsOf(t, pool, `SELECT DISTINCT source_mrn || target_mrn FROM lineage_edges WHERE type = 'DEPENDS_ON' AND target_mrn LIKE '%/t%' AND source_mrn LIKE '%/t%'`), 160)
+	assert.Empty(t, stringsOf(t, pool, `SELECT source_mrn || ' ' || target_mrn FROM lineage_edges e WHERE NOT EXISTS (SELECT 1 FROM assets WHERE mrn = e.source_mrn) OR NOT EXISTS (SELECT 1 FROM assets WHERE mrn = e.target_mrn)`))
+	assert.Len(t, stringsOf(t, pool, `SELECT DISTINCT source_mrn || target_mrn FROM lineage_edges WHERE type = 'DEPENDS_ON' AND target_mrn LIKE '%/t%' AND source_mrn LIKE '%/t%'`), 160)
 }
 
 func deadlocks(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	time.Sleep(1200 * time.Millisecond) // the server's counts lag by a second
-	return rowsOf(t, pool, `SELECT deadlocks::text FROM pg_stat_database WHERE datname = current_database()`)[0]
+	return stringsOf(t, pool, `SELECT deadlocks::text FROM pg_stat_database WHERE datname = current_database()`)[0]
 }
 
 // A link that another pipeline declared and whose columns differ is taken over without a wait for whoever merges, moves or deletes one of its assets, who waits for the link's own row and would be the victim of a deadlock.
@@ -432,7 +432,7 @@ func TestAnExistingLinkIsDeclaredWithoutReadingTheOthers(t *testing.T) {
 		require.NoError(t, err)
 		_, err = pool.Exec(t.Context(), `SELECT 1`)
 		require.NoError(t, err)
-		n, err := strconv.Atoi(rowsOf(t, pool, `SELECT seq_tup_read::text FROM pg_stat_user_tables WHERE relname = 'lineage_edges'`)[0])
+		n, err := strconv.Atoi(stringsOf(t, pool, `SELECT seq_tup_read::text FROM pg_stat_user_tables WHERE relname = 'lineage_edges'`)[0])
 		require.NoError(t, err)
 		return n
 	}
