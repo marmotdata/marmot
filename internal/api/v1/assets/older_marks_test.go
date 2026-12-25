@@ -196,3 +196,17 @@ func TestAMarkOnARecordWithANamespace(t *testing.T) {
 	assert.True(t, m.held("lang"))
 	assert.False(t, m.held("theme"))
 }
+
+// The schema tab called an option by what stands after the last dot of its title or description.
+func TestAnOlderMarkUnderAnOptionWithADotInItsTitle(t *testing.T) {
+	for title, row := range map[string]string{"v1.2": "2", "How it looks. Since v2": " Since v2", "com.example.Shade": "Shade"} {
+		m := newMarked(t)
+		m.with(map[string]string{"json_schema": `{"type":"object","properties":{"prefs":{"anyOf":[` + shadesObject + `,"title":"` + title + `"},{"type":"null"}]},"site":` + shadesObject + `}}}`})
+		m.before("json_schema", "prefs."+row)
+		assert.True(t, m.held("prefs.theme"), "in the option %q that is marked", title)
+		m.with(map[string]string{"json_schema": `{"type":"object","properties":{"prefs":{"anyOf":[` + shadesObject + `,"title":"` + title + `"},{"type":"null"}]},"site":` + shadesObject + `}}}`})
+		m.before("json_schema", "prefs."+row+".theme")
+		assert.Equal(t, []string{"prefs.theme"}, m.paths("json_schema"), title)
+		assert.False(t, m.held("site.theme"), "a field beside it, of %q", title)
+	}
+}

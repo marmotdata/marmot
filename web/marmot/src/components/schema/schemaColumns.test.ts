@@ -112,7 +112,22 @@ test('the outline can open every row, whose names it splits at dots', () => {
 		}
 		return found;
 	};
-	for (const [name, schema] of kinds) {
+	const dotted = {
+		type: 'object',
+		properties: {
+			prefs: {
+				anyOf: [
+					{
+						type: 'object',
+						description: 'The new ones.',
+						properties: { theme: { type: 'string' } }
+					},
+					{ type: 'null' }
+				]
+			}
+		}
+	};
+	for (const [name, schema] of [...kinds, ['an option that ends in a dot', dotted] as const]) {
 		const { columns } = parseSchema(typeof schema === 'string' ? schema : JSON.stringify(schema));
 		const walk = (cols: FieldColumn[], above: string) => {
 			for (const c of cols) {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 )
 
@@ -135,8 +136,19 @@ func columnFacts(columns []catalogColumn, marked []string, result []QueryColumn)
 		}
 	}
 	for _, name := range marked {
-		// A marker holds the field's dotted path; the top-level column is what a result returns.
+		if name == asset.WholeSchema {
+			for _, c := range columns {
+				add(c.name)
+			}
+			continue
+		}
+		// A marker holds the field's dotted path; the top-level column is what a result returns, and may have dots in its own name.
 		top, _, _ := strings.Cut(name, ".")
+		for _, c := range columns {
+			if len(c.name) > len(top) && (strings.EqualFold(c.name, name) || strings.HasPrefix(strings.ToLower(name), strings.ToLower(c.name)+".")) {
+				top = c.name
+			}
+		}
 		add(top)
 	}
 	slices.SortStableFunc(personal, func(a, b PersonalDataColumn) int {

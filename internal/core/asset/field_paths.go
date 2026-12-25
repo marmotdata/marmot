@@ -197,6 +197,12 @@ func (r *fieldReader) document(doc any) {
 
 // topsOf are the names of the rows that stood for a whole document in the schema tab.
 func topsOf(doc any) []string {
+	if list, ok := doc.([]any); ok && !isRecords(list) && !slices.ContainsFunc(list, func(one any) bool {
+		c, _ := one.(map[string]any)
+		return firstText(c, "column_name", "name") != ""
+	}) {
+		return []string{"root"}
+	}
 	d, ok := doc.(map[string]any)
 	if !ok {
 		return nil
@@ -239,7 +245,12 @@ func (r *fieldReader) options(node any) []string {
 					as, _ := one.(map[string]any)
 					for _, o := range []map[string]any{as, r.resolve(one)} {
 						if name := firstText(o, "title", "description"); name != "" {
-							found[name] = true
+							// The schema tab showed what is after its last dot
+							for _, as := range []string{name, lastPart(name), strings.TrimSpace(lastPart(name))} {
+								if as != "" {
+									found[as] = true
+								}
+							}
 						}
 					}
 				}
@@ -316,11 +327,15 @@ func (f Fields) Meant(path string, old bool) []string {
 	call(plain)
 	rest := []string{path}
 	for _, top := range f.tops {
-		if plain == top {
-			found[WholeSchema] = true
-		} else if under, ok := strings.CutPrefix(path, top+"."); ok {
-			call(FieldPath(under))
-			rest = append(rest, under)
+		// The whole of a list, or one of several options, could stand under another row of the same name
+		for under, ok := path, true; ok; {
+			if FieldPath(under) == top {
+				found[WholeSchema] = true
+			}
+			if under, ok = strings.CutPrefix(under, top+"."); ok {
+				call(FieldPath(under))
+				rest = append(rest, under)
+			}
 		}
 	}
 	if len(found) > 0 && !old {

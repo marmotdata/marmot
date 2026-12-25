@@ -49,7 +49,7 @@ const FORMAT_TYPES: Record<string, string> = {
 function toColumn(f: Field): FieldColumn {
 	const symbols = Array.isArray(f.enum) ? f.enum.map((v) => String(v)) : undefined;
 	const col: FieldColumn = {
-		name: (f.name ?? '').split('.').pop() || f.name,
+		name: rowName(f.name ?? ''),
 		type: (f.format && FORMAT_TYPES[f.format]) || (symbols?.length ? 'enum' : f.type || 'unknown')
 	};
 	if (f.description) col.description = f.description;
@@ -62,6 +62,13 @@ function toColumn(f: Field): FieldColumn {
 	}
 	return col;
 }
+
+/** The last part of a name. One of an option may end in dots, which the outline can't find a row by. */
+const rowName = (name: string): string =>
+	name
+		.split('.')
+		.filter((part) => part.trim())
+		.pop() ?? name.replaceAll('.', '');
 
 /** A field's name without those of the row it is under. It may have dots in it. */
 function ownName(name: string, above?: string): string {
