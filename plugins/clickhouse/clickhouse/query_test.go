@@ -1,10 +1,13 @@
 package clickhouse
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -155,4 +158,22 @@ func TestReadsHoweverTheyAreWritten(t *testing.T) {
 		assert.True(t, refused(s), s)
 	}
 	refusesNothingEveryday(t, refused, `SELECT 'it\'s', file, url FROM t WHERE length(file) = 1`, "SELECT arrayMap(x -> x + 1, a), arraySort(file), sumIf(b, c > 1), a.1, b::String FROM t FINAL PREWHERE a = 1 SETTINGS max_threads = 1 # it's one", "SELECT $$it's$$, ‘it’, “a b” FROM t", "SELECT '$ 5', 'a$b' FROM t -- $ 5", "SELECT $session_id, $group_0, 1 AS $x FROM events WHERE $session_id = 'a' ORDER BY $group_0", "SELECT $a, $b FROM t GROUP BY $a, $b")
+}
+
+// panickingRows is a result whose rows the driver cannot read.
+type panickingRows struct{ driver.Rows }
+
+func (panickingRows) ColumnTypes() []driver.ColumnType { return []driver.ColumnType{oddType{}} }
+func (panickingRows) Next() bool                       { return true }
+func (panickingRows) Scan(...any) error                { panic("value of type big.Int is not assignable") }
+
+type oddType struct{ driver.ColumnType }
+
+func (oddType) Name() string             { return "m" }
+func (oddType) DatabaseTypeName() string { return "Map(UInt8, Int256)" }
+func (oddType) ScanType() reflect.Type   { return reflect.TypeFor[string]() }
+
+func TestARowTheDriverPanicsForIsAnError(t *testing.T) {
+	err := streamRows(panickingRows{}, 0, func(pluginsdk.QueryResultChunk) error { return nil })
+	assert.EqualError(t, err, "scanning row: the ClickHouse driver cannot read a row of Map(UInt8, Int256), wrap the maps in it in toString()")
 }

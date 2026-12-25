@@ -627,7 +627,7 @@ func (s *Source) FetchSampleData(ctx context.Context, config pluginsdk.RawConfig
 			scanDests[i] = ptr.Interface()
 		}
 
-		if err := rows.Scan(scanDests...); err != nil {
+		if err := scanRow(rows, scanDests); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan row, skipping")
 			continue
 		}

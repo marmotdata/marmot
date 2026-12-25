@@ -308,3 +308,17 @@ func TestE2E_QueryRefusesMultipleStatements(t *testing.T) {
 	})
 	require.Error(t, err)
 }
+
+// The driver panics for a map of 256-bit numbers. The person gets a reason and the process that every query shares goes on.
+func TestE2E_QueryOfATypeTheDriverPanicsFor(t *testing.T) {
+	p := e2eEnv(t)
+	bin := buildBinary(t)
+
+	for _, statement := range []string{"SELECT map(1, toInt256(1))", "SELECT map(toUInt128(1), 1)"} {
+		_, _, err := bin.Query(t.Context(), p.config(), pluginsdk.QueryRequest{Statement: statement})
+		assert.ErrorContains(t, err, "toString", statement)
+	}
+	_, chunks, err := bin.Query(t.Context(), p.config(), pluginsdk.QueryRequest{Statement: "SELECT toString(map(1, toInt256(1)))"})
+	require.NoError(t, err)
+	assert.Equal(t, [][]any{{"{1:1}"}}, chunks[0].Rows)
+}

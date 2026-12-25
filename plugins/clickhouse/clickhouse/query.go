@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -298,6 +299,21 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	return streamRows(rows, req.MaxRows, emit)
 }
 
+// scanRow reads a row. The driver panics for some types, such as Map(UInt8, Int256), which would end the process and every query in it.
+func scanRow(rows driver.Rows, dests []any) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			var types []string
+			for _, ct := range rows.ColumnTypes() {
+				types = append(types, ct.DatabaseTypeName())
+			}
+			log.Error().Interface("panic", r).Strs("types", types).Bytes("stack", debug.Stack()).Msg("ClickHouse driver panicked on a row")
+			err = fmt.Errorf("the ClickHouse driver cannot read a row of %s, wrap the maps in it in toString()", strings.Join(types, ", "))
+		}
+	}()
+	return rows.Scan(dests...)
+}
+
 // streamRows sends rows to emit in chunks of executeChunkRows, stopping at maxRows when it is set.
 func streamRows(rows driver.Rows, maxRows int64, emit func(pluginsdk.QueryResultChunk) error) error {
 	colTypes := rows.ColumnTypes()
@@ -313,7 +329,7 @@ func streamRows(rows driver.Rows, maxRows int64, emit func(pluginsdk.QueryResult
 		for i, ct := range colTypes {
 			scanDests[i] = reflect.New(ct.ScanType()).Interface()
 		}
-		if err := rows.Scan(scanDests...); err != nil {
+		if err := scanRow(rows, scanDests); err != nil {
 			return fmt.Errorf("scanning row: %w", err)
 		}
 
