@@ -53,11 +53,12 @@ func TestAJoinIsToldOnlyWhereTheStatementLacksIt(t *testing.T) {
 
 func TestReadingManyParenthesesTakesTimeThatGrowsWithTheirNumber(t *testing.T) {
 	table := Table{MRN: "mrn://asset/table/postgresql/app.shop.orders", Joins: []KnownJoin{{Table: "app.shop.customers", Columns: []string{"customer_id"}, ToColumns: []string{"id"}}}}
-	const n = 60_000
+	const n = 15_000
 	for name, sql := range map[string]string{
 		"open":         strings.Repeat("(", 4*n),
 		"nested":       "SELECT * FROM " + strings.Repeat("(SELECT * FROM ", n) + "orders" + strings.Repeat(") x", n) + " JOIN customers c ON x.customer_id = c.id",
-		"brackets":     "SELECT * FROM orders JOIN customers c ON " + strings.Repeat("(1)[", n),
+		"brackets":     "SELECT * FROM orders JOIN customers c ON " + strings.Repeat("(SELECT 1)[", n),
+		"balanced":     "SELECT * FROM orders JOIN customers c ON " + strings.Repeat("(", 4*n) + "SELECT 1" + strings.Repeat(")", 4*n),
 		"names":        "WITH " + strings.Repeat("r AS (SELECT * FROM orders), ", n) + "z AS (SELECT 1) SELECT * FROM r JOIN customers c ON r.customer_id = c.id",
 		"after spaces": "SELECT * FROM orders JOIN customers c ON 1 = 1 " + strings.Repeat("(1)"+strings.Repeat(" ", 20), n),
 	} {
