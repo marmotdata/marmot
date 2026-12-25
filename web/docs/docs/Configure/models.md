@@ -389,7 +389,7 @@ models:
 
 When only an email address stands in the way, Ask Marmot leaves the address out and carries on.
 
-If you mark a table after Ask Marmot has queried it, the rows are left out of what a model is sent from your next message on, unless it may receive them. You still see them. What the model has written about them stays in the conversation, so start a new one to leave that behind too.
+If you mark a table after Ask Marmot has queried it or looked it up, what it read there is left out of what a model is sent from your next message on, unless the model may receive it. You still see the rows you were shown. What the model has written about it stays in the conversation, so start a new one to leave that behind too.
 
 ## See what models cost
 
