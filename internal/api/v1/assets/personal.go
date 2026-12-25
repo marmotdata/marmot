@@ -69,6 +69,15 @@ func personalColumns(a *asset.Asset, marks []assetdetail.FieldAnnotation) []Pers
 		}
 	}
 
+	// A mark on the whole schema, or on a field that is gone, holds others beside those that somebody marked
+	reached := map[string]bool{}
+	for _, c := range about.Marked {
+		reached[strings.ToLower(clean(c.Name))] = true
+	}
+	for _, m := range marks {
+		delete(reached, strings.ToLower(clean(m.Path)))
+	}
+
 	around := map[string]bool{}
 	above := func(key string) {
 		for i := range key {
@@ -81,6 +90,9 @@ func personalColumns(a *asset.Asset, marks []assetdetail.FieldAnnotation) []Pers
 		above(key)
 	}
 	for key := range marked {
+		above(key)
+	}
+	for key := range reached {
 		above(key)
 	}
 	within := func(key string) bool {
@@ -105,7 +117,7 @@ func personalColumns(a *asset.Asset, marks []assetdetail.FieldAnnotation) []Pers
 		key := strings.ToLower(path)
 		if reason, ok := by[key]; ok {
 			out = append(out, PersonalColumn{Path: path, By: personalBy[reason]})
-		} else if around[key] || within(key) {
+		} else if around[key] || reached[key] || within(key) {
 			out = append(out, PersonalColumn{Path: path, By: "field"})
 		}
 	}

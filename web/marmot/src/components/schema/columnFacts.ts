@@ -3,6 +3,7 @@ import type { Asset, ColumnFact, KnownJoin, TableFacts, TestedKey } from '#lib/a
 import type { KnowledgeAboutItem } from '#lib/knowledge/api.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { formatList } from '#lib/utils/format.ts';
+import { fieldPath, WHOLE_SCHEMA } from './schemaColumns.ts';
 
 /** What is known of one column. Whatever is not known is left out, so a column without any of it has no entry. */
 export interface ColumnKnown {
@@ -34,7 +35,9 @@ export const NOTHING: ColumnKnown = {
 export function withKey(columns: SchemaColumn[], key: string[]): SchemaColumn[] {
 	if (!key.length) return columns;
 	const names = new Set(key.map((k) => k.toLowerCase()));
-	return columns.map((c) => (names.has(c.name.toLowerCase()) ? { ...c, primaryKey: true } : c));
+	return columns.map((c) =>
+		names.has(plainPath(fieldPath(c, c.name))) ? { ...c, primaryKey: true } : c
+	);
 }
 
 /** Whether something of it belongs in the column's row; the rest is for the panel alone. */
@@ -138,34 +141,14 @@ export function withPersonal(
 		cols.map((c) => {
 			const path = prefix ? `${prefix}.${c.name}` : c.name;
 			const next = { ...c };
-			if (personal.has(plainPath(path))) next.pii = true;
+			if (personal.has(plainPath(fieldPath(c, path)))) next.pii = true;
 			if (c.fields) next.fields = walk(c.fields, path);
 			return next;
 		});
 	return walk(columns, '');
 }
 
-/** Whether the server reads a field of the schema document under the name that the page gives it. It does not for a protobuf message, what a $ref leads to or an Avro record, and then nothing is known of whether the field is personal data. */
+/** Whether the server can tell of a field by itself that it is personal data. It reads no fields from a schema that is no JSON, such as protobuf, and says nothing of a schema as a whole. */
 export function isPlaced(source: unknown, path: string): boolean {
-	const record = (v: unknown) =>
-		v && typeof v === 'object' ? (v as Record<string, unknown>) : undefined;
-	const leads = (name: unknown, child: unknown, rest: string): boolean => {
-		if (typeof name !== 'string' || !name) return false;
-		const own = plainPath(name);
-		return rest === own || (rest.startsWith(`${own}.`) && walk(child, rest.slice(own.length + 1)));
-	};
-	const walk = (doc: unknown, rest: string): boolean => {
-		if (Array.isArray(doc))
-			return doc.some((item) => leads(record(item)?.column_name || record(item)?.name, item, rest));
-		const held = record(doc);
-		if (!held) return false;
-		return (
-			(!Array.isArray(held.properties) &&
-				Object.entries(record(held.properties) ?? {}).some(([name, p]) => leads(name, p, rest))) ||
-			[held.fields, held.columns].some((list) => Array.isArray(list) && walk(list, rest)) ||
-			walk(held.items, rest) ||
-			walk(held.type, rest)
-		);
-	};
-	return walk(source, plainPath(path));
+	return source !== undefined && path !== WHOLE_SCHEMA;
 }

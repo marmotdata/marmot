@@ -65,6 +65,20 @@ func TestPersonalColumnsSayWhatMarmotGoesBy(t *testing.T) {
 	}
 }
 
+func TestPersonalColumnsHeldByAMarkElsewhere(t *testing.T) {
+	a := &asset.Asset{Schema: map[string]string{
+		"value": `{"type":"record","name":"Order","fields":[{"name":"theme","type":"string"},{"name":"prefs","type":{"type":"record","name":"Prefs","fields":[{"name":"lang","type":"string"}]}}]}`,
+		"key":   `{"type":"record","name":"Key","fields":[{"name":"id","type":"string"}]}`,
+	}}
+	assert.Equal(t, map[string]string{"theme": "field", "prefs": "field", "prefs.lang": "field"},
+		said(personalColumns(a, []assetdetail.FieldAnnotation{{Schema: "value", Path: asset.WholeSchema, PII: true}})), "a mark on a whole schema")
+	gone := []assetdetail.FieldAnnotation{{Schema: "value", Path: "old.lang", PII: true}}
+	assert.Equal(t, map[string]string{"prefs": "field", "prefs.lang": "field"}, said(personalColumns(a, gone)), "a mark on a field that is gone")
+	for path := range said(personalColumns(a, gone)) {
+		assert.True(t, sensitivity.Describe(a, nil, gone).ColumnHeld(path), path)
+	}
+}
+
 func TestPersonalColumnsOfAWideTable(t *testing.T) {
 	var columns []map[string]string
 	for i := range 2000 {

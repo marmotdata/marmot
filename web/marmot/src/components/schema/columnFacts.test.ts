@@ -13,6 +13,7 @@ import {
 	withKey,
 	withPersonal
 } from './columnFacts.ts';
+import { parseSchema, pathOfRow } from './schemaColumns.ts';
 
 const count = {
 	id: 'a',
@@ -119,26 +120,53 @@ test('a column that Marmot treats as personal shows as such, nested or in a list
 	assert.equal(withPersonal(columns, new Map()), columns);
 });
 
-test('a field is placed only where the server reads it under the same name', () => {
-	assert.ok(isPlaced([{ column_name: 'Email' }, { name: 'a.b' }], 'email'));
-	assert.ok(isPlaced([{ column_name: 'Email' }, { name: 'a.b' }], 'a.b'));
-	const nested = {
-		properties: {
-			contact: { properties: { email: { type: 'string' } } },
-			orders: { type: 'array', items: { properties: { total: {} } } },
-			owner: { $ref: '#/$defs/person' }
-		},
-		$defs: { person: { properties: { email: {} } } }
+test('the server can tell of every field but those of protobuf and a schema as a whole', () => {
+	const told = (schema: unknown) => {
+		const { columns, source } = parseSchema(
+			typeof schema === 'string' ? schema : JSON.stringify(schema)
+		);
+		const out: Record<string, boolean> = {};
+		const walk = (cols: SchemaColumn[], above: string) => {
+			for (const c of cols) {
+				const row = above ? `${above}.${c.name}` : c.name;
+				const path = pathOfRow(columns, row);
+				out[path] = isPlaced(source, path);
+				walk(c.fields ?? [], row);
+			}
+		};
+		walk(columns, '');
+		return out;
 	};
-	assert.ok(isPlaced(nested, 'contact.email'));
-	assert.ok(isPlaced(nested, 'orders[].total'));
-	assert.equal(isPlaced(nested, 'email'), false);
-	assert.equal(isPlaced(nested, 'owner.email'), false);
-	const avro = { type: 'record', name: 'Order', fields: [{ name: 'email', type: 'string' }] };
-	assert.ok(isPlaced(avro, 'email'));
-	assert.equal(isPlaced(avro, 'Order.email'), false);
-	// Protobuf is no JSON, so it has no document
-	assert.equal(isPlaced(undefined, 'email'), false);
+	const person = { type: 'object', properties: { email: { type: 'string' } } };
+	assert.deepEqual(
+		told({
+			type: 'object',
+			properties: { contact: person, owner: { $ref: '#/$defs/person' } },
+			$defs: { person }
+		}),
+		{ contact: true, 'contact.email': true, owner: true, 'owner.email': true }
+	);
+	assert.deepEqual(
+		told({ type: 'record', name: 'Order', fields: [{ name: 'email', type: 'string' }] }),
+		{ $: false, email: true }
+	);
+	const protobuf = told('syntax = "proto3"; message Order { string email = 1; }');
+	assert.ok(Object.keys(protobuf).length > 0);
+	assert.ok(!Object.values(protobuf).includes(true));
+});
+
+test('a field is shown as personal data by its path, whatever its row is called', () => {
+	const { columns } = parseSchema(
+		JSON.stringify([
+			{ name: 'contact.email', type: 'keyword' },
+			{ name: 'site.email', type: 'keyword' }
+		])
+	);
+	const shown = withPersonal(columns, new Map([['site.email', 'name']]));
+	assert.deepEqual(
+		shown.map((c) => !!c.pii),
+		[false, true]
+	);
 });
 
 test('a tested key stands on its columns, and once where it is the key the source writes down', () => {

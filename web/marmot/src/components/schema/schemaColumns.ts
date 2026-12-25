@@ -9,9 +9,23 @@ export interface FieldColumn extends SchemaColumn {
 	fields?: FieldColumn[];
 }
 
+/** The path of markers on a schema as a whole. */
+export const WHOLE_SCHEMA = '$';
+
 /** What markers on a row are kept under: $ for one that stands for the whole schema. */
 export function fieldPath(column: SchemaColumn, rowPath: string): string {
 	return (column as FieldColumn).path ?? rowPath.replaceAll('[]', '');
+}
+
+/** The path that markers are kept under of the row the outline calls rowPath, or nothing when there is no such row. */
+export function pathOfRow(columns: SchemaColumn[], rowPath: string): string {
+	let found: SchemaColumn | undefined;
+	let among = columns;
+	for (const part of rowPath.split('.')) {
+		found = among.find((c) => c.name === part);
+		among = found?.fields ?? [];
+	}
+	return found ? fieldPath(found, rowPath) : '';
 }
 
 export interface ParsedSchema {

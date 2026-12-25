@@ -6,7 +6,13 @@
 	import { toasts } from '#lib/stores/toast.ts';
 	import type { Asset, FieldAnnotation } from '#lib/assets/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { applyAnnotations, fieldPath, parseSchema } from './schemaColumns';
+	import {
+		applyAnnotations,
+		fieldPath,
+		parseSchema,
+		pathOfRow,
+		WHOLE_SCHEMA
+	} from './schemaColumns';
 	import FieldTermsDrawer from './FieldTermsDrawer.svelte';
 	import { resolve } from '$app/paths';
 	import { toast } from '@marmotdata/elements/toast.js';
@@ -86,6 +92,7 @@
 					(a) =>
 						a.pii &&
 						a.schema !== activeKey &&
+						a.path !== WHOLE_SCHEMA &&
 						!annotations.some((own) => own.pii && plainPath(own.path) === plainPath(a.path))
 				)
 				.map((a) => [plainPath(a.path), 'schema'] as const),
@@ -112,11 +119,14 @@
 	let changingFact = $state(false);
 	let savingMarks = $state(0);
 	let factsPanel = $state<HTMLElement>();
+	// Columns by their path, as the facts name them, with what the outline calls their rows
+	let rows = $derived(new Map((parsed?.columns ?? []).map((c) => [fieldPath(c, c.name), c.name])));
 	let known = $derived(
-		knownColumns(
-			asset,
-			words,
-			(parsed?.columns ?? []).map((c) => c.name)
+		new Map(
+			[...knownColumns(asset, words, [...rows.keys()])].map(([path, k]) => [
+				rows.get(path) ?? path,
+				k
+			])
 		)
 	);
 	let knownRows = $derived([...known].filter(([, k]) => inRow(k)));
@@ -134,11 +144,12 @@
 			: columns
 	);
 	let openKnown = $derived(known.get(openField));
-	let personalBy = $derived(personal.get(plainPath(openField)));
-	let unplaced = $derived(!!openField && !!parsed && !isPlaced(parsed.source, openField));
+	let openPath = $derived(pathOfRow(parsed?.columns ?? [], openField));
+	let personalBy = $derived(personal.get(plainPath(openPath)));
+	let unplaced = $derived(!!openPath && !!parsed && !isPlaced(parsed.source, openPath));
 	let provider = $derived(asset.providers?.[0] ?? m.schema_known_source());
 	// What points at the table stands on the first column of its key
-	let isKey = $derived(keyColumns[0]?.toLowerCase() === openField.toLowerCase());
+	let isKey = $derived(!!openPath && keyColumns[0]?.toLowerCase() === openPath.toLowerCase());
 	let uncounted = $derived(asset.table_facts?.uncounted);
 	const canViewPipelines =
 		auth.hasPermission('ingestion', 'view') || auth.hasPermission('ingestion', 'manage');
