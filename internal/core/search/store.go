@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/metrics"
 	"github.com/marmotdata/marmot/internal/query"
 	"github.com/rs/zerolog/log"
@@ -682,7 +683,12 @@ func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuer
 
 	// Owners take as long as all the other counts together, so they are counted beside them
 	owned := make(chan []OwnerFacetValue, 1)
-	go func() { owned <- r.ownerFacets(ctx, baseWhere, baseParams) }()
+	go func() {
+		owners := []OwnerFacetValue{}
+		defer func() { owned <- owners }()
+		defer fault.Caught(nil, "Counting the owners of a search failed")
+		owners = r.ownerFacets(ctx, baseWhere, baseParams)
+	}()
 
 	// For unfiltered empty queries, use cached facets from summary_counts
 	// This avoids expensive GROUP BY and UNNEST queries on the full table

@@ -15,6 +15,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/opensearch-project/opensearch-go/v4/opensearchapi"
 	"github.com/rs/zerolog/log"
 )
@@ -187,9 +188,10 @@ func (c *Client) Search(ctx context.Context, filter search.Filter) ([]*search.Re
 	query = buildSearchQuery(filter, closestQuery)
 	failed := make(chan error, 1)
 	go func() {
-		var err error
-		folded, err = c.fold(ctx, query, filter, closestQuery)
-		failed <- err
+		failed <- fault.Try(nil, "Looking for the partitions of a search failed", func() (err error) {
+			folded, err = c.fold(ctx, query, filter, closestQuery)
+			return err
+		})
 	}()
 	results, total, facets, err = c.search(ctx, query)
 	if foldErr := <-failed; err != nil || foldErr != nil {

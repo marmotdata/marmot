@@ -87,6 +87,7 @@ func (s *IndexSyncService) Start(ctx context.Context) {
 
 // syncPartitions sends the index what became or ceased to be a partition. What it does not take for want of an answer is sent again the next time.
 func (s *IndexSyncService) syncPartitions(ctx context.Context) {
+	defer fault.Caught(nil, "Failed to send partitions to the search index")
 	for {
 		sent, err := s.repo.SendPartitions(ctx, partitionsAtOnce, func(docs []SearchDocument) error {
 			err := s.indexer.BulkIndex(ctx, docs)

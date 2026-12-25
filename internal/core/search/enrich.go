@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/rs/zerolog/log"
 )
 
@@ -52,7 +53,10 @@ func (r *PostgresRepository) EnrichResults(ctx context.Context, results []*Resul
 	// Beside the rest, so that a page takes no longer for it
 	var partitions sync.WaitGroup
 	if assetIDs := ids[ResultTypeAsset]; len(assetIDs) > 0 {
-		partitions.Go(func() { r.enrichPartitions(ctx, results, assetIDs) })
+		partitions.Go(func() {
+			defer fault.Caught(nil, "Counting the partitions of search results failed")
+			r.enrichPartitions(ctx, results, assetIDs)
+		})
 	}
 	defer partitions.Wait()
 	if err := r.enrichOwners(ctx, results, ids); err != nil {

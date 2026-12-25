@@ -336,3 +336,13 @@ func TestStoppingLeavesWhatHangsToAReindex(t *testing.T) {
 		t.Error("the deletion that still hangs was not remembered")
 	}
 }
+
+type brokenPartitions struct{ mockIndexRepo }
+
+func (*brokenPartitions) SendPartitions(context.Context, int, func([]SearchDocument) error) (int, error) {
+	panic("orders_2026")
+}
+
+func TestSendingPartitionsThatPanicsLeavesTheNextRoundToCome(t *testing.T) {
+	NewIndexSyncService(&trackingIndexer{}, &brokenPartitions{}).syncPartitions(t.Context())
+}
