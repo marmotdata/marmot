@@ -50,10 +50,8 @@ export class SchemaOutline extends MmSchemaTable {
 		`
 	];
 
-	/** Those of them that people kept words about, which go before a description where there is room for one of the two. */
-	kept: ReadonlySet<string> = new Set();
-
 	#known: ReadonlySet<string> = new Set();
+	#kept: ReadonlySet<string> = new Set();
 
 	/** The paths of the fields that something is known of. */
 	get known(): ReadonlySet<string> {
@@ -61,6 +59,15 @@ export class SchemaOutline extends MmSchemaTable {
 	}
 	set known(paths: ReadonlySet<string>) {
 		this.#known = paths;
+		this.requestUpdate();
+	}
+
+	/** Those of them that people kept words about, which go before a description where there is room for one of the two. */
+	get kept(): ReadonlySet<string> {
+		return this.#kept;
+	}
+	set kept(paths: ReadonlySet<string>) {
+		this.#kept = paths;
 		this.requestUpdate();
 	}
 
@@ -81,7 +88,7 @@ export class SchemaOutline extends MmSchemaTable {
 				cell.append(document.createElement('slot'));
 				row.append(cell);
 			}
-			cell.classList.toggle('kept', this.kept.has(path));
+			cell.classList.toggle('kept', this.#kept.has(path));
 			const slot = cell.firstElementChild as HTMLSlotElement;
 			if (slot.name !== `row:${path}`) slot.name = `row:${path}`;
 		}
