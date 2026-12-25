@@ -1,6 +1,6 @@
 // Fields whose numbers name something rather than count it, told by the last word of the field. A plural counts, as in ports: 12, unless it holds a list.
-const SNAKE = /(^|[_\-. ])(port|id|iid|uid|gid|vmid|version|year|number)$/i;
-const CAMEL = /[a-z](Port|Id|ID|Version|Year|Number)$/;
+const SNAKE = /(^|[_\-. ])(port|id|iid|uid|gid|vmid|version|revision|year|number|cloned_from)$/i;
+const CAMEL = /[a-z](Port|Id|ID|Version|Revision|Year|Number)$/;
 
 function namesThings(field: string, list: boolean): boolean {
 	const word = list ? field.replace(/s$/i, '') : field;

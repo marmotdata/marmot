@@ -21,6 +21,12 @@ test('numbers that name something are text', () => {
 		assert.deepEqual({ ...plainNumbers({ [field]: 25532 }) }, { [field]: '25532' }, field);
 });
 
+test('a revision and the VMs a clone came from are text', () => {
+	const shown = plainNumbers({ revision: 1204, cloned_from: [9000, 10001] });
+	assert.equal(String(shown.revision), '1204');
+	assert.deepEqual([...shown.cloned_from], ['9000', '10001']);
+});
+
 test('numbers that count or measure stay numbers', () => {
 	for (const field of [
 		'row_count',
