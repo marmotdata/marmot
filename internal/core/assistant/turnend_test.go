@@ -32,13 +32,13 @@ type sentMessage struct {
 }
 
 func (s *strict) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	raw, _ := io.ReadAll(r.Body)
+	raw, readErr := io.ReadAll(r.Body)
 	s.last = string(raw)
 	var body struct {
 		Messages []sentMessage `json:"messages"`
 	}
 	if err := json.Unmarshal(raw, &body); err != nil {
-		s.t.Error(err)
+		s.t.Errorf("%s %s from %s with %q: %v, read with %v, headers %v", r.Method, r.URL, r.RemoteAddr, raw, err, readErr, r.Header)
 	}
 	if owed := unanswered(body.Messages); len(owed) > 0 {
 		s.refused = append(s.refused, owed...)
