@@ -163,7 +163,7 @@ The asset's fields come from the contributions like this:
 - **A description a plugin made up**, such as "PostgreSQL table marts.orders in database shop", is only shown when nobody wrote one. dbt's description or a comment in the database is shown instead.
 - **Metadata** combines every writer's keys. Where two writers set the same key, the best-ranked one wins.
 - **Tags** are every tag any writer set. A tag or glossary term that somebody takes off stays off while the same pipelines keep sending it or a rule keeps matching, until somebody adds it again. After a pipeline you deleted, its tags only count where no source with the same or a better rank sets any.
-- **Links** come from the best-ranked writer that set any. One that a pipeline sends stays off once you remove it, while the pipeline keeps sending it. **Add link** on the asset lists what you removed and puts it back.
+- **Links** come from the best-ranked writer that set any. One that a pipeline sends stays off once you remove it, while the pipeline keeps sending it. **Add link** on the asset lists the pipeline's links that were removed and puts them back.
 
 The **Identity** section on the asset's **Metadata** tab lists each writer with its role and when it last saw the asset:
 
