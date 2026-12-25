@@ -489,7 +489,7 @@ type CreateScheduleRequest struct {
 	// data queries, rate-limited per source.
 	IngestOnQuery bool `json:"ingest_on_query"`
 	// CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it for the default, which is on for every plugin whose tables Marmot can check.
-	CheckTables *bool `json:"check_tables,omitempty"`
+	CheckTables *bool `json:"check_tables,omitempty" extensions:"x-isnullable"`
 	// Description says what the pipeline catalogs. Omit it to leave it unchanged; an empty string clears it.
 	Description *string `json:"description,omitempty"`
 	// OwnerType is "user" or "team" and, with OwnerID, names who is told when a run fails. Omit both to leave the owner unchanged; send both empty to clear it.
@@ -508,7 +508,7 @@ type UpdateScheduleRequest struct {
 	// IngestOnQuery refreshes the source's catalog in the background after data queries, rate-limited per source. Omit it to leave it unchanged; changing it needs the access:manage permission.
 	IngestOnQuery *bool `json:"ingest_on_query,omitempty"`
 	// CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it to leave it unchanged; switching it on again needs the access:manage permission.
-	CheckTables *bool `json:"check_tables,omitempty"`
+	CheckTables *bool `json:"check_tables,omitempty" extensions:"x-isnullable"`
 	// Description says what the pipeline catalogs. Omit it to leave it unchanged; an empty string clears it.
 	Description *string `json:"description,omitempty"`
 	// OwnerType is "user" or "team" and, with OwnerID, names who is told when a run fails. Omit both to leave the owner unchanged; send both empty to clear it.

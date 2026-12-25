@@ -15,7 +15,7 @@ import (
 type CreateScheduleRequest struct {
 
 	// CheckTables lets Marmot count empty values, list what category columns hold and find joins in the source's most queried tables after a pipeline run, for sources that answer queries. Omit it for the default, which is on for every plugin whose tables Marmot can check.
-	CheckTables bool `json:"check_tables,omitempty"`
+	CheckTables *bool `json:"check_tables,omitempty"`
 
 	// config
 	Config any `json:"config,omitempty"`
