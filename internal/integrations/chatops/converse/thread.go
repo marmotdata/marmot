@@ -138,10 +138,12 @@ func (t *turn) material(ctx context.Context, reader chat.ThreadReader, list []ch
 	secret := func(m chat.ThreadMessage) bool {
 		return llm.CheckNoSecrets(m.Text) != nil || llm.CheckNoSecrets(m.Actor.Name) != nil
 	}
+	// A password goes before the cut, which could leave half of its address
+	cut := func(text string) string { return chat.Truncate(llm.WithoutPasswords(text), maxThreadMessage) }
 	keep := map[int]bool{}
 	room := maxThreadText
 	take := func(i int) bool {
-		text := chat.Truncate(list[i].Text, maxThreadMessage)
+		text := cut(list[i].Text)
 		n := len([]rune(text)) + 2*strings.Count(text, "\n")
 		if len(keep) == maxThreadMessages || n > room {
 			return false
@@ -217,7 +219,7 @@ func (t *turn) material(ctx context.Context, reader chat.ThreadReader, list []ch
 		text := "(no text)"
 		if m.Text != "" {
 			// Set in, so that no message can pass its own lines off as someone else's
-			text = strings.ReplaceAll(mentioned(chat.Truncate(m.Text, maxThreadMessage)), "\n", "\n  ")
+			text = strings.ReplaceAll(mentioned(cut(m.Text)), "\n", "\n  ")
 		}
 		if !m.At.IsZero() {
 			at := m.At.UTC().Format("2006-01-02 15:04") + " "

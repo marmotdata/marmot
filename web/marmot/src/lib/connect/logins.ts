@@ -5,6 +5,10 @@ const MARK =
 	/^(?:<.*>|\$?\{.*\}|\[.*\]|\$\(.*\)|\$\w+|%[a-z]|%\w+%|%3C.*%3E|[*•.…x_-]+|\*{3}.*\*{3}|(?:your|enter|insert|replace)(?:[_-]|pass)[a-z_-]*|null|none|undefined|redacted|hidden|masked|removed)$/i;
 const CAPITALS = /^[A-Z_]*(?:PASSWORD|PASS|PWD|SECRET)[A-Z_]*$/;
 
+/** A value that program text or SQL works out, and no password: a call, a variable, another column. The last three follow a -p that is none: ports, -password and -port. */
+const CODE =
+	/^(?:[a-z_][\w.]*(?:[([]|\(\)[):]*)|n?(?:var)?char\w*\(\w*\)|[a-z_][\w.]*\.\w*(?:pass|pwd|pw|secret)\w*[):]*|\w*(?:pass|pwd|pw)\w*\)+:?|none\)+:?|\$\(.*|`.*|\$?\{\{.*|\d+:\d+|assword|ort)$/i;
+
 /** A connection's password, as what stands before it, itself and what follows. */
 const LOGINS = [
 	// scheme://user:password@host
@@ -14,22 +18,36 @@ const LOGINS = [
 	// Go's MySQL driver
 	/([^\s:@/"']+:)([^\s@/]+)(@(?:tcp|unix)\()/g,
 	// The clients that take it behind a flag
-	/(\b(?:redis-cli\b[^\n]*?\s(?:-a|--pass)|clickhouse[- ]client\b[^\n]*?\s--password|sqlcmd\b[^\n]*?\s-P|mongosh\b[^\n]*?\s(?:-p|--password))[ =]["']?)([^\s"']+)()/g,
-	/(\b(?:mysql|mysqldump|mariadb)\b[^\n]*?\s(?:--password=["']?|-p["']?))([a-z]*[^a-z\s"'=][^\s"']*)()/g
+	/(\b(?:redis-cli\s+(?:[^\s-][^\s]*\s+)?(?:-[^\n|;&]*?\s)??(?:-a|--pass)|clickhouse[- ]client\s+(?:-[^\n|;&]*?\s)??--password|sqlcmd\s+(?:-[^\n|;&]*?\s)??-P|mongosh\s+(?:[^\s-][^\s]*\s+)?(?:-[^\n|;&]*?\s)??(?:-p|--password))[ =])("[^"\n]+"|'[^'\n]+'|["']?[^\s"']+)()/g,
+	/(\b(?:mysql|mysqldump|mariadb)\s+(?:[^\s-][^\s]*\s+)?(?:-[^\n|;&]*?\s)??(?:--password=|-p))("[^"\n]+"|'[^'\n]+'|["']?[^\s"'=][^\s"']*)()/g,
+	// The names that only a connection's password has
+	/((?:^|[\s;,"'])(?:PGPASSWORD|MYSQL_PWD|REDISCLI_AUTH|(?:POSTGRES|MYSQL|MYSQL_ROOT|MARIADB|MARIADB_ROOT)_PASSWORD)=)("[^"\n]+"|'[^'\n]+'|["']?[^\s;,"'&]+)()/g
 ];
 
-/** A password among settings written as name=value, which are a connection's when one of the others is there too. */
+/** A password among settings written as name=value, which are a connection's when one of the others is there too. The same goes for the variables, written as NAME: value. */
 const SETTING =
-	/((?:^|[\s;,"'])(?:(?:[a-z]+_)*(?:PG)?(?:password|passwd|pwd)|REDISCLI_AUTH)=["']?)([^\s;,"'&]+)()/gi;
+	/((?:^|[\s;,"'])(?:(?:[a-z0-9]+[_.])*(?:password|passwd|pwd)|(?:[a-z0-9]+_)+pass)=)("[^"\n]+"|'[^'\n]+'|["']?[^\s;,"'&]+)()/gi;
 const CONNECTION =
-	/(?:^|[\s;,"'(])(?:(?:[a-z]+_)*|PG)(?:host|hostaddr|server|data source|dbname|database|user id|uid|ssl)=|\b(?:psql|mysql|mariadb|redis-cli)\s+-/i;
+	/(?:^|[\s;,"'(])(?:(?:[a-z0-9]+[_.])*|PG)(?:host|hostaddr|server|data source|dbname|database|db|user id|uid|ssl|url)=|\b(?:psql|mysql|mariadb|redis-cli)\s+-/i;
+const VARIABLE =
+	/((?:^|\s)(?:[A-Z0-9]+_)+(?:PASSWORD|PASS|PWD): +)("[^"\n]+"|'[^'\n]+'|["']?[^\s;,"'&]+)()/g;
+const VARIABLES = /(?:^|\s)(?:[A-Z0-9]+_)+HOST: /;
+
+function without(text: string, pattern: RegExp): string {
+	return text.replace(pattern, (all: string, before: string, found: string, behind: string) => {
+		// In an address, where something follows, a quote is the password's own
+		const [, quote = '', password = found, end = ''] = behind
+			? []
+			: (/^(["'])(.*?)(\1?)$/s.exec(found) ?? []);
+		if (MARK.test(password) || CAPITALS.test(password) || (!behind && CODE.test(password)))
+			return all;
+		return `${before}${quote}…${end}${behind}`;
+	});
+}
 
 /** A message without the passwords of the connections pasted into it. It goes by the forms people paste and does not find every password. */
 export function withoutLogins(text: string): string {
-	const without = (from: string, pattern: RegExp) =>
-		from.replace(pattern, (all: string, before: string, password: string, after: string) =>
-			MARK.test(password) || CAPITALS.test(password) ? all : `${before}…${after}`
-		);
-	const left = LOGINS.reduce(without, text);
-	return CONNECTION.test(left) ? without(left, SETTING) : left;
+	let left = LOGINS.reduce(without, text);
+	if (CONNECTION.test(left)) left = without(left, SETTING);
+	return VARIABLES.test(left) ? without(left, VARIABLE) : left;
 }

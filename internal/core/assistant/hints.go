@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"unicode"
-
 )
 
 // A candidate is a tool or an operation that may fit what the person wrote. Weak models pick tools far better from a short list beside the question than from a long one in the system prompt, so each turn names the few that fit best, scored on words alone with no extra model call.

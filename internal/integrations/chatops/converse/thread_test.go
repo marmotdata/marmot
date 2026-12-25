@@ -425,3 +425,10 @@ func TestWhatPeopleWroteIsToldApartFromWhatBotsPosted(t *testing.T) {
 		})
 	}
 }
+
+func TestAThreadIsCutAfterItsPasswordsAreTakenOut(t *testing.T) {
+	text := strings.Repeat("x", maxThreadMessage-20) + " postgres://me:kestrel@db.internal/shop"
+	got := (&turn{creds: &chat.Credentials{}}).material(t.Context(), nil, []chat.ThreadMessage{{ID: "1", Actor: chat.Actor{UserID: "USAM", Name: "Sam"}, Text: text}}, chat.Actor{UserID: "UJO"}, false, nil)
+	assert.Equal(t, 1, got.Read)
+	assert.NotContains(t, got.Text, "kest")
+}

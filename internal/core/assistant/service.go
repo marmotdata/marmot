@@ -481,7 +481,7 @@ func beside(said []modelconn.Piece) []modelconn.Piece {
 	var out []modelconn.Piece
 	for _, p := range said {
 		if p.From.Kind != sensitivity.Person && strings.TrimSpace(p.Text) != "" {
-			out = append(out, modelconn.Piece{Text: truncate(llm.WithoutPasswords(llm.RedactSecrets(p.Text)), maxThread), From: p.From})
+			out = append(out, modelconn.Piece{Text: truncate(withoutCredentials(p.Text), maxThread), From: p.From})
 		}
 	}
 	return out

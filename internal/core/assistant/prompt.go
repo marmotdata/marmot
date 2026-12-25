@@ -323,16 +323,12 @@ func (p *PageContext) clean() *PageContext {
 		return nil
 	}
 	out := &PageContext{
-		Path:   truncate(pagePath(p.Path), maxPageField),
-		Title:  truncate(p.Title, maxPageField),
-		Kind:   truncate(p.Kind, 50),
-		ID:     truncate(p.ID, maxPageField),
-		Detail: truncate(p.Detail, maxPageDetail),
+		Path:   truncate(withoutCredentials(pagePath(p.Path)), maxPageField),
+		Title:  truncate(withoutCredentials(p.Title), maxPageField),
+		Kind:   truncate(withoutCredentials(p.Kind), 50),
+		ID:     truncate(withoutCredentials(p.ID), maxPageField),
+		Detail: truncate(withoutCredentials(p.Detail), maxPageDetail),
 		Shared: p.Shared,
-	}
-	// A page can show a credential, such as a query with one in it, and nothing here is worth refusing the message for
-	for _, f := range []*string{&out.Path, &out.Title, &out.ID, &out.Detail} {
-		*f = llm.WithoutPasswords(llm.RedactSecrets(*f))
 	}
 	if t := p.Thread; t != nil {
 		kept := *t
@@ -344,6 +340,9 @@ func (p *PageContext) clean() *PageContext {
 	}
 	return out
 }
+
+// withoutCredentials is what a page says without a credential in it, such as in a query, as nothing there is worth refusing the message for. It comes before any cutting, which could leave half of one that nothing knows.
+func withoutCredentials(s string) string { return llm.WithoutPasswords(llm.RedactSecrets(s)) }
 
 // shows reports whether there is a page, and not only a thread.
 func (p *PageContext) shows() bool {
@@ -362,7 +361,9 @@ func pagePath(raw string) string {
 	kept := url.Values{}
 	for k, v := range u.Query() {
 		if pageQueryKeys[k] {
-			kept[k] = v
+			for _, s := range v {
+				kept.Add(k, withoutCredentials(s))
+			}
 		}
 	}
 	if len(kept) == 0 {

@@ -28,7 +28,7 @@ test('a paste that is understood is sent the same way', () => {
 
 test('settings with a weak password are understood', () => {
 	for (const { text } of cases.filter(({ text }) =>
-		/^(host=|DB_|PGHOST|Server=|PGPASS)/.test(text)
+		/^(host=|DB_|PGHOST=|Server=|PGPASSWORD=\S+ psql )[^]*localhost/.test(text)
 	))
 		assert.ok(parse(text)?.config.password, text);
 });

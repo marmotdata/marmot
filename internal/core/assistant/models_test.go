@@ -3,6 +3,7 @@ package assistant
 import (
 	"encoding/json"
 	"errors"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -221,6 +222,21 @@ func TestACredentialOnThePageNeverReachesTheModel(t *testing.T) {
 	}
 	if strings.Contains(string(d.Messages[0].Body), "hunter2secret") {
 		t.Errorf("it was stored: %s", d.Messages[0].Body)
+	}
+}
+
+// A search is escaped in the address, and any field can be cut in the middle of a password.
+func TestNoPartOfAPagePassesOnAPassword(t *testing.T) {
+	const address = "postgres://me:kestrel@db.internal/shop"
+	long := strings.Repeat("x", maxPageField-20) + " " + address
+	got := (&PageContext{Path: "/discover?q=" + url.QueryEscape(address), Title: long, Kind: address, ID: long, Detail: strings.Repeat("x", maxPageDetail-20) + " " + address}).clean()
+	for _, s := range []string{got.Path, got.Title, got.Kind, got.ID, got.Detail} {
+		if strings.Contains(s, "kest") {
+			t.Errorf("it passed on %q", s[max(0, len(s)-80):])
+		}
+	}
+	if !strings.HasPrefix(got.Path, "/discover?q=postgres") {
+		t.Errorf("the search is gone: %q", got.Path)
 	}
 }
 
