@@ -21,6 +21,18 @@ type FieldAnnotationsResponse struct {
 
 	// annotations
 	Annotations []*FieldAnnotation `json:"annotations"`
+
+	// column facts
+	ColumnFacts []*ColumnFact `json:"column_facts"`
+
+	// joins
+	Joins []*KnownJoin `json:"joins"`
+
+	// PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.
+	PersonalColumns []*PersonalColumn `json:"personal_columns"`
+
+	// table facts
+	TableFacts *TableFacts `json:"table_facts,omitempty"`
 }
 
 // Validate validates this field annotations response
@@ -28,6 +40,22 @@ func (m *FieldAnnotationsResponse) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateAnnotations(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateColumnFacts(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateJoins(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validatePersonalColumns(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateTableFacts(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -67,11 +95,140 @@ func (m *FieldAnnotationsResponse) validateAnnotations(formats strfmt.Registry) 
 	return nil
 }
 
+func (m *FieldAnnotationsResponse) validateColumnFacts(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.ColumnFacts) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.ColumnFacts); i++ {
+		if m.ColumnFacts[i] == nil {
+			return validate.Required("column_facts"+"."+strconv.Itoa(i), "body", m.ColumnFacts[i])
+		}
+
+		if m.ColumnFacts[i] != nil {
+			if err := m.ColumnFacts[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("column_facts" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("column_facts" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *FieldAnnotationsResponse) validateJoins(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Joins) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Joins); i++ {
+		if m.Joins[i] == nil {
+			return validate.Required("joins"+"."+strconv.Itoa(i), "body", m.Joins[i])
+		}
+
+		if m.Joins[i] != nil {
+			if err := m.Joins[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("joins" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("joins" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *FieldAnnotationsResponse) validatePersonalColumns(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.PersonalColumns) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.PersonalColumns); i++ {
+		if m.PersonalColumns[i] == nil {
+			return validate.Required("personal_columns"+"."+strconv.Itoa(i), "body", m.PersonalColumns[i])
+		}
+
+		if m.PersonalColumns[i] != nil {
+			if err := m.PersonalColumns[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("personal_columns" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("personal_columns" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *FieldAnnotationsResponse) validateTableFacts(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.TableFacts) { // not required
+		return nil
+	}
+
+	if m.TableFacts != nil {
+		if err := m.TableFacts.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("table_facts")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("table_facts")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 // ContextValidate validate this field annotations response based on the context it is used
 func (m *FieldAnnotationsResponse) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.contextValidateAnnotations(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateColumnFacts(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateJoins(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidatePersonalColumns(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateTableFacts(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -105,6 +262,118 @@ func (m *FieldAnnotationsResponse) contextValidateAnnotations(ctx context.Contex
 			}
 		}
 
+	}
+
+	return nil
+}
+
+func (m *FieldAnnotationsResponse) contextValidateColumnFacts(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.ColumnFacts); i++ {
+
+		if m.ColumnFacts[i] != nil {
+
+			if typeutils.IsZero(m.ColumnFacts[i]) { // not required
+				continue
+			}
+
+			if err := m.ColumnFacts[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("column_facts" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("column_facts" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *FieldAnnotationsResponse) contextValidateJoins(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Joins); i++ {
+
+		if m.Joins[i] != nil {
+
+			if typeutils.IsZero(m.Joins[i]) { // not required
+				continue
+			}
+
+			if err := m.Joins[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("joins" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("joins" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *FieldAnnotationsResponse) contextValidatePersonalColumns(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.PersonalColumns); i++ {
+
+		if m.PersonalColumns[i] != nil {
+
+			if typeutils.IsZero(m.PersonalColumns[i]) { // not required
+				continue
+			}
+
+			if err := m.PersonalColumns[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("personal_columns" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("personal_columns" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *FieldAnnotationsResponse) contextValidateTableFacts(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.TableFacts != nil {
+
+		if typeutils.IsZero(m.TableFacts) { // not required
+			return nil
+		}
+
+		if err := m.TableFacts.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("table_facts")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("table_facts")
+			}
+
+			return err
+		}
 	}
 
 	return nil

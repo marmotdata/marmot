@@ -26,8 +26,14 @@ type KnownJoin struct {
 	// columns
 	Columns []string `json:"columns"`
 
+	// ID names the line for turning it off.
+	ID string `json:"id,omitempty"`
+
 	// seen
 	Seen bool `json:"seen,omitempty"`
+
+	// seen in
+	SeenIn string `json:"seen_in,omitempty"`
 
 	// source
 	Source string `json:"source,omitempty"`
@@ -40,6 +46,12 @@ type KnownJoin struct {
 
 	// to mrn
 	ToMrn string `json:"to_mrn,omitempty"`
+
+	// Values is how many different values the columns had, ValuesFound how many of them the other table has, and SeenIn where people's SQL has the join, for who may view that.
+	Values int64 `json:"values,omitempty"`
+
+	// values found
+	ValuesFound int64 `json:"values_found,omitempty"`
 
 	// Why says in a few words what it rests on.
 	Why string `json:"why,omitempty"`

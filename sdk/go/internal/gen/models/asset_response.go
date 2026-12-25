@@ -81,6 +81,9 @@ type AssetResponse struct {
 	// parent mrn
 	ParentMrn string `json:"parent_mrn,omitempty"`
 
+	// PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.
+	PersonalColumns []*PersonalColumn `json:"personal_columns"`
+
 	// Popularity is a level from 0 to 4 from the asset's views over the last 30 days.
 	Popularity int64 `json:"popularity,omitempty"`
 
@@ -110,6 +113,11 @@ type AssetResponse struct {
 
 	// Stale is true when the pipeline that refreshes the asset has missed more than two runs' worth of time.
 	Stale bool `json:"stale,omitempty"`
+
+	// TableFacts is what else is known of a table: the keys its source declares, the lines people turned off and why nothing was counted.
+	TableFacts struct {
+		TableFacts
+	} `json:"table_facts,omitempty"`
 
 	// tags
 	Tags []string `json:"tags"`
@@ -161,7 +169,15 @@ func (m *AssetResponse) Validate(formats strfmt.Registry) error {
 		res = append(res, err)
 	}
 
+	if err := m.validatePersonalColumns(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateSources(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateTableFacts(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -359,6 +375,36 @@ func (m *AssetResponse) validateMrnParts(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *AssetResponse) validatePersonalColumns(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.PersonalColumns) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.PersonalColumns); i++ {
+		if m.PersonalColumns[i] == nil {
+			return validate.Required("personal_columns"+"."+strconv.Itoa(i), "body", m.PersonalColumns[i])
+		}
+
+		if m.PersonalColumns[i] != nil {
+			if err := m.PersonalColumns[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("personal_columns" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("personal_columns" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 func (m *AssetResponse) validateSources(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Sources) { // not required
 		return nil
@@ -384,6 +430,14 @@ func (m *AssetResponse) validateSources(formats strfmt.Registry) error {
 			}
 		}
 
+	}
+
+	return nil
+}
+
+func (m *AssetResponse) validateTableFacts(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.TableFacts) { // not required
+		return nil
 	}
 
 	return nil
@@ -421,7 +475,15 @@ func (m *AssetResponse) ContextValidate(ctx context.Context, formats strfmt.Regi
 		res = append(res, err)
 	}
 
+	if err := m.contextValidatePersonalColumns(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateSources(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateTableFacts(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -596,6 +658,35 @@ func (m *AssetResponse) contextValidateMrnParts(ctx context.Context, formats str
 	return nil
 }
 
+func (m *AssetResponse) contextValidatePersonalColumns(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.PersonalColumns); i++ {
+
+		if m.PersonalColumns[i] != nil {
+
+			if typeutils.IsZero(m.PersonalColumns[i]) { // not required
+				continue
+			}
+
+			if err := m.PersonalColumns[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("personal_columns" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("personal_columns" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 func (m *AssetResponse) contextValidateSources(ctx context.Context, formats strfmt.Registry) error {
 
 	for i := 0; i < len(m.Sources); i++ {
@@ -621,6 +712,11 @@ func (m *AssetResponse) contextValidateSources(ctx context.Context, formats strf
 		}
 
 	}
+
+	return nil
+}
+
+func (m *AssetResponse) contextValidateTableFacts(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

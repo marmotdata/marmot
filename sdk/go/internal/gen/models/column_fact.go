@@ -28,6 +28,9 @@ type ColumnFact struct {
 	// empty
 	Empty int64 `json:"empty,omitempty"`
 
+	// ID names the line for turning it off.
+	ID string `json:"id,omitempty"`
+
 	// other values
 	OtherValues int64 `json:"other_values,omitempty"`
 

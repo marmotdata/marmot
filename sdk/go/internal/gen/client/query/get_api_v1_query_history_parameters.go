@@ -155,6 +155,11 @@ type GetAPIV1QueryHistoryParams struct {
 	// Only queries started before this time (RFC 3339)
 	To *string
 
+	// WithoutMarmot.
+	//
+	// Leave out what Marmot ran by itself, such as counting what a table holds
+	WithoutMarmot *bool
+
 	HTTPClient *http.Client
 
 	inner innerParams
@@ -422,6 +427,17 @@ func (o *GetAPIV1QueryHistoryParams) WithTo(to *string) *GetAPIV1QueryHistoryPar
 // SetTo adds the to to the get API v1 query history params.
 func (o *GetAPIV1QueryHistoryParams) SetTo(to *string) {
 	o.To = to
+}
+
+// WithWithoutMarmot adds the withoutMarmot to the get API v1 query history params.
+func (o *GetAPIV1QueryHistoryParams) WithWithoutMarmot(withoutMarmot *bool) *GetAPIV1QueryHistoryParams {
+	o.SetWithoutMarmot(withoutMarmot)
+	return o
+}
+
+// SetWithoutMarmot adds the withoutMarmot to the get API v1 query history params.
+func (o *GetAPIV1QueryHistoryParams) SetWithoutMarmot(withoutMarmot *bool) {
+	o.WithoutMarmot = withoutMarmot
 }
 
 // WriteToRequest writes these params to a [runtime.ClientRequest].
@@ -732,6 +748,23 @@ func (o *GetAPIV1QueryHistoryParams) WriteToRequest(r runtime.ClientRequest, reg
 		if qTo != "" {
 
 			if err := r.SetQueryParam("to", qTo); err != nil {
+				return err
+			}
+		}
+	}
+
+	if o.WithoutMarmot != nil {
+
+		// query param without_marmot
+		var qrWithoutMarmot bool
+
+		if o.WithoutMarmot != nil {
+			qrWithoutMarmot = *o.WithoutMarmot
+		}
+		qWithoutMarmot := conv.FormatBool(qrWithoutMarmot)
+		if qWithoutMarmot != "" {
+
+			if err := r.SetQueryParam("without_marmot", qWithoutMarmot); err != nil {
 				return err
 			}
 		}

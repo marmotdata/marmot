@@ -74,6 +74,12 @@ type ClientService interface {
 	// DeleteAssetsOwnersContext remove an owner from an asset.
 	DeleteAssetsOwnersContext(ctx context.Context, params *DeleteAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsOwnersOK, error)
 
+	// DeleteAssetsTableFactsIDLine turn off what marmot counted.
+	DeleteAssetsTableFactsIDLine(params *DeleteAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTableFactsIDLineOK, error)
+
+	// DeleteAssetsTableFactsIDLineContext turn off what marmot counted.
+	DeleteAssetsTableFactsIDLineContext(ctx context.Context, params *DeleteAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTableFactsIDLineOK, error)
+
 	// DeleteAssetsTagsID remove tag from asset.
 	DeleteAssetsTagsID(params *DeleteAssetsTagsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTagsIDOK, error)
 
@@ -308,6 +314,12 @@ type ClientService interface {
 	// PutAssetsIDContext update an asset.
 	PutAssetsIDContext(ctx context.Context, params *PutAssetsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsIDOK, error)
 
+	// PutAssetsTableFactsIDLine turn on again what marmot counted.
+	PutAssetsTableFactsIDLine(params *PutAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineOK, error)
+
+	// PutAssetsTableFactsIDLineContext turn on again what marmot counted.
+	PutAssetsTableFactsIDLineContext(ctx context.Context, params *PutAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineOK, error)
+
 	// PutZoneBindings pin a zone binding.
 	PutZoneBindings(params *PutZoneBindingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutZoneBindingsOK, error)
 
@@ -515,6 +527,73 @@ func (a *Client) DeleteAssetsOwnersContext(ctx context.Context, params *DeleteAs
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for deleteAssetsOwners: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// DeleteAssetsTableFactsIDLine turns off what marmot counted.
+//
+// Turns off one line that Marmot counted of a table: a column_facts or joins entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.DeleteAssetsTableFactsIDLineContext] instead.
+func (a *Client) DeleteAssetsTableFactsIDLine(params *DeleteAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTableFactsIDLineOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.DeleteAssetsTableFactsIDLineContext(ctx, params, authInfo, opts...)
+}
+
+// DeleteAssetsTableFactsIDLineContext turns off what marmot counted.
+//
+// Turns off one line that Marmot counted of a table: a column_facts or joins entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told..
+//
+// Do not use the deprecated [DeleteAssetsTableFactsIDLineParams.Context] with this method: it would be ignored.
+func (a *Client) DeleteAssetsTableFactsIDLineContext(ctx context.Context, params *DeleteAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTableFactsIDLineOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewDeleteAssetsTableFactsIDLineParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "deleteAssetsTableFactsIDLine",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/assets/table-facts/{id}/{line}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &DeleteAssetsTableFactsIDLineReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*DeleteAssetsTableFactsIDLineOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for deleteAssetsTableFactsIDLine: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -985,7 +1064,7 @@ func (a *Client) GetAssetsDocumentationMrnContext(ctx context.Context, params *G
 
 // GetAssetsFieldAnnotationsID lists field annotations.
 //
-// Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. The asset response carries the same list as field_annotations..
+// Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. With them come the columns that Marmot treats as personal data and what it counted, both of which go by the markers. The asset response carries the same, the list as field_annotations..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1004,7 +1083,7 @@ func (a *Client) GetAssetsFieldAnnotationsID(params *GetAssetsFieldAnnotationsID
 
 // GetAssetsFieldAnnotationsIDContext lists field annotations.
 //
-// Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. The asset response carries the same list as field_annotations..
+// Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. With them come the columns that Marmot treats as personal data and what it counted, both of which go by the markers. The asset response carries the same, the list as field_annotations..
 //
 // Do not use the deprecated [GetAssetsFieldAnnotationsIDParams.Context] with this method: it would be ignored.
 func (a *Client) GetAssetsFieldAnnotationsIDContext(ctx context.Context, params *GetAssetsFieldAnnotationsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsFieldAnnotationsIDOK, error) {
@@ -3124,6 +3203,73 @@ func (a *Client) PutAssetsIDContext(ctx context.Context, params *PutAssetsIDPara
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for putAssetsID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PutAssetsTableFactsIDLine turns on again what marmot counted.
+//
+// Takes back that a line of a table was turned off, by its id in table_facts.turned_off. Returns what is told now..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PutAssetsTableFactsIDLineContext] instead.
+func (a *Client) PutAssetsTableFactsIDLine(params *PutAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PutAssetsTableFactsIDLineContext(ctx, params, authInfo, opts...)
+}
+
+// PutAssetsTableFactsIDLineContext turns on again what marmot counted.
+//
+// Takes back that a line of a table was turned off, by its id in table_facts.turned_off. Returns what is told now..
+//
+// Do not use the deprecated [PutAssetsTableFactsIDLineParams.Context] with this method: it would be ignored.
+func (a *Client) PutAssetsTableFactsIDLineContext(ctx context.Context, params *PutAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPutAssetsTableFactsIDLineParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "putAssetsTableFactsIDLine",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/assets/table-facts/{id}/{line}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PutAssetsTableFactsIDLineReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PutAssetsTableFactsIDLineOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for putAssetsTableFactsIDLine: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
