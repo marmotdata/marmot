@@ -187,3 +187,32 @@ func TestTheTotalsFollowEveryChange(t *testing.T) {
 		assert.Zero(t, wrong, change)
 	}
 }
+
+// Two assets with a link each way move at the same moment, as when two pipelines each find theirs under a new name: neither locks the other out and both links follow.
+func TestAssetsLinkedBothWaysMoveAtOnce(t *testing.T) {
+	db := pgtest.TempDB(t)
+	repo := NewPostgresRepository(db, quietRecorder{})
+	_, err := db.Exec(t.Context(), `INSERT INTO lineage_events (event_id, event_time, event_type, event_data) VALUES ('11111111-1111-4111-8111-111111111111', now(), 'COMPLETE', '{}')`)
+	require.NoError(t, err)
+	for i := range 60 {
+		one, two := "one"+strconv.Itoa(i), "two"+strconv.Itoa(i)
+		for _, id := range []string{one, two} {
+			_, err = db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1::text, $1::text, 'mrn://asset/table/postgresql/' || $1::text, 'Table', '{PostgreSQL}', 'p')`, id)
+			require.NoError(t, err)
+		}
+		_, err = db.Exec(t.Context(), `INSERT INTO lineage_edges (event_id, source_mrn, target_mrn, type)
+			SELECT '11111111-1111-4111-8111-111111111111', 'mrn://asset/table/postgresql/' || a, 'mrn://asset/table/postgresql/' || b, 'FEEDS' FROM (VALUES ($1::text, $2::text), ($2::text, $1::text)) v (a, b)`, one, two)
+		require.NoError(t, err)
+
+		var wg sync.WaitGroup
+		for _, id := range []string{one, two} {
+			wg.Go(func() {
+				assert.NoError(t, repo.MoveMRN(context.Background(), id, "mrn://asset/table/postgresql/new."+id, "renamed"))
+			})
+		}
+		wg.Wait()
+	}
+	var followed int
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT count(*) FROM lineage_edges WHERE source_mrn LIKE '%/new.%' AND target_mrn LIKE '%/new.%'`).Scan(&followed))
+	assert.Equal(t, 120, followed)
+}

@@ -329,6 +329,10 @@ func (r *PostgresRepository) MoveMRN(ctx context.Context, assetID, newMRN, reaso
 	if _, err := tx.Exec(ctx, `DELETE FROM mrn_aliases WHERE alias = $1`, newMRN); err != nil {
 		return fmt.Errorf("clearing alias: %w", err)
 	}
+	// The new MRN goes to the links below by the foreign keys, first the ones that leave the asset and then the ones that reach it, so two assets linked both ways and moved at once would wait for each other: both take their links in one order.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM lineage_edges WHERE source_mrn = $1 OR target_mrn = $1 ORDER BY id FOR UPDATE`, oldMRN); err != nil {
+		return fmt.Errorf("locking the links: %w", err)
+	}
 	if _, err := tx.Exec(ctx, `UPDATE assets SET mrn = $2, updated_at = NOW() WHERE id = $1`, assetID, newMRN); err != nil {
 		if isUniqueViolation(err) {
 			return ErrConflict
