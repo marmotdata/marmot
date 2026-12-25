@@ -1480,7 +1480,7 @@
 	"assistant_chart_multiples_label": "Line charts of {y} by {x}, one for each {series}, on one scale: {items}.",
 	"assistant_chart_other": "{count} other {things}",
 	"assistant_chart_others": "{count} others",
-	"assistant_chart_others_shown": "{count} others of those shown",
+	"assistant_chart_others_shown": "{count} others shown",
 	"assistant_chart_partial": "Leaves out {period}, which isn't over yet.",
 	"assistant_chart_show_table": "Show table",
 	"assistant_chart_span": "{from} to {to}",
