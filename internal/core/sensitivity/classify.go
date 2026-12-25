@@ -149,7 +149,10 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 	}
 	// A plan can leave out a table that the query reads all the same, and what is marked on that one would go unseen.
 	setting := func(key string) (string, bool) { return c.setting(ctx, o.Source, key) }
-	unsure := doubtOf(o.Statement, named, setting)
+	unsure, aliases := namesIn(o.Statement, named, setting, false)
+	if slices.ContainsFunc(named, dotsIntoColumns) {
+		aliases = nil
+	}
 	if held.Class == Clean && onlyCounts(o.Statement, o.Columns, counted) {
 		for i := range counted {
 			counted[i].Tags = []string{"confidential"}
@@ -172,7 +175,7 @@ func (c *classifier) rows(ctx context.Context, o Origin) Held {
 		}
 	}
 	if held.Class == Clean {
-		if word := unlistedColumn(o.Statement, tables); word != "" {
+		if word := unlistedColumn(o.Statement, tables, aliases); word != "" {
 			return Held{Class: Sensitive, Why: "Ran a query" + on + " that names a column for " + word}
 		}
 	}
@@ -282,15 +285,11 @@ func listedWord(name string, ws []string) string {
 	return cmp.Or(matchList(ws, sensitiveColumns), matchList(ws, sensitiveNames))
 }
 
-// unlistedColumn is the word that makes a name in a statement sensitive, or "". A column can be in the database and not in the catalogue, which was read before it came or after it went, and an alias would hide it. Names of tables, and names the statement gives with AS or WITH, are not columns.
-func unlistedColumn(statement string, tables []Asset) string {
+// unlistedColumn is the word that makes a name in a statement sensitive, or "". A column can be in the database and not in the catalogue, which was read before it came or after it went, and an alias would hide it. Names of tables, names the statement gives with AS or WITH, and aliases of tables before a column that is known are not columns.
+func unlistedColumn(statement string, tables []Asset, aliases []tableAlias) string {
 	statement, _ = withoutComments(divided(statement, tables))
 	toks, written, _ := strictTokens(statement)
-	var given []string
 	inDouble := slices.ContainsFunc(tables, stringsInDouble)
-	for _, a := range tables {
-		given = append(slices.Concat(given, tableNames(a)), pathOf(strings.ToLower(a.MRN))...)
-	}
 	is := func(i int, text string) bool {
 		return i >= 0 && i < len(toks) && toks[i].text == text && toks[i].kind != quotedToken
 	}
@@ -311,12 +310,34 @@ func unlistedColumn(statement string, tables []Asset) string {
 		}
 		return false
 	}
-	for i, t := range toks {
-		if is(i-1, "with") || is(i+1, "as") && (is(i+2, "(") || is(i+2, "materialized") || is(i+2, "not")) || is(i-1, "as") && !madeOf(i-1, t.text) {
-			given = append(given, t.text)
+	// names are those that are no columns of a table, and columns those that may follow the alias of a query
+	names := func() (given, columns []string) {
+		for _, a := range tables {
+			given = append(slices.Concat(given, tableNames(a)), pathOf(strings.ToLower(a.MRN))...)
+			columns = append(columns, columnNamesOf(a)...)
 		}
+		for i, t := range toks {
+			switch {
+			case slices.ContainsFunc(aliases, func(a tableAlias) bool { return a.at == i }):
+			case is(i-1, "with") || is(i+1, "as") && (is(i+2, "(") || is(i+2, "materialized") || is(i+2, "not")) || is(i-1, "as") && !madeOf(i-1, t.text):
+				given, columns = append(given, t.text), append(columns, t.text)
+			case is(i-1, ")") && t.kind == wordToken && (is(i+1, ",") || is(i+1, "from")) && !madeOf(i, t.text):
+				// Named without AS
+				columns = append(columns, t.text)
+			}
+		}
+		return given, columns
+	}
+	given, columns := names()
+	if slices.ContainsFunc(given, func(name string) bool { return sensitiveColumnWord(name) != "" }) {
+		// Such a name hides a column of the same name anywhere in the statement, so no alias is let through as well
+		aliases = nil
+		given, columns = names()
 	}
 	for i, t := range toks {
+		if slices.ContainsFunc(aliases, func(a tableAlias) bool { return a.names(toks, i, columns) }) {
+			continue
+		}
 		if t.kind != wordToken && t.kind != quotedToken || slices.Contains(given, t.text) || inDouble && written[i][0] == '"' {
 			continue
 		}
@@ -330,6 +351,11 @@ func unlistedColumn(statement string, tables []Asset) string {
 // stringsInDouble reports whether the source of an asset reads what is in double quotes as a string.
 func stringsInDouble(a Asset) bool {
 	return slices.Contains([]string{"mysql", "mariadb", "bigquery"}, providerOf(a.MRN))
+}
+
+// dotsIntoColumns reports whether a.b may be the field b of a column a, even beside a table with the alias a, as in ClickHouse, DuckDB and BigQuery. Only sources known to have no such thing are left out.
+func dotsIntoColumns(a Asset) bool {
+	return !slices.Contains([]string{"postgresql", "postgres", "timescale", "mysql", "mariadb", "sqlite"}, providerOf(a.MRN))
 }
 
 // tableNames is what a statement may call a table: the last part of its name and of its MRN, in lower case.
