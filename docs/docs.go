@@ -26165,7 +26165,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "column_facts": {
-                    "description": "ColumnFacts are what Marmot counted in the table's columns by itself, each with when; absent for a source it does not check.",
+                    "description": "ColumnFacts are what Marmot counted in the table's columns by itself, each with when; absent for a source it does not check and for callers without an account.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/ColumnFact"

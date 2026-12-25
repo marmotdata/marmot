@@ -25,7 +25,7 @@ type AssetResponse struct {
 	// column count
 	ColumnCount int64 `json:"column_count,omitempty"`
 
-	// ColumnFacts are what Marmot counted in the table's columns by itself, each with when; absent for a source it does not check.
+	// ColumnFacts are what Marmot counted in the table's columns by itself, each with when; absent for a source it does not check and for callers without an account.
 	ColumnFacts []*ColumnFact `json:"column_facts"`
 
 	// created at

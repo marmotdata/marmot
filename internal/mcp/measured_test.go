@@ -8,8 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
@@ -51,6 +53,11 @@ func TestWhatWasCountedIsOnTheCardAndBesideAResult(t *testing.T) {
 	res, _, err := tc.queryData(context.Background(), nil, QueryDataInput{Source: "shop", Statement: "SELECT avg(qty) FROM order_lines"})
 	require.NoError(t, err)
 	assert.Contains(t, resultString(res), "qty had no value (NULL) in 40% of rows (counted on ")
+
+	tc.principal = auth.NewUserPrincipal(common.GetAnonymousUser("admin"))
+	card = must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{ID: a1}))
+	assert.Contains(t, card, "- qty: integer")
+	assert.NotContains(t, card, "40%", "somebody without an account")
 }
 
 // joined is a join Marmot counted between two tables, as it is kept.

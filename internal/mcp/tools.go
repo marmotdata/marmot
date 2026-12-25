@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
@@ -888,7 +889,12 @@ func (tc *ToolContext) writeAppliedKnowledge(ctx context.Context, b *strings.Bui
 // factsOf is what the catalogue knows of a table, and what people marked on its columns.
 func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.Table, []assetdetail.FieldAnnotation) {
 	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata)
-	measured, err := tc.measured.Of(ctx, a)
+	var measured []tablefacts.Measured
+	var err error
+	// What comes from a table's rows is not for people without an account
+	if !common.IsVisitor(tc.principal) {
+		measured, err = tc.measured.Of(ctx, a)
+	}
 	if err != nil {
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what was measured of a table's columns")
 	}

@@ -29,6 +29,10 @@ MARMOT_AUTH_ANONYMOUS_ROLE=user
 
 The `user` role reads assets, the glossary, ingestion runs, teams and metrics. To show less, [create a role](access-control.md#roles) with only the permissions you want public, such as `assets:view` and `glossary:view`, and name it in `role`.
 
+## What visitors don't see
+
+People who browse without signing in don't see what Marmot [counted in a table's columns](../data-queries.md#tables-marmot-checks-by-itself), such as the values a status takes, how many rows have each and how often a column is empty. They do see the table's columns, keys, joins and number of rows, as far as the role allows. Everyone with an account who can see the table sees the counts too.
+
 ## Next steps
 
 - [Users, roles and access](access-control.md): what each permission allows.

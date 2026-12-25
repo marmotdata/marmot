@@ -364,7 +364,8 @@ definitions:
         type: integer
       column_facts:
         description: ColumnFacts are what Marmot counted in the table's columns by
-          itself, each with when; absent for a source it does not check.
+          itself, each with when; absent for a source it does not check and for callers
+          without an account.
         items:
           $ref: '#/definitions/ColumnFact'
         type: array

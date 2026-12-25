@@ -42,7 +42,7 @@ class AssetResponse(BaseModel):
     column_count: StrictInt | None = None
     column_facts: list[ColumnFact] | None = Field(
         default=None,
-        description="ColumnFacts are what Marmot counted in the table's columns by itself, each with when; absent for a source it does not check.",
+        description="ColumnFacts are what Marmot counted in the table's columns by itself, each with when; absent for a source it does not check and for callers without an account.",
     )
     created_at: StrictStr | None = None
     created_by: StrictStr | None = None
