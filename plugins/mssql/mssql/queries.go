@@ -34,6 +34,8 @@ type databaseInfo struct {
 	State         string
 	RecoveryModel string
 	Owner         string
+	// CanOpen is false for a database that is offline or restoring and for one the login has no rights to.
+	CanOpen bool
 }
 
 // schemaInfo is one schema, with its owner and MS_Description if it has one.
@@ -129,18 +131,17 @@ func (s *Source) queryServerInfo(ctx context.Context) (serverInfo, error) {
 	return info, nil
 }
 
-// queryDatabases lists the databases this login can actually open. Offline and
-// restoring databases are excluded by state, and HAS_DBACCESS drops the ones
-// the login has no rights to, which would otherwise fail on connect.
+// queryDatabases lists the databases of the instance and says which of them
+// this login can open.
 func (s *Source) queryDatabases(ctx context.Context) ([]databaseInfo, error) {
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
 	rows, err := s.db.QueryContext(queryCtx, `
 		SELECT d.name, d.database_id, d.create_date, d.collation_name,
-		       d.state_desc, d.recovery_model_desc, SUSER_SNAME(d.owner_sid) AS owner
+		       d.state_desc, d.recovery_model_desc, SUSER_SNAME(d.owner_sid) AS owner,
+		       CASE WHEN d.state = 0 AND HAS_DBACCESS(d.name) = 1 THEN 1 ELSE 0 END AS can_open
 		FROM sys.databases d
-		WHERE d.state = 0 AND HAS_DBACCESS(d.name) = 1
 		ORDER BY d.name`)
 	if err != nil {
 		return nil, fmt.Errorf("querying databases: %w", err)
@@ -154,7 +155,7 @@ func (s *Source) queryDatabases(ctx context.Context) ([]databaseInfo, error) {
 			collation, state, recovery, owner sql.NullString
 		)
 		if err := rows.Scan(&info.Name, &info.DatabaseID, &info.CreateDate,
-			&collation, &state, &recovery, &owner); err != nil {
+			&collation, &state, &recovery, &owner, &info.CanOpen); err != nil {
 			return nil, fmt.Errorf("scanning database row: %w", err)
 		}
 		info.Collation = collation.String

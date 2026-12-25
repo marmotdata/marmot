@@ -4,6 +4,8 @@ No ODBC driver is needed on the host. For Windows authentication, give the login
 
 A session is bound to one database, so the plugin opens one connection per database the login can open. Two databases can hold the same schema and object name, so tables, views and routines are identified in their MRN by `database.schema.object`. Set `zone` to a short name such as `prod-eu` when you run two servers of the same kind, and it becomes part of every MRN. The name is one you choose, not a cloud availability zone.
 
+A database the login can see but not open is listed without its tables. If an earlier run could read it, what that run found stays until the login can open it again. To leave a database out, add it to `exclude_databases`.
+
 Descriptions come from `MS_Description` extended properties on schemas, tables, views and columns, since SQL Server has no `COMMENT ON`.
 
 With `discover_foreign_keys` on, the default, each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`.

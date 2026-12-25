@@ -57,7 +57,7 @@ type Config struct {
 
 	// Signing in with Marmot's identity to Azure SQL, instead of a login
 	Azure    *pluginsdk.AzureDatabaseIdentity `json:"azure,omitempty" label:"Azure" description:"The app registration or managed identity to connect to Azure SQL as"`
-	Database string                           `json:"database" description:"Discover only this database. Leave empty to discover every database the login can open"`
+	Database string                           `json:"database" description:"Discover only this database. Leave empty to discover every database on the server. One the login cannot open is listed without its tables"`
 
 	ExcludeDatabases []string `json:"exclude_databases" group:"Discovery" description:"Databases to skip" default:"[\"master\",\"model\",\"msdb\",\"tempdb\"]"`
 	ExcludeSchemas   []string `json:"exclude_schemas" group:"Discovery" description:"Schemas to skip" default:"[\"sys\",\"INFORMATION_SCHEMA\",\"guest\",\"db_owner\",\"db_accessadmin\",\"db_securityadmin\",\"db_ddladmin\",\"db_backupoperator\",\"db_datareader\",\"db_datawriter\",\"db_denydatareader\",\"db_denydatawriter\"]"`
@@ -224,7 +224,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	databases = s.selectDatabases(databases)
 	// A configured database the login cannot open would otherwise read as one with nothing in it, withdrawing everything it held.
-	if len(databases) == 0 && s.config.Database != "" {
+	if s.config.Database != "" && (len(databases) == 0 || !databases[0].CanOpen) {
 		return nil, fmt.Errorf("database %s was not found or the login cannot open it", s.config.Database)
 	}
 	if len(databases) == 0 {
@@ -235,6 +235,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	// A database that cannot be read fails the run, so its assets are never withdrawn because of a denied read.
 	for _, database := range databases {
+		if !database.CanOpen {
+			log.Info().Str("database", database.Name).Str("state", database.State).Msg("The login cannot open this database, so nothing in it was read")
+			result.assets = append(result.assets, s.closedDatabaseAsset(database, server))
+			continue
+		}
 		if err := s.discoverDatabase(ctx, database, server, result); err != nil {
 			return nil, fmt.Errorf("discovering database %s: %w", database.Name, err)
 		}
@@ -458,6 +463,15 @@ func (s *Source) discoverDatabase(ctx context.Context, database databaseInfo, se
 	}
 
 	return nil
+}
+
+// closedDatabaseAsset is a database the login sees and cannot open. It is sent without anything in it, and Marmot keeps what earlier runs found in a database that arrives empty.
+func (s *Source) closedDatabaseAsset(database databaseInfo, server serverInfo) pluginsdk.Asset {
+	asset := s.databaseAsset(database, server, 0, 0, 0)
+	for _, count := range []string{"schema_count", "table_count", "view_count"} {
+		delete(asset.Metadata, count)
+	}
+	return asset
 }
 
 func (s *Source) databaseAsset(database databaseInfo, server serverInfo, schemaCount, tableCount, viewCount int) pluginsdk.Asset {
