@@ -170,6 +170,8 @@ type meaning struct {
 	part, own, login, named, other, bare bool
 	// role is whether it has a sign of roles, and age and account whether it is what people have beside a name. Shops have a telephone and an email address there as well.
 	role, age, account bool
+	// key is whether it holds the ID of something.
+	key bool
 	// someone is whether it holds the name of a customer or the like, and someoneInText whether it does when it holds text.
 	someone, someoneInText bool
 	// tells is whether it tells one person from the next, shared whether many people have it in common and thing whether it is of what an order or a book is.
@@ -228,6 +230,7 @@ func readName(name string) meaning {
 
 	_, _, alone := rolesAlone.in(n)
 	m.role = !m.aggregate && (alone || roles.anywhere(n))
+	m.key = slices.Contains(ws, "id")
 	m.age = slices.Contains([]string{" age ", " alter ", " edad ", " leeftijd "}, n)
 	m.account = m.sensitive == "iban" || m.sensitive == "bank account"
 
@@ -239,13 +242,14 @@ func readName(name string) meaning {
 	}
 	m.tells = matchList(ws, onePerson) != "" || m.named || m.part || m.own || m.login || people.anywhere(n)
 
-	// The name or the code of a shop is as much of a shop as it is
-	if len(ws) > 1 && slices.Contains([]string{"code", "cd", "name"}, ws[len(ws)-1]) {
-		ws = ws[:len(ws)-1]
-	}
 	if len(ws) > 0 {
 		last := ws[len(ws)-1]
-		m.shared, m.thing = slices.Contains(Kinds, last) || slices.Contains(sharedBy, last), slices.Contains(ofThings, last)
+		m.thing = slices.Contains(ofThings, last)
+		// The name or the code of a shop is as much of a shop as it is
+		if len(ws) > 1 && slices.Contains([]string{"code", "cd", "name"}, last) {
+			last = ws[len(ws)-2]
+		}
+		m.shared, m.thing = slices.Contains(Kinds, last) || slices.Contains(sharedBy, last), m.thing || slices.Contains(ofThings, last)
 	}
 	return m
 }
@@ -253,6 +257,8 @@ func readName(name string) meaning {
 // peopleIn is what a table has to do with people: it is about them, it holds some beside what it is about, or neither.
 type peopleIn struct {
 	about, holds bool
+	// belongs is whether its rows are of people it only has the IDs of, such as the marks of a pupil. Its text is as open as any, and no values of it are told but common words.
+	belongs bool
 	// because is what tells that it holds people, to follow the name of the table.
 	because string
 	// beside is whether the name of its own that a row has is not a person's.
@@ -286,10 +292,10 @@ func (a Asset) namedForPeople() bool {
 	})
 }
 
-// HoldsPeople reports whether a table is about people or its columns say that it holds some.
+// HoldsPeople reports whether a table is about people or its columns say that it holds some, or that its rows are of some.
 func (a Asset) HoldsPeople() bool {
 	who := a.people()
-	return who.about || who.holds && who.because != unknownLetters
+	return who.about || who.belongs || who.holds && who.because != unknownLetters
 }
 
 // judged is the assets with what each has to do with people to be worked out once, which is asked again for every column.
@@ -330,7 +336,7 @@ var knownLetters = append([]*unicode.RangeTable{unicode.Latin, unicode.Cyrillic,
 func (a Asset) peopleBeside() peopleIn {
 	var part, own, named, login string
 	var role, known, beside string
-	other, signIns, bare := false, 0, false
+	other, signIns, bare, belongs := false, 0, false, false
 	for _, c := range a.Columns {
 		m := meaningOf(c.Name)
 		switch {
@@ -346,6 +352,8 @@ func (a Asset) peopleBeside() peopleIn {
 		case m.login:
 			login = cmp.Or(login, c.Name)
 			signIns++
+		case m.role && m.key:
+			belongs = true
 		case m.role:
 			role = cmp.Or(role, c.Name)
 		case m.justName:
@@ -371,7 +379,7 @@ func (a Asset) peopleBeside() peopleIn {
 	case strings.ContainsFunc(a.Name, func(r rune) bool { return unicode.IsLetter(r) && !unicode.In(r, knownLetters...) }):
 		return peopleIn{holds: true, because: unknownLetters}
 	}
-	return peopleIn{}
+	return peopleIn{belongs: belongs}
 }
 
 // tellsOnePerson reports whether a column names someone, tells one person from the next in a table that is about people or whose name has letters that the lists of words may not know it by, or may hold what was written of one of the people a table holds. Marmot counts no such text, so it is taken to be of them unless its name says otherwise.

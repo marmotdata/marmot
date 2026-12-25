@@ -24,7 +24,7 @@ func judge(t *testing.T, statement, columns string, a Asset) Held {
 }
 
 func TestATableOfSomethingElseIsReadForAllButThePeopleInIt(t *testing.T) {
-	orders := typed("postgresql", "orders", "id integer, order_number text, status text, source text, product_name text, total numeric, paid boolean, buyer_first_name text, remarks text, created_at timestamp")
+	orders := typed("postgresql", "orders", "id integer, order_number text, status text, source text, product_name text, total numeric, paid boolean, buyer_first_name text, promo_code text, remarks text, created_at timestamp")
 	bookings := typed("postgresql", "bookings", "id integer, room_type text, first_name text, last_name text, date_of_birth date, nights integer, price numeric, arrives date, wishes text")
 	products := typed("postgresql", "products", "id integer, name text, category text, price numeric, designer_first_name text, designer_last_name text")
 	books := typed("postgresql", "books", "id integer, title text, author text, genre text, author_last_name text, pages integer")
@@ -38,6 +38,7 @@ func TestATableOfSomethingElseIsReadForAllButThePeopleInIt(t *testing.T) {
 		{orders, "SELECT order_number, total FROM orders ORDER BY total DESC LIMIT 5", "order_number,total"},
 		{orders, "SELECT source, count(*) FROM orders WHERE paid GROUP BY source", "source,count"},
 		{orders, "SELECT product_name, sum(total) AS sum FROM orders GROUP BY product_name", "product_name,sum"},
+		{orders, "SELECT promo_code, count(*) FROM orders GROUP BY promo_code", "promo_code,count"},
 		{bookings, "SELECT room_type, avg(price) AS price FROM bookings GROUP BY room_type", "room_type,price"},
 		{bookings, "SELECT arrives, nights, price FROM bookings", "arrives,nights,price"},
 		{products, "SELECT name, price FROM products ORDER BY price DESC LIMIT 5", "name,price"},
@@ -175,6 +176,9 @@ func TestARoleOrAnAgeSaysThatATableHoldsPeople(t *testing.T) {
 	} {
 		assert.False(t, typed("postgresql", table, columns).HoldsPeople(), table)
 	}
+	marks := typed("postgresql", "notes", "id integer, id_eleve integer, matiere text")
+	assert.True(t, marks.HoldsPeople())
+	assert.Equal(t, Clean, judge(t, "SELECT matiere, count(*) FROM notes GROUP BY matiere", "matiere,count", marks).Class)
 	debtors := typed("postgresql", "debtors", "id integer, name text, iban text, balance numeric, remarks text")
 	assert.Equal(t, Clean, judge(t, "SELECT name, balance FROM debtors", "name,balance", debtors).Class)
 	assert.Equal(t, "Read debtors.remarks, because debtors.iban may be a person's", judge(t, "SELECT remarks FROM debtors", "remarks", debtors).Why)
