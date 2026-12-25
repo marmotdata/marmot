@@ -468,7 +468,11 @@ func (s *Service) SendPieces(ctx context.Context, c Caller, id string, said []mo
 	if page != nil && page.Thread != nil {
 		q.named = append(q.named, page.Thread.named(state.nonce))
 	}
-	turn := modelconn.Turn{Results: results, Text: slices.Concat(undone, stayNote, cardNote, userTurn(ctx, state.nonce, c, said, page, now.UTC().Format("Monday 2 January 2006")))}
+	var access []modelconn.Piece
+	if sess.mayNotQuery {
+		access = note(readsOnlyCatalogue)
+	}
+	turn := modelconn.Turn{Results: results, Text: slices.Concat(undone, stayNote, cardNote, access, userTurn(ctx, state.nonce, c, said, page, now.UTC().Format("Monday 2 January 2006")))}
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.TurnTimeout)
 	defer cancel()
 	// A tool a message plainly asks for gets the message alone, and one in a thread may mean what the thread says
@@ -929,9 +933,6 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		hints := hintText(matches, q.page) + sizeNote(q.text) + averageNote(q.text) + liveNote(q.text, sess.extra[toolFindActions]) + credentialNote(q.credential)
 		if s.docs != nil {
 			hints += howToNote(q.text, s.cfg.DocsEdition)
-		}
-		if takesQuery(q.text, q.page) && sess.mayNotQuery() {
-			hints += "\n\n(" + noQueryAccess + ")"
 		}
 		turn.Text = slices.Concat(turn.Text, note(hints))
 		check = newSelfCheck(q.text, matches, lexical)
@@ -2432,7 +2433,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			return fail(fmt.Sprintf("%s is an operation, not a tool: call call_api with operation %q and its parameters", call.Name, op.Name))
 		}
 	}
-	if (call.Name == "query_data" || call.Name == "list_queryable_sources") && sess.mayNotQuery() {
+	if (call.Name == "query_data" || call.Name == "list_queryable_sources") && sess.mayNotQuery {
 		return fail(noQueryAccess)
 	}
 	return fail(fmt.Sprintf("there is no tool %q", call.Name))

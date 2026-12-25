@@ -3,6 +3,8 @@ package assistant
 import (
 	"context"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -46,60 +48,65 @@ func TestAChangeIsOfferedUnlessTheRouteRefusesThePerson(t *testing.T) {
 	}
 }
 
-// Someone whose role allows no queries has no tool for them, and the model is told that this is why, where the question takes one and where it calls the tool all the same.
+// Someone whose role allows no queries has no tool for them. The model is told so with every message of theirs, in the same words whatever they ask, and why when it calls the tool all the same. What it reads for anyone else is what it reads where nothing is checked, to the byte.
 func TestWhyThereIsNoQueryIsSaid(t *testing.T) {
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "marmot-catalog", Version: "test"}, nil)
 	mcpsdk.AddTool(server, &mcpsdk.Tool{Name: "search", Description: "Search.", Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true}},
 		func(context.Context, *mcpsdk.CallToolRequest, filteredSearchIn) (*mcpsdk.CallToolResult, any, error) {
 			return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "Nothing in Marmot matches."}}}, nil, nil
 		})
-	const billed, owner = "How much did we bill clients last month?", "Who owns the orders table?"
-	for name, c := range map[string]struct {
-		question     string
-		status       int
-		note, result bool
-	}{
-		"a figure, may not query":       {billed, http.StatusForbidden, true, true},
-		"a figure, queries are off":     {billed, http.StatusNotFound, false, false},
-		"a figure, may query":           {billed, http.StatusNoContent, false, false},
-		"no figure, may not query":      {owner, http.StatusForbidden, false, true},
-		"a figure, session has run out": {billed, http.StatusUnauthorized, false, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			h := newHarness(t, PlanLimits{},
-				calls(call("q1", "query_data", queryIn{Source: "shop", Statement: "SELECT sum(amount) FROM bills"})),
-				answer("Your role does not allow you to query data."),
-			)
-			h.api.mcp = mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return server }, &mcpsdk.StreamableHTTPOptions{Stateless: true})
+	dataTags := regexp.MustCompile(`data-[0-9a-f]{32}`)
+	questions := []string{"How much did we bill clients last month?", "how much money did we make", "Who owns the orders table?", "Hello"}
+	// heard is what the model read with each question of one conversation, and what its call of the tool heard in the first
+	heard := func(t *testing.T, status int) (said []string, result string) {
+		h := newHarness(t, PlanLimits{}, calls(call("q1", "query_data", queryIn{Source: "shop", Statement: "SELECT sum(amount) FROM bills"})))
+		h.api.mcp = mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return server }, &mcpsdk.StreamableHTTPOptions{Stateless: true})
+		if status != 0 {
 			h.svc.SetAccess(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodGet || r.URL.Path != "/api/v1/query/sources" {
 					t.Errorf("asked about %s %s", r.Method, r.URL.Path)
 				}
-				w.WriteHeader(c.status)
+				w.WriteHeader(status)
 			}))
-			if err := h.svc.Send(t.Context(), h.alice, "", c.question, nil, &events{}); err != nil {
+		}
+		id := ""
+		for _, q := range questions {
+			e := &events{}
+			if err := h.svc.Send(t.Context(), h.alice, id, q, nil, e); err != nil {
 				t.Fatal(err)
 			}
-			if got := strings.Contains(h.model.Turns[0].Text, noQueryAccess); got != c.note {
-				t.Errorf("told with the question: %t", got)
+			if id == "" {
+				id = conversationID(t, e)
 			}
-			if c.question == billed && strings.Contains(h.model.Turns[0].Text, "assets:query") {
-				t.Error("it names a permission")
+		}
+		for _, turn := range h.model.Turns {
+			if strings.Contains(turn.Text, "username alice") {
+				// Each conversation has a data tag of its own
+				said = append(said, dataTags.ReplaceAllString(turn.Text, "data-n"))
 			}
-			if r := h.model.Turns[1].Results; len(r) != 1 || !r[0].IsError || strings.Contains(r[0].Content, noQueryAccess) != c.result {
-				t.Errorf("the call heard %+v", r)
+		}
+		if len(said) != len(questions) {
+			t.Fatalf("%d messages reached the model", len(said))
+		}
+		return said, h.model.Turns[1].Results[0].Content
+	}
+	plain, unknown := heard(t, 0)
+	for name, status := range map[string]int{"may query": http.StatusNoContent, "queries are off": http.StatusNotFound, "session has run out": http.StatusUnauthorized} {
+		t.Run(name, func(t *testing.T) {
+			if said, result := heard(t, status); !slices.Equal(said, plain) || result != unknown {
+				t.Errorf("read %q and %q, not %q and %q", said, result, plain, unknown)
 			}
 		})
 	}
-}
-
-func TestTakesQuery(t *testing.T) {
-	for question, want := range map[string]bool{
-		"How much did we bill clients last month?": true, "What did we bill clients last month?": true, "What was our revenue last month?": true, "Which customer spent the most in November?": true,
-		"Who owns the orders table?": false, "Tag this pii": false, "What needs my attention today?": false, "How many assets do we have in the catalogue?": false, "What is the biggest table?": false,
-	} {
-		if got := takesQuery(question, nil); got != want {
-			t.Errorf("%q: %t", question, got)
+	t.Run("may not query", func(t *testing.T) {
+		said, result := heard(t, http.StatusForbidden)
+		for i := range said {
+			if strings.Count(said[i], readsOnlyCatalogue) != 1 || strings.Replace(said[i], readsOnlyCatalogue, "", 1) != plain[i] {
+				t.Errorf("read %q, not %q and the sentence once", said[i], plain[i])
+			}
 		}
-	}
+		if result != noQueryAccess {
+			t.Errorf("the call heard %q", result)
+		}
+	})
 }

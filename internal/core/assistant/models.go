@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -71,8 +70,8 @@ type session struct {
 	tools  []llm.ToolDef
 	// prepares says that the person may add a source, and so is offered prepare_connection.
 	prepares bool
-	// mayNotQuery says that the person's role is why there is no query_data, and not that this Marmot runs no queries. It asks once, when first needed.
-	mayNotQuery func() bool
+	// mayNotQuery says that the person's role is why there is no query_data, and not that this Marmot runs no queries.
+	mayNotQuery bool
 	// extra names the tools that come from ExtraTools.
 	extra map[string]bool
 	// chat is the turn's context on its model, nil until it is opened.
@@ -111,9 +110,7 @@ func (s *Service) open(ctx context.Context, c Caller) (*session, error) {
 		log.Warn().Err(err).Msg("The assistant runs without catalog tools")
 		sess.cat = nil
 	}
-	sess.mayNotQuery = sync.OnceValue(func() bool {
-		return !sess.cat.has("query_data") && sess.tr.refuses(ctx, http.MethodGet, "/api/v1/query/sources", nil)
-	})
+	sess.mayNotQuery = !sess.cat.has("query_data") && sess.tr.refuses(ctx, http.MethodGet, "/api/v1/query/sources", nil)
 	sess.tools = append(catalogDefs(sess.cat), ownTools(ops)...)
 	if s.sources != nil && mayConnect(c) {
 		sess.prepares = true

@@ -38,7 +38,7 @@ type review struct {
 	// canQuery reports whether there is a query_data to call.
 	canQuery bool
 	// mayNotQuery reports that the person's role is why there is none.
-	mayNotQuery func() bool
+	mayNotQuery bool
 	// failure is the last query's error, empty once one succeeds.
 	failure string
 	// worked is set once a query of the turn succeeded.
@@ -247,7 +247,7 @@ func (r *review) figuresAgain(figures []string) string {
 	}
 	list := strings.Join(figures, " and ")
 	switch {
-	case !r.canQuery && r.mayNotQuery != nil && r.mayNotQuery():
+	case r.mayNotQuery:
 		return fmt.Sprintf("Your answer gives %s, which nothing you read holds. %s", list, noQueryAccess)
 	case r.failure != "":
 		return fmt.Sprintf("Your answer gives %s, but no query succeeded, so nothing holds that. The last query failed: %s. Put the statement right, with the table and column names fetch gives, and call query_data again. If it cannot be answered, say so and why in one or two sentences, with no figure.", list, r.failure)
@@ -307,7 +307,7 @@ func (r *review) nothingBehind() bool {
 func (r *review) noFigure() string {
 	why, then := "the model ran no query for it", "ask again and name the table that holds it"
 	switch {
-	case !r.canQuery && r.mayNotQuery != nil && r.mayNotQuery():
+	case r.mayNotQuery:
 		why, then = "your role does not allow you to query data", "ask an administrator to get it for you or to give you the right"
 	case r.failure != "":
 		why, then = "the query failed ("+strings.TrimRight(r.failure, ". ")+")", whatToDo(r.failure)

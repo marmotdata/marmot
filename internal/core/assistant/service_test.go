@@ -850,7 +850,7 @@ func TestAChangeThePersonMayNotMakeIsNotAskedFor(t *testing.T) {
 	if err := h.svc.Send(t.Context(), h.alice, "", "Tag orders as pii", nil, e); err != nil {
 		t.Fatal(err)
 	}
-	if len(asked) != 1 || asked[0] != "POST /api/v1/assets/tags/a1 Bearer alice-token" {
+	if !slices.Equal(asked, []string{"GET /api/v1/query/sources Bearer alice-token", "POST /api/v1/assets/tags/a1 Bearer alice-token"}) {
 		t.Errorf("asked %q", asked)
 	}
 	if e.last("action") != nil || len(h.api.writes()) != 0 {
