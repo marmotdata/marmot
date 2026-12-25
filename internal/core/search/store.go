@@ -39,6 +39,8 @@ type PostgresRepository struct {
 	signals  *assetsignal.Service
 	// passagePlaces is what the package's passagePlaces says, but in tests.
 	passagePlaces []int
+	// textLimit is what the package's textLimit says, but in tests.
+	textLimit time.Duration
 }
 
 func NewPostgresRepository(db *pgxpool.Pool, recorder metrics.Recorder) *PostgresRepository {
@@ -48,6 +50,7 @@ func NewPostgresRepository(db *pgxpool.Pool, recorder metrics.Recorder) *Postgre
 		signals:  assetsignal.New(db),
 
 		passagePlaces: passagePlaces,
+		textLimit:     textLimit,
 	}
 }
 
@@ -125,24 +128,18 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 		}
 	}
 
-	sqlQuery, params := r.buildOptimizedSearchQuery(parsedQuery.GetFreeText(), filter, parsedQuery)
-
-	batch := r.sendSteady(ctx, sqlQuery, params)
-	defer func() { _ = batch.Close() }()
-	rows, err := batch.Query()
+	results, err := r.page(ctx, filter, parsedQuery)
+	if err == nil && slices.Contains(filter.Types, ResultTypeAsset) {
+		// A page that is full without documents only needs their number, which is not worth waiting for
+		full := len(results) >= filter.Limit && (filter.Sort == "" || filter.Sort == SortRelevance) && len(r.passagePlaces) == 0
+		filter.texts = r.findTexts(ctx, parsedQuery.GetFreeText(), filter, parsedQuery, full)
+		if !full && len(filter.texts.ids) > 0 {
+			results, err = r.page(ctx, filter, parsedQuery)
+		}
+	}
 	if err != nil {
 		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
-		return nil, 0, nil, fmt.Errorf("executing unified search: %w", err)
-	}
-	results, err := r.scanSearchResults(rows)
-	if err != nil {
-		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
-		return nil, 0, nil, fmt.Errorf("scanning search results: %w", err)
-	}
-	// Gives the connection back before the next query asks for one
-	if err := batch.Close(); err != nil {
-		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
-		return nil, 0, nil, fmt.Errorf("reading search results: %w", err)
+		return nil, 0, nil, err
 	}
 
 	facets, total, err := r.buildFacetsParallel(ctx, parsedQuery.GetFreeText(), filter, parsedQuery)
@@ -155,6 +152,26 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 
 	r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), true)
 	return results, total, facets, nil
+}
+
+// page reads the results that a filter asks for.
+func (r *PostgresRepository) page(ctx context.Context, filter Filter, parsedQuery *query.Query) ([]*Result, error) {
+	sqlQuery, params := r.buildOptimizedSearchQuery(parsedQuery.GetFreeText(), filter, parsedQuery)
+	batch := r.sendSteady(ctx, sqlQuery, params)
+	defer func() { _ = batch.Close() }()
+	rows, err := batch.Query()
+	if err != nil {
+		return nil, fmt.Errorf("executing unified search: %w", err)
+	}
+	results, err := r.scanSearchResults(rows)
+	if err != nil {
+		return nil, fmt.Errorf("scanning search results: %w", err)
+	}
+	// Gives the connection back before the next query asks for one
+	if err := batch.Close(); err != nil {
+		return nil, fmt.Errorf("reading search results: %w", err)
+	}
+	return results, nil
 }
 
 // queryType determines which search strategy to use
@@ -346,24 +363,37 @@ type textArm struct {
 	below    int
 }
 
-// textArms are the ways a row can match a search's text, best first, and the parameters they use. No row is in two of them. The list of results and its counts both use them, so they never disagree about what matched.
-func textArms(searchQuery string) ([]textArm, []any) {
-	const likeness = "word_similarity($1, name)"
-	var name, nameRank, tsquery string
-	ranker := "ts_rank"
-	var params []any
-	kind := classifyQuery(searchQuery)
+// wordsOf reads a search's text: how to match names by it, the name it asks for where it is one written in full, the function and the text that make its tsquery, and the function that ranks by it.
+func wordsOf(searchQuery string) (kind queryType, asked, fn, text, ranker string) {
+	kind = classifyQuery(searchQuery)
 	if name := FullName(searchQuery); name != "" {
 		searchQuery, kind = name, queryTypeFuzzy
 	}
 	switch kind {
 	case queryTypePrefix:
+		return kind, searchQuery, "websearch_to_tsquery", searchQuery, "ts_rank"
+	case queryTypeFuzzy:
+		return kind, searchQuery, "to_tsquery", prefixQuery(searchQuery), "ts_rank"
+	}
+	fn, text = fullTextQuery(searchQuery)
+	// Slower, and worth it for several words: it puts those side by side before those far apart
+	return kind, searchQuery, fn, text, "ts_rank_cd"
+}
+
+// textArms are the ways a row can match a search's text, best first, and the parameters they use. No row is in two of them. The list of results and its counts both use them, so they never disagree about what matched.
+func textArms(searchQuery string, texts foundTexts) ([]textArm, []any) {
+	const likeness = "word_similarity($1, name)"
+	var name, nameRank, tsquery string
+	var params []any
+	kind, searchQuery, fn, text, ranker := wordsOf(searchQuery)
+	switch kind {
+	case queryTypePrefix:
 		name = "(lower(name) = $1 OR lower(name) LIKE $1 || '%')"
 		nameRank = "CASE WHEN lower(name) = $1 THEN 1000.0 ELSE 500.0 END"
-		tsquery, params = "websearch_to_tsquery('english', $2)", []any{strings.ToLower(searchQuery), searchQuery}
+		tsquery, params = fn+"('english', $2)", []any{strings.ToLower(searchQuery), text}
 	case queryTypeFuzzy:
 		name = "(name %> $1 OR lower(name) = ANY($3))"
-		tsquery, params = "to_tsquery('english', $2)", []any{searchQuery, prefixQuery(searchQuery), OtherNumbers(searchQuery)}
+		tsquery, params = fn+"('english', $2)", []any{searchQuery, text, OtherNumbers(searchQuery)}
 		// The word itself ranks 101 and its plural just after it, before the names that only hold it
 		nameRank = fmt.Sprintf(`CASE
 			WHEN lower(name) = ANY($3) THEN 100.999
@@ -371,10 +401,7 @@ func textArms(searchQuery string) ([]textArm, []any) {
 			WHEN search_text @@ %[3]s THEN 1 + ts_rank(search_text, %[3]s, 32)
 			ELSE COALESCE((SELECT ts_rank(words, %[3]s, 32) FROM search_words WHERE of_type = type AND of_id = entity_id AND words @@ %[3]s), %[1]s / 1000) END`, likeness, nearName, tsquery)
 	default:
-		fn, text := fullTextQuery(searchQuery)
 		tsquery, params = fn+"('english', $1)", []any{text}
-		// Slower, and worth it for several words: it puts those side by side before those far apart
-		ranker = "ts_rank_cd"
 	}
 	inIndex := "search_text @@ " + tsquery
 	wordsRank := ranker + "(words, " + tsquery + ", 32)"
@@ -386,15 +413,22 @@ func textArms(searchQuery string) ([]textArm, []any) {
 		{from: "search_index", where: inIndex, rank: "1 + " + ranker + "(search_text, " + tsquery + ", 32)", windowed: true, below: 2},
 		// Tags, documentation and columns, which are kept beside the index
 		{from: "search_words JOIN search_index ON type = of_type AND entity_id = of_id", where: "words @@ " + tsquery, but: "NOT " + inIndex, rank: wordsRank, windowed: true, below: 1},
+	}
+	if len(texts.ids) > 0 {
 		// The text of documents, which ranks below 0 so that a long page never goes before what is named or described by the word
-		{from: "document_words JOIN search_index ON type = of_type AND entity_id = of_id", where: "words @@ " + tsquery + " AND " + searchedSQL, but: "NOT " + inIndex + " AND NOT EXISTS (SELECT 1 FROM search_words w WHERE w.of_type = type AND w.of_id = entity_id AND w.words @@ " + tsquery + ")", rank: ranker + "(words, " + tsquery + ", 32) - 1", windowed: true},
+		params = append(params, texts.ids, texts.ranks)
+		arms = append(arms, textArm{
+			from:  fmt.Sprintf("unnest($%d::text[], $%d::real[]) found(of_id, of_rank) JOIN search_index ON type = 'asset' AND entity_id = of_id", len(params)-1, len(params)),
+			where: "TRUE", rank: "of_rank - 1", windowed: true,
+			but: "NOT " + inIndex + " AND NOT EXISTS (SELECT 1 FROM search_words w WHERE w.of_type = type AND w.of_id = entity_id AND w.words @@ " + tsquery + ")",
+		})
 	}
 	if name == "" {
 		return arms, params
 	}
-	arms[0].but = "NOT " + name
-	arms[1].but += " AND NOT " + name
-	arms[2].but += " AND NOT " + name
+	for i := range arms {
+		arms[i].but = strings.TrimPrefix(arms[i].but+" AND NOT "+name, " AND ")
+	}
 	arms = append([]textArm{{from: "search_index", where: name, rank: nameRank}}, arms...)
 	if parts := Levels(searchQuery); len(parts) > 1 {
 		// marts.refunds in full is the table refunds in marts, before what only mentions both
@@ -425,7 +459,7 @@ func (a textArm) rows(filters, fold string) string {
 
 // buildTextSearchQuery lists what a search's text matches: names like it first, then what the full text holds.
 func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Filter, parsedQuery *query.Query) (string, []interface{}) {
-	arms, params := textArms(searchQuery)
+	arms, params := textArms(searchQuery, filter.texts)
 	whereClauses, params, _ := r.buildFilterClauses(filter, parsedQuery, params, len(params))
 	filters := strings.Join(whereClauses, " AND ")
 	fold, params := foldClause(filter.fold, params)
@@ -473,7 +507,7 @@ func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Fil
 func (r *PostgresRepository) windowSQL(columns, searchQuery string, filter Filter, parsedQuery *query.Query) (string, []interface{}) {
 	arms, params := []textArm{{from: "search_index", where: "TRUE"}}, []any(nil)
 	if strings.TrimSpace(searchQuery) != "" {
-		arms, params = textArms(searchQuery)
+		arms, params = textArms(searchQuery, filter.texts)
 	}
 	whereClauses, params, _ := r.buildFilterClauses(filter, parsedQuery, params, len(params))
 	filters := strings.Join(whereClauses, " AND ")

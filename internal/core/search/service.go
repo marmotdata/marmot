@@ -118,6 +118,7 @@ type Filter struct {
 	// HiddenAssets are the ids of assets to leave out, set by the search service.
 	HiddenAssets []string `json:"-" validate:"-"`
 	fold         asset.Fold
+	texts        foundTexts
 }
 
 type FacetValue struct {

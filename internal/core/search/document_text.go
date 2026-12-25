@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/marmotdata/marmot/internal/query"
 	"github.com/marmotdata/marmot/internal/safetext"
 	"github.com/rs/zerolog/log"
 )
@@ -17,6 +18,75 @@ var searchedPlugins = []string{"", "gitea", "github", "markdown"}
 
 // searchedSQL holds for a row of document_words when every document of the asset may be searched.
 var searchedSQL = "plugins <@ '{\"" + strings.Join(searchedPlugins, `","`) + "\"}'::text[]"
+
+// textLimit is how long a search waits for the documents that match it, and then for their passages. Past it, and when they cannot be read, it answers without them.
+const textLimit = 250 * time.Millisecond
+
+// foundTexts are assets whose documents have the words of a search, with how well they fit.
+type foundTexts struct {
+	ids   []string
+	ranks []float32
+}
+
+// findTexts looks for a search's words in documents, the same time and again however many have them: ranking reads all the words of a page, so it is done for the first structuredResultWindow that the index gives and for no more. counted says that only their number is of use, so they are not ranked and get a fifth of the time.
+func (r *PostgresRepository) findTexts(ctx context.Context, searchQuery string, filter Filter, parsedQuery *query.Query, counted bool) foundTexts {
+	if classifyQuery(searchQuery) == queryTypeEmpty {
+		return foundTexts{}
+	}
+	_, _, fn, text, ranker := wordsOf(searchQuery)
+	from, where, params := "document_words", "of_type = 'asset'", []any{text}
+	if len(filter.AssetTypes)+len(filter.Providers)+len(filter.Tags)+len(filter.Owners) > 0 || parsedQuery.HasStructuredFilters() {
+		// Else the first ones may all be of another kind than asked for
+		var clauses []string
+		clauses, params, _ = r.buildFilterClauses(filter, parsedQuery, params, len(params))
+		from, where = "document_words JOIN search_index ON type = of_type AND entity_id = of_id", where+" AND "+strings.Join(clauses, " AND ")
+	}
+	limit := r.textLimit
+	sql := fmt.Sprintf("SELECT of_id, 0::real FROM %s WHERE words @@ %s('english', $1) AND %s AND %s LIMIT %d", from, fn, searchedSQL, where, structuredResultWindow)
+	if counted {
+		limit /= 5
+	} else {
+		sql = fmt.Sprintf("WITH found AS MATERIALIZED (%s) SELECT of_id, %s(words, %s('english', $1), 32) FROM found JOIN document_words USING (of_id) WHERE of_type = 'asset'", sql, ranker, fn)
+	}
+	var found foundTexts
+	err := r.readTexts(ctx, limit, sql, params, func(rows pgx.CollectableRow) error {
+		var id string
+		var rank float32
+		if err := rows.Scan(&id, &rank); err != nil {
+			return err
+		}
+		found.ids, found.ranks = append(found.ids, id), append(found.ranks, rank)
+		return nil
+	})
+	if err != nil && counted {
+		log.Debug().Err(err).Msg("The number of a search's matches leaves out documents, as they could not be read in time")
+		return foundTexts{}
+	}
+	if err != nil {
+		log.Warn().Err(err).Msg("A search answers without the text of documents, as they could not be read in time")
+		return foundTexts{}
+	}
+	return found
+}
+
+// readTexts runs a query over documents within a limit. It keeps to the indexes: the words of a page are stored apart from its row, which Postgres does not count when it takes reading all rows for the quicker way.
+func (r *PostgresRepository) readTexts(ctx context.Context, limit time.Duration, sql string, params []any, row func(pgx.CollectableRow) error) error {
+	// Postgres itself keeps to the limit, which spares the connection. This is for what comes before it: a free connection, and a lock on the table while the query is prepared.
+	ctx, cancel := context.WithTimeout(ctx, limit+textLimit)
+	defer cancel()
+	batch := &pgx.Batch{}
+	batch.Queue(`SELECT set_config('statement_timeout', $1, true), set_config('enable_seqscan', 'off', true), set_config('plan_cache_mode', 'force_custom_plan', true)`, fmt.Sprint(max(1, limit.Milliseconds())))
+	batch.Queue(sql, params...)
+	results := r.db.SendBatch(ctx, batch)
+	defer func() { _ = results.Close() }()
+	_, _ = results.Exec() // an error here comes back from the query too
+	rows, err := results.Query()
+	if err != nil {
+		return err
+	}
+	_, err = pgx.CollectRows(rows, func(found pgx.CollectableRow) (struct{}, error) { return struct{}{}, row(found) })
+	return err
+}
 
 // passagePlaces are the places among the results, the first being 1, that the best matches in the text of documents take when better kinds of matches would push them further down. Without any they come after everything else.
 var passagePlaces = []int{}
@@ -81,7 +151,8 @@ func (r *PostgresRepository) quotePassages(ctx context.Context, results []*Resul
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := r.db.Query(ctx, `
+	found := map[string]*MatchedPassage{}
+	err := r.readTexts(ctx, r.textLimit, `
 		SELECT id, source, updated_at, substr(content, greatest(1, at - $4), least(at - 1, $4)), piece
 		FROM (SELECT want.id, doc.*, ts_headline('english', doc.content, to_tsquery('english', $3), 'StartSel="", StopSel="", MinWords=25, MaxWords=45') AS piece
 		FROM unnest($1::text[], $2::text[]) want(id, query)
@@ -89,21 +160,20 @@ func (r *PostgresRepository) quotePassages(ctx context.Context, results []*Resul
 		JOIN assets a ON a.id = want.id
 		CROSS JOIN LATERAL (
 			SELECT CASE WHEN document_plugin(d.source) = '' THEN d.source ELSE split_part(d.source, '|', -1) END AS source, d.updated_at, left(d.content, 200000) AS content FROM documentation d
-			WHERE d.mrn = a.mrn AND to_tsvector('english', left(d.content, 200000)) @@ to_tsquery('english', want.query)
+			WHERE d.mrn = a.mrn AND (cardinality(plugins) = 1 OR to_tsvector('english', left(d.content, 200000)) @@ to_tsquery('english', want.query))
 			ORDER BY d.updated_at DESC, d.source LIMIT 1
-		) doc) found, LATERAL greatest(1, strpos(content, piece)) at`, ids, queries, strings.Join(all, " | "), maxLead)
-	if err != nil {
-		return fmt.Errorf("looking for passages: %w", err)
-	}
-	found := map[string]*MatchedPassage{}
-	var id, source, lead, text string
-	var at time.Time
-	if _, err := pgx.ForEachRow(rows, []any{&id, &source, &at, &lead, &text}, func() error {
+		) doc) found, LATERAL greatest(1, strpos(content, piece)) at`, []any{ids, queries, strings.Join(all, " | "), maxLead}, func(rows pgx.CollectableRow) error {
+		var id, source, lead, text string
+		var at time.Time
+		if err := rows.Scan(&id, &source, &at, &lead, &text); err != nil {
+			return err
+		}
 		if text = passage(lead, text); text != "" {
 			found[id] = &MatchedPassage{Text: text, Source: source, UpdatedAt: at}
 		}
 		return nil
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("reading passages: %w", err)
 	}
 	for _, res := range results {

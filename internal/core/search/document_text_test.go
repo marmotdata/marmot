@@ -39,7 +39,9 @@ func TestTheTextOfADocumentIsFoundAndQuoted(t *testing.T) {
 	documented(t, db, "i5", "By hand", "github", "Nothing yet")
 	_, err = db.Exec(t.Context(), `INSERT INTO documentation (mrn, source, content) VALUES ('mrn://asset/issue/github/i5', 'team wiki | draft', 'Vouchers expire')`)
 	require.NoError(t, err)
-	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
+	repo := NewPostgresRepository(db, quietRecorder{})
+	repo.textLimit = time.Minute
+	svc := NewService(repo)
 
 	for _, query := range []string{"loyalty", "loyal", "loyalty expired", "rewards v1 loyalty", "why was the loyalty scheme paused", `"loyalty scheme"`} {
 		resp, err := svc.Search(t.Context(), Filter{Query: query})
@@ -82,6 +84,7 @@ func TestATableGoesBeforeThePagesThatMentionIt(t *testing.T) {
 	_, err := db.Exec(t.Context(), `UPDATE assets SET updated_at = now() - interval '2 years' WHERE id LIKE 't%'`)
 	require.NoError(t, err)
 	repo := NewPostgresRepository(db, quietRecorder{})
+	repo.textLimit = time.Minute
 	svc := NewService(repo)
 
 	first := func(query string) []string {
@@ -121,6 +124,55 @@ func TestATableGoesBeforeThePagesThatMentionIt(t *testing.T) {
 	}
 	assert.Len(t, placedNames, 34)
 	assert.Equal(t, one[:4], namesOf(t, svc, Filter{Query: "orders", Limit: 4, Sort: SortRelevance, AssetTypes: []string{"table"}})[:4], "a filter that no page fits")
+}
+
+func TestASearchDoesNotWaitForDocuments(t *testing.T) {
+	t.Parallel()
+	db := pgtest.TempDB(t)
+	documented(t, db, "p1", "Note", "github", "orders by customers")
+	addAsset(t, db, "t1", "orders", "", columnsOf("id"))
+	repo := NewPostgresRepository(db, quietRecorder{})
+	svc := NewService(repo)
+
+	// Held by another transaction, the documents cannot be read at all
+	tx, err := db.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	_, err = tx.Exec(t.Context(), `LOCK TABLE document_words`)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"orders"}, namesOf(t, svc, Filter{Query: "orders"}), "what is found by name comes all the same")
+	assert.Equal(t, 1, func() int {
+		resp, err := svc.Search(t.Context(), Filter{Query: "orders", Limit: 1})
+		require.NoError(t, err)
+		return resp.Total
+	}(), "a page that names fill")
+
+	require.NoError(t, tx.Rollback(t.Context()))
+	repo.textLimit = time.Minute
+	assert.Equal(t, []string{"orders", "Note"}, namesOf(t, svc, Filter{Query: "orders"}))
+}
+
+func TestACommonWordIsRankedInAWindowOnly(t *testing.T) {
+	t.Parallel()
+	db := pgtest.TempDB(t)
+	_, err := db.Exec(t.Context(), `
+		INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by, updated_at)
+		SELECT 'p' || i, 'Note ' || i, 'mrn://asset/' || k || '/github/' || i, k, '{GitHub}', '{}'::text[], '{}'::jsonb, '{}'::jsonb, 'test', now()
+		FROM (SELECT i, CASE WHEN i > 1200 THEN 'Issue' ELSE 'Page' END k FROM generate_series(1, 1210) i) made`)
+	require.NoError(t, err)
+	_, err = db.Exec(t.Context(), `INSERT INTO documentation (mrn, source, content) SELECT mrn, 'run:nightly/github|github', 'orders' FROM assets`)
+	require.NoError(t, err)
+	repo := NewPostgresRepository(db, quietRecorder{})
+	repo.textLimit = time.Minute
+	svc := NewService(repo)
+	resp, err := svc.Search(t.Context(), Filter{Query: "orders"})
+	require.NoError(t, err)
+	assert.Equal(t, structuredResultWindow, resp.Total)
+	for _, filter := range []Filter{{Query: "orders", AssetTypes: []string{"Issue"}}, {Query: `orders @type = "Issue"`}} {
+		resp, err = svc.Search(t.Context(), filter)
+		require.NoError(t, err)
+		assert.Equal(t, 10, resp.Total, "a filter is looked at before the window is full")
+	}
 }
 
 func TestDocumentsStoredBeforeAreFilledIn(t *testing.T) {

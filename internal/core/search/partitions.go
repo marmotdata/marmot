@@ -41,7 +41,7 @@ const partitionedTables = `SELECT id FROM assets WHERE type = 'Table' AND metada
 func (r *PostgresRepository) foldFor(ctx context.Context, searchQuery string, filter Filter, parsedQuery *query.Query) (asset.Fold, error) {
 	arms, params := []textArm{{from: "search_index", where: "TRUE"}}, []any(nil)
 	if strings.TrimSpace(searchQuery) != "" {
-		arms, params = textArms(searchQuery)
+		arms, params = textArms(searchQuery, foundTexts{})
 	}
 	whereClauses, params, _ := r.buildFilterClauses(filter, parsedQuery, params, len(params))
 	filters := strings.Join(whereClauses, " AND ")
