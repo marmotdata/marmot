@@ -291,7 +291,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		}
 
 		// A table grant only means something if the plan names everything the statement reads; a function that runs its own query reads tables the plan never shows, so access to the whole source is needed instead.
-		if opaque := append(summary.opaqueCalls, read.opaque...); len(opaque) > 0 {
+		if opaque := slices.Concat(summary.opaqueCalls, read.opaque); len(opaque) > 0 {
 			plan.Incomplete = true
 			log.Info().Strs("functions", opaque).Msg("Statement calls functions that may read unlisted tables; it needs access to the whole source")
 		}
