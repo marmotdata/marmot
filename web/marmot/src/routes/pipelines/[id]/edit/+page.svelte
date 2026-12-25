@@ -20,6 +20,7 @@
 	import ScheduleFields from '#components/runs/ScheduleFields.svelte';
 	import AllowanceConfirm from '#components/runs/AllowanceConfirm.svelte';
 	import { AllowanceGate } from '#components/runs/allowanceGate.svelte.ts';
+	import { bringIntoView } from '#components/runs/bringIntoView.ts';
 	import { ConnectionAnswer } from '#components/runs/connectionAnswer.svelte.ts';
 	import { installPlugin } from '#lib/plugins/api.ts';
 	import {
@@ -68,6 +69,7 @@
 		() => config
 	);
 	let testing = $derived(answer.running);
+	let found = $state<HTMLElement>();
 	// The settings as they were saved and first shown, and the fields edited since: what nobody touched is not sent as a choice
 	let opened = $state.raw<EditedConfig>({ saved: {}, shown: {} });
 	let touched = $state<string[]>([]);
@@ -241,6 +243,7 @@
 			answer.give(asked, null, e instanceof Error ? e.message : m.pipelines_test_error());
 		} finally {
 			answer.end(asked);
+			if (answer.belongs(asked)) bringIntoView(() => found);
 		}
 	}
 
@@ -449,6 +452,7 @@
 									result={answer.result}
 									error={answer.error}
 									counts={answer.counts}
+									bind:found
 									spec={plugin?.config_spec}
 									ongoto={focusField}
 									certificateField={certificateField(plugin?.config_spec, config)}

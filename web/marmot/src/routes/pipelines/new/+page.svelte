@@ -25,6 +25,7 @@
 	import ScheduleFields from '#components/runs/ScheduleFields.svelte';
 	import AllowanceConfirm from '#components/runs/AllowanceConfirm.svelte';
 	import { AllowanceGate } from '#components/runs/allowanceGate.svelte.ts';
+	import { bringIntoView } from '#components/runs/bringIntoView.ts';
 	import { ConnectionAnswer } from '#components/runs/connectionAnswer.svelte.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import TierBadge from '#components/settings/plugins/TierBadge.svelte';
@@ -448,6 +449,7 @@
 		() => config
 	);
 	let testing = $derived(answer.running);
+	let found = $state<HTMLElement>();
 
 	function onConfigEdit(path: string) {
 		if (lessSafe?.setting === path) lessSafe = null;
@@ -514,6 +516,7 @@
 			else answer.give(asked, null, e instanceof Error ? e.message : m.pipelines_test_error());
 		} finally {
 			answer.end(asked);
+			if (answer.belongs(asked)) bringIntoView(() => found);
 			if (!here.aborted) checking = '';
 		}
 	}
@@ -598,6 +601,7 @@
 			const result = res.result;
 			if (!result?.certificate && !result?.less_safe && !refusedLogin(result)) return false;
 			answer.give(asked, trustedHere.show(result, cleaned, selectedPluginId));
+			bringIntoView(() => found);
 			return true;
 		} catch {
 			return false;
@@ -833,6 +837,7 @@
 		result={answer.result}
 		error={answer.error}
 		counts={answer.counts}
+		bind:found
 		spec={selectedPlugin?.config_spec}
 		ongoto={goToSetting}
 		certificateField={certificateField(selectedPlugin?.config_spec, config)}

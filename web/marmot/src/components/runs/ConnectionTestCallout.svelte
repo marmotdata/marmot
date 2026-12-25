@@ -20,6 +20,7 @@
 		testing = false,
 		checking = false,
 		creates = false,
+		found = $bindable(),
 		ontrust,
 		onlesssafe
 	}: {
@@ -37,6 +38,8 @@
 		checking?: boolean;
 		/** Whether the pipeline can be created from here: after a failed test all the same, and by giving up some protection once its test passes. */
 		creates?: boolean;
+		/** Where the answer stands, for the page to bring it into view as a test ends. */
+		found?: HTMLElement;
 		/** Trusts the certificate with this fingerprint and tests again. */
 		ontrust?: (fingerprint: string) => void;
 		/** Changes the setting that gives up some protection and tests again. */
@@ -46,20 +49,6 @@
 	let certificate = $derived(certificateField ? result?.certificate : undefined);
 	let product = $derived(certificate?.product || m.pipelines_certificate_server());
 	let where = $derived(certificate?.where || m.pipelines_certificate_where());
-
-	let found = $state<HTMLElement>();
-
-	// On a small screen the button is under the whole form and this is above it, so what the test found is brought into view
-	$effect(() => {
-		if (!result && !error) return;
-		// The callouts get their height only once they have drawn themselves, and a warning is under what was found. One too tall for the screen shows its heading and not its end.
-		const drawn = setTimeout(() => {
-			if (!found) return;
-			const tall = found.offsetHeight > window.innerHeight - 120;
-			found.scrollIntoView({ block: tall ? 'start' : 'nearest' });
-		}, 50);
-		return () => clearTimeout(drawn);
-	});
 </script>
 
 {#snippet status()}

@@ -352,3 +352,79 @@ test('a login turned down before is not saved without a word after another one w
 	}
 	expect(source.created).toHaveLength(0);
 });
+
+const refusedLogin = 'pinging database: FATAL: password authentication failed (SQLSTATE 28P01)';
+const createButton = (page: Page) => page.getByRole('button', { name: 'Create pipeline', exact: true });
+
+test('a tag added after a stop leaves the page where the person is', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await fakeSource(page, refusedLogin);
+	await create(page, 'disable');
+	await expect(page.getByText('password authentication failed')).toBeInViewport();
+	const tags = page.getByRole('textbox', { name: 'Tags' });
+	// Down to the button and back to the tags, as a person fills in the rest of the step
+	await createButton(page).scrollIntoViewIfNeeded();
+	await tags.click();
+	await page.waitForTimeout(300);
+	const before = (await tags.boundingBox())!.y;
+	await page.keyboard.type('shop');
+	await page.keyboard.press('Enter');
+	await page.waitForTimeout(500);
+	expect(Math.abs((await tags.boundingBox())!.y - before)).toBeLessThan(40);
+});
+
+for (const [what, refuses] of [['a success', undefined], ['a refused login', refusedLogin]] as const) {
+	test(`a filter added below ${what} leaves the page where the person is while a pipeline is edited`, async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 640 });
+		await fakeSource(page, refuses);
+		await page.route('**/api/v1/ingestion/schedules/kelp-1', (route) => route.fulfill({ json: { id: 'kelp-1', mrn: 'mrn://pipeline/kelp', name: 'kelp', plugin_id: PLUGIN, config: { host: 'kelp.example.test' }, cron_expression: '', enabled: true } }));
+		await page.goto('/pipelines/kelp-1/edit');
+		await page.getByRole('button', { name: 'Test connection' }).click();
+		await expect(page.getByText(refuses ? 'password authentication failed' : 'Marmot connected with these settings.')).toBeVisible();
+		await page.waitForTimeout(300);
+		const include = page.getByRole('textbox', { name: 'Include' });
+		await include.click();
+		await page.waitForTimeout(300);
+		await page.keyboard.type('^shop_');
+		await page.keyboard.press('Enter');
+		await page.waitForTimeout(500);
+		await expect(include).toBeInViewport();
+	});
+}
+
+test('a setting changed and put back leaves the page where the person is', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 640 });
+	await fakeSource(page);
+	const more = Array.from({ length: 12 }, (_, i) => ({ name: `path_${i}`, type: 'string', label: `Path ${i}`, description: 'Where files are.', required: false, sensitive: false }));
+	const details = { name: 'include_columns', type: 'bool', label: 'Include columns', description: 'Catalogs columns.', required: false, sensitive: false, default: true };
+	const plugin = { id: PLUGIN, name: 'Kelp', description: 'Catalogs a Kelp server.', origin: 'local', config_spec: [...configSpec, ...more, details] };
+	await page.route('**/api/v1/plugins', (route) => route.fulfill({ json: { plugins: [plugin] } }));
+	await page.route('**/api/v1/ingestion/schedules/kelp-1', (route) => route.fulfill({ json: { id: 'kelp-1', mrn: 'mrn://pipeline/kelp', name: 'kelp', plugin_id: PLUGIN, config: { host: 'kelp.example.test' }, cron_expression: '', enabled: true } }));
+	await page.goto('/pipelines/kelp-1/edit');
+	await page.getByRole('button', { name: 'Test connection' }).click();
+	const works = page.getByText('Marmot connected with these settings.');
+	await expect(works).toBeVisible();
+	await page.waitForTimeout(300);
+	const columns = page.getByRole('switch', { name: 'Include columns' });
+	await columns.click();
+	await page.waitForTimeout(300);
+	await columns.click();
+	await expect(works).toHaveCount(1);
+	await page.waitForTimeout(500);
+	await expect(columns).toBeInViewport();
+});
+
+test('each answer comes into view once, also one with the same words as before', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 640 });
+	await fakeSource(page, refusedLogin);
+	await page.goto(`/pipelines/new?plugin=${PLUGIN}&set.host=kelp.example.test`);
+	const words = page.getByText('password authentication failed');
+	for (let i = 0; i < 3; i++) {
+		await page.getByRole('button', { name: 'Test connection' }).click();
+		await expect(words).toBeInViewport();
+		await page.waitForTimeout(300);
+		// Down to the button, which stands under the form
+		await page.getByRole('button', { name: 'Test connection' }).scrollIntoViewIfNeeded();
+		await expect(words).not.toBeInViewport();
+	}
+});
