@@ -233,9 +233,9 @@ func (r *fieldReader) full() bool {
 	return !r.plain && (len(r.out) >= maxSchemaFields || r.steps > maxSchemaSteps)
 }
 
-// tooDeep reports whether a type may be one that refers to itself. What is read as written ends by itself.
+// tooDeep reports whether a type may be one that refers to itself. What is read as written ends by itself, but its names get longer with each step down.
 func (r *fieldReader) tooDeep(depth int) bool {
-	deep := !r.plain && depth > maxSchemaDepth
+	deep := !r.plain && depth > maxSchemaDepth || depth > 10*maxSchemaDepth
 	r.cut = r.cut || deep
 	return deep
 }
