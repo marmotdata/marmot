@@ -3,6 +3,7 @@
 	import { fetchApi } from '#lib/api.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import type { Asset } from '#lib/assets/types.ts';
+	import { plainNumbers } from '#lib/assets/plainNumbers.ts';
 	import '@marmotdata/elements/metadata-viewer.js';
 	import DeleteModal from '#components/ui/DeleteModal.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -288,7 +289,7 @@
 {#if isReadOnly}
 	<mm-metadata-viewer
 		class="block"
-		{metadata}
+		metadata={plainNumbers(metadata)}
 		label={m.shared_metadata_label()}
 		empty-text={m.shared_metadata_no_config()}
 		hide-toolbar={metadataEntries.length < 8}

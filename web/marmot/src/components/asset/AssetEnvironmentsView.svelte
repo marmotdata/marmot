@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Environment } from '#lib/assets/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { plainNumbers } from '#lib/assets/plainNumbers.ts';
 	import '@marmotdata/elements/metadata-viewer.js';
 
 	// One folded row per environment; the first opens so the tab never lands on a wall of closed rows.
@@ -26,7 +27,7 @@
 						{/if}
 						<mm-metadata-viewer
 							label={m.asset_page_env_metadata_label({ name: env.name || key })}
-							metadata={env.metadata ?? {}}
+							metadata={plainNumbers(env.metadata ?? {})}
 							expand-depth={1}
 						></mm-metadata-viewer>
 					</div>
