@@ -32,7 +32,8 @@ class FieldAnnotation(BaseModel):
     description: StrictStr | None = None
     glossary_terms: list[FieldAnnotationTerm] | None = None
     path: StrictStr | None = Field(
-        default=None, description="Path is the field's dotted path, such as customer.email."
+        default=None,
+        description="Path is the field's name after those of the fields it is in, such as customer.email, without the sign of a list. $ is the whole schema.",
     )
     pii: StrictBool | None = None
     var_schema: StrictStr | None = Field(

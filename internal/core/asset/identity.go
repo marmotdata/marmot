@@ -420,9 +420,10 @@ func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID 
 var moveWritten = []string{
 	`UPDATE assets w SET user_description = CASE WHEN btrim(COALESCE(w.user_description, '')) = '' THEN l.user_description ELSE w.user_description || E'\n\n' || l.user_description END
 		FROM assets l WHERE l.id = $1 AND w.id = $2 AND btrim(COALESCE(l.user_description, '')) <> '' AND l.user_description IS DISTINCT FROM l.description AND l.user_description IS DISTINCT FROM w.user_description`,
-	`INSERT INTO asset_field_annotations (asset_id, schema_name, field_path, pii, certified, description, updated_by, updated_at)
-		SELECT a.id, f.schema_name, f.field_path, f.pii, f.certified, f.description, f.updated_by, f.updated_at FROM asset_field_annotations f JOIN assets a ON a.id = $2 WHERE f.asset_id = $1
+	`INSERT INTO asset_field_annotations (asset_id, schema_name, field_path, pii, certified, description, updated_by, updated_at, placed)
+		SELECT a.id, f.schema_name, f.field_path, f.pii, f.certified, f.description, f.updated_by, f.updated_at, f.placed FROM asset_field_annotations f JOIN assets a ON a.id = $2 WHERE f.asset_id = $1
 		ON CONFLICT (asset_id, schema_name, field_path) DO UPDATE SET pii = asset_field_annotations.pii OR EXCLUDED.pii, certified = asset_field_annotations.certified OR EXCLUDED.certified,
+			placed = asset_field_annotations.placed AND EXCLUDED.placed,
 			description = CASE WHEN asset_field_annotations.description = EXCLUDED.description THEN EXCLUDED.description ELSE NULLIF(concat_ws(E'\n\n', asset_field_annotations.description, EXCLUDED.description), '') END`,
 	`INSERT INTO asset_field_terms (asset_id, schema_name, field_path, glossary_term_id, source, created_by, created_at)
 		SELECT a.id, t.schema_name, t.field_path, t.glossary_term_id, t.source, t.created_by, t.created_at FROM asset_field_terms t JOIN assets a ON a.id = $2 WHERE t.asset_id = $1

@@ -182,6 +182,11 @@ type fieldReader struct {
 	refs  map[string]map[string]any
 	been  map[visit]bool
 	steps int
+	// plain reads a document as it is written, without bounds and without what a reference or a type's name leads to.
+	plain bool
+	// fields are out by the names that Fields gives them, and was the older name of each.
+	fields []Field
+	was    map[string]string
 }
 
 type visit struct {
@@ -189,8 +194,12 @@ type visit struct {
 	object uintptr
 }
 
+func newFieldReader(doc any) *fieldReader {
+	return &fieldReader{root: doc, named: map[string]map[string]any{}, refs: map[string]map[string]any{}, been: map[visit]bool{}, was: map[string]string{}}
+}
+
 func readFields(doc any) []SchemaColumn {
-	r := fieldReader{root: doc, named: map[string]map[string]any{}, refs: map[string]map[string]any{}, been: map[visit]bool{}}
+	r := newFieldReader(doc)
 	r.define(doc)
 	r.within("", doc, nil, 0)
 	return r.out
@@ -216,16 +225,32 @@ func (r *fieldReader) define(node any) {
 	}
 }
 
-func (r *fieldReader) full() bool { return len(r.out) >= maxSchemaFields || r.steps > maxSchemaSteps }
+func (r *fieldReader) full() bool {
+	return !r.plain && (len(r.out) >= maxSchemaFields || r.steps > maxSchemaSteps)
+}
 
-func (r *fieldReader) add(c SchemaColumn, inside any, depth int) {
+// tooDeep reports whether a type may be one that refers to itself. What is read as written ends by itself.
+func (r *fieldReader) tooDeep(depth int) bool { return !r.plain && depth > maxSchemaDepth }
+
+// add keeps a column whose own name is the last part of its name after above. said are the parts of the document that describe it.
+func (r *fieldReader) add(c SchemaColumn, above string, inside any, depth int, said ...map[string]any) {
 	r.out = append(r.out, c)
+	f := Field{Name: FieldPath(c.Name), Column: c, Said: said, was: lastPart(FieldPath(c.Name[len(above):]))}
+	if before := r.was[FieldPath(strings.TrimSuffix(above, "."))]; before != "" {
+		f.was = before + "." + f.was
+	}
+	r.was[f.Name] = f.was
+	if len(said) > 0 && last(said)["allOf"] != nil {
+		// The schema tab has no row for a field made of parts, only for what is in it
+		r.was[f.Name] = r.was[FieldPath(strings.TrimSuffix(above, "."))]
+	}
+	r.fields = append(r.fields, f)
 	r.within(c.Name+".", inside, nil, depth+1)
 }
 
 // within adds the fields node holds, each named after above: those of a record or an object, or of what an array or a union is made of. required are the fields that the object node is a part of says must be there.
 func (r *fieldReader) within(above string, node any, required []any, depth int) {
-	if r.steps++; depth > maxSchemaDepth || r.full() {
+	if r.steps++; r.tooDeep(depth) || r.full() {
 		return
 	}
 	if union, ok := node.([]any); ok {
@@ -266,7 +291,7 @@ func (r *fieldReader) within(above string, node any, required []any, depth int) 
 			if stated := statedType(c.Comment); stated != "" {
 				c.Type, c.Comment = stated, ""
 			}
-			r.add(c, p, depth)
+			r.add(c, above, p, depth, r.saying(at)...)
 		}
 	}
 	if fields, ok := n["fields"].([]any); ok {
@@ -280,7 +305,7 @@ func (r *fieldReader) within(above string, node any, required []any, depth int) 
 				return
 			}
 			typ, nullable := r.avroType(field["type"], depth)
-			r.add(SchemaColumn{Name: above + name, Type: typ, Comment: firstText(field, "doc", "description"), Nullable: &nullable}, field["type"], depth)
+			r.add(SchemaColumn{Name: above + name, Type: typ, Comment: firstText(field, "doc", "description"), Nullable: &nullable}, above, field["type"], depth, r.saying(field)...)
 		}
 	}
 	for _, key := range []string{"allOf", "anyOf", "oneOf"} {
@@ -307,22 +332,11 @@ func (r *fieldReader) resolve(node any) map[string]any {
 		return r.named[name]
 	}
 	n, _ := node.(map[string]any)
+	if r.plain {
+		return n
+	}
 	for range maxSchemaDepth {
-		ref := firstText(n, "$ref")
-		path, ok := strings.CutPrefix(ref, "#/")
-		if !ok {
-			return n
-		}
-		at, known := r.refs[ref]
-		if !known {
-			at, _ = r.root.(map[string]any)
-			for part := range strings.SplitSeq(path, "/") {
-				if at, _ = at[strings.NewReplacer("~1", "/", "~0", "~").Replace(part)].(map[string]any); at == nil {
-					break
-				}
-			}
-			r.refs[ref] = at
-		}
+		at := r.follow(n)
 		if at == nil {
 			return n
 		}
@@ -331,9 +345,29 @@ func (r *fieldReader) resolve(node any) map[string]any {
 	return n
 }
 
+// follow is what the reference in n leads to within the same document, or nil when there is none.
+func (r *fieldReader) follow(n map[string]any) map[string]any {
+	ref := firstText(n, "$ref")
+	path, ok := strings.CutPrefix(ref, "#/")
+	if !ok || r.plain {
+		return nil
+	}
+	at, known := r.refs[ref]
+	if !known {
+		at, _ = r.root.(map[string]any)
+		for part := range strings.SplitSeq(path, "/") {
+			if at, _ = at[strings.NewReplacer("~1", "/", "~0", "~").Replace(part)].(map[string]any); at == nil {
+				break
+			}
+		}
+		r.refs[ref] = at
+	}
+	return at
+}
+
 // jsonType is a JSON Schema property's type in the words a table's column has, and whether it may be null.
 func (r *fieldReader) jsonType(p map[string]any, depth int) (typ string, null bool) {
-	if r.steps++; depth > maxSchemaDepth || r.full() {
+	if r.steps++; r.tooDeep(depth) || r.full() {
 		return "", false
 	}
 	var types []string
@@ -401,7 +435,7 @@ func statedType(description string) string {
 
 // avroType is an Avro field's type, and whether it may be null.
 func (r *fieldReader) avroType(t any, depth int) (typ string, null bool) {
-	if r.steps++; depth > maxSchemaDepth || r.full() {
+	if r.steps++; r.tooDeep(depth) || r.full() {
 		return "", false
 	}
 	switch t := t.(type) {

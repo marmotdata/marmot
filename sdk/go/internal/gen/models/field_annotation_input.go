@@ -23,7 +23,7 @@ type FieldAnnotationInput struct {
 	// glossary term IDs
 	GlossaryTermIDs []string `json:"glossary_term_ids"`
 
-	// path
+	// Path is the field's name after those of the fields it is in, such as customer.email, or $ for the whole schema.
 	Path string `json:"path,omitempty"`
 
 	// pii

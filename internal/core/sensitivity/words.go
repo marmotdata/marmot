@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
 )
 
 // The words that mark data as sensitive. Marmot has no formal classification, so this reads what the catalogue says: tags and glossary terms (PII, confidential and the like), and table and column names and descriptions (email, salary, a customers table). Everything here is deterministic and errs towards sensitive. To recognise more, add words to the lists below.
@@ -224,13 +226,45 @@ func SchemaColumns(schema map[string]string) []Column { return schemaColumns(sch
 // schemaColumns reads the columns from an asset's schema: SQL column lists (column_name, comment), dbt-style lists (name, description, tags), Avro-style records (fields) and JSON Schema properties, each with the fields nested in them. What does not parse is skipped.
 func schemaColumns(schema map[string]string) []Column {
 	var out []Column
-	for _, raw := range schema {
+	for key, raw := range schema {
 		var doc any
 		if json.Unmarshal([]byte(raw), &doc) == nil {
 			out = appendColumns(out, "", doc)
 		}
+		if !asset.OneType(raw) {
+			out = appendReferred(out, asset.FieldsOf(key, raw).List)
+		}
 	}
 	slices.SortStableFunc(out, func(a, b Column) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// appendReferred adds the fields that a schema reaches through a reference, the name of a type or a part it is made of, and what is said of a field there.
+func appendReferred(out []Column, fields []asset.Field) []Column {
+	have := map[string][]Column{}
+	for _, c := range out {
+		name := asset.FieldPath(c.Name)
+		have[name] = append(have[name], c)
+	}
+	for _, f := range fields {
+		known := have[f.Name]
+		for i, said := range f.Said {
+			c := describedColumn(f.Name, said)
+			news := c.Description != "" && !slices.ContainsFunc(known, func(k Column) bool { return k.Description == c.Description }) ||
+				slices.ContainsFunc(c.Labels, func(l string) bool {
+					return !slices.ContainsFunc(known, func(k Column) bool { return slices.Contains(k.Labels, l) })
+				})
+			if len(known) > 0 && !news {
+				continue
+			}
+			if i > 0 || c.Type == "" {
+				c.Type = f.Column.Type
+			}
+			known = append(known, c)
+			out = append(out, c)
+		}
+		have[f.Name] = known
+	}
 	return out
 }
 
@@ -261,9 +295,14 @@ func appendColumns(out []Column, above string, doc any) []Column {
 		}
 		// An array's items and an Avro type hold their fields one level down without a name of their own
 		for _, key := range []string{"items", "type"} {
-			switch d[key].(type) {
-			case map[string]any, []any:
-				out = appendColumns(out, above, d[key])
+			switch inner := d[key].(type) {
+			case map[string]any:
+				out = appendColumns(out, above, inner)
+			case []any:
+				// The kinds a union is made of have names that are no field's
+				for _, one := range inner {
+					out = appendColumns(out, above, one)
+				}
 			}
 		}
 	}
@@ -271,6 +310,10 @@ func appendColumns(out []Column, above string, doc any) []Column {
 }
 
 func appendColumn(out []Column, name string, c map[string]any) []Column {
+	return appendColumns(append(out, describedColumn(name, c)), name+".", c)
+}
+
+func describedColumn(name string, c map[string]any) Column {
 	col := Column{Name: name, Description: firstString(c, "description", "comment", "doc"), Type: firstString(c, "data_type", "column_type", "type")}
 	if tags, ok := c["tags"].([]any); ok {
 		for _, t := range tags {
@@ -282,7 +325,7 @@ func appendColumn(out []Column, name string, c map[string]any) []Column {
 	if c["pii"] == true {
 		col.Labels = append(col.Labels, "pii")
 	}
-	return appendColumns(append(out, col), name+".", c)
+	return col
 }
 
 func firstString(m map[string]any, keys ...string) string {

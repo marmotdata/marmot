@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
 )
 
 // columnsKey is the key database plugins keep a table's columns under.
@@ -37,7 +39,7 @@ func Columns(schema map[string]string) (columns []Column, whole bool) {
 func PlaceField(schema map[string]string, key, path string) (string, error) {
 	keys := make([]string, 0, len(schema))
 	if raw, ok := schema[key]; ok {
-		if barely(raw) {
+		if asset.OneType(raw) {
 			return key, nil
 		}
 		keys = append(keys, key)
@@ -65,7 +67,7 @@ func PlaceField(schema map[string]string, key, path string) (string, error) {
 	switch {
 	case slices.Contains(in, columnsKey):
 		return columnsKey, nil
-	case len(in) == 1 && !barely(schema[in[0]]):
+	case len(in) == 1 && !asset.OneType(schema[in[0]]):
 		return in[0], nil
 	case len(in) > 0, len(names) == 0, unread && !slices.Contains(keys, columnsKey):
 		return key, nil
@@ -81,12 +83,12 @@ func IsAt(path, name string) bool {
 // fieldsOf are the top-level fields of one schema: a list of columns, an Avro record, the properties of a JSON Schema, or the key itself when all it holds is that column's type. ok is false when it is anything else or draws fields from elsewhere.
 func fieldsOf(key, raw string) (fields []Column, ok bool) {
 	var doc any
-	if json.Unmarshal([]byte(raw), &doc) != nil || barely(raw) {
+	if json.Unmarshal([]byte(raw), &doc) != nil || asset.OneType(raw) {
 		c := Column{Name: key, Type: strings.TrimSpace(raw)}
 		if typed, isObject := doc.(map[string]any); isObject {
 			c.Type = typeOf(typed)
 		}
-		return []Column{c}, barely(raw)
+		return []Column{c}, asset.OneType(raw)
 	}
 	switch d := doc.(type) {
 	case []any:
@@ -159,18 +161,6 @@ func typeName(v any) string {
 		return strings.Join(slices.Compact(either), " or ")
 	}
 	return ""
-}
-
-// barely reports whether a schema is no more than the type of the column its key names, as NUMERIC or {"type": "DATE"}.
-func barely(raw string) bool {
-	raw = strings.TrimSpace(raw)
-	var c map[string]any
-	if json.Unmarshal([]byte(raw), &c) == nil {
-		typ, _ := c["type"].(string)
-		return typ != "" && !slices.Contains([]string{"object", "array", "record", "enum"}, strings.ToLower(typ)) && c["properties"] == nil && c["fields"] == nil && c["$schema"] == nil
-	}
-	word, _, _ := strings.Cut(strings.ToLower(raw), " ")
-	return raw != "" && len(raw) <= 200 && !strings.ContainsAny(raw, "\n;{") && raw[0] != '[' && raw[0] != '"' && !slices.Contains([]string{"select", "with", "create", "syntax"}, word)
 }
 
 const maxOffered = 10

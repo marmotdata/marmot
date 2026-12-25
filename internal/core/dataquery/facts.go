@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
 )
 
 // TableFacts is what the catalog holds about a table outside the asset record: its owners' names and the columns people marked as personal data.
@@ -196,24 +198,20 @@ func (r *PostgresRepository) TableFacts(ctx context.Context, assetIDs []string) 
 		return nil, err
 	}
 
-	rows, err = r.db.Query(ctx, `
-		SELECT asset_id, field_path FROM asset_field_annotations
-		WHERE asset_id = ANY($1) AND pii
-		ORDER BY asset_id, field_path`, assetIDs)
+	marked, err := assetdetail.NewStore(r.db).ListFieldAnnotationsOf(ctx, assetIDs)
 	if err != nil {
 		// Owners are still worth returning when the markers cannot be read.
 		log.Warn().Err(err).Msg("Failed to load personal data columns for query context")
 		return out, nil
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, path string
-		if err := rows.Scan(&id, &path); err != nil {
-			return nil, err
-		}
+	for id, marks := range marked {
 		f := out[id]
-		f.PersonalData = append(f.PersonalData, path)
+		for _, m := range marks {
+			if m.PII {
+				f.PersonalData = append(f.PersonalData, m.Path)
+			}
+		}
 		out[id] = f
 	}
-	return out, rows.Err()
+	return out, nil
 }

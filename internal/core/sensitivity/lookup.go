@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
@@ -98,6 +100,46 @@ func Describe(a *asset.Asset, terms []asset.AssetTerm, marks []assetdetail.Field
 			c.Description = *m.Description
 		}
 		out.Marked = append(out.Marked, c)
+		if markedSo(c) {
+			out.alsoMark(a.Schema, m)
+		}
 	}
 	return &judged([]Asset{*out})[0]
+}
+
+// alsoMark marks what else a sensitive mark may be on: every field of a schema that is marked as a whole, or the whole asset when its fields cannot be read, and every field of the same last name when the asset has none of the mark's own.
+func (a *Asset) alsoMark(schema map[string]string, m assetdetail.FieldAnnotation) {
+	mark := func(name string) { a.Marked = append(a.Marked, Column{Name: name, Labels: []string{"pii"}}) }
+	if m.Path == asset.WholeSchema || asset.IsMessage(schema[m.Schema], m.Path) {
+		fields := asset.FieldsOf(m.Schema, schema[m.Schema]).List
+		for _, f := range fields {
+			mark(f.Name)
+		}
+		if len(fields) == 0 {
+			a.Tags = append(slices.Clone(a.Tags), "pii")
+		}
+		return
+	}
+	name := asset.FieldPath(m.Path)
+	if slices.ContainsFunc(a.Columns, func(c Column) bool { return strings.EqualFold(asset.FieldPath(c.Name), name) }) || a.insideOpaque(name) {
+		return
+	}
+	for _, c := range a.Columns {
+		if other := asset.FieldPath(c.Name); strings.EqualFold(lastPart(other), lastPart(name)) {
+			mark(other)
+		}
+	}
+}
+
+func lastPart(name string) string { return name[strings.LastIndex(name, ".")+1:] }
+
+// insideOpaque reports whether a field is in a column whose own fields the schema does not list, such as one of JSON.
+func (a *Asset) insideOpaque(name string) bool {
+	return slices.ContainsFunc(a.Columns, func(c Column) bool {
+		column := asset.FieldPath(c.Name)
+		return len(name) > len(column) && within(name, column) && !slices.ContainsFunc(a.Columns, func(o Column) bool {
+			inner := asset.FieldPath(o.Name)
+			return len(inner) > len(column) && within(inner, column)
+		})
+	})
 }

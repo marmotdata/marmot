@@ -357,7 +357,7 @@ func labelled(a Asset) string {
 	return ""
 }
 
-// ColumnHeld reports whether anything the catalogue says of a column, of one it is nested in or that is nested in it, or of the whole asset marks it as sensitive. One that is not among the asset's columns is held too, since what its schema says of it was not read, as behind a reference. What people wrote about such a column may quote what it holds.
+// ColumnHeld reports whether anything the catalogue says of a column, of one it is nested in or that is nested in it, or of the whole asset marks it as sensitive. One that is not among the asset's columns is held too, since what its schema says of it was not read, as in a document that is too long. What people wrote about such a column may quote what it holds.
 func (a Asset) ColumnHeld(name string) bool {
 	return sensitiveColumnName(name) || sensitiveText(a.Description) || a.held(name, func(c Column) bool { return sensitiveColumnName(c.Name) || markedSo(c) })
 }
@@ -375,7 +375,7 @@ func (a Asset) held(name string, is func(Column) bool) bool {
 		return true
 	}
 	name = strings.ReplaceAll(name, "[]", "")
-	if !slices.ContainsFunc(a.Columns, func(c Column) bool { return strings.EqualFold(c.Name, name) }) {
+	if !slices.ContainsFunc(a.Columns, func(c Column) bool { return strings.EqualFold(strings.ReplaceAll(c.Name, "[]", ""), name) }) {
 		return true
 	}
 	with := func(c Column) bool { return within(name, strings.ReplaceAll(c.Name, "[]", "")) && is(c) }

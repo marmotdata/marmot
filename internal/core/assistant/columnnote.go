@@ -37,12 +37,12 @@ func readyColumn(ctx context.Context, tr *transport, c *apiCall) (problem string
 			return ""
 		}
 	}
-	placed, err := assetdetail.PlaceField(a.Schema, key, path)
+	placed, name, _, err := assetdetail.Place(a.Schema, key, path)
 	if err != nil {
 		return "The person was not asked and nothing changed: " + strings.TrimPrefix(err.Error(), assetdetail.ErrInvalidInput.Error()+": ")
 	}
-	if placed != key {
-		body["schema"] = placed
+	if placed != key || name != path {
+		body["schema"], body["path"] = placed, name
 		c.Body = mustJSON(body)
 	}
 	return ""

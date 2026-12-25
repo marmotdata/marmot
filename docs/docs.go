@@ -31146,7 +31146,7 @@ const docTemplate = `{
                     }
                 },
                 "path": {
-                    "description": "Path is the field's dotted path, such as customer.email.",
+                    "description": "Path is the field's name after those of the fields it is in, such as customer.email, without the sign of a list. $ is the whole schema.",
                     "type": "string"
                 },
                 "pii": {
@@ -31180,6 +31180,7 @@ const docTemplate = `{
                     }
                 },
                 "path": {
+                    "description": "Path is the field's name after those of the fields it is in, such as customer.email, or $ for the whole schema.",
                     "type": "string"
                 },
                 "pii": {

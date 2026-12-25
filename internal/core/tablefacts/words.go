@@ -29,9 +29,10 @@ type Word struct {
 
 // With is the table with what people wrote of the columns it has. Those on one that is gone or was renamed are left out, and those on a name that the key and the value of a message both have, since a line could not say which is meant.
 func (t Table) With(schema map[string]string, marks []assetdetail.FieldAnnotation) Table {
-	columns := map[string]bool{}
+	// A mark has a column's name without the sign of a list
+	columns := map[string]string{}
 	for _, c := range asset.Columns(schema) {
-		columns[c.Name] = true
+		columns[asset.FieldPath(c.Name)] = c.Name
 	}
 	documents := map[string]int{}
 	for key, raw := range schema {
@@ -47,7 +48,7 @@ func (t Table) With(schema map[string]string, marks []assetdetail.FieldAnnotatio
 		}
 	}
 	for _, m := range marks {
-		w := Word{Path: m.Path}
+		w := Word{Path: columns[asset.FieldPath(m.Path)]}
 		if m.Description != nil {
 			w.Description = line(*m.Description)
 		}
@@ -56,7 +57,7 @@ func (t Table) With(schema map[string]string, marks []assetdetail.FieldAnnotatio
 				w.Terms = append(w.Terms, name)
 			}
 		}
-		if (w.Description != "" || len(w.Terms) > 0) && columns[m.Path] && documents[m.Path] < 2 {
+		if (w.Description != "" || len(w.Terms) > 0) && w.Path != "" && documents[w.Path] < 2 {
 			t.Words = append(t.Words, w)
 		}
 	}

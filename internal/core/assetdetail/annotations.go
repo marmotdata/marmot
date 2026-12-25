@@ -3,9 +3,9 @@ package assetdetail
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,7 +22,7 @@ const maxDescription = 4000
 type FieldAnnotation struct {
 	// Schema is the key of the schema the field belongs to, as in the asset's schema map.
 	Schema string `json:"schema"`
-	// Path is the field's dotted path, such as customer.email.
+	// Path is the field's name after those of the fields it is in, such as customer.email, without the sign of a list. $ is the whole schema.
 	Path        string      `json:"path"`
 	PII         bool        `json:"pii"`
 	Certified   bool        `json:"certified"`
@@ -30,6 +30,8 @@ type FieldAnnotation struct {
 	Terms       []FieldTerm `json:"glossary_terms"`
 	UpdatedBy   string      `json:"updated_by,omitempty"`
 	UpdatedAt   time.Time   `json:"updated_at"`
+	// placed is false for what may be kept under a name from before fields had one, see underNames.
+	placed bool
 } // @name FieldAnnotation
 
 // FieldTerm is a glossary term linked to a field.
@@ -41,7 +43,8 @@ type FieldTerm struct {
 // FieldAnnotationInput sets the markers on one field. Omitted markers keep their current value, so a client can flip one without knowing the rest.
 type FieldAnnotationInput struct {
 	// Schema is the key of the schema the field belongs to. When the asset has no schema of that key, or none is given, the one that has the field is taken.
-	Schema      string    `json:"schema"`
+	Schema string `json:"schema"`
+	// Path is the field's name after those of the fields it is in, such as customer.email, or $ for the whole schema.
 	Path        string    `json:"path"`
 	PII         *bool     `json:"pii,omitempty"`
 	Certified   *bool     `json:"certified,omitempty"`
@@ -86,7 +89,7 @@ func (s *Store) ListFieldAnnotations(ctx context.Context, assetID string) ([]Fie
 func (s *Store) ListFieldAnnotationsOf(ctx context.Context, assetIDs []string) (map[string][]FieldAnnotation, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT f.asset_id, f.schema_name, f.field_path, f.pii, f.certified, f.description,
-		       COALESCE(f.updated_by, ''), f.updated_at,
+		       COALESCE(f.updated_by, ''), f.updated_at, f.placed,
 		       COALESCE(array_agg(t.id::text ORDER BY t.name) FILTER (WHERE t.id IS NOT NULL), '{}'),
 		       COALESCE(array_agg(t.name ORDER BY t.name) FILTER (WHERE t.id IS NOT NULL), '{}')
 		FROM asset_field_annotations f
@@ -94,7 +97,7 @@ func (s *Store) ListFieldAnnotationsOf(ctx context.Context, assetIDs []string) (
 		       ON ft.asset_id = f.asset_id AND ft.schema_name = f.schema_name AND ft.field_path = f.field_path
 		LEFT JOIN glossary_terms t ON t.id = ft.glossary_term_id AND t.deleted_at IS NULL
 		WHERE f.asset_id = ANY($1)
-		GROUP BY f.asset_id, f.schema_name, f.field_path, f.pii, f.certified, f.description, f.updated_by, f.updated_at
+		GROUP BY f.asset_id, f.schema_name, f.field_path, f.pii, f.certified, f.description, f.updated_by, f.updated_at, f.placed
 		ORDER BY f.schema_name, f.field_path`, assetIDs)
 	if err != nil {
 		return nil, fmt.Errorf("listing field annotations: %w", err)
@@ -106,7 +109,7 @@ func (s *Store) ListFieldAnnotationsOf(ctx context.Context, assetIDs []string) (
 		var assetID string
 		var a FieldAnnotation
 		var ids, names []string
-		if err := rows.Scan(&assetID, &a.Schema, &a.Path, &a.PII, &a.Certified, &a.Description, &a.UpdatedBy, &a.UpdatedAt, &ids, &names); err != nil {
+		if err := rows.Scan(&assetID, &a.Schema, &a.Path, &a.PII, &a.Certified, &a.Description, &a.UpdatedBy, &a.UpdatedAt, &a.placed, &ids, &names); err != nil {
 			return nil, fmt.Errorf("scanning field annotation: %w", err)
 		}
 		a.Terms = make([]FieldTerm, len(ids))
@@ -115,7 +118,38 @@ func (s *Store) ListFieldAnnotationsOf(ctx context.Context, assetIDs []string) (
 		}
 		out[assetID] = append(out[assetID], a)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing field annotations: %w", err)
+	}
+	var older []string
+	for id, marks := range out {
+		if slices.ContainsFunc(marks, func(a FieldAnnotation) bool { return !a.placed }) {
+			older = append(older, id)
+		}
+	}
+	if len(older) == 0 {
+		return out, nil
+	}
+	if rows, err = s.db.Query(ctx, `SELECT id, schema FROM assets WHERE id = ANY($1)`, older); err != nil {
+		return nil, fmt.Errorf("reading the schemas of assets: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, fmt.Errorf("reading the schemas of assets: %w", err)
+		}
+		schema, err := schemaOf(raw)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = underNames(schema, out[id])
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading the schemas of assets: %w", err)
+	}
+	return out, nil
 }
 
 // SetFieldAnnotation merges the input into the field's markers. A field left with no markers at all is removed rather than kept as an empty row. One the asset does not have is refused, unless it has markers already, which can still be changed and cleared.
@@ -150,7 +184,12 @@ func (s *Store) SetFieldAnnotation(ctx context.Context, assetID string, in Field
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // a no-op after commit
 
-	if in.Schema, err = place(ctx, tx, assetID, in.Schema, in.Path); err != nil {
+	schema, err := settle(ctx, tx, assetID)
+	if err != nil {
+		return err
+	}
+	sure, err := place(ctx, tx, assetID, schema, &in)
+	if err != nil {
 		return err
 	}
 	if termIDs != nil {
@@ -165,15 +204,16 @@ func (s *Store) SetFieldAnnotation(ctx context.Context, assetID string, in Field
 
 	// An empty description clears the edit, so the plugin's description shows again.
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO asset_field_annotations (asset_id, schema_name, field_path, pii, certified, description, updated_by, updated_at)
-		VALUES ($1, $2, $3, COALESCE($4, false), COALESCE($5, false), NULLIF($6, ''), $7, NOW())
+		INSERT INTO asset_field_annotations (asset_id, schema_name, field_path, pii, certified, description, updated_by, updated_at, placed)
+		VALUES ($1, $2, $3, COALESCE($4, false), COALESCE($5, false), NULLIF($6, ''), $7, NOW(), $8)
 		ON CONFLICT (asset_id, schema_name, field_path) DO UPDATE SET
 			pii         = COALESCE($4, asset_field_annotations.pii),
 			certified   = COALESCE($5, asset_field_annotations.certified),
 			description = CASE WHEN $6::text IS NULL THEN asset_field_annotations.description ELSE NULLIF($6, '') END,
 			updated_by  = $7,
-			updated_at  = NOW()`,
-		assetID, in.Schema, in.Path, in.PII, in.Certified, in.Description, updatedBy,
+			updated_at  = NOW(),
+			placed      = asset_field_annotations.placed OR $8`,
+		assetID, in.Schema, in.Path, in.PII, in.Certified, in.Description, updatedBy, sure,
 	); err != nil {
 		var fk interface{ SQLState() string }
 		if errors.As(err, &fk) && fk.SQLState() == "23503" {
@@ -217,33 +257,44 @@ func (s *Store) SetFieldAnnotation(ctx context.Context, assetID string, in Field
 	return nil
 }
 
-// place is PlaceField for a field of a stored asset, where markers that are there already stay under the key they have.
-func place(ctx context.Context, tx pgx.Tx, assetID, key, path string) (string, error) {
-	var raw []byte
-	var marked bool
-	err := tx.QueryRow(ctx, `
-		SELECT schema, EXISTS (SELECT 1 FROM asset_field_annotations WHERE asset_id = $1 AND schema_name = $2 AND field_path = $3)
-		FROM assets WHERE id = $1 FOR KEY SHARE`, assetID, key, path).Scan(&raw, &marked)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", fmt.Errorf("%w: asset not found", ErrInvalidInput)
+// place gives a marker the key and the name of its field, unless there are markers already under those it came with, which stay there. sure is whether the asset's schema names the field.
+func place(ctx context.Context, tx pgx.Tx, assetID string, schema map[string]string, in *FieldAnnotationInput) (sure bool, err error) {
+	var kept bool
+	err = tx.QueryRow(ctx, `SELECT placed FROM asset_field_annotations WHERE asset_id = $1 AND schema_name = $2 AND field_path = $3`, assetID, in.Schema, in.Path).Scan(&kept)
+	if err == nil {
+		return kept, nil
 	}
-	if err != nil {
-		return "", fmt.Errorf("reading an asset's schema: %w", err)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return false, fmt.Errorf("reading a field annotation: %w", err)
 	}
-	if marked || len(raw) == 0 {
-		return key, nil
-	}
-	var schema map[string]string
-	if err := json.Unmarshal(raw, &schema); err != nil {
-		return "", fmt.Errorf("reading an asset's schema: %w", err)
-	}
-	return PlaceField(schema, key, path)
+	in.Schema, in.Path, sure, err = Place(schema, in.Schema, in.Path)
+	return sure, err
 }
 
 // DeleteFieldAnnotation removes every marker from a field, its glossary terms included. Removing one that is not there is not an error.
 func (s *Store) DeleteFieldAnnotation(ctx context.Context, assetID, schema, path string) error {
-	if _, err := s.db.Exec(ctx, `DELETE FROM asset_field_annotations WHERE asset_id = $1 AND schema_name = $2 AND field_path = $3`,
-		assetID, strings.TrimSpace(schema), strings.TrimSpace(path)); err != nil {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("starting transaction: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // a no-op after commit
+	has, err := settle(ctx, tx, assetID)
+	if errors.Is(err, ErrInvalidInput) {
+		// An asset that is gone has none
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	schema, path = strings.TrimSpace(schema), strings.TrimSpace(path)
+	keys, paths := []string{schema}, []string{path}
+	if key, name, sure, err := Place(has, schema, path); err == nil && sure {
+		keys, paths = append(keys, key), append(paths, name)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM asset_field_annotations WHERE asset_id = $1 AND (schema_name, field_path) IN (SELECT * FROM unnest($2::text[], $3::text[]))`, assetID, keys, paths); err != nil {
+		return fmt.Errorf("deleting field annotation: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("deleting field annotation: %w", err)
 	}
 	s.searchChanged(ctx, assetID)
