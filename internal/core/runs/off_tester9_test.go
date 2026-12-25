@@ -1,8 +1,12 @@
 package runs
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/plugin"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -35,19 +39,34 @@ func TestATagTwoSourcesSendStaysOffBoth(t *testing.T) {
 	assert.ElementsMatch(t, []string{"y", "z"}, e.find(t, warehouseOrders).Tags, "added and taken off again")
 }
 
-// dbt without catalog.json knows only the columns somebody described. Main and 967dd44ed keep the four of the warehouse here.
+// dbt without catalog.json knows only the columns somebody described. Main keeps the four of the warehouse here. The second run is of a plugin that federates, as dbt does, so that it ranks below the warehouse's at every run.
 func TestTheColumnsOfADeletedWarehousePipelineAreNotCutToThoseDbtDescribes(t *testing.T) {
+	const federates = "tester9_federates"
+	plugin.GetRegistry().Replace(pluginsdk.Meta{ID: federates, Federates: true}, nil)
+	t.Cleanup(func() { plugin.GetRegistry().RemoveCore(federates) })
 	e, db := newScheduledEnv(t)
 	all := says("orders", nil)
 	all.Schema = map[string]any{"columns": `[{"column_name":"id"},{"column_name":"amount"},{"column_name":"status"},{"column_name":"at"}]`}
 	e.sends(t, "schedule:"+gonePipeline, "gone", all)
 	some := says("dbt", nil)
 	some.Schema = map[string]any{"dbt": `[{"name":"id","description":"key"}]`}
-	require.NoError(t, e.send(t.Context(), "schedule:"+keptPipeline, "kept", some))
-	_, err := db.Exec(t.Context(), `UPDATE asset_contributions SET role = 'federated' WHERE writer LIKE 'run:kept/%'`)
+	dbt := func() {
+		t.Helper()
+		run, err := e.service.StartRunAs(t.Context(), "kept", federates, "tester", "schedule:"+keptPipeline, plugin.RawPluginConfig{})
+		require.NoError(t, err)
+		_, err = e.service.ProcessEntities(ReadInFull(t.Context()), run.RunID, []CreateAssetInput{some}, nil, nil, nil, nil, "kept", federates)
+		require.NoError(t, err)
+		require.NoError(t, e.service.CompleteRun(t.Context(), run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
+	}
+	dbt()
+	_, err := db.Exec(t.Context(), `DELETE FROM ingestion_schedules WHERE id = $1`, gonePipeline)
 	require.NoError(t, err)
-	_, err = db.Exec(t.Context(), `DELETE FROM ingestion_schedules WHERE id = $1`, gonePipeline)
+	dbt()
+	contribs, err := e.assets.Contributions(t.Context(), e.find(t, warehouseOrders).ID)
 	require.NoError(t, err)
-	require.NoError(t, e.send(t.Context(), "schedule:"+keptPipeline, "kept", some))
+	for _, c := range contribs {
+		require.Equal(t, strings.HasPrefix(c.Writer, "run:gone/"), c.Past)
+		require.Equal(t, map[bool]string{true: asset.RoleNative, false: asset.RoleFederated}[c.Past], c.Role)
+	}
 	assert.Contains(t, e.find(t, warehouseOrders).Schema["columns"], "amount")
 }
