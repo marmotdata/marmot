@@ -204,7 +204,7 @@ func TestATableHeldForItsNameAloneIsLiftedToo(t *testing.T) {
 			b.exec(`INSERT INTO asset_schedules (asset_id, schedule_id) SELECT $1, id FROM ingestion_schedules WHERE name = 'shop'`, a.ID)
 			b.exec(`INSERT INTO shop.` + name + ` SELECT 'Acme', 'open' FROM generate_series(1, 100)`)
 			b.exec(`UPDATE assets SET description = 'PostgreSQL table shop.' || name || ' in database shop' WHERE id = ANY($1)`, []string{a.ID, part.ID})
-			b.exec(`UPDATE assets SET metadata = metadata || '{"partition_key":"maker"}' WHERE id = $1`, a.ID)
+			b.exec(`UPDATE assets SET metadata = '{"partition_key":"maker"}' WHERE id = $1`, a.ID)
 			b.exec(`INSERT INTO lineage_events (event_id, event_time, event_type, event_data) VALUES ('11111111-1111-4111-8111-111111111111', now(), 'T', '{}')`)
 			b.exec(`INSERT INTO lineage_edges (source_mrn, target_mrn, type, event_id) VALUES ($1, $2, 'CONTAINS', '11111111-1111-4111-8111-111111111111')`, *a.MRN, *part.MRN)
 			read := "SELECT maker FROM shop." + name
