@@ -271,11 +271,11 @@ func TestWhatFunctionsMayDo(t *testing.T) {
 	for want, calls := range map[string][]string{
 		passes: {
 			"count(n)", "date.truncate('month', n.at)", "datetime.fromEpochMillis(1)", "Point.Distance(a, b)", "duration.between(a, b)", "vector.similarity.cosine(a, b)", "coll.sort(a)", "string.join(a, ',')",
-			"apoc.text.join(a, ',')", "apoc.coll.toSet(a)", "apoc.map.merge(a, b)", "apoc.date.format(1)", "apoc.convert.toJson(n)", "apoc.number.exact.add('1', '2')", "apoc.meta.cypher.type(a)", "apoc.version()", "apoc.create.uuid()", "apoc . text . join(a, ',')",
+			"apoc.text.join(a, ',')", "apoc.coll.toSet(a)", "apoc.map.merge(a, b)", "apoc.date.format(1)", "apoc.convert.toJson(n)", "apoc.number.exact.add('1', '2')", "apoc.meta.cypher.type(a)", "apoc.version()", "apoc.xml.parse(a)", "apoc.create.uuid()", "apoc . text . join(a, ',')",
 			"\u00a0apoc.text.join(a, ',')", "[1, 2][0..size(a)]", "a[b..size(a)]", "n.kind IN (['a'])", "n.a1.b + (1)", "gds.similarity.cosine(a, b)", "gds.util.isFinite(a)", "gds.util.NaN()",
 		},
 		unplanned: {
-			"gds.util.asNode(1)", "gds.util.asNodes([1])", "gds.util.nodeProperty('g', 1, 'a')", "apoc.map.fromNodes('A', 'b')", "apoc.hashing.fingerprintGraph()", "apoc.meta.nodes.count(['A'])", "apoc.something.new(1)",
+			"gds.util.asNode(1)", "gds.util.asNodes([1])", "gds.util.nodeProperty('g', 1, 'a')", "apoc.map.fromNodes('A', 'b')", "apoc.hashing.fingerprintGraph()", "apoc.meta.nodes.count(['A'])", "apoc.something.new(1)", "apoc.trigger.nodesByLabel(a, 'b')", "apoc.ttl.config()",
 			"custom.mine('a')", "date.truncate(shop.other(1))", "`shop`.`other`(1)", "`shop.other`(1)", "apoc.te\u017ft(1)", "apoc.te\u017ft.join(1)", "apoc.versions(1)", "shop.m\u00fcnchen(1)",
 		},
 		refused: {

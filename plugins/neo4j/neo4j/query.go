@@ -140,7 +140,7 @@ var (
 	computing = strings.Fields(`
 coll. date. datetime. db.namefromelementid duration. graph. localdatetime. localtime. point. string. time. uuid. vector.
 apoc.agg. apoc.any. apoc.bitwise. apoc.coll. apoc.convert. apoc.data. apoc.date. apoc.diff. apoc.hashing. apoc.json. apoc.label. apoc.map. apoc.math. apoc.node. apoc.nodes. apoc.number.
-apoc.path. apoc.rel. apoc.schema. apoc.scoring. apoc.temporal. apoc.text. apoc.util. apoc.version apoc.meta.cypher.
+apoc.path. apoc.rel. apoc.schema. apoc.scoring. apoc.temporal. apoc.text. apoc.util. apoc.version apoc.meta.cypher. apoc.xml.parse
 apoc.create.uuid apoc.create.uuidbase64 apoc.create.uuidbase64tohex apoc.create.uuidhextobase64 apoc.create.vnode apoc.create.vrelationship apoc.create.virtual.fromnode
 gds.similarity. gds.alpha.similarity. gds.util.nan gds.util.infinity gds.util.isfinite gds.util.isinfinite gds.version`)
 	readsMore = []string{"apoc.map.fromnodes", "apoc.hashing.fingerprintgraph"}
