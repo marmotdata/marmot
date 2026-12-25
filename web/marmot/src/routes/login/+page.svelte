@@ -308,7 +308,7 @@
 			<mm-button disabled={loading} onclick={handleConsentCancel}>
 				{m.login_deny_button()}
 			</mm-button>
-			<mm-button variant="primary" disabled={loading} onclick={handleConsentAllow}>
+			<mm-button variant="primary" {loading} onclick={handleConsentAllow}>
 				{m.login_authorize_button()}
 			</mm-button>
 		</div>
@@ -361,7 +361,7 @@
 				required
 				oninput={(e: Event) => (confirmPassword = valueOf(e))}
 			></mm-text-field>
-			<mm-button class="block" variant="primary" type="submit" disabled={loading}>
+			<mm-button class="block" variant="primary" type="submit" {loading}>
 				{m.login_change_password_button()}
 			</mm-button>
 		</form>
@@ -398,7 +398,7 @@
 				required
 				oninput={(e: Event) => (password = valueOf(e))}
 			></mm-text-field>
-			<mm-button class="block" variant="primary" type="submit" disabled={loading}>
+			<mm-button class="block" variant="primary" type="submit" {loading}>
 				{m.login_signin_button()}
 			</mm-button>
 		</form>

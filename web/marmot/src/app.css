@@ -177,3 +177,17 @@ mm-button[loading]::part(button) {
 	opacity: 1;
 	cursor: progress;
 }
+
+/* Under the pointer the element's own rule gives a button that can't be pressed the browser's grey, so each kind keeps its colour here. */
+mm-button:is([loading], [disabled]):hover::part(button) {
+	background: var(--mm-surface);
+}
+mm-button[variant='primary']:is([loading], [disabled]):hover::part(button) {
+	background: var(--mm-primary-fill);
+}
+mm-button[variant='danger']:is([loading], [disabled]):hover::part(button) {
+	background: var(--mm-danger-fill);
+}
+mm-button:is([variant='ghost'], [variant='text']):is([loading], [disabled]):hover::part(button) {
+	background: transparent;
+}
