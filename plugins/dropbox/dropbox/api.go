@@ -20,6 +20,9 @@ type sharingInfo struct {
 	ReadOnly             bool   `json:"read_only"`
 	SharedFolderID       string `json:"shared_folder_id"`
 	ParentSharedFolderID string `json:"parent_shared_folder_id"`
+	// NoAccess and TraverseOnly are set on a folder the account may not open, or only pass through to something further down.
+	NoAccess     bool `json:"no_access"`
+	TraverseOnly bool `json:"traverse_only"`
 }
 
 type exportInfo struct {
@@ -75,6 +78,11 @@ func (e *entry) sharedFolderID() string {
 		return ""
 	}
 	return e.SharingInfo.SharedFolderID
+}
+
+// closed reports whether the account itself may not see all of the folder, so fewer people do than see the one it is in.
+func (e *entry) closed() bool {
+	return e.SharingInfo != nil && (e.SharingInfo.NoAccess || e.SharingInfo.TraverseOnly)
 }
 
 // sharedFolder is a shared or team folder the account belongs to.

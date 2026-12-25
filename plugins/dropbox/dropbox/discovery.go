@@ -37,6 +37,8 @@ type discovery struct {
 	links map[string]string
 	// restricted holds the shared folders left out with everything in them, since only some of the people in the folder around them may see them. It maps their IDs to their paths.
 	restricted map[string]string
+	// left holds the listed folders and files that are left out for it.
+	left []leftOut
 	// seen holds the IDs of the folders and files already catalogued, so overlapping folders are read once.
 	seen      map[string]bool
 	items     int
@@ -182,6 +184,7 @@ func (d *discovery) walk(ctx context.Context, root string) error {
 		}
 		return entries[i].PathLower < entries[j].PathLower
 	})
+	entries = d.withoutRestricted(entries, rootLower)
 	parents := map[string]string{rootLower: rootMRN}
 	if rootLower == "" {
 		parents["/"] = ""
@@ -193,11 +196,7 @@ func (d *discovery) walk(ctx context.Context, root string) error {
 		}
 		parentMRN, ok := parents[path.Dir(e.PathLower)]
 		if !ok {
-			// Its folder was not catalogued: it lies past max_items or in a folder left out.
-			continue
-		}
-		if _, ok := d.restricted[e.sharedFolderID()]; ok && e.Tag == "folder" {
-			// What is in it has no parent here, so it is left out too.
+			// Its folder was not catalogued: it lies past max_items.
 			continue
 		}
 		if e.Tag == "file" && !d.wantFile(e) {
@@ -232,6 +231,31 @@ func (d *discovery) walk(ctx context.Context, root string) error {
 		d.edge(parentMRN, mrn)
 	}
 	return nil
+}
+
+// withoutRestricted drops the folders that are left out and everything in them from a listing that has parents before children.
+func (d *discovery) withoutRestricted(entries []entry, root string) []entry {
+	closed := map[string]bool{}
+	return slices.DeleteFunc(entries, func(e entry) bool {
+		if e.PathLower == "" || e.PathLower == root {
+			return false
+		}
+		_, restricted := d.restricted[e.sharedFolderID()]
+		if !closed[path.Dir(e.PathLower)] && (e.Tag != "folder" || !restricted && !e.closed()) {
+			return false
+		}
+		if e.Tag == "folder" {
+			closed[e.PathLower] = true
+		}
+		if (e.Tag == "folder" || e.Tag == "file" && d.wantFile(&e)) && fileIDPattern.MatchString(e.ID) {
+			assetType := folderType
+			if e.Tag == "file" {
+				assetType = fileType
+			}
+			d.left = append(d.left, leftOut{d.mrnOf(e.Tag, e.ID), assetType, provider})
+		}
+		return true
+	})
 }
 
 func displayRoot(root string) string {

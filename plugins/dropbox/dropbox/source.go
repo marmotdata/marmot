@@ -242,6 +242,10 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := d.result()
+	if d.truncated {
+		nameCutShort(ctx, result, "The pipeline's max_items was reached before everything was read. Raise it to read the rest.", []string{folderType}, folderType, fileType)
+	}
+	letGo(ctx, result, d.left)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Dropbox discovery completed")
 	return result, nil
 }

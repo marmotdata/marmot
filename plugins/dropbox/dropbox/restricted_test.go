@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,4 +64,52 @@ func TestAFolderNamedInsideOneLeftOutIsRead(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, result.Assets, 2)
 	assert.Contains(t, assetsByMRN(result), mOld)
+}
+
+// The sharing lists may leave out a folder the account can't open, while its parent's listing still shows it.
+func TestAFolderTheAccountMayNotOpenIsLeftOut(t *testing.T) {
+	for _, mark := range []string{"no_access", "traverse_only"} {
+		f := newFake(t)
+		f.account()
+		f.mu.Lock()
+		for key, r := range f.routes {
+			if strings.HasPrefix(key, "files/list_folder") {
+				r.body = strings.Replace(r.body, `"parent_shared_folder_id":"84528192421","traverse_only":false,"no_access":false`, `"parent_shared_folder_id":"84528192421","`+mark+`":true`, 1)
+				f.routes[key] = r
+			}
+		}
+		f.mu.Unlock()
+		result, err := runDiscover(t, f, tokenConfig(map[string]any{"folders": []any{"/Policies"}}))
+		require.NoError(t, err)
+		assert.Contains(t, assetsByMRN(result), mLegal)
+		assert.NotContains(t, assetsByMRN(result), mArchive)
+		assert.NotContains(t, assetsByMRN(result), mOld)
+	}
+}
+
+func TestAtMaxItemsAnEmptiedFolderIsUnreadButNotWhatIsLeftOut(t *testing.T) {
+	f := newFake(t)
+	f.account()
+	f.restrictLegal(`"access_inheritance":{".tag":"no_inherit"}`)
+	config := tokenConfig(map[string]any{"folders": []any{"/Policies"}, "include_shared_folders": false, "max_items": 1})
+	result, err := f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), config)
+	require.NoError(t, err)
+	require.Len(t, result.NotRead, 2)
+	for i, kind := range []string{folderType, fileType} {
+		assert.Equal(t, mPolicies, result.NotRead[i].Under)
+		assert.Equal(t, kind, result.NotRead[i].Type)
+	}
+	var named []string
+	for m, a := range assetsByMRN(result) {
+		if a.AttachOnly {
+			named = append(named, m)
+			assert.Nil(t, a.Name)
+		}
+	}
+	assert.ElementsMatch(t, []string{mLegal, mArchive, mTerms, mContract, mOld}, named)
+
+	result, err = runDiscover(t, f, config)
+	require.NoError(t, err)
+	assert.Empty(t, result.NotRead, "a Marmot that does not know unread parts is not told")
+	assert.Len(t, result.Assets, 1)
 }
