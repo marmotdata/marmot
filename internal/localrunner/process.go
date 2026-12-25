@@ -17,6 +17,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -121,6 +122,7 @@ func startProcess(command func() (*exec.Cmd, error)) starter {
 		go func() { defer readers.Done(); readReports(outR, onReport) }()
 		go func() { defer readers.Done(); relayLogs(errR, f.redactor()) }()
 		go func() {
+			defer fault.Caught(nil, "Could not tell the local runner what to serve", p.Kill)
 			if err := writeFrame(inW, f); err != nil {
 				log.Error().Err(err).Msg("Could not tell the local runner what to serve")
 				p.Kill()
@@ -220,7 +222,10 @@ func eachLine(r io.Reader, f func(line []byte)) {
 		case tooLong:
 			log.Warn().Str("component", "local-runner").Msg("The local runner wrote a line too long to read; left it out")
 		case len(text) > 0:
-			f(text)
+			func() {
+				defer fault.Caught(fault.About{"component": "local-runner"}, "Reading what the local runner wrote failed")
+				f(text)
+			}()
 		}
 		line, tooLong = line[:0], false
 		if err != nil {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -560,5 +561,38 @@ func TestAWatchThatCannotStartIsKnownUntilItWorks(t *testing.T) {
 		assert.Empty(t, state.Problems, "its tools are served all the same")
 		time.Sleep(time.Minute)
 		assert.Empty(t, s.current().Watches)
+	})
+}
+
+// breaksOnce panics at the first look.
+type breaksOnce struct {
+	*fakeBackend
+	looks atomic.Int32
+}
+
+func (b *breaksOnce) want(ctx context.Context) (*wanted, error) {
+	if b.looks.Add(1) == 1 {
+		panic("want")
+	}
+	return b.fakeBackend.want(ctx)
+}
+
+func TestALookThatPanicsIsFollowedByTheNext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := &world{}
+		b := &breaksOnce{fakeBackend: &fakeBackend{}}
+		b.turnOn("a")
+		s := newSupervisor(b, &fakeLocker{w: w}, w.start)
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { defer close(done); s.run(ctx) }()
+		defer func() { cancel(); <-done }()
+		synctest.Wait()
+		_, starts, _ := w.counts()
+		assert.Zero(t, starts)
+		assert.EqualValues(t, 1, b.looks.Load(), "not again at once")
+		time.Sleep(time.Minute)
+		_, starts, _ = w.counts()
+		assert.Equal(t, 1, starts)
 	})
 }

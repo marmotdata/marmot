@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -215,7 +216,8 @@ func shown(err error) string {
 // run supervises until ctx ends, then stops the child and gives up the lock.
 func (s *supervisor) run(ctx context.Context) {
 	for {
-		next := s.step(ctx)
+		next := pollInterval
+		_ = fault.Try(nil, "Looking after the local runner failed", func() error { next = s.step(ctx); return nil })
 		select {
 		case <-ctx.Done():
 			s.standDown(ctx)

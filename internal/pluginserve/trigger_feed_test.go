@@ -56,3 +56,23 @@ func TestAHubFeedsAFeedOnce(t *testing.T) {
 	assert.Empty(t, got)
 	f.Stop()
 }
+
+func TestAnEventWhoseHandlerPanicsIsFollowedByTheNext(t *testing.T) {
+	f := NewTriggerFeed()
+	defer f.Stop()
+	got := make(chan uint64, 1)
+	f.Subscribe(func(_ context.Context, ev VerifiedTriggerEvent) {
+		if ev.Sequence == 1 {
+			panic("first")
+		}
+		got <- ev.Sequence
+	})
+	f.publish(VerifiedTriggerEvent{Sequence: 1})
+	f.publish(VerifiedTriggerEvent{Sequence: 2})
+	select {
+	case n := <-got:
+		assert.EqualValues(t, 2, n)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the next event was not handled")
+	}
+}

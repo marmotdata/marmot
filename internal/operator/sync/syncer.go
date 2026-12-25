@@ -18,6 +18,7 @@ import (
 	"k8s.io/client-go/tools/cache"
 
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -83,7 +84,7 @@ func (s *Syncer) Start(ctx context.Context) error {
 			if !ok {
 				return
 			}
-			if err := s.syncRun(ctx, u); err != nil {
+			if err := guarded(ctx, u, s.syncRun); err != nil {
 				log.Error().Err(err).Str("name", u.GetName()).Msg("Failed to sync Run CRD on add")
 			}
 		},
@@ -92,7 +93,7 @@ func (s *Syncer) Start(ctx context.Context) error {
 			if !ok {
 				return
 			}
-			if err := s.syncRun(ctx, u); err != nil {
+			if err := guarded(ctx, u, s.syncRun); err != nil {
 				log.Error().Err(err).Str("name", u.GetName()).Msg("Failed to sync Run CRD on update")
 			}
 		},
@@ -108,7 +109,7 @@ func (s *Syncer) Start(ctx context.Context) error {
 					return
 				}
 			}
-			if err := s.deleteSchedule(ctx, u); err != nil {
+			if err := guarded(ctx, u, s.deleteSchedule); err != nil {
 				log.Error().Err(err).Str("name", u.GetName()).Msg("Failed to delete schedule for Run CRD")
 			}
 		},
@@ -124,6 +125,11 @@ func (s *Syncer) Start(ctx context.Context) error {
 
 	log.Info().Str("namespace", s.namespace).Msg("Run CRD syncer started")
 	return nil
+}
+
+// guarded runs do for one Run, whose panic the informer would not catch.
+func guarded(ctx context.Context, run *unstructured.Unstructured, do func(context.Context, *unstructured.Unstructured) error) error {
+	return fault.Try(fault.About{"name": run.GetName()}, "Following a Run CRD failed", func() error { return do(ctx, run) })
 }
 
 // Stop halts the syncer.

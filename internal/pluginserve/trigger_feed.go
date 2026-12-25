@@ -6,6 +6,8 @@ import (
 	"sync/atomic"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // subscriberBuffer is how many events one subscriber may fall behind before events are dropped for it.
@@ -50,7 +52,10 @@ func (f *TriggerFeed) Subscribe(fn TriggerSubscriber) (unsubscribe func()) {
 				if ctx.Err() != nil {
 					return
 				}
-				fn(ctx, ev)
+				func() {
+					defer fault.Caught(fault.About{"source": ev.Source, "trigger": ev.Trigger}, "Handling a trigger event failed")
+					fn(ctx, ev)
+				}()
 			}
 		}
 	}()

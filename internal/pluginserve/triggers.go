@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	pb "github.com/marmotdata/marmot/internal/pluginserve/proto"
 )
 
@@ -153,7 +154,7 @@ func (w *triggerWatch) run(ctx context.Context, early chan<- error) {
 				log.Info().Str("source", w.source.Name).Str("trigger", w.name).Msg("Trigger watch works again")
 			}
 		})
-		err := w.once(ctx)
+		err := fault.Try(fault.About{"source": w.source.Name, "trigger": w.name}, "Watching a trigger failed", func() error { return w.once(ctx) })
 		unsettled := settled.Stop()
 		if ctx.Err() != nil {
 			return

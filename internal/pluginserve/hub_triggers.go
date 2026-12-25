@@ -17,6 +17,7 @@ import (
 	"github.com/rs/zerolog/log"
 	gproto "google.golang.org/protobuf/proto"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	pb "github.com/marmotdata/marmot/internal/pluginserve/proto"
 )
 
@@ -85,6 +86,7 @@ func (h *Hub) publishTrigger(ev VerifiedTriggerEvent) {
 
 // watchTriggers opens the session's trigger stream and verifies and publishes every event until the session ends. A serving process with nothing to watch ends the stream at once, and one that predates triggers answers Unimplemented; either way nothing more is asked of it on this session.
 func (h *Hub) watchTriggers(s *session) {
+	defer fault.Caught(fault.About{"enrolment": s.enrolment.ID}, "Following the triggers of a serving plugin failed")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {

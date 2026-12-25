@@ -30,6 +30,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/fault"
 	pb "github.com/marmotdata/marmot/internal/pluginserve/proto"
 )
 
@@ -324,6 +325,7 @@ func (h *Hub) acceptLoop() {
 }
 
 func (h *Hub) handleConn(raw net.Conn) {
+	defer fault.Caught(fault.About{"remote": raw.RemoteAddr().String()}, "Taking a serve connection failed", func() { _ = raw.Close() })
 	conn := tls.Server(raw, h.serverTLS())
 	ctx, cancel := context.WithTimeout(context.Background(), handshakeTimeout)
 	err := conn.HandshakeContext(ctx)

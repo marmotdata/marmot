@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/pkg/config"
 )
@@ -133,7 +134,9 @@ func (s *ScheduleService) WatchPluginVersions(encryptor *crypto.Encryptor) func(
 		pass := func() error {
 			ctx, cancel := context.WithTimeout(context.Background(), replacedPluginTimeout)
 			defer cancel()
-			return s.encryptPlaintextSecretsWhere(ctx, encryptor, func(schedule *Schedule) bool { return schedule.PluginID == entry.Meta.ID })
+			return fault.Try(fault.About{"plugin": entry.Meta.ID}, "Encrypting plaintext pipeline secrets failed", func() error {
+				return s.encryptPlaintextSecretsWhere(ctx, encryptor, func(schedule *Schedule) bool { return schedule.PluginID == entry.Meta.ID })
+			})
 		}
 		err := pass()
 		if err == nil {

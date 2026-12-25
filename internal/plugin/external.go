@@ -12,6 +12,8 @@ import (
 	"github.com/hashicorp/go-hclog"
 	"github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // External plugins are standalone marmot-plugin-* binaries built on
@@ -73,7 +75,11 @@ func CacheDir() string {
 // whose ID is already registered is skipped. Load failures are logged,
 // not returned: one broken plugin must not take down the rest.
 func LoadBinary(path string) {
-	registered, err := registerExternalPlugin(path)
+	var registered bool
+	err := fault.Try(fault.About{"plugin": path}, "Loading a plugin failed", func() (err error) {
+		registered, err = registerExternalPlugin(path)
+		return err
+	})
 	if err != nil {
 		// Until it runs, its file name is all that says which plugin it is.
 		GetRegistry().refuse(strings.TrimSuffix(strings.TrimPrefix(filepath.Base(path), "marmot-plugin-"), ".exe"), err)
