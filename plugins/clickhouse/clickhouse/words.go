@@ -493,12 +493,12 @@ func (words sqlWords) uses(names map[string]bool) string {
 	return ""
 }
 
-// single gives where the last word of a statement ends, before the semicolon that may follow it, and is false when there is more after that.
+// single gives where the last word of a statement ends, before the semicolons that may follow it, and is false when there is more after them.
 func (words sqlWords) single() (int, bool) {
 	end := 0
 	for i, w := range words {
 		if w.sign(";") {
-			return end, i == len(words)-1
+			return end, !slices.ContainsFunc(words[i:], func(w sqlWord) bool { return !w.sign(";") })
 		}
 		end = w.to
 	}

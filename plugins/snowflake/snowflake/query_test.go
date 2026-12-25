@@ -15,6 +15,7 @@ func TestReadOnlyStatement(t *testing.T) {
 	allowed := map[string]string{
 		"SELECT 1":                                       "SELECT 1",
 		"  select * from t;  ":                           "select * from t",
+		"SELECT 1;;":                                     "SELECT 1",
 		"WITH x AS (SELECT 1) SELECT * FROM x":           "WITH x AS (SELECT 1) SELECT * FROM x",
 		"(SELECT 1) UNION ALL (SELECT 2)":                "(SELECT 1) UNION ALL (SELECT 2)",
 		"-- note\nSELECT 'a;b' AS \"drop\"":              "-- note\nSELECT 'a;b' AS \"drop\"",
@@ -31,7 +32,7 @@ func TestReadOnlyStatement(t *testing.T) {
 		"", "DELETE FROM t", "SELECT 1; DROP TABLE t", "INSERT INTO t SELECT 1", "CALL p()",
 		"WITH x AS (SELECT 1) INSERT INTO t SELECT * FROM x", "SELECT SYSTEM$CANCEL_ALL_QUERIES(1)",
 		"SELECT 'open", "SELECT /* open", "SHOW TABLES", "CREATE TABLE t AS SELECT 1",
-		"SELECT * FROM t; ", "SELECT 1;;", "EXECUTE IMMEDIATE 'DROP TABLE T'", "GRANT SELECT ON t TO ROLE r",
+		"SELECT * FROM t; ", "SELECT 1;;SELECT 2", "EXECUTE IMMEDIATE 'DROP TABLE T'", "GRANT SELECT ON t TO ROLE r",
 	}
 	for _, in := range refused {
 		_, err := readOnlyStatement(in)

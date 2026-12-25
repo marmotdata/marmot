@@ -19,6 +19,7 @@ func TestCheckReadOnly(t *testing.T) {
 		"/* into */ SELECT 1; -- trailing comment",
 		"SELECT CASE WHEN a > 1 THEN 'x' END FROM t",
 		"SELECT 'it''s' FROM t",
+		"SELECT 1;;",
 	}
 	for _, s := range ok {
 		assert.NoError(t, checkReadOnly(s), s)
@@ -28,7 +29,7 @@ func TestCheckReadOnly(t *testing.T) {
 		"INSERT INTO t VALUES (1)",
 		"SELECT * INTO new_table FROM t",
 		"SELECT 1; DROP TABLE t",
-		"SELECT 1;;",
+		"SELECT 1;;SELECT 2",
 		"UNLOAD ('select 1') TO 's3://bucket/x'",
 		"WITH t AS (DELETE FROM x RETURNING *) SELECT * FROM t",
 		"CALL do_things()",

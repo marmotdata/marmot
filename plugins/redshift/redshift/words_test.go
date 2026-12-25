@@ -106,7 +106,7 @@ func TestWordsAreFoundWhereverTheyStand(t *testing.T) {
 	assert.False(t, words.called(func(name string) bool { return name == "a" }))
 	assert.Len(t, words.calls(), 1)
 	assert.Len(t, words.calls()[0], 2)
-	for statement, want := range map[string]bool{"a": true, "a;": true, "a; -- b": true, "a;b": false, "a;;": false} {
+	for statement, want := range map[string]bool{"a": true, "a;": true, "a; -- b": true, "a;b": false, "a;;": true, "a; /* b */ ;": true, "a;;b": false, "a;;b;": false} {
 		end, single := read(statement).single()
 		assert.Equal(t, want, single, statement)
 		assert.Equal(t, 1, end, statement)
