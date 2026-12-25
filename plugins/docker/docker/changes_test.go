@@ -69,11 +69,41 @@ func TestRestartNamesWhoLosesTheNetwork(t *testing.T) {
 	f := home(t)
 	plan, err := planOf(t, f, toolRestart, "vpn", mayChange("*"))
 	require.NoError(t, err)
+	assert.Equal(t, "Restart vpn; it is down for a moment", plan.Summary)
+	assert.Empty(t, string(plan.Before)+string(plan.After)+plan.Diff, "a restart shows a change of state")
 	assert.Equal(t, []string{"torrent (exited) uses the network of vpn and loses it. It needs a restart of its own once vpn runs again"}, plan.Warnings)
 	res, err := run(t, f, toolRestart, "vpn", plan.Precondition)
 	require.NoError(t, err)
 	assert.Nil(t, res.Undo)
+	assert.Empty(t, string(res.Before)+string(res.After))
 	assert.Equal(t, []string{"/containers/c3/restart"}, f.posts)
+}
+
+// What a plan says and which change of state it shows, by the state the container is in.
+func TestHowAPlanReads(t *testing.T) {
+	quickly(t)
+	for _, c := range []struct{ tool, from, summary, before, after string }{
+		{toolRestart, "running", "Restart vpn; it is down for a moment", "", ""},
+		{toolRestart, "restarting", "Restart vpn; it is down for a moment", "", ""},
+		{toolRestart, "paused", "Restart vpn; it is down for a moment", `{"state":"paused"}`, `{"state":"running"}`},
+		{toolRestart, "exited", "vpn is stopped; this starts it", `{"state":"exited"}`, `{"state":"running"}`},
+		{toolStart, "exited", "Start vpn", `{"state":"exited"}`, `{"state":"running"}`},
+		{toolStop, "running", "Stop vpn", `{"state":"running"}`, `{"state":"exited"}`},
+	} {
+		f := home(t)
+		f.containers[2]["State"].(obj)["Status"] = c.from
+		plan, err := planOf(t, f, c.tool, "vpn", mayChange("*"))
+		require.NoError(t, err)
+		assert.Equal(t, []string{c.summary, c.before, c.after, ""}, []string{plan.Summary, string(plan.Before), string(plan.After), plan.Diff}, c.tool+" from "+c.from)
+	}
+	// One that does not come back shows what became of it.
+	f := home(t)
+	f.afterPost = func(c obj) { c["State"].(obj)["Status"] = "exited" }
+	plan, err := planOf(t, f, toolRestart, "vpn", mayChange("*"))
+	require.NoError(t, err)
+	res, err := run(t, f, toolRestart, "vpn", plan.Precondition)
+	require.NoError(t, err)
+	assert.Equal(t, []string{`{"state":"running"}`, `{"state":"exited"}`}, []string{string(res.Before), string(res.After)})
 }
 
 func TestWhatIsNeverChanged(t *testing.T) {

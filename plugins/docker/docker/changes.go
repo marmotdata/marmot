@@ -125,21 +125,27 @@ func (c *client) planChange(ctx context.Context, config *Config, ep *endpoint, r
 
 	// A restart of a container that is down only starts it, so nobody loses anything and the card says what it does.
 	summary, effect := verb.title+" "+target.Name, req.Tool
-	if req.Tool == toolRestart && slices.Contains(verbs[toolStart].from, target.State.Status) {
-		summary, effect = target.Name+" is stopped; this starts it", toolStart
+	if req.Tool == toolRestart {
+		summary += "; it is down for a moment"
+		if slices.Contains(verbs[toolStart].from, target.State.Status) {
+			summary, effect = target.Name+" is stopped; this starts it", toolStart
+		}
 	}
 	warnings, dependants := consequences(effect, target, all)
 	after := "running"
 	if req.Tool == toolStop {
 		after = "exited"
 	}
-	return &change{target: target, call: verb.call, plan: pluginsdk.ToolPlan{
+	plan := pluginsdk.ToolPlan{
 		Target: "container/" + target.Name, TargetKind: kindContainer,
-		Summary: summary,
-		Before:  state(target.State.Status), After: state(after),
-		Diff:         fmt.Sprintf("- state: %s\n+ state: %s\n", target.State.Status, after),
+		Summary:      summary,
 		Precondition: fingerprint(req.Tool, target, dependants), Warnings: warnings,
-	}}, nil
+	}
+	// Restarting one that is up leaves it as it was, so there is no change of state to show. One in a crash loop may well go on with it.
+	if up := target.State.Status == "running" || target.State.Status == "restarting"; req.Tool != toolRestart || !up {
+		plan.Before, plan.After = state(target.State.Status), state(after)
+	}
+	return &change{target: target, call: verb.call, plan: plan}, nil
 }
 
 func state(s string) json.RawMessage { return json.RawMessage(fmt.Sprintf(`{"state":%q}`, s)) }
@@ -241,8 +247,12 @@ func (c *client) makeChange(ctx context.Context, config *Config, ep *endpoint, r
 	}
 	// The change is made, so from here on nothing is an error: what could not be seen is said.
 	now, note, good := c.settle(ctx, ch.target.ID, req.Tool == toolStop)
-	if now != "" {
-		result.After = state(now)
+	switch was := ch.target.State.Status; now {
+	case "":
+	case was:
+		result.Before, result.After = nil, nil
+	default:
+		result.Before, result.After = state(was), state(now)
 	}
 	result.Summary = fmt.Sprintf("%s %s", name, note)
 	if !good {
