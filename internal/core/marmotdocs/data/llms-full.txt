@@ -12814,7 +12814,7 @@ What runs on my Docker host, and what shares a network with jellyfin?
 
 ### Connect the databases it finds
 
-After a run, the first step of **Add plugin** starts with the databases, queues, BI tools and Airflow among the running containers, under **Found, not connected**. Select one to open its settings with the address filled in. **Ignore**, in the row's menu, removes it from the list for everyone. You see the list if you can create pipelines and see assets.
+After the first run, **Add plugin** starts with the databases, queues, BI tools and Airflow among the running containers, under **Found, not connected**. Select one to open its settings with the address filled in. **Ignore**, in the row's menu, removes it from the list for everyone. You see the list if you can create pipelines and see assets.
 
 Marmot connects to nothing until you do. It leaves a container out when it is unsure what runs in it or can't reach it: its port isn't published and it shares no network with Marmot, or the port is bound to `127.0.0.1` on a Linux machine where Marmot runs in a container. It also leaves Kafka out when Marmot runs in a container, because most brokers then send Marmot on to an address it can't reach.
 
