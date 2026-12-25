@@ -137,6 +137,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, fmt.Errorf("listing drive: %w", err)
 	}
 
+	listed := len(files)
 	files, limited := withoutLimited(files, s.config)
 	if limited > 0 {
 		log.Info().Int("items", limited).Msg("Left out folders with limited access and what is in them")
@@ -151,7 +152,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Int("lineage", len(c.lineage)).
 		Msg("Discovered Google Drive")
 
-	return &pluginsdk.DiscoveryResult{Assets: c.assets, Lineage: c.lineage, NotRead: c.unread(ctx)}, nil
+	result := &pluginsdk.DiscoveryResult{Assets: c.assets, Lineage: c.lineage, NotRead: c.unread(ctx)}
+	// Keeping what an emptied folder held would keep what was left out too, as an MRN here is a path that says what the file is called.
+	if limited == 0 && s.config.MaxFiles > 0 && listed >= s.config.MaxFiles {
+		nameCutShort(ctx, result, "The pipeline's max_files was reached before everything was listed. Raise it to read the rest.", []string{"Folder"}, "Folder", "File", "Spreadsheet")
+	}
+	return result, nil
 }
 
 // collector turns a flat file listing into the folder tree Marmot

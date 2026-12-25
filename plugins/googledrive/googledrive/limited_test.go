@@ -115,3 +115,23 @@ func TestACutOffListingOfMyDriveKnowsItsTop(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"My Drive", "top.pdf"}, names(result))
 }
+
+func TestAtMaxFilesAnEmptiedFolderIsUnreadUnlessSomethingWasLeftOut(t *testing.T) {
+	for name, tc := range map[string]struct {
+		items []driveItem
+		want  int
+	}{
+		"nothing left out": {[]driveItem{folder("finance", "Finance", "drive-1"), folder("hr", "HR", "drive-1"), file("open", "open.pdf", "application/pdf", "finance")}, 3},
+		"a limited folder": {[]driveItem{folder("finance", "Finance", "drive-1"), limitedFolder("board", "Board", "finance"), file("open", "open.pdf", "application/pdf", "drive-1")}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			source := &Source{drive: &fakeDrive{items: tc.items}}
+			result, err := source.Discover(pluginsdk.AcceptNotRead(t.Context()), pluginsdk.RawConfig{"drive_id": "drive-1", "max_files": 3})
+			require.NoError(t, err)
+			assert.Len(t, result.NotRead, tc.want)
+			for _, n := range result.NotRead {
+				assert.Equal(t, *findAsset(result, "Folder", "HR").MRN, n.Under)
+			}
+		})
+	}
+}
