@@ -91,6 +91,13 @@ func (f StatsFilter) scope(args *[]any, alias string) string {
 	return where
 }
 
+// partitionsRead gives each partition's outermost table.
+const partitionsRead = `partitions AS (
+			SELECT a.mrn, top.mrn AS top FROM asset_partitions p
+			JOIN assets a ON a.id = p.asset_id
+			JOIN assets top ON top.id = p.tables[cardinality(p.tables)]
+		)`
+
 func (r *PostgresRepository) Stats(ctx context.Context, f StatsFilter) (*Stats, error) {
 	stats := &Stats{From: f.From, To: f.To, Interval: f.Interval}
 
@@ -108,8 +115,8 @@ func (r *PostgresRepository) Stats(ctx context.Context, f StatsFilter) (*Stats, 
 	}
 
 	args = nil
-	where = f.scope(&args, "")
-	if err := r.db.QueryRow(ctx, `SELECT count(DISTINCT mrn) FROM data_query_table_stats_hourly WHERE `+where, args...).
+	where = f.scope(&args, "t")
+	if err := r.db.QueryRow(ctx, `WITH `+partitionsRead+` SELECT count(DISTINCT COALESCE(p.top, t.mrn)) FROM data_query_table_stats_hourly t LEFT JOIN partitions p USING (mrn) WHERE `+where, args...).
 		Scan(&stats.Totals.Tables); err != nil {
 		return nil, fmt.Errorf("counting tables: %w", err)
 	}
@@ -137,10 +144,23 @@ func (r *PostgresRepository) Stats(ctx context.Context, f StatsFilter) (*Stats, 
 		GROUP BY st.source_name`); err != nil {
 		return nil, fmt.Errorf("loading top sources: %w", err)
 	}
+	// The rollups count a query once for each table it read, so what read partitions is counted in the log, where it is one row.
 	if stats.TopTables, err = r.topGroups(ctx, f, "t", `
+		WITH `+partitionsRead+`, read AS (
+			SELECT DISTINCT mrn, top FROM partitions UNION SELECT top, top FROM partitions
+		), t AS (
+			SELECT s.bucket, s.mrn, s.principal_type, s.principal_id, s.decision, s.queries
+			FROM data_query_table_stats_hourly s WHERE s.mrn NOT IN (SELECT mrn FROM read)
+			UNION ALL
+			SELECT date_trunc('hour', q.started_at, 'UTC'), q.top, q.principal_type, q.principal_id, q.decision, 1 FROM (
+				SELECT DISTINCT q.id, read.top, q.started_at, q.principal_type, q.principal_id, q.decision
+				FROM data_queries q CROSS JOIN LATERAL unnest(q.referenced_mrns) m JOIN read ON read.mrn = m
+				WHERE q.started_at >= $1 AND q.status <> 'running' AND q.principal_type <> '`+PrincipalMarmot+`' AND EXISTS (SELECT 1 FROM read)
+			) q
+		)
 		SELECT t.mrn, COALESCE(max(a.name), ''), '', '', max(a.tags),
 		       sum(t.queries) FILTER (WHERE t.decision = 'allowed'), sum(t.queries) FILTER (WHERE t.decision = 'denied'), sum(t.queries), ''
-		FROM data_query_table_stats_hourly t
+		FROM t
 		LEFT JOIN assets a ON a.mrn = t.mrn
 		WHERE %s
 		GROUP BY t.mrn`); err != nil {

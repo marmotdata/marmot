@@ -115,13 +115,35 @@ func testQueriesOfPartitions(t *testing.T, more int) {
 		})
 	}
 
+	// Marmot's own checks are no one's queries
+	require.NoError(t, repo.CreateQuery(ctx, &Query{PrincipalType: PrincipalMarmot, PrincipalID: "checks", AuditSubject: "marmot", Client: ClientAPI, SourceName: "shop", Statement: "check", ReferencedMRNs: []string{partMRN("p1")}, Decision: DecisionAllowed, Status: StatusCompleted}))
+
+	f := window
+	f.Interval, f.Limit = IntervalHour, 6
+	stats, err := repo.Stats(ctx, f)
+	require.NoError(t, err)
+	top := map[string]int64{}
+	for _, g := range stats.TopTables {
+		top[g.Key] = g.Total
+	}
+	assert.Equal(t, map[string]int64{partMRN("payment"): 4, partMRN("customer"): 2}, top, "a table is counted with its partitions, a query once")
+	assert.EqualValues(t, 2, stats.Totals.Tables)
+	f.PrincipalType, f.PrincipalID = "user", "ada"
+	stats, err = repo.Stats(ctx, f)
+	require.NoError(t, err)
+	require.Len(t, stats.TopTables, 1)
+	assert.EqualValues(t, 2, stats.TopTables[0].Allowed)
+
 	// As for any table, a running query is listed and counted once it is done.
 	running := &Query{PrincipalType: "user", PrincipalID: "cat", AuditSubject: "user:cat", Client: ClientAPI, SourceName: "shop", Statement: "running", ReferencedMRNs: []string{partMRN("p1")}, Decision: DecisionAllowed, Status: StatusRunning}
 	require.NoError(t, repo.CreateQuery(ctx, running))
 	_, total, err := repo.ListQueries(ctx, QueryFilter{MRN: partMRN("payment"), Limit: 50})
 	require.NoError(t, err)
-	assert.Equal(t, 5, total)
+	assert.Equal(t, 6, total, "and Marmot's check, which is listed but not counted")
 	s, err := repo.AssetStats(ctx, partMRN("payment"), window)
 	require.NoError(t, err)
 	assert.EqualValues(t, 4, s.Queries)
+	counts, err := assetdetail.NewStore(db).TabCounts(ctx, "payment", partMRN("payment"), true, assetdetail.QueryScope{})
+	require.NoError(t, err)
+	assert.EqualValues(t, 4, *counts.Queries)
 }
