@@ -328,7 +328,8 @@ func TestAPostgresWithoutTLSIsConnectedToOnceTLSIsOff(t *testing.T) {
 	try := func(mode string) (*runs.ConnectionTestResult, *runs.LessSafeSetting) {
 		config, err := source.Validate(plugin.RawPluginConfig{"host": to.Host, "port": int(to.Port), "user": to.User, "password": to.Password, "ssl_mode": mode})
 		require.NoError(t, err)
-		result := runs.TestConnection(t.Context(), pluginsdk.Meta{}, source, config, 0)
+		// A test reads every database of the server, and one shared with other tests can hold many. How long that takes is not what is asked here.
+		result := runs.TestConnection(t.Context(), pluginsdk.Meta{}, source, config, runs.MaxConnectionTestTimeout)
 		return result, runs.FindLessSafeSetting(result.Error, entry.Meta.ConfigSpec, config)
 	}
 	for _, mode := range []string{"require", "verify-full"} {
@@ -337,7 +338,7 @@ func TestAPostgresWithoutTLSIsConnectedToOnceTLSIsOff(t *testing.T) {
 		require.Equal(t, &runs.LessSafeSetting{Reason: "plaintext", Setting: "ssl_mode", Value: "disable"}, change, result.Error)
 	}
 	result, change := try("disable")
-	assert.True(t, result.Succeeded, result.Error)
+	assert.True(t, result.Succeeded, "%s (timed out: %t)", result.Error, result.TimedOut)
 	assert.Nil(t, change)
 }
 
