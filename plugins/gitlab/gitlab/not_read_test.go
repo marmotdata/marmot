@@ -10,19 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// refuse makes the fake answer 403 to the calls that match, as it does for a login without the right.
-func (f *fakeGitLab) refuse(match func(*http.Request) bool) {
-	next := f.srv.Config.Handler
-	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if match(r) {
-			http.Error(w, `{"message":"403 Forbidden"}`, http.StatusForbidden)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-func TestARefusedKindIsNamedAsUnread(t *testing.T) {
+func TestAKindThatFailsForNowIsNamedAsUnread(t *testing.T) {
 	f := newFake(t)
 	on := map[string]any{"include_merge_requests": true, "include_branches": true, "include_issues": true}
 	whole := f.discover(t, on)
@@ -35,12 +23,12 @@ func TestARefusedKindIsNamedAsUnread(t *testing.T) {
 	}
 	require.NotEmpty(t, parent)
 
-	f.refuse(func(r *http.Request) bool {
+	f.status(http.StatusBadGateway, func(r *http.Request) bool {
 		return strings.HasSuffix(r.URL.Path, "/merge_requests") || strings.HasSuffix(r.URL.Path, "/branches")
 	})
 	result := f.discover(t, on)
-	assert.Contains(t, result.NotRead, pluginsdk.NotRead{Under: parent, Type: mergeRequestType, Reason: "The merge requests of some projects could not be listed. The login may lack the right to list them."})
-	assert.Contains(t, result.NotRead, pluginsdk.NotRead{Under: parent, Type: branchType, Reason: "The branches of some projects could not be listed. The login may lack the right to list them."})
+	assert.Contains(t, result.NotRead, pluginsdk.NotRead{Under: parent, Type: mergeRequestType, Reason: "The merge requests of some projects could not be listed."})
+	assert.Contains(t, result.NotRead, pluginsdk.NotRead{Under: parent, Type: branchType, Reason: "The branches of some projects could not be listed."})
 	assert.Len(t, reasons(result.NotRead), 2, "one reason per kind, so one warning")
 }
 
@@ -56,9 +44,53 @@ func TestAGroupThatCannotBeReadIsNamed(t *testing.T) {
 	f := newFake(t)
 	chosen := map[string]any{"projects": []any{"acme/data/pipelines"}}
 	assert.Empty(t, f.discover(t, chosen).NotRead)
-	f.refuse(func(r *http.Request) bool { return r.URL.Path == "/api/v4/groups/acme/data" })
+	of := func(r *http.Request) bool { return r.URL.Path == "/api/v4/groups/acme/data" }
+	f.status(http.StatusBadGateway, of)
 	parts := f.discover(t, chosen).NotRead
 	require.Len(t, parts, 1)
 	assert.Equal(t, groupType, parts[0].Type)
 	assert.Contains(t, parts[0].Under, "acme")
+	f.status(http.StatusNotFound, of)
+	assert.Empty(t, f.discover(t, chosen).NotRead, "a token of one project never sees the group")
+}
+
+// While the issues of one project were named as unread, Marmot kept those of a project gone out of sight. Of the two projects here one always has its issues.
+func TestIssuesAProjectRefusesAreNotNamedAsUnread(t *testing.T) {
+	issuesOf := func(id string) func(*http.Request) bool {
+		return func(r *http.Request) bool { return r.URL.Path == "/api/v4/projects/"+id+"/issues" }
+	}
+	for code, unread := range map[int]int{http.StatusForbidden: 0, http.StatusNotFound: 0, http.StatusBadGateway: 1} {
+		f := newFake(t)
+		f.status(code, issuesOf("30"))
+		result := f.discover(t, map[string]any{"include_archived": true})
+		assert.NotEmpty(t, names(result, issueType))
+		assert.Len(t, result.NotRead, unread, code)
+	}
+}
+
+func TestAKindEveryProjectRefusesFailsTheRun(t *testing.T) {
+	for _, kind := range []string{"issues", "merge_requests", "branches"} {
+		f := newFake(t)
+		f.status(http.StatusForbidden, func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/"+kind) })
+		_, err := (&Source{}).Discover(t.Context(), pluginsdk.RawConfig{"instance_url": f.srv.URL, "token": testToken})
+		require.Error(t, err, kind)
+		assert.Contains(t, err.Error(), strings.ReplaceAll(kind, "_", " "))
+	}
+}
+
+func TestWhatIsTurnedOffInAProjectIsNotAskedFor(t *testing.T) {
+	f := newFake(t)
+	next := f.srv.Config.Handler
+	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.EscapedPath() == "/api/v4/projects/acme%2Fdata%2Fpipelines":
+			_, _ = w.Write([]byte(`{"id":20,"path_with_namespace":"acme/data/pipelines","name":"pipelines","path":"pipelines","default_branch":"main","namespace":{"id":2,"kind":"group","full_path":"acme/data"},
+				"issues_access_level":"disabled","merge_requests_access_level":"disabled","repository_access_level":"disabled"}`))
+		case strings.HasSuffix(r.URL.Path, "/issues"), strings.HasSuffix(r.URL.Path, "/merge_requests"), strings.HasSuffix(r.URL.Path, "/branches"):
+			t.Errorf("asked for %s", r.URL.Path)
+		default:
+			next.ServeHTTP(w, r)
+		}
+	})
+	assert.NotEmpty(t, f.discover(t, map[string]any{"projects": []any{"acme/data/pipelines"}}).Assets)
 }

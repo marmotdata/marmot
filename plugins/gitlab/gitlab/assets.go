@@ -2,7 +2,9 @@ package gitlab
 
 import (
 	"context"
+	"fmt"
 	"maps"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -32,25 +34,28 @@ type group struct {
 }
 
 type project struct {
-	ID                int      `json:"id"`
-	Name              string   `json:"name"`
-	PathWithNamespace string   `json:"path_with_namespace"`
-	Description       string   `json:"description"`
-	DefaultBranch     string   `json:"default_branch"`
-	CIConfigPath      string   `json:"ci_config_path"`
-	Visibility        string   `json:"visibility"`
-	Archived          bool     `json:"archived"`
-	WebURL            string   `json:"web_url"`
-	ReadmeURL         string   `json:"readme_url"`
-	Topics            []string `json:"topics"`
-	StarCount         int      `json:"star_count"`
-	ForksCount        int      `json:"forks_count"`
-	OpenIssuesCount   int      `json:"open_issues_count"`
-	IssuesAccessLevel string   `json:"issues_access_level"`
-	IssuesEnabled     *bool    `json:"issues_enabled"`
-	CreatedAt         string   `json:"created_at"`
-	LastActivityAt    string   `json:"last_activity_at"`
-	ForkedFrom        *struct {
+	ID                       int      `json:"id"`
+	Name                     string   `json:"name"`
+	PathWithNamespace        string   `json:"path_with_namespace"`
+	Description              string   `json:"description"`
+	DefaultBranch            string   `json:"default_branch"`
+	CIConfigPath             string   `json:"ci_config_path"`
+	Visibility               string   `json:"visibility"`
+	Archived                 bool     `json:"archived"`
+	WebURL                   string   `json:"web_url"`
+	ReadmeURL                string   `json:"readme_url"`
+	Topics                   []string `json:"topics"`
+	StarCount                int      `json:"star_count"`
+	ForksCount               int      `json:"forks_count"`
+	OpenIssuesCount          int      `json:"open_issues_count"`
+	IssuesAccessLevel        string   `json:"issues_access_level"`
+	IssuesEnabled            *bool    `json:"issues_enabled"`
+	MergeRequestsAccessLevel string   `json:"merge_requests_access_level"`
+	MergeRequestsEnabled     *bool    `json:"merge_requests_enabled"`
+	RepositoryAccessLevel    string   `json:"repository_access_level"`
+	CreatedAt                string   `json:"created_at"`
+	LastActivityAt           string   `json:"last_activity_at"`
+	ForkedFrom               *struct {
 		PathWithNamespace string `json:"path_with_namespace"`
 	} `json:"forked_from_project"`
 	Namespace struct {
@@ -251,13 +256,15 @@ func (b *builder) children(ctx context.Context, p *project, parent string) {
 	base := "/projects/" + strconv.Itoa(p.ID)
 	open := url.Values{"state": {"opened"}, "order_by": {"updated_at"}, "sort": {"desc"}}
 
+	// A project answers 403 or 404 for what is turned off in it, as it does for what the token may not read.
+	off := func(level string, enabled *bool) bool { return level == "disabled" || enabled != nil && !*enabled }
 	var mrs []mergeRequest
-	if b.config.IncludeMergeRequests || b.config.activeBranches() {
+	if (b.config.IncludeMergeRequests || b.config.activeBranches()) && !off(p.MergeRequestsAccessLevel, p.MergeRequestsEnabled) {
 		var err error
 		mrs, err = getPaged[mergeRequest](ctx, b.client, base+"/merge_requests", open, maxChildren)
 		b.warn(err, p, parent, mergeRequestType, "merge requests")
 	}
-	if b.config.IncludeBranches && p.DefaultBranch != "" {
+	if b.config.IncludeBranches && p.DefaultBranch != "" && !off(p.RepositoryAccessLevel, nil) {
 		branches, err := getPaged[branch](ctx, b.client, base+"/repository/branches", nil, maxChildren)
 		b.warn(err, p, parent, branchType, "branches")
 		if b.config.activeBranches() {
@@ -272,9 +279,7 @@ func (b *builder) children(ctx context.Context, p *project, parent string) {
 			b.addMergeRequest(p, parent, &mrs[i])
 		}
 	}
-	// A project with issues turned off answers 403 or 404, as one does whose issues the token may not read.
-	issuesOff := p.IssuesAccessLevel == "disabled" || (p.IssuesEnabled != nil && !*p.IssuesEnabled)
-	if b.config.IncludeIssues && !issuesOff {
+	if b.config.IncludeIssues && !off(p.IssuesAccessLevel, p.IssuesEnabled) {
 		shared := maps.Clone(open)
 		shared.Set("confidential", "false")
 		issues, err := getPaged[issue](ctx, b.client, base+"/issues", shared, maxChildren)
@@ -289,11 +294,29 @@ func (b *builder) children(ctx context.Context, p *project, parent string) {
 	}
 }
 
+// warn notes how listing something of a project went. What a project refuses for good is not unread, or Marmot would keep that of projects gone out of sight for as long.
 func (b *builder) warn(err error, p *project, parent, assetType, what string) {
-	if err != nil {
-		log.Warn().Err(err).Str("project", p.PathWithNamespace).Msgf("Failed to list %s", what)
+	b.asked[what]++
+	if err == nil {
+		return
+	}
+	log.Warn().Err(err).Str("project", p.PathWithNamespace).Msgf("Failed to list %s", what)
+	if statusOf(err) == http.StatusForbidden {
+		b.forbidden[what]++
+	}
+	if !refused(err) {
 		b.result.NotRead = append(b.result.NotRead, notListed(parent, assetType, what+" of some projects"))
 	}
+}
+
+// lostRight fails a run whose token may not list something in any project, since it lost that right or never had it.
+func (b *builder) lostRight() error {
+	for _, what := range slices.Sorted(maps.Keys(b.asked)) {
+		if b.forbidden[what] == b.asked[what] {
+			return fmt.Errorf("GitLab answers 403 for the %s of every project; give the token the read_api scope and an account that may read them, or turn them off in the pipeline", what)
+		}
+	}
+	return nil
 }
 
 // active keeps the default branch, the source branch of each open merge

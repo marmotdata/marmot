@@ -56,6 +56,11 @@ func statusOf(err error) int {
 	return 0
 }
 
+// refused reports whether GitLab said that the token may not read something or that it isn't there, and not that it could not answer now.
+func refused(err error) bool {
+	return statusOf(err) == http.StatusForbidden || isNotFound(err)
+}
+
 func isNotFound(err error) bool { return statusOf(err) == http.StatusNotFound }
 
 type client struct {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,13 +22,13 @@ func (f *fakeGitLab) status(code int, match func(*http.Request) bool) {
 }
 
 // The token may not read issues any more, while merge requests and branches are still read.
-func TestTester_IssuesRefusedAreNamed(t *testing.T) {
+func TestTester_IssuesRefusedEverywhereFailTheRun(t *testing.T) {
 	on := map[string]any{"include_merge_requests": true, "include_branches": true, "include_issues": true}
 	require.NotEmpty(t, names(newFake(t).discover(t, on), issueType))
 	f := newFake(t)
 	f.status(http.StatusForbidden, func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/issues") })
-	result := f.discover(t, on)
-	assert.True(t, len(names(result, issueType)) > 0 || len(result.NotRead) > 0, "the issues are gone and nothing is named")
+	_, err := (&Source{}).Discover(t.Context(), pluginsdk.RawConfig{"instance_url": f.srv.URL, "token": testToken, "include_issues": true})
+	require.Error(t, err, "the issues are gone and nothing says so")
 }
 
 // A named project that answers an error is left out as if it were deleted.

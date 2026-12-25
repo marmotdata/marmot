@@ -200,6 +200,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		result:   &pluginsdk.DiscoveryResult{},
 		seen:     map[string]bool{},
 		groupMRN: map[int]string{},
+		asked:    map[string]int{}, forbidden: map[string]int{},
 	}
 
 	groups, projects, err := b.list(ctx)
@@ -224,6 +225,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			b.contains(parent, mrn)
 		}
 		b.children(ctx, p, mrn)
+	}
+	if err := b.lostRight(); err != nil {
+		return nil, err
 	}
 	if b.cut {
 		nameCutShort(ctx, b.result, "Not every project of some groups was read. Raise the pipeline's max_projects to read the rest, and set instance_url to GitLab's external URL.", []string{groupType}, projectType)
@@ -262,7 +266,9 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 				var g group
 				if err := b.client.get(ctx, "/groups/"+escapeID(p.Namespace.FullPath), url.Values{"with_projects": {"false"}}, &g); err != nil {
 					log.Warn().Err(err).Str("group", p.Namespace.FullPath).Msg("Cannot read the group of a configured GitLab project")
-					b.result.NotRead = append(b.result.NotRead, notListed(b.mrn(groupType, p.Namespace.FullPath), groupType, "groups of some projects"))
+					if !refused(err) {
+						b.result.NotRead = append(b.result.NotRead, notListed(b.mrn(groupType, p.Namespace.FullPath), groupType, "groups of some projects"))
+					}
 				} else {
 					seenGroups[g.ID] = true
 					groups = append(groups, g)
@@ -308,7 +314,9 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 			subs, err := getPaged[group](ctx, b.client, "/groups/"+escapeID(fmt.Sprint(root.ID))+"/descendant_groups", nil, maxGroups)
 			if err != nil {
 				log.Warn().Err(err).Str("group", root.FullPath).Msg("Failed to list GitLab subgroups")
-				b.result.NotRead = append(b.result.NotRead, notListed(b.mrn(groupType, root.FullPath), groupType, "subgroups of some groups"))
+				if !refused(err) {
+					b.result.NotRead = append(b.result.NotRead, notListed(b.mrn(groupType, root.FullPath), groupType, "subgroups of some groups"))
+				}
 			}
 			for _, g := range subs {
 				if !seenGroups[g.ID] {
@@ -355,6 +363,8 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 
 // builder turns what was read into assets, edges and documentation.
 type builder struct {
+	// asked and forbidden count the projects asked for their issues, branches or merge requests, and those that answered 403.
+	asked, forbidden map[string]int
 	// cut says that a listing of projects ended before its last page.
 	cut    bool
 	config *Config
