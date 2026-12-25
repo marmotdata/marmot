@@ -250,17 +250,23 @@ func (t *known) turnedOff(columns []string, to *known, toColumns []string) bool 
 	})
 }
 
-// names reports whether a key of t that refers to a table by this name means to. A name alone is that of a table in t's own schema.
+// names reports whether a key of t that refers to a table by this name means to. A name alone is that of a table in t's own schema, and one with a database is that of a table there.
 func (t *known) names(name string, to *known) bool {
 	if to.Name == nil && to.MRN == nil {
 		return false
 	}
 	schema := func(k *known) string { s, _ := k.Metadata["schema"].(string); return strings.ToLower(s) }
 	said, is := "."+strings.ToLower(name), "."+strings.ToLower(tableName(to.Asset))
-	if to.Name != nil && strings.EqualFold(name, *to.Name) {
+	switch {
+	case to.Name != nil && strings.EqualFold(name, *to.Name):
 		return schema(t) == "" || schema(to) == "" || schema(t) == schema(to)
+	case said == is || schema(to) == "":
+		return strings.HasSuffix(said, is)
+	case strings.HasSuffix(said, is) && to.MRN != nil:
+		in := (*to.MRN)[strings.LastIndex(*to.MRN, "/")+1:]
+		return strings.HasSuffix("."+strings.ToLower(in), said)
 	}
-	return strings.HasSuffix(said, is) || strings.HasSuffix(is, said)
+	return false
 }
 
 // without leaves the joins out of a row that a tested key said and somebody turned off.
@@ -393,6 +399,11 @@ func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJ
 	}
 	for i := range rows {
 		rows[i] = ts.without(rows[i])
+		// Nor once the test is gone that somebody turned off
+		rows[i].joins = slices.DeleteFunc(slices.Clone(rows[i].joins), func(j joinFact) bool {
+			to := ts.read[j.To]
+			return to != nil && off.hasTest(asset.Columns(a.Schema), asset.ForeignKey{Columns: rows[i].columns, ReferencedTable: tableName(to.Asset), ReferencedColumns: j.ToColumns})
+		})
 	}
 	rows = slices.DeleteFunc(rows, func(row joinRow) bool { return row.fact() == nil })
 	mrns := []string{*a.MRN}
@@ -613,7 +624,7 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 		last.Tables, last.Changed = print, now
 	}
 	j.changed = last.Changed
-	verdicts := joinfinder.Find(ctx, found, j, joinfinder.Limits{Statements: maxAsked - last.Asked, Line: j})
+	verdicts := joinfinder.Find(ctx, found, j, joinfinder.Limits{Statements: maxAsked - last.Asked, Line: j, Wrong: j.wrong})
 	if j.off {
 		return nil
 	}
@@ -721,6 +732,9 @@ func (ts tables) print(tables []*joinfinder.Table) string {
 	for _, t := range slices.SortedFunc(slices.Values(tables), func(a, b *joinfinder.Table) int { return strings.Compare(a.ID, b.ID) }) {
 		k := ts.read[t.ID]
 		all = append(all, asset.SchemaColumn{Name: t.ID, Type: fmt.Sprint(t.Key, places(k.keys))})
+		if len(k.wrong) > 0 {
+			all = append(all, asset.SchemaColumn{Name: t.ID, Type: fmt.Sprint("wrong", places(k.wrong))})
+		}
 		for _, c := range t.Columns {
 			if k.about.ColumnMarked(c.Name) {
 				c.Type += " marked"
@@ -992,13 +1006,18 @@ func (c *joinCounter) Hold(ctx context.Context, t *joinfinder.Table, columns []s
 	return n[0], held, nil
 }
 
+func (c *joinCounter) wrong(j joinfinder.Join) bool {
+	from, to := c.tables.read[j.From.ID], c.tables.read[j.To.ID]
+	return from != nil && to != nil && from.turnedOff(j.FromColumns, to, j.ToColumns)
+}
+
 // Match implements joinfinder.Counter.
 func (c *joinCounter) Match(ctx context.Context, j joinfinder.Join, how joinfinder.Compare) (joinfinder.Match, error) {
 	if c.tables.read[j.From.ID].declares(j.FromColumns) {
 		return joinfinder.Match{}, joinfinder.ErrMayNot
 	}
-	if c.tables.read[j.From.ID].turnedOff(j.FromColumns, c.tables.read[j.To.ID], j.ToColumns) {
-		// As if no value was there, since a join that is not checked would stand in the way of the right one
+	if c.wrong(j) {
+		// As if no value was there. Only one that no name led to comes here
 		return joinfinder.Match{Rows: 1, Values: 1}, nil
 	}
 	if err := c.may(ctx, joinfinder.Side{Table: j.From.ID, Columns: j.FromColumns}, joinfinder.Side{Table: j.To.ID, Columns: j.ToColumns}); err != nil {

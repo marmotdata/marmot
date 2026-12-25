@@ -46,6 +46,18 @@ func foreignTest(columns []asset.SchemaColumn, k asset.ForeignKey) (refusal, boo
 	return f, true
 }
 
+// hasTest reports whether a test that showed such a key was turned off, with or without the columns it refers to.
+func (list refusals) hasTest(columns []asset.SchemaColumn, k asset.ForeignKey) bool {
+	k.TestedBy = "a test"
+	for _, to := range [][]string{k.ReferencedColumns, nil} {
+		k.ReferencedColumns = to
+		if f, ok := foreignTest(columns, k); ok && list.has(f.id, f.Types...) {
+			return true
+		}
+	}
+	return false
+}
+
 // foreignTests are those of an asset's metadata.
 func foreignTests(a *asset.Asset) []refusal {
 	if !listsForeignTest(a) {

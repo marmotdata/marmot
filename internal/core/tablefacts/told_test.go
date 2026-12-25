@@ -67,21 +67,23 @@ func TestTheRightTableIsFoundBesideACopyThatATestNamedWrongly(t *testing.T) {
 
 func TestAJoinSaidWronglyIsKnownHoweverItsTableIsWritten(t *testing.T) {
 	table := func(schema, name string) *known {
-		return &known{Asset: &asset.Asset{Name: &name, Metadata: map[string]any{"schema": schema}}}
+		mrn := "mrn://asset/table/postgresql/db." + schema + "." + name
+		return &known{Asset: &asset.Asset{Name: &name, MRN: &mrn, Metadata: map[string]any{"schema": schema}}}
 	}
 	from := table("shop", "orders")
 	for name, c := range map[string]struct {
 		to   *known
 		same bool
 	}{
-		"shop.customers":    {table("shop", "customers"), true},
-		"db.Shop.CUSTOMERS": {table("shop", "customers"), true},
-		"customers":         {table("shop", "customers"), true},
-		"shop.my customers": {table("shop", "my customers"), true},
-		"shop.my.customers": {table("shop", "my.customers"), true},
-		"archive.customers": {table("shop", "customers"), false},
-		"old_customers":     {table("shop", "customers"), false},
-		"Customers":         {table("archive", "customers"), false},
+		"shop.customers":         {table("shop", "customers"), true},
+		"db.Shop.CUSTOMERS":      {table("shop", "customers"), true},
+		"customers":              {table("shop", "customers"), true},
+		"shop.my customers":      {table("shop", "my customers"), true},
+		"shop.my.customers":      {table("shop", "my.customers"), true},
+		"archive.shop.customers": {table("shop", "customers"), false},
+		"archive.customers":      {table("shop", "customers"), false},
+		"old_customers":          {table("shop", "customers"), false},
+		"Customers":              {table("archive", "customers"), false},
 	} {
 		assert.Equal(t, c.same, from.names(name, c.to), name)
 	}
@@ -113,4 +115,56 @@ func TestAUniqueTestThatWasTurnedOffStaysOffWithoutItsColumn(t *testing.T) {
 	off(b.say(bare, keys("a")))
 	b.say(bare, keys("A"))
 	assert.NotContains(t, read(bare.ID), testedList)
+}
+
+func (b *joinBench) refuse(to string) {
+	b.say(b.orders, map[string]any{"schema": "shop", "foreign_keys": []any{wrongKey(to, "customer_id")}})
+	require.NoError(b, b.turnOff(b.orders, b.page(b.orders).References[0].ID))
+}
+
+func TestATableThatWasTurnedDownStandsInNoOthersWay(t *testing.T) {
+	const part = `INSERT INTO shop.customer SELECT id, town FROM shop.customers ORDER BY id LIMIT 60`
+	for name, more := range map[string]string{"repeats": part, "a null": `INSERT INTO shop.customer VALUES (NULL, 'x')`, "empty": `TRUNCATE shop.customer`} {
+		b := newJoinBench(t)
+		b.joinTable("customer", "id integer", "town text")
+		b.exec(part)
+		b.exec(more)
+		b.refuse("shop.customer")
+		b.next(24 * time.Hour)
+		assert.Equal(t, "shop.customers", b.told()["customer_id"].Table, name)
+	}
+	b := newJoinBench(t)
+	b.refuse("archive.shop.customers")
+	b.next(24 * time.Hour)
+	assert.Equal(t, "shop.customers", b.told()["customer_id"].Table, "the one here is another")
+}
+
+func TestARefusalBetweenTwoRunsHelpsAtTheNext(t *testing.T) {
+	b := newJoinBench(t)
+	b.joinTable("customer", "id integer!", "town text")
+	b.exec(`INSERT INTO shop.customer SELECT id, town FROM shop.customers`)
+	for i := range b.source.tables {
+		b.source.tables[i].Queries = 0
+	}
+	b.check()
+	b.refuse("shop.customer")
+	for range 2 {
+		b.next(24 * time.Hour)
+	}
+	assert.Equal(t, "shop.customers", b.told()["customer_id"].Table)
+}
+
+func TestAJoinStaysOffOnceItsTestIsGone(t *testing.T) {
+	b := newJoinBench(t)
+	b.refuse("shop.customers")
+	line := b.page(b.orders).TurnedOff[0].ID
+	b.say(b.orders, map[string]any{"schema": "shop"})
+	for range 2 {
+		b.next(24 * time.Hour)
+	}
+	assert.Empty(t, b.told()["customer_id"].Table)
+	a, err := b.assets.Get(t.Context(), b.orders.ID)
+	require.NoError(t, err)
+	require.NoError(t, b.reader.TurnOn(t.Context(), a, allBut(), line))
+	assert.Equal(t, "shop.customers", b.told()["customer_id"].Table)
 }

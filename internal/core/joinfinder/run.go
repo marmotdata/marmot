@@ -14,6 +14,7 @@ type finder struct {
 	tables  []*table
 	counter Counter
 	line    Line
+	wrong   func(Join) bool
 	// left is what is left of the statements of the run.
 	statements, left, perTable int
 	stopped                    bool
@@ -569,6 +570,9 @@ func (f *finder) propose(t *table, c column, any bool) []*rival {
 				continue
 			}
 			r := newRival(t, to.table, []string{c.Name}, []string{k.Name}, to.fit)
+			if f.isWrong(r) {
+				continue
+			}
 			if c.kind != k.kind {
 				r.Compare = AsText
 			}
@@ -591,6 +595,8 @@ func (f *finder) best(rs []*rival) []*rival {
 func newRival(from, to *table, a, b []string, fit fit) *rival {
 	return &rival{Verdict: Verdict{Join: Join{From: from.Table, To: to.Table, FromColumns: a, ToColumns: b}}, from: from, to: to, fit: fit}
 }
+
+func (f *finder) isWrong(r *rival) bool { return f.wrong != nil && f.wrong(r.Join) }
 
 // away is 1 for a table in another schema.
 func away(r *rival) int { return len(slices.Compact([]string{r.from.Schema, r.to.Schema})) - 1 }
@@ -638,7 +644,9 @@ func (f *finder) tested(ctx context.Context, rs []*rival) []*rival {
 		for _, t := range f.tables {
 			if t.original == r.to && typeOf(t.Table, r.ToColumns[0]) == typeOf(r.To, r.ToColumns[0]) && t != r.from {
 				c := newRival(r.from, t, r.FromColumns, r.ToColumns, r.fit)
-				c.Compare = r.Compare
+				if c.Compare = r.Compare; f.isWrong(c) {
+					continue
+				}
 				f.match(ctx, c)
 				out = append(out, c)
 			}
@@ -805,6 +813,9 @@ func (f *finder) composites(from *table) [][]*rival {
 	slices.SortFunc(tos, func(a, b *table) int { return cmp.Compare(a.place, b.place) })
 	for _, to := range tos {
 		for _, r := range pairUp(from, to) {
+			if f.isWrong(r) {
+				continue
+			}
 			key := strings.Join(slices.Sorted(slices.Values(r.FromColumns)), "\x00")
 			i, ok := at[key]
 			if !ok {
