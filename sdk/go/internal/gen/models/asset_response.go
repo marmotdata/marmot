@@ -52,6 +52,9 @@ type AssetResponse struct {
 	// has run history
 	HasRunHistory bool `json:"has_run_history,omitempty"`
 
+	// held by
+	HeldBy *AssetHeldBy `json:"held_by,omitempty"`
+
 	// ID
 	ID string `json:"id,omitempty"`
 
@@ -161,6 +164,10 @@ func (m *AssetResponse) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateFieldAnnotations(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateHeldBy(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -344,6 +351,29 @@ func (m *AssetResponse) validateFieldAnnotations(formats strfmt.Registry) error 
 	return nil
 }
 
+func (m *AssetResponse) validateHeldBy(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.HeldBy) { // not required
+		return nil
+	}
+
+	if m.HeldBy != nil {
+		if err := m.HeldBy.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("held_by")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("held_by")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 func (m *AssetResponse) validateJoins(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Joins) { // not required
 		return nil
@@ -504,6 +534,10 @@ func (m *AssetResponse) ContextValidate(ctx context.Context, formats strfmt.Regi
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateHeldBy(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateJoins(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -660,6 +694,31 @@ func (m *AssetResponse) contextValidateFieldAnnotations(ctx context.Context, for
 			}
 		}
 
+	}
+
+	return nil
+}
+
+func (m *AssetResponse) contextValidateHeldBy(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.HeldBy != nil {
+
+		if typeutils.IsZero(m.HeldBy) { // not required
+			return nil
+		}
+
+		if err := m.HeldBy.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("held_by")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("held_by")
+			}
+
+			return err
+		}
 	}
 
 	return nil

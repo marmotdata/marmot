@@ -25,7 +25,10 @@ type TableFacts struct {
 	// key enforced
 	KeyEnforced bool `json:"key_enforced,omitempty"`
 
-	// References are the foreign keys the source declares and those a test showed.
+	// people
+	People *TablePeople `json:"people,omitempty"`
+
+	// References are the foreign keys the source declares.
 	References []*TableReference `json:"references"`
 
 	// TurnedOff are the lines somebody said are not right, which nobody is told any more.
@@ -38,6 +41,10 @@ type TableFacts struct {
 // Validate validates this table facts
 func (m *TableFacts) Validate(formats strfmt.Registry) error {
 	var res []error
+
+	if err := m.validatePeople(formats); err != nil {
+		res = append(res, err)
+	}
 
 	if err := m.validateReferences(formats); err != nil {
 		res = append(res, err)
@@ -54,6 +61,29 @@ func (m *TableFacts) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *TableFacts) validatePeople(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.People) { // not required
+		return nil
+	}
+
+	if m.People != nil {
+		if err := m.People.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("people")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("people")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -144,6 +174,10 @@ func (m *TableFacts) validateUncounted(formats strfmt.Registry) error {
 func (m *TableFacts) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidatePeople(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateReferences(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -159,6 +193,31 @@ func (m *TableFacts) ContextValidate(ctx context.Context, formats strfmt.Registr
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *TableFacts) contextValidatePeople(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.People != nil {
+
+		if typeutils.IsZero(m.People) { // not required
+			return nil
+		}
+
+		if err := m.People.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("people")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("people")
+			}
+
+			return err
+		}
+	}
+
 	return nil
 }
 

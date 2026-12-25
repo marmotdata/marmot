@@ -68,6 +68,12 @@ type ClientService interface {
 	// DeleteAssetsIDContext delete an asset.
 	DeleteAssetsIDContext(ctx context.Context, params *DeleteAssetsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsIDNoContent, error)
 
+	// DeleteAssetsNotAboutPeopleID take back that a table isnt about people.
+	DeleteAssetsNotAboutPeopleID(params *DeleteAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsNotAboutPeopleIDOK, error)
+
+	// DeleteAssetsNotAboutPeopleIDContext take back that a table isnt about people.
+	DeleteAssetsNotAboutPeopleIDContext(ctx context.Context, params *DeleteAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsNotAboutPeopleIDOK, error)
+
 	// DeleteAssetsOwners remove an owner from an asset.
 	DeleteAssetsOwners(params *DeleteAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsOwnersOK, error)
 
@@ -314,6 +320,12 @@ type ClientService interface {
 	// PutAssetsIDContext update an asset.
 	PutAssetsIDContext(ctx context.Context, params *PutAssetsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsIDOK, error)
 
+	// PutAssetsNotAboutPeopleID say that a table isnt about people.
+	PutAssetsNotAboutPeopleID(params *PutAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsNotAboutPeopleIDOK, error)
+
+	// PutAssetsNotAboutPeopleIDContext say that a table isnt about people.
+	PutAssetsNotAboutPeopleIDContext(ctx context.Context, params *PutAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsNotAboutPeopleIDOK, error)
+
 	// PutAssetsTableFactsIDLine turn on again what marmot counted.
 	PutAssetsTableFactsIDLine(params *PutAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineOK, error)
 
@@ -460,6 +472,73 @@ func (a *Client) DeleteAssetsIDContext(ctx context.Context, params *DeleteAssets
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for deleteAssetsID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// DeleteAssetsNotAboutPeopleID takes back that a table isnt about people.
+//
+// Has Marmot go by the name and the columns of a table again. What it counted for no other reason is deleted. Takes the same rights as saying it. Returns what is told of the table now..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.DeleteAssetsNotAboutPeopleIDContext] instead.
+func (a *Client) DeleteAssetsNotAboutPeopleID(params *DeleteAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsNotAboutPeopleIDOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.DeleteAssetsNotAboutPeopleIDContext(ctx, params, authInfo, opts...)
+}
+
+// DeleteAssetsNotAboutPeopleIDContext takes back that a table isnt about people.
+//
+// Has Marmot go by the name and the columns of a table again. What it counted for no other reason is deleted. Takes the same rights as saying it. Returns what is told of the table now..
+//
+// Do not use the deprecated [DeleteAssetsNotAboutPeopleIDParams.Context] with this method: it would be ignored.
+func (a *Client) DeleteAssetsNotAboutPeopleIDContext(ctx context.Context, params *DeleteAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsNotAboutPeopleIDOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewDeleteAssetsNotAboutPeopleIDParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "deleteAssetsNotAboutPeopleID",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/assets/not-about-people/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &DeleteAssetsNotAboutPeopleIDReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*DeleteAssetsNotAboutPeopleIDOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for deleteAssetsNotAboutPeopleID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -3203,6 +3282,73 @@ func (a *Client) PutAssetsIDContext(ctx context.Context, params *PutAssetsIDPara
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for putAssetsID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PutAssetsNotAboutPeopleID says that a table isnt about people.
+//
+// Says that a table isn't about people, which its name or its columns had Marmot think. Its columns are then counted, and models, agents and public pages may get its rows as they may those of any other table. Tags, glossary terms and descriptions that mark it, columns marked as personal data and those whose own name says so, such as email, hold as before. It lasts until the table has another name or a new column that speaks of people. Takes the permission to manage models and a person's own sign-in: no API key, app or agent may do it. The request names the table and those of its columns that speak of people, as they were seen, and is refused where the table has another name or more of them since. Returns what is told of the table now..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PutAssetsNotAboutPeopleIDContext] instead.
+func (a *Client) PutAssetsNotAboutPeopleID(params *PutAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsNotAboutPeopleIDOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PutAssetsNotAboutPeopleIDContext(ctx, params, authInfo, opts...)
+}
+
+// PutAssetsNotAboutPeopleIDContext says that a table isnt about people.
+//
+// Says that a table isn't about people, which its name or its columns had Marmot think. Its columns are then counted, and models, agents and public pages may get its rows as they may those of any other table. Tags, glossary terms and descriptions that mark it, columns marked as personal data and those whose own name says so, such as email, hold as before. It lasts until the table has another name or a new column that speaks of people. Takes the permission to manage models and a person's own sign-in: no API key, app or agent may do it. The request names the table and those of its columns that speak of people, as they were seen, and is refused where the table has another name or more of them since. Returns what is told of the table now..
+//
+// Do not use the deprecated [PutAssetsNotAboutPeopleIDParams.Context] with this method: it would be ignored.
+func (a *Client) PutAssetsNotAboutPeopleIDContext(ctx context.Context, params *PutAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsNotAboutPeopleIDOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPutAssetsNotAboutPeopleIDParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "putAssetsNotAboutPeopleID",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/assets/not-about-people/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PutAssetsNotAboutPeopleIDReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PutAssetsNotAboutPeopleIDOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for putAssetsNotAboutPeopleID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

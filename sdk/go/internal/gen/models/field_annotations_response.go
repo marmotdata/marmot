@@ -25,6 +25,9 @@ type FieldAnnotationsResponse struct {
 	// column facts
 	ColumnFacts []*ColumnFact `json:"column_facts"`
 
+	// held by
+	HeldBy *AssetHeldBy `json:"held_by,omitempty"`
+
 	// joins
 	Joins []*KnownJoin `json:"joins"`
 
@@ -47,6 +50,10 @@ func (m *FieldAnnotationsResponse) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateColumnFacts(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateHeldBy(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -127,6 +134,29 @@ func (m *FieldAnnotationsResponse) validateColumnFacts(formats strfmt.Registry) 
 			}
 		}
 
+	}
+
+	return nil
+}
+
+func (m *FieldAnnotationsResponse) validateHeldBy(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.HeldBy) { // not required
+		return nil
+	}
+
+	if m.HeldBy != nil {
+		if err := m.HeldBy.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("held_by")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("held_by")
+			}
+
+			return err
+		}
 	}
 
 	return nil
@@ -257,6 +287,10 @@ func (m *FieldAnnotationsResponse) ContextValidate(ctx context.Context, formats 
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateHeldBy(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateJoins(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -332,6 +366,31 @@ func (m *FieldAnnotationsResponse) contextValidateColumnFacts(ctx context.Contex
 			}
 		}
 
+	}
+
+	return nil
+}
+
+func (m *FieldAnnotationsResponse) contextValidateHeldBy(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.HeldBy != nil {
+
+		if typeutils.IsZero(m.HeldBy) { // not required
+			return nil
+		}
+
+		if err := m.HeldBy.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("held_by")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("held_by")
+			}
+
+			return err
+		}
 	}
 
 	return nil
