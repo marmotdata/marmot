@@ -248,9 +248,11 @@ func (s *session) answers(ctx context.Context, limit time.Duration) bool {
 	defer cancel()
 	pong := make(chan bool, 1)
 	go func() {
+		answers := false
+		defer func() { pong <- answers }()
 		defer fault.Caught(nil, "Asking a serving plugin for an answer failed")
 		_, err := s.mux.Ping()
-		pong <- err == nil
+		answers = err == nil
 	}()
 	select {
 	case ok := <-pong:

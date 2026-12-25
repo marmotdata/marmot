@@ -321,9 +321,9 @@ func (sv *supervisor) reconcile(ctx context.Context, active map[string]*running,
 		active[key] = r
 		go func() {
 			defer close(r.done)
-			for lctx.Err() == nil {
-				_ = fault.Try(fault.About{"provider": w.creds.Provider, "connection_ids": w.connections}, "Listening to chat failed", func() error { sv.keepListening(lctx, key, w, &r.waiting); return nil })
-				_ = chat.Sleep(lctx, backoffMax)
+			for wait := backoffMin; lctx.Err() == nil; wait = min(wait*2, backoffMax) {
+				_ = fault.Try(fault.About{"provider": w.creds.Provider, "connection_ids": w.connections, "retry_in": wait.String()}, "Listening to chat broke and starts again after a pause", func() error { sv.keepListening(lctx, key, w, &r.waiting); return nil })
+				_ = chat.Sleep(lctx, wait)
 			}
 		}()
 	}

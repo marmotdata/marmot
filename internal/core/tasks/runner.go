@@ -89,7 +89,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		s.finish(ctx, r, f)
 	}
 	defer fault.Caught(fault.About{"task_id": r.TaskID, "run_id": r.ID}, "A run of an agent failed", func() {
-		end(finish{status: StatusFailed, code: CodeInternal, msg: "Something went wrong inside Marmot, so this run was stopped."})
+		end(finish{status: StatusFailed, code: CodeInternal, msg: msgBroke})
 	})
 
 	t, err := s.store.getTask(bg, r.TaskID)
@@ -190,7 +190,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	hbDone := make(chan struct{})
 	go func() {
 		defer close(hbDone)
-		defer fault.Caught(fault.About{"run_id": r.ID}, "Keeping the run of an agent failed", func() { cancel(errRunLost) })
+		defer fault.Caught(fault.About{"run_id": r.ID}, "Keeping the run of an agent failed", func() { cancel(fault.Err) })
 		s.heartbeat(runCtx, r.ID, cancel)
 	}()
 
@@ -358,6 +358,8 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	case errors.Is(cause, errRunLost):
 		logger.Warn().Msg("A run was taken from this replica; leaving it as it is")
 		return
+	case errors.Is(cause, fault.Err):
+		f.status, f.code, f.msg = StatusFailed, CodeInternal, msgBroke
 	case errors.Is(cause, errCancelRequested):
 		f.status, f.code, f.msg = StatusCancelled, agent.CodeCancelled, "Cancelled while running."
 	case parent.Err() != nil:
@@ -395,6 +397,9 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	}
 	end(f)
 }
+
+// msgBroke is why a run failed in which Marmot itself broke.
+const msgBroke = "Something went wrong inside Marmot, so this run was stopped."
 
 // msgToolsUnread is why a run failed for which nobody could tell what it may use.
 const msgToolsUnread = "Marmot could not read which tools this agent may use, or whether they are paused. Nothing was done: run it again."

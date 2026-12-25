@@ -453,6 +453,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	plugin.UseSocketDir(pluginSockets)
 	pluginLoadState := plugin.GetLoadState()
 	go func() {
+		// Each step ends its own panics, so that one that breaks leaves out none of those after it
 		defer fault.Caught(nil, "Loading plugins failed")
 		defer pluginLoadState.MarkReady()
 		// Versions an admin or the auto-update policy chose, and the plugins installed, are read from Postgres before anything is installed, so a replica never starts on a version the cluster has moved off and every replica downloads the same plugins.
@@ -473,21 +474,24 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 				log.Warn().Err(err).Msg("Failed to install core plugins; continuing with what is available")
 			}
 		}
-		if err := install.LoadPlugins(installOpts, installNames); err != nil {
+		if err := fault.Try(nil, "Loading external plugins failed", func() error { return install.LoadPlugins(installOpts, installNames) }); err != nil {
 			log.Error().Err(err).Msg("Failed to load external plugins")
 		}
 		if pluginVersions != nil {
-			pluginVersions.MarkLoaded()
-			pluginVersions.Start(pluginVersionsCtx)
+			_ = fault.Try(nil, "Keeping plugins at their chosen versions failed and stays off until Marmot restarts", func() error { pluginVersions.MarkLoaded(); pluginVersions.Start(pluginVersionsCtx); return nil })
 		}
 		// Approved community plugins are installed and registered after the core ones, under their own IDs, which no core plugin can take.
-		communityPlugins.Start(pluginVersionsCtx)
+		_ = fault.Try(nil, "Starting community plugins failed and stays off until Marmot restarts", func() error { communityPlugins.Start(pluginVersionsCtx); return nil })
 		if scheduleEncryptor != nil {
 			if err := fault.Try(nil, "Encrypting plaintext pipeline secrets failed", func() error { return scheduleSvc.EncryptPlaintextSecrets(context.Background(), scheduleEncryptor) }); err != nil {
 				log.Error().Err(err).Msg("Failed to encrypt plaintext pipeline secrets")
 			}
 		}
-		if n, err := runRepo.MaskStoredSecrets(context.Background()); err != nil {
+		n := 0
+		if err := fault.Try(nil, "Masking secrets stored in run configs failed", func() (err error) {
+			n, err = runRepo.MaskStoredSecrets(context.Background())
+			return err
+		}); err != nil {
 			log.Error().Err(err).Msg("Failed to mask secrets stored in run configs")
 		} else if n > 0 {
 			log.Info().Int("runs", n).Msg("Masked secrets stored in run configs")
