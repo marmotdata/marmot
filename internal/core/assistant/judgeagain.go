@@ -38,14 +38,15 @@ func readIn(t modelconn.Turn) []readFrom {
 	return out
 }
 
-// owed is what a model still has to hear of its calls, without those results that neither it nor the model the rule goes on with may be given. One of them would have the whole message refused, with the results that may go. What came of the change decided on just now is new to the model, so of that the person is told as of any result a model is refused.
-func (s *Service) owed(ctx context.Context, chat modelconn.Session, results []modelconn.Result, decided string) []modelconn.Result {
+// owed is what a model still has to hear of its calls, without those results that neither it nor the model the rule goes on with may be given. One of them would have the whole message refused, with the results that may go. What came of the changes just decided on is new to the model, so of that the person is told as of any result a model is refused. One that may go once a part of it is left out stays whole, since lighter does that.
+func (s *Service) owed(ctx context.Context, chat modelconn.Session, results []modelconn.Result, decided []string) []modelconn.Result {
 	out := slices.Clone(results)
 	for i, r := range out {
-		if !judgedAgain(r.From) || decided != "" && r.CallID == decided {
+		if !judgedAgain(r.From) || slices.Contains(decided, r.CallID) {
 			continue
 		}
-		if h := chat.Classify(ctx, r.From); h.Class != sensitivity.Clean && !s.models.MayGoOn(ctx, chat.Connection().ID, h) {
+		_, rest, _ := without(r.Content, r.From)
+		if h := chat.Classify(ctx, rest); h.Class != sensitivity.Clean && !s.models.MayGoOn(ctx, chat.Connection().ID, h) {
 			out[i].Content, out[i].From = notSent, byMarmot
 		}
 	}

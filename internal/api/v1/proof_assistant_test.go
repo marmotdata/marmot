@@ -30,6 +30,7 @@ func init() {
 	}{
 		{"what a tool returned", proveToolResult},
 		{"what a change came to", proveChangeOutcome},
+		{"what two changes came to", proveTwoChanges},
 		{"a conversation from before", proveOldConversation},
 		{"a way on after a refusal", proveWayOn},
 		{"what was left out is not saved over", proveLeftOutKept},
@@ -129,8 +130,10 @@ func (c *chatProof) calling(name string, input any) {
 // heard is what the person was streamed.
 type heard struct {
 	conversation, action, status string
-	notices, errors              []string
-	turns                        []string
+	// actions are the changes that were asked for, in turn.
+	actions         []string
+	notices, errors []string
+	turns           []string
 }
 
 func (h *heard) Event(name string, data any) {
@@ -139,6 +142,9 @@ func (h *heard) Event(name string, data any) {
 		h.conversation = v.ID
 	case *assistant.Action:
 		h.action = v.ID
+		if !slices.Contains(h.actions, v.ID) {
+			h.actions = append(h.actions, v.ID)
+		}
 	case *assistant.Message:
 		var body struct{ Code, Text string }
 		if json.Unmarshal(v.Body, &body) != nil {
@@ -263,6 +269,43 @@ func proveChangeOutcome(t *testing.T, p *proof) {
 		require.NoError(t, c.service.Decide(t.Context(), who, h.action, true, decided))
 		c.settled(t, way, who, decided, canary)
 	})
+}
+
+// Of two changes in one reply the person is told of the one that is refused, whichever was decided first, and what came of the other still reaches the model.
+func proveTwoChanges(t *testing.T, p *proof) {
+	c := p.chatting(t)
+	harmless := sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{p.catalogued(t, "harmless "+uuid.NewString())}}
+	way := proofWays[slices.IndexFunc(proofWays, func(w proofWay) bool { return w.want == stops })]
+	p.setRule(t, way.rule)
+	for _, sensitiveFirst := range []bool{true, false} {
+		t.Run(fmt.Sprintf("the sensitive one first %v", sensitiveFirst), func(t *testing.T) {
+			c.external.Answer = func(req llmtest.Request) (*llm.Reply, error) {
+				if len(req.Turn.Results) == 0 && strings.Contains(req.Turn.Text, "change both") && !strings.Contains(req.Turn.Text, "never mind") {
+					return &llm.Reply{Stop: llm.StopToolUse, Calls: []llm.ToolCall{{ID: "one-" + uuid.NewString(), Name: "change_probe", Input: []byte("{}")}, {ID: "two-" + uuid.NewString(), Name: "change_probe", Input: []byte("{}")}}}, nil
+				}
+				return &llm.Reply{Text: "Done.", Stop: llm.StopEnd}, nil
+			}
+			canary, plain := newCanary(), "plain-"+uuid.NewString()
+			who := c.asker(t)
+			h := c.say(t, who, "", person("change both"), nil)
+			require.Len(t, h.actions, 2)
+			decided := &heard{conversation: h.conversation}
+			for i, action := range h.actions {
+				c.tools.canary, c.tools.from = plain, harmless
+				if (i == 0) == sensitiveFirst {
+					c.tools.canary, c.tools.from = canary, p.sources[0].from
+				}
+				require.NoError(t, c.service.Decide(t.Context(), who, action, true, decided))
+			}
+			assert.Equal(t, "failed", decided.status)
+			require.Len(t, decided.errors, 1)
+			assert.Contains(t, decided.errors[0], "sensitive_data: ")
+			next := c.say(t, who, h.conversation, person("never mind"), nil)
+			assert.Equal(t, "done", next.status, "%v", next.errors)
+			assert.Empty(t, c.external.Find(canary))
+			assert.NotEmpty(t, c.external.Find(plain), "the other result is still owed")
+		})
+	}
 }
 
 // A conversation from before Marmot kept what one holds may hold anything, whatever is said of untraced text.

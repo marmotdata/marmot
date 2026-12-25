@@ -9,7 +9,7 @@ import (
 // ofCard is the Source of an origin that Card made, which sets it apart from any other text about an asset.
 const ofCard = "card"
 
-// Card is the origin of a card that tells of the assets with these MRNs, such as what fetch gives. A card holds no rows, but once somebody marks a table Marmot tells less of it, as the values it counted in a column. So Columns are what each card had to leave out already, and From is sensitive where the table counted as one about people. Classify then finds a card that tells more than Marmot does by now. An asset that no more can be left out of has none, and one that could not be read counts as if nothing had been left out.
+// Card is the origin of a card that tells of the assets with these MRNs, such as what fetch gives. A card holds no rows, but once somebody marks a table Marmot tells less of it, as the values it counted in a column. So Columns are what each card had to leave out already, and From is sensitive where the table counted as one about people and clean where somebody had said that it isn't. Classify then finds a card that tells more than Marmot does by now. An asset that no more can be left out of has none, and one that could not be read counts as if nothing had been left out.
 func Card(ctx context.Context, catalog Lookup, mrns ...string) []Origin {
 	var out []Origin
 	for _, mrn := range mrns {
@@ -19,7 +19,10 @@ func Card(ctx context.Context, catalog Lookup, mrns ...string) []Origin {
 			if len(o.Columns) == len(a.Columns) {
 				continue
 			}
-			if a.RowsHeld() {
+			switch {
+			case a.IsNotPeople():
+				o.From.Class = Clean
+			case a.RowsHeld():
 				o.From.Class = Sensitive
 			}
 		}
@@ -48,7 +51,7 @@ func (c *classifier) card(ctx context.Context, o Origin) Held {
 			before[strings.ToLower(name)] = true
 		}
 		more := slices.ContainsFunc(a.leftOut(), func(now string) bool { return !before[strings.ToLower(now)] })
-		if more || a.RowsHeld() && o.From.Class != Sensitive {
+		if more || a.RowsHeld() && o.From.Class != Sensitive || !a.IsNotPeople() && o.From.Class == Clean {
 			return Held{Class: Sensitive, Why: "Read what Marmot no longer tells of " + a.Name}
 		}
 	}

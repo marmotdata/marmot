@@ -32,22 +32,35 @@ func movedNotice(connection string, carried, short bool) string {
 	}
 	but := ""
 	if short {
-		but = ", except for what was left out because a model may not receive it"
+		but = ", except for what Marmot left out"
 	}
 	return "This conversation now continues on " + connection + ", which is sent everything in it so far, including what Marmot looked up" + but + "."
 }
 
-// hasGaps reports whether something is missing from the results in chat's history or from those the model is still owed. No result changes.
-func hasGaps(chat modelconn.Session, owed []modelconn.Result) bool {
+// hasGaps reports whether something is missing from the results in chat's history, from those the model is still owed or from those the person was shown. No result changes.
+func (s *Service) hasGaps(ctx context.Context, convID string, chat modelconn.Session, owed []modelconn.Result) bool {
 	missing := func(content string) bool {
-		return slices.ContainsFunc([]string{notSent, noAddress, "because this model may not receive it"}, func(note string) bool { return strings.Contains(content, note) })
+		return slices.ContainsFunc([]string{notSent, noAddress, "because this model may not receive it", shortenedStart}, func(note string) bool { return strings.Contains(content, note) })
 	}
-	found := slices.ContainsFunc(owed, func(r modelconn.Result) bool { return missing(r.Content) || canLeave(r.From) })
+	found := slices.ContainsFunc(owed, func(r modelconn.Result) bool {
+		if missing(r.Content) || !canLeave(r.From) {
+			return missing(r.Content)
+		}
+		h := chat.Classify(ctx, r.From)
+		return h.Class != sensitivity.Clean && !s.models.MayHave(ctx, chat.Connection().ID, h)
+	})
 	chat.TrimResults(func(r llm.PastResult) (string, bool) {
 		found = found || missing(r.Content)
 		return "", false
 	})
-	return found
+	if found {
+		return true
+	}
+	withheld, err := s.store.hasWithheld(ctx, convID)
+	if err != nil {
+		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read whether a result was withheld, so the person is told that something was left out")
+	}
+	return withheld || err != nil
 }
 
 // notice stores and shows a line about the conversation itself.

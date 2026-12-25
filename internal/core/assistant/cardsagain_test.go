@@ -12,6 +12,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
@@ -189,4 +190,43 @@ func TestTheNoticeOfAnotherModelSaysWhatWasLeftOut(t *testing.T) {
 		require.Len(t, got, 1)
 		assert.Contains(t, got[0]["text"], movedNotice("outside", false, tag)[len("This conversation now continues on outside"):])
 	}
+}
+
+// A card with an address in it goes without the address, as it does with no card in the conversation.
+func TestACardWithAnAddressWaitsWhole(t *testing.T) {
+	gate := shelf{depotsAt: {MRN: depotsAt, Name: "depots", Columns: []sensitivity.Column{{Name: "depot_name"}}}}
+	s := &Service{store: newHarness(t, PlanLimits{}).svc.store, models: outside{judged{connect(&llmtest.Recorder{}), sensitivity.NewClassifier(gate)}}}
+	s.SetCatalog(gate)
+	const card = "Owners: ann@example.com\ncounted: Canary Wharf 40%"
+	from := s.withCards(t.Context(), withAddresses(t.Context(), ofCatalog, card), depotsAt)
+	waits := []modelconn.Result{toolResult(llm.ToolCall{ID: "d"}, card, false, from)}
+	chat, err := s.models.Open(t.Context(), modelconn.Opening{})
+	require.NoError(t, err)
+
+	got := s.owed(t.Context(), chat, waits, nil)
+	assert.Equal(t, card, got[0].Content, "only the address is left out, when it is sent")
+	kept := withheldFrom(t.Context(), chat, waits)
+	assert.Contains(t, kept[0].Content, "Canary Wharf")
+	assert.NotContains(t, kept[0].Content, "ann@example.com")
+	assert.True(t, s.hasGaps(t.Context(), "", chat, got), "this model doesn't get the address")
+	inside := &Service{store: s.store}
+	inside.models = judged{connect(&llmtest.Recorder{}), sensitivity.NewClassifier(gate)}
+	assert.False(t, inside.hasGaps(t.Context(), "", chat, got), "a model that may have the address gets everything")
+
+	tagged(gate)
+	assert.Equal(t, notSent, s.owed(t.Context(), chat, waits, nil)[0].Content)
+	assert.Equal(t, notSent, withheldFrom(t.Context(), chat, waits)[0].Content)
+}
+
+func TestTheNoticeKnowsOfAQueryThatWasWithheld(t *testing.T) {
+	m := &llmtest.Recorder{Protocol: "a", Answer: llmtest.Script(answer("Hello."))}
+	h, _, id := readCards(t, m, nil)
+	found, err := h.svc.store.hasWithheld(t.Context(), id)
+	require.NoError(t, err)
+	assert.False(t, found)
+	_, err = h.svc.store.db.Exec(t.Context(), `INSERT INTO assistant_messages (conversation_id, role, body) VALUES ($1, 'query', '{"withheld": true}')`, id)
+	require.NoError(t, err)
+	found, err = h.svc.store.hasWithheld(t.Context(), id)
+	require.NoError(t, err)
+	assert.True(t, found)
 }

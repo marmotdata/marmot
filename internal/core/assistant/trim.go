@@ -72,6 +72,9 @@ func fitResults(chat pastResults, nonce string, need, window int) {
 	}
 }
 
+// shortenedStart starts the note under a result that was cut.
+const shortenedStart = "[Shortened: this "
+
 // textTokens is about how many tokens a text takes, as llm.EstimateTokens counts them.
 func textTokens(s string) int { return llm.EstimateTokens(s, nil) }
 
@@ -151,5 +154,5 @@ func shortenResult(r llm.PastResult, nonce string) (string, bool) {
 	if toolName.MatchString(r.Tool) {
 		tool = r.Tool
 	}
-	return fmt.Sprintf("%s\n[Shortened: this %s result had %d characters and only %s is kept. %s", head, tool, n, what, shortenedNote), true
+	return fmt.Sprintf("%s\n"+shortenedStart+"%s result had %d characters and only %s is kept. %s", head, tool, n, what, shortenedNote), true
 }

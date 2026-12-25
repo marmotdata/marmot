@@ -606,7 +606,7 @@ func (s *Service) carryOn(ctx context.Context, c Caller, a *Action, state *claim
 		h := &state.held[i]
 		if h.ActionID == a.ID && h.Pending {
 			h.Content, h.IsError, h.From, h.Pending = content, isErr, label(contentFrom), false
-			state.decided = h.CallID
+			h.Decided = true
 		}
 		if h.Pending {
 			waiting = true
@@ -627,6 +627,9 @@ func (s *Service) carryOn(ctx context.Context, c Caller, a *Action, state *claim
 			continue
 		}
 		results = append(results, h.result())
+		if h.Decided {
+			state.decided = append(state.decided, h.CallID)
+		}
 	}
 	if !approve {
 		// A rejection stands without a model call of its own. When there is no room for one, the model hears of it with the next message.
@@ -998,7 +1001,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 	}
 	turn.Results = s.owed(saveCtx, chat, turn.Results, state.decided)
 	if told {
-		s.notice(saveCtx, convID, movedNotice(conn.Name, foreign, hasGaps(chat, turn.Results))+decided.moved(moved), sink)
+		s.notice(saveCtx, convID, movedNotice(conn.Name, foreign, s.hasGaps(saveCtx, convID, chat, turn.Results))+decided.moved(moved), sink)
 	}
 	if foreign {
 		if turn, before, err = s.carryOver(saveCtx, convID, state, turn, q, told || judgedOut, sink); err != nil {
@@ -1188,7 +1191,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			s.refused(ctx, saveCtx, c, convID, sess, text, sink)
 			s.forgetThread(saveCtx, q)
 			// Nothing of the turn stays, so the conversation is as clean as it was before it
-			chat, state.nonce, pending = nil, kept.nonce, withheldFrom(ctx, began.Results)
+			chat, state.nonce, pending = nil, kept.nonce, withheldFrom(saveCtx, sess.chat, began.Results)
 			break
 		}
 		if err != nil && untried && refusesRequest(err) {
@@ -1958,12 +1961,23 @@ func (s *Service) forgetThread(ctx context.Context, q *question) {
 const notSent = "This result was not sent to you, because this model may not receive what it may hold. Say so if the person asks about it."
 
 // withheldFrom is what the model is still owed after a refusal. What it may not have is not kept for it, or every later message would be refused for it too.
-func withheldFrom(ctx context.Context, results []modelconn.Result) []held {
-	out := heldFrom(results)
-	for i := range out {
-		if !clean(ctx, sensitivity.Origin(out[i].From)) {
-			out[i].Content, out[i].From = notSent, label(byMarmot)
+func withheldFrom(ctx context.Context, chat modelconn.Session, results []modelconn.Result) []held {
+	mayGo := func(o sensitivity.Origin) bool {
+		if judgedAgain(o) {
+			return chat.Classify(ctx, o).Class == sensitivity.Clean
 		}
+		return clean(ctx, o)
+	}
+	out := heldFrom(results)
+	for i, r := range results {
+		if mayGo(r.From) {
+			continue
+		}
+		text, from, ok := without(r.Content, r.From)
+		if !ok || !mayGo(from) {
+			text, from = notSent, byMarmot
+		}
+		out[i].Content, out[i].From = text, label(from)
 	}
 	return out
 }

@@ -122,6 +122,8 @@ type held struct {
 	IsError  bool   `json:"is_error,omitempty"`
 	ActionID string `json:"action_id,omitempty"`
 	Pending  bool   `json:"pending,omitempty"`
+	// Decided is set for what came of a change that was decided on while the model waited, which it hears of for the first time.
+	Decided bool `json:"decided,omitempty"`
 	// From is where Content came from. One stored before Marmot kept it is untraced.
 	From label `json:"from,omitzero"`
 }
@@ -240,8 +242,8 @@ func (s *store) deleteStale(ctx context.Context, before, now time.Time) (int64, 
 type claimed struct {
 	history json.RawMessage
 	held    []held
-	// decided is the call whose change was just decided on, and which the model hears of for the first time.
-	decided string
+	// decided are the calls whose changes were decided on for this turn.
+	decided []string
 	nonce   string
 	// read is where the results in history came from. One that is not among them was stored before that was kept, or is judged once and for all.
 	read []readFrom
@@ -451,6 +453,15 @@ func (s *store) movedConnection(ctx context.Context, conversationID string, conn
 		return false, fmt.Errorf("reading a conversation's last turn: %w", err)
 	}
 	return !sameConnection(last, conn) || conn.UpdatedAt.After(at), nil
+}
+
+// hasWithheld reports whether a conversation shows the result of a query that its model was refused.
+func (s *store) hasWithheld(ctx context.Context, conversationID string) (bool, error) {
+	var found bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM assistant_messages WHERE conversation_id::text = $1 AND role = 'query' AND body->>'withheld' = 'true')`, conversationID).Scan(&found); err != nil {
+		return false, fmt.Errorf("reading which results of a conversation were withheld: %w", err)
+	}
+	return found, nil
 }
 
 // addUsage counts one model call, as soon as it is answered, so a turn that is cut off still counts.

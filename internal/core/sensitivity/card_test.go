@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
 )
 
 func TestACardIsJudgedByWhatMarmotTellsByNow(t *testing.T) {
@@ -75,4 +77,19 @@ func BenchmarkTenCardsJudged(b *testing.B) {
 			}
 		})
 	}
+}
+
+// Taking back that a table isn't about people counts, also where the columns alone would not say so.
+func TestACardKnowsThatATableWasSaidNotToBeAboutPeople(t *testing.T) {
+	const at = "mrn://asset/table/postgresql/shop.public.hospital_beds"
+	beds := Asset{MRN: at, Name: "hospital_beds", Columns: []Column{{Name: "status"}, {Name: "unit"}}}
+	said := beds
+	require.True(t, said.Heed(assetdetail.NotPeople{Name: beds.Name}))
+	card := Card(t.Context(), fakeCatalog{assets: map[string]Asset{at: said}}, at)
+	require.Len(t, card, 1)
+	now := func(a Asset) Class {
+		return NewClassifier(fakeCatalog{assets: map[string]Asset{at: a}}).Classify(t.Context(), card[0]).Class
+	}
+	assert.Equal(t, Clean, now(said))
+	assert.Equal(t, Sensitive, now(beds))
 }
