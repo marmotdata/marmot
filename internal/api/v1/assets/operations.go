@@ -174,6 +174,7 @@ func (h *Handler) createAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	common.HideCreators(r.Context(), newAsset)
 	common.RespondJSON(w, http.StatusCreated, newAsset)
 }
 
@@ -242,6 +243,7 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 	} else {
 		result.HasRunHistory = has
 	}
+	common.HideCreators(r.Context(), result)
 	resp := &AssetResponse{Asset: result}
 
 	enrichedLinks, err := h.assetRuleService.GetEnrichedLinks(r.Context(), result.ID)
@@ -388,6 +390,7 @@ func (h *Handler) updateAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	common.HideCreators(r.Context(), updated)
 	common.RespondJSON(w, http.StatusOK, updated)
 }
 

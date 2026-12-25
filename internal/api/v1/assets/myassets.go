@@ -70,5 +70,6 @@ func (h *Handler) getMyAssets(w http.ResponseWriter, r *http.Request) {
 		Offset: offset,
 	}
 
+	common.HideCreators(r.Context(), assets...)
 	common.RespondJSON(w, http.StatusOK, response)
 }

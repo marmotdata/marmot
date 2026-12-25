@@ -230,6 +230,9 @@ func (h *Handler) getAssetLineage(w http.ResponseWriter, r *http.Request) {
 
 	h.lookups.Record(r.Context(), lookups.CategoryLineage)
 
+	for _, n := range lineageResp.Nodes {
+		common.HideCreators(r.Context(), n.Asset)
+	}
 	common.RespondJSON(w, http.StatusOK, lineageResp)
 }
 

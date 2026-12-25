@@ -409,6 +409,7 @@ func (h *Handler) upsertByMRN(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		common.HideCreators(r.Context(), updated)
 		common.RespondJSON(w, http.StatusOK, updated)
 		return
 	}
@@ -451,6 +452,7 @@ func (h *Handler) mergeAsset(w http.ResponseWriter, r *http.Request) {
 		log.Error().Err(err).Msg("Failed to merge assets")
 		common.RespondError(w, http.StatusInternalServerError, "Internal server error")
 	default:
+		common.HideCreators(r.Context(), merged)
 		common.RespondJSON(w, http.StatusOK, merged)
 	}
 }

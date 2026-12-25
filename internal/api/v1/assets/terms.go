@@ -89,7 +89,7 @@ func (h *Handler) addTerms(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.RespondJSON(w, http.StatusOK, terms)
+	respondTerms(w, r, terms)
 }
 
 // @Summary Remove glossary term from asset
@@ -143,7 +143,7 @@ func (h *Handler) removeTerm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.RespondJSON(w, http.StatusOK, terms)
+	respondTerms(w, r, terms)
 }
 
 // @Summary Get asset's glossary terms
@@ -171,7 +171,7 @@ func (h *Handler) getAssetTerms(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.RespondJSON(w, http.StatusOK, terms)
+	respondTerms(w, r, terms)
 }
 
 // AssetsByTermResponse is a page of a term's linked assets, with how each was linked and how many came each way.
@@ -227,6 +227,7 @@ func (h *Handler) getAssetsByTerm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	common.HideCreators(r.Context(), assets...)
 	ids := make([]string, len(assets))
 	for i, a := range assets {
 		ids[i] = a.ID
@@ -250,4 +251,14 @@ func (h *Handler) getAssetsByTerm(w http.ResponseWriter, r *http.Request) {
 		Links:  links,
 		Groups: groups,
 	})
+}
+
+// respondTerms answers with an asset's glossary terms. A visitor does not see who linked them.
+func respondTerms(w http.ResponseWriter, r *http.Request, terms []asset.AssetTerm) {
+	if p, _ := common.PrincipalFromContext(r.Context()); common.IsVisitor(p) {
+		for i := range terms {
+			terms[i].CreatedBy, terms[i].CreatedByUsername = nil, nil
+		}
+	}
+	common.RespondJSON(w, http.StatusOK, terms)
 }

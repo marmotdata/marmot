@@ -9,7 +9,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -104,4 +109,26 @@ func TestBatchLineageReportsEveryEdge(t *testing.T) {
 	}
 	assert.Equal(t, edges[1].Source, results[1].Edge.Source)
 	assert.Equal(t, edges[2].Source, results[2].Edge.Source)
+}
+
+type noLookups struct{ lookups.Recorder }
+
+func (noLookups) Record(context.Context, lookups.Category) {}
+
+func (*recordingService) GetAssetLineage(context.Context, string, int, string) (*lineage.LineageResponse, error) {
+	return &lineage.LineageResponse{Nodes: []lineage.LineageNode{{ID: "a", Asset: &asset.Asset{ID: "a", CreatedBy: "ada"}}, {ID: "gone"}}}, nil
+}
+
+func TestAVisitorDoesNotSeeWhoCreatedAnAssetInItsLineage(t *testing.T) {
+	h := &Handler{lineageService: &recordingService{}, lookups: noLookups{}}
+	ask := func(p auth.Principal) string {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/lineage/assets/a", nil)
+		req.SetPathValue("id", "a")
+		rec := httptest.NewRecorder()
+		h.getAssetLineage(rec, req.WithContext(context.WithValue(req.Context(), common.PrincipalContextKey, p)))
+		require.Equal(t, http.StatusOK, rec.Code)
+		return rec.Body.String()
+	}
+	assert.Contains(t, ask(auth.NewUserPrincipal(&user.User{ID: "u1", Username: "grace"})), "ada")
+	assert.NotContains(t, ask(auth.NewUserPrincipal(&user.User{Username: "anonymous"})), "ada")
 }

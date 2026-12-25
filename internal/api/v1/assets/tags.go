@@ -60,6 +60,7 @@ func (h *Handler) addTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	common.HideCreators(r.Context(), updated)
 	common.RespondJSON(w, http.StatusOK, updated)
 }
 
@@ -107,6 +108,7 @@ func (h *Handler) removeTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	common.HideCreators(r.Context(), updated)
 	common.RespondJSON(w, http.StatusOK, updated)
 }
 

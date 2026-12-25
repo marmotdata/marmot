@@ -136,6 +136,11 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 		h.metricsService.RecordSearch(queryType, query, int64(matchedCount(response)))
 	}
 
+	if common.IsVisitor(filter.Viewer) {
+		for _, found := range response.Results {
+			delete(found.Metadata, "created_by")
+		}
+	}
 	common.RespondJSON(w, http.StatusOK, response)
 }
 

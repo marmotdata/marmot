@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/user"
 )
@@ -31,4 +32,36 @@ func TestAVisitorDoesNotSeeWhoMarkedAField(t *testing.T) {
 		assert.Contains(t, w.Body.String(), `"pii":true`, name)
 		assert.NotContains(t, w.Body.String(), "ada", name)
 	}
+}
+
+func TestAVisitorDoesNotSeeWhoCreatedAnAsset(t *testing.T) {
+	m := newMarked(t)
+	m.h.assetRuleService = noLinks{}
+	m.with(map[string]string{"columns": `[{"name":"theme","type":"keyword"}]`})
+	_, err := m.db.Exec(t.Context(), `UPDATE assets SET created_by = 'ada' WHERE id = $1`, m.id)
+	require.NoError(t, err)
+	someone, visitor := auth.NewUserPrincipal(&user.User{ID: "u1", Username: "grace"}), auth.NewUserPrincipal(&user.User{Username: "anonymous"})
+	for name, handle := range map[string]http.HandlerFunc{
+		"the asset": func(w http.ResponseWriter, r *http.Request) {
+			a, err := m.h.assetService.Get(r.Context(), m.id)
+			require.NoError(t, err)
+			common.RespondJSON(w, http.StatusOK, m.h.enrichAssetResponse(r, a))
+		},
+		"a batch": m.h.batchGetAssets,
+	} {
+		body := BatchGetRequest{IDs: []string{m.id}}
+		w := m.as(someone, http.MethodPost, body, handle)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		assert.Contains(t, w.Body.String(), `"created_by":"ada"`, name)
+		w = m.as(visitor, http.MethodPost, body, handle)
+		require.Equal(t, http.StatusOK, w.Code)
+		assert.Contains(t, w.Body.String(), m.id, name)
+		assert.NotContains(t, w.Body.String(), "ada", name)
+	}
+	ada := "ada"
+	w := m.as(visitor, http.MethodGet, nil, func(w http.ResponseWriter, r *http.Request) {
+		respondTerms(w, r, []asset.AssetTerm{{TermName: "Shade", CreatedBy: &ada, CreatedByUsername: &ada}})
+	})
+	assert.Contains(t, w.Body.String(), "Shade")
+	assert.NotContains(t, w.Body.String(), "ada")
 }

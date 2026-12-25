@@ -96,6 +96,7 @@ func (h *Handler) searchAssets(w http.ResponseWriter, r *http.Request) {
 		h.metricsService.RecordSearch(queryType, searchQuery, int64(total))
 	}
 
+	common.HideCreators(r.Context(), results...)
 	response := SearchResponse{
 		Assets:  results,
 		Total:   total,
@@ -143,6 +144,7 @@ func (h *Handler) matchAssetPattern(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	common.HideCreators(r.Context(), result...)
 	common.RespondJSON(w, http.StatusOK, result)
 }
 
