@@ -241,6 +241,8 @@ type claimed struct {
 	history json.RawMessage
 	held    []held
 	nonce   string
+	// read is where the results in history came from. One that is not among them was stored before that was kept, or is judged once and for all.
+	read []readFrom
 	// holds is what the conversation holds, which only ever gets worse.
 	holds sensitivity.Held
 	// token is this claim's; only it can release the conversation.
@@ -271,11 +273,11 @@ func (s *store) claim(ctx context.Context, userID, id string, now, until time.Ti
 		return nil, err
 	}
 	c := claimed{token: token}
-	var heldRaw []byte
+	var heldRaw, readRaw []byte
 	err = s.db.QueryRow(ctx, `
 		UPDATE assistant_conversations SET busy_until = $4, busy_token = $5
 		WHERE id::text = $1 AND user_id = $2 AND (busy_until IS NULL OR busy_until < $3)
-		RETURNING history, held, nonce, held_class, held_why`, id, userID, now, earlier(now.Add(claimFor), until), token).Scan(&c.history, &heldRaw, &c.nonce, &c.holds.Class, &c.holds.Why)
+		RETURNING history, held, nonce, held_class, held_why, read_from`, id, userID, now, earlier(now.Add(claimFor), until), token).Scan(&c.history, &heldRaw, &c.nonce, &c.holds.Class, &c.holds.Why, &readRaw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		if _, gerr := s.conversation(ctx, userID, id); gerr != nil {
 			return nil, gerr
@@ -287,6 +289,9 @@ func (s *store) claim(ctx context.Context, userID, id string, now, until time.Ti
 	}
 	if err := json.Unmarshal(heldRaw, &c.held); err != nil {
 		return nil, fmt.Errorf("reading held results: %w", err)
+	}
+	if err := json.Unmarshal(readRaw, &c.read); err != nil {
+		return nil, fmt.Errorf("reading where the results in a conversation came from: %w", err)
 	}
 	if c.holds.Class == "" && len(c.held) == 0 && slices.Contains([]string{"", "[]"}, string(bytes.TrimSpace(c.history))) {
 		c.holds.Class = sensitivity.Clean
@@ -340,12 +345,16 @@ func (s *store) release(ctx context.Context, id string, c *claimed, history json
 	if err != nil {
 		return fmt.Errorf("writing held results: %w", err)
 	}
+	readRaw, err := json.Marshal(append([]readFrom{}, c.read...))
+	if err != nil {
+		return fmt.Errorf("writing where the results in a conversation came from: %w", err)
+	}
 	if len(history) == 0 {
 		history = json.RawMessage("[]")
 	}
 	tag, err := s.db.Exec(ctx, `
-		UPDATE assistant_conversations SET history = $2, held = $3, nonce = $6, held_class = $7, held_why = $8, busy_until = NULL, busy_token = NULL, updated_at = $4
-		WHERE id::text = $1 AND busy_token = $5`, id, history, heldRaw, now, c.token, c.nonce, c.holds.Class.Known(), c.holds.Why)
+		UPDATE assistant_conversations SET history = $2, held = $3, nonce = $6, held_class = $7, held_why = $8, read_from = $9, busy_until = NULL, busy_token = NULL, updated_at = $4
+		WHERE id::text = $1 AND busy_token = $5`, id, history, heldRaw, now, c.token, c.nonce, c.holds.Class.Known(), c.holds.Why, readRaw)
 	if err != nil {
 		return fmt.Errorf("saving a conversation: %w", err)
 	}

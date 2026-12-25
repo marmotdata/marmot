@@ -56,13 +56,41 @@ func (c *classifier) setting(ctx context.Context, source, key string) (string, b
 
 // NewClassifier returns a Classifier that judges by names, tags, glossary terms and descriptions. It does not look at values.
 func NewClassifier(catalog Lookup) Classifier {
-	return &classifier{catalog: catalog}
+	return &classifier{catalog: catalog, logged: &sync.Map{}}
 }
 
 type classifier struct {
 	catalog Lookup
 	// logged are the doubts already logged, since a conversation is judged again at each turn.
-	logged sync.Map
+	logged *sync.Map
+}
+
+// once is the classifier with a catalogue that reads each asset a single time, for what is made of several.
+func (c *classifier) once() *classifier {
+	if _, ok := c.catalog.(*readOnce); ok || c.catalog == nil {
+		return c
+	}
+	return &classifier{catalog: &readOnce{classifier: c, read: map[string]*Asset{}}, logged: c.logged}
+}
+
+type readOnce struct {
+	*classifier
+	read map[string]*Asset
+}
+
+func (r *readOnce) Asset(ctx context.Context, mrn string) (*Asset, error) {
+	if a, ok := r.read[mrn]; ok {
+		return a, nil
+	}
+	a, err := r.catalog.Asset(ctx, mrn)
+	if err == nil {
+		r.read[mrn] = a
+	}
+	return a, err
+}
+
+func (r *readOnce) Setting(ctx context.Context, source, key string) (string, bool) {
+	return r.setting(ctx, source, key)
 }
 
 // logDoubt says once which word of a query Marmot could not place. The query itself can hold values, so it is left out.
@@ -73,6 +101,9 @@ func (c *classifier) logDoubt(source string, d doubt) {
 }
 
 func (c *classifier) Classify(ctx context.Context, o Origin) Held {
+	if len(o.Beside) > 0 {
+		c = c.once()
+	}
 	h := c.classify(ctx, o)
 	if o.Address {
 		h = h.With(Held{Class: UntracedText, Why: "Read text that holds an email address"})

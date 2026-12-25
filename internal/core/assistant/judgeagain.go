@@ -1,0 +1,61 @@
+package assistant
+
+import (
+	"context"
+	"slices"
+
+	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
+)
+
+// readFrom is where a result in a conversation's history came from, kept so that it can be judged again by what the catalogue says of it later. Call is the ID of the call it answered, and empty for one the model was given as text.
+type readFrom struct {
+	Call string `json:"call,omitempty"`
+	From label  `json:"from"`
+}
+
+// readIn is what a turn holds that the catalogue has a say in. Anything else is judged once and for all when it is sent.
+func readIn(t modelconn.Turn) []readFrom {
+	var out []readFrom
+	for _, r := range t.Results {
+		if needsLookup(r.From) {
+			out = append(out, readFrom{Call: r.CallID, From: label(r.From)})
+		}
+	}
+	for _, p := range t.Text {
+		if needsLookup(p.From) {
+			out = append(out, readFrom{From: label(p.From)})
+		}
+	}
+	return out
+}
+
+// judgeAgain leaves out of chat's history the results that its connection may no longer be given, as when a table was tagged after it was read. It returns what stays and what that holds, and false when the model was given one of them as text, which can't be left out by itself.
+func (s *Service) judgeAgain(ctx context.Context, chat modelconn.Session, read []readFrom) ([]readFrom, sensitivity.Held, bool) {
+	holds := sensitivity.Held{Class: sensitivity.Clean}
+	if len(read) == 0 {
+		return read, holds, true
+	}
+	may := func(h sensitivity.Held) bool {
+		return h.Class == sensitivity.Clean || s.models.MayHave(ctx, chat.Connection().ID, h)
+	}
+	together := sensitivity.Origin{Kind: sensitivity.Marmot}
+	for _, r := range read {
+		together.Beside = append(together.Beside, sensitivity.Origin(r.From))
+	}
+	if all := chat.Classify(ctx, together); may(all) {
+		return read, all, true
+	}
+	// Some servers give the calls of every reply the same IDs, so one that goes takes any other of its ID with it
+	gone := map[string]bool{}
+	for _, r := range read {
+		if h := chat.Classify(ctx, sensitivity.Origin(r.From)); may(h) {
+			holds = holds.With(h)
+		} else if gone[r.Call] = true; r.Call == "" {
+			return nil, holds, false
+		}
+	}
+	chat.TrimResults(func(r llm.PastResult) (string, bool) { return notSent, gone[r.CallID] })
+	return slices.DeleteFunc(slices.Clone(read), func(r readFrom) bool { return gone[r.Call] }), holds, true
+}

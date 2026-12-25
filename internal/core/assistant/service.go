@@ -954,7 +954,17 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		return nil
 	}
 	chat, err := s.models.Open(saveCtx, opening)
+	// foreign is a history that the model does not go on from: another protocol's, or one with something in it that the model may no longer have and that can't be left out by itself
 	foreign := errors.Is(err, llm.ErrForeignHistory)
+	stays := sensitivity.Held{Class: sensitivity.Clean}
+	judgedOut := false
+	if err == nil {
+		var ok bool
+		if state.read, stays, ok = s.judgeAgain(saveCtx, chat, state.read); !ok {
+			chat.Close(saveCtx)
+			foreign, judgedOut = true, true
+		}
+	}
 	if foreign {
 		tag := llm.DataTag(state.nonce)
 		chat, turn, err = s.startAnew(saveCtx, opening, state, turn)
@@ -979,9 +989,13 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		s.notice(saveCtx, convID, movedNotice(conn.Name, foreign)+decided.moved(moved), sink)
 	}
 	if foreign {
-		if turn, before, err = s.carryOver(saveCtx, convID, state, turn, q, told, sink); err != nil {
+		if turn, before, err = s.carryOver(saveCtx, convID, state, turn, q, told || judgedOut, sink); err != nil {
 			return giveUp(err)
 		}
+	}
+	if !foreign && stays.Class != sensitivity.Clean {
+		// What stays may hold more now than when it was sent, and goes out with the first call
+		turn.Text = append(slices.Clip(turn.Text), modelconn.Piece{From: derived(stays)})
 	}
 	if q != nil && !carried {
 		// A turn that was stopped or failed is not in the history its model kept
@@ -1227,6 +1241,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			break
 		}
 		untried, replied, garbled, sent = false, true, false, len(rows.cards)
+		state.read = append(slices.Clip(state.read), readIn(turn)...)
 		used += s.count(saveCtx, turnID, reply.Usage.Plus(reply.Broken...))
 		if reply.Stop == llm.StopMaxTokens {
 			// Nothing it asked for has run, so it can be asked again
@@ -1559,7 +1574,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 	}
 
 	// The next turn sends what this one read as well, as much of it as fits
-	history := state.history
+	history, read := state.history, kept.read
 	if chat != nil {
 		state.holds = state.holds.With(chat.Holds())
 		if status != "waiting" {
@@ -1569,9 +1584,10 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		if err != nil {
 			log.Error().Err(err).Str("conversation", convID).Msg("Could not read the assistant's history")
 		} else {
-			history = h
+			history, read = h, state.read
 		}
 	}
+	state.read = read
 	if err := s.store.release(saveCtx, convID, state, history, pending, s.now()); err != nil {
 		log.Error().Err(err).Str("conversation", convID).Msg("Could not save the assistant's conversation")
 	}
