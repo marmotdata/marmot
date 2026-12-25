@@ -442,8 +442,13 @@ func TestColumnHeld(t *testing.T) {
 			t.Errorf("%+v", whole)
 		}
 	}
-	// What a table is about is no mark
-	for _, about := range []string{"Holds salaries.", "One row for each address.", "Addresses of clients. No PII."} {
+	for _, mark := range []string{"Please don't share.", "Please don’t share.", "Don't share this table.", "Not to be shared.", "Never share with third parties.", "Do not distribute.", "Personenbezogene Daten", "Données personnelles des clients.", "Datos personales", "Dati personali", "Persoonsgegevens", "Dados pessoais"} {
+		if a := (Asset{Description: "Emails of clients. " + mark, Columns: []Column{{Name: "id"}}}); !a.ColumnMarked("id") {
+			t.Error(mark)
+		}
+	}
+	// What a table is about is no mark, nor is who uses it
+	for _, about := range []string{"Holds salaries.", "One row for each address.", "Addresses of clients. No PII.", "Emails of clients, of whom two never share a number.", "Phones that don't share a line.", "Emails of clients. For internal use only."} {
 		if a := (Asset{Description: about, Columns: []Column{{Name: "id"}, {Name: "ref", Labels: []string{"pii"}}}}); !a.ColumnHeld("id") || a.ColumnMarked("id") || !a.ColumnMarked("ref") {
 			t.Error(about)
 		}

@@ -15,6 +15,7 @@ var sensitiveLabels = wordLists(
 	"pii", "personal data", "personal information", "personally identifiable", "sensitive", "confidential",
 	"restricted", "secret", "gdpr", "phi", "pci", "private", "special category",
 	"hipaa", "dsgvo", "rgpd", "vertraulich", "confidencial", "confidentiel", "confidentielle", "confidenziale", "vertrouwelijk",
+	"personenbezogene daten", "personenbezogenen daten", "datos personales", "donnees personnelles", "dati personali", "persoonsgegevens", "dados pessoais",
 )
 
 // sensitiveColumns are names, and words in descriptions, of fields that hold sensitive values. Each entry is a sequence of words; plurals are listed where a name would use them.
@@ -157,7 +158,7 @@ func sensitiveText(text string) bool {
 func sensitiveLabel(label string) bool { return saysSensitive(label) }
 
 // notToBeShared finds the instruction, at the start of what is said or after a sign or a please. Two rows that do not share a number are something else.
-var notToBeShared = regexp.MustCompile(`(?i)(?:^|please|[-–—.,!?:;\n(])[\s"'*_-]*do[\s_-]*not[\s_-]*share\b`)
+var notToBeShared = regexp.MustCompile(`(?i)(?:^|please|[-–—.,!?:;\n(])[\s"'*_-]*(?:(?:do[\s_-]*not|don['’]?t|never)[\s_-]*(?:share|distribute)|not[\s_-]*to[\s_-]*be[\s_-]*(?:shared|distributed))\b`)
 
 // saysSensitive reports whether text has one of sensitiveLabels, but for the sentences that say the data is not so and nothing else, such as "Non-PII." or "No HIPAA data". No PII may leave this table is not one of them.
 func saysSensitive(text string) bool {
