@@ -89,6 +89,7 @@ func (e *entry) closed() bool {
 type sharedFolder struct {
 	Name              string   `json:"name"`
 	SharedFolderID    string   `json:"shared_folder_id"`
+	FolderID          string   `json:"folder_id"`
 	PathLower         string   `json:"path_lower"`
 	PathDisplay       string   `json:"path_display"`
 	IsTeamFolder      bool     `json:"is_team_folder"`

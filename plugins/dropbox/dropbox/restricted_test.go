@@ -113,3 +113,21 @@ func TestAtMaxItemsAnEmptiedFolderIsUnreadButNotWhatIsLeftOut(t *testing.T) {
 	assert.Empty(t, result.NotRead, "a Marmot that does not know unread parts is not told")
 	assert.Len(t, result.Assets, 1)
 }
+
+func TestAFolderLeftOutPastMaxItemsIsNamed(t *testing.T) {
+	f := newFake(t)
+	f.account()
+	key := `sharing/list_folders/continue {"cursor":"sf2"}`
+	f.mu.Lock()
+	r := f.routes[key]
+	r.body = strings.Replace(r.body, `"folder_id":"id:hb`, `"access_inheritance":{".tag":"no_inherit"},"folder_id":"id:hb`, 1)
+	f.routes[key] = r
+	f.mu.Unlock()
+	result, err := f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), tokenConfig(map[string]any{"folders": []any{"/Policies"}, "max_items": 1}))
+	require.NoError(t, err)
+	require.NotEmpty(t, result.NotRead)
+	handbook, ok := assetsByMRN(result)[mHandbook]
+	require.True(t, ok)
+	assert.True(t, handbook.AttachOnly)
+	assert.Nil(t, handbook.Name)
+}

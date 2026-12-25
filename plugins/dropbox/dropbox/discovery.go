@@ -77,6 +77,10 @@ func (d *discovery) run(ctx context.Context) error {
 		named := slices.ContainsFunc(roots, func(r string) bool { return f.PathLower != "" && strings.ToLower(r) == f.PathLower })
 		if f.restricted() && !named {
 			d.restricted[f.SharedFolderID] = f.PathLower
+			// The run may stop at max_items before it lists the folder.
+			if fileIDPattern.MatchString(f.FolderID) {
+				d.left = append(d.left, leftOut{d.mrnOf("folder", f.FolderID), folderType, provider})
+			}
 		}
 		// An unmounted shared folder has no path, so it cannot be listed.
 		if d.config.IncludeSharedFolders && f.PathLower != "" {
