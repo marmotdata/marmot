@@ -34,6 +34,9 @@ type FieldAnnotationsResponse struct {
 	// PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.
 	PersonalColumns []*PersonalColumn `json:"personal_columns"`
 
+	// pointed from
+	PointedFrom []*PointedFrom `json:"pointed_from"`
+
 	// table facts
 	TableFacts *TableFacts `json:"table_facts,omitempty"`
 
@@ -62,6 +65,10 @@ func (m *FieldAnnotationsResponse) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validatePersonalColumns(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validatePointedFrom(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -222,6 +229,36 @@ func (m *FieldAnnotationsResponse) validatePersonalColumns(formats strfmt.Regist
 	return nil
 }
 
+func (m *FieldAnnotationsResponse) validatePointedFrom(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.PointedFrom) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.PointedFrom); i++ {
+		if m.PointedFrom[i] == nil {
+			return validate.Required("pointed_from"+"."+strconv.Itoa(i), "body", m.PointedFrom[i])
+		}
+
+		if m.PointedFrom[i] != nil {
+			if err := m.PointedFrom[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("pointed_from" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("pointed_from" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 func (m *FieldAnnotationsResponse) validateTableFacts(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.TableFacts) { // not required
 		return nil
@@ -296,6 +333,10 @@ func (m *FieldAnnotationsResponse) ContextValidate(ctx context.Context, formats 
 	}
 
 	if err := m.contextValidatePersonalColumns(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidatePointedFrom(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -443,6 +484,35 @@ func (m *FieldAnnotationsResponse) contextValidatePersonalColumns(ctx context.Co
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("personal_columns" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *FieldAnnotationsResponse) contextValidatePointedFrom(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.PointedFrom); i++ {
+
+		if m.PointedFrom[i] != nil {
+
+			if typeutils.IsZero(m.PointedFrom[i]) { // not required
+				continue
+			}
+
+			if err := m.PointedFrom[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("pointed_from" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("pointed_from" + "." + strconv.Itoa(i))
 				}
 
 				return err

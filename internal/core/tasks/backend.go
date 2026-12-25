@@ -219,6 +219,13 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 	if more := facts.MoreJoins(); more != "" {
 		detail.Joins = append(detail.Joins, more)
 	}
+	from, err := g.svc.measured.PointedFrom(ctx, a, views(id), true)
+	if err != nil {
+		log.Warn().Err(err).Str("mrn", mrn).Msg("Could not read what points to a table")
+	}
+	for _, l := range facts.WithPointedFrom(from).PointedLines() {
+		detail.PointedFrom = append(detail.PointedFrom, sensitivity.NoAddress(l))
+	}
 	pointsTo, _ := asset.ColumnReferences(a.Metadata)
 	if n := len(columns) - maxAssetColumns; n > 0 {
 		columns, detail.MoreColumns = columns[:maxAssetColumns], n

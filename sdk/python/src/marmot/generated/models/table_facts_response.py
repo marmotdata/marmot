@@ -23,6 +23,7 @@ from typing_extensions import Self
 from marmot.generated.models.asset_held_by import AssetHeldBy
 from marmot.generated.models.column_fact import ColumnFact
 from marmot.generated.models.known_join import KnownJoin
+from marmot.generated.models.pointed_from import PointedFrom
 from marmot.generated.models.table_facts import TableFacts
 from marmot.generated.models.tested_key import TestedKey
 
@@ -35,12 +36,14 @@ class TableFactsResponse(BaseModel):
     column_facts: list[ColumnFact] | None = None
     held_by: AssetHeldBy | None = None
     joins: list[KnownJoin] | None = None
+    pointed_from: list[PointedFrom] | None = None
     table_facts: TableFacts | None = None
     tested_keys: list[TestedKey] | None = None
     __properties: ClassVar[list[str]] = [
         "column_facts",
         "held_by",
         "joins",
+        "pointed_from",
         "table_facts",
         "tested_keys",
     ]
@@ -99,6 +102,14 @@ class TableFactsResponse(BaseModel):
             for _item_joins in self.joins:
                 _items.append(_item_joins.to_dict() if _item_joins is not None else None)
             _dict["joins"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in pointed_from (list)
+        _items = []
+        if self.pointed_from:
+            for _item_pointed_from in self.pointed_from:
+                _items.append(
+                    _item_pointed_from.to_dict() if _item_pointed_from is not None else None
+                )
+            _dict["pointed_from"] = _items
         # override the default output from pydantic by calling `to_dict()` of table_facts
         if self.table_facts:
             _dict["table_facts"] = self.table_facts.to_dict()
@@ -131,6 +142,9 @@ class TableFactsResponse(BaseModel):
                 else None,
                 "joins": [KnownJoin.from_dict(_item) for _item in obj["joins"]]
                 if obj.get("joins") is not None
+                else None,
+                "pointed_from": [PointedFrom.from_dict(_item) for _item in obj["pointed_from"]]
+                if obj.get("pointed_from") is not None
                 else None,
                 "table_facts": TableFacts.from_dict(obj["table_facts"])
                 if obj.get("table_facts") is not None

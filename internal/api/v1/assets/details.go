@@ -33,7 +33,7 @@ func (h *Handler) detailRoutes() []common.Route {
 	return append(h.notPeopleRoutes(withAuth, view), []common.Route{
 		{Path: "/api/v1/assets/counts/{id}", Method: http.MethodGet, Handler: h.getTabCounts, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, view}},
 		{Path: "/api/v1/assets/field-annotations/{id}", Method: http.MethodGet, Handler: h.listFieldAnnotations, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, view}},
-		{Path: "/api/v1/assets/field-annotations/{id}", Method: http.MethodPut, Handler: h.setFieldAnnotation, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, manage}},
+		{Path: "/api/v1/assets/field-annotations/{id}", Method: http.MethodPut, Handler: h.setFieldAnnotation, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, manage, view}},
 		{Path: "/api/v1/assets/field-annotations/{id}", Method: http.MethodDelete, Handler: h.deleteFieldAnnotation, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, manage}},
 		{Path: "/api/v1/assets/table-facts/{id}/{line}", Method: http.MethodDelete, Handler: h.turnOffFact, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, manage, view}},
 		{Path: "/api/v1/assets/table-facts/{id}/{line}", Method: http.MethodPut, Handler: h.turnOnFact, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, manage, view}},
@@ -213,11 +213,12 @@ func (h *Handler) deleteFieldAnnotation(w http.ResponseWriter, r *http.Request) 
 
 // TableFactsResponse is all that Marmot counted of a table, what tests showed and what else is known of it, as in the asset response.
 type TableFactsResponse struct {
-	ColumnFacts []tablefacts.Measured  `json:"column_facts"`
-	Joins       []tablefacts.KnownJoin `json:"joins"`
-	TestedKeys  []tablefacts.Tested    `json:"tested_keys"`
-	TableFacts  *tablefacts.Known      `json:"table_facts,omitempty"`
-	HeldBy      *HeldBy                `json:"held_by,omitempty"`
+	ColumnFacts []tablefacts.Measured    `json:"column_facts"`
+	Joins       []tablefacts.KnownJoin   `json:"joins"`
+	TestedKeys  []tablefacts.Tested      `json:"tested_keys"`
+	TableFacts  *tablefacts.Known        `json:"table_facts,omitempty"`
+	PointedFrom []tablefacts.PointedFrom `json:"pointed_from,omitempty"`
+	HeldBy      *HeldBy                  `json:"held_by,omitempty"`
 } // @name TableFactsResponse
 
 // @Summary Turn off what Marmot counted
@@ -277,13 +278,14 @@ func (h *Handler) sees(r *http.Request) tablefacts.Sees {
 // tableFacts is what whoever asks is told of a table, with whatever could be read of it beside an error.
 func (h *Handler) tableFacts(r *http.Request, a *asset.Asset) (TableFactsResponse, error) {
 	var out TableFactsResponse
-	var counted, joined, tested, known error
+	var counted, joined, tested, known, pointed error
 	out.Joins, joined = h.measured.Joins(r.Context(), a, h.sees(r))
 	out.TestedKeys, tested = h.measured.Tested(r.Context(), a)
-	reader, of := h.measured, a
+	reader, of, sees, visitor := h.measured, a, h.sees(r), false
 	// What comes from a table's rows, who changed it and the pipeline it is from are not for people without an account
 	if p, _ := common.PrincipalFromContext(r.Context()); common.IsVisitor(p) {
-		reader = nil
+		// Who gets this far may view assets, which a visitor's role does not say here
+		reader, sees, visitor, out.Joins = nil, tablefacts.SeesAll(true), true, nil
 		// Nor is what was turned off for them
 		told, err := h.measured.Told(r.Context(), a)
 		if err != nil {
@@ -291,12 +293,13 @@ func (h *Handler) tableFacts(r *http.Request, a *asset.Asset) (TableFactsRespons
 		}
 		of = told[0]
 	}
+	out.PointedFrom, pointed = h.measured.PointedFrom(r.Context(), a, sees, !visitor)
 	out.ColumnFacts, counted = reader.Of(r.Context(), a)
 	out.TableFacts, known = reader.Page(r.Context(), of, len(out.ColumnFacts) > 0)
 	if h.details != nil {
 		out.HeldBy = h.heldBy(r, a)
 	}
-	return out, errors.Join(counted, joined, tested, known)
+	return out, errors.Join(counted, joined, tested, known, pointed)
 }
 
 // changedFacts answers with what is told of a table after a change to it, or says what was wrong with that.

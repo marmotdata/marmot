@@ -87,6 +87,9 @@ type AssetResponse struct {
 	// PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.
 	PersonalColumns []*PersonalColumn `json:"personal_columns"`
 
+	// PointedFrom is what points to the table's columns, and how that is known; only the tables the caller may view.
+	PointedFrom []*PointedFrom `json:"pointed_from"`
+
 	// Popularity is a level from 0 to 4 from the asset's views over the last 30 days.
 	Popularity int64 `json:"popularity,omitempty"`
 
@@ -180,6 +183,10 @@ func (m *AssetResponse) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validatePersonalColumns(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validatePointedFrom(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -442,6 +449,36 @@ func (m *AssetResponse) validatePersonalColumns(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *AssetResponse) validatePointedFrom(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.PointedFrom) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.PointedFrom); i++ {
+		if m.PointedFrom[i] == nil {
+			return validate.Required("pointed_from"+"."+strconv.Itoa(i), "body", m.PointedFrom[i])
+		}
+
+		if m.PointedFrom[i] != nil {
+			if err := m.PointedFrom[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("pointed_from" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("pointed_from" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 func (m *AssetResponse) validateSources(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Sources) { // not required
 		return nil
@@ -547,6 +584,10 @@ func (m *AssetResponse) ContextValidate(ctx context.Context, formats strfmt.Regi
 	}
 
 	if err := m.contextValidatePersonalColumns(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidatePointedFrom(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -776,6 +817,35 @@ func (m *AssetResponse) contextValidatePersonalColumns(ctx context.Context, form
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("personal_columns" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *AssetResponse) contextValidatePointedFrom(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.PointedFrom); i++ {
+
+		if m.PointedFrom[i] != nil {
+
+			if typeutils.IsZero(m.PointedFrom[i]) { // not required
+				continue
+			}
+
+			if err := m.PointedFrom[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("pointed_from" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("pointed_from" + "." + strconv.Itoa(i))
 				}
 
 				return err

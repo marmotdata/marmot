@@ -91,12 +91,18 @@ func TestAJoinThatWasFoundReachesAnAgentThatMayViewBothTables(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got.Joins, 1)
 	assert.Contains(t, got.Joins[0], line)
+	got, err = (&governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}).GetAsset(t.Context(), stockMRN)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"id <- found by Marmot: order_lines.stock_id"}, got.PointedFrom)
+	from, err := a.svc.measured.PointedFrom(t.Context(), stock, views(scopedIdentity{visible: map[string]bool{stockMRN: true}}), true)
+	require.NoError(t, err)
+	assert.Empty(t, from, "to one who may not view the table that points here")
 
 	const statement = "SELECT stock_id, bin_id FROM order_lines"
 	res := &dataquery.QueryResult{ReferencedMRNs: []string{orderLinesMRN}, Context: []dataquery.AssetContext{{MRN: orderLinesMRN, Name: "order_lines"}}}
-	from := sensitivity.Origin{Kind: sensitivity.Rows, Source: "warehouse", Statement: statement, MRNs: res.ReferencedMRNs}
+	rows := sensitivity.Origin{Kind: sensitivity.Rows, Source: "warehouse", Statement: statement, MRNs: res.ReferencedMRNs}
 	for both, want := range map[bool]int{true: 1, false: 0} {
-		notes, _ := (&governed{svc: a.svc}).tableNotes(t.Context(), scopedIdentity{visible: map[string]bool{orderLinesMRN: true, stockMRN: both}}, statement, res, from)
+		notes, _ := (&governed{svc: a.svc}).tableNotes(t.Context(), scopedIdentity{visible: map[string]bool{orderLinesMRN: true, stockMRN: both}}, statement, res, rows)
 		assert.Equal(t, want, strings.Count(strings.Join(notes, "\n"), "not declared"), "may view both: %v", both)
 	}
 

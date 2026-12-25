@@ -837,6 +837,17 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	b.WriteString(after.String())
 
 	out := b.String()
+	// Last and only where there is room, so that nothing else gives way to it
+	if from := tc.pointedFrom(ctx, a); len(from) > 0 {
+		section := "\n\n## Tables that point here\n- " + strings.Join(from, "\n- ")
+		most := cardBudget
+		if room > 0 {
+			most = min(most, room-cardEnd)
+		}
+		if utf8.RuneCountInString(out)+utf8.RuneCountInString(section) <= most {
+			out += section
+		}
+	}
 	if len([]rune(out)) > cardBudget {
 		out = truncate(out, cardBudget) + "\n\n[This card was cut to fit. Ask for lineage with get_lineage.]"
 	}
@@ -967,7 +978,7 @@ func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.
 	if err != nil {
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what was measured of a table's columns")
 	}
-	joins, err := tc.measured.Joins(ctx, a, tablefacts.SeesAll(tc.may(ctx, "assets", "view")))
+	joins, err := tc.measured.Joins(ctx, a, tablefacts.SeesAll(tc.may(ctx, "assets", "view") && !common.IsVisitor(tc.principal)))
 	if err != nil {
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read the joins found from a table")
 	}
@@ -989,6 +1000,15 @@ func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.
 		return facts.WithoutAny(), nil
 	}
 	return facts.With(a.Schema, marks), marks
+}
+
+// pointedFrom is what points to a table, a line for each of its columns that something does.
+func (tc *ToolContext) pointedFrom(ctx context.Context, a *asset.Asset) []string {
+	from, err := tc.measured.PointedFrom(ctx, a, tablefacts.SeesAll(tc.may(ctx, "assets", "view")), !common.IsVisitor(tc.principal))
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what points to a table")
+	}
+	return tablefacts.Table{}.WithPointedFrom(from).PointedLines()
 }
 
 // writeSchema lists the columns, each with what it points to when keys has it, what was measured of it and what people wrote of it, and gives back how many of keys it wrote.

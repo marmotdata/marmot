@@ -78,7 +78,6 @@
 	let parents: Asset[] = $state([]);
 	// The tables this one's keys lead to, and those whose keys lead to it
 	let pointsTo: Asset[] = $state([]);
-	let pointedFrom: Asset[] = $state([]);
 	// Assets one data-flow edge away; null until known, so the tab falls back to the server's count meanwhile.
 	let flowNeighbours = $state<number | null>(null);
 	// How many partitions the table has, which its Contents tab lists
@@ -296,7 +295,6 @@
 			children = [];
 			parents = [];
 			pointsTo = [];
-			pointedFrom = [];
 			flowNeighbours = null;
 			partitions = 0;
 			return;
@@ -319,7 +317,6 @@
 			parents = assets.filter((a) => parentMrns.has(a.mrn));
 			const keys = keyNeighbourIds(data.edges || [], self);
 			pointsTo = assets.filter((a) => keys.to.has(a.mrn));
-			pointedFrom = assets.filter((a) => keys.from.has(a.mrn));
 			flowNeighbours = flowNeighbourCount(data.edges || [], self);
 			partitions = partitionIds(data, self).size;
 		} catch (err) {
@@ -759,7 +756,7 @@
 			{:else if activeTab === 'environments'}
 				<AssetEnvironmentsView environments={asset.environments ?? {}} />
 			{:else if activeTab === 'schema'}
-				<SchemaEditor {asset} {pointsTo} {pointedFrom} />
+				<SchemaEditor {asset} {pointsTo} />
 			{:else if activeTab === 'run-history'}
 				<AssetRunHistory {asset} />
 			{:else if activeTab === 'contents'}

@@ -8,6 +8,8 @@ import {
 	isPlaced,
 	isShown,
 	knownColumns,
+	pointedBesideKey,
+	runsOf,
 	plainPath,
 	referenced,
 	shareOf,
@@ -44,6 +46,44 @@ test('sorts what is known by column whatever the case of its name', () => {
 	assert.deepEqual(known.get('line_no')?.key, ['ORDER_ID', 'LINE_NO']);
 	assert.equal(known.get('status')?.words.length, 1);
 	assert.equal(inRow(known.get('note')!), false, 'a line turned off stands in the panel alone');
+});
+
+test('what points to a table stands on the columns it points to, and in the row of any but its key', () => {
+	const tables = [{ table: 'shop.lines', mrn: 'm', columns: ['bin', 'wh'], declared_in: 'dbt' }];
+	const known = knownColumns(
+		{ pointed_from: [{ columns: ['CODE', 'warehouse'], tables }, { tables }] },
+		[],
+		['code', 'warehouse', 'plain']
+	);
+	assert.deepEqual([...known.keys()], ['code', 'warehouse'], 'one without columns has no place');
+	assert.equal(known.get('code')?.pointedFrom[0].tables[0].table, 'shop.lines');
+	assert.equal(inRow(known.get('code')!), true, 'nobody would look for it there');
+	const key = knownColumns(
+		{
+			table_facts: { key: ['warehouse', 'code'] },
+			pointed_from: [{ columns: ['code', 'warehouse'], tables }]
+		},
+		[],
+		['code', 'warehouse']
+	);
+	assert.deepEqual(pointedBesideKey(key.get('code')!), [], 'a key is what others point to');
+});
+
+test('how tables are known to point somewhere is said once for all it holds of', () => {
+	const table = (name: string, how: object) => ({ table: name, mrn: name, ...how });
+	const runs = runsOf(
+		[
+			table('a', { declared_in: 'PostgreSQL' }),
+			table('b', { declared_in: 'PostgreSQL' }),
+			table('c', { tested_by: 'dbt', tested: '2026-12-03' })
+		],
+		'PostgreSQL'
+	);
+	assert.deepEqual(
+		runs.map((r) => r.tables.map((t) => t.table)),
+		[['a', 'b'], ['c']]
+	);
+	assert.match(runs[0].how, /PostgreSQL/);
 });
 
 test('names that differ in case alone stay apart', () => {

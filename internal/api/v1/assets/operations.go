@@ -40,6 +40,8 @@ type AssetResponse struct {
 	TestedKeys []tablefacts.Tested `json:"tested_keys,omitempty"`
 	// TableFacts is what else is known of a table: the keys its source declares, the lines people turned off and why nothing was counted.
 	TableFacts *tablefacts.Known `json:"table_facts,omitempty"`
+	// PointedFrom is what points to the table's columns, and how that is known; only the tables the caller may view.
+	PointedFrom []tablefacts.PointedFrom `json:"pointed_from,omitempty"`
 	// Stale is true when the pipeline that refreshes the asset has missed more than two runs' worth of time.
 	Stale bool `json:"stale"`
 	// Popularity is a level from 0 to 4 from the asset's views over the last 30 days.
@@ -301,7 +303,7 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 		log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get all that is known of the asset as a table")
 	}
 	resp.Asset = common.ForReader(r.Context(), h.measured, result)[0]
-	resp.ColumnFacts, resp.Joins, resp.TestedKeys, resp.TableFacts, resp.HeldBy = facts.ColumnFacts, facts.Joins, facts.TestedKeys, facts.TableFacts, facts.HeldBy
+	resp.ColumnFacts, resp.Joins, resp.TestedKeys, resp.TableFacts, resp.PointedFrom, resp.HeldBy = facts.ColumnFacts, facts.Joins, facts.TestedKeys, facts.TableFacts, facts.PointedFrom, facts.HeldBy
 
 	return resp
 }

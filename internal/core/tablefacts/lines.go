@@ -45,6 +45,8 @@ type Table struct {
 	Measured []Measured
 	// Joins are those to other tables that Marmot found and nobody declared, which WithJoins adds.
 	Joins []KnownJoin
+	// Pointed is what points to the table, which WithPointedFrom adds.
+	Pointed []PointedFrom
 	// notRead are the columns that are a whole schema nobody can read.
 	notRead []string
 	// held is the columns Without was told of.
@@ -56,19 +58,14 @@ type Table struct {
 // Of reads the facts of a table from what its plugins store. Nothing is guessed: a key or reference that names a column the table does not have is left out.
 func Of(providers []string, schema map[string]string, metadata map[string]any) Table {
 	var t Table
-	columns := map[string]string{}
 	listed := asset.Columns(schema)
 	t.Declared = append(declaredOf(listed), acceptedOf(listed, metadata)...)
 	for _, c := range listed {
-		columns[strings.ToLower(c.Name)] = c.Name
 		if asset.Unread(schema, c) {
 			t.notRead = append(t.notRead, c.Name)
 		}
 	}
-	// has is whether the table has every one of these columns, which cannot be told when the catalogue has none
-	has := func(names []string) bool {
-		return len(columns) == 0 || !slices.ContainsFunc(names, func(n string) bool { return columns[strings.ToLower(n)] == "" })
-	}
+	has := hasColumns(listed)
 	if key := PrimaryKey(providers, schema, metadata); has(key) {
 		t.Key, t.Unique = key, len(key) > 0 && slices.ContainsFunc(providers, func(p string) bool { return slices.Contains(enforcing, strings.ToLower(p)) })
 	}
@@ -82,6 +79,17 @@ func Of(providers []string, schema map[string]string, metadata map[string]any) T
 		}
 	}
 	return t
+}
+
+// hasColumns tells whether a table has every one of some columns, which cannot be told when the catalogue has none of it.
+func hasColumns(listed []asset.SchemaColumn) func(names []string) bool {
+	columns := map[string]bool{}
+	for _, c := range listed {
+		columns[strings.ToLower(c.Name)] = c.Name != ""
+	}
+	return func(names []string) bool {
+		return len(columns) == 0 || !slices.ContainsFunc(names, func(n string) bool { return !columns[strings.ToLower(n)] })
+	}
 }
 
 // enforcing are the sources that refuse or replace a second row with the same primary key. Snowflake, Databricks, Unity Catalog, Hive and an Oracle key that is switched off only write it down, and so may any other.

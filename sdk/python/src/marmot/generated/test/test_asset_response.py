@@ -137,6 +137,28 @@ class TestAssetResponse(unittest.TestCase):
                         by = 'name',
                         path = '', )
                     ],
+                pointed_from = [
+                    marmot.generated.models.pointed_from.PointedFrom(
+                        at_least = True,
+                        columns = [
+                            ''
+                            ],
+                        more = 56,
+                        tables = [
+                            marmot.generated.models.pointing_table.PointingTable(
+                                as_text = True,
+                                columns = [
+                                    ''
+                                    ],
+                                counted_at = '',
+                                declared_in = '',
+                                mrn = '',
+                                seen = True,
+                                table = '',
+                                tested = '',
+                                tested_by = '', )
+                            ], )
+                    ],
                 popularity = 56,
                 previous_mrns = [
                     ''

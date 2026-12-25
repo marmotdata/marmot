@@ -26619,6 +26619,13 @@ const docTemplate = `{
                         "$ref": "#/definitions/PersonalColumn"
                     }
                 },
+                "pointed_from": {
+                    "description": "PointedFrom is what points to the table's columns, and how that is known; only the tables the caller may view.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PointedFrom"
+                    }
+                },
                 "popularity": {
                     "description": "Popularity is a level from 0 to 4 from the asset's views over the last 30 days.",
                     "type": "integer"
@@ -31399,6 +31406,12 @@ const docTemplate = `{
                         "$ref": "#/definitions/PersonalColumn"
                     }
                 },
+                "pointed_from": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PointedFrom"
+                    }
+                },
                 "table_facts": {
                     "$ref": "#/definitions/TableFacts"
                 },
@@ -35083,6 +35096,71 @@ const docTemplate = `{
                 }
             }
         },
+        "PointedFrom": {
+            "type": "object",
+            "properties": {
+                "at_least": {
+                    "description": "AtLeast is set where there may be more still, as not every table that may point here was read.",
+                    "type": "boolean"
+                },
+                "columns": {
+                    "description": "Columns are none when the source names none and the table has no key.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "more": {
+                    "description": "More is how many are left out.",
+                    "type": "integer"
+                },
+                "tables": {
+                    "description": "Tables are those declared or tested first, then those Marmot found, and of each the ones queried most.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PointingTable"
+                    }
+                }
+            }
+        },
+        "PointingTable": {
+            "type": "object",
+            "properties": {
+                "as_text": {
+                    "type": "boolean"
+                },
+                "columns": {
+                    "description": "Columns are its own, which pair with those pointed to by position. None are known where only the link of two tables is.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "counted_at": {
+                    "description": "CountedAt is when Marmot counted a join that nobody declared. Seen is set where people's SQL has it too, and AsText where the two match only as text.",
+                    "type": "string"
+                },
+                "declared_in": {
+                    "description": "DeclaredIn is the source that declares it, TestedBy what tests it where none does and Tested the day the test last passed.",
+                    "type": "string"
+                },
+                "mrn": {
+                    "type": "string"
+                },
+                "seen": {
+                    "type": "boolean"
+                },
+                "table": {
+                    "type": "string"
+                },
+                "tested": {
+                    "type": "string"
+                },
+                "tested_by": {
+                    "type": "string"
+                }
+            }
+        },
         "PreviewRequest": {
             "type": "object",
             "properties": {
@@ -37638,6 +37716,12 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/KnownJoin"
+                    }
+                },
+                "pointed_from": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PointedFrom"
                     }
                 },
                 "table_facts": {

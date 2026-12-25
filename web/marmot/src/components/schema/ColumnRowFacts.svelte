@@ -2,7 +2,14 @@
 	import type { TestedKey } from '#lib/assets/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate, formatNumber } from '#lib/utils/format.ts';
-	import { columnList, valueText, type ColumnKnown } from './columnFacts.ts';
+	import {
+		columnList,
+		howMany,
+		howPointed,
+		pointedBesideKey,
+		valueText,
+		type ColumnKnown
+	} from './columnFacts.ts';
 
 	// What is known of a column in its row of the outline: a line each, with where it is from and from when in a few words.
 	let { column, known, provider }: { column: string; known: ColumnKnown; provider: string } =
@@ -88,6 +95,27 @@
 					: m.schema_known_points({ target: target(j.to, j.to_columns) })}
 			</span>
 			<span class="from">{m.schema_known_counted({ day: formatDate(j.checked_at) })}</span>
+		</span>
+	{/if}
+{/each}
+{#each pointedBesideKey(known) as p (p.columns?.join())}
+	{@const first = p.tables[0]}
+	{@const others = p.tables.length - 1 + (p.more ?? 0)}
+	{#if first && leads(p.columns ?? [])}
+		<span class="line">
+			<span class="said">
+				{p.columns && p.columns.length > 1
+					? m.schema_known_pointed_by_together({
+							columns: columnList(p.columns.slice(1)),
+							source: target(first.table, first.columns)
+						})
+					: m.schema_known_pointed_by({ source: target(first.table, first.columns) })}
+			</span>
+			{#if others}
+				<span class="from">{m.schema_known_more({ count: howMany(others, p.at_least) })}</span>
+			{:else}
+				<span class="from">{howPointed(first, provider)}</span>
+			{/if}
 		</span>
 	{/if}
 {/each}

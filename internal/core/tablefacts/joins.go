@@ -374,23 +374,47 @@ func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJ
 	if a == nil || a.MRN == nil {
 		return nil, nil
 	}
-	rows, err := r.reader.store.joins(ctx, "asset_id", a.ID)
-	if err != nil || len(rows) == 0 {
-		return nil, err
-	}
-	off, err := r.reader.store.refused(ctx, a.ID)
+	found, err := r.found(ctx, []string{a.ID}, "", sees)
 	if err != nil {
 		return nil, err
 	}
-	// Of two sources that hold the table the last to be counted is right, as in Reader.Of
-	newest := slices.MaxFunc(rows, func(a, b joinRow) int { return a.at.Compare(b.at) })
-	for i, row := range rows {
-		rows[i].joins = slices.DeleteFunc(row.joins, func(j joinFact) bool { return off.has(row.lineID(j), j.Types...) })
+	var out []KnownJoin
+	for _, j := range found {
+		out = append(out, j.KnownJoin)
 	}
-	rows = slices.DeleteFunc(rows, func(row joinRow) bool { return row.source != newest.source || row.fact() == nil })
-	ids := []string{a.ID}
+	return out, nil
+}
+
+// heldJoin is a join with the table that holds the key.
+type heldJoin struct {
+	KnownJoin
+	from *asset.Asset
+}
+
+// found is Of for several tables, or for their joins to one table alone where that is given.
+func (r JoinReader) found(ctx context.Context, from []string, only string, sees Sees) ([]heldJoin, error) {
+	rows, err := r.reader.store.joins(ctx, "asset_id", from...)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	off, err := r.reader.store.refusedOf(ctx, from)
+	if err != nil {
+		return nil, err
+	}
+	// Of two sources that hold a table the last to be counted is right, as in Reader.Of
+	newest := map[string]joinRow{}
+	for i, row := range rows {
+		if n, ok := newest[row.assetID]; !ok || row.at.After(n.at) {
+			newest[row.assetID] = row
+		}
+		rows[i].joins = slices.DeleteFunc(row.joins, func(j joinFact) bool { return off[row.assetID].has(row.lineID(j), j.Types...) })
+	}
+	rows = slices.DeleteFunc(rows, func(row joinRow) bool {
+		return row.source != newest[row.assetID].source || row.fact() == nil || only != "" && !slices.ContainsFunc(row.joins, func(j joinFact) bool { return j.To == only })
+	})
+	var ids []string
 	for _, row := range rows {
-		ids = append(ids, row.fact().To)
+		ids = append(ids, row.assetID, row.fact().To)
 		if w := row.fact().Witness; w != nil {
 			ids = append(ids, w.Asset)
 		}
@@ -403,38 +427,48 @@ func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJ
 		rows[i] = ts.without(rows[i])
 		// Nor once the test is gone that somebody turned off
 		rows[i].joins = slices.DeleteFunc(slices.Clone(rows[i].joins), func(j joinFact) bool {
-			to := ts.read[j.To]
-			return to != nil && off.hasTest(asset.Columns(a.Schema), asset.ForeignKey{Columns: rows[i].columns, ReferencedTable: tableName(to.Asset), ReferencedColumns: j.ToColumns})
+			from, to := ts.read[rows[i].assetID], ts.read[j.To]
+			return from != nil && to != nil && off[from.ID].hasTest(asset.Columns(from.Schema), asset.ForeignKey{Columns: rows[i].columns, ReferencedTable: tableName(to.Asset), ReferencedColumns: j.ToColumns})
 		})
 	}
-	rows = slices.DeleteFunc(rows, func(row joinRow) bool { return row.fact() == nil })
-	mrns := []string{*a.MRN}
+	rows = slices.DeleteFunc(rows, func(row joinRow) bool { return row.fact() == nil || only != "" && row.fact().To != only })
+	var mrns []string
 	for _, t := range ts.read {
 		if t != nil && t.MRN != nil {
 			mrns = append(mrns, *t.MRN)
 		}
 	}
 	seen, err := sees(ctx, mrns)
-	if err != nil || !seen[*a.MRN] {
+	if err != nil {
 		return nil, err
 	}
 	// Before anything else of the other tables is read, so that not even an error tells of one that may not be viewed
 	rows = slices.DeleteFunc(rows, func(row joinRow) bool {
-		to := ts.read[row.fact().To]
-		return to != nil && (to.MRN == nil || !seen[*to.MRN])
+		return slices.ContainsFunc([]string{row.assetID, row.fact().To}, func(id string) bool {
+			t := ts.read[id]
+			return t != nil && (t.MRN == nil || !seen[*t.MRN])
+		})
 	})
-	joined := []string{a.ID}
+	joined := map[string][]string{}
+	var all []string
 	for _, row := range rows {
-		joined = append(joined, row.fact().To)
+		joined[row.source] = append(joined[row.source], row.assetID, row.fact().To)
+		all = append(all, row.assetID, row.fact().To)
 	}
-	if err := ts.describe(ctx, joined...); err != nil {
+	if err := ts.describe(ctx, all...); err != nil {
 		return nil, err
 	}
-	checked, err := r.reader.store.checked(ctx, newest.source, joined)
-	if err != nil {
-		return nil, err
+	checked := map[string]bool{}
+	for source, ids := range joined {
+		are, err := r.reader.store.checked(ctx, source, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range are {
+			checked[source+" "+id] = true
+		}
 	}
-	var out []KnownJoin
+	var out []heldJoin
 	for _, row := range rows {
 		j := row.fact()
 		holds, err := ts.holds(ctx, row, *j)
@@ -443,11 +477,11 @@ func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJ
 		}
 		if !holds || r.reader.now().Sub(row.at) > toldAge {
 			if err := r.reader.store.forgetJoin(context.WithoutCancel(ctx), row); err != nil {
-				log.Warn().Err(err).Str("asset_id", a.ID).Msg("Could not delete a join that no longer fits its tables")
+				log.Warn().Err(err).Str("asset_id", row.assetID).Msg("Could not delete a join that no longer fits its tables")
 			}
 			continue
 		}
-		if !slices.Contains(checked, a.ID) || !slices.Contains(checked, j.To) {
+		if !checked[row.source+" "+row.assetID] || !checked[row.source+" "+j.To] {
 			continue
 		}
 		why, seenIn := "the name fits and the values are there", ""
@@ -464,7 +498,7 @@ func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJ
 			}
 		}
 		to := ts.read[j.To].Asset
-		out = append(out, KnownJoin{ID: row.lineID(*j), types: j.Types, Values: j.Match.Values, ValuesFound: j.Match.ValuesFound, SeenIn: seenIn, Columns: row.columns, To: to, Table: tableName(to), ToMRN: *to.MRN, ToColumns: j.ToColumns, AsText: j.AsText, All: j.Match.ValuesFound == j.Match.Values, Seen: j.Witness != nil, Why: why, CheckedAt: row.at, Source: row.source})
+		out = append(out, heldJoin{from: ts.read[row.assetID].Asset, KnownJoin: KnownJoin{ID: row.lineID(*j), types: j.Types, Values: j.Match.Values, ValuesFound: j.Match.ValuesFound, SeenIn: seenIn, Columns: row.columns, To: to, Table: tableName(to), ToMRN: *to.MRN, ToColumns: j.ToColumns, AsText: j.AsText, All: j.Match.ValuesFound == j.Match.Values, Seen: j.Witness != nil, Why: why, CheckedAt: row.at, Source: row.source}})
 	}
 	return out, nil
 }
@@ -1068,9 +1102,9 @@ func (c *joinCounter) rows(verdicts []joinfinder.Verdict, at time.Time) []joinRo
 	return out
 }
 
-// joins reads what is kept of one table or of one source, as far as the source is checked now.
-func (s store) joins(ctx context.Context, by, value string) ([]joinRow, error) {
-	rows, err := s.db.Query(ctx, `SELECT asset_id, field_path, fact, source, measured_at FROM asset_facts WHERE `+by+` = $1 AND kind = '`+kindJoin+`' AND field_path <> '' AND source IN `+checkedSources("$2")+` ORDER BY asset_id, field_path, source`, value, dataquery.CheckedPlugins())
+// joins reads what is kept of some tables or of one source, as far as the source is checked now.
+func (s store) joins(ctx context.Context, by string, values ...string) ([]joinRow, error) {
+	rows, err := s.db.Query(ctx, `SELECT asset_id, field_path, fact, source, measured_at FROM asset_facts WHERE `+by+` = ANY($1) AND kind = '`+kindJoin+`' AND field_path <> '' AND source IN `+checkedSources("$2")+` ORDER BY asset_id, field_path, source`, values, dataquery.CheckedPlugins())
 	if err != nil {
 		return nil, fmt.Errorf("reading the joins of tables: %w", err)
 	}

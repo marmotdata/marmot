@@ -1,8 +1,16 @@
 import type { SchemaColumn } from '@marmotdata/elements/classes/schema-table.js';
-import type { Asset, ColumnFact, KnownJoin, TableFacts, TestedKey } from '#lib/assets/types.ts';
+import type {
+	Asset,
+	ColumnFact,
+	KnownJoin,
+	PointedFrom,
+	TableFacts,
+	TestedKey
+} from '#lib/assets/types.ts';
 import type { KnowledgeAboutItem } from '#lib/knowledge/api.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { formatList } from '#lib/utils/format.ts';
+import { formatDate, formatList, formatNumber } from '#lib/utils/format.ts';
 import { fieldPath, parseSchema, WHOLE_SCHEMA } from './schemaColumns.ts';
 
 /** What is known of one column. Whatever is not known is left out, so a column without any of it has no entry. */
@@ -19,6 +27,8 @@ export interface ColumnKnown {
 	joins: KnownJoin[];
 	/** Set when the count has something to say: values, or rows without any. */
 	fact?: ColumnFact;
+	/** What points to the column, alone or with others. */
+	pointedFrom: PointedFrom[];
 	turnedOff: NonNullable<TableFacts['turned_off']>;
 }
 
@@ -28,6 +38,7 @@ export const NOTHING: ColumnKnown = {
 	tested: [],
 	references: [],
 	joins: [],
+	pointedFrom: [],
 	turnedOff: []
 };
 
@@ -40,6 +51,46 @@ export function withKey(columns: SchemaColumn[], key: string[]): SchemaColumn[] 
 	);
 }
 
+const named = (list: string[] = []) =>
+	list
+		.map((c) => c.toLowerCase())
+		.sort()
+		.join('\n');
+
+/** What points to the column where nobody would look for it: a table's key is what others point to, so of that the panel alone says it. */
+export const pointedBesideKey = (k: ColumnKnown): PointedFrom[] =>
+	k.pointedFrom.filter((p) => named(p.columns) !== named(k.key));
+
+/** How it is known that a table points to another, in a few words. */
+export function howPointed(t: PointedFrom['tables'][number], provider: string): string {
+	if (t.counted_at) return m.schema_known_counted({ day: formatDate(t.counted_at) });
+	if (!t.tested_by) return m.schema_known_declared({ provider: t.declared_in ?? provider });
+	return t.tested
+		? m.schema_known_tested_short({
+				source: t.tested_by,
+				day: formatDate(`${t.tested}T00:00`)
+			})
+		: m.schema_known_test_unknown_short({ source: t.tested_by });
+}
+
+/** A number, with a plus where there may be more. */
+export function howMany(n: number, atLeast?: boolean): string {
+	return formatNumber(n) + (atLeast ? '+' : '');
+}
+
+/** The tables that point somewhere by how that is known, so that it is said once and not for each. */
+export function runsOf(
+	tables: PointedFrom['tables'],
+	provider: string
+): { how: string; tables: PointedFrom['tables'] }[] {
+	const runs = new Map<string, PointedFrom['tables']>();
+	for (const t of tables) {
+		const how = howPointed(t, provider);
+		runs.set(how, [...(runs.get(how) ?? []), t]);
+	}
+	return [...runs].map(([how, of]) => ({ how, tables: of }));
+}
+
 /** Whether something of it belongs in the column's row; the rest is for the panel alone. */
 export function inRow(k: ColumnKnown): boolean {
 	return (
@@ -48,13 +99,14 @@ export function inRow(k: ColumnKnown): boolean {
 		!!k.tested.length ||
 		!!k.references.length ||
 		!!k.joins.length ||
+		!!pointedBesideKey(k).length ||
 		!!k.fact?.values
 	);
 }
 
 /** Sorts what is known of a table by column. Names match whatever their case, as the lists of keys and of columns may be written differently. */
 export function knownColumns(
-	asset: Pick<Asset, 'column_facts' | 'joins' | 'tested_keys' | 'table_facts'>,
+	asset: Pick<Asset, 'column_facts' | 'joins' | 'pointed_from' | 'tested_keys' | 'table_facts'>,
 	words: KnowledgeAboutItem[],
 	columns: string[]
 ): Map<string, ColumnKnown> {
@@ -66,7 +118,7 @@ export function knownColumns(
 		if (!column) return undefined;
 		let k = known.get(column);
 		if (!k) {
-			k = { words: [], tested: [], references: [], joins: [], turnedOff: [] };
+			k = { words: [], tested: [], references: [], joins: [], pointedFrom: [], turnedOff: [] };
 			known.set(column, k);
 		}
 		return k;
@@ -77,11 +129,6 @@ export function knownColumns(
 		const k = at(c);
 		if (k) k.key = facts?.key;
 	}
-	const named = (list: string[]) =>
-		list
-			.map((c) => c.toLowerCase())
-			.sort()
-			.join('\n');
 	for (const t of asset.tested_keys ?? []) {
 		const ofKey = named(t.columns) === named(facts?.key ?? []);
 		for (const c of t.columns) {
@@ -92,6 +139,8 @@ export function knownColumns(
 	}
 	for (const r of facts?.references ?? []) for (const c of r.columns) at(c)?.references.push(r);
 	for (const j of asset.joins ?? []) for (const c of j.columns) at(c)?.joins.push(j);
+	for (const p of asset.pointed_from ?? [])
+		for (const c of p.columns ?? []) at(c)?.pointedFrom.push(p);
 	for (const f of asset.column_facts ?? []) {
 		if (!f.values?.length && !f.empty) continue;
 		const k = at(f.column);

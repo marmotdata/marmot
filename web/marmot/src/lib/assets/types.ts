@@ -72,6 +72,8 @@ export interface Asset {
 	/** The columns that tests showed to hold one row for each value, where the source declares no such key. */
 	tested_keys?: TestedKey[];
 	table_facts?: TableFacts;
+	/** What points to the table's columns. */
+	pointed_from?: PointedFrom[];
 }
 
 /** What Marmot counted in one column, by its latest count. */
@@ -105,6 +107,29 @@ export interface KnownJoin {
 	seen_in?: string;
 	checked_at: string;
 	source: string;
+}
+
+/** What points to the same columns of a table: those declared or tested first, then those Marmot found. */
+export interface PointedFrom {
+	/** Absent when the source names none and the table has no key. */
+	columns?: string[];
+	tables: {
+		table: string;
+		mrn: string;
+		/** Its own columns; absent where only the link of the two tables is known. */
+		columns?: string[];
+		declared_in?: string;
+		tested_by?: string;
+		tested?: string;
+		/** When Marmot counted a join that nobody declared, and whether people's SQL has it too. */
+		counted_at?: string;
+		seen?: boolean;
+		as_text?: boolean;
+	}[];
+	/** How many are left out. */
+	more?: number;
+	/** Set where there may be more than that. */
+	at_least?: boolean;
 }
 
 /** Columns that a test of another tool looks at. */

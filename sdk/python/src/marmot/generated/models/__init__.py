@@ -425,6 +425,8 @@ __all__ = [
     "PluginserveServedTools",
     "PluginserveToolSummary",
     "PluginserveTriggerSummary",
+    "PointedFrom",
+    "PointingTable",
     "PreviewRequest",
     "ProductImageMeta",
     "ProfileRoleSource",
@@ -1105,6 +1107,8 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.pluginserve_served_tools import PluginserveServedTools
     from marmot.generated.models.pluginserve_tool_summary import PluginserveToolSummary
     from marmot.generated.models.pluginserve_trigger_summary import PluginserveTriggerSummary
+    from marmot.generated.models.pointed_from import PointedFrom
+    from marmot.generated.models.pointing_table import PointingTable
     from marmot.generated.models.preview_request import PreviewRequest
     from marmot.generated.models.product_image_meta import ProductImageMeta
     from marmot.generated.models.profile_role_source import ProfileRoleSource
@@ -1774,6 +1778,8 @@ else:
         "PluginserveServedTools": ".pluginserve_served_tools",
         "PluginserveToolSummary": ".pluginserve_tool_summary",
         "PluginserveTriggerSummary": ".pluginserve_trigger_summary",
+        "PointedFrom": ".pointed_from",
+        "PointingTable": ".pointing_table",
         "PreviewRequest": ".preview_request",
         "ProductImageMeta": ".product_image_meta",
         "ProfileRoleSource": ".profile_role_source",

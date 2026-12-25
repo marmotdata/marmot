@@ -75,6 +75,8 @@ type AssetDetail struct {
 	Columns []AssetColumn `json:"columns,omitempty"`
 	// Joins are what its columns refer to by Marmot's own count, in words, where nobody declared it.
 	Joins []string `json:"joins_found,omitempty"`
+	// PointedFrom is what points to its columns, a line for each that something does.
+	PointedFrom []string `json:"pointed_from,omitempty"`
 	// MoreColumns is how many columns are not shown.
 	MoreColumns int               `json:"columns_not_shown,omitempty"`
 	Metadata    map[string]string `json:"metadata,omitempty"`

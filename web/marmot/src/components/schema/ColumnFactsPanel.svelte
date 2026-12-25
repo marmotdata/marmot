@@ -4,13 +4,20 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { discoverPath, discoverPathname } from '#lib/mrn.ts';
 	import { formatDate, formatNumber } from '#lib/utils/format.ts';
-	import { columnList, referenced, shareOf, valueText, type ColumnKnown } from './columnFacts.ts';
+	import {
+		columnList,
+		howMany,
+		referenced,
+		runsOf,
+		shareOf,
+		valueText,
+		type ColumnKnown
+	} from './columnFacts.ts';
 
 	// All that is known of the open column, why, and the way to turn off what Marmot counted or a test showed. What the source declares is changed at the source.
 	let {
 		known,
 		pointsTo,
-		pointedFrom,
 		keyEnforced,
 		provider,
 		canEdit,
@@ -21,8 +28,6 @@
 		known: ColumnKnown;
 		/** The tables that the keys of this one lead to. */
 		pointsTo: Asset[];
-		/** The tables with a key that leads here; given for the column that is the key. */
-		pointedFrom: Asset[];
 		keyEnforced: boolean;
 		/** What the table is in, such as PostgreSQL. */
 		provider: string;
@@ -31,8 +36,6 @@
 		onturnoff: (id: string) => void;
 		onundo: (id: string) => void;
 	} = $props();
-
-	const FROM_SHOWN = 8;
 
 	const href = (mrn: string | undefined) => {
 		const path = mrn ? discoverPath(mrn) : '';
@@ -207,28 +210,39 @@
 		</div>
 	{/if}
 
-	{#if pointedFrom.length}
+	{#each known.pointedFrom as p (p.columns?.join())}
 		<div>
-			<p>{m.schema_known_pointed_from()}</p>
-			<ul class="tables">
-				{#each pointedFrom.slice(0, FROM_SHOWN) as a (a.id)}
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in href() -->
-					<li><a class="mm-link" href={href(a.mrn)}>{a.name}</a></li>
-				{/each}
-			</ul>
-			{#if pointedFrom.length > FROM_SHOWN}
+			<p>
+				{p.columns && p.columns.length > 1
+					? m.schema_known_pointed_from_together({ columns: columnList(p.columns) })
+					: m.schema_known_pointed_from()}
+			</p>
+			{#each runsOf(p.tables, provider) as run (run.how)}
+				<ul class="tables">
+					{#each run.tables as t (`${t.mrn}:${t.columns}`)}
+						<li>
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in href() -->
+							<a class="mm-link" href={href(t.mrn)}>{t.table}</a>
+							{#if t.columns}<span>{columnList(t.columns)}</span>{/if}
+						</li>
+					{/each}
+				</ul>
+				<p class="from">{run.how}</p>
+			{/each}
+			{#if p.more}
 				<p class="from">
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- another tab of this page -->
-					<a class="mm-link" href="?tab=lineage">
-						{m.schema_known_more_tables({
-							count: pointedFrom.length - FROM_SHOWN,
-							formatted: formatNumber(pointedFrom.length - FROM_SHOWN)
-						})}
-					</a>
+					{#if !p.tables.some((t) => t.declared_in)}
+						{m.schema_known_more({ count: howMany(p.more, p.at_least) })}
+					{:else}
+						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- another tab of this page, which has the keys but not what Marmot found -->
+						<a class="mm-link" href="?tab=lineage">
+							{m.schema_known_more({ count: howMany(p.more, p.at_least) })}
+						</a>
+					{/if}
 				</p>
 			{/if}
 		</div>
-	{/if}
+	{/each}
 
 	{#each known.turnedOff as t (t.id)}
 		<div class="off">
@@ -270,6 +284,15 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+	.tables li {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var(--space-3);
+	}
+	/* So that each line says how the tables above it are known */
+	.from + .tables {
+		margin-block-start: var(--space-2);
 	}
 	.values {
 		display: grid;

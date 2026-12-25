@@ -43,13 +43,11 @@
 	// The Schema tab: the outline (with its own JSON and YAML views) for the selected schema, and adding, editing or removing a schema in place.
 	let {
 		asset,
-		pointsTo = [],
-		pointedFrom = []
+		pointsTo = []
 	}: {
 		asset: Asset;
 		/** The tables that this one's keys lead to, and those whose keys lead to it. */
 		pointsTo?: Asset[];
-		pointedFrom?: Asset[];
 	} = $props();
 
 	let canManageAssets = $derived(auth.hasPermission('assets', 'manage'));
@@ -174,8 +172,6 @@
 		!uncounted && !!openPath && !!people?.columns?.some((c) => plainPath(c) === plainPath(openPath))
 	);
 	let provider = $derived(asset.providers?.[0] ?? m.schema_known_source());
-	// What points at the table stands on the first column of its key
-	let isKey = $derived(!!openPath && keyColumns[0]?.toLowerCase() === openPath.toLowerCase());
 	const canViewPipelines =
 		auth.hasPermission('ingestion', 'view') || auth.hasPermission('ingestion', 'manage');
 	const UNCOUNTED = {
@@ -348,6 +344,7 @@
 		of.joins = data.joins ?? [];
 		of.tested_keys = data.tested_keys ?? [];
 		of.table_facts = data.table_facts;
+		of.pointed_from = data.pointed_from;
 		of.held_by = data.held_by;
 	}
 
@@ -671,7 +668,7 @@
 							<ColumnRowFacts column={path} known={k} {provider} />
 						</span>
 					{/each}
-					{#if openKnown || leftOut || (isKey && pointedFrom.length)}
+					{#if openKnown || leftOut}
 						<div slot="field" bind:this={factsPanel}>
 							{#if leftOut}
 								<p class="note">{m.schema_not_people_column()} {@render notPeople()}</p>
@@ -681,7 +678,6 @@
 									known={openKnown ?? NOTHING}
 									{provider}
 									{pointsTo}
-									pointedFrom={isKey ? pointedFrom : []}
 									keyEnforced={!!asset.table_facts?.key_enforced}
 									canEdit={canManageAssets}
 									busy={changingFact}

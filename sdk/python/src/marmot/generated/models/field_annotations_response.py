@@ -25,6 +25,7 @@ from marmot.generated.models.column_fact import ColumnFact
 from marmot.generated.models.field_annotation import FieldAnnotation
 from marmot.generated.models.known_join import KnownJoin
 from marmot.generated.models.personal_column import PersonalColumn
+from marmot.generated.models.pointed_from import PointedFrom
 from marmot.generated.models.table_facts import TableFacts
 from marmot.generated.models.tested_key import TestedKey
 
@@ -42,6 +43,7 @@ class FieldAnnotationsResponse(BaseModel):
         default=None,
         description="PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.",
     )
+    pointed_from: list[PointedFrom] | None = None
     table_facts: TableFacts | None = None
     tested_keys: list[TestedKey] | None = None
     __properties: ClassVar[list[str]] = [
@@ -50,6 +52,7 @@ class FieldAnnotationsResponse(BaseModel):
         "held_by",
         "joins",
         "personal_columns",
+        "pointed_from",
         "table_facts",
         "tested_keys",
     ]
@@ -124,6 +127,14 @@ class FieldAnnotationsResponse(BaseModel):
                     _item_personal_columns.to_dict() if _item_personal_columns is not None else None
                 )
             _dict["personal_columns"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in pointed_from (list)
+        _items = []
+        if self.pointed_from:
+            for _item_pointed_from in self.pointed_from:
+                _items.append(
+                    _item_pointed_from.to_dict() if _item_pointed_from is not None else None
+                )
+            _dict["pointed_from"] = _items
         # override the default output from pydantic by calling `to_dict()` of table_facts
         if self.table_facts:
             _dict["table_facts"] = self.table_facts.to_dict()
@@ -164,6 +175,9 @@ class FieldAnnotationsResponse(BaseModel):
                     PersonalColumn.from_dict(_item) for _item in obj["personal_columns"]
                 ]
                 if obj.get("personal_columns") is not None
+                else None,
+                "pointed_from": [PointedFrom.from_dict(_item) for _item in obj["pointed_from"]]
+                if obj.get("pointed_from") is not None
                 else None,
                 "table_facts": TableFacts.from_dict(obj["table_facts"])
                 if obj.get("table_facts") is not None

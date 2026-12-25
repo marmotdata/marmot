@@ -28,6 +28,9 @@ type TableFactsResponse struct {
 	// joins
 	Joins []*KnownJoin `json:"joins"`
 
+	// pointed from
+	PointedFrom []*PointedFrom `json:"pointed_from"`
+
 	// table facts
 	TableFacts *TableFacts `json:"table_facts,omitempty"`
 
@@ -48,6 +51,10 @@ func (m *TableFactsResponse) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateJoins(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validatePointedFrom(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -148,6 +155,36 @@ func (m *TableFactsResponse) validateJoins(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *TableFactsResponse) validatePointedFrom(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.PointedFrom) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.PointedFrom); i++ {
+		if m.PointedFrom[i] == nil {
+			return validate.Required("pointed_from"+"."+strconv.Itoa(i), "body", m.PointedFrom[i])
+		}
+
+		if m.PointedFrom[i] != nil {
+			if err := m.PointedFrom[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("pointed_from" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("pointed_from" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 func (m *TableFactsResponse) validateTableFacts(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.TableFacts) { // not required
 		return nil
@@ -214,6 +251,10 @@ func (m *TableFactsResponse) ContextValidate(ctx context.Context, formats strfmt
 	}
 
 	if err := m.contextValidateJoins(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidatePointedFrom(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -303,6 +344,35 @@ func (m *TableFactsResponse) contextValidateJoins(ctx context.Context, formats s
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("joins" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *TableFactsResponse) contextValidatePointedFrom(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.PointedFrom); i++ {
+
+		if m.PointedFrom[i] != nil {
+
+			if typeutils.IsZero(m.PointedFrom[i]) { // not required
+				continue
+			}
+
+			if err := m.PointedFrom[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("pointed_from" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("pointed_from" + "." + strconv.Itoa(i))
 				}
 
 				return err

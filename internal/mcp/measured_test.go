@@ -88,8 +88,11 @@ func TestAJoinThatWasFoundIsOnTheCardAndBesideAResult(t *testing.T) {
 	tc := readContext(assets)
 	tc.measured = tablefacts.NewReader(db, assets, assetdetail.NewStore(db), clean{})
 	tc.queryService = answered{read: []dataquery.AssetContext{{MRN: *a.MRN, Name: "order_lines", Type: "Table"}}}
+	const back = "\n\n## Tables that point here\n- id <- found by Marmot: order_lines.stock_id"
 	told := func() (card, beside string) {
 		card = must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{ID: a1}))
+		other := must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{ID: stock.ID}))
+		assert.Equal(t, strings.Contains(card, "not declared"), strings.Contains(other, back), "both tables tell it or neither")
 		res, _, err := tc.queryData(context.Background(), nil, QueryDataInput{Source: "shop", Statement: "SELECT stock_id, bin_id FROM order_lines"})
 		require.NoError(t, err)
 		return card, resultString(res)
