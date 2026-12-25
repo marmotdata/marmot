@@ -198,8 +198,8 @@ func beyond(c, other *condition) (*condition, bool) {
 	return both(nil, &condition{op: "and", kids: left}), true
 }
 
-// bare is a figure without what does not change which rows it is made of: brackets, a type, rounding, and 0 in place of nothing.
-func bare(tokens []sqlToken) []sqlToken {
+// unbracketed is a figure without what does not change which rows it is made of: brackets, a type, rounding, and 0 in place of nothing.
+func unbracketed(tokens []sqlToken) []sqlToken {
 	for {
 		n := len(tokens)
 		if n < 3 {
@@ -250,7 +250,7 @@ func isZero(tokens []sqlToken) bool {
 
 // readAggregate reads a count, sum, average, least or most, with its condition in a FILTER, in its name or in the CASE or IF it is taken over.
 func readAggregate(tokens []sqlToken) (aggregate, bool) {
-	tokens = bare(tokens)
+	tokens = unbracketed(tokens)
 	if len(tokens) < 3 || tokens[0].kind != tokWord || !tokens[1].is("(") {
 		return aggregate{}, false
 	}
@@ -340,7 +340,7 @@ func readCase(tokens []sqlToken) (when, then, other []sqlToken, ok bool) {
 
 // readShare reads one aggregate over another, as a share of 1 or of 100.
 func readShare(tokens []sqlToken) (top, under aggregate, ok bool) {
-	tokens = bare(tokens)
+	tokens = unbracketed(tokens)
 	hundreds, tops, unders := 0, 0, 0
 	start, by := 0, "*"
 	for i := 0; i <= len(tokens); i++ {
@@ -351,7 +351,7 @@ func readShare(tokens []sqlToken) (top, under aggregate, ok bool) {
 		if i < len(tokens) && !tokens[i].is("*", "/") {
 			continue
 		}
-		factor := bare(tokens[start:i])
+		factor := unbracketed(tokens[start:i])
 		number := len(factor) == 1 && factor[0].kind == tokNumber
 		switch a, read := readAggregate(withoutNullIf(factor)); {
 		case number && by == "*" && slices.Contains([]string{"100", "100.0", "100.00"}, factor[0].text):
