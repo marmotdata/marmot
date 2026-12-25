@@ -500,6 +500,10 @@ func (s *ScheduleService) KeepIngest(ctx context.Context, runID string) (stop fu
 	return stop
 }
 
+func (s *ScheduleService) ForgetRemovedAssets(ctx context.Context) error {
+	return s.repo.ForgetRemovedAssets(ctx)
+}
+
 func (s *ScheduleService) AbandonedJobRuns(ctx context.Context, expiry time.Duration) ([]string, error) {
 	return s.repo.AbandonedJobRuns(ctx, expiry)
 }

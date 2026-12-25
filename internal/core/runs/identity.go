@@ -58,6 +58,8 @@ type assetIdentity struct {
 	err       string
 	existing  *asset.Asset
 	movedFrom string
+	// was is the asset a run removed lately that this one is.
+	was *asset.Removed
 }
 
 // resolveAssetIdentities works out the MRN of every asset in a run and which existing asset, if any, it is. An asset whose MRN another asset in the same run also has is failed rather than silently merged with it. An asset not found under its MRN may be one the catalog holds under an MRN an earlier plugin version gave it, either declared in PreviousMRNs or the legacy type, provider and name form; that asset is moved to the new MRN so it keeps its id and everything attached to it. When several assets in the run could be the same old asset, the one whose metadata matches it best takes it over, and if none stands out none does.
@@ -220,6 +222,73 @@ func (s *service) resolveAssetIdentities(ctx context.Context, assets []CreateAss
 		ids[winner].movedFrom = *old.MRN
 	}
 	return ids, unresolved, nil
+}
+
+// findRemoved works out which assets the run is about to create are ones a run removed lately: by the MRN, by one the asset had before and last by one the removed asset had before, when that leaves one of each. mayTake, when not nil, decides which of them the run may bring back. A run never fails over it.
+func (s *service) findRemoved(ctx context.Context, assets []CreateAssetInput, ids []assetIdentity, mayTake func(asset.Removed) bool) {
+	sent := map[string]bool{}
+	previous := map[int][]string{}
+	var asked []string
+	for i, ast := range assets {
+		if ids[i].err != "" || ids[i].mrn == "" {
+			continue
+		}
+		sent[ids[i].mrn] = true
+		if ids[i].existing != nil || ast.AttachOnly {
+			continue
+		}
+		previous[i] = previousMRNs(ast, ids[i].mrn)
+		asked = append(append(asked, ids[i].mrn), previous[i]...)
+	}
+	if len(asked) == 0 {
+		return
+	}
+	removed, err := s.assetService.Removed(ctx, asked)
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not look for assets that were removed lately, so what this run creates is new")
+		return
+	}
+	if mayTake != nil {
+		removed = slices.DeleteFunc(removed, func(r asset.Removed) bool { return !mayTake(r) })
+	}
+	now, before := map[string][]int{}, map[string][]int{}
+	for k, r := range removed {
+		now[r.MRN] = append(now[r.MRN], k)
+		for _, m := range r.OldMRNs {
+			before[m] = append(before[m], k)
+		}
+	}
+	taken := map[int]bool{}
+	// Each round gives an asset to the only one that could be it.
+	for _, couldBe := range []func(i int) []int{
+		func(i int) []int { return now[ids[i].mrn] },
+		func(i int) []int {
+			for _, m := range previous[i] {
+				if len(now[m]) > 0 {
+					return now[m]
+				}
+			}
+			return nil
+		},
+		func(i int) []int { return before[ids[i].mrn] },
+	} {
+		claims := map[int][]int{}
+		for i := range previous {
+			if found := couldBe(i); ids[i].was == nil && len(found) == 1 && !taken[found[0]] {
+				claims[found[0]] = append(claims[found[0]], i)
+			}
+		}
+		for k, claimants := range claims {
+			taken[k] = true
+			if len(claimants) > 1 {
+				continue
+			}
+			was := removed[k]
+			// An MRN another asset of the run has now is that one's.
+			was.OldMRNs = slices.DeleteFunc(append(slices.Clone(was.OldMRNs), was.MRN), func(m string) bool { return sent[m] })
+			ids[claimants[0]].was = &was
+		}
+	}
 }
 
 // isDeclared reports whether the plugin itself names an MRN as one the asset had before, rather than Marmot guessing it from the asset's name.
@@ -389,7 +458,7 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 	for _, staleMRN := range stale {
 		kept := false
 		if a := found[staleMRN]; a != nil {
-			left, err := s.assetService.Withdraw(ctx, a.ID, writer)
+			left, err := s.assetService.WithdrawByRun(ctx, a.ID, writer)
 			switch {
 			case err != nil:
 				log.Error().Err(err).Str("asset_mrn", staleMRN).Msg("Failed to withdraw stale asset, keeping it for the next run")

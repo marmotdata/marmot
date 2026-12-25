@@ -278,12 +278,14 @@ func (s *service) upsertJob(ctx context.Context, event *RunEvent, createdBy stri
 			QueryLanguage: fields.QueryLanguage,
 			CreatedBy:     createdBy,
 			Writer:        openLineageWriter,
+			Was:           s.removed(ctx, target),
 			Role:          asset.RoleNative,
 			Sources:       []asset.AssetSource{source},
 		})
 		var exists *asset.ExistsError
 		switch {
 		case err == nil:
+			s.assetSvc.GiveBack(ctx, []string{created.ID})
 			return filedJob{jobIdentity: id, assetID: created.ID, mrn: *created.MRN}, nil
 		case errors.As(err, &exists) && exists.Asset != nil:
 			existing = exists.Asset
@@ -293,6 +295,20 @@ func (s *service) upsertJob(ctx context.Context, event *RunEvent, createdBy stri
 	}
 	s.contribute(ctx, existing, asset.RoleNative, fields, source)
 	return filedJob{jobIdentity: id, assetID: existing.ID, mrn: *existing.MRN}, nil
+}
+
+// removed is the asset a run removed lately that had this MRN, which an event that mentions it brings back.
+func (s *service) removed(ctx context.Context, mrn string) *asset.Removed {
+	found, err := s.assetSvc.Removed(ctx, []string{mrn})
+	if err != nil {
+		log.Warn().Err(err).Str("asset_mrn", mrn).Msg("Could not look for an asset that was removed lately, so it is created anew")
+	}
+	for _, r := range found {
+		if r.MRN == mrn {
+			return &r
+		}
+	}
+	return nil
 }
 
 // upsertDataset files a dataset an event mentions as a stub the first time, so lineage is complete without filling the catalog with undocumented assets, and adds what the event says to it after that. A dataset the system's own plugin already catalogued is that asset, and what OpenLineage says ranks below what the plugin says.
@@ -326,12 +342,14 @@ func (s *service) upsertDataset(ctx context.Context, ds *Dataset, producer, crea
 			CreatedBy:     createdBy,
 			IsStub:        true,
 			Writer:        openLineageWriter,
+			Was:           s.removed(ctx, target),
 			Role:          asset.RoleReference,
 			Sources:       []asset.AssetSource{source},
 		})
 		var exists *asset.ExistsError
 		switch {
 		case err == nil:
+			s.assetSvc.GiveBack(ctx, []string{created.ID})
 			s.addAliases(ctx, created.ID, aliases)
 			return *created.MRN, nil
 		case errors.As(err, &exists) && exists.Asset != nil:

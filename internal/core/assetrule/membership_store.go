@@ -88,9 +88,10 @@ func (r *PostgresMembershipRepository) CreateMemberships(ctx context.Context, ru
 	return nil
 }
 
+// DeleteMembershipsByAsset removes what is left of an asset that is gone. One that a run brought back meanwhile keeps its own.
 func (r *PostgresMembershipRepository) DeleteMembershipsByAsset(ctx context.Context, assetID string) error {
 	start := time.Now()
-	_, err := r.db.Exec(ctx, `DELETE FROM asset_rule_memberships WHERE asset_id = $1`, assetID)
+	_, err := r.db.Exec(ctx, `DELETE FROM asset_rule_memberships WHERE asset_id = $1 AND NOT EXISTS (SELECT 1 FROM assets WHERE id = $1)`, assetID)
 	r.recorder.RecordDBQuery(ctx, "arm_delete_by_asset", time.Since(start), err == nil)
 	if err != nil {
 		return fmt.Errorf("deleting memberships by asset: %w", err)
@@ -217,7 +218,7 @@ func (r *PostgresMembershipRepository) CreateTermMemberships(ctx context.Context
 func (r *PostgresMembershipRepository) DeleteTermMembershipsByAsset(ctx context.Context, assetID string) error {
 	start := time.Now()
 	_, err := r.db.Exec(ctx,
-		`DELETE FROM asset_terms WHERE asset_id = $1 AND source LIKE 'rule:%'`, assetID)
+		`DELETE FROM asset_terms WHERE asset_id = $1 AND source LIKE 'rule:%' AND NOT EXISTS (SELECT 1 FROM assets WHERE id = $1)`, assetID)
 	r.recorder.RecordDBQuery(ctx, "arm_delete_terms_by_asset", time.Since(start), err == nil)
 	if err != nil {
 		return fmt.Errorf("deleting term memberships by asset: %w", err)

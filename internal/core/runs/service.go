@@ -439,6 +439,12 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		return nil, err
 	}
 
+	var mayTake func(asset.Removed) bool
+	if community != nil {
+		mayTake = func(r asset.Removed) bool { return r.Writer == writer || r.Writer == legacyWriter }
+	}
+	s.findRemoved(ctx, assets, identities, mayTake)
+
 	// Checkpoints name assets by the MRN they had when written, which may be a legacy MRN or one the asset has since moved from, so they are compared by the asset's MRN today.
 	assetCheckpoints, err := s.currentAssetCheckpoints(ctx, lastCheckpoints)
 	if err != nil {
@@ -461,6 +467,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	}
 
 	currentMRNs := make([]string, 0, len(assets))
+	found := make([]string, 0, len(assets))
 	for i, ast := range assets {
 		// Each one is written with its checkpoint or not at all, so that the next run knows of everything a run that was cut short wrote.
 		if err := ctx.Err(); err != nil {
@@ -562,6 +569,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 				CreatedBy:     run.CreatedBy,
 				Writer:        writer,
 				Role:          role,
+				Was:           id.was,
 			}
 			created, err := s.assetService.Create(ctx, createInput)
 			if created != nil {
@@ -656,6 +664,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		// A skipped asset is left out of the current set, so a contribution an earlier run attached is withdrawn like any other the run stopped sending.
 		if status != StatusFailed && status != StatusSkipped {
 			currentMRNs = append(currentMRNs, assetMRN)
+			found = append(found, assetID)
 		}
 
 		entity := &RunEntity{
@@ -677,6 +686,9 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			}
 		}
 	}
+
+	// Every asset the run found is asked for, so that what an earlier run could not give back is given now.
+	s.assetService.GiveBack(ctx, found)
 
 	keepFrom, keepAssetsFrom := lastCheckpoints, assetCheckpoints
 	if inheritedBaseline && !mayTakeOver(baselineOwner) {

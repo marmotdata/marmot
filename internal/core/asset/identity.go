@@ -856,13 +856,13 @@ const writtenByPeople = `
 // errOnlyLooked undoes a withdrawal that was made to see what it leaves.
 var errOnlyLooked = errors.New("only looked")
 
-// Withdraw takes a writer's contribution off an asset and reports what that leaves. An asset nobody says anything of any more goes in the same step when remove is set, and is left untouched when it isn't, so a caller can tell first who follows it. When it can't tell whether people wrote on the asset, the contribution stays.
-func (r *PostgresRepository) Withdraw(ctx context.Context, assetID, writer string, remove bool) (Withdrawal, error) {
+// Withdraw takes a writer's contribution off an asset and reports what that leaves. An asset nobody says anything of any more goes in the same step when remove says so, and is left untouched when it doesn't, so a caller can tell first who follows it. When it can't tell whether people wrote on the asset, the contribution stays.
+func (r *PostgresRepository) Withdraw(ctx context.Context, assetID, writer string, remove Removal) (Withdrawal, error) {
 	var w Withdrawal
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		// Writers that withdraw at once see each other, and a person who writes while the asset goes is either seen or told that it is gone.
 		lock := "FOR NO KEY UPDATE"
-		if remove {
+		if remove != NoRemoval {
 			lock = "FOR UPDATE"
 		}
 		locked, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 `+lock, assetID)
@@ -872,9 +872,9 @@ func (r *PostgresRepository) Withdraw(ctx context.Context, assetID, writer strin
 		if locked.RowsAffected() == 0 {
 			return ErrNotFound
 		}
-		tags, hadSQL := "[]", false
-		err = tx.QueryRow(ctx, `DELETE FROM asset_contributions WHERE asset_id = $1 AND writer = $2
-			RETURNING COALESCE(NULLIF(fields->'tags', 'null'), '[]')::text, COALESCE(fields->>'query', '') <> ''`, assetID, writer).Scan(&tags, &hadSQL)
+		tags, off, hadSQL := "[]", "{}", false
+		err = tx.QueryRow(ctx, `DELETE FROM asset_contributions WHERE asset_id = $1 AND writer = $2 RETURNING COALESCE(NULLIF(fields->'tags', 'null'), '[]')::text, COALESCE(fields->>'query', '') <> '',
+			jsonb_strip_nulls(jsonb_build_object('tags_off', fields->'tags_off', 'links_off', fields->'links_off', 'terms_off', fields->'terms_off'))::text`, assetID, writer).Scan(&tags, &hadSQL, &off)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("withdrawing contribution: %w", err)
 		}
@@ -894,8 +894,14 @@ func (r *PostgresRepository) Withdraw(ctx context.Context, assetID, writer strin
 		switch {
 		case w.Written:
 			return nil
-		case remove:
-			return deleteAsset(ctx, tx, assetID)
+		case remove == RemovedByRun:
+			mrn, err := noteRemoval(ctx, tx, assetID, writer, off)
+			if err != nil {
+				return fmt.Errorf("noting what the asset loses: %w", err)
+			}
+			return deleteAsset(ctx, tx, assetID, mrn)
+		case remove == RemovedForGood:
+			return deleteForGood(ctx, tx, assetID)
 		default:
 			return errOnlyLooked
 		}
@@ -915,6 +921,9 @@ func (r *PostgresRepository) WrittenByPeople(ctx context.Context, assetID string
 	return written, nil
 }
 
+// drawnByPeople is true for a lineage edge, e, that no pipeline declared.
+const drawnByPeople = `e.origin = 'declared' AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.pipeline_name = e.declared_by)`
+
 // KeptByPeople reports whether people wrote on an asset, took a tag, link or term off it, follow it, drew lineage to or from it or put it in a data product themselves.
 func (r *PostgresRepository) KeptByPeople(ctx context.Context, assetID string) (bool, error) {
 	kept, err := r.WrittenByPeople(ctx, assetID)
@@ -923,8 +932,7 @@ func (r *PostgresRepository) KeptByPeople(ctx context.Context, assetID string) (
 	}
 	err = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM asset_subscriptions WHERE asset_id = $1) OR EXISTS (SELECT 1 FROM data_product_memberships WHERE asset_id = $1 AND source = 'manual')
 		OR EXISTS (SELECT 1 FROM asset_contributions WHERE asset_id = $1 AND (fields->'tags_off' <> '[]' OR fields->'links_off' <> '[]' OR fields->'terms_off' <> '[]'))
-		OR EXISTS (SELECT 1 FROM lineage_edges e JOIN assets a ON a.mrn IN (e.source_mrn, e.target_mrn) WHERE a.id = $1 AND e.origin = 'declared'
-			AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.pipeline_name = e.declared_by))`, assetID).Scan(&kept)
+		OR EXISTS (SELECT 1 FROM lineage_edges e JOIN assets a ON a.mrn IN (e.source_mrn, e.target_mrn) WHERE a.id = $1 AND `+drawnByPeople+`)`, assetID).Scan(&kept)
 	if err != nil {
 		return false, fmt.Errorf("looking for who follows the asset: %w", err)
 	}
@@ -1244,6 +1252,15 @@ func (s *service) SQLOnRecord(ctx context.Context, assetIDs []string, writer str
 
 // Withdraw removes a writer's contribution. An asset nobody contributes to any more is deleted, unless people wrote on it: then it stays as its last writer left it. Otherwise it is rewritten from what is left.
 func (s *service) Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error) {
+	return s.withdraw(ctx, assetID, writer, RemovedForGood)
+}
+
+// WithdrawByRun is Withdraw for a run that no longer finds the asset. One that goes comes back as it was when a run finds it again within 90 days.
+func (s *service) WithdrawByRun(ctx context.Context, assetID, writer string) (Withdrawal, error) {
+	return s.withdraw(ctx, assetID, writer, RemovedByRun)
+}
+
+func (s *service) withdraw(ctx context.Context, assetID, writer string, remove Removal) (Withdrawal, error) {
 	var left Withdrawal
 	successor := false
 	_, err := s.recomputeAfter(ctx, assetID, true, func(repo Repository) (*string, error) {
@@ -1252,7 +1269,7 @@ func (s *service) Withdraw(ctx context.Context, assetID, writer string) (Withdra
 			return nil, err
 		}
 		successor = handsOver(before, writer)
-		if left, err = repo.Withdraw(ctx, assetID, writer, false); err != nil {
+		if left, err = repo.Withdraw(ctx, assetID, writer, NoRemoval); err != nil {
 			return nil, err
 		}
 		if left.Alone {
@@ -1271,7 +1288,7 @@ func (s *service) Withdraw(ctx context.Context, assetID, writer string) (Withdra
 		if !successor {
 			return left, err
 		}
-		if _, withdrawErr := s.repo.Withdraw(ctx, assetID, writer, false); withdrawErr != nil {
+		if _, withdrawErr := s.repo.Withdraw(ctx, assetID, writer, NoRemoval); withdrawErr != nil {
 			return left, errors.Join(err, withdrawErr)
 		}
 		return left, err
@@ -1281,10 +1298,10 @@ func (s *service) Withdraw(ctx context.Context, assetID, writer string) (Withdra
 	err = nil
 	if !left.Deleted() {
 		// People wrote on it, so it stays as this writer leaves it, unless they take that back meanwhile.
-		left, err = s.repo.Withdraw(ctx, assetID, writer, false)
+		left, err = s.repo.Withdraw(ctx, assetID, writer, NoRemoval)
 	}
 	if err == nil && left.Deleted() {
-		left, err = s.withdrawLast(ctx, assetID, writer)
+		left, err = s.withdrawLast(ctx, assetID, writer, remove)
 	}
 	if errors.Is(err, ErrNotFound) {
 		return Withdrawal{Alone: true}, nil
@@ -1307,7 +1324,7 @@ func handsOver(contribs []Contribution, writer string) bool {
 }
 
 // withdrawLast deletes an asset with its last writer's contribution, unless someone has written on it since that was found.
-func (s *service) withdrawLast(ctx context.Context, assetID, writer string) (Withdrawal, error) {
+func (s *service) withdrawLast(ctx context.Context, assetID, writer string, remove Removal) (Withdrawal, error) {
 	a, err := s.repo.Get(ctx, assetID)
 	if errors.Is(err, ErrNotFound) {
 		return Withdrawal{Alone: true}, nil
@@ -1319,7 +1336,7 @@ func (s *service) withdrawLast(ctx context.Context, assetID, writer string) (Wit
 	if s.notificationObserver != nil {
 		telling(a.ID, func() { s.notificationObserver.OnAssetDeleted(ctx, a) })
 	}
-	left, err := s.repo.Withdraw(ctx, assetID, writer, true)
+	left, err := s.repo.Withdraw(ctx, assetID, writer, remove)
 	if errors.Is(err, ErrNotFound) {
 		return Withdrawal{Alone: true}, nil
 	}

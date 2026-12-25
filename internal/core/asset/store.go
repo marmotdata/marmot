@@ -89,7 +89,10 @@ type Repository interface {
 	StoreSQL(ctx context.Context, assetID, writer string, query, language *string) (bool, error)
 	SQLOnRecord(ctx context.Context, assetIDs []string, writer string) (map[string]string, error)
 	SettleSQL(ctx context.Context, assetID string) error
-	Withdraw(ctx context.Context, assetID, writer string, remove bool) (Withdrawal, error)
+	Withdraw(ctx context.Context, assetID, writer string, remove Removal) (Withdrawal, error)
+	ListRemoved(ctx context.Context, mrns []string) ([]Removed, error)
+	CreateAgain(ctx context.Context, a *Asset, was Removed, writer, role string) error
+	GiveBack(ctx context.Context, ids []string) error
 	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
 	KeptByPeople(ctx context.Context, assetID string) (bool, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
@@ -343,18 +346,27 @@ func (r *PostgresRepository) DeleteByMRN(ctx context.Context, mrn string) error 
 }
 
 func (r *PostgresRepository) Delete(ctx context.Context, id string) error {
-	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error { return deleteAsset(ctx, tx, id) })
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error { return deleteForGood(ctx, tx, id) })
 }
 
-// deleteAsset deletes an asset and the lineage edges at it, which name it by MRN.
-func deleteAsset(ctx context.Context, tx pgx.Tx, id string) error {
+// deleteForGood deletes an asset that nothing brings back, neither as it is now nor as a run removed it once.
+func deleteForGood(ctx context.Context, tx pgx.Tx, id string) error {
 	var mrn string
-	if err := tx.QueryRow(ctx, "SELECT mrn FROM assets WHERE id = $1", id).Scan(&mrn); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT mrn FROM assets WHERE id = $1 FOR UPDATE", id).Scan(&mrn); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		return fmt.Errorf("getting asset MRN: %w", err)
 	}
+	if _, err := tx.Exec(ctx, `WITH kept AS (DELETE FROM removed_assets WHERE asset_id = $1 OR mrn = $2 RETURNING asset_id)
+		DELETE FROM removed_lineage WHERE source_id = $1 OR target_id = $1 OR source_id IN (SELECT asset_id FROM kept) OR target_id IN (SELECT asset_id FROM kept)`, id, mrn); err != nil {
+		return fmt.Errorf("forgetting the asset: %w", err)
+	}
+	return deleteAsset(ctx, tx, id, mrn)
+}
+
+// deleteAsset deletes an asset and the lineage edges at it, which name it by MRN.
+func deleteAsset(ctx context.Context, tx pgx.Tx, id, mrn string) error {
 	if _, err := tx.Exec(ctx, "DELETE FROM lineage_edges WHERE source_mrn = $1 OR target_mrn = $1", mrn); err != nil {
 		return fmt.Errorf("deleting lineage edges: %w", err)
 	}

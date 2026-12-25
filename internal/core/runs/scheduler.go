@@ -444,6 +444,9 @@ func (s *Scheduler) cleanUpLeases() {
 		log.Warn().Int("count", released).Msg("Released expired job claims")
 	}
 	s.endAbandonedRuns(ctx)
+	if err := s.service.ForgetRemovedAssets(ctx); err != nil {
+		log.Error().Err(err).Msg("Error clearing assets that were removed long ago")
+	}
 }
 
 // stoppedRun is what a run says whose server was told to stop while it was running.

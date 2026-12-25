@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/plugin"
@@ -241,6 +242,8 @@ type ScheduleRepository interface {
 	RenewJobRun(ctx context.Context, id string) error
 	// RenewIngest says that whoever does a run from outside is still there. The first sign it sends of its own accord makes the run one that ends when they stop.
 	RenewIngest(ctx context.Context, runID string, ownAccord bool) error
+	// ForgetRemovedAssets clears what is kept of assets that runs removed too long ago to bring back.
+	ForgetRemovedAssets(ctx context.Context) error
 	// AbandonedJobRuns lists the runs whose server has not said for as long as expiry that it is still there, and those from outside of which nothing was heard for silentIngest.
 	AbandonedJobRuns(ctx context.Context, expiry time.Duration) ([]string, error)
 	// EndOldJobRun ends a run without a sign of life for a day, with its plugin run, and reports whether it was one. It tells nobody, as nobody waits for it any more.
@@ -1568,6 +1571,14 @@ func (r *SchedulePostgresRepository) RenewIngest(ctx context.Context, runID stri
 		}
 	}
 	return r.RenewJobRun(ctx, id)
+}
+
+func (r *SchedulePostgresRepository) ForgetRemovedAssets(ctx context.Context) error {
+	if _, err := r.db.Exec(ctx, `WITH lineage AS (DELETE FROM removed_lineage WHERE removed_at < NOW() - `+asset.KeptAfterRemoval+`)
+		DELETE FROM removed_assets WHERE removed_at < NOW() - `+asset.KeptAfterRemoval); err != nil {
+		return fmt.Errorf("forgetting removed assets: %w", err)
+	}
+	return nil
 }
 
 // AbandonedJobRuns also lists the runs from outside, which have no schedule and hold up no other. One that never gave a sign, such as an older CLI's or a script's, may go on for as long as it likes.

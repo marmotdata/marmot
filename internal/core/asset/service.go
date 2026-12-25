@@ -93,6 +93,8 @@ type CreateInput struct {
 	// Writer and Role record who is creating the asset as its first contribution; empty means a person through Marmot.
 	Writer string `json:"-"`
 	Role   string `json:"-"`
+	// Was is the asset a run removed that this one is, which comes back with its id. GiveBack then gives it what people had added.
+	Was *Removed `json:"-"`
 }
 
 type UpdateInput struct {
@@ -266,6 +268,9 @@ type Service interface {
 	StoreSQL(ctx context.Context, assetID, writer string, query, language *string) (bool, error)
 	SQLOnRecord(ctx context.Context, assetIDs []string, writer string) (map[string]string, error)
 	Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error)
+	WithdrawByRun(ctx context.Context, assetID, writer string) (Withdrawal, error)
+	Removed(ctx context.Context, mrns []string) ([]Removed, error)
+	GiveBack(ctx context.Context, ids []string)
 	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
 	KeptByPeople(ctx context.Context, assetID string) (bool, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
@@ -649,7 +654,15 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 		asset.Tags = []string{}
 	}
 
-	if err := s.repo.Create(ctx, asset); err != nil {
+	if input.Was != nil {
+		var again *Asset
+		if again, err = s.createAgain(ctx, asset, *input.Was, writer, role); again != nil {
+			asset = again
+		}
+	} else {
+		err = s.repo.Create(ctx, asset)
+	}
+	if err != nil {
 		if errors.Is(err, ErrConflict) {
 			if existing, getErr := s.repo.GetByMRNs(ctx, []string{canonical}); getErr == nil && len(existing) > 0 {
 				return nil, &ExistsError{Asset: existing[0]}

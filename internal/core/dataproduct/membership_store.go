@@ -129,12 +129,12 @@ func (r *PostgresMembershipRepository) CreateMemberships(ctx context.Context, me
 	return nil
 }
 
-// DeleteMembershipsByAsset removes all memberships for a given asset.
+// DeleteMembershipsByAsset removes the memberships of an asset that is gone. One that a run brought back meanwhile keeps its own.
 func (r *PostgresMembershipRepository) DeleteMembershipsByAsset(ctx context.Context, assetID string) error {
 	start := time.Now()
 
 	_, err := r.db.Exec(ctx, `
-		DELETE FROM data_product_memberships WHERE asset_id = $1`, assetID)
+		DELETE FROM data_product_memberships WHERE asset_id = $1 AND NOT EXISTS (SELECT 1 FROM assets WHERE id = $1)`, assetID)
 
 	r.recorder.RecordDBQuery(ctx, "membership_delete_by_asset", time.Since(start), err == nil)
 
