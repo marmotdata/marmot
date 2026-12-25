@@ -28,9 +28,9 @@ const (
 // Origin says where one piece of text came from, with what the code that fetched it knows about it. It never holds the text. Statement may hold values someone typed into a query, so an Origin is never logged.
 type Origin struct {
 	Kind Kind
-	// MRNs are the assets behind Rows, the entry behind Knowledge, and for Catalog, where they decide nothing, the assets described.
+	// MRNs are the assets behind Rows, the entry behind Knowledge, and for Catalog, where they decide nothing but in what Card made, the assets described.
 	MRNs []string
-	// Source, Statement and Columns are for Rows, as the query log recorded them: the source's name, the query and the result's column names.
+	// Source, Statement and Columns are for Rows, as the query log recorded them: the source's name, the query and the result's column names. Card has a use of its own for Source and Columns.
 	Source, Statement string
 	Columns           []string
 	// Fields are for Record: the name of every field sent, nested ones included.

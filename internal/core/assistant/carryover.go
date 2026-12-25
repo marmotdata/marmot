@@ -25,12 +25,29 @@ const (
 // carriedNotice is what the person sees when a conversation carries on without the history the last model kept.
 const carriedNotice = "This conversation continues on another model, which starts from what you can see here."
 
-// movedNotice is what the person sees when a conversation carries on on another connection, which may be another provider: what was said so far goes there too.
-func movedNotice(connection string, carried bool) string {
+// movedNotice is what the person sees when a conversation carries on on another connection, which may be another provider: what was said so far goes there too, and short says that something was left out of it.
+func movedNotice(connection string, carried, short bool) string {
 	if carried {
 		return "This conversation now continues on " + connection + ", which starts from what you can see here."
 	}
-	return "This conversation now continues on " + connection + ", which is sent everything in it so far, including what Marmot looked up."
+	but := ""
+	if short {
+		but = ", except for what was left out because a model may not receive it"
+	}
+	return "This conversation now continues on " + connection + ", which is sent everything in it so far, including what Marmot looked up" + but + "."
+}
+
+// hasGaps reports whether something is missing from the results in chat's history or from those the model is still owed. No result changes.
+func hasGaps(chat modelconn.Session, owed []modelconn.Result) bool {
+	missing := func(content string) bool {
+		return slices.ContainsFunc([]string{notSent, noAddress, "because this model may not receive it"}, func(note string) bool { return strings.Contains(content, note) })
+	}
+	found := slices.ContainsFunc(owed, func(r modelconn.Result) bool { return missing(r.Content) || canLeave(r.From) })
+	chat.TrimResults(func(r llm.PastResult) (string, bool) {
+		found = found || missing(r.Content)
+		return "", false
+	})
+	return found
 }
 
 // notice stores and shows a line about the conversation itself.

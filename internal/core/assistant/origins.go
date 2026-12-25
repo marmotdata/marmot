@@ -273,9 +273,71 @@ func (s *Service) catalogOrigin(ctx context.Context, tool, text string, structur
 		}
 		return withAddresses(ctx, ofCatalog, text)
 	case "fetch":
-		return withAddresses(ctx, s.fetchOrigin(ctx, structured), text)
+		return s.withCards(ctx, withAddresses(ctx, s.fetchOrigin(ctx, structured), text), assetsIn(structured)...)
 	}
 	return untracedOrigin
+}
+
+// SetCatalog gives the assistant the catalogue as the gate reads it, so that a card is judged again once Marmot tells less of its table. Without it a card stays as it was read.
+func (s *Service) SetCatalog(l sensitivity.Lookup) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.catalogue = l
+}
+
+// withCards is the origin of a text that has the cards of these assets in it.
+func (s *Service) withCards(ctx context.Context, from sensitivity.Origin, mrns ...string) sensitivity.Origin {
+	s.mu.RLock()
+	catalogue := s.catalogue
+	s.mu.RUnlock()
+	if catalogue == nil || len(mrns) == 0 {
+		return from
+	}
+	return withLooks(from, sensitivity.Card(ctx, catalogue, mrns...)...)
+}
+
+// assetsIn is the MRNs of the assets that fetch gave the cards of.
+func assetsIn(structured any) []string {
+	var out struct {
+		Items []struct {
+			ID   string `json:"id"`
+			Kind string `json:"kind"`
+		} `json:"items"`
+	}
+	raw, err := json.Marshal(structured)
+	if err != nil || json.Unmarshal(raw, &out) != nil {
+		return nil
+	}
+	var mrns []string
+	for _, item := range out.Items {
+		if item.Kind == "asset" && strings.Contains(item.ID, "://") {
+			mrns = append(mrns, item.ID)
+		}
+	}
+	return mrns
+}
+
+// assetsToldOf is the MRNs of the assets whose columns an answer of the API tells more of than their names and types. id is the asset the path names, for an answer that has no MRN.
+func assetsToldOf(ctx context.Context, tr *transport, id string, body any) []string {
+	var mrns []string
+	unnamed := false
+	eachObject(body, func(o map[string]any) bool {
+		if !hasAny(o, []string{"column_facts", "field_annotations", "annotations"}) {
+			return true
+		}
+		if mrn, _ := o["mrn"].(string); mrn == "" {
+			unnamed = true
+		} else if !slices.Contains(mrns, mrn) {
+			mrns = append(mrns, mrn)
+		}
+		return true
+	})
+	if unnamed && id != "" {
+		if a := readNoteAsset(ctx, tr, id); a != nil && a.MRN != "" {
+			mrns = append(mrns, a.MRN)
+		}
+	}
+	return mrns
 }
 
 // fetchOrigin tells a knowledge entry and an agent, whose card has what its runs found, from the rest of what fetch reads.
@@ -345,7 +407,15 @@ func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, p
 		return withAddresses(ctx, ofCatalog, text)
 	case strings.HasPrefix(op.Path, "/api/v1/assets/run-history/"):
 	case op.Path == "/api/v1/teams", op.Path == "/api/v1/teams/{id}", slices.Contains(catalogRoutes, parts[0]):
-		return withAddresses(ctx, ofCatalog, text)
+		from := withAddresses(ctx, ofCatalog, text)
+		if parts[0] != "assets" {
+			return from
+		}
+		id := ""
+		if len(parts) > 2 {
+			id = unescaped(parts[2])
+		}
+		return s.withCards(ctx, from, assetsToldOf(ctx, tr, id, body)...)
 	}
 	origins := []sensitivity.Origin{record}
 	if outsideText(body) {

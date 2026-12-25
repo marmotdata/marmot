@@ -383,7 +383,7 @@ func TestAConversationCarriesOverToAModelThatCannotReadItsHistory(t *testing.T) 
 		t.Errorf("it was sent another model's history: %s %+v", second.Opened, opening.Results)
 	}
 	notices := messagesOf(t, d, "notice")
-	if len(notices) != 1 || notices[0]["text"] != movedNotice("Two", true) {
+	if len(notices) != 1 || notices[0]["text"] != movedNotice("Two", true, false) {
 		t.Errorf("notices = %v", notices)
 	}
 
@@ -430,7 +430,7 @@ func TestAnotherModelOfTheSameProtocolKeepsTheHistory(t *testing.T) {
 	if len(second.Opened) <= 2 || len(second.Turns) != 1 {
 		t.Errorf("opened with %s, events %v", second.Opened, e.list)
 	}
-	if got := messagesOf(t, e, "notice"); len(got) != 1 || got[0]["text"] != movedNotice("Two", false) {
+	if got := messagesOf(t, e, "notice"); len(got) != 1 || got[0]["text"] != movedNotice("Two", false, false) {
 		t.Errorf("notices = %v", got)
 	}
 
@@ -460,11 +460,11 @@ func TestEveryMoveToAnotherConnectionIsShown(t *testing.T) {
 	}{
 		{"local", "Local", false, answer("Hello."), ""},
 		{"local", "Local", false, answer("Hello."), ""},
-		{"hosted", "Hosted", false, errors.New("connection reset"), movedNotice("Hosted", false)},
+		{"hosted", "Hosted", false, errors.New("connection reset"), movedNotice("Hosted", false, false)},
 		{"hosted", "Hosted", false, answer("Hello."), ""},
-		{"other", "Other", false, errors.New("connection reset"), movedNotice("Other", false)},
-		{"local", "Local", false, answer("Hello."), movedNotice("Local", false)},
-		{"local", "Local", true, answer("Hello."), movedNotice("Local", false)},
+		{"other", "Other", false, errors.New("connection reset"), movedNotice("Other", false, false)},
+		{"local", "Local", false, answer("Hello."), movedNotice("Local", false, false)},
+		{"local", "Local", true, answer("Hello."), movedNotice("Local", false, false)},
 		{"local", "Local", true, answer("Hello."), ""},
 	} {
 		h.clock = h.clock.Add(time.Minute)
@@ -529,7 +529,7 @@ func TestAConfiguredModelThatMovedIsShown(t *testing.T) {
 			id = conversationID(t, e)
 		}
 		got := messagesOf(t, e, "notice")
-		if !step.want && len(got) != 0 || step.want && (len(got) != 1 || got[0]["text"] != movedNotice("Local", false)) {
+		if !step.want && len(got) != 0 || step.want && (len(got) != 1 || got[0]["text"] != movedNotice("Local", false, false)) {
 			t.Errorf("step %d at %s: notices = %v, want one: %v", i, step.url, got, step.want)
 		}
 	}

@@ -118,8 +118,13 @@ func (c *classifier) Classify(ctx context.Context, o Origin) Held {
 
 func (c *classifier) classify(ctx context.Context, o Origin) Held {
 	switch o.Kind {
-	case Marmot, Person, Catalog:
+	case Marmot, Person:
 		return Held{Class: Clean}
+	case Catalog:
+		if c.catalog == nil || !o.IsCard() {
+			return Held{Class: Clean}
+		}
+		return c.card(ctx, o)
 	case Rows:
 		return c.rows(ctx, o)
 	case Knowledge:

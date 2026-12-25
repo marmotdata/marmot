@@ -812,7 +812,8 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		communityPlugins:           communityPlugins,
 		modelConnections:           modelconn.NewService(db, settingsStore, scheduleEncryptor),
 	}
-	classifier := sensitivity.NewClassifier(sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc)))
+	catalogue := sensitivity.NewLookup(assetSvc, assetdetail.NewStore(db), queryAPI.NewSourceSettings(scheduleSvc))
+	classifier := sensitivity.NewClassifier(catalogue)
 	server.modelConnections.SetClassifier(classifier)
 	measured := measuredFacts(querySvc, db, assetSvc, classifier)
 	if measured == nil {
@@ -822,6 +823,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	server.modelConnections.OnRefusal(newRefusalNotice(db, notificationSvc))
 	server.modelConnections.Usage().Start(context.Background())
 	server.assistant = newAssistant(config, db, server.modelConnections, settingsStore, userSvc, authSvc)
+	server.assistant.SetCatalog(catalogue)
 	if querySvc != nil {
 		server.assistant.SetQueryLog(querySvc)
 	}

@@ -17,16 +17,21 @@ type readFrom struct {
 	Draws bool `json:"draws,omitempty"`
 }
 
+// hasCard reports whether a text has a card in it, which Marmot may tell less of later.
+func hasCard(o sensitivity.Origin) bool { return o.IsCard() || slices.ContainsFunc(o.Beside, hasCard) }
+
+func judgedAgain(o sensitivity.Origin) bool { return needsLookup(o) || hasCard(o) }
+
 // readIn is what a turn holds that the catalogue has a say in. Anything else is judged once and for all when it is sent.
 func readIn(t modelconn.Turn) []readFrom {
 	var out []readFrom
 	for _, r := range t.Results {
-		if needsLookup(r.From) {
+		if judgedAgain(r.From) {
 			out = append(out, readFrom{Call: r.CallID, From: label(r.From)})
 		}
 	}
 	for _, p := range t.Text {
-		if needsLookup(p.From) {
+		if judgedAgain(p.From) {
 			out = append(out, readFrom{From: label(p.From)})
 		}
 	}
@@ -37,7 +42,7 @@ func readIn(t modelconn.Turn) []readFrom {
 func (s *Service) owed(ctx context.Context, chat modelconn.Session, results []modelconn.Result, decided string) []modelconn.Result {
 	out := slices.Clone(results)
 	for i, r := range out {
-		if !needsLookup(r.From) || decided != "" && r.CallID == decided {
+		if !judgedAgain(r.From) || decided != "" && r.CallID == decided {
 			continue
 		}
 		if h := chat.Classify(ctx, r.From); h.Class != sensitivity.Clean && !s.models.MayGoOn(ctx, chat.Connection().ID, h) {

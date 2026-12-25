@@ -183,6 +183,8 @@ type Service struct {
 	refusal func(ctx context.Context, d modelconn.Decision)
 	// docs is Marmot's own documentation, bundled into the binary; nil when it could not be read, and then the docs tools say so.
 	docs *marmotdocs.Docs
+	// catalogue is what SetCatalog gave.
+	catalogue sensitivity.Lookup
 	// address is the instance's own address, from Config.BaseURL; empty when it is not known.
 	address string
 	// extras are tools from beside Marmot's API; nil offers none.
@@ -994,10 +996,10 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		// Without knowing where the conversation ran last, it is not sent anywhere
 		return giveUp(err)
 	}
-	if told {
-		s.notice(saveCtx, convID, movedNotice(conn.Name, foreign)+decided.moved(moved), sink)
-	}
 	turn.Results = s.owed(saveCtx, chat, turn.Results, state.decided)
+	if told {
+		s.notice(saveCtx, convID, movedNotice(conn.Name, foreign, hasGaps(chat, turn.Results))+decided.moved(moved), sink)
+	}
 	if foreign {
 		if turn, before, err = s.carryOver(saveCtx, convID, state, turn, q, told || judgedOut, sink); err != nil {
 			return giveUp(err)

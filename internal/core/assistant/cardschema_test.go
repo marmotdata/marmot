@@ -31,7 +31,7 @@ func TestMessagesMatchTheirSchemas(t *testing.T) {
 		t.Fatal(err)
 	}
 	conv := conversationID(t, e)
-	h.svc.notice(t.Context(), conv, movedNotice("Claude", true), e)
+	h.svc.notice(t.Context(), conv, movedNotice("Claude", true, false), e)
 	h.svc.errorMessage(t.Context(), conv, errStopped, e)
 	h.svc.errorMessage(t.Context(), conv, errModelFailed, e, "Marmot could not reach the model.")
 	h.svc.busyMessage(t.Context(), conv, &llm.RateLimitError{StatusCode: 429, RetryAfter: time.Minute}, e)
