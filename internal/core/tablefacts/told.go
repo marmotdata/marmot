@@ -8,10 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/rs/zerolog/log"
-
 	"github.com/marmotdata/marmot/internal/core/asset"
-	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 )
 
 const foreignList = "foreign_keys"
@@ -77,18 +74,6 @@ func foreignTests(a *asset.Asset) []refusal {
 func listsForeignTest(a *asset.Asset) bool {
 	keys, _ := asset.ForeignKeys(a.Metadata)
 	return slices.ContainsFunc(keys, func(k asset.ForeignKey) bool { return k.TestedBy != "" })
-}
-
-// ForAssistant is Told for what the API answers Ask Marmot, which passes on what it reads. Others get the metadata as its sources sent it, since a list written back without a key would become that person's own.
-func (r *Reader) ForAssistant(ctx context.Context, list ...*asset.Asset) []*asset.Asset {
-	if !origin.IsAssistant(ctx) {
-		return list
-	}
-	told, err := r.Told(ctx, list...)
-	if err != nil {
-		log.Warn().Err(err).Msg("Could not read what was turned off of tables")
-	}
-	return told
 }
 
 // Told gives assets as people and models are told of them: without the unique and foreign keys that only a test showed and somebody turned off, or that are about a column that is gone. Those it changes are copies. However many there are, it asks the database once, and not at all where no test showed any. With an error none of what tests showed is left, since nobody knows what was turned off.

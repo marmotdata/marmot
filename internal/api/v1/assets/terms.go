@@ -227,7 +227,6 @@ func (h *Handler) getAssetsByTerm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.HideCreators(r.Context(), assets...)
 	ids := make([]string, len(assets))
 	for i, a := range assets {
 		ids[i] = a.ID
@@ -246,7 +245,7 @@ func (h *Handler) getAssetsByTerm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	common.RespondJSON(w, http.StatusOK, AssetsByTermResponse{
-		Assets: h.measured.ForAssistant(r.Context(), assets...),
+		Assets: common.ForReader(r.Context(), h.measured, assets...),
 		Total:  total,
 		Links:  links,
 		Groups: groups,

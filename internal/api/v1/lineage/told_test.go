@@ -9,10 +9,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
+	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 )
@@ -46,6 +49,20 @@ func TestTheAssistantReadsNoKeyThatWasTurnedOffInLineage(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 		return rec.Body.String()
 	}
-	assert.Contains(t, read(t.Context()), "shop.carts")
-	assert.NotContains(t, read(origin.WithAssistant(t.Context())), "shop.carts")
+	a.CreatedBy = "grace"
+	as := func(u *user.User) context.Context {
+		return context.WithValue(t.Context(), common.PrincipalContextKey, auth.NewUserPrincipal(u))
+	}
+	ada := as(&user.User{ID: "u-1", Username: "ada"})
+	assert.Contains(t, read(ada), "shop.carts")
+	told := read(origin.WithAssistant(ada))
+	assert.NotContains(t, told, "shop.carts")
+	assert.Contains(t, told, "grace")
+	for _, ctx := range []context.Context{as(&user.User{Username: "anonymous"}), origin.WithAssistant(as(&user.User{Username: "anonymous"}))} {
+		a.CreatedBy = "grace"
+		visitor := read(ctx)
+		assert.Contains(t, visitor, a.ID)
+		assert.NotContains(t, visitor, "shop.carts")
+		assert.NotContains(t, visitor, "grace")
+	}
 }

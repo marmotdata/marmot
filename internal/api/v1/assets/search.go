@@ -96,9 +96,8 @@ func (h *Handler) searchAssets(w http.ResponseWriter, r *http.Request) {
 		h.metricsService.RecordSearch(queryType, searchQuery, int64(total))
 	}
 
-	common.HideCreators(r.Context(), results...)
 	response := SearchResponse{
-		Assets:  h.measured.ForAssistant(r.Context(), results...),
+		Assets:  common.ForReader(r.Context(), h.measured, results...),
 		Total:   total,
 		Limit:   searchFilter.Limit,
 		Offset:  searchFilter.Offset,
@@ -144,8 +143,7 @@ func (h *Handler) matchAssetPattern(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.HideCreators(r.Context(), result...)
-	common.RespondJSON(w, http.StatusOK, result)
+	common.RespondJSON(w, http.StatusOK, common.ForReader(r.Context(), h.measured, result...))
 }
 
 func parseFilter(r *http.Request) (asset.Filter, error) {

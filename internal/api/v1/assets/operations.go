@@ -175,8 +175,7 @@ func (h *Handler) createAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.HideCreators(r.Context(), newAsset)
-	common.RespondJSON(w, http.StatusCreated, newAsset)
+	common.RespondJSON(w, http.StatusCreated, common.ForReader(r.Context(), h.measured, newAsset)[0])
 }
 
 // validateCreateExtras checks the owners and terms of a create request before anything is written, so a mistyped ID is reported without creating an asset.
@@ -244,7 +243,6 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 	} else {
 		result.HasRunHistory = has
 	}
-	common.HideCreators(r.Context(), result)
 	resp := &AssetResponse{Asset: result}
 
 	enrichedLinks, err := h.assetRuleService.GetEnrichedLinks(r.Context(), result.ID)
@@ -302,7 +300,7 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 	if err != nil {
 		log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get all that is known of the asset as a table")
 	}
-	resp.Asset = h.measured.ForAssistant(r.Context(), result)[0]
+	resp.Asset = common.ForReader(r.Context(), h.measured, result)[0]
 	resp.ColumnFacts, resp.Joins, resp.TestedKeys, resp.TableFacts = facts.ColumnFacts, facts.Joins, facts.TestedKeys, facts.TableFacts
 
 	return resp
@@ -392,8 +390,7 @@ func (h *Handler) updateAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.HideCreators(r.Context(), updated)
-	common.RespondJSON(w, http.StatusOK, h.measured.ForAssistant(r.Context(), updated)[0])
+	common.RespondJSON(w, http.StatusOK, common.ForReader(r.Context(), h.measured, updated)[0])
 }
 
 // @Summary Delete an asset

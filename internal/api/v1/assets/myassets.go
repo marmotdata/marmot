@@ -64,12 +64,11 @@ func (h *Handler) getMyAssets(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response := SearchResponse{
-		Assets: h.measured.ForAssistant(r.Context(), assets...),
+		Assets: common.ForReader(r.Context(), h.measured, assets...),
 		Total:  total,
 		Limit:  limit,
 		Offset: offset,
 	}
 
-	common.HideCreators(r.Context(), assets...)
 	common.RespondJSON(w, http.StatusOK, response)
 }

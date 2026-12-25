@@ -234,8 +234,7 @@ func (h *Handler) getAssetLineage(w http.ResponseWriter, r *http.Request) {
 	for i, n := range lineageResp.Nodes {
 		list[i] = n.Asset
 	}
-	common.HideCreators(r.Context(), list...)
-	for i, a := range h.measured.ForAssistant(r.Context(), list...) {
+	for i, a := range common.ForReader(r.Context(), h.measured, list...) {
 		lineageResp.Nodes[i].Asset = a
 	}
 	common.RespondJSON(w, http.StatusOK, lineageResp)

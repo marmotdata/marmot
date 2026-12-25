@@ -185,19 +185,42 @@ func TestSomebodyTurnsOffAKeyThatATestShowed(t *testing.T) {
 	out = call(http.MethodDelete, foreign)
 	assert.Empty(t, out.TableFacts.References)
 	assert.Equal(t, foreign, out.TableFacts.TurnedOff[0].ID)
+	as := func(username string) context.Context {
+		return context.WithValue(t.Context(), common.PrincipalContextKey, auth.NewUserPrincipal(&user.User{ID: "u-1", Username: username}))
+	}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	h.assetService, h.assetRuleService = noRuns{}, noLinks{}
-	assert.Contains(t, h.enrichAssetResponse(r, a).Metadata, "foreign_keys", "as dbt sent it")
-	assert.NotContains(t, h.enrichAssetResponse(r.WithContext(origin.WithAssistant(r.Context())), a).Metadata, "foreign_keys")
+	assert.Contains(t, h.enrichAssetResponse(r.WithContext(as("ada")), a).Metadata, "foreign_keys", "as dbt sent it")
+	assert.NotContains(t, h.enrichAssetResponse(r.WithContext(origin.WithAssistant(as("ada"))), a).Metadata, "foreign_keys")
 	h.assetService = service
-	for _, answer := range []http.HandlerFunc{h.searchAssets, h.addTag, h.updateAsset} {
-		r := httptest.NewRequest(http.MethodPost, "/?types=Table", strings.NewReader(`{"tag":"core"}`))
-		r.SetPathValue("id", id)
-		rec := httptest.NewRecorder()
-		answer(rec, r.WithContext(context.WithValue(origin.WithAssistant(r.Context()), common.PrincipalContextKey, auth.NewUserPrincipal(&user.User{ID: "u-1", Username: "ada"}))))
-		assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.Contains(t, rec.Body.String(), "orders")
-		assert.NotContains(t, rec.Body.String(), "shop.carts")
+	_, err = db.Exec(t.Context(), `UPDATE assets SET created_by = 'grace' WHERE id = $1`, id)
+	require.NoError(t, err)
+	page := func(w http.ResponseWriter, r *http.Request) {
+		a, err := service.Get(r.Context(), id)
+		require.NoError(t, err)
+		common.RespondJSON(w, http.StatusOK, h.enrichAssetResponse(r, a))
+	}
+	for name, answer := range map[string]http.HandlerFunc{"the asset": page, "a search": h.searchAssets, "a pattern": h.matchAssetPattern, "a batch": h.batchGetAssets, "a tag": h.addTag, "a tag less": h.removeTag, "an update": h.updateAsset} {
+		read := func(ctx context.Context) string {
+			r := httptest.NewRequest(http.MethodPost, "/?types=Table&type=Table&pattern=orders", strings.NewReader(`{"tag":"core","ids":["`+id+`"]}`)).WithContext(ctx)
+			r.SetPathValue("id", id)
+			rec := httptest.NewRecorder()
+			answer(rec, r)
+			require.Equal(t, http.StatusOK, rec.Code, name+rec.Body.String())
+			assert.Contains(t, rec.Body.String(), "orders", name)
+			return rec.Body.String()
+		}
+		person := read(as("ada"))
+		assert.Contains(t, person, "shop.carts", name)
+		assert.Contains(t, person, "grace", name)
+		told := read(origin.WithAssistant(as("ada")))
+		assert.NotContains(t, told, "shop.carts", name)
+		assert.Contains(t, told, "grace", name)
+		for _, ctx := range []context.Context{as("anonymous"), origin.WithAssistant(as("anonymous"))} {
+			visitor := read(ctx)
+			assert.NotContains(t, visitor, "shop.carts", name)
+			assert.NotContains(t, visitor, "grace", name)
+		}
 	}
 	out = call(http.MethodPut, foreign)
 	require.Len(t, out.TableFacts.References, 1)

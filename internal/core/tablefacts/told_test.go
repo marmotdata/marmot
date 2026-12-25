@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
-	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 )
 
 func wrongKey(to string, columns ...any) map[string]any {
@@ -43,8 +42,7 @@ func TestATestOfAColumnThatIsGoneIsNotTold(t *testing.T) {
 	told, err := b.reader.Told(t.Context(), a)
 	require.NoError(t, err)
 	assert.NotContains(t, told[0].Metadata, foreignList)
-	assert.Same(t, a, b.reader.ForAssistant(t.Context(), a)[0])
-	assert.NotContains(t, b.reader.ForAssistant(origin.WithAssistant(t.Context()), a)[0].Metadata, foreignList)
+	assert.Contains(t, a.Metadata, foreignList, "the one that was given stays as it is")
 
 	upper, _ := foreignTest(nil, asset.ForeignKey{Columns: []string{"ID"}, ReferencedTable: "t", TestedBy: "dbt"})
 	lower, _ := foreignTest(nil, asset.ForeignKey{Columns: []string{"id"}, ReferencedTable: "T", TestedBy: "dbt"})
@@ -99,10 +97,14 @@ func TestAUniqueTestThatWasTurnedOffStaysOffWithoutItsColumn(t *testing.T) {
 	read := func(id string) map[string]any {
 		a, err := b.assets.Get(t.Context(), id)
 		require.NoError(t, err)
-		gone, cancel := context.WithCancel(origin.WithAssistant(t.Context()))
+		gone, cancel := context.WithCancel(t.Context())
 		cancel()
-		assert.NotContains(t, b.reader.ForAssistant(gone, a)[0].Metadata, testedList, "nobody knows what was turned off")
-		return b.reader.ForAssistant(origin.WithAssistant(t.Context()), a)[0].Metadata
+		told, err := b.reader.Told(gone, a)
+		require.Error(t, err)
+		assert.NotContains(t, told[0].Metadata, testedList, "nobody knows what was turned off")
+		told, err = b.reader.Told(t.Context(), a)
+		require.NoError(t, err)
+		return told[0].Metadata
 	}
 	off := func(a *asset.Asset) {
 		told, err := b.reader.Tested(t.Context(), a)
