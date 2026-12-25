@@ -26,8 +26,8 @@ type Asset struct {
 	Columns []Column
 	// Marked are columns with what people marked on them, whether or not the schema still lists them.
 	Marked []Column
-	// ofPeople is set by judged.
-	ofPeople *bool
+	// who is set by judged.
+	who *lazily
 }
 
 // Lookup reads assets from the catalogue.
@@ -267,17 +267,16 @@ func oneLine(s string) string {
 }
 
 // sensitiveColumnWord is the listed word that makes a column's name sensitive, or "". It is what a reason says of a name that did not come from the catalogue, since a query can name a column after a value.
-func sensitiveColumnWord(name string) string {
-	if isAggregate(name) {
-		return ""
-	}
+func sensitiveColumnWord(name string) string { return meaningOf(name).sensitive }
+
+// listedWord looks for it in a name and its words.
+func listedWord(name string, ws []string) string {
 	// Each part of a nested field is a name
 	for part := range strings.SplitSeq(name, ".") {
 		if whole := strings.Join(words(part), " "); slices.Contains(wholeNames, whole) {
 			return whole
 		}
 	}
-	ws := words(name)
 	return cmp.Or(matchList(ws, sensitiveColumns), matchList(ws, sensitiveNames))
 }
 
@@ -398,7 +397,7 @@ func sensitiveRead(t Asset, statement string, resultColumns []string) string {
 	selected := selectedColumns(slices.Concat(t.Columns, t.Marked), statement, resultColumns, readsWhole(statement, t))
 	for _, c := range selected {
 		switch {
-		case sensitiveColumnName(c.Name), namesSomeone(c):
+		case sensitiveColumnName(c.Name):
 			return "Read " + t.Name + "." + c.Name
 		case slices.ContainsFunc(c.Labels, sensitiveLabel):
 			return "Read " + t.Name + "." + c.Name + ", tagged sensitive"
@@ -421,7 +420,17 @@ func sensitiveRead(t Asset, statement string, resultColumns []string) string {
 			}
 		}
 	}
-	if t.OfPeople() {
+	if !t.namedForPeople() {
+		for _, c := range selected {
+			if t.tellsOnePerson(c) {
+				why := "Read " + t.Name + "." + c.Name
+				if who := t.people(); who.holds {
+					why += ", because " + t.Name + who.because
+				}
+				return why
+			}
+		}
+	} else {
 		for _, c := range selected {
 			if !isAggregate(c.Name) {
 				return "Read " + t.Name + "." + c.Name

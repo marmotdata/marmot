@@ -239,7 +239,7 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 			return err
 		}
 		if columns := measurable(a, about); len(columns) > 0 {
-			open = append(open, candidate{CheckTable: t, columns: columns, floor: floorOf(about)})
+			open = append(open, candidate{CheckTable: t, columns: columns, floor: floorOf(about), about: about})
 		}
 	}
 	// The one looked at longest ago goes first and among those never looked at the most used, so that each has its turn and none that fails is in the way of the rest
@@ -311,6 +311,7 @@ type candidate struct {
 	columns []asset.SchemaColumn
 	// floor is how many rows must share a value.
 	floor int64
+	about *table
 }
 
 // looked is what came of looking at one table.
@@ -474,6 +475,8 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 			continue
 		}
 		if f, ok := valuesOf(res, col, floor); ok {
+			told := tellable(t.about, col.Name, f.counted.Values)
+			f.counted.Values, f.counted.OtherValues = told, f.counted.OtherValues+len(f.counted.Values)-len(told)
 			f.source, f.statement, f.queryID, f.at = run.source, statement, &res.QueryID, at
 			l.facts = append(l.facts, f)
 		} else {

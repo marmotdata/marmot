@@ -76,7 +76,7 @@ func aboutPeople(about *table) (people, closed bool) {
 				!falseFriends.MatchString(w) && slices.ContainsFunc(peopleParts, func(p string) bool { return strings.Contains(w, p) })
 		})
 	}
-	return people || about.OfPeople(), false
+	return people || about.HoldsPeople(), false
 }
 
 // peopleKinds are those of kinds that say nothing of a person's worth, home or work, which the rest may in a table about people: a grade, a size, a unit, a department, st for a street.
@@ -163,5 +163,28 @@ func commonValues(c asset.SchemaColumn, groups []Value) []Value {
 	place := rank >= 0 && slices.Contains(strings.Fields(`currency country language locale divisa pais moneda devise pays waehrung moeda ccy curr`), kinds[rank])
 	return slices.DeleteFunc(slices.Clone(groups), func(v Value) bool {
 		return !v.Number && !commonOnly(v.Value) && (!place || !placeCode.MatchString(v.Value))
+	})
+}
+
+// neverTold begin the words of values that say of someone what nobody but them should, whatever the table is called: violence, self harm, addiction, disease, pregnancy, sexual matters, religion, origin, party and asylum. Those a shop, a game or a factory has too are left out, such as theft, assault, black and labour.
+var neverTold = regexp.MustCompile(` (?:burglar|einbruch|robber|homicid|manslaughter|rape |rapist|vergewaltig|stalking|violen|gewalt|abus|missbrauch|misshandl|maltrat|criminal|kriminell|convict|eating disorder|self harm|suicid|selbstmord|selbstverletz|overdose|anorex|bulimi` +
+	`|addict|adicc|toxicoman|suechtig|alcoholi|alkoholi|heroin |cocaine|hiv |chlamydi|syphilis|sifilis|gonorrh|hepatitis|tubercul|cancer |diabet|epilep|dementia|demenz|schizo|depression|depresion|psychosis|covid` +
+	`|pregnan|schwanger|enceinte|embaraz|gravidez|gestante|abortion|abortus|aborto|abtreibung|avortement|miscarr|fehlgeburt|ivf |sexual|sexuell|sexuel|gay |lesbi|bisex|homosex|heterosex|transgender` +
+	`|muslim|moslem|musulman|christian |jewish|juedisch|judio|juif|hindu |catholic|catolic|catholique|katholisch|protestant|evangelisch|sikh |buddhis|atheis|caucasian|hispanic|gypsy|romani ` +
+	`|tory |republican |democrat |socialist |communist |cdu |csu |spd |afd |asylum|asyl|refugee|refugiad|refugie|fluechtling|immigra|deport|overstay)`)
+
+var (
+	// testResult is what a test says, and tests are the words of a table or a column that make it one of a person's health.
+	testResult = regexp.MustCompile(`^ (?:positi[vf][eoa]?|negati[vf][eoa]?) $`)
+	tests      = regexp.MustCompile(` (?:tests?|lab|labs|laboratory|labor|sample|swab|screening|blood|virus|covid|hiv|health|medical|patients?|diagnos[a-z]*|clinic[a-z]*|disease|infections?) `)
+)
+
+// tellable leaves of the values of a column those that may be told, whatever the table is about.
+func tellable(about *table, column string, values []Value) []Value {
+	text := func(s string) string { return " " + strings.Join(sensitivity.Words(s), " ") + " " }
+	ofHealth := tests.MatchString(text(about.Name)) || tests.MatchString(text(column))
+	return slices.DeleteFunc(slices.Clone(values), func(v Value) bool {
+		said := text(v.Value)
+		return !v.Number && (neverTold.MatchString(said) || ofHealth && testResult.MatchString(said))
 	})
 }

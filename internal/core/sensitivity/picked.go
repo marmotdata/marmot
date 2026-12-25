@@ -15,7 +15,10 @@ func PickedBy(statement string, assets []Asset) string {
 	toks, written, ok := tokensOf(plain, true)
 	for i, t := range toks {
 		if t.kind == anyLettersToken {
-			toks[i] = token{quotedToken, strings.ToLower(t.text)}
+			name := strings.ToLower(t.text)
+			toks[i] = token{quotedToken, name}
+			// One that is no table's and no column's leaves it open what the statement means
+			ok = ok && slices.ContainsFunc(assets, func(a Asset) bool { return a.hasName(name) })
 		}
 	}
 	// What is marked on a table that such a function reads is not among assets
@@ -130,6 +133,11 @@ func (r nameFinder) oddAlias(written []string) bool {
 		}
 	}
 	return false
+}
+
+// hasName reports whether a name in small letters is a part of the asset's or one of its columns'.
+func (a Asset) hasName(name string) bool {
+	return slices.Contains(mrnPath(a), name) || slices.ContainsFunc(slices.Concat(a.Columns, a.Marked), func(c Column) bool { return isNamed(name, c) })
 }
 
 // markedColumn is the first sensitive column of the asset, or empty.

@@ -27,14 +27,14 @@ func TestATableIsAboutPeopleByItsColumnsInAnyLanguage(t *testing.T) {
 		"wateja": "id", "guests_abroad": "id embark_port dob", "klanten": "id naam", "anställda": "id status", "çalışanlar": "id status", "pracownicy": "id status", "tbl_utenti": "id status", "клиенты": "id status", "顧客": "id status", "T_顧客マスタ": "id 氏名", "Κλιεντ_πελάτες": "id",
 		"ｅｍｐｌｏｙｅｅｓ": "id", "customеrs": "id", "employeeſ": "id",
 	} {
-		assert.True(t, textTable(name, columns).OfPeople(), "%s (%s)", name, columns)
+		assert.True(t, textTable(name, columns).HoldsPeople(), "%s (%s)", name, columns)
 	}
 	for name, columns := range map[string]string{
 		"butiker": "id namn adress telefon epost öppettider", "leveranciers": "id naam adres telefoon email btw_nummer", "suppliers": "id name address phone email contact tax_number", "produkty": "id nazwa cena", "店舗": "id 店舗名 住所 電話番号",
 		"städte": "id name land", "größen": "id name", "заказы": "id status client", "devices": "id name mac login password", "servers": "host port username password", "животные": "id name breed birth_date", "tipo_usuario": "id nombre",
 		"job_titles": "id name min_salary max_salary", "datasets": "id name owner", "kunden_import": "id customer_group_name", "drivers_versions": "id name driver", "stats": "id name birth_count", "christmas": "id name", "aufträge": "id status", "stranky": "id nazev url", "orders": "id status customer_name", "rechnungen": "nr kunde betrag", "oauth_client": "id name", "SMSрассылки": "id", "wetter": "id name birth_rate", "soubory": "id jmeno_souboru",
 	} {
-		assert.False(t, textTable(name, columns).OfPeople(), "%s (%s)", name, columns)
+		assert.False(t, textTable(name, columns).HoldsPeople(), "%s (%s)", name, columns)
 	}
 }
 

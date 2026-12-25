@@ -236,6 +236,9 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 		if len(m.Values) > 0 && r.judge.Classify(ctx, m.origin(*a.MRN)).Class != sensitivity.Clean {
 			m.Values, m.OtherValues = nil, 0
 		}
+		if told := tellable(about, m.Column, m.Values); len(told) < len(m.Values) {
+			m.Values, m.OtherValues = told, m.OtherValues+len(m.Values)-len(told)
+		}
 		// The values' own statement counts the empty rows as well, so it goes before the counts of all columns
 		if i := slices.IndexFunc(out, func(o Measured) bool { return o.Column == m.Column }); i < 0 {
 			out = append(out, m)

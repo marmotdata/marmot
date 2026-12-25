@@ -2,6 +2,7 @@ package sensitivity
 
 import (
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -13,7 +14,7 @@ import (
 var sensitiveLabels = wordLists(
 	"pii", "personal data", "personal information", "personally identifiable", "sensitive", "confidential",
 	"restricted", "secret", "gdpr", "phi", "pci", "private", "special category",
-	"hipaa", "dsgvo", "rgpd", "vertraulich", "confidencial", "confidentiel", "confidentielle", "confidenziale", "vertrouwelijk", "do not share",
+	"hipaa", "dsgvo", "rgpd", "vertraulich", "confidencial", "confidentiel", "confidentielle", "confidenziale", "vertrouwelijk",
 )
 
 // sensitiveColumns are names, and words in descriptions, of fields that hold sensitive values. Each entry is a sequence of words; plurals are listed where a name would use them.
@@ -39,7 +40,7 @@ var sensitiveNames = wordLists(
 	"annual income", "household income", "gross earnings", "ytd earnings", "annual bonus", "yearly bonus", "bonus amount",
 	"tel", "telno", "cell number", "cell no", "contact name", "contact person", "contact number", "contact no", "contact details", "contact info", "msisdn", "whatsapp",
 	"postal code", "post code", "home addr", "billing addr", "shipping addr", "addr line", "addr 1", "addr 2", "street name", "street line", "street number",
-	"fname", "lname", "employee name", "emp name", "patient name", "spouse name", "parent name", "guardian name", "citizenship", "first nm", "last nm", "yob", "nationality", "religion", "disability", "sick", "allergies", "medication",
+	"fname", "lname", "employee name", "emp name", "patient name", "spouse name", "parent name", "guardian name", "citizenship", "immigration", "hiv", "pregnancy", "pregnant", "absence reason", "dismissal reason", "skin color", "skin colour", "first nm", "last nm", "yob", "nationality", "religion", "disability", "sick", "allergies", "medication",
 	"national id", "nhs number", "ni number", "drivers license", "drivers licence", "driving license", "driver licence",
 	"bank acct", "routing number", "credit score", "pwd", "pin code",
 	// As old databases write them, without a break
@@ -140,10 +141,7 @@ func matchList(ws []string, list [][]string) string {
 }
 
 // isAggregate reports whether a column name counts or sums: its last word is an aggregate's.
-func isAggregate(name string) bool {
-	ws := words(name)
-	return len(ws) > 0 && slices.Contains(aggregateSuffixes, ws[len(ws)-1])
-}
+func isAggregate(name string) bool { return meaningOf(name).aggregate }
 
 // sensitiveColumnName reports whether a column's name says it holds a sensitive value.
 func sensitiveColumnName(name string) bool {
@@ -152,18 +150,42 @@ func sensitiveColumnName(name string) bool {
 
 // sensitiveText reports whether free text (a description) mentions sensitive data, by label or by the kind of field.
 func sensitiveText(text string) bool {
-	ws := words(text)
-	return matchList(ws, sensitiveLabels) != "" || matchList(ws, sensitiveColumns) != ""
+	return saysSensitive(text) || matchList(words(text), sensitiveColumns) != ""
 }
 
 // sensitiveLabel reports whether a tag or a glossary term marks data as sensitive.
-func sensitiveLabel(label string) bool {
-	ws := words(label)
-	// "Not confidential" and "non-PII" say the opposite when nothing else is said
-	if len(ws) > 1 && slices.Contains([]string{"not", "non"}, ws[0]) && matchList(ws[1:], sensitiveLabels) == strings.Join(ws[1:], " ") {
+func sensitiveLabel(label string) bool { return saysSensitive(label) }
+
+// notToBeShared finds the instruction. Two rows that do not share a number are something else.
+var notToBeShared = regexp.MustCompile(`(?i)(?:^|[.!?:;\n(])[\s"'*_-]*do[\s_-]*not[\s_-]*share\b`)
+
+// saysSensitive reports whether text has one of sensitiveLabels, but for the sentences that say the data is not so and nothing else, such as "Non-PII." or "No HIPAA data". No PII may leave this table is not one of them.
+func saysSensitive(text string) bool {
+	ws := words(text)
+	if matchList(ws, sensitiveLabels) == "" {
+		return notToBeShared.MatchString(text)
+	}
+	var left []string
+	for sentence := range strings.FieldsFuncSeq(text, func(r rune) bool { return strings.ContainsRune(".!?;\n", r) }) {
+		if said := words(sentence); !deniesSensitive(said) {
+			left = append(left, said...)
+		}
+	}
+	return matchList(left, sensitiveLabels) != "" || notToBeShared.MatchString(text)
+}
+
+func deniesSensitive(ws []string) bool {
+	if len(ws) > 0 && slices.Contains([]string{"contains", "holds", "has"}, ws[0]) {
+		ws = ws[1:]
+	}
+	if len(ws) < 2 || !slices.Contains([]string{"no", "not", "non"}, ws[0]) {
 		return false
 	}
-	return matchList(ws, sensitiveLabels) != ""
+	ws = ws[1:]
+	is := func(ws []string) bool {
+		return slices.ContainsFunc(sensitiveLabels, func(entry []string) bool { return slices.Equal(entry, ws) })
+	}
+	return is(ws) || ws[len(ws)-1] == "data" && is(ws[:len(ws)-1])
 }
 
 // personTable reports whether a table's name says it is about people.
@@ -178,7 +200,7 @@ var customerWords = strings.Fields(`customer customers user users member members
 // AboutPeople reports whether a table is about people, and whether nothing of it is to be read: closed is set where its name says so and also speaks of people of another kind or of something sensitive.
 func (a Asset) AboutPeople() (people, closed bool) {
 	if !personTable(a.Name) {
-		return a.OfPeople(), false
+		return a.HoldsPeople(), false
 	}
 	rest := strings.Join(slices.DeleteFunc(words(a.Name), func(w string) bool { return slices.Contains(customerWords, w) }), " ")
 	return true, personTable(rest) || sensitiveColumnName(rest)

@@ -3,6 +3,7 @@ package sensitivity
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -201,10 +202,12 @@ type tableRef struct {
 
 // countReader reads one statement. Each method reads what it is named for and reports false when it is not there or not certain.
 type countReader struct {
-	toks   []token
-	pos    int
-	assets []Asset
-	refs   []tableRef
+	toks []token
+	// written is each of toks as the statement has it.
+	written []string
+	pos     int
+	assets  []Asset
+	refs    []tableRef
 }
 
 // onlyCounts reports whether every column a query returned is certain to be a count, a sum or average of a column that is not sensitive, or such a column the rows are grouped by. assets are all the tables the query read. When one of them is marked sensitive as a whole, only counts without a GROUP BY will do.
@@ -232,7 +235,7 @@ func onlyCounts(statement string, resultColumns []string, assets []Asset) bool {
 			return false
 		}
 	}
-	return selects == 1 && (&countReader{toks: toks, assets: assets}).statement(len(resultColumns))
+	return selects == 1 && (&countReader{toks: toks, written: written, assets: assets}).statement(len(resultColumns))
 }
 
 // countsString reports whether a count is of a name in double quotes, which counts every row where that is a string.
@@ -311,6 +314,8 @@ func (r *countReader) path() ([]string, bool) {
 type resultColumn struct {
 	function string
 	column   []string
+	// period is whether it is a week, a month or the like of the column's date.
+	period bool
 	// anyLetters is the name counted when it is an anyLettersToken.
 	anyLetters string
 }
@@ -320,7 +325,7 @@ func (r *countReader) statement(results int) bool {
 		return false
 	}
 	var out []resultColumn
-	aliases := map[string]bool{}
+	aliases := map[string]int{}
 	for {
 		c, ok := r.resultColumn()
 		if !ok {
@@ -329,7 +334,7 @@ func (r *countReader) statement(results int) bool {
 		out = append(out, c)
 		as := r.take("as")
 		if alias, ok := r.name(); ok {
-			aliases[alias] = true
+			aliases[alias] = len(out) - 1
 		} else if as {
 			return false
 		}
@@ -344,19 +349,13 @@ func (r *countReader) statement(results int) bool {
 	if r.take("where") && !r.expression("group", "having", "order", "limit", ";") {
 		return false
 	}
-	grouped := []*Column{}
+	groups := grouping{}
 	hasGroups := r.take("group", "by")
 	if hasGroups {
 		for {
-			path, ok := r.path()
-			if !ok {
+			if !r.group(&groups, out, aliases) {
 				return false
 			}
-			c, _ := r.resolve(path)
-			if c == nil {
-				return false
-			}
-			grouped = append(grouped, c)
 			if !r.take(",") {
 				break
 			}
@@ -365,18 +364,61 @@ func (r *countReader) statement(results int) bool {
 	if r.take("having") && !r.expression("order", "limit", ";") {
 		return false
 	}
-	if r.take("order", "by") && !r.order(aliases, grouped) {
+	if r.take("order", "by") && !r.order(aliases, groups) {
 		return false
 	}
 	if r.take("limit") && !r.number() || r.take("offset") && !r.number() {
 		return false
 	}
 	r.take(";")
-	return r.done() && r.allowed(out, hasGroups, grouped)
+	return r.done() && r.allowed(out, hasGroups, groups)
+}
+
+// grouping is what the rows are grouped by: columns, and those of which it is a period of the date.
+type grouping struct {
+	columns, periods []*Column
+}
+
+// group reads one thing of GROUP BY: a column, a period of one, the alias of a period, or the place in the result of either where the result has a period.
+func (r *countReader) group(groups *grouping, out []resultColumn, aliases map[string]int) bool {
+	var (
+		path   []string
+		period bool
+		ok     bool
+	)
+	if t := r.at(r.pos); t.kind == numberToken {
+		place, err := strconv.Atoi(t.text)
+		if err != nil || place < 1 || place > len(out) || !slices.ContainsFunc(out, func(c resultColumn) bool { return c.period }) || out[place-1].function != "" {
+			return false
+		}
+		r.pos++
+		path, period = out[place-1].column, out[place-1].period
+	} else if path, period = r.period(); !period {
+		if path, ok = r.path(); !ok {
+			return false
+		}
+		if c, _ := r.resolve(path); c == nil && len(path) == 1 {
+			at, given := aliases[path[0]]
+			if !given || !out[at].period {
+				return false
+			}
+			path, period = out[at].column, true
+		}
+	}
+	c, _ := r.resolve(path)
+	if c == nil {
+		return false
+	}
+	if period {
+		groups.periods = append(groups.periods, c)
+	} else {
+		groups.columns = append(groups.columns, c)
+	}
+	return true
 }
 
 // allowed judges the result's columns once the statement is known to be one the grammar covers.
-func (r *countReader) allowed(out []resultColumn, hasGroups bool, grouped []*Column) bool {
+func (r *countReader) allowed(out []resultColumn, hasGroups bool, groups grouping) bool {
 	marked := slices.ContainsFunc(r.assets, markedWhole)
 	if marked && hasGroups {
 		return false
@@ -396,7 +438,13 @@ func (r *countReader) allowed(out []resultColumn, hasGroups bool, grouped []*Col
 		if marked || col == nil || !harmless(*of, col.Name) {
 			return false
 		}
-		if c.function == "" && (!slices.Contains(grouped, col) || of.tellsOnePerson(*col)) {
+		if c.period {
+			if !slices.Contains(groups.periods, col) || !hasPeriods(*of, *col) {
+				return false
+			}
+			continue
+		}
+		if c.function == "" && (!slices.Contains(groups.columns, col) || of.tellsOnePerson(*col)) {
 			return false
 		}
 	}
@@ -406,16 +454,6 @@ func (r *countReader) allowed(out []resultColumn, hasGroups bool, grouped []*Col
 
 // onePerson are words in the name of a people table's column that tells one person from the next or holds what was written about them, so a group of it is a row about someone.
 var onePerson = wordLists("name", "names", "username", "nickname", "login", "handle", "id", "ids", "uuid", "guid", "number", "note", "notes", "comment", "comments", "bio")
-
-// tellsOnePerson reports whether a column names someone, or tells one person from the next in a table that is about people or whose name has letters that the lists of words may not know it by.
-func (a Asset) tellsOnePerson(c Column) bool {
-	if namesSomeone(c) {
-		return true
-	}
-	n := folded(c.Name)
-	tells := matchList(words(c.Name), onePerson) != "" || slices.ContainsFunc([]signs{names, partsOfNames, ownFacts, logins, people}, func(s signs) bool { return s.anywhere.MatchString(n) })
-	return tells && otherLetters(a.Name) || (tells || ownWords(c)) && a.OfPeople()
-}
 
 // harmless reports whether nothing the catalogue says of the asset's column called name, in its schema or as people marked it, makes it sensitive, and it holds no nested fields.
 func harmless(a Asset, name string) bool {
@@ -430,8 +468,11 @@ func harmless(a Asset, name string) bool {
 	return true
 }
 
-// resultColumn reads count(anything), sum(column), avg(column) or a column.
+// resultColumn reads count(anything), sum(column), avg(column), a period of a column or a column.
 func (r *countReader) resultColumn() (resultColumn, bool) {
+	if path, ok := r.period(); ok {
+		return resultColumn{column: path, period: true}, true
+	}
 	fn := r.at(r.pos).text
 	if r.at(r.pos).kind != wordToken || r.at(r.pos+1) != (token{symbolToken, "("}) {
 		path, ok := r.path()
@@ -666,8 +707,8 @@ func (r *countReader) isOneColumn(name string) bool {
 	return len(found) == 1 && found[0] == name
 }
 
-// order reads ORDER BY over what the result shows already: a grouped column, an alias, a position or a count.
-func (r *countReader) order(aliases map[string]bool, grouped []*Column) bool {
+// order reads ORDER BY over what the result shows already: a grouped column or period, an alias, a position or a count.
+func (r *countReader) order(aliases map[string]int, groups grouping) bool {
 	for {
 		switch t := r.at(r.pos); {
 		case t.kind == numberToken:
@@ -677,12 +718,18 @@ func (r *countReader) order(aliases map[string]bool, grouped []*Column) bool {
 				return false
 			}
 		default:
-			path, ok := r.path()
+			from := groups.periods
+			path, ok := r.period()
+			if !ok {
+				from = groups.columns
+				path, ok = r.path()
+			}
 			if !ok {
 				return false
 			}
 			c, _ := r.resolve(path)
-			if !(len(path) == 1 && aliases[path[0]]) && (c == nil || !slices.Contains(grouped, c)) {
+			_, given := aliases[path[0]]
+			if !(len(path) == 1 && given) && (c == nil || !slices.Contains(from, c)) {
 				return false
 			}
 		}
