@@ -30,7 +30,7 @@ type CreateScheduleInput struct {
 	Config         map[string]any
 	CronExpression string
 	Enabled        bool
-	// CheckTables says whether Marmot counts in the source\'s tables. Nil keeps what holds, which is on for a new schedule.
+	// CheckTables says whether Marmot counts in the source's tables. Nil keeps what holds, which is on for a new schedule.
 	CheckTables *bool
 }
 
@@ -41,7 +41,7 @@ type UpdateScheduleInput struct {
 	Config         map[string]any
 	CronExpression string
 	Enabled        bool
-	// CheckTables says whether Marmot counts in the source\'s tables. Nil keeps what holds, which is on for a new schedule.
+	// CheckTables says whether Marmot counts in the source's tables. Nil keeps what holds, which is on for a new schedule.
 	CheckTables *bool
 }
 
