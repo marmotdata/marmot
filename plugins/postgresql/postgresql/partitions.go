@@ -80,7 +80,7 @@ func (s *Source) readPartitioned(ctx context.Context) (map[string]*partitionedTa
 
 // discoverPartitions says on each partitioned table what it is partitioned by and how many rows its partitions hold, and gives an edge from it to each of them that is catalogued. TimescaleDB's chunks are not partitions anybody made.
 func (s *Source) discoverPartitions(ctx context.Context, dbName string, assets []pluginsdk.Asset) ([]pluginsdk.LineageEdge, error) {
-	partitioned, err := s.readPartitioned(ctx)
+	partitioned, err := readAgain(func() (map[string]*partitionedTable, error) { return s.readPartitioned(ctx) })
 	if err != nil {
 		return nil, err
 	}
