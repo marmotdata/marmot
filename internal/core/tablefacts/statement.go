@@ -1,6 +1,7 @@
 package tablefacts
 
 import (
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,10 +18,21 @@ type statement struct {
 	places []tablePlace
 	equal  [][2]operand
 	using  [][]string
+	// within are the subqueries that have a name, in the order they end.
+	within []subquery
+}
+
+// subquery is a part of a statement in parentheses, by where it stands, and what the rest calls it.
+type subquery struct {
+	start, end int
+	called     string
 }
 
 // tablePlace has a table as it is written, its last name and what the rest of the statement calls it.
-type tablePlace struct{ path, table, called string }
+type tablePlace struct {
+	path, table, called string
+	at                  int
+}
 
 // operand is a column as it is written, with what stands before its dot.
 type operand struct{ of, column string }
@@ -31,11 +43,14 @@ const (
 )
 
 var (
-	sqlNames   = regexp.MustCompile(sqlName)
-	readsTable = regexp.MustCompile(`\b(?:from|join)\s+(?:only\s+)?(` + sqlPath + `)(?:\s+(?:as\s+)?(` + sqlName + `))?`)
-	moreTables = regexp.MustCompile(`^\s*,\s*(` + sqlPath + `)(?:\s+(?:as\s+)?(` + sqlName + `))?`)
-	isEqual    = regexp.MustCompile(`(` + sqlPath + `)\s*=\s*(` + sqlPath + `)`)
-	usesNames  = regexp.MustCompile(`\busing\s*\(([^()]*)\)`)
+	sqlNames    = regexp.MustCompile(sqlName)
+	readsTable  = regexp.MustCompile(`\b(?:from|join)\s+(?:only\s+)?(` + sqlPath + `)(?:\s+(?:as\s+)?(` + sqlName + `))?`)
+	moreTables  = regexp.MustCompile(`^\s*,\s*(` + sqlPath + `)(?:\s+(?:as\s+)?(` + sqlName + `))?`)
+	isEqual     = regexp.MustCompile(`(` + sqlPath + `)\s*=\s*(` + sqlPath + `)`)
+	usesNames   = regexp.MustCompile(`\busing\s*\(([^()]*)\)`)
+	namesBefore = regexp.MustCompile(`(` + sqlName + `)\s*(?:\([^()]*\)\s*)?\bas\s*(?:(?:not\s+)?materialized\s*)?\(`)
+	namesAfter  = regexp.MustCompile(`^\s*(?:as\s+)?(` + sqlName + `)`)
+	selects     = regexp.MustCompile(`^\s*(?:select|with)\b`)
 	// afterTable are the words that may follow a table and are no name for it.
 	afterTable = strings.Fields("on using where group order having limit offset fetch union intersect except join inner left right full cross natural window for tablesample qualify returning set with lateral when")
 )
@@ -56,7 +71,9 @@ func readStatement(sql string) statement {
 				called = rest[m[4]:m[5]]
 			}
 			named := !slices.Contains(afterTable, called)
-			s.places = append(s.places, placeOf(rest[m[2]:m[3]], called, named))
+			p := placeOf(rest[m[2]:m[3]], called, named)
+			p.at = len(code) - len(rest) + m[2]
+			s.places = append(s.places, p)
 			end := m[1]
 			if !named {
 				end = m[4]
@@ -76,7 +93,64 @@ func readStatement(sql string) statement {
 	for _, m := range usesNames.FindAllStringSubmatch(code, -1) {
 		s.using = append(s.using, partsOf(m[1]))
 	}
+	s.within = subqueries(code)
 	return s
+}
+
+// subqueries are the parts of a statement that a WITH names, or a name after them.
+func subqueries(code string) []subquery {
+	named := map[int]string{}
+	for _, m := range namesBefore.FindAllStringSubmatchIndex(code, -1) {
+		named[m[1]-1] = code[m[2]:m[3]]
+	}
+	// near is as far as is looked for a name or a SELECT, so that many parentheses take no longer than their number
+	const near = 300
+	var open []int
+	var out []subquery
+	for i := range len(code) {
+		switch code[i] {
+		case '(':
+			open = append(open, i)
+		case ')':
+			if len(open) == 0 {
+				continue
+			}
+			start := open[len(open)-1]
+			open = open[:len(open)-1]
+			called := named[start]
+			if called == "" && selects.MatchString(code[start+1:min(start+near, len(code))]) {
+				if m := namesAfter.FindStringSubmatch(code[i+1 : min(i+near, len(code))]); m != nil && !slices.Contains(afterTable, m[1]) {
+					called = m[1]
+				}
+			}
+			if called != "" {
+				out = append(out, subquery{start: start, end: i, called: partsOf(called)[0]})
+			}
+		}
+	}
+	return out
+}
+
+// namesOf is what the statement calls a table, also by a subquery that reads it.
+func (s statement) namesOf(own func(path string) bool) map[string]bool {
+	out := map[string]bool{}
+	last, next := -1, 0
+	ended := func(before int) {
+		for ; next < len(s.within) && s.within[next].end < before; next++ {
+			if q := s.within[next]; last > q.start {
+				out[q.called] = true
+			}
+		}
+	}
+	for _, p := range s.places {
+		ended(p.at)
+		if own(p.path) || out[p.path] {
+			out[p.called] = true
+			last = p.at
+		}
+	}
+	ended(math.MaxInt)
+	return out
 }
 
 func placeOf(path, called string, named bool) tablePlace {
@@ -125,11 +199,9 @@ func (s statement) joins(table string, itself bool) bool {
 
 // has reports whether the statement joins the table that own knows to another on these columns already.
 func (s statement) has(own func(path string) bool, table string, columns, to []string) bool {
-	var here, called []string
+	here := s.namesOf(own)
+	var called []string
 	for _, p := range s.places {
-		if own(p.path) {
-			here = append(here, p.called)
-		}
 		if sameTable(p.path, table) {
 			called = append(called, p.called)
 		}
@@ -138,7 +210,7 @@ func (s statement) has(own func(path string) bool, table string, columns, to []s
 		return false
 	}
 	is := func(from, other operand, column, toColumn string) bool {
-		return from.column == strings.ToLower(column) && (from.of == "" || slices.Contains(here, from.of)) &&
+		return from.column == strings.ToLower(column) && (from.of == "" || here[from.of]) &&
 			other.column == strings.ToLower(toColumn) && (other.of == "" || slices.Contains(called, other.of))
 	}
 	for i := range columns {
