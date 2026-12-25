@@ -436,10 +436,16 @@ func TestColumnHeld(t *testing.T) {
 			t.Errorf("%s marked: %v", name, got)
 		}
 	}
-	for _, whole := range []Asset{{Tags: []string{"PII"}}, {Terms: []string{"Confidential"}}, {Description: "Holds salaries."}} {
+	for _, whole := range []Asset{{Tags: []string{"PII"}}, {Terms: []string{"Confidential"}}, {Description: "Confidential."}, {Description: "Clients by address. Do not share."}} {
 		whole.Columns = []Column{{Name: "id"}}
 		if !whole.ColumnHeld("id") || !whole.ColumnMarked("id") {
 			t.Errorf("%+v", whole)
+		}
+	}
+	// What a table is about is no mark
+	for _, about := range []string{"Holds salaries.", "One row for each address.", "Addresses of clients. No PII."} {
+		if a := (Asset{Description: about, Columns: []Column{{Name: "id"}, {Name: "ref", Labels: []string{"pii"}}}}); !a.ColumnHeld("id") || a.ColumnMarked("id") || !a.ColumnMarked("ref") {
+			t.Error(about)
 		}
 	}
 }

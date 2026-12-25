@@ -611,10 +611,36 @@ func waysToMark() map[string]func(b *joinBench, a *asset.Asset, column string) {
 		"a described column": func(b *joinBench, a *asset.Asset, column string) {
 			b.exec(`INSERT INTO asset_field_annotations (asset_id, field_path, description) VALUES ($1, $2, 'Confidential.')`, a.ID, column)
 		},
+		"a table's description": func(b *joinBench, a *asset.Asset, _ string) {
+			b.exec(`UPDATE assets SET user_description = 'One row for each address. Confidential.' WHERE id = $1`, a.ID)
+		},
 		"a glossary term": func(b *joinBench, a *asset.Asset, _ string) {
 			b.exec(`INSERT INTO glossary_terms (name, definition) VALUES ('Personal data', 'x')`)
 			b.exec(`INSERT INTO asset_terms (asset_id, glossary_term_id, source) SELECT $1, id, 'user' FROM glossary_terms`, a.ID)
 		},
+	}
+}
+
+// What a table is about closes its counts and values and not its joins, on either side. A mark closes both.
+func TestWhatADescriptionClosesOfATable(t *testing.T) {
+	t.Parallel()
+	for description, told := range map[string]bool{"One row for each address.": true, "Their emails and phone numbers.": true, "Confidential.": false, "One row for each address. Please do not share.": false} {
+		for _, column := range []string{"description", "user_description"} {
+			for _, side := range []string{"orders", "customers"} {
+				t.Run(description+" "+column+" "+side, func(t *testing.T) {
+					b := newJoinBench(t)
+					a := map[string]*asset.Asset{"orders": b.orders, "customers": b.customers}[side]
+					b.exec(`UPDATE assets SET `+column+` = $2 WHERE id = $1`, a.ID, description)
+					b.check()
+					if told {
+						assert.Contains(t, b.told(), "customer_id")
+					} else {
+						assert.NotContains(t, b.told(), "customer_id")
+					}
+					assert.Empty(t, b.facts(a), "its counts")
+				})
+			}
+		}
 	}
 }
 

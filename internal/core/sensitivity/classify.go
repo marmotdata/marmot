@@ -359,19 +359,19 @@ func labelled(a Asset) string {
 
 // ColumnHeld reports whether anything the catalogue says of a column, of one it is nested in or that is nested in it, or of the whole asset marks it as sensitive. One that is not among the asset's columns is held too, since what its schema says of it was not read, as behind a reference. What people wrote about such a column may quote what it holds.
 func (a Asset) ColumnHeld(name string) bool {
-	return sensitiveColumnName(name) || a.held(name, func(c Column) bool { return sensitiveColumnName(c.Name) || markedSo(c) })
+	return sensitiveColumnName(name) || sensitiveText(a.Description) || a.held(name, func(c Column) bool { return sensitiveColumnName(c.Name) || markedSo(c) })
 }
 
-// ColumnMarked is ColumnHeld without what the names of columns suggest: only what is said of them counts, by a label or in words.
+// ColumnMarked is ColumnHeld without what the names of columns and the subject of the table suggest: only a mark on the table counts, as a label or in its description, and what is said of the column.
 func (a Asset) ColumnMarked(name string) bool { return a.held(name, markedSo) }
 
 func markedSo(c Column) bool {
 	return slices.ContainsFunc(c.Labels, sensitiveLabel) || sensitiveText(c.Description)
 }
 
-// held reports whether the whole asset is marked, a column is not listed or is holds for it or for one nested with it.
+// held reports whether the whole asset is marked, by a label or by words such as confidential in its description, a column is not listed or is holds for it or for one nested with it.
 func (a Asset) held(name string, is func(Column) bool) bool {
-	if labelled(a) != "" || sensitiveText(a.Description) {
+	if labelled(a) != "" || saysSensitive(a.Description) {
 		return true
 	}
 	name = strings.ReplaceAll(name, "[]", "")
