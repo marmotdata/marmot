@@ -43,9 +43,11 @@ func (c *classifier) card(ctx context.Context, o Origin) Held {
 			held = held.With(Held{Class: UntracedText, Why: "Read of " + mrn + ", which is no longer in the catalog"})
 			continue
 		}
-		more := slices.ContainsFunc(a.leftOut(), func(now string) bool {
-			return !slices.ContainsFunc(o.Columns, func(before string) bool { return strings.EqualFold(before, now) })
-		})
+		before := map[string]bool{}
+		for _, name := range o.Columns {
+			before[strings.ToLower(name)] = true
+		}
+		more := slices.ContainsFunc(a.leftOut(), func(now string) bool { return !before[strings.ToLower(now)] })
 		if more || a.RowsHeld() && o.From.Class != Sensitive {
 			return Held{Class: Sensitive, Why: "Read what Marmot no longer tells of " + a.Name}
 		}
@@ -53,15 +55,35 @@ func (c *classifier) card(ctx context.Context, o Origin) Held {
 	return held
 }
 
-// leftOut is the columns of which a card leaves out what they hold.
+// leftOut is the columns of which a card leaves out what they hold: those that ColumnHeld holds, found in one pass, since a table can have thousands.
 func (a Asset) leftOut() []string {
-	whole := markedWhole(a)
-	// Said of the whole above, and not to be read again for each of what may be thousands
-	a.Description = ""
+	name := func(c Column) string { return strings.ToLower(strings.ReplaceAll(c.Name, "[]", "")) }
+	// held are the sensitive columns, and above those that one is nested in
+	whole, held, above := markedWhole(a), map[string]bool{}, map[string]bool{}
+	for _, c := range slices.Concat(a.Columns, a.Marked) {
+		if !whole && (sensitiveColumnName(c.Name) || markedSo(c)) {
+			held[name(c)] = true
+			for _, parent := range parents(name(c)) {
+				above[parent] = true
+			}
+		}
+	}
 	var out []string
 	for _, c := range a.Columns {
-		if whole || a.ColumnHeld(c.Name) {
+		n := name(c)
+		if whole || held[n] || above[n] || slices.ContainsFunc(parents(n), func(parent string) bool { return held[parent] }) {
 			out = append(out, c.Name)
+		}
+	}
+	return out
+}
+
+// parents is the columns that a nested one is in.
+func parents(name string) []string {
+	var out []string
+	for i := range len(name) {
+		if name[i] == '.' {
+			out = append(out, name[:i])
 		}
 	}
 	return out
