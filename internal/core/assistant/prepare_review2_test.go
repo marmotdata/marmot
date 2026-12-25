@@ -49,6 +49,15 @@ func TestReview2TheBuildKnowsTheSettingsForEncryption(t *testing.T) {
 
 // PostgreSQL's and MySQL's forms open without encryption. Whoever asks for it, in any way people write it, gets it on the page or the model hears that they asked.
 func TestReview2EncryptionAskedForInOtherWords(t *testing.T) {
+	type wired struct {
+		svc *Service
+		tr  *transport
+	}
+	builds := map[string]wired{}
+	for from, sources := range map[string]Sources{"as pinned by hand": coreSources(t), "as built": asWired(t)} {
+		svc, tr := quiet(t, sources, `{}`, `{}`)
+		builds[from] = wired{svc, tr}
+	}
 	for _, tc := range []struct{ source, host, words string }{
 		{"postgres", "db.internal", "connect postgres on db.internal, sslmode verify-full"},
 		{"postgres", "db.internal", "connect postgres on db.internal, sslmode is require"},
@@ -73,9 +82,8 @@ func TestReview2EncryptionAskedForInOtherWords(t *testing.T) {
 		{"postgres", "db.internal", "connect postgres on db.internal with TLS"},
 		{"postgres", "db.internal", "postgres://marmot@db.internal/shop?sslmode=verify-full"},
 	} {
-		for from, sources := range map[string]Sources{"as pinned by hand": coreSources(t), "as built": asWired(t)} {
-			svc, tr := quiet(t, sources, `{}`, `{}`)
-			pages, note := svc.prepare(t.Context(), tr, prepareInput{Source: tc.source, Host: tc.host}, tc.words)
+		for from, build := range builds {
+			pages, note := build.svc.prepare(t.Context(), build.tr, prepareInput{Source: tc.source, Host: tc.host}, tc.words)
 			if len(pages) != 1 {
 				t.Errorf("%s, %q: %v %q", from, tc.words, pages, note)
 				continue
@@ -91,11 +99,11 @@ func TestReview2EncryptionAskedForInOtherWords(t *testing.T) {
 
 // The person corrects the host of an address that asked for encryption, or gives its scheme, and the model hands on the host alone.
 func TestReview2EncryptionAskedForStaysWhenAnotherPartIsCorrected(t *testing.T) {
+	svc, tr := quiet(t, coreSources(t), `{}`, `{}`)
 	for _, tc := range []struct{ source, host, words, setting string }{
 		{"postgres", "db2.internal", "connect postgres://marmot@db1.internal/shop?sslmode=verify-full\nsorry, the host is db2.internal", "ssl_mode"},
 		{"mysql", "db2.internal", "connect mysql://marmot@db1.internal/shop?ssl-mode=VERIFY_IDENTITY\nno, db2.internal", "tls"},
 	} {
-		svc, tr := quiet(t, coreSources(t), `{}`, `{}`)
 		pages, note := svc.prepare(t.Context(), tr, prepareInput{Source: tc.source, Host: tc.host}, tc.words)
 		if len(pages) != 1 {
 			t.Fatalf("%q: %v %q", tc.words, pages, note)
@@ -108,11 +116,11 @@ func TestReview2EncryptionAskedForStaysWhenAnotherPartIsCorrected(t *testing.T) 
 
 // What nobody asked for is not insisted on.
 func TestReview2NoEncryptionAskedFor(t *testing.T) {
+	svc, tr := quiet(t, coreSources(t), `{}`, `{}`)
 	for _, words := range []string{
 		"connect postgres on db.internal without TLS", "connect postgres on db.internal, no ssl", "connect postgres on db.internal, sslmode=disable",
 		"connect postgres on db.internal, ssl: false", "connect postgres on db.internal",
 	} {
-		svc, tr := quiet(t, coreSources(t), `{}`, `{}`)
 		pages, note := svc.prepare(t.Context(), tr, prepareInput{Source: "postgres", Host: "db.internal"}, words)
 		if len(pages) != 1 || filled(t, pages[0].path, "ssl_mode") != "" || note != "" {
 			t.Errorf("%q: %v %q", words, pages, note)
@@ -133,6 +141,7 @@ func TestReview2AnHTTPSAddressIsOneForPluginsWithAHostAndAPort(t *testing.T) {
 
 // A person's own words choose between http and https, whichever of the two a model gives.
 func TestReview2HTTPSInWordsGoesBeforeHTTP(t *testing.T) {
+	svc, tr := quiet(t, asWired(t), `{}`, `{}`)
 	for _, words := range []string{
 		"metabase at http://bi.internal, but over https please", "metabase at bi.internal, TLS is on", "metabase at bi.internal (HTTPS)", "metabase at bi.internal, it is encrypted",
 		"metabase at bi.internal port 443", "metabase at bi.internal, port: 8443", "metabase at https://bi.internal", "metabase at HTTPS://BI.internal/", "metabase at //bi.internal https",
@@ -140,7 +149,6 @@ func TestReview2HTTPSInWordsGoesBeforeHTTP(t *testing.T) {
 		for _, in := range []prepareInput{
 			{Source: "metabase", Host: "bi.internal"}, {Source: "metabase", Host: "http://bi.internal"}, {Source: "metabase", Host: "http://bi.internal:80"}, {Source: "metabase", Host: "http://bi.internal:3000"}, {Source: "metabase", Host: "bi.internal", Port: 80}, {Source: "metabase", Host: "bi.internal", Port: 443}, {Source: "metabase", Host: "bi.internal", Port: 8443},
 		} {
-			svc, tr := quiet(t, asWired(t), `{}`, `{}`)
 			pages, note := svc.prepare(t.Context(), tr, in, words)
 			for _, p := range pages {
 				if got := filled(t, p.path, "host"); !strings.HasPrefix(got, "https://") {

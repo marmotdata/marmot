@@ -174,18 +174,13 @@ func connect(m llm.ChatModel) *connected {
 	return &connected{res: &modelconn.Resolved{Model: m, Connection: modelconn.Connection{ID: "c-" + m.Name(), Name: "Scripted", ContextTokens: 200_000}}}
 }
 
-// harnessed holds the tests that have a harness, each once, and slots bounds how many run at a time: each has a database of its own, and creating them one after another took minutes.
-var (
-	harnessed sync.Map
-	slots     = make(chan struct{}, 4)
-)
+// harnessed holds the tests that have a harness, each once.
+var harnessed sync.Map
 
 func newHarness(t *testing.T, plan PlanLimits, replies ...any) *harness {
 	t.Helper()
 	if _, again := harnessed.LoadOrStore(t, true); !again {
 		t.Parallel()
-		slots <- struct{}{}
-		t.Cleanup(func() { <-slots })
 	}
 	db := pgtest.TempDB(t)
 	h := &harness{
@@ -784,6 +779,7 @@ func TestAChangeTheyMayNotMakeFails(t *testing.T) {
 }
 
 func TestTheStandInAsksForAChangeOnTheOpenAsset(t *testing.T) {
+	t.Parallel()
 	db := pgtest.TempDB(t)
 	alice := Caller{UserID: uuid.NewString(), Username: "alice", Name: "Alice", Token: "t"}
 	if _, err := db.Exec(t.Context(), `INSERT INTO users (id, username, name) VALUES ($1, 'alice', 'Alice')`, alice.UserID); err != nil {
