@@ -109,6 +109,32 @@ func TestDiscoverOptionsOff(t *testing.T) {
 	assert.Len(t, f.callsTo("auth.info"), 1)
 }
 
+func TestAPrivateCollectionIsReadOnlyWhenNamed(t *testing.T) {
+	for name, permission := range map[string]any{"private": nil, "a permission not known here": "admin", "none sent": ""} {
+		t.Run(name, func(t *testing.T) {
+			f := workspaceFake(t)
+			private := collectionData(otherColl, "zzbfccA6uV", "Archive")
+			private["permission"] = permission
+			f.on("collections.list", []any{collectionData(testCollection, "mqbfccA6uV", "Engineering"), private})
+
+			r, err := f.source().Discover(context.Background(), f.config(nil))
+			require.NoError(t, err)
+			for _, a := range r.Assets {
+				assert.NotContains(t, []string{"Archive", "Old notes"}, *a.Name)
+			}
+			assert.Len(t, r.Assets, 4)
+			for _, c := range f.callsTo("documents.list") {
+				assert.NotEqual(t, otherColl, c.Body["collectionId"], "its documents are not even read")
+			}
+
+			r, err = f.source().Discover(context.Background(), f.config(map[string]any{"collections": []any{otherColl}}))
+			require.NoError(t, err)
+			assetByMRN(t, r, "mrn://asset/collection/outline/"+otherColl)
+			assetByMRN(t, r, "mrn://asset/document/outline/"+docOther)
+		})
+	}
+}
+
 func TestDiscoverUnknownCollectionFails(t *testing.T) {
 	f := workspaceFake(t)
 	_, err := f.source().Discover(context.Background(), f.config(map[string]any{"collections": []any{"00000000-0000-4000-8000-000000000000"}}))

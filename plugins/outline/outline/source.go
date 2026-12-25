@@ -61,7 +61,7 @@ type Config struct {
 	// Connection is what "Connect to Outline" stores. It is not a credential: Marmot trades it for an access token and sets APIKey. The plugin never sends it anywhere, and refuses to run with a Connection but no APIKey.
 	Connection string `json:"connection,omitempty" label:"Outline connection" description:"Set by Marmot when the pipeline is connected to Outline." hidden:"true" sensitive:"true"`
 
-	Collections []string `json:"collections,omitempty" group:"Discovery" label:"Collections" description:"IDs of the collections to catalog. Empty catalogs every collection the key can read."`
+	Collections []string `json:"collections,omitempty" group:"Discovery" label:"Collections" description:"IDs of the collections to catalog. Empty catalogs every collection open to the whole workspace, and a private one is cataloged only when it is named here."`
 
 	IncludeContent bool `json:"include_content" group:"Discovery" label:"Document text as documentation" description:"Attach each document's text to it as documentation." default:"true"`
 	IncludeOwners  bool `json:"include_owners" group:"Discovery" label:"Owners from creators" description:"Set each document's owner to the person who created it, by display name." default:"true"`

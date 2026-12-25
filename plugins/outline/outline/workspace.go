@@ -34,6 +34,11 @@ type collection struct {
 	DeletedAt   *string `json:"deletedAt"`
 }
 
+// open reports whether everyone in the workspace may read the collection.
+func (c *collection) open() bool {
+	return c.Permission != nil && (*c.Permission == "read" || *c.Permission == "read_write")
+}
+
 type document struct {
 	ID               string  `json:"id"`
 	URLID            string  `json:"urlId"`
@@ -102,6 +107,7 @@ func (w *workspace) read(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listing collections: %w", err)
 	}
+	private := 0
 	for _, c := range all {
 		if c.ArchivedAt != nil && *c.ArchivedAt != "" || c.DeletedAt != nil && *c.DeletedAt != "" {
 			continue
@@ -109,7 +115,15 @@ func (w *workspace) read(ctx context.Context) error {
 		if len(w.config.Collections) > 0 && !slices.ContainsFunc(w.config.Collections, func(id string) bool { return strings.EqualFold(id, c.ID) }) {
 			continue
 		}
+		// A private collection has members of its own, so it is read only when the pipeline names it.
+		if len(w.config.Collections) == 0 && !c.open() {
+			private++
+			continue
+		}
 		w.collections = append(w.collections, c)
+	}
+	if private > 0 {
+		log.Info().Int("collections", private).Msg("Left out private collections the pipeline does not name")
 	}
 	for _, id := range w.config.Collections {
 		if !slices.ContainsFunc(w.collections, func(c collection) bool { return strings.EqualFold(c.ID, id) }) {
