@@ -63,7 +63,7 @@ type Config struct {
 	TopicTags        []string `json:"topic_tags,omitempty" group:"Discovery" label:"Topic tags" description:"Catalogue a topic from the topic categories only when it has one of these tags. Leave empty for every topic."`
 	WikiTopics       bool     `json:"wiki_topics" group:"Discovery" label:"Wiki topics" description:"Catalogue every topic whose first post is a wiki post." default:"true"`
 	PinnedTopics     bool     `json:"pinned_topics" group:"Discovery" label:"Pinned and banner topics" description:"Catalogue topics pinned in a category or site-wide, and the site's banner topic." default:"true"`
-	RestrictedTopics bool     `json:"restricted_topics" group:"Discovery" label:"Topics in restricted categories" description:"Also catalogue topics in categories only some groups may read. The categories themselves are always catalogued." default:"false"`
+	RestrictedTopics bool     `json:"restricted_topics" group:"Discovery" label:"Restricted categories" description:"Also catalogue the categories only some groups may read, with their topics." default:"false"`
 	IncludeContent   bool     `json:"include_content" group:"Discovery" label:"First post as documentation" description:"Attach each topic's first post, converted to Markdown, to it as documentation." default:"true"`
 	IncludeLinks     bool     `json:"include_links" group:"Discovery" label:"Links between topics" description:"Draw a REFERENCES edge from a topic to each catalogued topic its first post links to." default:"true"`
 	IncludeTags      bool     `json:"include_tags" group:"Discovery" label:"Tags and tag groups" description:"Catalogue the forum's tags and tag groups. Reading tag groups needs a staff account's key." default:"true"`
@@ -209,6 +209,10 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := f.build()
+	if len(f.left) > 0 {
+		log.Info().Int("items", len(f.left)).Msg("Left out categories, topics, tags and tag groups that Discourse does not say everyone may see")
+	}
+	takeBack(ctx, result, f.left, categoryType, tagType, tagGroupType)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Discourse discovery completed")
 	return result, nil
 }

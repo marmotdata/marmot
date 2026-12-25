@@ -15,10 +15,13 @@ type category struct {
 	Slug            string  `json:"slug"`
 	DescriptionText *string `json:"description_text"`
 	ParentID        int64   `json:"parent_category_id"`
-	ReadRestricted  bool    `json:"read_restricted"`
+	ReadRestricted  *bool   `json:"read_restricted"`
 	TopicCount      int64   `json:"topic_count"`
 	TopicURL        *string `json:"topic_url"`
 }
+
+// restricted reports whether only some groups may read the category, which is so unless Discourse says that it isn't.
+func (c *category) restricted() bool { return c.ReadRestricted == nil || *c.ReadRestricted }
 
 // definitionTopic is the ID of the category's "About the category" topic, whose first post is the category's description, or 0.
 func (c *category) definitionTopic() int64 {
@@ -91,7 +94,12 @@ type tagGroup struct {
 	ParentTag   tagNames `json:"parent_tag"`
 	ParentName  string   `json:"parent_tag_name"`
 	OnePerTopic bool     `json:"one_per_topic"`
+	// Permissions is what each group may do with the tags, by group ID, where 0 stands for everyone. Older releases name that group.
+	Permissions map[string]int `json:"permissions"`
 }
+
+// open reports whether everyone on the forum may see the group's tags.
+func (g tagGroup) open() bool { return g.Permissions["0"] > 0 || g.Permissions["everyone"] > 0 }
 
 func (g tagGroup) tags() []string {
 	if len(g.Tags) > 0 {
@@ -112,10 +120,14 @@ type group struct {
 	Automatic       bool    `json:"automatic"`
 	Name            string  `json:"name"`
 	FullName        *string `json:"full_name"`
-	VisibilityLevel int     `json:"visibility_level"`
+	VisibilityLevel *int    `json:"visibility_level"`
+	MembersLevel    *int    `json:"members_visibility_level"`
 	BioCooked       *string `json:"bio_cooked"`
 	CanSeeMembers   bool    `json:"can_see_members"`
 }
+
+// open reports whether a level of who may see something is everyone or everyone signed in.
+func open(level *int) bool { return level != nil && *level <= 1 }
 
 type groupPage struct {
 	Groups    []group `json:"groups"`

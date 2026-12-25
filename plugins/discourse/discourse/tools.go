@@ -363,7 +363,7 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 			Diff:         title + "\n\n" + req.StringParam("text"),
 			Precondition: "category:" + strconv.FormatInt(c.ID, 10) + ":" + c.Slug,
 		}
-		if c.ReadRestricted {
+		if c.restricted() {
 			st.plan.Warnings = append(st.plan.Warnings, e.label(c)+" is a restricted category: only its groups will see the topic")
 		}
 		return st, nil

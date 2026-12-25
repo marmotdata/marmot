@@ -47,8 +47,9 @@ func TestDiscover(t *testing.T) {
 	assets := byMRN(r)
 
 	want := []string{
-		mrn("category", "1"), mrn("category", "2"), mrn("category", "3"),
-		mrn("tag", "orders"), mrn("tag", "deploy"), mrn("tag-group", "5"), mrn("group", "oncall"), mrn("group", "secret-club"),
+		// Never the staff category 3, the tag group 6 for staff, its tag layoffs or the group secret-club that only its members see.
+		mrn("category", "1"), mrn("category", "2"),
+		mrn("tag", "orders"), mrn("tag", "deploy"), mrn("tag-group", "5"), mrn("group", "oncall"),
 		// Wiki 10, pinned 12, banner 13 and 11 from Runbooks with the deploy tag. Never the definition topic 1, chat 14, the staff wiki 15, the unlisted 16, the private message 17 or the untagged 18.
 		mrn("topic", "10"), mrn("topic", "11"), mrn("topic", "12"), mrn("topic", "13"),
 	}
@@ -61,7 +62,6 @@ func TestDiscover(t *testing.T) {
 	runbooks := assets[mrn("category", "2")]
 	assert.Equal(t, map[string]any{"category_id": int64(2), "slug": "runbooks", "parent": "Engineering", "read_restricted": false, "url": f.url() + "/c/engineering/runbooks/2"}, runbooks.Metadata)
 	assert.Equal(t, "How we build things.", *assets[mrn("category", "1")].Description)
-	assert.Equal(t, true, assets[mrn("category", "3")].Metadata["read_restricted"])
 
 	orders := assets[mrn("topic", "10")]
 	assert.Equal(t, "Orders service", *orders.Name)
@@ -77,8 +77,6 @@ func TestDiscover(t *testing.T) {
 	oncall := assets[mrn("group", "oncall")]
 	assert.Equal(t, map[string]any{"group_id": int64(40), "group": "oncall", "full_name": "On call", "visibility": "public", "members": []string{"Ada Lovelace", "Cy Young", "bob"}, "url": f.url() + "/g/oncall"}, oncall.Metadata)
 	assert.Equal(t, "The on-call rota.", *oncall.Description)
-	assert.Equal(t, "members", assets[mrn("group", "secret-club")].Metadata["visibility"])
-	assert.NotContains(t, assets[mrn("group", "secret-club")].Metadata, "members")
 	assert.Equal(t, map[string]any{"tag_group_id": int64(5), "one_per_topic": true}, assets[mrn("tag-group", "5")].Metadata)
 
 	assert.ElementsMatch(t, []string{
@@ -102,7 +100,7 @@ func TestDiscover(t *testing.T) {
 
 	raw, err := json.Marshal(r)
 	require.NoError(t, err)
-	for _, trap := range []string{trapEmail, trapPM, trapReply, "oncall@private.example", "eng@private.example", "payroll", "Europe/London", "Private chat"} {
+	for _, trap := range []string{trapEmail, trapPM, trapReply, "oncall@private.example", "eng@private.example", "payroll", "Europe/London", "Private chat", "layoffs", "Staff", "secret-club"} {
 		assert.NotContains(t, string(raw), trap)
 	}
 }

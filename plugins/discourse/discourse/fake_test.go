@@ -72,7 +72,7 @@ func newFake(t *testing.T) *fake {
 		{id: 10, title: "Orders service", category: 1, archetype: "regular", visible: true, wiki: true, tags: []string{"orders"},
 			cooked: `<h2>Orders</h2><p>The <strong>orders</strong> service. See <a href="/t/deploying-orders/11">deploying</a>, <a href="http://forum.test/t/12">the welcome</a>, <a href="https://elsewhere.test/t/x/13">elsewhere</a> and <a class="mention" href="/u/ada">@ada</a>.</p><ul><li>one</li><li>two</li></ul><pre><code class="lang-sql">select 1;</code></pre>`},
 		{id: 11, title: "Deploying orders", category: 2, archetype: "regular", visible: true, tags: []string{"orders", "deploy"}, cooked: "<p>Run the deploy.</p>"},
-		{id: 12, title: "Welcome", category: 1, archetype: "regular", visible: true, pinned: true, cooked: "<p>Read this first.</p>"},
+		{id: 12, title: "Welcome", category: 1, archetype: "regular", visible: true, pinned: true, tags: []string{"layoffs"}, cooked: "<p>Read this first.</p>"},
 		{id: 13, title: "Status banner", category: 1, archetype: "banner", visible: true, cooked: "<p>Maintenance on Friday.</p>"},
 		{id: 14, title: "Just chatting", category: 1, archetype: "regular", visible: true, cooked: "<p>Nothing to keep.</p>"},
 		{id: 15, title: "Staff wiki", category: 3, archetype: "regular", visible: true, wiki: true, cooked: "<p>Staff notes.</p>"},
@@ -180,6 +180,7 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		f.write(w, map[string]any{"tags": []any{
 			map[string]any{"id": 1, "text": "orders", "name": "orders", "description": "Things about orders", "count": 2, "pm_only": false},
 			map[string]any{"id": 2, "text": "deploy", "name": "deploy", "count": 1, "pm_only": false},
+			map[string]any{"id": 4, "text": "layoffs", "name": "layoffs", "count": 1, "pm_only": false},
 			map[string]any{"id": 3, "text": "payroll", "name": "payroll", "count": 0, "pm_count": 4, "pm_only": true},
 		}})
 	case r.Method == http.MethodGet && p == "/tag_groups.json":
@@ -188,14 +189,14 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 			f.write(w, map[string]any{"errors": []string{"not staff"}})
 			return
 		}
-		f.write(w, map[string]any{"tag_groups": []any{map[string]any{"id": 5, "name": "Services", "tags": []any{map[string]any{"id": 1, "name": "orders", "slug": "orders"}, map[string]any{"id": 9, "name": "billing", "slug": "billing"}}, "parent_tag": []any{}, "one_per_topic": true, "permissions": map[string]any{"0": 1}}}})
+		f.write(w, map[string]any{"tag_groups": []any{map[string]any{"id": 5, "name": "Services", "tags": []any{map[string]any{"id": 1, "name": "orders", "slug": "orders"}, map[string]any{"id": 9, "name": "billing", "slug": "billing"}}, "parent_tag": []any{}, "one_per_topic": true, "permissions": map[string]any{"0": 1}}, map[string]any{"id": 6, "name": "Staff labels", "tags": []any{map[string]any{"id": 1, "name": "orders", "slug": "orders"}, map[string]any{"id": 4, "name": "layoffs", "slug": "layoffs"}}, "parent_tag": []any{}, "permissions": map[string]any{"3": 1}}}})
 	case r.Method == http.MethodGet && p == "/groups.json":
 		page := r.URL.Query().Get("page")
 		groups := []any{}
 		if page == "0" || page == "" {
 			groups = []any{
 				map[string]any{"id": 1, "automatic": true, "name": "admins", "visibility_level": 1, "can_see_members": true},
-				map[string]any{"id": 40, "automatic": false, "name": "oncall", "full_name": "On call", "visibility_level": 0, "bio_cooked": "<p>The on-call rota.</p>", "incoming_email": "oncall@private.example", "can_see_members": true, "user_count": 3},
+				map[string]any{"id": 40, "automatic": false, "name": "oncall", "full_name": "On call", "visibility_level": 0, "bio_cooked": "<p>The on-call rota.</p>", "incoming_email": "oncall@private.example", "members_visibility_level": 0, "can_see_members": true, "user_count": 3},
 				map[string]any{"id": 41, "automatic": false, "name": "secret-club", "full_name": nil, "visibility_level": 2, "can_see_members": false},
 			}
 		}
