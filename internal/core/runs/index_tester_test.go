@@ -37,7 +37,7 @@ func TestIndex_KeptAssetsStayFindableAndRemovedOnesLeave(t *testing.T) {
 			find := search.NewPostgresRepository(e.pool, recorderStub{})
 			finds := func(m string) bool {
 				query := m[strings.LastIndexByte(m, '/')+1:]
-				got, _, _, err := find.Search(ctx, search.Filter{Query: query, Types: []search.ResultType{search.ResultTypeAsset}, Limit: 100})
+				got, _, _, _, err := find.Search(ctx, search.Filter{Query: query, Types: []search.ResultType{search.ResultTypeAsset}, Limit: 100})
 				require.NoError(t, err)
 				return slices.ContainsFunc(got, func(r *search.Result) bool { return strings.EqualFold(r.Name, query) })
 			}

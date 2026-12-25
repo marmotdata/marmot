@@ -8002,6 +8002,14 @@ definitions:
     type: object
   SearchResponse:
     properties:
+      documents_searched:
+        description: DocumentsSearched is left out when the text of every document
+          was looked at, as far as this search has a use for it. "some" and "none"
+          say that a document with the words may be missing.
+        enum:
+        - some
+        - none
+        type: string
       facets:
         $ref: '#/definitions/Facets'
       limit:

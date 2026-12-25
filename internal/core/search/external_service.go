@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -106,12 +107,19 @@ func (s *ExternalSearchService) Search(ctx context.Context, filter Filter) (*Res
 		facets.Owners = []OwnerFacetValue{}
 	}
 
+	// The index does not hold the text of documents
+	documents := AllDocuments
+	if slices.Contains(filter.Types, ResultTypeAsset) {
+		documents = NoDocuments
+	}
 	return &Response{
 		Results: results,
 		Total:   total,
 		Facets:  facets,
 		Limit:   filter.Limit,
 		Offset:  filter.Offset,
+
+		DocumentsSearched: documents,
 	}, nil
 }
 

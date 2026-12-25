@@ -22,11 +22,19 @@ var searchedSQL = "plugins <@ '{\"" + strings.Join(searchedPlugins, `","`) + "\"
 // textLimit is how long a search waits for the documents that match it, and then for their passages. Past it, and when they cannot be read, it answers without them.
 const textLimit = 250 * time.Millisecond
 
+// documentsLeft is the instance setting that is there until the documents stored by a release that did not search them are filled in.
+const documentsLeft = "search.documents_left"
+
 // foundTexts are assets whose documents have the words of a search, with how well they fit.
 type foundTexts struct {
 	ids   []string
 	ranks []float32
+	// searched says how much was looked at to find them.
+	searched DocumentsSearched
 }
+
+// phraseWindow is how many documents with the words of a phrase are read to see whether they have the phrase. The index knows which words a document has and not where, and reading one takes a small part of what ranking it does.
+const phraseWindow = 4 * structuredResultWindow
 
 // findTexts looks for a search's words in documents, the same time and again however many have them: ranking reads all the words of a page, so it is done for the first structuredResultWindow that the index gives and for no more. counted says that only their number is of use, so they are not ranked and get a fifth of the time.
 func (r *PostgresRepository) findTexts(ctx context.Context, searchQuery string, filter Filter, parsedQuery *query.Query, counted bool) foundTexts {
@@ -41,30 +49,40 @@ func (r *PostgresRepository) findTexts(ctx context.Context, searchQuery string, 
 		clauses, params, _ = r.buildFilterClauses(filter, parsedQuery, params, len(params))
 		from, where = "document_words JOIN search_index ON type = of_type AND entity_id = of_id", where+" AND "+strings.Join(clauses, " AND ")
 	}
-	limit := r.textLimit
-	sql := fmt.Sprintf("SELECT of_id, 0::real FROM %s WHERE words @@ %s('english', $1) AND %s AND %s LIMIT %d", from, fn, searchedSQL, where, structuredResultWindow)
+	limit, rank, phrases := r.textLimit, ranker+"(words, asked, 32)", phraseWindow
 	if counted {
-		limit /= 5
-	} else {
-		sql = fmt.Sprintf("WITH found AS MATERIALIZED (%s) SELECT of_id, %s(words, %s('english', $1), 32) FROM found JOIN document_words USING (of_id) WHERE of_type = 'asset'", sql, ranker, fn)
+		limit, rank, phrases = limit/5, "0::real", structuredResultWindow
 	}
-	var found foundTexts
-	err := r.readTexts(ctx, limit, sql, params, func(rows pgx.CollectableRow) error {
-		var id string
-		var rank float32
-		if err := rows.Scan(&id, &rank); err != nil {
+	// loose is the query without the order of its words, which is for the index. Under a NOT it would leave out more than was asked, so then it is the query itself.
+	found, full := foundTexts{}, false
+	err := r.readTexts(ctx, limit, fmt.Sprintf(`
+		WITH q AS MATERIALIZED (
+			SELECT asked, CASE WHEN asked::text LIKE '%%!%%' THEN asked ELSE regexp_replace(asked::text, '<(-|\d+)>', '&', 'g')::tsquery END AS loose FROM %[1]s('english', $1) asked
+		), most AS MATERIALIZED (SELECT CASE WHEN asked = loose THEN %[2]d ELSE %[3]d END AS n FROM q
+		), found AS MATERIALIZED (
+			SELECT of_id FROM %[4]s WHERE words @@ (SELECT loose FROM q) AND %[5]s AND %[6]s LIMIT (SELECT n FROM most)
+		), fits AS (
+			SELECT of_id, %[7]s AS fit FROM found JOIN document_words USING (of_id), q WHERE of_type = 'asset' AND (asked = loose OR words @@ asked) LIMIT %[2]d
+		)
+		SELECT (SELECT count(*) FROM found) >= n OR EXISTS (SELECT 1 FROM instance_settings WHERE key = '%[8]s'), of_id, fit FROM most LEFT JOIN fits ON TRUE`,
+		fn, structuredResultWindow, phrases, from, searchedSQL, where, rank, documentsLeft), params, func(rows pgx.CollectableRow) error {
+		var id *string
+		var rank *float32
+		if err := rows.Scan(&full, &id, &rank); err != nil || id == nil {
 			return err
 		}
-		found.ids, found.ranks = append(found.ids, id), append(found.ranks, rank)
+		found.ids, found.ranks = append(found.ids, *id), append(found.ranks, *rank)
 		return nil
 	})
-	if err != nil && counted {
+	switch {
+	case err != nil && counted:
 		log.Debug().Err(err).Msg("The number of a search's matches leaves out documents, as they could not be read in time")
-		return foundTexts{}
-	}
-	if err != nil {
+		return foundTexts{searched: NoDocuments}
+	case err != nil:
 		log.Warn().Err(err).Msg("A search answers without the text of documents, as they could not be read in time")
-		return foundTexts{}
+		return foundTexts{searched: NoDocuments}
+	case full && !counted:
+		found.searched = SomeDocuments
 	}
 	return found
 }
@@ -242,6 +260,9 @@ func (f *DocumentFiller) Run(ctx context.Context) error {
 		}
 	}
 	if after == "" {
+		if _, err := f.repo.db.Exec(ctx, `DELETE FROM instance_settings WHERE key = $1`, documentsLeft); err != nil {
+			return fmt.Errorf("noting that all stored documents can be searched: %w", err)
+		}
 		f.done = true
 		return nil
 	}

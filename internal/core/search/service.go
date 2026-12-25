@@ -148,7 +148,18 @@ type Response struct {
 	Facets  *Facets   `json:"facets"`
 	Limit   int       `json:"limit"`
 	Offset  int       `json:"offset"`
+	// DocumentsSearched is left out when the text of every document was looked at, as far as this search has a use for it. "some" and "none" say that a document with the words may be missing.
+	DocumentsSearched DocumentsSearched `json:"documents_searched,omitempty" swaggertype:"string" enums:"some,none"`
 } // @name SearchResponse
+
+// DocumentsSearched says how much of the text of documents a search looked at.
+type DocumentsSearched string
+
+const (
+	AllDocuments  DocumentsSearched = ""
+	SomeDocuments DocumentsSearched = "some"
+	NoDocuments   DocumentsSearched = "none"
+)
 
 type Service interface {
 	Search(ctx context.Context, filter Filter) (*Response, error)
@@ -194,7 +205,7 @@ func (s *service) Search(ctx context.Context, filter Filter) (*Response, error) 
 	}
 
 	// Execute search
-	results, total, facets, err := s.repo.Search(ctx, filter)
+	results, total, facets, documents, err := s.repo.Search(ctx, filter)
 	if err != nil {
 		return nil, fmt.Errorf("searching: %w", err)
 	}
@@ -206,6 +217,8 @@ func (s *service) Search(ctx context.Context, filter Filter) (*Response, error) 
 		Facets:  facets,
 		Limit:   filter.Limit,
 		Offset:  filter.Offset,
+
+		DocumentsSearched: documents,
 	}, nil
 }
 

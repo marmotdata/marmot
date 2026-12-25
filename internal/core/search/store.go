@@ -29,7 +29,7 @@ const (
 )
 
 type Repository interface {
-	Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, error)
+	Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, DocumentsSearched, error)
 	GetMetadata(ctx context.Context, resultType ResultType, ids []string) (map[string]map[string]interface{}, error)
 }
 
@@ -90,7 +90,7 @@ func (r *PostgresRepository) sendSteady(ctx context.Context, sql string, params 
 
 // Search performs a unified search across all entity types using the search_index table.
 // It routes queries to optimized paths based on query characteristics.
-func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, error) {
+func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, DocumentsSearched, error) {
 	start := time.Now()
 
 	ctx, cancel := context.WithTimeout(ctx, DefaultSearchTimeout)
@@ -99,18 +99,18 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 	kindFilters := extractKindFilters(filter.Query)
 	if len(kindFilters) > 0 {
 		if len(kindFilters) == 1 && kindFilters[0] == "__CONTRADICTION__" {
-			return []*Result{}, 0, emptyFacets(), nil
+			return []*Result{}, 0, emptyFacets(), AllDocuments, nil
 		}
 		filter.Types = kindFilters
 	}
 	filter = filter.withVisibleTypes()
 	if len(filter.Types) == 0 {
-		return []*Result{}, 0, emptyFacets(), nil
+		return []*Result{}, 0, emptyFacets(), AllDocuments, nil
 	}
 	hidden, err := r.MirrorAssets(ctx)
 	if err != nil {
 		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
-		return nil, 0, nil, err
+		return nil, 0, nil, AllDocuments, err
 	}
 	filter.HiddenAssets = hidden
 
@@ -124,7 +124,7 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 	if slices.Contains(filter.Types, ResultTypeAsset) {
 		if filter.fold, err = r.foldFor(ctx, parsedQuery.GetFreeText(), filter, parsedQuery); err != nil {
 			r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
-			return nil, 0, nil, err
+			return nil, 0, nil, AllDocuments, err
 		}
 	}
 
@@ -139,19 +139,19 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 	}
 	if err != nil {
 		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
-		return nil, 0, nil, err
+		return nil, 0, nil, AllDocuments, err
 	}
 
 	facets, total, err := r.buildFacetsParallel(ctx, parsedQuery.GetFreeText(), filter, parsedQuery)
 	if err != nil {
 		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
-		return nil, 0, nil, fmt.Errorf("building facets: %w", err)
+		return nil, 0, nil, AllDocuments, fmt.Errorf("building facets: %w", err)
 	}
 
 	r.NameMatchedColumns(ctx, parsedQuery.GetFreeText(), results)
 
 	r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), true)
-	return results, total, facets, nil
+	return results, total, facets, filter.texts.searched, nil
 }
 
 // page reads the results that a filter asks for.

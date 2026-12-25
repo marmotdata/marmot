@@ -86,7 +86,12 @@ CREATE OR REPLACE TRIGGER document_words_index_update AFTER UPDATE ON search_ind
     FOR EACH ROW WHEN (NEW.type = 'asset' AND (OLD.name, OLD.mrn) IS DISTINCT FROM (NEW.name, NEW.mrn))
     EXECUTE FUNCTION document_words_on_index();
 
+-- Until the documents that are stored already are filled in, a search says that it did not look at all of them
+INSERT INTO instance_settings (key, value) SELECT 'search.documents_left', 'true' WHERE EXISTS (SELECT 1 FROM documentation) ON CONFLICT (key) DO NOTHING;
+
 ---- create above / drop below ----
+
+DELETE FROM instance_settings WHERE key = 'search.documents_left';
 
 DROP TRIGGER IF EXISTS document_words_index_update ON search_index;
 DROP TRIGGER IF EXISTS document_words_index_insert ON search_index;

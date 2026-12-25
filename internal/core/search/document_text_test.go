@@ -141,11 +141,15 @@ func TestASearchDoesNotWaitForDocuments(t *testing.T) {
 	_, err = tx.Exec(t.Context(), `LOCK TABLE document_words`)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"orders"}, namesOf(t, svc, Filter{Query: "orders"}), "what is found by name comes all the same")
-	assert.Equal(t, 1, func() int {
-		resp, err := svc.Search(t.Context(), Filter{Query: "orders", Limit: 1})
+	for query, total := range map[string]int{"orders": 1, "customers": 0} {
+		resp, err := svc.Search(t.Context(), Filter{Query: query, Limit: 1})
 		require.NoError(t, err)
-		return resp.Total
-	}(), "a page that names fill")
+		assert.Equal(t, total, resp.Total)
+		assert.Equal(t, NoDocuments, resp.DocumentsSearched, query)
+	}
+	resp, err := svc.Search(t.Context(), Filter{Query: "customers", Types: []ResultType{ResultTypeGlossary}})
+	require.NoError(t, err)
+	assert.Equal(t, AllDocuments, resp.DocumentsSearched, "terms have no documents")
 
 	require.NoError(t, tx.Rollback(t.Context()))
 	repo.textLimit = time.Minute
@@ -168,11 +172,29 @@ func TestACommonWordIsRankedInAWindowOnly(t *testing.T) {
 	resp, err := svc.Search(t.Context(), Filter{Query: "orders"})
 	require.NoError(t, err)
 	assert.Equal(t, structuredResultWindow, resp.Total)
+	assert.Equal(t, SomeDocuments, resp.DocumentsSearched)
 	for _, filter := range []Filter{{Query: "orders", AssetTypes: []string{"Issue"}}, {Query: `orders @type = "Issue"`}} {
 		resp, err = svc.Search(t.Context(), filter)
 		require.NoError(t, err)
 		assert.Equal(t, 10, resp.Total, "a filter is looked at before the window is full")
+		assert.Equal(t, AllDocuments, resp.DocumentsSearched)
 	}
+}
+
+func TestThePhraseIsLookedForAmongTheDocumentsWithItsWords(t *testing.T) {
+	t.Parallel()
+	db := pgtest.TempDB(t)
+	for i := range 20 {
+		documented(t, db, fmt.Sprintf("p%02d", i), fmt.Sprintf("Note %d", i), "github", "The scheme for loyalty, stage 7 of orders")
+	}
+	documented(t, db, "q1", "Rewards", "github", "The loyalty scheme reads orders_7")
+	repo := NewPostgresRepository(db, quietRecorder{})
+	repo.textLimit = time.Minute
+	svc := NewService(repo)
+	assert.Equal(t, []string{"Rewards"}, namesOf(t, svc, Filter{Query: `"loyalty scheme"`}))
+	assert.Equal(t, []string{"Rewards"}, namesOf(t, svc, Filter{Query: "orders_7"}))
+	assert.Len(t, namesOf(t, svc, Filter{Query: `scheme -"loyalty scheme"`, Limit: 50}), 20, "the order of the words counts under a minus too")
+	assert.Len(t, namesOf(t, svc, Filter{Query: "loyalty scheme", Limit: 50}), 21)
 }
 
 func TestDocumentsStoredBeforeAreFilledIn(t *testing.T) {
@@ -188,6 +210,18 @@ func TestDocumentsStoredBeforeAreFilledIn(t *testing.T) {
 		require.NoError(t, db.QueryRow(t.Context(), `SELECT count(*) FROM document_words`).Scan(&n))
 		return n
 	}
+
+	_, err = db.Exec(t.Context(), `INSERT INTO instance_settings (key, value) VALUES ($1, 'true')`, documentsLeft)
+	require.NoError(t, err)
+	searched := func() DocumentsSearched {
+		repo := NewPostgresRepository(db, quietRecorder{})
+		repo.textLimit = time.Minute
+		resp, err := NewService(repo).Search(t.Context(), Filter{Query: "nowhere"})
+		require.NoError(t, err)
+		assert.Empty(t, resp.Results)
+		return resp.DocumentsSearched
+	}
+	assert.Equal(t, SomeDocuments, searched())
 
 	// One that is being saved holds up neither the others nor the save
 	tx, err := db.Begin(t.Context())
@@ -205,6 +239,7 @@ func TestDocumentsStoredBeforeAreFilledIn(t *testing.T) {
 	assert.Equal(t, documentsAtOnce+3, kept())
 	require.NoError(t, filler.Run(t.Context()))
 	assert.True(t, filler.done, "it looks no more once it finds nothing")
+	assert.Equal(t, AllDocuments, searched())
 }
 
 func TestAPassageBeginsWithItsSentence(t *testing.T) {
