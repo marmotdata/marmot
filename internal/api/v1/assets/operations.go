@@ -29,6 +29,8 @@ type AssetResponse struct {
 	SizeBytes *int64 `json:"size_bytes,omitempty"`
 	// FieldAnnotations are the markers people set on schema fields, merged by the UI onto the fields the schema describes.
 	FieldAnnotations []assetdetail.FieldAnnotation `json:"field_annotations,omitempty"`
+	// PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.
+	PersonalColumns []PersonalColumn `json:"personal_columns,omitempty"`
 	// ColumnFacts are what Marmot counted in the table's columns by itself, each with when; absent for a source it does not check and for callers without an account.
 	ColumnFacts []tablefacts.Measured `json:"column_facts,omitempty"`
 	// Joins are what the table's columns refer to by Marmot's own count, where nobody declared it; only those to tables the caller may view.
@@ -284,8 +286,11 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 		annotations, err := h.details.ListFieldAnnotations(r.Context(), result.ID)
 		if err != nil {
 			log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get field annotations")
-		} else if len(annotations) > 0 {
-			resp.FieldAnnotations = annotations
+		} else {
+			if len(annotations) > 0 {
+				resp.FieldAnnotations = annotations
+			}
+			resp.PersonalColumns = personalColumns(result, annotations)
 		}
 	}
 	facts, err := h.tableFacts(r, result)

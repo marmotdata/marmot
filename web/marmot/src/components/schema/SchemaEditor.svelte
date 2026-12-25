@@ -11,7 +11,15 @@
 	import { resolve } from '$app/paths';
 	import { toast } from '@marmotdata/elements/toast.js';
 	import { knowledgeAbout, type KnowledgeAboutItem } from '#lib/knowledge/api.ts';
-	import { inRow, knownColumns, NOTHING, withKey } from './columnFacts.ts';
+	import {
+		inRow,
+		isPlaced,
+		knownColumns,
+		NOTHING,
+		withKey,
+		withPersonal,
+		plainPath
+	} from './columnFacts.ts';
 	import ColumnFactsPanel from './ColumnFactsPanel.svelte';
 	import ColumnRowFacts from './ColumnRowFacts.svelte';
 	import './schemaOutline.ts';
@@ -63,11 +71,35 @@
 
 	let annotations = $derived((asset.field_annotations ?? []).filter((a) => a.schema === activeKey));
 	let keyColumns = $derived(asset.table_facts?.key ?? []);
+	const PERSONAL_BY = {
+		name: m.schema_personal_by_name,
+		label: m.schema_personal_by_label,
+		description: m.schema_personal_by_description,
+		field: m.schema_personal_by_field,
+		schema: m.schema_personal_by_schema
+	};
+	let personal = $derived(
+		new Map<string, keyof typeof PERSONAL_BY>([
+			// Marmot goes by the path alone, so a mark in one schema holds in the others. One that is here as well can be taken back here.
+			...(asset.field_annotations ?? [])
+				.filter(
+					(a) =>
+						a.pii &&
+						a.schema !== activeKey &&
+						!annotations.some((own) => own.pii && plainPath(own.path) === plainPath(a.path))
+				)
+				.map((a) => [plainPath(a.path), 'schema'] as const),
+			...(asset.personal_columns ?? []).map((c) => [plainPath(c.path), c.by] as const)
+		])
+	);
 	let columns = $derived(
 		parsed
 			? withKey(
-					applyAnnotations(parsed.columns, annotations, (id) =>
-						resolve('/glossary/[[id]]', { id })
+					withPersonal(
+						applyAnnotations(parsed.columns, annotations, (id) =>
+							resolve('/glossary/[[id]]', { id })
+						),
+						personal
 					),
 					keyColumns
 				)
@@ -78,6 +110,7 @@
 	let words = $state<KnowledgeAboutItem[]>([]);
 	let openField = $state('');
 	let changingFact = $state(false);
+	let savingMarks = $state(0);
 	let factsPanel = $state<HTMLElement>();
 	let known = $derived(
 		knownColumns(
@@ -101,6 +134,8 @@
 			: columns
 	);
 	let openKnown = $derived(known.get(openField));
+	let personalBy = $derived(personal.get(plainPath(openField)));
+	let unplaced = $derived(!!openField && !!parsed && !isPlaced(parsed.source, openField));
 	let provider = $derived(asset.providers?.[0] ?? m.schema_known_source());
 	// What points at the table stands on the first column of its key
 	let isKey = $derived(keyColumns[0]?.toLowerCase() === openField.toLowerCase());
@@ -131,6 +166,7 @@
 	async function changeFact(method: 'DELETE' | 'PUT', line: string) {
 		// The page may be on another table by the time of the answer
 		const of = asset;
+		const turn = ++asked;
 		changingFact = true;
 		try {
 			const response = await fetchApi(
@@ -139,9 +175,7 @@
 			);
 			const data = await response.json().catch(() => ({}));
 			if (!response.ok) throw new Error(data.error || m.schema_error_unknown());
-			of.column_facts = data.column_facts ?? [];
-			of.joins = data.joins ?? [];
-			of.table_facts = data.table_facts;
+			if (isNewest(of, turn)) takeFacts(of, data);
 		} catch (err) {
 			toasts.error(
 				m.schema_field_saved_error({
@@ -190,6 +224,7 @@
 			}
 			schemas = updated;
 			asset.schema = updated;
+			void readMarks();
 			return true;
 		} catch (err) {
 			toasts.error(
@@ -241,6 +276,47 @@
 		if (e.detail.value === 'delete') deleteDialog?.show();
 	}
 
+	// Answers can come in another order than they were asked for. One that comes after a later one's may know less or more, so both are left for a new look.
+	let asked = 0;
+	let answered = 0;
+	function isNewest(of: Asset, turn: number): boolean {
+		if (of !== asset) return true;
+		if (turn < answered) {
+			void readMarks();
+			return false;
+		}
+		answered = turn;
+		return true;
+	}
+
+	function takeFacts(of: Asset, data: Partial<Asset>) {
+		of.column_facts = data.column_facts ?? [];
+		of.joins = data.joins ?? [];
+		of.table_facts = data.table_facts;
+	}
+
+	function takeMarks(
+		of: Asset,
+		turn: number,
+		data: Partial<Asset> & { annotations?: FieldAnnotation[] }
+	) {
+		if (!isNewest(of, turn)) return;
+		of.field_annotations = data.annotations ?? [];
+		of.personal_columns = data.personal_columns;
+		takeFacts(of, data);
+	}
+
+	// What is told of the columns goes by the schema as well
+	async function readMarks() {
+		const of = asset;
+		const turn = ++asked;
+		const response = await fetchApi(`/assets/field-annotations/${encodeURIComponent(of.id)}`).catch(
+			() => undefined
+		);
+		const data = response?.ok ? await response.json().catch(() => undefined) : undefined;
+		if (data) takeMarks(of, turn, data);
+	}
+
 	async function setField(
 		path: string,
 		change: Partial<Record<'pii' | 'certified', boolean>> & {
@@ -249,16 +325,20 @@
 		},
 		schema = activeKey
 	) {
-		if (!asset?.id || !path) return false;
+		// The page may be on another table by the time of the answer
+		const of = asset;
+		if (!of?.id || !path) return false;
+		const turn = ++asked;
+		if (change.pii !== undefined) savingMarks++;
 		try {
-			const response = await fetchApi(`/assets/field-annotations/${encodeURIComponent(asset.id)}`, {
+			const response = await fetchApi(`/assets/field-annotations/${encodeURIComponent(of.id)}`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ schema, path, ...change })
 			});
 			const data = await response.json().catch(() => ({}));
 			if (!response.ok) throw new Error(data.error || m.schema_error_unknown());
-			asset.field_annotations = (data.annotations ?? []) as FieldAnnotation[];
+			takeMarks(of, turn, data);
 			return true;
 		} catch (err) {
 			toasts.error(
@@ -267,6 +347,8 @@
 				})
 			);
 			return false;
+		} finally {
+			if (change.pii !== undefined) savingMarks--;
 		}
 	}
 
@@ -463,6 +545,9 @@
 					onmm-select-field={(e: CustomEvent<MmSelectFieldDetail>) => (openField = e.detail.path)}
 					known={knownPaths}
 					kept={keptPaths}
+					fixed={personalBy ? PERSONAL_BY[personalBy]() : ''}
+					unsure={unplaced ? m.schema_personal_unsure() : ''}
+					saving={savingMarks > 0}
 				>
 					{#each knownRows as [path, k] (path)}
 						<span {...{ slot: `row:${path}` }}>

@@ -96,3 +96,48 @@ export function shareOf(part: number, whole: number): string {
 	if (share > 0 && share < 0.01) return `<${of(0.01)}`;
 	return share < 1 && share > 0.99 ? `>${of(0.99)}` : of(share);
 }
+
+/** The path of a field as the server names it, without the signs of lists. */
+export const plainPath = (path: string): string => path.replaceAll('[]', '').toLowerCase();
+
+/** Shows the columns that Marmot treats as personal data as such, which is no mark that anybody set. */
+export function withPersonal(
+	columns: SchemaColumn[],
+	personal: ReadonlyMap<string, string>
+): SchemaColumn[] {
+	if (!personal.size) return columns;
+	const walk = (cols: SchemaColumn[], prefix: string): SchemaColumn[] =>
+		cols.map((c) => {
+			const path = prefix ? `${prefix}.${c.name}` : c.name;
+			const next = { ...c };
+			if (personal.has(plainPath(path))) next.pii = true;
+			if (c.fields) next.fields = walk(c.fields, path);
+			return next;
+		});
+	return walk(columns, '');
+}
+
+/** Whether the server reads a field of the schema document under the name that the page gives it. It does not for a protobuf message, what a $ref leads to or an Avro record, and then nothing is known of whether the field is personal data. */
+export function isPlaced(source: unknown, path: string): boolean {
+	const record = (v: unknown) =>
+		v && typeof v === 'object' ? (v as Record<string, unknown>) : undefined;
+	const leads = (name: unknown, child: unknown, rest: string): boolean => {
+		if (typeof name !== 'string' || !name) return false;
+		const own = plainPath(name);
+		return rest === own || (rest.startsWith(`${own}.`) && walk(child, rest.slice(own.length + 1)));
+	};
+	const walk = (doc: unknown, rest: string): boolean => {
+		if (Array.isArray(doc))
+			return doc.some((item) => leads(record(item)?.column_name || record(item)?.name, item, rest));
+		const held = record(doc);
+		if (!held) return false;
+		return (
+			(!Array.isArray(held.properties) &&
+				Object.entries(record(held.properties) ?? {}).some(([name, p]) => leads(name, p, rest))) ||
+			[held.fields, held.columns].some((list) => Array.isArray(list) && walk(list, rest)) ||
+			walk(held.items, rest) ||
+			walk(held.type, rest)
+		);
+	};
+	return walk(source, plainPath(path));
+}

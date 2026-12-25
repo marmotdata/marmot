@@ -15,6 +15,10 @@ import (
 // FieldAnnotationsResponse lists the annotated fields of an asset.
 type FieldAnnotationsResponse struct {
 	Annotations []assetdetail.FieldAnnotation `json:"annotations"`
+	// PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.
+	PersonalColumns []PersonalColumn `json:"personal_columns,omitempty"`
+	// What is told of a table's columns goes by the marks as well: the values of a personal one are not.
+	TableFactsResponse
 } // @name FieldAnnotationsResponse
 
 func (h *Handler) detailRoutes() []common.Route {
@@ -100,7 +104,7 @@ func (h *Handler) getTabCounts(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary List field annotations
-// @Description Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. The asset response carries the same list as field_annotations.
+// @Description Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. With them come the columns that Marmot treats as personal data and what it counted, both of which go by the markers. The asset response carries the same, the list as field_annotations.
 // @Tags assets
 // @Produce json
 // @Param id path string true "Asset ID"
@@ -122,7 +126,11 @@ func (h *Handler) listFieldAnnotations(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
-	common.RespondJSON(w, http.StatusOK, FieldAnnotationsResponse{Annotations: annotations})
+	facts, err := h.tableFacts(r, a)
+	if err != nil {
+		log.Warn().Err(err).Str("asset_id", a.ID).Msg("Failed to get all that is known of the asset as a table")
+	}
+	common.RespondJSON(w, http.StatusOK, FieldAnnotationsResponse{annotations, personalColumns(a, annotations), facts})
 }
 
 // @Summary Set a field annotation

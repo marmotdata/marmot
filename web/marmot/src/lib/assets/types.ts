@@ -61,6 +61,8 @@ export interface Asset {
 	popularity?: number;
 	/** Markers people set on schema fields, merged onto the outline by schema key and dotted path. */
 	field_annotations?: FieldAnnotation[];
+	/** The columns that Marmot treats as personal data by itself, whatever is marked. */
+	personal_columns?: PersonalColumn[];
 	/** What Marmot counted in the table's columns; absent for a source it does not count. */
 	column_facts?: ColumnFact[];
 	/** What the columns refer to by Marmot's own count, where the source declares nothing. */
@@ -196,4 +198,10 @@ export interface Filters {
 	providers: string[];
 	tags: string[];
 	updatedAfter?: string;
+}
+
+/** A column that Marmot treats as personal data by itself, and what tells it so: its name, a tag or term, its description, or a field in or above it. */
+export interface PersonalColumn {
+	path: string;
+	by: 'name' | 'label' | 'description' | 'field';
 }

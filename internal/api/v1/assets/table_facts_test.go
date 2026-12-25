@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -55,24 +56,28 @@ func TestSomebodyWhoMayEditATableTurnsOffWhatWasCounted(t *testing.T) {
 	who := people{may: map[string]bool{"assets:view": true}}
 	h := (&Handler{assetService: service, userService: who, config: &config.Config{}}).WithDetails(details).
 		WithMeasured(tablefacts.NewReader(db, service, details, nothingMarked{}))
-	call := func(method, line string) (int, TableFactsResponse) {
+	ask := func(method, path, body string, out any) int {
 		mux := http.NewServeMux()
 		for _, route := range h.Routes() {
 			handler := route.Handler
 			for i := len(route.Middleware) - 1; i >= 0; i-- {
 				handler = route.Middleware[i](handler)
 			}
-			if route.Path == "/api/v1/assets/table-facts/{id}/{line}" {
+			if strings.HasPrefix(route.Path, "/api/v1/assets/table-facts/") || strings.HasPrefix(route.Path, "/api/v1/assets/field-annotations/") {
 				mux.HandleFunc(route.Method+" "+route.Path, handler)
 			}
 		}
-		r := httptest.NewRequest(method, "/api/v1/assets/table-facts/"+id+"/"+line, nil)
+		r := httptest.NewRequest(method, "/api/v1/assets/"+path, strings.NewReader(body))
 		r.Header.Set("X-API-Key", "k")
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, r)
+		_ = json.Unmarshal(rec.Body.Bytes(), out)
+		return rec.Code
+	}
+	call := func(method, line string) (int, TableFactsResponse) {
 		var out TableFactsResponse
-		_ = json.Unmarshal(rec.Body.Bytes(), &out)
-		return rec.Code, out
+		code := ask(method, "table-facts/"+id+"/"+line, "", &out)
+		return code, out
 	}
 	a, err := service.Get(t.Context(), id)
 	require.NoError(t, err)
@@ -102,4 +107,29 @@ func TestSomebodyWhoMayEditATableTurnsOffWhatWasCounted(t *testing.T) {
 	assert.Len(t, out.ColumnFacts, 1)
 	code, _ = call(http.MethodPut, "another")
 	assert.Equal(t, http.StatusNotFound, code)
+
+	// The answer to a mark says what the column is and is told since
+	mark := func(body string) FieldAnnotationsResponse {
+		var out FieldAnnotationsResponse
+		require.Equal(t, http.StatusOK, ask(http.MethodPut, "field-annotations/"+id, body, &out))
+		return out
+	}
+	_, err = db.Exec(t.Context(), `INSERT INTO asset_facts (asset_id, field_path, kind, fact, column_type, source) VALUES ($1, 'qty', 'values', '{"rows":100,"values":[{"value":"7","rows":60}]}', 'integer', 'shop')`, id)
+	require.NoError(t, err)
+	values := func(out FieldAnnotationsResponse) int {
+		n := 0
+		for _, f := range out.ColumnFacts {
+			n += len(f.Values)
+		}
+		return n
+	}
+	certified := mark(`{"schema":"columns","path":"qty","certified":true}`)
+	require.Equal(t, 1, values(certified))
+	assert.False(t, certified.Annotations[0].PII, "nobody marked it")
+	assert.Empty(t, certified.PersonalColumns)
+	assert.Zero(t, values(mark(`{"schema":"columns","path":"qty","pii":true}`)))
+	assert.Empty(t, mark(`{"schema":"columns","path":"qty","pii":false}`).PersonalColumns)
+	described := mark(`{"schema":"columns","path":"qty","description":"their home address"}`)
+	assert.Equal(t, []PersonalColumn{{Path: "qty", By: "description"}}, described.PersonalColumns)
+	assert.False(t, described.Annotations[0].PII)
 }

@@ -1,5 +1,6 @@
 import { css } from 'lit';
 import { MmSchemaTable } from '@marmotdata/elements/classes/schema-table.js';
+import type { MmSwitch } from '@marmotdata/elements/classes/switch.js';
 
 /**
  * The design system's schema outline with room for what is known of a field: a slot `row:<path>` under a field's name for each path in `known`, and a slot `field` in the open field's panel, which is there only while it is filled.
@@ -27,8 +28,14 @@ export class SchemaOutline extends MmSchemaTable {
 			.row .line2:not(:has(> :not(.desc.none))) {
 				display: none;
 			}
-			.panel section[hidden] {
+			.panel [hidden] {
 				display: none;
+			}
+			.fixed {
+				color: var(--mm-text-2);
+			}
+			.marker::part(description) {
+				padding-inline-start: 0;
 			}
 			.panel {
 				scroll-margin-block-start: var(--space-12);
@@ -52,6 +59,9 @@ export class SchemaOutline extends MmSchemaTable {
 
 	#known: ReadonlySet<string> = new Set();
 	#kept: ReadonlySet<string> = new Set();
+	#fixed = '';
+	#unsure = '';
+	#saving = false;
 
 	/** The paths of the fields that something is known of. */
 	get known(): ReadonlySet<string> {
@@ -69,6 +79,58 @@ export class SchemaOutline extends MmSchemaTable {
 	set kept(paths: ReadonlySet<string>) {
 		this.#kept = paths;
 		this.requestUpdate();
+	}
+
+	/** Why the open field counts as personal data whatever is switched, or nothing when that is up to people. */
+	get fixed(): string {
+		return this.#fixed;
+	}
+	set fixed(why: string) {
+		this.#fixed = why;
+		this.requestUpdate();
+	}
+
+	/** Whether a mark of personal data is being saved. The outline knows that as well, but does not set its switch again after this has. */
+	get saving(): boolean {
+		return this.#saving;
+	}
+	set saving(is: boolean) {
+		this.#saving = is;
+		this.requestUpdate();
+	}
+
+	/** Why Marmot can't tell whether the open field is personal data, or nothing when it can. A switch that is off then says so, and a reader is told nothing. */
+	get unsure(): string {
+		return this.#unsure;
+	}
+	set unsure(why: string) {
+		this.#unsure = why;
+		this.requestUpdate();
+	}
+
+	#fixPersonal(panel: Element): void {
+		const control = panel.querySelector<MmSwitch>('mm-switch.marker');
+		if (control) {
+			control.disabled = !!this.#fixed || this.#saving;
+			control.description = this.#fixed || (control.checked ? '' : this.#unsure);
+		}
+		const list = panel.querySelector('dl');
+		// Certified stands after it, for a reader only where the field is
+		const last = control || list?.querySelector('mm-tag[variant="certified"]') ? -2 : -1;
+		const label = [...(list?.querySelectorAll('dt') ?? [])].at(last);
+		const marked = !!list?.querySelector('mm-tag[variant="pii"]');
+		for (const part of [label, label?.nextElementSibling])
+			part?.toggleAttribute('hidden', !!this.#unsure && !control && !marked);
+		// Whoever may not edit has a tag in the place of the switch
+		const place = control
+			? undefined
+			: panel.querySelector('dl mm-tag[variant="pii"]')?.closest('dd');
+		const said = panel.querySelector('.fixed');
+		if (!place || !this.#fixed) return said?.remove();
+		const note = said ?? document.createElement('div');
+		note.className = 'fixed';
+		note.textContent = this.#fixed;
+		if (note.parentElement !== place) place.append(note);
 	}
 
 	protected override updated(changed?: Map<PropertyKey, unknown>): void {
@@ -94,6 +156,7 @@ export class SchemaOutline extends MmSchemaTable {
 		}
 		const panel = this.renderRoot.querySelector('.panel');
 		if (!panel) return;
+		this.#fixPersonal(panel);
 		if (!panel.querySelector('.known')) {
 			// After the description, which stays as near as it is without this
 			const section = document.createElement('section');

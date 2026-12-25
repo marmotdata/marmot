@@ -2,7 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Asset } from '#lib/assets/types.ts';
 import type { KnowledgeAboutItem } from '#lib/knowledge/api.ts';
-import { inRow, knownColumns, referenced, shareOf, valueText, withKey } from './columnFacts.ts';
+import {
+	inRow,
+	isPlaced,
+	knownColumns,
+	plainPath,
+	referenced,
+	shareOf,
+	valueText,
+	withKey,
+	withPersonal
+} from './columnFacts.ts';
 
 const count = {
 	id: 'a',
@@ -78,4 +88,55 @@ test('marks the columns of the key', () => {
 		marked.map((c) => !!c.primaryKey),
 		[true, false]
 	);
+});
+
+test('a column that Marmot treats as personal shows as such, nested or in a list, and the others stay as they were', () => {
+	const columns = [
+		{ name: 'id', type: 'integer' },
+		{ name: 'Email', type: 'text' },
+		{
+			name: 'orders[]',
+			type: 'record',
+			fields: [
+				{ name: 'phone', type: 'text' },
+				{ name: 'total', type: 'numeric', pii: true }
+			]
+		}
+	];
+	const shown = withPersonal(
+		columns,
+		new Map([plainPath('email'), plainPath('orders.phone')].map((p) => [p, 'name']))
+	);
+	assert.deepEqual(
+		shown.map((c) => !!c.pii),
+		[false, true, false]
+	);
+	assert.deepEqual(
+		shown[2].fields?.map((c) => !!c.pii),
+		[true, true]
+	);
+	assert.equal('pii' in columns[1], false);
+	assert.equal(withPersonal(columns, new Map()), columns);
+});
+
+test('a field is placed only where the server reads it under the same name', () => {
+	assert.ok(isPlaced([{ column_name: 'Email' }, { name: 'a.b' }], 'email'));
+	assert.ok(isPlaced([{ column_name: 'Email' }, { name: 'a.b' }], 'a.b'));
+	const nested = {
+		properties: {
+			contact: { properties: { email: { type: 'string' } } },
+			orders: { type: 'array', items: { properties: { total: {} } } },
+			owner: { $ref: '#/$defs/person' }
+		},
+		$defs: { person: { properties: { email: {} } } }
+	};
+	assert.ok(isPlaced(nested, 'contact.email'));
+	assert.ok(isPlaced(nested, 'orders[].total'));
+	assert.equal(isPlaced(nested, 'email'), false);
+	assert.equal(isPlaced(nested, 'owner.email'), false);
+	const avro = { type: 'record', name: 'Order', fields: [{ name: 'email', type: 'string' }] };
+	assert.ok(isPlaced(avro, 'email'));
+	assert.equal(isPlaced(avro, 'Order.email'), false);
+	// Protobuf is no JSON, so it has no document
+	assert.equal(isPlaced(undefined, 'email'), false);
 });
