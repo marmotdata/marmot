@@ -23,6 +23,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -438,7 +439,7 @@ func (s *service) Stats(ctx context.Context, filter StatsFilter) (*Stats, error)
 // with the authorizer, records the attempt, executes, and attaches
 // the catalog context of every referenced asset. Denied queries are
 // recorded too, and so are statements that could not be planned.
-func (s *service) Query(ctx context.Context, principal auth.Principal, input QueryInput, client string) (*QueryResult, error) {
+func (s *service) Query(ctx context.Context, principal auth.Principal, input QueryInput, client string) (result *QueryResult, err error) {
 	if err := s.validator.Struct(input); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
@@ -512,6 +513,17 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 		return nil, err
 	}
 
+	// The query log would otherwise have it run for ever. Its reason stays the one it was let through for, since the source is not to blame
+	defer fault.Caught(fault.About{"query_id": record.ID, "source": source.Name}, "Running a query failed", func() {
+		result, err = nil, fault.Err
+		msg := fault.Err.Error()
+		var receipt *RunnerReceipt
+		if _, served := runner.(servedRunner); served {
+			receipt = &RunnerReceipt{Status: ReceiptMissing, Problem: "Marmot broke off before it read the receipt"}
+		}
+		s.complete(ctx, record.ID, QueryOutcome{Status: StatusFailed, Error: &msg, Receipt: receipt})
+	})
+
 	progress := s.running.add(record.ID, cancel)
 	defer s.running.remove(record.ID)
 
@@ -536,22 +548,25 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 		Context:      assetContext,
 		Receipt:      receipt,
 	})
-
-	// Refresh the source's catalog off the back of real usage, so a
-	// query-only source populates itself and busy sources stay current.
-	// Async and rate-limited, so it never adds to query latency.
-	if source.IngestOnQuery {
-		s.ingest.maybeTrigger(source.ID)
-	}
-	if input.Consumer != "" {
-		s.consumers.recordFor(input.Consumer, resources)
-	} else {
-		s.consumers.record(principal, resources)
-	}
-
 	result.QueryID = record.ID
 	result.ReferencedMRNs, result.WholeSource = resources, wholeSource
 	result.Context = assetContext
+
+	// The query is over and logged, so nothing that goes wrong from here may take its answer away
+	_ = fault.Try(fault.About{"query_id": record.ID, "source": source.Name}, "Following up a finished query failed", func() error {
+		// Refresh the source's catalog off the back of real usage, so a
+		// query-only source populates itself and busy sources stay current.
+		// Async and rate-limited, so it never adds to query latency.
+		if source.IngestOnQuery {
+			s.ingest.maybeTrigger(source.ID)
+		}
+		if input.Consumer != "" {
+			s.consumers.recordFor(input.Consumer, resources)
+		} else {
+			s.consumers.record(principal, resources)
+		}
+		return nil
+	})
 	return result, nil
 }
 

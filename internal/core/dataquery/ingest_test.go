@@ -89,3 +89,17 @@ func TestIngestThrottleNilTriggerIsNoop(t *testing.T) {
 	th := newIngestThrottle(nil, 0, 0)
 	th.maybeTrigger("src-1") // must not panic
 }
+
+type brokenTrigger struct{ called chan struct{} }
+
+func (b brokenTrigger) TriggerIngest(context.Context, string) error {
+	close(b.called)
+	panic("ingest")
+}
+
+func TestAnIngestThatPanicsStopsNothingElse(t *testing.T) {
+	trig := brokenTrigger{make(chan struct{})}
+	newIngestThrottle(trig, 0, 0).maybeTrigger("src-1")
+	waitFor(t, trig.called)
+	time.Sleep(20 * time.Millisecond)
+}

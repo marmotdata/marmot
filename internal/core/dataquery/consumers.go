@@ -10,6 +10,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
 )
@@ -63,6 +64,7 @@ func (c *consumerRecorder) record(principal auth.Principal, mrns []string) {
 		return
 	}
 	go func() {
+		defer fault.Caught(nil, "Recording who read a table failed")
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		agentMRN, err := c.ensureAgent(ctx, principal)
@@ -84,6 +86,7 @@ func (c *consumerRecorder) recordFor(consumer string, mrns []string) {
 		return
 	}
 	go func() {
+		defer fault.Caught(nil, "Recording who read a table failed")
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		c.writeEdges(ctx, consumer, due)

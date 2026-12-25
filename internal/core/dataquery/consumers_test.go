@@ -126,3 +126,20 @@ func TestConsumerRecorderNeverTakesAnAgentMarmotRunsForAnAccount(t *testing.T) {
 	assert.Equal(t, "mrn://asset/agent/marmot/test-agent", edges.snapshot()[0].Target)
 	assert.Len(t, assets.created, 1)
 }
+
+type brokenLineage struct{ called chan struct{} }
+
+func (b brokenLineage) BatchObservedLineage(context.Context, []lineage.ObservedEdge) error {
+	b.called <- struct{}{}
+	panic("lineage")
+}
+
+func TestARecordThatPanicsStopsNothingElse(t *testing.T) {
+	lin := brokenLineage{make(chan struct{}, 2)}
+	rec := newConsumerRecorder(&agentAssets{}, lin, time.Hour)
+	rec.record(fakePrincipal{canQuery: true}, []string{ordersMRN})
+	<-lin.called
+	rec.recordFor("mrn://dashboard/x/y", []string{ordersMRN})
+	<-lin.called
+	time.Sleep(20 * time.Millisecond)
+}

@@ -20,6 +20,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/notification"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -797,4 +798,51 @@ func TestTagAndOwnerOfAPartitionStayInTheQueryContext(t *testing.T) {
 	}
 	assert.Contains(t, tags, "do-not-use")
 	assert.Contains(t, owners, "Ada")
+}
+
+type brokenStream struct{ pluginsdk.QueryStream }
+
+func (brokenStream) Recv() (*pluginsdk.QueryResultChunk, error) { panic("SELECT card") }
+func (brokenStream) Close() error                               { return nil }
+
+type brokenRunner struct{ *fakeRunner }
+
+func (brokenRunner) ExecuteQuery(context.Context, string, map[string]any, pluginsdk.QueryRequest) (pluginsdk.QueryStream, error) {
+	return brokenStream{}, nil
+}
+
+type brokenAssets struct{ *fakeAssets }
+
+func (brokenAssets) GetByMRNs(context.Context, []string) (map[string]*asset.Asset, error) {
+	panic("SELECT card")
+}
+
+func TestAQueryThatPanicsIsLoggedAsFailed(t *testing.T) {
+	for name, change := range map[string]func(*fixture) (asset.Service, QueryRunner){
+		"reading its rows":      func(f *fixture) (asset.Service, QueryRunner) { return f.assets, brokenRunner{f.runner} },
+		"looking up its tables": func(f *fixture) (asset.Service, QueryRunner) { return brokenAssets{f.assets}, f.runner },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			assets, runner := change(f)
+			f.svc = NewService(f.repo, f.sources, assets, runner, f.trigger, nil, Options{QueryTimeout: time.Minute, MaxRowsDefault: 100, MaxRowsCap: 1000})
+			_, err := f.svc.Query(context.Background(), fakePrincipal{canQuery: true}, QueryInput{Source: "warehouse", Statement: "SELECT card FROM orders"}, ClientMCP)
+			require.ErrorIs(t, err, fault.Err)
+			assert.NotErrorIs(t, err, ErrQueryFailed, "nothing is wrong with the statement")
+			q := f.repo.only(t)
+			assert.Equal(t, StatusFailed, q.Status, "and not running for ever")
+			require.NotNil(t, q.Error)
+			assert.Contains(t, *q.Error, "inside Marmot")
+			assert.NotEqual(t, ReasonSourceError, q.OutcomeReason, "nor with the source")
+		})
+	}
+}
+
+func TestAFinishedQueryKeepsItsAnswerWhenWhatFollowsPanics(t *testing.T) {
+	f := newFixture(t)
+	f.svc.(*service).ingest = nil
+	res, err := f.svc.Query(context.Background(), fakePrincipal{canQuery: true}, QueryInput{Source: "warehouse", Statement: "SELECT id FROM orders"}, ClientMCP)
+	require.NoError(t, err)
+	assert.EqualValues(t, 3, res.RowCount)
+	assert.Equal(t, StatusCompleted, f.repo.only(t).Status, "and is not logged twice")
 }
