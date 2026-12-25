@@ -12,11 +12,11 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// searchedPlugins are the plugins whose documents a search reads. A plugin belongs here once it is known to store only items that everybody who may view assets here may see at the source too: any other, a community plugin included, counts as one that may bring restricted pages. Its documents are found from the moment its name is added, as the words of all are kept.
-var searchedPlugins = []string{"gitea", "github", "markdown"}
+// searchedPlugins are the plugins whose documents a search reads. A plugin belongs here once it is known to store only items that everybody who may view assets here may see at the source too: any other, a community plugin included, counts as one that may bring restricted pages. Its documents are found from the moment its name is added, as the words of all are kept. The empty name stands for what somebody wrote through the API, which was put here for everybody to read.
+var searchedPlugins = []string{"", "gitea", "github", "markdown"}
 
 // searchedSQL holds for a row of document_words when every document of the asset may be searched.
-var searchedSQL = "plugins <@ '{" + strings.Join(searchedPlugins, ",") + "}'::text[]"
+var searchedSQL = "plugins <@ '{\"" + strings.Join(searchedPlugins, `","`) + "\"}'::text[]"
 
 // passagePlaces are the places among the results, the first being 1, that the best matches in the text of documents take when better kinds of matches would push them further down. Without any they come after everything else.
 var passagePlaces = []int{}
@@ -88,7 +88,7 @@ func (r *PostgresRepository) quotePassages(ctx context.Context, results []*Resul
 		JOIN document_words ON of_type = 'asset' AND of_id = want.id AND words @@ to_tsquery('english', want.query) AND `+searchedSQL+`
 		JOIN assets a ON a.id = want.id
 		CROSS JOIN LATERAL (
-			SELECT split_part(d.source, '|', -1) AS source, d.updated_at, left(d.content, 200000) AS content FROM documentation d
+			SELECT CASE WHEN document_plugin(d.source) = '' THEN d.source ELSE split_part(d.source, '|', -1) END AS source, d.updated_at, left(d.content, 200000) AS content FROM documentation d
 			WHERE d.mrn = a.mrn AND to_tsvector('english', left(d.content, 200000)) @@ to_tsquery('english', want.query)
 			ORDER BY d.updated_at DESC, d.source LIMIT 1
 		) doc) found, LATERAL greatest(1, strpos(content, piece)) at`, ids, queries, strings.Join(all, " | "), maxLead)

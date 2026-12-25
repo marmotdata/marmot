@@ -72,7 +72,7 @@ func TestTheWriterOfADocumentIsItsPlugin(t *testing.T) {
 		"run:nightly/alice:wiki|x/github|github": "alice:wiki",
 		"github":                                 "",
 		"by hand/github|github":                  "",
-		"run:nightly|github":                     "",
+		"run:nightly|github":                     "?",
 	} {
 		var got string
 		require.NoError(t, db.QueryRow(t.Context(), `SELECT document_plugin($1)`, source).Scan(&got))

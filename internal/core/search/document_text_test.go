@@ -34,7 +34,10 @@ func TestTheTextOfADocumentIsFoundAndQuoted(t *testing.T) {
 	documented(t, db, "i2", "Hidden", "alice:github", loyalty)
 	documented(t, db, "i3", "Restricted", "notion", loyalty)
 	documented(t, db, "i4", "Two writers", "github", loyalty)
-	_, err := db.Exec(t.Context(), `INSERT INTO documentation (mrn, source, content) VALUES ('mrn://asset/issue/github/i4', 'by hand', 'more')`)
+	_, err := db.Exec(t.Context(), `INSERT INTO documentation (mrn, source, content) VALUES ('mrn://asset/issue/github/i4', 'run:nightly/jira|jira', 'more')`)
+	require.NoError(t, err)
+	documented(t, db, "i5", "By hand", "github", "Nothing yet")
+	_, err = db.Exec(t.Context(), `INSERT INTO documentation (mrn, source, content) VALUES ('mrn://asset/issue/github/i5', 'team wiki | draft', 'Vouchers expire')`)
 	require.NoError(t, err)
 	svc := NewService(NewPostgresRepository(db, quietRecorder{}))
 
@@ -55,7 +58,12 @@ func TestTheTextOfADocumentIsFoundAndQuoted(t *testing.T) {
 	assert.Empty(t, namesOf(t, svc, Filter{Query: "loyalty", Types: []ResultType{ResultTypeGlossary}}))
 	assert.Empty(t, namesOf(t, svc, Filter{Query: "loyalty -points"}))
 
-	resp, err := svc.Search(t.Context(), Filter{Query: "rewards"})
+	resp, err := svc.Search(t.Context(), Filter{Query: "vouchers"})
+	require.NoError(t, err)
+	require.Equal(t, []string{"By hand"}, names(resp.Results), "what was written through the API")
+	assert.Equal(t, "team wiki | draft", resp.Results[0].MatchedPassage.Source)
+
+	resp, err = svc.Search(t.Context(), Filter{Query: "rewards"})
 	require.NoError(t, err)
 	require.Equal(t, []string{"Rewards v1"}, names(resp.Results))
 	assert.Nil(t, resp.Results[0].MatchedPassage, "its name shows the word")

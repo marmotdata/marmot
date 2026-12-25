@@ -81,7 +81,7 @@ import { Collapsible } from '@site/src/components/Collapsible';
 
 <Collapsible title="Free-text search" icon="mdi:text-search" defaultOpen>
 
-Search across asset names, descriptions and metadata without any special syntax. The text of READMEs, issues, pull requests and Markdown files from the GitHub, Gitea and Markdown plugins is searched too. An asset found by such a text comes after those found by name or description, and shows the passage that matched.
+Search across asset names, descriptions and metadata without any special syntax. The text of READMEs, issues, pull requests and Markdown files from the GitHub, Gitea and Markdown plugins is searched too, and so is documentation added to an asset through the API. An asset found by such a text comes after those found by name or description, and shows the passage that matched.
 
 ```marmot
 user orders
