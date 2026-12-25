@@ -35,7 +35,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "googledrive",
 		Category:      "storage",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Unread Parts"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		SignIn:        []pluginsdk.SignInMethod{pluginsdk.GCPIdentitySignIn()},
 	}
@@ -48,7 +48,7 @@ type Config struct {
 	pluginsdk.Federation `json:",inline"`
 
 	// Access
-	ImpersonateUser string `json:"impersonate_user,omitempty" group:"Authentication" description:"Workspace user to act as. Needed to read a whole organisation's Drive, and requires domain-wide delegation on the service account. Without it, only files shared with the service account are visible"`
+	ImpersonateUser string `json:"impersonate_user,omitempty" group:"Authentication" description:"Workspace user to act as. Needed to read a whole organisation's Drive, and requires domain-wide delegation on the service account. Without it, only files shared with the service account are visible. Everyone who can view assets in Marmot can see what is read this way, so use a user who sees only what everyone may"`
 	DriveID         string `json:"drive_id,omitempty" group:"Discovery" label:"Drive ID" description:"Shared drive to read. Empty means the user's My Drive"`
 	FolderID        string `json:"folder_id,omitempty" group:"Discovery" label:"Folder ID" description:"Only discover this folder and everything under it"`
 
@@ -137,6 +137,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, fmt.Errorf("listing drive: %w", err)
 	}
 
+	files, limited := withoutLimited(files, s.config)
+	if limited > 0 {
+		log.Info().Int("items", limited).Msg("Left out folders with limited access and what is in them")
+	}
+
 	c := newCollector(s.config)
 	c.driveMRN = c.addDrive(s.config.driveName())
 	c.build(ctx, files, s.sheets)
@@ -146,7 +151,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Int("lineage", len(c.lineage)).
 		Msg("Discovered Google Drive")
 
-	return &pluginsdk.DiscoveryResult{Assets: c.assets, Lineage: c.lineage}, nil
+	return &pluginsdk.DiscoveryResult{Assets: c.assets, Lineage: c.lineage, NotRead: c.unread(ctx)}, nil
 }
 
 // collector turns a flat file listing into the folder tree Marmot
@@ -169,6 +174,8 @@ type collector struct {
 	collisions []collision
 	// driveMRN is the drive everything in this run belongs to.
 	driveMRN string
+	// unreadSheets holds the spreadsheets whose sheets could not be read.
+	unreadSheets []string
 }
 
 // collision is two Drive items that resolved to one Marmot asset.

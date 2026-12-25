@@ -118,6 +118,9 @@ func (c *collector) addWorksheets(ctx context.Context, spreadsheets []spreadshee
 			case sem <- struct{}{}:
 				defer func() { <-sem }()
 			case <-ctx.Done():
+				mu.Lock()
+				c.unreadSheets = append(c.unreadSheets, s.mrn)
+				mu.Unlock()
 				return
 			}
 
@@ -128,6 +131,7 @@ func (c *collector) addWorksheets(ctx context.Context, spreadsheets []spreadshee
 				log.Debug().Err(err).Str("spreadsheet", s.name).Msg("Could not read sheets")
 				mu.Lock()
 				c.skipped["sheets could not be read"]++
+				c.unreadSheets = append(c.unreadSheets, s.mrn)
 				mu.Unlock()
 				return
 			}
