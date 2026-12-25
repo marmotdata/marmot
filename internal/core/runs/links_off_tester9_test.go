@@ -69,3 +69,26 @@ func TestTakingLinksOffDoesNotChangeWhoseTextCounts(t *testing.T) {
 	assert.Equal(t, "B", e.sends(t, "schedule:"+keptPipeline, "kept", in(3)))
 	assert.Equal(t, "B", e.sends(t, "schedule:"+keptPipeline, "kept", in(4)))
 }
+
+// Two sources of one rank do not take turns over their links, and the one whose text shows brings its own new links.
+func TestOnlyTheLinksOfOneOfTwoSourcesChange(t *testing.T) {
+	e, _ := newScheduledEnv(t)
+	send := func(id, name, text string, links ...string) string {
+		in := says(text, nil)
+		for _, l := range links {
+			in.ExternalLinks = append(in.ExternalLinks, map[string]string{"name": l, "url": "https://docs.example.com/" + l})
+		}
+		shown := e.sends(t, "schedule:"+id, name, in)
+		for _, l := range e.find(t, warehouseOrders).ExternalLinks {
+			shown += " " + l.Name
+		}
+		return shown
+	}
+	send(keptPipeline, "kept", "A", "a")
+	require.Equal(t, "B b", send(gonePipeline, "gone", "B", "b"))
+	for _, l := range []string{"a", "a2", "a3"} {
+		assert.Equal(t, "B b", send(keptPipeline, "kept", "A", l), "the text and links of the other stay together")
+	}
+	assert.Equal(t, "B b2", send(gonePipeline, "gone", "B", "b2"))
+	assert.Equal(t, "A, new a4", send(keptPipeline, "kept", "A, new", "a4"))
+}

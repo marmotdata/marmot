@@ -53,7 +53,11 @@ func (e *linksEnv) create(name string) string {
 }
 
 func (e *linksEnv) save(caller, id string, names string) (int, string) {
-	data, err := json.Marshal(map[string]any{"external_links": linksOf(names)})
+	return e.saveLinks(caller, id, linksOf(names))
+}
+
+func (e *linksEnv) saveLinks(caller, id string, links []asset.ExternalLink) (int, string) {
+	data, err := json.Marshal(map[string]any{"external_links": links})
 	require.NoError(e.t, err)
 	r := httptest.NewRequest(http.MethodPut, "/api/v1/assets/"+id, bytes.NewReader(data)).
 		WithContext(context.WithValue(e.t.Context(), common.PrincipalContextKey, auth.NewUserPrincipal(&user.User{ID: e.accounts[caller], Username: caller, Name: caller, Active: true})))
@@ -202,4 +206,105 @@ func TestOnePersonsLinksAreWhatTheySaved(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Two people and two sources, at random. A link only sources sent goes for everybody and nobody is refused for it; what another person wrote stays theirs.
+func TestTwoPeoplesLinks(t *testing.T) {
+	e := newLinksEnv(t)
+	for seed := range 200 {
+		rnd := rand.New(rand.NewSource(int64(seed))) //nolint:gosec // the same sequence every time
+		id := e.create(fmt.Sprintf("t%d", seed))
+		roles := map[string]string{nightly: asset.RoleNative, models: asset.RoleFederated}
+		sent := map[string]string{nightly: "AB", models: []string{"", "BC"}[seed%2]}
+		for w := range roles {
+			e.run(id, w, roles[w], "same", sent[w])
+		}
+		var log []string
+		for range 12 {
+			before := e.shows(id)
+			if rnd.Intn(5) == 0 {
+				w := []string{nightly, models}[rnd.Intn(2)]
+				e.run(id, w, roles[w], "same", sent[w])
+				log = append(log, w+" runs")
+				require.Equal(t, before, e.shows(id), "%v", log)
+				continue
+			}
+			who, want := []string{"ana", "ben"}[rnd.Intn(2)], before
+			if add := string("ABCXY"[rnd.Intn(5)]); want == "" || rnd.Intn(3) == 0 && !strings.Contains(want, add) {
+				want += add
+			} else {
+				i := rnd.Intn(len(want))
+				want = want[:i] + want[i+1:]
+			}
+			code, _ := e.save(who, id, want)
+			now := e.shows(id)
+			log = append(log, fmt.Sprintf("%s saves %q: %d %q", who, want, code, now))
+			if code == http.StatusOK && now == namesOf(linksOf(want)) {
+				continue
+			}
+			require.Empty(t, want, "%v", log)
+			require.NotEmpty(t, strings.Trim(now, sent[nightly]+sent[models]), "only sources sent what is left: %v", log)
+		}
+	}
+}
+
+// A link is its address: it comes off whatever name or icon the sources gave it, and a name somebody changed is theirs.
+func TestALinkIsItsAddress(t *testing.T) {
+	e := newLinksEnv(t)
+	guide := func(name, icon string) asset.ExternalLink {
+		return asset.ExternalLink{Name: name, Icon: icon, URL: "https://docs.example.com/guide"}
+	}
+	send := func(id, writer, role string, links ...asset.ExternalLink) {
+		_, err := e.svc.Contribute(t.Context(), id, writer, role, asset.ContributionFields{ExternalLinks: links}, true)
+		require.NoError(t, err)
+	}
+	put := func(who, id string, links ...asset.ExternalLink) int {
+		code, _ := e.saveLinks(who, id, append([]asset.ExternalLink{}, links...))
+		return code
+	}
+	other := linksOf("B")[0]
+	t.Run("two sources name it differently", func(t *testing.T) {
+		id := e.create("names")
+		send(id, nightly, asset.RoleNative, guide("Guide", ""), other)
+		send(id, models, asset.RoleFederated, guide("Docs", "mdi:book"))
+		require.Equal(t, 200, put("ana", id, other))
+		send(id, models, asset.RoleFederated, guide("Docs, new", "mdi:book"))
+		assert.Equal(t, "B", e.shows(id), "the other source sends the same address")
+		send(id, nightly, asset.RoleNative, guide("Guide, new", ""), other)
+		assert.Equal(t, "B", e.shows(id), "a new name is not a new link")
+		require.Equal(t, 200, put("ben", id, other, guide("Guide", "")))
+		assert.Equal(t, "BGuide", e.shows(id))
+		send(id, nightly, asset.RoleNative)
+		require.Equal(t, 200, put("ben", id))
+		assert.Empty(t, e.shows(id))
+	})
+	t.Run("a person gave it another name", func(t *testing.T) {
+		id := e.create("renamed")
+		send(id, nightly, asset.RoleNative, guide("Guide", ""), other)
+		require.Equal(t, 200, put("ana", id, guide("Handbook", ""), other))
+		require.Equal(t, 200, put("ben", id, guide("Handbook", "")))
+		assert.Equal(t, "Handbook", e.shows(id))
+		assert.Equal(t, http.StatusConflict, put("ben", id), "ana wrote it")
+		require.Equal(t, 200, put("ana", id))
+		assert.Empty(t, e.shows(id))
+	})
+	t.Run("an older release stored all of them as a person's", func(t *testing.T) {
+		id := e.create("older")
+		send(id, nightly, asset.RoleNative, guide("Guide", ""), other)
+		send(id, "api:user:"+e.accounts["ana"], asset.RoleManual, guide("Guide", ""), other)
+		require.Equal(t, 200, put("ben", id, other))
+		assert.Equal(t, "B", e.shows(id))
+		require.Equal(t, 200, put("ben", id))
+		assert.Empty(t, e.shows(id))
+	})
+	t.Run("twice in one list", func(t *testing.T) {
+		id := e.create("twice")
+		send(id, nightly, asset.RoleNative, guide("One", ""), guide("Two", ""))
+		require.Equal(t, 200, put("ana", id, guide("Two", "")))
+		assert.Equal(t, "Two", e.shows(id))
+		require.Equal(t, 200, put("ben", id))
+		assert.Empty(t, e.shows(id))
+		require.Equal(t, 200, put("ben", id, guide("Two", "")))
+		assert.Equal(t, "Two", e.shows(id))
+	})
 }
