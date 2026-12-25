@@ -389,6 +389,8 @@ models:
 
 When only an email address stands in the way, Ask Marmot leaves the address out and carries on.
 
+If you mark data that Ask Marmot has already read, it leaves those results out of what it sends from the next message on, for every model that may not receive them. You still see them. What the model wrote about them stays in the conversation, so start a new one to leave that behind too.
+
 ## See what models cost
 
 **This month** in **Settings → Models** shows what each model cost so far. Select it to see other months, and what each model, kind of work and agent used. Marmot counts by the prices a model had at the time of each call, and months are in UTC. A model whose price Marmot doesn't know shows **Cost unknown**.
