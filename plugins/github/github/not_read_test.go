@@ -36,3 +36,13 @@ func TestARefusedKindIsNamedAsUnread(t *testing.T) {
 	assert.Contains(t, result.NotRead, pluginsdk.NotRead{Under: *parent.MRN, Type: pullRequestType, Reason: "The pull requests of some repositories could not be listed. The login may lack the right to list them."})
 	assert.Contains(t, result.NotRead, pluginsdk.NotRead{Under: *parent.MRN, Type: branchType, Reason: "The branches of some repositories could not be listed. The login may lack the right to list them."})
 }
+
+// GitHub answers 404 for a repository the token lost, as for one that is gone.
+func TestANamedRepositoryTheTokenCannotSeeIsNamed(t *testing.T) {
+	f := childFixture(t)
+	result := discover(t, f, map[string]any{"repositories": []string{"pipelines", "payroll"}})
+	assert.Equal(t, []pluginsdk.NotRead{{
+		Under: "mrn://asset/repository/github/acme.payroll", Type: assetType,
+		Reason: "Some repositories the pipeline names do not exist, or the token cannot see them. If one is gone, take it out of the pipeline.",
+	}}, result.NotRead)
+}

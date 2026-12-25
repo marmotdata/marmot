@@ -441,6 +441,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 
 	result := &pluginsdk.DiscoveryResult{}
+	for _, name := range config.Repositories {
+		if !slices.ContainsFunc(repos, func(r repository) bool { return strings.EqualFold(r.Name, name) }) {
+			result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: config.AssetMRN(assetType, provider, config.Owner, name), Type: assetType, Reason: "Some repositories the pipeline names do not exist, or the token cannot see them. If one is gone, take it out of the pipeline."})
+		}
+	}
 	metadata := map[string]map[string]any{}
 	for _, r := range inScope {
 		d := details[r.Name]
