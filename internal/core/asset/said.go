@@ -190,12 +190,17 @@ func SaysMore(a *Asset, role string, f ContributionFields) bool {
 	return said != nil && *said != *a.Description
 }
 
+// saidByServer reports whether MySQL or MariaDB itself put the comment there: a view can have none, so every one says "VIEW", or what is wrong with it.
+func saidByServer(providers []string, comment string) bool {
+	return (slices.Contains(providers, "MySQL") || slices.Contains(providers, "MariaDB")) &&
+		(comment == "VIEW" || strings.HasPrefix(comment, "View '") && strings.Contains(comment, "' references invalid table(s)"))
+}
+
 // commentIn is what someone wrote on the asset in the source itself, which some plugins send among the metadata beside a description they made up.
 func commentIn(f ContributionFields) *string {
 	for _, key := range []string{"comment", "description"} {
 		said, _ := f.Metadata[key].(string)
-		// MySQL gives every view the comment "VIEW".
-		if strings.TrimSpace(said) != "" && !(said == "VIEW" && slices.Contains(f.Providers, "MySQL")) {
+		if strings.TrimSpace(said) != "" && !saidByServer(f.Providers, said) {
 			return &said
 		}
 	}

@@ -364,8 +364,8 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 			metadata["updated"] = updated.Time.Format("2006-01-02 15:04:05")
 		}
 
-		// MySQL gives every view the comment "VIEW".
-		if description.String == "VIEW" && strings.Contains(strings.ToUpper(objectType), "VIEW") {
+		// A view can have no comment. MySQL says "VIEW" there, or what is wrong with one it can't open.
+		if strings.Contains(strings.ToUpper(objectType), "VIEW") {
 			description = sql.NullString{}
 		}
 
