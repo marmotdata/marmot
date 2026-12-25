@@ -1,3 +1,8 @@
+-- Saves use all three tables, so all are taken before anything changes. asset_partitions comes first and in the mode that dropping its column at the end needs, as asking for more of a table halfway is a deadlock with whoever reads it and waits for the others. A transaction left open makes this give up and be tried again, so that nobody waits long behind it.
+SET LOCAL lock_timeout = '3s';
+LOCK TABLE asset_partitions IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE search_index, search_words IN SHARE ROW EXCLUSIVE MODE;
+
 -- What an external search index has not been told yet. Each change is listed with the change itself, so that neither an index that refuses writes nor a server that is killed loses one. Each is a row of its own, so that listing one never waits for another transaction, and the sender drops the repeats. Nothing is listed until a server that uses such an index writes search.external_index to instance_settings.
 CREATE TABLE IF NOT EXISTS search_unsent (
     id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

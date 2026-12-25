@@ -68,17 +68,37 @@ func (s *Setup) Initialize(ctx context.Context) error {
 			return err
 		}
 		err := s.migrate(ctx, migrations)
-		if err == nil || !isDeadlock(err) || attempt > deadlockRetries {
+		if err == nil || !lostLock(err) {
 			return err
 		}
+		if attempt > lockRetries {
+			return s.whoHolds(ctx, err)
+		}
 		// An earlier release waits for the lock inside Postgres, so building an index next to one that starts is a deadlock. Losing it lets that server go on.
-		log.Warn().Err(err).Msg("Migrating met another server's start, trying again")
+		log.Warn().Err(err).Msg("Migrating met another server's work, trying again")
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(lockPoll):
 		}
 	}
+}
+
+// whoHolds says in plain words why a migration never got its lock. Postgres doesn't name who was in the way, so it names the transaction that has held a table for longest.
+func (s *Setup) whoHolds(ctx context.Context, lost error) error {
+	var pid int32
+	var seconds int64
+	err := s.db.QueryRow(ctx, `
+		SELECT a.pid, extract(epoch FROM clock_timestamp() - a.xact_start)::bigint
+		  FROM pg_stat_activity a
+		 WHERE a.datname = current_database() AND a.pid <> pg_backend_pid() AND a.xact_start IS NOT NULL
+		   AND EXISTS (SELECT 1 FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+		                WHERE l.pid = a.pid AND l.granted AND l.locktype = 'relation' AND c.relkind IN ('r', 'p') AND c.relnamespace = 'public'::regnamespace)
+		 ORDER BY a.xact_start LIMIT 1`).Scan(&pid, &seconds)
+	if err != nil {
+		return fmt.Errorf("another session holds a table that the upgrade needs, start Marmot again once it has finished: %w", lost)
+	}
+	return fmt.Errorf("another session holds a table that the upgrade needs, most likely the one with pid %d, whose transaction has been open for %s. Start Marmot again once it has finished or been ended: %w", pid, time.Duration(seconds)*time.Second, lost)
 }
 
 // LogNotice is a connection's OnNotice. It logs what a migration says of its work with RAISE INFO and leaves out Postgres's own notices, such as of a table that exists already.

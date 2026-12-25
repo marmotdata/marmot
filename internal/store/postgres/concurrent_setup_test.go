@@ -171,3 +171,54 @@ func TestAServerThatDiesWhileMigratingLeavesTheRestToAnother(t *testing.T) {
 	require.NoError(t, <-next)
 	requireMigrated(t, db)
 }
+
+func TestAMigrationThatWaitsTooLongLetsSavesPassAndTriesAgain(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	db := pgtest.EmptyDB(t)
+	migrateTo(t, db, 145)
+
+	left, err := db.Begin(ctx)
+	require.NoError(t, err)
+	_, err = left.Exec(ctx, `LOCK TABLE search_index IN ROW EXCLUSIVE MODE`)
+	require.NoError(t, err)
+
+	started := make(chan error, 1)
+	pool := serverPool(t, db)
+	go func() { started <- postgres.NewSetup(pool).Initialize(ctx) }()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		_ = db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE relation = 'search_index'::regclass AND NOT granted)`).Scan(&waiting)
+		return waiting
+	}, 20*time.Second, 20*time.Millisecond, "the migration never waited")
+
+	saving, done := context.WithTimeout(ctx, 10*time.Second)
+	defer done()
+	_, err = db.Exec(saving, `UPDATE search_index SET name = name`)
+	require.NoError(t, err, "a save waits for the migration, which waits for the transaction left open")
+
+	require.NoError(t, left.Rollback(ctx))
+	require.NoError(t, <-started)
+	requireMigrated(t, db)
+}
+
+func TestAnUpgradeThatNeverGetsItsTableSaysWhoHasIt(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	db := pgtest.EmptyDB(t)
+	migrateTo(t, db, 145)
+
+	left, err := db.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = left.Rollback(ctx) }()
+	var pid int
+	require.NoError(t, left.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid))
+	_, err = left.Exec(ctx, `UPDATE search_index SET name = 'a secret name'`)
+	require.NoError(t, err)
+
+	err = postgres.NewSetup(serverPool(t, db)).Initialize(ctx)
+	require.ErrorContains(t, err, "another session holds a table that the upgrade needs")
+	assert.Regexp(t, fmt.Sprintf(`pid %d, whose transaction has been open for \d+s`, pid), err.Error())
+	assert.NotContains(t, err.Error(), "secret")
+	t.Log(err)
+}

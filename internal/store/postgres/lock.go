@@ -20,9 +20,10 @@ const (
 	// ternLock is the lock tern takes itself, which is all that a release without migrationLock takes.
 	ternLock = int64(9628173550095224)
 	lockPoll = 250 * time.Millisecond
-	// deadlockRetries bounds how often a migration that lost a deadlock is tried again.
-	deadlockRetries = 5
-	pgDeadlock      = "40P01"
+	// lockRetries bounds how often a migration that lost a deadlock, or waited too long for a lock, is tried again.
+	lockRetries   = 5
+	pgDeadlock    = "40P01"
+	pgLockTimeout = "55P03"
 )
 
 // lockMigrations waits until this server is the only one migrating and returns what gives that up again.
@@ -168,7 +169,7 @@ func dropHalfBuiltIndexes(ctx context.Context, conn *pgx.Conn, pending []*migrat
 	return nil
 }
 
-func isDeadlock(err error) bool {
+func lostLock(err error) bool {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == pgDeadlock
+	return errors.As(err, &pgErr) && (pgErr.Code == pgDeadlock || pgErr.Code == pgLockTimeout)
 }
