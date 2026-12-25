@@ -31,6 +31,7 @@ type AssetResponse struct {
 	FieldAnnotations []assetdetail.FieldAnnotation `json:"field_annotations,omitempty"`
 	// PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.
 	PersonalColumns []PersonalColumn `json:"personal_columns,omitempty"`
+	HeldBy          *HeldBy          `json:"held_by,omitempty"`
 	// ColumnFacts are what Marmot counted in the table's columns by itself, each with when; absent for a source it does not check and for callers without an account.
 	ColumnFacts []tablefacts.Measured `json:"column_facts,omitempty"`
 	// Joins are what the table's columns refer to by Marmot's own count, where nobody declared it; only those to tables the caller may view.
@@ -294,7 +295,7 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 			if len(annotations) > 0 {
 				resp.FieldAnnotations = annotations
 			}
-			resp.PersonalColumns = personalColumns(result, annotations)
+			resp.PersonalColumns, resp.HeldBy = personalColumns(result, annotations), h.heldBy(r, result)
 		}
 	}
 	facts, err := h.tableFacts(r, result)

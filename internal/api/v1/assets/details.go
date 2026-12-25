@@ -6,9 +6,11 @@ import (
 	"errors"
 	"net/http"
 
+	apiauth "github.com/marmotdata/marmot/internal/api/auth"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/rs/zerolog/log"
 )
@@ -18,6 +20,7 @@ type FieldAnnotationsResponse struct {
 	Annotations []assetdetail.FieldAnnotation `json:"annotations"`
 	// PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.
 	PersonalColumns []PersonalColumn `json:"personal_columns,omitempty"`
+	HeldBy          *HeldBy          `json:"held_by,omitempty"`
 	// What is told of a table's columns goes by the marks as well: the values of a personal one are not.
 	TableFactsResponse
 } // @name FieldAnnotationsResponse
@@ -26,14 +29,14 @@ func (h *Handler) detailRoutes() []common.Route {
 	withAuth := common.WithAuth(h.userService, h.authService, h.config)
 	view := common.RequirePermission(h.userService, "assets", "view")
 	manage := common.RequirePermission(h.userService, "assets", "manage")
-	return []common.Route{
+	return append(h.notPeopleRoutes(withAuth, view), []common.Route{
 		{Path: "/api/v1/assets/counts/{id}", Method: http.MethodGet, Handler: h.getTabCounts, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, view}},
 		{Path: "/api/v1/assets/field-annotations/{id}", Method: http.MethodGet, Handler: h.listFieldAnnotations, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, view}},
 		{Path: "/api/v1/assets/field-annotations/{id}", Method: http.MethodPut, Handler: h.setFieldAnnotation, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, manage}},
 		{Path: "/api/v1/assets/field-annotations/{id}", Method: http.MethodDelete, Handler: h.deleteFieldAnnotation, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, manage}},
 		{Path: "/api/v1/assets/table-facts/{id}/{line}", Method: http.MethodDelete, Handler: h.turnOffFact, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, manage, view}},
 		{Path: "/api/v1/assets/table-facts/{id}/{line}", Method: http.MethodPut, Handler: h.turnOnFact, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, manage, view}},
-	}
+	}...)
 }
 
 // assetOr404 loads the asset named in the path, answering 404 or 500 itself when it cannot.
@@ -131,7 +134,7 @@ func (h *Handler) listFieldAnnotations(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Warn().Err(err).Str("asset_id", a.ID).Msg("Failed to get all that is known of the asset as a table")
 	}
-	common.RespondJSON(w, http.StatusOK, FieldAnnotationsResponse{annotations, personalColumns(a, annotations), facts})
+	common.RespondJSON(w, http.StatusOK, FieldAnnotationsResponse{annotations, personalColumns(a, annotations), h.heldBy(r, a), facts})
 }
 
 // @Summary Set a field annotation
@@ -311,4 +314,98 @@ func (h *Handler) fieldAnnotations(ctx context.Context, assetID string) ([]asset
 		}
 	}
 	return annotations, err
+}
+
+// HeldBy is the tag, the glossary term or the description that has Marmot treat a whole table as personal data, whichever of its columns.
+type HeldBy struct {
+	By string `json:"by" enums:"tag,term,description"`
+	// What is the tag or the term.
+	What string `json:"what,omitempty"`
+} // @name AssetHeldBy
+
+// heldBy is what has the whole of an asset held, or nil.
+func (h *Handler) heldBy(r *http.Request, a *asset.Asset) *HeldBy {
+	terms, err := h.assetService.GetTerms(r.Context(), a.ID)
+	if err != nil {
+		log.Warn().Err(err).Str("asset_id", a.ID).Msg("Failed to get the terms that may mark the whole asset")
+	}
+	if by, what := sensitivity.Describe(a, terms, nil).MarkedBy(); by != "" {
+		return &HeldBy{By: by, What: what}
+	}
+	return nil
+}
+
+// notPeopleRoutes are for whoever decides which models may get personal data, since what they lift is what keeps a table's rows from the others. It is a decision of a person on the page, so no API key, app or agent may take it.
+func (h *Handler) notPeopleRoutes(withAuth, view func(http.HandlerFunc) http.HandlerFunc) []common.Route {
+	may := []func(http.HandlerFunc) http.HandlerFunc{
+		withAuth, common.RequireJWTSession(""), common.RequirePermission(h.userService, "models", "manage"), view, apiauth.RefuseAppTokens(h.authService),
+	}
+	return []common.Route{
+		{Path: "/api/v1/assets/not-about-people/{id}", Method: http.MethodPut, Handler: h.sayNotPeople, Middleware: may},
+		{Path: "/api/v1/assets/not-about-people/{id}", Method: http.MethodDelete, Handler: h.takeBackNotPeople, Middleware: may},
+	}
+}
+
+// @Summary Say that a table isn't about people
+// @Description Says that a table isn't about people, which its name or its columns had Marmot think. Its columns are then counted, and models, agents and public pages may get its rows as they may those of any other table. Tags, glossary terms and descriptions that mark it, columns marked as personal data and those whose own name says so, such as email, hold as before. It lasts until the table has another name or a new column that speaks of people. Takes the permission to manage models and a person's own sign-in: no API key, app or agent may do it. Returns what is told of the table now.
+// @Tags assets
+// @Produce json
+// @Param id path string true "Asset ID"
+// @Security BearerAuth
+// @Success 200 {object} TableFactsResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID putAssetsNotAboutPeopleID
+// @Router /api/v1/assets/not-about-people/{id} [put]
+func (h *Handler) sayNotPeople(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.assetOr404(w, r)
+	if !ok {
+		return
+	}
+	by := ""
+	if principal, ok := common.PrincipalFromContext(r.Context()); ok {
+		by = principal.DisplayName()
+	}
+	said, thought, err := h.measured.NotPeople(r.Context(), a, by)
+	if err == nil && !thought {
+		// Somebody else may have been quicker, whose name stays
+		facts, err := h.tableFacts(r, a)
+		if err == nil && facts.TableFacts != nil && facts.TableFacts.People != nil {
+			common.RespondJSON(w, http.StatusOK, facts)
+			return
+		}
+		common.RespondError(w, http.StatusConflict, "Marmot doesn't take this table to be about people")
+		return
+	}
+	if err == nil {
+		err = h.details.SayNotPeople(r.Context(), a.ID, said)
+	}
+	if err == nil {
+		log.Info().Str("asset_id", a.ID).Str("by", by).Msg("Somebody said that a table is not about people")
+	}
+	h.changedFacts(w, r, a, err)
+}
+
+// @Summary Take back that a table isn't about people
+// @Description Has Marmot go by the name and the columns of a table again. What it counted for no other reason is deleted. Takes the same rights as saying it. Returns what is told of the table now.
+// @Tags assets
+// @Produce json
+// @Param id path string true "Asset ID"
+// @Security BearerAuth
+// @Success 200 {object} TableFactsResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID deleteAssetsNotAboutPeopleID
+// @Router /api/v1/assets/not-about-people/{id} [delete]
+func (h *Handler) takeBackNotPeople(w http.ResponseWriter, r *http.Request) {
+	a, ok := h.assetOr404(w, r)
+	if !ok {
+		return
+	}
+	h.changedFacts(w, r, a, h.details.TakeBackNotPeople(r.Context(), a.ID))
 }
