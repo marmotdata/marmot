@@ -6,7 +6,6 @@
 
 	interface Contribution {
 		role: string;
-		writer_info?: { principal_name?: string };
 		fields?: { external_links?: ExternalLink[]; links_off?: ExternalLink[] };
 	}
 
@@ -41,24 +40,17 @@
 		}
 	}
 
-	// Who added the link that keeps the list from being empty: one that a person wrote and no source sends
-	function whoHolds(): string {
-		const sent = contributions
-			.filter((c) => c.role !== 'manual')
-			.flatMap((c) => [...(c.fields?.external_links ?? []), ...(c.fields?.links_off ?? [])]);
-		for (const c of contributions) {
-			const link =
-				c.role === 'manual' &&
-				c.fields?.external_links?.find(
-					(l) => !sent.some((s) => s.url === l.url && s.name === l.name)
-				);
-			if (!link) continue;
-			const who = c.writer_info?.principal_name;
-			return who
-				? m.asset_page_links_held({ who, link: link.name })
-				: m.asset_page_links_held_someone({ link: link.name });
-		}
-		return m.asset_page_links_save_error();
+	// What keeps the list from being empty: a link on the page that a person saved and no source sends
+	function whatStays(): string {
+		const by = (manual: boolean) =>
+			contributions
+				.filter((c) => (c.role === 'manual') === manual)
+				.flatMap((c) => c.fields?.external_links ?? []);
+		const has = (list: ExternalLink[], link: ExternalLink) =>
+			list.some((l) => l.url === link.url && l.name === link.name);
+		const [saved, sent] = [by(true), by(false)];
+		const link = links?.find((l) => has(saved, l) && !has(sent, l));
+		return link ? m.asset_page_links_held({ link: link.name }) : '';
 	}
 
 	async function save(updated: ExternalLink[]): Promise<boolean> {
@@ -71,10 +63,13 @@
 				body: JSON.stringify({ external_links: updated })
 			});
 			if (!response.ok && response.status !== 409) throw new Error();
-			if (response.ok) links = (await response.json()).external_links ?? [];
+			// The page may have been opened before somebody else added a link
+			const now = response.ok ? response : await fetchApi(`/assets/${assetId}`);
+			if (!now.ok) throw new Error();
+			links = (await now.json()).external_links ?? [];
 			await readContributions();
-			// Links other people added stay when somebody empties the list
-			if (updated.length === 0 && links && links.length > 0) saveError = whoHolds();
+			// Links other people saved stay when somebody empties the list
+			if (updated.length === 0) saveError = whatStays();
 			return response.ok;
 		} catch {
 			saveError = m.asset_page_links_save_error();
