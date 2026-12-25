@@ -37,7 +37,7 @@ func TestWithoutListedValues(t *testing.T) {
 		"CONSTRAINT c CHECK (lower(k)) LIKE 'a%', n Int8":     "CONSTRAINT c CHECK (left out), n Int8",
 		"CONSTRAINT c CHECK (concat(k, 'x')) NOT ILIKE 'bx')": "CONSTRAINT c CHECK (left out))",
 		"k text CHECK /* c */ (k IN ('a')) NOT NULL":          "k text CHECK (left out) NOT NULL",
-		"k text CHECK (k > 0 /* it's */) DEFAULT 'x', n int":  "k text CHECK (k > 0 /* it's */) DEFAULT 'x', n int",
+		"k text CHECK (k > 0 /* it's */) DEFAULT 'x', n int":  "k text CHECK (left out) DEFAULT 'x', n int",
 		"k text CHECK (n > 0) -- 'x'":                         "k text CHECK (n > 0) -- 'x'",
 		"k text CHECK (k = 'a":                                "k text CHECK" + ListCut,
 		"CREATE VIEW v AS SELECT 'a' WITH CHECK OPTION":       "CREATE VIEW v AS SELECT 'a' WITH CHECK OPTION",
