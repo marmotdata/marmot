@@ -350,6 +350,9 @@ func (h *Handler) heldBy(r *http.Request, a *asset.Asset) *HeldBy {
 	return nil
 }
 
+// changedSince is told whoever pressed a button that the table no longer has.
+const changedSince = "The table has changed since you opened this page. Reload it and look again."
+
 // notPeopleRoutes are for whoever decides which models may get personal data, since what they lift is what keeps a table's rows from the others. It is a decision of a person on the page, so no API key, app or agent may take it.
 func (h *Handler) notPeopleRoutes(withAuth, view func(http.HandlerFunc) http.HandlerFunc) []common.Route {
 	// Ask Marmot calls the API with the session of whoever it talks to
@@ -417,11 +420,11 @@ func (h *Handler) sayNotPeople(w http.ResponseWriter, r *http.Request) {
 			common.RespondJSON(w, http.StatusOK, facts)
 			return
 		}
-		common.RespondError(w, http.StatusConflict, "Marmot doesn't take this table to be about people")
+		common.RespondError(w, http.StatusConflict, changedSince)
 		return
 	}
 	if err == nil && (seen.Name != said.Name || slices.ContainsFunc(said.Signs, func(c string) bool { return !slices.Contains(seen.Signs, c) })) {
-		common.RespondError(w, http.StatusConflict, "The table has changed since you opened this page. Reload it and look again.")
+		common.RespondError(w, http.StatusConflict, changedSince)
 		return
 	}
 	if err == nil {

@@ -101,7 +101,7 @@ func Describe(a *asset.Asset, terms []asset.AssetTerm, marks []assetdetail.Field
 	}
 	out.unnamed = out.Description
 	if a.Description != nil && namedOnly(*a.Description, out.Name, a.Providers) {
-		out.byName, out.lifts, out.unnamed = true, !saysSensitive(*a.Description), ""
+		out.byName, out.lifts, out.unnamed = true, !saysSensitive(*a.Description) && matchList(words(out.Name), ofNobody) == "", ""
 		if a.UserDescription != nil {
 			out.unnamed = *a.UserDescription + "\n"
 		}

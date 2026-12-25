@@ -119,9 +119,9 @@ func TestOnlyAnAdministratorOnThePageSaysThatATableIsNotAboutPeople(t *testing.T
 		require.NoError(t, err)
 		return h.heldBy(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), a)
 	}
-	exec(`UPDATE assets SET name = 'password_rules', description = 'PostgreSQL table shop.password_rules in database shop' WHERE id = $1`, id)
+	exec(`UPDATE assets SET name = 'medical_devices', description = 'PostgreSQL table shop.medical_devices in database shop' WHERE id = $1`, id)
 	assert.Equal(t, &HeldBy{By: "name"}, heldBy())
-	seen = `{"name": "password_rules", "signs": []}`
+	seen = `{"name": "medical_devices", "signs": []}`
 	code, out := call(http.MethodPut, "Authorization", ada)
 	assert.Equal(t, http.StatusOK, code)
 	assert.Nil(t, out.HeldBy, "the page goes by the answer to the press")

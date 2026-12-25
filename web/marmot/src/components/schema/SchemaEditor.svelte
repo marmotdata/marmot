@@ -615,7 +615,9 @@
 			{#if uncounted}
 				<p class="note">
 					{people?.columns
-						? m.schema_not_people_table()
+						? asset.held_by?.by === 'name'
+							? m.schema_not_people_table_name()
+							: m.schema_not_people_table()
 						: uncounted.why === 'sensitive' && asset.held_by
 							? HELD_BY[asset.held_by.by].table({ what: asset.held_by.what ?? '' })
 							: UNCOUNTED[uncounted.why]({ pipeline: uncounted.pipeline })}

@@ -197,7 +197,7 @@ func TestANameThatComesLaterEndsIt(t *testing.T) {
 // Plugins repeat the name of a table in the description they make up for one that has none.
 func TestATableHeldForItsNameAloneIsLiftedToo(t *testing.T) {
 	ctx := context.Background()
-	for _, name := range []string{"medical_devices", "password_rules"} {
+	for _, name := range []string{"medical_devices", "salary_bands"} {
 		t.Run(name, func(t *testing.T) {
 			b := newBench(t)
 			a, part := b.table(name, "maker text", "status text"), b.table(name+"_2026", "maker text", "status text")

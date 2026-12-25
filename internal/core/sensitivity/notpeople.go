@@ -47,6 +47,10 @@ func (a *Asset) Heed(said assetdetail.NotPeople) bool {
 // IsNotPeople reports whether Heed took over that the table isn't about people.
 func (a Asset) IsNotPeople() bool { return a.notPeople }
 
+// ofNobody are the words in a table's name for what is kept back whether or not it is about people, so that saying it isn't lifts nothing.
+var ofNobody = wordLists("password", "passwords", "passwd", "pwd", "passphrase", "passcode", "token", "tokens", "secret", "secrets", "api key", "api keys", "apikey", "apikeys", "private key", "private keys", "credential", "credentials",
+	"bank account", "bank accounts", "account number", "account numbers", "iban", "sort code", "card number", "card numbers", "pan", "cvv")
+
 // SignsOfPeople are the columns that speak of people, or that hold what is sensitive by their names.
 func (a Asset) SignsOfPeople() []string {
 	out := []string{}
@@ -74,7 +78,7 @@ func (a Asset) RowsHeld() bool {
 // HeldByName reports whether the whole of a table is held for its name alone, so that saying it isn't about people lifts that.
 func (a Asset) HeldByName() bool { return markedWhole(a) && !markedWhole(a.lifted()) }
 
-// lifted is the asset as it is once somebody said that it isn't about people. What a person wrote of the table stays, and so does a name that says itself that the data is sensitive, such as pii_export.
+// lifted is the asset as it is once somebody said that it isn't about people. What a person wrote of the table stays, and so does a name that says itself that the data is sensitive, such as pii_export, or that speaks of secrets.
 func (a Asset) lifted() Asset {
 	a.notPeople = true
 	if a.lifts {
