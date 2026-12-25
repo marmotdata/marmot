@@ -85,6 +85,13 @@ type sharedFolder struct {
 	PathDisplay       string   `json:"path_display"`
 	IsTeamFolder      bool     `json:"is_team_folder"`
 	OwnerDisplayNames []string `json:"owner_display_names"`
+	// AccessInheritance says whether the folder has the members of the one it is in. Dropbox leaves out inherit, the default.
+	AccessInheritance *tagged `json:"access_inheritance"`
+}
+
+// restricted reports whether fewer people may see the folder than the one it is in.
+func (f *sharedFolder) restricted() bool {
+	return f.AccessInheritance != nil && f.AccessInheritance.Tag != "inherit"
 }
 
 // sharedLink is a shared link: only its URL, what it points at and who may open it are read.

@@ -35,6 +35,8 @@ type discovery struct {
 	shared map[string]*sharedFolder
 	// links maps a file ID or lower-case path to a public shared link.
 	links map[string]string
+	// restricted holds the shared folders left out with everything in them, since only some of the people in the folder around them may see them. It maps their IDs to their paths.
+	restricted map[string]string
 	// seen holds the IDs of the folders and files already catalogued, so overlapping folders are read once.
 	seen      map[string]bool
 	items     int
@@ -42,7 +44,7 @@ type discovery struct {
 }
 
 func newDiscovery(config *Config, c *client) *discovery {
-	return &discovery{config: config, client: c, now: time.Now(), shared: map[string]*sharedFolder{}, links: map[string]string{}, seen: map[string]bool{}}
+	return &discovery{config: config, client: c, now: time.Now(), shared: map[string]*sharedFolder{}, links: map[string]string{}, seen: map[string]bool{}, restricted: map[string]string{}}
 }
 
 func (d *discovery) result() *pluginsdk.DiscoveryResult {
@@ -70,10 +72,18 @@ func (d *discovery) run(ctx context.Context) error {
 			continue
 		}
 		d.shared[f.SharedFolderID] = f
+		named := slices.ContainsFunc(roots, func(r string) bool { return f.PathLower != "" && strings.ToLower(r) == f.PathLower })
+		if f.restricted() && !named {
+			d.restricted[f.SharedFolderID] = f.PathLower
+		}
 		// An unmounted shared folder has no path, so it cannot be listed.
 		if d.config.IncludeSharedFolders && f.PathLower != "" {
 			sharedRoots = append(sharedRoots, f.PathLower)
 		}
+	}
+	sharedRoots = slices.DeleteFunc(sharedRoots, d.inRestricted)
+	if len(d.restricted) > 0 {
+		log.Info().Int("folders", len(d.restricted)).Msg("Left out folders with members of their own that the pipeline does not name")
 	}
 	sort.Strings(sharedRoots)
 	roots = append(roots, sharedRoots...)
@@ -95,6 +105,16 @@ func (d *discovery) run(ctx context.Context) error {
 		log.Warn().Int("max_items", d.config.MaxItems).Msg("Stopped cataloguing folders and documents at max_items; raise it to catalog the rest")
 	}
 	return nil
+}
+
+// inRestricted reports whether a path is a folder that is left out or is in one.
+func (d *discovery) inRestricted(p string) bool {
+	for _, r := range d.restricted {
+		if r != "" && (p == r || strings.HasPrefix(p, r+"/")) {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *discovery) edge(source, target string) {
@@ -173,7 +193,11 @@ func (d *discovery) walk(ctx context.Context, root string) error {
 		}
 		parentMRN, ok := parents[path.Dir(e.PathLower)]
 		if !ok {
-			// Its folder was not catalogued: it lies past max_items.
+			// Its folder was not catalogued: it lies past max_items or in a folder left out.
+			continue
+		}
+		if _, ok := d.restricted[e.sharedFolderID()]; ok && e.Tag == "folder" {
+			// What is in it has no parent here, so it is left out too.
 			continue
 		}
 		if e.Tag == "file" && !d.wantFile(e) {

@@ -51,7 +51,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "dropbox",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// A run lists every named folder and downloads the text of each Markdown, text and Paper document.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),
