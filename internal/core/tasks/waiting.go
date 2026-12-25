@@ -12,6 +12,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // An event waits for a decision from the moment it is recorded, in the same transaction, so whatever goes wrong between the two it is decided later and never lost. A decision Marmot cannot make, because something it rests on could not be read, starts nothing and is not a decision: the event goes on waiting, the scheduler tries again, and past eventRetryLimit the task gets a failed run that says why.
@@ -35,7 +36,11 @@ func isDecision(err error) bool {
 
 // decide dispatches an event to a task it matched and returns the outcome, or leaves it waiting when that fails.
 func (s *Service) decide(ctx context.Context, taskID string, ev *incoming, eventID string) string {
-	outcome, err := s.dispatch(ctx, taskID, ev, eventID)
+	var outcome string
+	err := fault.Try(fault.About{"task_id": taskID, "event_id": eventID}, "Deciding an event for an agent failed", func() (err error) {
+		outcome, err = s.dispatch(ctx, taskID, ev, eventID)
+		return err
+	})
 	if err == nil {
 		return outcome
 	}

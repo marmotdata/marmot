@@ -54,7 +54,7 @@ const (
 	CodeRunAsUnavailable = "run_as_unavailable"
 	CodeInterrupted      = "interrupted"
 	CodeLimitExceeded    = "limit_exceeded"
-	CodeInternal         = "internal"
+	CodeInternal         = agent.CodeInternal
 	// CodeNotCompleted and CodeDeclined end a run whose agent handed in an explanation instead of an answer.
 	CodeNotCompleted = "not_completed"
 	CodeDeclined     = "declined"

@@ -26,6 +26,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/sqlguard"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/rs/zerolog/log"
 )
 
@@ -39,6 +40,7 @@ const (
 	CodeNoResult    = "no_result"
 	CodeRefused     = "model_refused"
 	CodeModelError  = "model_error"
+	CodeInternal    = "internal"
 	// CodeModelBusy is a model too busy to answer, which asked for a
 	// longer wait than a run waits for.
 	CodeModelBusy = "model_busy"
@@ -291,7 +293,13 @@ func Run(ctx context.Context, gate modelconn.Gate, open modelconn.Opening, backe
 	} else {
 		r.returned = sensitivity.Held{Class: sensitivity.Clean}
 		r.read = r.returned
-		res, failure = r.loop(ctx)
+		// Caught here, so that what the run used, read and asked for is still told
+		if fault.Try(fault.About{"task_id": open.Subject.TaskID, "run_id": open.Subject.RunID}, "A run of an agent failed", func() error {
+			res, failure = r.loop(ctx)
+			return nil
+		}) != nil {
+			res, failure = nil, &Failure{Code: CodeInternal, Message: "something went wrong inside Marmot, so this run was stopped"}
+		}
 		out.Connection, out.Held = r.session.Connection(), r.session.Holds().With(r.returned)
 		out.Read = r.readWhy()
 		r.session.Close(context.WithoutCancel(ctx))

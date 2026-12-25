@@ -18,6 +18,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 const (
@@ -83,6 +84,9 @@ func (s *Service) execute(parent context.Context, r *Run) {
 		defer cancel()
 		s.finish(ctx, r, f)
 	}
+	defer fault.Caught(fault.About{"task_id": r.TaskID, "run_id": r.ID}, "A run of an agent failed", func() {
+		end(finish{status: StatusFailed, code: CodeInternal, msg: "Something went wrong inside Marmot, so this run was stopped."})
+	})
 
 	t, err := s.store.getTask(bg, r.TaskID)
 	if err != nil {

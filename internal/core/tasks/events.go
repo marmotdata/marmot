@@ -15,6 +15,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -152,12 +153,7 @@ func (r *eventRouter) refresh(ctx context.Context) error {
 
 // publish queues an event. It never blocks: when the queue is full the event is dropped, which record logs.
 func (r *eventRouter) publish(ev *incoming) {
-	r.mu.RLock()
-	none := !r.stale && !slices.ContainsFunc(r.tasks, func(t *Task) bool {
-		return t.Trigger.On.SourceKind == ev.kind && slices.Contains(t.Trigger.On.Events, ev.event)
-	})
-	r.mu.RUnlock()
-	if none {
+	if !r.mayMatch(ev) {
 		return
 	}
 	select {
@@ -167,8 +163,18 @@ func (r *eventRouter) publish(ev *incoming) {
 	}
 }
 
+// mayMatch reports whether a task may listen for ev.
+func (r *eventRouter) mayMatch(ev *incoming) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.stale || slices.ContainsFunc(r.tasks, func(t *Task) bool {
+		return t.Trigger.On.SourceKind == ev.kind && slices.Contains(t.Trigger.On.Events, ev.event)
+	})
+}
+
 // record stores events for the tasks they match and decides them.
 func (r *eventRouter) record(ctx context.Context, batch ...*incoming) {
+	defer fault.Caught(fault.About{"events": len(batch)}, "Events could not be recorded and are lost")
 	if n := r.dropped.Swap(0); n > 0 {
 		log.Warn().Int64("events", n).Msg("Events came faster than they could be recorded; some are lost")
 	}
