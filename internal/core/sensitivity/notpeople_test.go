@@ -100,6 +100,9 @@ func TestAPartitionsNameIsLiftedOnlyWhereItSaysNoMoreThanItsTables(t *testing.T)
 		{"staff_passwords", "user_events", true},
 		{"medical_devices_salaries", "medical_devices", true},
 		{"medical_records", "medical_devices", true},
+		{"payroll", "pay", true},
+		{"password_2026", "pass", true},
+		{"health_payroll", "health_pay", true},
 	} {
 		said := assetdetail.NotPeople{Name: c.table, OfTable: true, TableSchema: map[string]string{"columns": `[{"column_name":"maker","data_type":"text"}]`}}
 		part := describe(c.partition)

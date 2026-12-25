@@ -85,7 +85,9 @@ func (a Asset) lifted() Asset {
 
 // saysNoMore reports whether a partition's name has nothing sensitive that the name of its table hasn't.
 func saysNoMore(partition, table string) bool {
-	return !sensitiveText(strings.Replace(partition, table, " ", 1))
+	// Not within a word, as payroll says more than pay
+	own := regexp.MustCompile(`(^|[^\pL])` + regexp.QuoteMeta(table) + `($|[^\pL])`)
+	return !sensitiveText(own.ReplaceAllString(partition, " "))
 }
 
 // AddPartition takes over the description of a partition, whose rows are the table's too. What only the partition's name says is lifted with the table's name where it says no more.
