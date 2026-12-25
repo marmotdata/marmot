@@ -10880,7 +10880,7 @@ The asset's fields come from the contributions like this:
 - **A description a plugin made up**, such as "PostgreSQL table marts.orders in database shop", is only shown when nobody wrote one. dbt's description or a comment in the database is shown instead.
 - **Metadata** combines every writer's keys. Where two writers set the same key, the best-ranked one wins.
 - **Tags** are every tag any writer set. A tag or glossary term that somebody takes off stays off while the same pipelines keep sending it or a rule keeps matching, until somebody adds it again. After a pipeline you deleted, its tags only count where no source with the same or a better rank sets any.
-- **Links** come from the best-ranked writer that set any. One that a pipeline sends stays off once you remove it, while the pipeline keeps sending it. **Add link** on the asset lists what you removed and puts it back.
+- **Links** come from the best-ranked writer that set any. One that a pipeline sends stays off once you remove it, while the pipeline keeps sending it. **Add link** on the asset lists the pipeline's links that were removed and puts them back.
 
 The **Identity** section on the asset's **Metadata** tab lists each writer with its role and when it last saw the asset:
 
@@ -11556,6 +11556,8 @@ jobs:
 ```
 
 Caching `~/.marmot/plugins/cache` is optional; without it the CLI re-downloads the plugins on each run.
+
+A job that is cancelled or killed on the way does no lasting harm: run it again. See [what its run then says](runs.md#open-a-pipeline).
 
 ---
 
@@ -13224,6 +13226,10 @@ The figures at the top cover the last 30 days. **Next run** appears only while t
 **Run now** starts a run straight away, and **Edit pipeline** changes its settings or schedule. To stop it running for a while, pause the schedule rather than deleting the pipeline, so its run history stays.
 
 A pipeline runs once at a time. While a run is going, **Run now** tells you so, and a scheduled run is skipped until its next time. When you stop or restart Marmot, a run that is writing to the catalog gets seven seconds to finish. If it doesn't, or was still reading its source, it is marked as failed and says that the server was stopped, and the pipeline can run again at once. A run that has not started waits until Marmot is back. After a crash, the pipeline still counts as running for up to six minutes. Cancel a run that hangs, as it holds up the ones after it.
+
+Stop a run of `marmot ingest` with Ctrl-C and it reads **Cancelled** straight away. If it is cut off without warning, such as by a cancelled CI job or a closed laptop, it reads **Running** for another 15 minutes, then **Failed** with "Marmot heard nothing more from the machine that ran this, so it was probably stopped. Run it again." You can run it again at once. Once the stopped one reads **Failed**, the next run puts right what it left half done.
+
+Marmot can't tell when a `marmot ingest` older than this release is cut off, so such a run goes on reading **Running**.
 
 ### Open a run
 
