@@ -526,7 +526,9 @@ func (s *service) handOver(ctx context.Context, assetMRN string, run *plugin.Run
 		return nil
 	}
 	if !slices.ContainsFunc(contributions, func(c asset.Contribution) bool { return c.Writer == writer }) {
-		if _, err := s.assetService.Contribute(ctx, a.ID, writer, contributions[from].Role, contributions[from].Fields, true); err != nil {
+		fields := contributions[from].Fields
+		fields.Replaces = contributions[from].Writer
+		if _, err := s.assetService.Contribute(ctx, a.ID, writer, contributions[from].Role, fields, true); err != nil {
 			return err
 		}
 	}

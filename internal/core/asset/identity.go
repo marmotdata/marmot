@@ -122,6 +122,8 @@ type ContributionFields struct {
 	SaidBefore bool `json:"-"`
 	// SQLUnread is set when the writer could not read the asset's SQL, which is not the same as there being none. What it has on record stays.
 	SQLUnread bool `json:"-"`
+	// Replaces names the writer whose words these were until now, when a pipeline got another owner. Saying the same as that one is no news.
+	Replaces string `json:"-"`
 }
 
 // Contribution is one writer's latest word on an asset. Writer names the pipeline run owner, API principal or integration, and Role ranks it.
@@ -549,30 +551,39 @@ func (r *PostgresRepository) UpsertContribution(ctx context.Context, c Contribut
 		return fmt.Errorf("encoding contribution: %w", err)
 	}
 	// What a run that could not read the SQL says is completed with the SQL the writer has on record.
-	said := `(EXCLUDED.fields || CASE WHEN $6 THEN jsonb_strip_nulls(jsonb_build_object('query', me.fields->'query', 'query_language', me.fields->'query_language')) ELSE '{}' END)`
-	now := withoutTakenOff(said, "me.fields", "$5")
-	leads := `(` + otherSQL("me.fields", said) + ` OR NOT ($5 OR ` + words("me.fields") + ` = ` + words(now) + `)
+	const said = `(EXCLUDED.fields || CASE WHEN $6 THEN jsonb_strip_nulls(jsonb_build_object('query', me.fields->'query', 'query_language', me.fields->'query_language')) ELSE '{}' END)`
+	// now is what goes on record and leads whether it is another word than before, which a new record that replaces one is asked like any other.
+	record := func(saidBefore string) (now, leads string) {
+		now = withoutTakenOff(said, "me.fields", saidBefore)
+		leads = `(` + otherSQL("me.fields", said) + ` OR NOT (` + saidBefore + ` OR ` + words("me.fields") + ` = ` + words(now) + `)
 				OR EXISTS (SELECT 1 FROM asset_contributions o WHERE o.asset_id = me.asset_id AND ` + isSilent + `))`
+		return now + ` || ` + notedSQL("me.fields", said) + ` || CASE WHEN $6 THEN CASE WHEN ` + leads + ` THEN ` + shownSQL + ` ELSE '{}' END ELSE '{}' END`, leads
+	}
+	now, leads := record("$5")
+	// A new record goes on from the one it replaces, a moment later where that one stays, so that the page shows what it measured. Tags taken off stay noted, as what is handed over comes without them.
+	first, firstLeads := record("false")
+	first += ` || jsonb_strip_nulls(jsonb_build_object('tags_off', me.fields->'tags_off'))`
 	hadSQL := false
 	err = r.db.QueryRow(ctx, `
 		WITH held AS (SELECT id FROM assets WHERE id = $1 FOR NO KEY UPDATE),
 		me AS (SELECT $2::text AS writer),
-		replaced AS (DELETE FROM asset_contributions o USING held, me WHERE o.asset_id = held.id AND `+isReplaced+` RETURNING o.fields),
+		replaced AS (DELETE FROM asset_contributions o USING held, me WHERE o.asset_id = held.id AND `+isReplaced+` RETURNING o.fields, COALESCE(o.changed_at, o.first_seen_at) AS changed_at),
 		gone AS (UPDATE asset_contributions o SET past = true FROM held, me WHERE o.asset_id = held.id AND `+isGone+`),
-		before AS (SELECT fields FROM asset_contributions WHERE asset_id = $1 AND writer = $2 UNION ALL SELECT fields FROM replaced)
+		before AS (SELECT fields FROM asset_contributions WHERE asset_id = $1 AND writer = $2 UNION ALL SELECT fields FROM replaced),
+		earlier AS (
+			SELECT fields, changed_at FROM replaced
+			UNION ALL SELECT fields, COALESCE(changed_at, first_seen_at) + INTERVAL '1 microsecond' FROM asset_contributions WHERE asset_id = $1 AND writer = $7 AND $7 <> $2
+			ORDER BY changed_at DESC LIMIT 1
+		)
 		INSERT INTO asset_contributions AS me (asset_id, writer, role, fields, changed_at)
-		SELECT id, $2, $3::text, `+withoutTakenOff("$4::jsonb", "COALESCE((SELECT fields FROM replaced LIMIT 1), '{}')", "false")+`
-			|| CASE WHEN $6 THEN COALESCE((
-				-- A new record leads, so where another of its rank has the text shown it takes that over and not the older one of the record it replaces.
-				SELECT `+sqlPart+` FROM asset_contributions o JOIN assets a ON a.id = o.asset_id
-				WHERE o.asset_id = $1 AND EXISTS (SELECT 1 FROM replaced r WHERE COALESCE(r.fields->>'query', '') <> '')
-					AND (o.role = $3::text AND NOT o.past AND o.fields->>'query' = a.query OR o.fields IN (SELECT fields FROM replaced) AND COALESCE(o.fields->>'query', '') <> '')
-				ORDER BY (o.fields->>'query' = a.query) IS TRUE DESC LIMIT 1), '{}') ELSE '{}' END, NOW() FROM held
+		SELECT me.asset_id, me.writer, me.role, `+first+`, CASE WHEN me.changed_at IS NULL OR `+firstLeads+` THEN clock_timestamp() ELSE me.changed_at END
+		FROM (SELECT held.id AS asset_id, $2::text AS writer, $3::text AS role, COALESCE(earlier.fields, '{}') AS fields, earlier.changed_at, earlier.changed_at AS first_seen_at FROM held LEFT JOIN earlier ON true) me,
+			(SELECT $4::jsonb AS fields) excluded
 		ON CONFLICT (asset_id, writer) DO UPDATE SET role = EXCLUDED.role, last_seen_at = NOW(), past = false,
-			fields = `+now+` || `+notedSQL("me.fields", said)+` || CASE WHEN $6 THEN CASE WHEN `+leads+` THEN `+shownSQL+` ELSE '{}' END ELSE '{}' END,
+			fields = `+now+`,
 			changed_at = CASE WHEN `+leads+` THEN clock_timestamp() ELSE COALESCE(me.changed_at, me.first_seen_at) END
 		RETURNING EXISTS (SELECT 1 FROM before WHERE COALESCE(fields->>'query', '') <> '')`,
-		c.AssetID, c.Writer, c.Role, raw, c.Fields.SaidBefore, c.Fields.SQLUnread).Scan(&hadSQL)
+		c.AssetID, c.Writer, c.Role, raw, c.Fields.SaidBefore, c.Fields.SQLUnread, c.Fields.Replaces).Scan(&hadSQL)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}

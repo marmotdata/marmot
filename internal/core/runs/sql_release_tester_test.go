@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -119,7 +120,7 @@ func (c *statements) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.Tra
 }
 func (c *statements) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
-// TestSQLTester_Cost times runs over SQL_COST views with SQL. Run it here and on the parent commit.
+// TestSQLTester_Cost times runs over SQL_COST views with SQL, or with SQL_COST_OF=owners those of a pipeline that gets another name or owner. Run it here and on the parent commit.
 func TestSQLTester_Cost(t *testing.T) {
 	n, _ := strconv.Atoi(os.Getenv("SQL_COST"))
 	if n == 0 {
@@ -163,6 +164,18 @@ func TestSQLTester_Cost(t *testing.T) {
 		require.NoError(t, err)
 	}
 	timed("creating them", make(true, "a"))
+	if os.Getenv("SQL_COST_OF") == "owners" {
+		as := func(pipeline, owner string) oneRun {
+			r := make(true, "a")
+			r.Pipeline, r.Owner = pipeline, owner
+			return r
+		}
+		const schedule = "schedule:00000000-0000-0000-0000-0000000000aa"
+		for _, w := range [][2]string{{"owned", ""}, {"owned", ""}, {"owned", "user:1"}, {"owned", "user:1"}, {"owned", "user:1/home"}, {"owned", "user:1/home"}, {"named", schedule}, {"named", schedule}, {"renamed", schedule}, {"renamed", schedule}} {
+			timed(fmt.Sprintf("%s as %q", w[0], strings.Replace(w[1], schedule, "schedule", 1)), as(w[0], w[1]))
+		}
+		return
+	}
 	strip()
 	timed("first run after the upgrade, same SQL", make(true, "a"))
 	for range 5 {

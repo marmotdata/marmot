@@ -26,7 +26,7 @@ import (
 // The oracle knows only the source and the calls, not how the code decides:
 //   - a run that read the SQL of a view's database leaves exactly that on the pipeline's record, or nothing when the view has none;
 //   - a run that could not read it leaves the record as it was and never empties what the asset shows;
-//   - the asset shows the text of the best-ranked writer that has any. Of people that is the latest to write. Of pipelines it is the last that described the asset for the first time, changed other words or sent another text than the last it had. A row count, a text that appears, goes or comes back the same and a run that could not read it change nothing;
+//   - the asset shows the text of the best-ranked writer that has any. Of people that is the latest to write. Of pipelines it is the last that described the asset for the first time, changed other words or sent another text than the last it had. An owner that takes over from an earlier one goes on from what that one said, which is no first time. A row count, a text that appears, goes or comes back the same and a run that could not read it change nothing;
 //   - a source changes a text to a new one or back to one it had;
 //   - agents hear of a view's SQL only when the same pipeline stored another text before or never described the view, not in the first run that reads it after an upgrade, and in no run that left the record as it was;
 //   - people never hear of it, and a run that calls an asset unchanged leaves updated_at alone.
@@ -54,10 +54,35 @@ type sqlModel struct {
 	loose map[string]bool
 	// words is what the source says of a view beside its SQL.
 	words map[string]int
-	// leads is who described a view, by asset and writer, and turn numbers what they did there. Up to the turn in vague nobody can say whose text shows, as the release before or a hand-over of parts that were not read decided it.
+	// leads is who described a view, by asset and writer, and turn numbers what they did there. Up to the turn in vague the oracle can't say whose text shows, as the release before decided it or an owner came back.
 	leads map[string]map[string]*sqlLead
 	vague map[string]int
 	turn  int
+}
+
+// describedBefore reports whether the pipeline of a writer described a view as another owner.
+func (m *sqlModel) describedBefore(v, writer string) bool {
+	pipeline, _, _ := strings.Cut(writer, "#")
+	for w := range m.leads[v] {
+		if name, _, _ := strings.Cut(w, "#"); w != writer && name == pipeline {
+			return true
+		}
+	}
+	return false
+}
+
+// handedOver notes that a run gave its owner what another said of a part it could not read: the runs from before runs had owners, or else the first owner by name.
+func (m *sqlModel) handedOver(v, writer string) {
+	pipeline, _, _ := strings.Cut(writer, "#")
+	for _, w := range slices.Sorted(maps.Keys(m.leads[v])) {
+		if w == pipeline || strings.HasPrefix(w, pipeline+"#") {
+			goesOn := *m.leads[v][w]
+			m.leads[v][writer] = &goesOn
+			return
+		}
+	}
+	m.turn++
+	m.leads[v][writer], m.vague[v] = &sqlLead{at: m.turn, unsure: true}, m.turn
 }
 
 // sqlLead is what a writer last said of a view.
@@ -69,12 +94,17 @@ type sqlLead struct {
 }
 
 // said notes what a pipeline's run said of a view. Without read, text is what it has on record.
-func (m *sqlModel) said(v, writer, text string, words int, read, old bool) {
+func (m *sqlModel) said(v, writer, earlier, text string, words int, read, old bool) {
 	if m.leads[v] == nil {
 		m.leads[v] = map[string]*sqlLead{}
 	}
 	m.turn++
 	l := m.leads[v][writer]
+	if from := m.leads[v][earlier]; l == nil && from != nil {
+		goesOn := *from
+		l = &goesOn
+		m.leads[v][writer] = l
+	}
 	switch {
 	case old || l != nil && l.unsure:
 		m.leads[v][writer] = &sqlLead{last: text, words: words, at: m.turn, unsure: old && text == ""}
@@ -82,6 +112,10 @@ func (m *sqlModel) said(v, writer, text string, words int, read, old bool) {
 		return
 	case l == nil:
 		m.leads[v][writer] = &sqlLead{last: text, words: words, at: m.turn}
+		if earlier == "" && m.describedBefore(v, writer) {
+			// The part was held for an earlier owner until now, or the owner is back. The oracle does not follow which.
+			m.vague[v] = m.turn
+		}
 		return
 	}
 	if l.words != words || read && text != "" && l.last != "" && l.last != text {
@@ -98,6 +132,25 @@ type sqlPipe struct {
 	record      map[string]string // view to the text this owner has on record, "" for none, absent when it never sent the view
 	fresh       map[string]bool   // true for views whose text no run has read since the upgrade, false once one has; views are left out where only another owner's runs, or failed ones, can tell
 	base        map[string]bool   // views a completed run of this owner sent, which later ones are compared with
+	scripted    map[string]bool   // views a script sent in a run that failed
+	done        []string          // the owners of its completed runs, in order
+}
+
+// earlier is the writer whose words an owner's first runs go on from: the last of the same person's, or else the runs from before runs had owners. It is empty once the owner completed a run.
+func (p *sqlPipe) earlier() string {
+	person, _, _ := cutOwner(p.owner)
+	if slices.Contains(p.done, p.owner) {
+		return ""
+	}
+	for _, owner := range slices.Backward(p.done) {
+		if theirs, _, _ := cutOwner(owner); owner != "" && theirs == person {
+			return WriterKey(p.name, "proxmox", owner)
+		}
+	}
+	if slices.Contains(p.done, "") {
+		return WriterKey(p.name, "proxmox", "")
+	}
+	return ""
 }
 
 func (p *sqlPipe) writer() string { return WriterKey(p.name, "proxmox", p.owner) }
@@ -318,7 +371,10 @@ func (m *sqlModel) run(p *sqlPipe) {
 	if len(toldOfSQL(out.People)) > 0 {
 		m.fail("people were told of SQL: %v", out.People)
 	}
-	read := map[string]bool{}
+	read, earlier := map[string]bool{}, p.earlier()
+	if r.End == plugin.StatusCompleted {
+		p.done = append(p.done, p.owner)
+	}
 	for d, views := range found {
 		for name, now := range views {
 			v := m.key(name, zone)
@@ -332,9 +388,9 @@ func (m *sqlModel) run(p *sqlPipe) {
 			// A database whose views really have no SQL at all looks the same as one that could not be read.
 			none := unread[d] || !slices.ContainsFunc(slices.Collect(maps.Values(views)), func(s seen) bool { return s.sql != "" })
 			if none || old {
-				m.said(v, p.writer(), recorded, m.words[name], false, old)
+				m.said(v, p.writer(), earlier, recorded, m.words[name], false, old)
 			} else {
-				m.said(v, p.writer(), now.sql, m.words[name], true, false)
+				m.said(v, p.writer(), earlier, now.sql, m.words[name], true, false)
 			}
 			switch {
 			case old:
@@ -400,8 +456,9 @@ func (m *sqlModel) run(p *sqlPipe) {
 			switch {
 			case old:
 				p.fresh[v] = true
-			case r.End == plugin.StatusFailed && !strings.HasPrefix(p.owner, "schedule:"):
-				// What a script sent in a run that failed is not compared with, so nothing is known from it.
+			case r.End == plugin.StatusFailed && (p.scripted[v] || !strings.HasPrefix(p.owner, "schedule:")):
+				// What a script sent in a run that failed is not compared with, so nothing is known from it, nor from any later run that fails.
+				p.scripted[v] = true
 			case read[v] && (r.End == plugin.StatusCompleted || p.base[v]):
 				p.fresh[v] = false
 			case read[v]:
@@ -492,16 +549,16 @@ func (m *sqlModel) check(v string) {
 	rank := map[string]int{asset.RoleManual: 0, asset.RoleNative: 1, asset.RoleFederated: 2, asset.RoleCommunity: 3, asset.RoleReference: 4}
 	best, texts := 9, []string{}
 	leads := m.leads[v]
+	for _, c := range list {
+		if strings.HasPrefix(c.Writer, "run:") && leads[c.Writer] == nil {
+			m.handedOver(v, c.Writer)
+		}
+	}
 	maps.DeleteFunc(leads, func(writer string, _ *sqlLead) bool {
 		return !slices.ContainsFunc(list, func(c asset.Contribution) bool { return c.Writer == writer })
 	})
 	want, first := "", 0
 	for _, c := range list {
-		if strings.HasPrefix(c.Writer, "run:") && leads[c.Writer] == nil {
-			// A run handed over what an earlier owner said of a part it could not read.
-			m.turn++
-			leads[c.Writer], m.vague[v] = &sqlLead{at: m.turn, unsure: true}, m.turn
-		}
 		if want, isOther := m.others[v][c.Writer]; isOther && (c.Fields.Query == nil || *c.Fields.Query != want) {
 			m.fail("%s: what %s said is gone", v, c.Writer)
 		}
@@ -585,7 +642,7 @@ func TestSQLTester_Model(t *testing.T) {
 						}
 					}
 					for _, name := range []string{"lab", "second"} {
-						m.pipes = append(m.pipes, &sqlPipe{name: name, owner: "user:1", record: map[string]string{}, fresh: map[string]bool{}, base: map[string]bool{}})
+						m.pipes = append(m.pipes, &sqlPipe{name: name, owner: "user:1", record: map[string]string{}, fresh: map[string]bool{}, base: map[string]bool{}, scripted: map[string]bool{}})
 					}
 					if w.owners {
 						m.pipes[0].owner = ""

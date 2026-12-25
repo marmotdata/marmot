@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/plugin"
@@ -72,10 +73,8 @@ func (s *service) sqlNotRead(ctx context.Context, assets []CreateAssetInput, ide
 
 // sqlOfRun is what placing the SQL of one asset needs to know. fields and status are changed where the SQL asks for it.
 type sqlOfRun struct {
-	asset  *asset.Asset
-	writer string
-	// earlier is the writer this one takes over from, or empty.
-	earlier            string
+	asset              *asset.Asset
+	writer             string
 	fields             *asset.ContributionFields
 	status             *string
 	unread, inBaseline bool
@@ -92,6 +91,11 @@ func (s *service) placeSQL(ctx context.Context, r sqlOfRun) (*sqlText, error) {
 		return nil, nil
 	}
 	record, recorded := r.onRecord[r.asset.ID]
+	if !recorded && r.inBaseline && r.fields.Replaces == "" {
+		if err := s.findEarlier(ctx, r); err != nil {
+			return nil, err
+		}
+	}
 	if r.unread {
 		// The asset keeps its SQL by itself, but a contribution written without it would drop it from the record.
 		r.fields.SQLUnread = true
@@ -128,12 +132,20 @@ func (s *service) placeSQL(ctx context.Context, r sqlOfRun) (*sqlText, error) {
 	if sent == shown {
 		return nil, nil
 	}
-	if r.noted && r.earlier != "" && sent != "" {
-		theirs, err := s.assetService.SQLOnRecord(ctx, []string{r.asset.ID}, r.earlier)
+	if r.fields.Replaces != "" && sent != "" {
+		theirs, err := s.assetService.SQLOnRecord(ctx, []string{r.asset.ID}, r.fields.Replaces)
 		if err != nil {
 			return nil, err
 		}
-		if before := theirs[r.asset.ID]; before != "" && before != sent {
+		before, said := theirs[r.asset.ID]
+		switch {
+		case said && before == sent:
+			return nil, nil
+		case said && before == "":
+			later := &sqlText{r.fields.Query, r.fields.QueryLanguage}
+			r.fields.Query, r.fields.QueryLanguage = nil, nil
+			return later, nil
+		case said && r.noted:
 			*r.status = StatusUpdated
 			return nil, nil
 		}
@@ -157,6 +169,39 @@ func (s *service) showsBetter(ctx context.Context, r sqlOfRun) (bool, error) {
 	return merged.Query != nil && asset.DigestSQL(merged.Query, merged.QueryLanguage) == asset.DigestSQL(r.asset.Query, r.asset.QueryLanguage), nil
 }
 
+// findEarlier names the owner under whom the same pipeline described an asset last, for one that comes back to a name or a zone it had before.
+func (s *service) findEarlier(ctx context.Context, r sqlOfRun) error {
+	contributions, err := s.assetService.Contributions(ctx, r.asset.ID)
+	if err != nil {
+		return err
+	}
+	var last time.Time
+	for _, c := range contributions {
+		if c.ChangedAt.After(last) && isSamePipeline(r.writer, c.Writer) {
+			r.fields.Replaces, last = c.Writer, c.ChangedAt
+		}
+	}
+	return nil
+}
+
+// isSamePipeline reports whether two writers are one pipeline under two owners: a schedule under any name, or a person's or nobody's under the same name, whatever the zone.
+func isSamePipeline(a, b string) bool {
+	split := func(writer string) (name, owner string) {
+		i := strings.LastIndex(writer, "#")
+		if i < 0 {
+			return writer, ""
+		}
+		owner, _, _ = strings.Cut(writer[i+1:], "/")
+		return writer[:i], owner
+	}
+	name, owner := split(a)
+	other, theirs := split(b)
+	if strings.HasPrefix(owner, "schedule:") && owner == theirs {
+		return true
+	}
+	return name == other && (owner == theirs || theirs == "")
+}
+
 // keepSQL has a writer that says something of an asset for the first time, and could not read its SQL, repeat what the one it takes over from has on record. Where another writer of the same standing has read a newer text, which the asset shows, it repeats that.
 func (s *service) keepSQL(ctx context.Context, r sqlOfRun) error {
 	contributions, err := s.assetService.Contributions(ctx, r.asset.ID)
@@ -165,7 +210,7 @@ func (s *service) keepSQL(ctx context.Context, r sqlOfRun) error {
 	}
 	var own *asset.Contribution
 	for i, c := range contributions {
-		if hasText(c.Fields.Query) && c.Writer == r.earlier {
+		if hasText(c.Fields.Query) && c.Writer == r.fields.Replaces {
 			own = &contributions[i]
 		}
 	}

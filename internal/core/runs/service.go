@@ -517,18 +517,14 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			assetID = existingAsset.ID
 		}
 		fields := contributionFields(ast)
+		if inheritedBaseline {
+			fields.Replaces = legacyWriter
+		} else if owner := heldFor(assetCheckpoints[assetMRN]); owner != "" {
+			fields.Replaces = WriterKey(pipelineName, sourceName, owner)
+		}
 		sql, err := s.placeSQL(ctx, sqlOfRun{
 			asset: existingAsset, writer: writer, fields: &fields, status: &status,
 			unread: unreadSQL[i], inBaseline: inBaseline, noted: notedSQL(assetCheckpoints[assetMRN]), onRecord: onRecord,
-			earlier: func() string {
-				if inheritedBaseline {
-					return legacyWriter
-				}
-				if owner := heldFor(assetCheckpoints[assetMRN]); owner != "" {
-					return WriterKey(pipelineName, sourceName, owner)
-				}
-				return ""
-			}(),
 		})
 		if err != nil {
 			log.Error().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to store the asset's SQL")
