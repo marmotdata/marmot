@@ -348,9 +348,13 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 			// A table-valued function such as pragma_table_info or json_each can be pointed at any table through an argument the bytecode never names, so the plan cannot promise it lists everything the statement reads.
 			incomplete = true
 		}
-		// p3 is the database the cursor opens in; 0 is main. ATTACH is refused by checkStatement, so no OpenRead ever names anything else, but ignoring iDb 1 keeps a temp b-tree the engine builds for sorting or grouping from ever being looked up as if it were a catalogued table.
-		if instr.Opcode == "OpenRead" && instr.P3 == 0 {
+		if callOpcodes[instr.Opcode] && !harmlessCall(instr.P4.String) {
+			incomplete = true
+		}
+		// p3 is the database the cursor opens in; 0 is main. ATTACH is refused by checkStatement, so anything else is sqlite_temp_master
+		if instr.Opcode == "OpenRead" || instr.Opcode == "ReopenIdx" {
 			rootPages[instr.P2] = true
+			incomplete = incomplete || instr.P3 != 0
 		}
 	}
 
@@ -358,7 +362,9 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 	seen := map[string]bool{}
 	for page := range rootPages {
 		table, ok := schemaObjectAt(ctx, db, page)
-		if !ok {
+		// Not in the list of objects is sqlite_master itself, which shows how every table is defined. The engine's own tables, such as sqlite_stat4, hold values out of others
+		if !ok || strings.HasPrefix(strings.ToLower(table), "sqlite_") {
+			plan.Incomplete = true
 			continue
 		}
 		tableMRN := assetMRN(config, "Table", table)
