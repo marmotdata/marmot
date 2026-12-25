@@ -116,6 +116,7 @@
 
 	// A pipeline's plugin is always installed, but this replica may not have loaded it yet; installing again loads it here, and the settings come with it
 	let loadingPluginHere = false;
+	let askedForPlugin = $state(false);
 	$effect(() => {
 		const entry = plugins.find((p) => p.id === pluginId);
 		if (!entry || loadingPluginHere) return;
@@ -124,7 +125,8 @@
 		loadingPluginHere = true;
 		installPlugin(pluginId)
 			.then((installed) => (plugins = plugins.map((p) => (p.id === installed.id ? installed : p))))
-			.catch((e) => (error = e instanceof Error ? e.message : m.pipelines_error_load_plugins()));
+			.catch((e) => (error = e instanceof Error ? e.message : m.pipelines_error_load_plugins()))
+			.finally(() => (askedForPlugin = true));
 	});
 
 	// The form may open before this replica has loaded the plugin, so without knowing its defaults
@@ -368,8 +370,14 @@
 
 	// A run that stopped at a certificate links here to have it checked. That waits for the plugin's defaults, as they are settings the answer belongs to
 	let testWanted = page.url.searchParams.get('test') === '1';
+	// A plugin without settings has no defaults to wait for
+	let noDefaultsToCome = $derived(
+		!pluginsStillLoading &&
+			!plugin?.config_spec?.length &&
+			(!plugin || askedForPlugin || plugin.origin === 'community' || plugin.origin === 'local')
+	);
 	$effect(() => {
-		if (loading || !knowsDefaults || !testWanted) return;
+		if (loading || !testWanted || !(knowsDefaults || noDefaultsToCome)) return;
 		testWanted = false;
 		untrack(() => runConnectionTest());
 	});

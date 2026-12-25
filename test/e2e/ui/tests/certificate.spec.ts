@@ -278,6 +278,16 @@ test('the check a run links to is answered although this Marmot loads the plugin
 	expect(source.tested).toHaveLength(1);
 });
 
+test('the check a run links to is made for a plugin without settings too', async ({ page }) => {
+	const source = await fakeSource(page);
+	const plugin = { id: PLUGIN, name: 'Kelp', description: 'Catalogs a Kelp server.', config_spec: [] };
+	await page.route('**/api/v1/plugins', (route) => route.fulfill({ json: { plugins: [plugin] } }));
+	await page.route(`**/api/v1/plugins/installs/${PLUGIN}`, (route) => route.fulfill({ json: plugin }));
+	const id = await savedPipeline(page, 200, '');
+	await page.goto(`/pipelines/${id}/edit?test=1`);
+	await expect.poll(() => source.tested).toHaveLength(1);
+});
+
 test('saving over a certificate someone else just changed says so and keeps the form', async ({ page }) => {
 	await fakeSource(page);
 	const sentence = 'Someone else changed the certificate this pipeline trusts while it was being saved.';
