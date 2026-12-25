@@ -77,5 +77,5 @@ func TestObjectAsset_MRNIsStableUnderRoundTrip(t *testing.T) {
 }
 
 func TestMeta_Version(t *testing.T) {
-	assert.Equal(t, ">=0.13.0", Meta().MarmotVersion)
+	assert.Equal(t, ">=0.17.0", Meta().MarmotVersion)
 }

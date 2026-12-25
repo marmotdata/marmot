@@ -23,7 +23,7 @@ const maxPartitionValues = 20
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "hive",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Apache Hive",
 		Description:   "Discover databases, tables and views from Apache Hive through HiveServer2",
 		Icon:          "hive",
@@ -183,6 +183,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Assets:     d.assets,
 		Lineage:    d.lineage,
 		Statistics: d.statistics,
+		NotRead:    d.notRead,
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: provider,
 			Host:     fmt.Sprintf("%s:%d", strings.ToLower(s.config.Host), s.config.Port),
@@ -234,6 +235,7 @@ type discovery struct {
 	assets     []pluginsdk.Asset
 	lineage    []pluginsdk.LineageEdge
 	statistics []pluginsdk.Statistic
+	notRead    []pluginsdk.NotRead
 	// known maps the lowercased db.table of every discovered table and
 	// view to its MRN.
 	known   map[string]string
@@ -276,11 +278,18 @@ func (d *discovery) discoverDatabase(ctx context.Context, database string) {
 	d.assets = append(d.assets, dbAsset)
 
 	tableCount, viewCount := 0, 0
+	refusedTable, refusedView := false, false
 	for _, name := range names {
 		if !d.source.config.IncludeViews && kinds[name] != "" {
 			continue
 		}
-		asset, ok := d.discoverObject(ctx, database, name)
+		asset, ok, err := d.discoverObject(ctx, database, name)
+		if err != nil {
+			log.Warn().Err(err).Str("database", database).Str("table", name).Msg("Failed to describe table")
+			refusedTable = refusedTable || kinds[name] == ""
+			refusedView = refusedView || d.source.config.IncludeViews
+			continue
+		}
 		if !ok {
 			continue
 		}
@@ -298,6 +307,12 @@ func (d *discovery) discoverDatabase(ctx context.Context, database string) {
 
 	d.assets[dbIndex].Metadata["table_count"] = tableCount
 	d.assets[dbIndex].Metadata["view_count"] = viewCount
+	if refusedTable {
+		d.notRead = append(d.notRead, notDescribed(*dbAsset.MRN, "Table"))
+	}
+	if refusedView {
+		d.notRead = append(d.notRead, notDescribed(*dbAsset.MRN, "View"))
+	}
 
 	log.Debug().Str("database", database).Int("tables", tableCount).Int("views", viewCount).Msg("Discovered database")
 }
@@ -371,17 +386,16 @@ func (d *discovery) databaseAsset(database string, info *databaseInfo) pluginsdk
 
 // discoverObject describes one table or view and records its asset,
 // statistics and pending edges. It reports false when the object was
-// skipped or could not be described.
-func (d *discovery) discoverObject(ctx context.Context, database, table string) (pluginsdk.Asset, bool) {
+// skipped.
+func (d *discovery) discoverObject(ctx context.Context, database, table string) (pluginsdk.Asset, bool, error) {
 	rows, err := d.client.describeFormatted(ctx, database, table)
 	if err != nil {
-		log.Warn().Err(err).Str("database", database).Str("table", table).Msg("Failed to describe table")
-		return pluginsdk.Asset{}, false
+		return pluginsdk.Asset{}, false, err
 	}
 	info := parseDescribeFormatted(rows)
 
 	if info.isView() && !d.source.config.IncludeViews {
-		return pluginsdk.Asset{}, false
+		return pluginsdk.Asset{}, false, nil
 	}
 
 	var partitions []string
@@ -425,7 +439,7 @@ func (d *discovery) discoverObject(ctx context.Context, database, table string) 
 	}
 
 	log.Debug().Str("database", database).Str("table", table).Str("type", asset.Type).Msg("Discovered object")
-	return asset, true
+	return asset, true, nil
 }
 
 // viewSources names the tables a view reads. Hive records them outright for
