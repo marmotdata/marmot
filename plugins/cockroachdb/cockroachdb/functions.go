@@ -13,6 +13,8 @@ var safeFunctions = toSet(
 	"first_value", "last_value", "nth_value",
 	// any_not_null is not something a statement calls directly; the optimiser inserts it itself to carry through a SELECT column that is functionally dependent on the GROUP BY key, such as a plain SELECT c.id, c.name, sum(o.total) ... GROUP BY c.id.
 	"any_not_null",
+	// count_rows is how a plan writes count(*).
+	"count_rows",
 	// strings
 	"lower", "upper", "length", "char_length", "character_length", "octet_length", "bit_length",
 	"substring", "substr", "trim", "btrim", "ltrim", "rtrim", "replace", "concat", "concat_ws",
