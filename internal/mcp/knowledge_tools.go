@@ -477,7 +477,7 @@ func writeWarnings(ctx context.Context, b *strings.Builder, id string, e *knowle
 		caution.Add(ctx, caution.Overdue, id)
 		w = append(w, "Its review was due on "+oneLine(*e.ReviewBy)+", so check it with the owners before relying on details that may have changed.")
 	}
-	if e.Supersedes != nil {
+	if e.Supersedes != nil && e.State != knowledge.StatePending {
 		w = append(w, fmt.Sprintf("Replaces %s.", oneLine(e.Supersedes.Name)))
 	}
 	for _, s := range w {
