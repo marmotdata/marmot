@@ -51,3 +51,20 @@ func TestTheOrderOfTagsIsNoChange(t *testing.T) {
 	assert.Equal(t, []string{FieldTags}, detectChangedFields(was, &UpdateInput{Tags: []string{"gold"}}))
 	assert.Equal(t, []string{"pii", "gold"}, was.Tags, "the asset keeps its order")
 }
+
+type deaf struct{}
+
+func (deaf) AssetCreated(context.Context, *Asset)           { panic("the row of Ada") }
+func (deaf) AssetDeleted(context.Context, *Asset)           { panic("the row of Ada") }
+func (deaf) AssetUpdated(context.Context, *Asset, []string) { panic("the row of Ada") }
+
+func TestAnObserverThatPanicsKeepsNoOtherFromHearing(t *testing.T) {
+	name := "orders"
+	var got heard
+	all := changeObservers{deaf{}, &got}
+	a := &Asset{ID: "a1", Name: &name}
+	all.AssetCreated(t.Context(), a)
+	all.AssetUpdated(t.Context(), a, []string{FieldTags})
+	all.AssetDeleted(t.Context(), a)
+	assert.Equal(t, heard{"created orders", "updated orders: tags", "deleted orders"}, got)
+}

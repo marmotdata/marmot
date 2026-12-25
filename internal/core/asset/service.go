@@ -15,6 +15,7 @@ import (
 	validator "github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/limits"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/taglist"
 	"github.com/rs/zerolog/log"
 )
@@ -309,24 +310,30 @@ type ChangeObserver interface {
 	AssetDeleted(ctx context.Context, asset *Asset)
 }
 
+// telling runs what an observer does on a change to an asset. The change is saved by then, so nothing that goes wrong there may undo or stop what made it.
+func telling(assetID string, tell func()) {
+	defer fault.Caught(fault.About{"asset_id": assetID}, "Telling of a changed asset failed")
+	tell()
+}
+
 // changeObservers tells each of its observers in turn.
 type changeObservers []ChangeObserver
 
 func (o changeObservers) AssetCreated(ctx context.Context, asset *Asset) {
 	for _, observer := range o {
-		observer.AssetCreated(ctx, asset)
+		telling(asset.ID, func() { observer.AssetCreated(ctx, asset) })
 	}
 }
 
 func (o changeObservers) AssetUpdated(ctx context.Context, asset *Asset, changedFields []string) {
 	for _, observer := range o {
-		observer.AssetUpdated(ctx, asset, changedFields)
+		telling(asset.ID, func() { observer.AssetUpdated(ctx, asset, changedFields) })
 	}
 }
 
 func (o changeObservers) AssetDeleted(ctx context.Context, asset *Asset) {
 	for _, observer := range o {
-		observer.AssetDeleted(ctx, asset)
+		telling(asset.ID, func() { observer.AssetDeleted(ctx, asset) })
 	}
 }
 
@@ -428,13 +435,13 @@ const searchedEntity = "asset"
 
 func (s *service) searchChanged(ctx context.Context, assetID string) {
 	if s.searchObserver != nil {
-		s.searchObserver.OnEntityChanged(ctx, searchedEntity, assetID)
+		telling(assetID, func() { s.searchObserver.OnEntityChanged(ctx, searchedEntity, assetID) })
 	}
 }
 
 func (s *service) searchDeleted(ctx context.Context, assetID string) {
 	if s.searchObserver != nil {
-		s.searchObserver.OnEntityDeleted(ctx, searchedEntity, assetID)
+		telling(assetID, func() { s.searchObserver.OnEntityDeleted(ctx, searchedEntity, assetID) })
 	}
 }
 
@@ -661,10 +668,10 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 
 	// Notify membership observers asynchronously
 	if s.membershipObserver != nil {
-		s.membershipObserver.OnAssetCreated(ctx, asset)
+		telling(asset.ID, func() { s.membershipObserver.OnAssetCreated(ctx, asset) })
 	}
 	for _, observer := range s.membershipObservers {
-		observer.OnAssetCreated(ctx, asset)
+		telling(asset.ID, func() { observer.OnAssetCreated(ctx, asset) })
 	}
 	if !asset.IsStub {
 		s.changeObservers.AssetCreated(ctx, asset)
@@ -858,7 +865,7 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 		if schemaUpdated {
 			changeType = "schema_change"
 		}
-		s.notificationObserver.OnAssetUpdated(ctx, asset, changeType, changedFields)
+		telling(asset.ID, func() { s.notificationObserver.OnAssetUpdated(ctx, asset, changeType, changedFields) })
 	}
 	s.observeUpdate(ctx, &oldAsset, asset, &input, changedFields)
 	if oldAsset.IsStub != asset.IsStub || slices.ContainsFunc(changedFields, isSearched) {
@@ -1026,7 +1033,7 @@ func (s *service) Delete(ctx context.Context, id string) error {
 	}
 
 	if s.notificationObserver != nil {
-		s.notificationObserver.OnAssetDeleted(ctx, asset)
+		telling(asset.ID, func() { s.notificationObserver.OnAssetDeleted(ctx, asset) })
 	}
 
 	s.dropMemberships(ctx, id)
@@ -1045,12 +1052,12 @@ func (s *service) Delete(ctx context.Context, id string) error {
 // dropMemberships tells who keeps what an asset belongs to, such as data products, that it goes.
 func (s *service) dropMemberships(ctx context.Context, id string) {
 	if s.membershipObserver != nil {
-		if err := s.membershipObserver.OnAssetDeleted(ctx, id); err != nil {
+		if err := fault.Try(fault.About{"asset_id": id}, "Telling of a deleted asset failed", func() error { return s.membershipObserver.OnAssetDeleted(ctx, id) }); err != nil {
 			log.Warn().Err(err).Str("asset_id", id).Msg("Failed to notify membership observer of deletion")
 		}
 	}
 	for _, observer := range s.membershipObservers {
-		if err := observer.OnAssetDeleted(ctx, id); err != nil {
+		if err := fault.Try(fault.About{"asset_id": id}, "Telling of a deleted asset failed", func() error { return observer.OnAssetDeleted(ctx, id) }); err != nil {
 			log.Warn().Err(err).Str("asset_id", id).Msg("Failed to notify membership observer of deletion")
 		}
 	}
@@ -1081,19 +1088,10 @@ func (s *service) DeleteByMRN(ctx context.Context, mrn string) error {
 	}
 
 	if s.notificationObserver != nil {
-		s.notificationObserver.OnAssetDeleted(ctx, asset)
+		telling(asset.ID, func() { s.notificationObserver.OnAssetDeleted(ctx, asset) })
 	}
 
-	if s.membershipObserver != nil {
-		if err := s.membershipObserver.OnAssetDeleted(ctx, asset.ID); err != nil {
-			log.Warn().Err(err).Str("asset_id", asset.ID).Msg("Failed to notify membership observer of deletion")
-		}
-	}
-	for _, observer := range s.membershipObservers {
-		if err := observer.OnAssetDeleted(ctx, asset.ID); err != nil {
-			log.Warn().Err(err).Str("asset_id", asset.ID).Msg("Failed to notify membership observer of deletion")
-		}
-	}
+	s.dropMemberships(ctx, asset.ID)
 
 	if err := s.repo.DeleteByMRN(ctx, mrn); err != nil {
 		if errors.Is(err, ErrNotFound) {

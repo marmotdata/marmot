@@ -7,6 +7,7 @@ import (
 
 	validator "github.com/go-playground/validator/v10"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/rs/zerolog/log"
 )
 
@@ -21,6 +22,12 @@ type LineageChangeObserver interface {
 // EdgeObserver hears of every edge that is added or removed once that is saved, also of those nobody is notified of, such as a read observed for the first time. The edges that go with a deleted asset are part of its deletion. It is called from inside the write, so it must return at once.
 type EdgeObserver interface {
 	LineageChanged(ctx context.Context, sourceMRN, targetMRN string, created bool)
+}
+
+// telling runs what an observer does on a changed edge, which is saved by then.
+func telling(tell func()) {
+	defer fault.Caught(nil, "Telling of a changed edge failed")
+	tell()
 }
 
 type Service interface {
@@ -135,10 +142,10 @@ func (s *service) DeclareLineage(ctx context.Context, sourceMRN string, targetMR
 	}
 
 	if !outcome.Existed && s.lineageObserver != nil {
-		s.lineageObserver.OnEdgeCreated(ctx, sourceMRN, targetMRN, lineageType)
+		telling(func() { s.lineageObserver.OnEdgeCreated(ctx, sourceMRN, targetMRN, lineageType) })
 	}
 	if !outcome.Existed && s.edgeObserver != nil {
-		s.edgeObserver.LineageChanged(ctx, sourceMRN, targetMRN, true)
+		telling(func() { s.edgeObserver.LineageChanged(ctx, sourceMRN, targetMRN, true) })
 	}
 
 	return outcome, nil
@@ -161,10 +168,10 @@ func (s *service) DeleteDirectLineage(ctx context.Context, edgeID string) error 
 	}
 
 	if s.lineageObserver != nil && sourceMRN != "" && targetMRN != "" {
-		s.lineageObserver.OnEdgeDeleted(ctx, sourceMRN, targetMRN)
+		telling(func() { s.lineageObserver.OnEdgeDeleted(ctx, sourceMRN, targetMRN) })
 	}
 	if s.edgeObserver != nil && sourceMRN != "" && targetMRN != "" {
-		s.edgeObserver.LineageChanged(ctx, sourceMRN, targetMRN, false)
+		telling(func() { s.edgeObserver.LineageChanged(ctx, sourceMRN, targetMRN, false) })
 	}
 
 	return nil
@@ -206,7 +213,7 @@ func (s *service) BatchObservedLineage(ctx context.Context, edges []ObservedEdge
 	}
 	if s.edgeObserver != nil {
 		for _, e := range added {
-			s.edgeObserver.LineageChanged(ctx, e.Source, e.Target, true)
+			telling(func() { s.edgeObserver.LineageChanged(ctx, e.Source, e.Target, true) })
 		}
 	}
 	return nil
