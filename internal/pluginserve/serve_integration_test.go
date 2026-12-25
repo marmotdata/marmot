@@ -102,6 +102,12 @@ func (c *fakeChecker) deny(principalID string) {
 	c.denied[principalID] = true
 }
 
+func (c *fakeChecker) allow(principalID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.denied, principalID)
+}
+
 func (h *harness) owners(ctx context.Context, source string) (Owner, error) {
 	s, err := h.schedules.GetScheduleByName(ctx, source)
 	if err != nil {

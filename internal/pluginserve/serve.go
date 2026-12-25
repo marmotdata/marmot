@@ -33,11 +33,14 @@ import (
 
 const (
 	dialTimeout      = 15 * time.Second
-	maxBackoff       = time.Minute
+	maxBackoff       = 30 * time.Second
 	minRenewInterval = 5 * time.Second
 	// takeOverWait is how long a connection goes on taking requests while Marmot has not yet registered the one that replaces it. A Marmot that never says so only makes the change-over that much later.
 	takeOverWait = 10 * time.Second
 )
+
+// errNotTaken is why a connection that Marmot ended before it had registered it is tried again. TLS tells this side no more than that; what this side can mend, such as an API key without the right to serve, the next enrolment says in words.
+var errNotTaken = errors.New("marmot closed the connection before taking it on; Marmot's own log says why")
 
 // LocalSource is a source this process serves, with its real config; that config never leaves the process.
 type LocalSource struct {
@@ -274,7 +277,7 @@ func overlaps(a, b map[string]bool) bool {
 	return false
 }
 
-// Serve enrols, connects to Marmot and answers queries until ctx is cancelled. Each certificate is replaced at half-life by enrolling again; a dropped connection is retried with capped exponential backoff.
+// Serve enrols, connects to Marmot and answers queries until ctx is cancelled. Each certificate is replaced at half-life by enrolling again; a dropped connection is made again at once, and one that fails or that Marmot does not take on after a growing pause.
 func Serve(ctx context.Context, opts ServeOptions) error {
 	opts.Sources = withRedactors(opts.Sources)
 	if unknown := opts.Policy.unknownSources(opts.Sources); len(unknown) > 0 {
@@ -292,42 +295,55 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 		return err
 	}
 
-	connected := func(bool) {}
-	if opts.OnConnection != nil {
-		connected = opts.OnConnection
+	var backoff time.Duration
+	var said string
+	serving := false
+	connected := func(yes bool) {
+		if yes {
+			backoff, said = 0, ""
+		}
+		if yes && !serving {
+			log.Info().Strs("sources", sourceNames(opts.Sources)).Msg("Serving queries")
+		}
+		serving = yes
+		if opts.OnConnection != nil {
+			opts.OnConnection(yes)
+		}
 	}
 	replaced := newReplacedConns()
 	defer func() { replaced.finish(opts, state.triggers) }()
 	var pinned *pins
-	backoff := time.Second
 	for {
 		conn, err := connect(ctx, opts, state, &pinned)
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil
+		if err == nil {
+			err = serveUntilDropped(ctx, opts, state, &pinned, conn, replaced, connected)
+			if ctx.Err() == nil {
+				connected(false)
 			}
-			if errors.Is(err, ErrCAFingerprintMismatch) {
-				return err
-			}
-			log.Warn().Err(err).Dur("retry_in", backoff).Msg("Could not connect to Marmot")
-			if !sleep(ctx, jitter(backoff)) {
-				return nil
-			}
-			backoff = min(backoff*2, maxBackoff)
-			continue
 		}
-		backoff = time.Second
-		log.Info().Strs("sources", sourceNames(opts.Sources)).Msg("Serving queries")
-
-		if !serveUntilDropped(ctx, opts, state, &pinned, conn, replaced, connected) {
+		if ctx.Err() != nil {
 			return nil
 		}
-		connected(false)
+		if err == nil {
+			continue
+		}
+		if errors.Is(err, ErrCAFingerprintMismatch) {
+			return err
+		}
+		backoff = min(max(backoff*2, time.Second), maxBackoff)
+		// The same reason is said once, however long it lasts
+		if err.Error() != said {
+			said = err.Error()
+			log.Warn().Err(err).Msgf("Could not connect to Marmot, trying again after a growing pause of up to %s", maxBackoff)
+		}
+		if !sleep(ctx, jitter(backoff)) {
+			return nil
+		}
 	}
 }
 
-// serveUntilDropped serves on conn, replacing it with a freshly enrolled connection at each half-life, until the connection drops (true) or ctx ends (false). A failed renewal keeps the current connection and tries again at half the remaining lifetime.
-func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processState, pinned **pins, conn *servingConn, replaced *replacedConns, connected func(bool)) bool {
+// serveUntilDropped serves on conn, replacing it with a freshly enrolled connection at each half-life, until the connection drops or ctx ends. It returns errNotTaken when Marmot had not registered the connection that dropped. A failed renewal keeps the current connection and tries again at half the remaining lifetime.
+func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processState, pinned **pins, conn *servingConn, replaced *replacedConns, connected func(bool)) error {
 	registered := conn.registered
 	for {
 		renewIn := max(time.Until(conn.expiresAt)/2, minRenewInterval)
@@ -337,11 +353,16 @@ func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processSta
 			connected(true)
 		case <-ctx.Done():
 			replaced.add(conn, nil)
-			return false
+			return nil
 		case <-conn.mux.CloseChan():
-			log.Warn().Msg("Connection to Marmot closed, reconnecting")
 			conn.close()
-			return true
+			select {
+			case <-conn.registered:
+				log.Warn().Msg("Connection to Marmot closed, reconnecting")
+				return nil
+			default:
+				return errNotTaken
+			}
 		case <-time.After(renewIn):
 			next, err := connect(ctx, opts, state, pinned)
 			if err != nil {

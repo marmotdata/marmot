@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/yamux"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -85,6 +86,9 @@ type Hub struct {
 	cfg       HubConfig
 	replicaID string
 
+	// refusals keeps a serving process that comes back at once each time, as those of earlier versions do, from filling the log.
+	refusals zerolog.BurstSampler
+
 	cert          atomic.Pointer[replicaCert]
 	listener      net.Listener
 	replicaServer *grpc.Server
@@ -135,6 +139,7 @@ func NewHub(keyring *Keyring, store *Store, owners OwnerLookup, checker Principa
 		checker:   checker,
 		cfg:       cfg,
 		replicaID: replicaID,
+		refusals:  zerolog.BurstSampler{Burst: 5, Period: time.Minute},
 		forwards:  newForwardVerifier(keyring, keyring.replicaID(replicaID)),
 		sessions:  make(map[string]*session),
 		peers:     make(map[string]*grpc.ClientConn),
@@ -274,23 +279,34 @@ func (h *Hub) verifyPeer(cs tls.ConnectionState) error {
 	if peer.kind == "replica" {
 		return nil
 	}
+	principal, err := h.verifyServing(leaf, peer.id)
+	if err != nil {
+		// All that the serving process hears is that it was refused
+		refused := log.Sample(&h.refusals)
+		refused.Warn().Err(err).Str("enrolment", peer.id).Str("principal", principal).Msg("Refused serving plugin")
+	}
+	return err
+}
 
+// verifyServing admits a serving process whose enrolment is live and matches the certificate's key, and whose principal may still serve. It returns who that is, once it is known.
+func (h *Hub) verifyServing(leaf *x509.Certificate, id string) (principal string, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), handshakeTimeout)
 	defer cancel()
-	enrolment, err := h.store.enrolment(ctx, peer.id)
+	enrolment, err := h.store.enrolment(ctx, id)
 	if err != nil {
-		return errors.New("unknown enrolment")
+		return "", fmt.Errorf("reading its enrolment: %w", err)
 	}
+	principal = enrolment.AuditSubject
 	if err := h.checkEnrolment(ctx, enrolment); err != nil {
-		return err
+		return principal, err
 	}
 	if revoked, err := h.store.revokedCredentials(ctx, []string{enrolment.ID}); err != nil || revoked[enrolment.ID] {
-		return errors.New("enrolment credential revoked")
+		return principal, errors.New("enrolment credential revoked")
 	}
 	if subtle.ConstantTimeCompare(publicKeySHA256(leaf.RawSubjectPublicKeyInfo), enrolment.PublicKeySHA256) != 1 {
-		return errors.New("certificate key does not match its enrolment")
+		return principal, errors.New("certificate key does not match its enrolment")
 	}
-	return nil
+	return principal, nil
 }
 
 // checkEnrolment fails unless the enrolment is live and its principal may still serve.
