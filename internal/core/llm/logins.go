@@ -12,20 +12,24 @@ func pasted(pattern string) *regexp.Regexp {
 	return regexp.MustCompile(strings.ReplaceAll(pattern, `\s`, `\s\v\p{Z}\x{FEFF}`))
 }
 
-// loginPatterns find the password of a connection, as what stands before it, itself and what follows.
-var loginPatterns = []*regexp.Regexp{
+// loginAddresses find the password of an address, as what stands before it, itself and what follows. So do the patterns below, by other ways to write a connection.
+var loginAddresses = []*regexp.Regexp{
 	// scheme://user:password@host
 	pasted(`(\b[a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@"]*:)([^/\s@]+(?:@[^/\s@?]+)*)(@)`),
 	// Among the settings of an address
 	pasted(`(?i)(://[^\s"'<>]*?[?&;](?:password|pwd)=)([^\s&;"']+)()`),
 	// Go's MySQL driver
 	pasted(`([^\s:@/"']+:)([^\s@/]+)(@(?:tcp|unix)\()`),
-	// The clients that take it behind a flag
-	pasted(`(\b(?:redis-cli[\s]+(?:[^\s-][^\s]*[\s]+)?(?:-[^\n|;&]*?[\s])??(?:-a|--pass)|clickhouse[- ]client[\s]+(?:-[^\n|;&]*?[\s])??--password|sqlcmd[\s]+(?:-[^\n|;&]*?[\s])??-P|mongosh[\s]+(?:[^\s-][^\s]*[\s]+)?(?:-[^\n|;&]*?[\s])??(?:-p|--password))[ =])("[^"\n]+"|'[^'\n]+'|["']?[^\s"']+)()`),
-	pasted(`(\b(?:mysql|mysqldump|mariadb)[\s]+(?:[^\s-][^\s]*[\s]+)?(?:-[^\n|;&]*?[\s])??(?:--password=|-p))("[^"\n]+"|'[^'\n]+'|["']?[^\s"'=][^\s"']*)()`),
-	// The names that only a connection's password has
-	pasted(`((?:^|[\s;,"'])(?:PGPASSWORD|MYSQL_PWD|REDISCLI_AUTH|(?:POSTGRES|MYSQL|MYSQL_ROOT|MARIADB|MARIADB_ROOT)_PASSWORD)=)("[^"\n]+"|'[^'\n]+'|["']?[^\s;,"'&]+)()`),
 }
+
+// loginFlags are the clients that take it behind a flag.
+var loginFlags = []*regexp.Regexp{
+	pasted(`(\b(?:redis-cli(?:\.exe)?["']?:?[\s]+(?:[^\s-][^\s]*[\s]+)?(?:-[^\n|;&]*?[\s])??(?:-a|--pass)|clickhouse[- ]client[\s]+(?:[^\s-][^\s]*[\s]+)?(?:-[^\n|;&]*?[\s])??--password|sqlcmd(?:\.exe)?["']?:?[\s]+(?:-[^\n|;&]*?[\s])??-P|mongosh(?:\.exe)?["']?:?[\s]+(?:[^\s-][^\s]*[\s]+)?(?:-[^\n|;&]*?[\s])??(?:-p|--password))[ =])("[^"\n]+"|'[^'\n]+'|["']?[^\s"']+)()`),
+	pasted(`(\b(?:(?:mysql|mariadb)(?:\.exe)?["']?:?[\s]+(?:[^\s-][^\s]*[\s]+)?|(?:mysqldump|mariadb-dump)(?:\.exe)?["']?:?[\s]+(?:[^\s-][^\s]*[\s]+){0,4})(?:-[^\n|;&]*?[\s])??(?:--password=|-p))("[^"\n]+"|'[^'\n]+'|["']?[^\s"'=][^\s"']*)()`),
+}
+
+// loginNames are the names that only a connection's password has.
+var loginNames = pasted(`(?i)((?:^|[\s;,"'])(?:PGPASSWORD|MYSQL_PWD|REDISCLI_AUTH|(?:POSTGRES|MYSQL|MYSQL_ROOT|MARIADB|MARIADB_ROOT)_PASSWORD)=)("[^"\n]+"|'[^'\n]+'|["']?[^\s;,"'&]+)()`)
 
 // loginSetting is a password among settings written as name=value, which are a connection's when connectionSetting is there too. The same goes for loginVariable and connectionVariable, written as NAME: value.
 var (
@@ -35,24 +39,32 @@ var (
 	connectionVariable = pasted(`(?:^|[\s])(?:[A-Z0-9]+_)+HOST: `)
 )
 
-// loginCode is a value that program text or SQL works out, and no password: a call, a variable, another column. The last three follow a -p that is none: ports, -password and -port.
-var loginCode = regexp.MustCompile(`(?i)^(?:[a-z_][\w.]*(?:[(\[]|\(\)[):]*)|n?(?:var)?char\w*\(\w*\)|[a-z_][\w.]*\.\w*(?:pass|pwd|pw|secret)\w*[):]*|\w*(?:pass|pwd|pw)\w*\)+:?|none\)+:?|\$\(.*|\x60.*|\$?\{\{.*|\d+:\d+|assword|ort)$`)
+// loginCode is a value among settings that program text or SQL works out, and no password: a call, a variable or another column. A digit in it speaks for a password.
+var loginCode = regexp.MustCompile(`(?i)^(?:[a-z_][a-z_.]*(?:[(\[]|\(\)[):]*)|n?(?:var)?char\w*\(\w*\)|[a-z_][a-z_.]*\.[a-z_]*(?:password|passwd|pwd|pass|pw|secret)\)*:?|[a-z_]*(?:password|passwd|pwd|pass|pw)\)+:?|none\)+:?|\$\(.*|\x60.*|\$?\{\{)$`)
+
+// loginFlag is what stands behind a flag for a password and is none: what a shell works out, the ports of another command, -password and -port.
+var loginFlag = regexp.MustCompile(`(?i)^(?:\$\(.*|\x60.*|\$?\{\{|\d+:\d+|assword|ort)$`)
 
 // WithoutPasswords is a message without the passwords of the connections pasted into it. It goes by the forms people paste and does not find every password.
 func WithoutPasswords(text string) string {
-	for _, p := range loginPatterns {
-		text = withoutPassword(p, text)
+	for _, p := range loginAddresses {
+		text = withoutPassword(p, text, nil)
 	}
+	for _, p := range loginFlags {
+		text = withoutPassword(p, text, loginFlag)
+	}
+	text = withoutPassword(loginNames, text, loginCode)
 	if connectionSetting.MatchString(text) {
-		text = withoutPassword(loginSetting, text)
+		text = withoutPassword(loginSetting, text, loginCode)
 	}
 	if connectionVariable.MatchString(text) {
-		text = withoutPassword(loginVariable, text)
+		text = withoutPassword(loginVariable, text, loginCode)
 	}
 	return text
 }
 
-func withoutPassword(p *regexp.Regexp, text string) string {
+// withoutPassword takes out what p finds, unless it is a mark for a password or matches none.
+func withoutPassword(p *regexp.Regexp, text string, none *regexp.Regexp) string {
 	return p.ReplaceAllStringFunc(text, func(s string) string {
 		m := p.FindStringSubmatch(s)
 		if m == nil {
@@ -66,7 +78,7 @@ func withoutPassword(p *regexp.Regexp, text string) string {
 				password, after = left, quote
 			}
 		}
-		if addressMark.MatchString(password) || m[3] == "" && loginCode.MatchString(password) {
+		if addressMark.MatchString(password) || none != nil && none.MatchString(password) {
 			return s
 		}
 		return before + "…" + after
