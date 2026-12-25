@@ -252,7 +252,7 @@ func (h *Handler) turnOnFact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.changedFacts(w, r, a, h.measured.TurnOn(r.Context(), a.ID, r.PathValue("line")))
+	h.changedFacts(w, r, a, h.measured.TurnOn(r.Context(), a, h.sees(r), r.PathValue("line")))
 }
 
 func (h *Handler) sees(r *http.Request) tablefacts.Sees {

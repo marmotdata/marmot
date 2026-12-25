@@ -64,10 +64,11 @@ func TestALineTurnedOffIsToldToNobodyUntilItsColumnChanges(t *testing.T) {
 	require.NoError(t, b.reader.TurnOff(context.Background(), a, allBut(), line, "Raj"))
 	assert.Equal(t, "Ana", b.page(orders).TurnedOff[0].By)
 
-	require.NoError(t, b.reader.TurnOn(context.Background(), orders.ID, line))
+	require.NoError(t, b.reader.TurnOn(context.Background(), orders, allBut(), line))
 	assert.Contains(t, b.facts(orders), "status")
 	assert.Empty(t, b.page(orders).TurnedOff)
-	require.ErrorIs(t, b.reader.TurnOn(context.Background(), orders.ID, line), ErrNoLine)
+	require.NoError(t, b.reader.TurnOn(context.Background(), a, allBut(), line), "somebody who was slower has what they asked for")
+	require.ErrorIs(t, b.reader.TurnOn(context.Background(), a, allBut(), "nothing"), ErrNoLine)
 	require.ErrorIs(t, b.turnOff(orders, "nothing"), ErrNoLine)
 
 	require.NoError(t, b.turnOff(orders, line))
@@ -107,7 +108,7 @@ func TestAJoinTurnedOffIsToldToNobody(t *testing.T) {
 	b.next(24 * time.Hour)
 	b.next(24 * time.Hour)
 	assert.Empty(t, b.told(), "counted again")
-	require.NoError(t, b.reader.TurnOn(context.Background(), b.orders.ID, j.ID))
+	require.NoError(t, b.reader.TurnOn(context.Background(), b.orders, allBut(), j.ID))
 	assert.Len(t, b.told(), 1)
 }
 

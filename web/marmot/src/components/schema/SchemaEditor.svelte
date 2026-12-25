@@ -88,19 +88,22 @@
 	);
 	let knownRows = $derived([...known].filter(([, k]) => inRow(k)));
 	let knownPaths = $derived(new Set(knownRows.map(([path]) => path)));
+	let keptPaths = $derived(new Set(knownRows.filter(([, k]) => k.words.length).map(([p]) => p)));
 	// In a long table the few columns that something is known of are many screens apart
 	let fewKnown = $derived(
 		columns.length > 30 && knownRows.length > 0 && knownRows.length * 2 <= columns.length
 	);
 	let onlyKnown = $state(false);
 	let shownColumns = $derived(
-		fewKnown && onlyKnown ? columns.filter((c) => knownPaths.has(c.name)) : columns
+		fewKnown && onlyKnown
+			? // A line turned off just now can still be undone where it stood
+				columns.filter((c) => knownPaths.has(c.name) || known.get(c.name)?.turnedOff.length)
+			: columns
 	);
 	let openKnown = $derived(known.get(openField));
 	let provider = $derived(asset.providers?.[0] ?? m.schema_known_source());
-	let isKey = $derived(
-		keyColumns.length === 1 && keyColumns[0].toLowerCase() === openField.toLowerCase()
-	);
+	// What points at the table stands on the first column of its key
+	let isKey = $derived(keyColumns[0]?.toLowerCase() === openField.toLowerCase());
 	let uncounted = $derived(asset.table_facts?.uncounted);
 	const canViewPipelines =
 		auth.hasPermission('ingestion', 'view') || auth.hasPermission('ingestion', 'manage');
@@ -126,30 +129,30 @@
 
 	// Turns off a line that Marmot counted, or takes that back, and shows what is told since
 	async function changeFact(method: 'DELETE' | 'PUT', line: string) {
+		// The page may be on another table by the time of the answer
+		const of = asset;
 		changingFact = true;
 		try {
 			const response = await fetchApi(
-				`/assets/table-facts/${encodeURIComponent(asset.id)}/${encodeURIComponent(line)}`,
+				`/assets/table-facts/${encodeURIComponent(of.id)}/${encodeURIComponent(line)}`,
 				{ method }
 			);
 			const data = await response.json().catch(() => ({}));
 			if (!response.ok) throw new Error(data.error || m.schema_error_unknown());
-			asset.column_facts = data.column_facts ?? [];
-			asset.joins = data.joins ?? [];
-			asset.table_facts = data.table_facts;
-			changingFact = false;
-			// The button that was pressed is gone, so the one that takes it back has the focus
-			await tick();
-			factsPanel?.querySelector<HTMLElement>(`[data-line="${line}"]`)?.focus();
+			of.column_facts = data.column_facts ?? [];
+			of.joins = data.joins ?? [];
+			of.table_facts = data.table_facts;
 		} catch (err) {
 			toasts.error(
 				m.schema_field_saved_error({
 					error: err instanceof Error ? err.message : m.schema_error_unknown()
 				})
 			);
-		} finally {
-			changingFact = false;
 		}
+		changingFact = false;
+		// The button that was pressed was off meanwhile or is gone, so it or the one that takes it back has the focus
+		await tick();
+		if (asset === of) factsPanel?.querySelector<HTMLElement>(`[data-line="${line}"]`)?.focus();
 	}
 	let termsFieldTerms = $derived(
 		termsField ? fieldTerms(termsField.schema, termsField.path) : ([] as FieldTerm[])
@@ -459,6 +462,7 @@
 					onmm-unlink-term={onUnlinkTerm}
 					onmm-select-field={(e: CustomEvent<MmSelectFieldDetail>) => (openField = e.detail.path)}
 					known={knownPaths}
+					kept={keptPaths}
 				>
 					{#each knownRows as [path, k] (path)}
 						<span {...{ slot: `row:${path}` }}>

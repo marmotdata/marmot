@@ -176,27 +176,37 @@ func (s store) refuse(ctx context.Context, assetID string, f refusal) error {
 	return nil
 }
 
+// line is one that Marmot counted and tells whoever sees by sees, or ErrNoLine.
+func (r *Reader) line(ctx context.Context, a *asset.Asset, sees Sees, id string) (refusal, error) {
+	measured, err := r.Of(ctx, a)
+	if err != nil {
+		return refusal{}, err
+	}
+	if i := slices.IndexFunc(measured, func(m Measured) bool { return m.ID == id }); i >= 0 {
+		return refusal{id: id, path: measured[i].Column, Types: [][2]string{{measured[i].columnType}}}, nil
+	}
+	joins, err := r.Joins(ctx, a, sees)
+	if err != nil {
+		return refusal{}, err
+	}
+	if i := slices.IndexFunc(joins, func(j KnownJoin) bool { return j.ID == id }); i >= 0 {
+		return refusal{id: id, path: joinRow{columns: joins[i].Columns}.path(), Types: joins[i].types, Join: true}, nil
+	}
+	return refusal{}, ErrNoLine
+}
+
 // TurnOff has a line that Marmot counted told to nobody any more, as long as its columns keep their types. sees is what the person may view, who can turn off no line they are not shown.
 func (r *Reader) TurnOff(ctx context.Context, a *asset.Asset, sees Sees, id, by string) error {
 	if r == nil {
 		return ErrNoLine
 	}
-	measured, err := r.Of(ctx, a)
-	if err != nil {
-		return err
-	}
-	f := refusal{id: id, By: by, at: r.now()}
-	if i := slices.IndexFunc(measured, func(m Measured) bool { return m.ID == id }); i >= 0 {
-		f.path, f.Types = measured[i].Column, [][2]string{{measured[i].columnType}}
+	f, err := r.line(ctx, a, sees, id)
+	if err == nil {
+		f.By, f.at = by, r.now()
 		return r.store.refuse(ctx, a.ID, f)
 	}
-	joins, err := r.Joins(ctx, a, sees)
-	if err != nil {
+	if !errors.Is(err, ErrNoLine) {
 		return err
-	}
-	if i := slices.IndexFunc(joins, func(j KnownJoin) bool { return j.ID == id }); i >= 0 {
-		f.path, f.Types, f.Join = joinRow{columns: joins[i].Columns}.path(), joins[i].types, true
-		return r.store.refuse(ctx, a.ID, f)
 	}
 	// Somebody else was quicker, whose name stays
 	off, err := r.turnedOff(ctx, a)
@@ -207,18 +217,19 @@ func (r *Reader) TurnOff(ctx context.Context, a *asset.Asset, sees Sees, id, by 
 }
 
 // TurnOn takes back that a line was turned off.
-func (r *Reader) TurnOn(ctx context.Context, assetID, id string) error {
+func (r *Reader) TurnOn(ctx context.Context, a *asset.Asset, sees Sees, id string) error {
 	if r == nil {
 		return ErrNoLine
 	}
-	done, err := r.store.db.Exec(ctx, `DELETE FROM asset_facts WHERE asset_id = $1 AND kind = '`+kindRefused+`' AND source = $2`, assetID, id)
+	done, err := r.store.db.Exec(ctx, `DELETE FROM asset_facts WHERE asset_id = $1 AND kind = '`+kindRefused+`' AND source = $2`, a.ID, id)
 	if err != nil {
 		return fmt.Errorf("turning a line of a table on again: %w", err)
 	}
 	if done.RowsAffected() == 0 {
-		return ErrNoLine
+		// Somebody else was quicker when it is told by now
+		_, err = r.line(ctx, a, sees, id)
 	}
-	return nil
+	return err
 }
 
 // turnedOff are the lines that are turned off of columns that are as they were.

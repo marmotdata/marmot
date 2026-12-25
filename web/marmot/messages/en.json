@@ -5493,7 +5493,7 @@
 		}
 	],
 	"schema_known_not_right": "Not right",
-	"schema_known_only": "Something is known about {count} of {total} columns.",
+	"schema_known_only": "Keys, links, values or notes are known for {count} of {total} columns.",
 	"schema_known_only_all": "Show all columns",
 	"schema_known_only_these": "Show only these",
 	"schema_known_other_values": [
@@ -5530,7 +5530,7 @@
 	"schema_show_formatted": "Show Formatted",
 	"schema_show_raw": "Show Raw",
 	"schema_tab_label": "{name} Schema",
-	"schema_uncounted_failed": "What the columns hold isn't known: Marmot tried to count in {pipeline} and got no answer.",
+	"schema_uncounted_failed": "What the columns hold isn't known: Marmot could not count in {pipeline}.",
 	"schema_uncounted_off": "What the columns hold isn't known: counting is off for {pipeline}.",
 	"schema_uncounted_pipeline": "Open the pipeline",
 	"schema_uncounted_sensitive": "What the columns hold isn't counted, as they may be about people.",

@@ -108,7 +108,7 @@ func TestAJoinThatWasFoundIsOnTheCardAndBesideAResult(t *testing.T) {
 	require.NoError(t, tc.measured.TurnOff(context.Background(), a, tablefacts.SeesAll(true), joins[0].ID, "Ana"))
 	card, beside = told()
 	assert.NotContains(t, card+beside, "not declared", "once somebody turned it off")
-	require.NoError(t, tc.measured.TurnOn(context.Background(), a.ID, joins[0].ID))
+	require.NoError(t, tc.measured.TurnOn(context.Background(), a, tablefacts.SeesAll(true), joins[0].ID))
 	card, beside = told()
 	assert.Contains(t, card, line)
 	assert.Contains(t, beside, line)

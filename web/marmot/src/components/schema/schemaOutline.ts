@@ -43,11 +43,15 @@ export class SchemaOutline extends MmSchemaTable {
 			:host([density='compact']) .row:has(.known) .line2 {
 				grid-row: 1;
 			}
-			:host([density='compact']) .row:has(.desc:not(.none)) .known {
+			:host([density='compact']) .row:has(.desc:not(.none)) .known:not(.kept),
+			:host([density='compact']) .row:has(.known.kept) .desc {
 				display: none;
 			}
 		`
 	];
+
+	/** Those of them that people kept words about, which go before a description where there is room for one of the two. */
+	kept: ReadonlySet<string> = new Set();
 
 	#known: ReadonlySet<string> = new Set();
 
@@ -77,6 +81,7 @@ export class SchemaOutline extends MmSchemaTable {
 				cell.append(document.createElement('slot'));
 				row.append(cell);
 			}
+			cell.classList.toggle('kept', this.kept.has(path));
 			const slot = cell.firstElementChild as HTMLSlotElement;
 			if (slot.name !== `row:${path}`) slot.name = `row:${path}`;
 		}
