@@ -4,10 +4,13 @@ import (
 	"context"
 	"testing"
 
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assistant/caution"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/search"
 )
@@ -108,4 +111,30 @@ func TestReadByItsIDItSaysWhyItIsHeldBack(t *testing.T) {
 	assert.NotContains(t, text, "orders is there")
 	text, _ = must2[any](t)(tc.discoverData(t.Context(), nil, DiscoverDataInput{ID: "mrn://asset/fact/marmot/held"}))
 	assert.Contains(t, text, "Caution: do not rely on it. orders no longer has the column total.")
+}
+
+// The assistant's model takes an answer's text for data, so what it must be warned of goes beside it too, by id. Other clients read it in the text alone.
+func TestTheAssistantIsWarnedBesideTheAnswer(t *testing.T) {
+	tc, _ := heldContext()
+	read := func(ctx context.Context) *mcpsdk.CallToolResult {
+		t.Helper()
+		answered, err := withCautions(func(ctx context.Context, _ string, _ mcpsdk.Request) (mcpsdk.Result, error) {
+			res, _, err := tc.readKnowledge(ctx, nil, ReadKnowledgeInput{ID: "mrn://asset/fact/marmot/held"})
+			if err != nil {
+				return nil, err
+			}
+			_, _, err = tc.discoverData(ctx, nil, DiscoverDataInput{ID: "mrn://asset/fact/marmot/held"})
+			return res, err
+		})(ctx, "tools/call", nil)
+		require.NoError(t, err)
+		res, ok := answered.(*mcpsdk.CallToolResult)
+		require.True(t, ok)
+		return res
+	}
+	assert.Nil(t, read(t.Context()).Meta)
+	all, ok := read(origin.WithAssistant(t.Context())).Meta[caution.Key].([]caution.Caution)
+	require.True(t, ok)
+	require.Len(t, all, 1, "said once, however often it was found")
+	assert.Equal(t, caution.Held, all[0].Kind)
+	assert.NotEmpty(t, all[0].ID)
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assistant/caution"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
@@ -300,7 +301,7 @@ func (tc *ToolContext) readKnowledge(ctx context.Context, _ *mcpsdk.CallToolRequ
 	if s := strings.TrimSpace(deref(a.UserDescription)); s != "" {
 		fmt.Fprintf(&b, "\n%s\n", quoted(s))
 	}
-	writeWarnings(&b, e)
+	writeWarnings(ctx, &b, a.ID, e)
 
 	if args.Offset == 0 && args.Section == "" {
 		writeFields(&b, kind, e.Fields)
@@ -438,26 +439,31 @@ func whyApplies(it knowledge.AboutItem) string {
 	return rel + " (linked directly)"
 }
 
-func writeWarnings(b *strings.Builder, e *knowledge.Entry) {
+func writeWarnings(ctx context.Context, b *strings.Builder, id string, e *knowledge.Entry) {
 	var w []string
 	if e.ReviewReason != "" {
+		caution.Add(ctx, caution.Held, id)
 		w = append(w, "Do not rely on this: it has to be looked at again. "+oneLine(e.ReviewReason))
 	}
 	for _, c := range e.Checks {
 		if c.State == "false" {
+			caution.Add(ctx, caution.Held, id)
 			w = append(w, "Do not rely on this: it rests on something that is no longer so: "+oneLine(c.Statement))
 		}
 	}
 	if len(e.SupersededBy) > 0 {
+		caution.Add(ctx, caution.Replaced, id)
 		names := make([]string, 0, len(e.SupersededBy))
 		for _, r := range e.SupersededBy {
 			names = append(names, fmt.Sprintf("%s (id %s)", oneLine(r.Name), r.ID))
 		}
 		w = append(w, "Replaced by "+strings.Join(names, ", ")+". Read that instead; this entry is kept for history.")
 	} else if e.State == knowledge.StateHistorical {
+		caution.Add(ctx, caution.History, id)
 		w = append(w, "No longer in force; kept for history.")
 	}
 	if e.State == knowledge.StatePending {
+		caution.Add(ctx, caution.Pending, id)
 		if e.EffectiveFrom != nil {
 			w = append(w, "Not in force until "+oneLine(*e.EffectiveFrom)+".")
 		} else {
@@ -465,6 +471,7 @@ func writeWarnings(b *strings.Builder, e *knowledge.Entry) {
 		}
 	}
 	if e.ReviewDue && e.ReviewBy != nil {
+		caution.Add(ctx, caution.Overdue, id)
 		w = append(w, "Its review was due on "+oneLine(*e.ReviewBy)+", so check it with the owners before relying on details that may have changed.")
 	}
 	if e.Supersedes != nil {

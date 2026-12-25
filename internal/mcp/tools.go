@@ -15,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/assistant/caution"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataproduct"
@@ -684,6 +685,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	if isEntry && tc.knowledgeService != nil {
 		fmt.Fprintf(&b, "\n\nThis is a %s knowledge entry; this card has only its summary. Read the whole entry with read_knowledge {\"id\": %q}.", strings.ToLower(kind.Label), a.ID)
 		if why := tc.held(ctx, []string{a.ID})[a.ID]; why != "" {
+			caution.Add(ctx, caution.Held, a.ID)
 			b.WriteString("\nCaution: do not rely on it. " + oneLine(why))
 		}
 	}
@@ -718,12 +720,15 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		b.WriteString("\nGlossary terms: " + oneLine(strings.Join(names, ", ")) + " (fetch a term by its name for the definition)")
 	}
 	if tc.stale(ctx, a.ID) {
+		caution.Add(ctx, caution.Stale, a.ID)
 		b.WriteString("\nCaution: stale. The pipeline that refreshes it has missed more than two runs, so its data and details may be out of date.")
 	}
 	if a.IsStub {
+		caution.Add(ctx, caution.Placeholder, a.ID)
 		b.WriteString("\nCaution: this is a placeholder created from lineage. No plugin has catalogued it, so its details may be missing.")
 	}
 	if deprecated(a) {
+		caution.Add(ctx, caution.Deprecated, a.ID)
 		b.WriteString("\nCaution: tagged deprecated. Don't build anything new on it; look for what replaced it.")
 	}
 

@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/assistant/caution"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
@@ -110,6 +111,7 @@ func (tc *ToolContext) queryData(
 	if err != nil {
 		switch {
 		case errors.Is(err, dataquery.ErrDenied):
+			caution.Add(ctx, caution.Denied, "")
 			return tc.errorWithGuidance(
 				"Access denied",
 				err.Error()+"\n\nDon't rewrite the query to get round this. Tell the user which access is missing so an administrator can give your identity access to the data this statement reads.",

@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assistant/caution"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
@@ -242,6 +243,26 @@ func scrubToolResults(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 			r.StructuredContent = scrubStructured(r.StructuredContent)
 		}
 		return r, nil
+	}
+}
+
+// withCautions gives the assistant what its model must be warned of in an answer beside the answer, where nothing the catalogue holds can write. Other clients read the same warnings in the text.
+func withCautions(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+		if !origin.IsAssistant(ctx) {
+			return next(ctx, method, req)
+		}
+		ctx = caution.Collect(ctx)
+		res, err := next(ctx, method, req)
+		if r, ok := res.(*mcpsdk.CallToolResult); ok && r != nil {
+			if all := caution.Of(ctx); len(all) > 0 {
+				if r.Meta == nil {
+					r.Meta = mcpsdk.Meta{}
+				}
+				r.Meta[caution.Key] = all
+			}
+		}
+		return res, err
 	}
 }
 
