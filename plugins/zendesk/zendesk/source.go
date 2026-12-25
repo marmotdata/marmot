@@ -438,7 +438,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 
-	takeBack(ctx, b.result, b.left)
+	takeBack(ctx, b.result, b.left, sectionType)
 
 	log.Info().
 		Int("assets", len(b.result.Assets)).
@@ -576,7 +576,7 @@ func (b *builder) addHelpCenter(hc helpCenter, names map[int64]string) {
 		}
 		m := b.mrn(articleType, a.ID)
 		if a.restricted() {
-			b.left = append(b.left, leftOut{b.mrn(sectionType, a.SectionID), m, articleType})
+			b.left = append(b.left, leftOut{m, articleType})
 			continue
 		}
 		md := map[string]any{"article_id": id(a.ID), "section_id": id(a.SectionID), "brand": brandName, "promoted": a.Promoted, "visibility": "everyone"}

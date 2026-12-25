@@ -35,8 +35,8 @@ func TestOnlyWhatIsSaidToBeForEveryoneIsKept(t *testing.T) {
 	}
 }
 
-// Marmot keeps what a section held when a run sends it empty, so the articles left out of one that holds nothing else are named without their title.
-func TestAnArticleLeftOutOfAnEmptySectionIsTakenBack(t *testing.T) {
+// Marmot keeps what a section held when a run sends it empty, so the articles left out are named, without their title, when one is empty: any of them may have been in it.
+func TestArticlesLeftOutAreTakenBackWhenASectionIsEmpty(t *testing.T) {
 	b := newBuilder(&Config{}, account{subdomain: "acme"})
 	seven := json.RawMessage("7")
 	b.addHelpCenter(helpCenter{
@@ -49,17 +49,17 @@ func TestAnArticleLeftOutOfAnEmptySectionIsTakenBack(t *testing.T) {
 		},
 	}, nil)
 	plain := len(b.result.Assets)
-	takeBack(t.Context(), b.result, b.left)
+	takeBack(t.Context(), b.result, b.left, sectionType)
 	assert.Len(t, b.result.Assets, plain, "an older Marmot removes what is no longer sent")
-	takeBack(pluginsdk.AcceptNotRead(t.Context()), b.result, b.left)
+	takeBack(pluginsdk.AcceptNotRead(t.Context()), b.result, b.left, sectionType)
 	var back []pluginsdk.Asset
 	for _, a := range b.result.Assets {
 		if a.AttachOnly {
 			back = append(back, a)
 		}
 	}
-	require.Len(t, back, 1)
-	assert.Equal(t, mrnOf("article", "33"), *back[0].MRN)
+	require.Len(t, back, 2)
+	assert.Equal(t, []string{mrnOf("article", "32"), mrnOf("article", "33")}, []string{*back[0].MRN, *back[1].MRN})
 	assert.Nil(t, back[0].Name)
 	all, err := json.Marshal(b.result)
 	require.NoError(t, err)
