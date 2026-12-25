@@ -658,7 +658,7 @@ func (ts tables) print(tables []*joinfinder.Table) string {
 	var all []asset.SchemaColumn
 	for _, t := range slices.SortedFunc(slices.Values(tables), func(a, b *joinfinder.Table) int { return strings.Compare(a.ID, b.ID) }) {
 		k := ts.read[t.ID]
-		all = append(all, asset.SchemaColumn{Name: t.ID, Type: fmt.Sprint(t.Key, k.keys)})
+		all = append(all, asset.SchemaColumn{Name: t.ID, Type: fmt.Sprint(t.Key, places(k.keys))})
 		for _, c := range t.Columns {
 			if k.about.ColumnMarked(c.Name) {
 				c.Type += " marked"
@@ -667,6 +667,21 @@ func (ts tables) print(tables []*joinfinder.Table) string {
 		}
 	}
 	return fingerprint(all)
+}
+
+// place is what a key joins, without who says so and the day a test of it last passed, which change without the tables.
+type place struct {
+	Columns           []string
+	ReferencedTable   string
+	ReferencedColumns []string
+}
+
+func places(keys []asset.ForeignKey) []place {
+	var out []place
+	for _, k := range keys {
+		out = append(out, place{k.Columns, k.ReferencedTable, k.ReferencedColumns})
+	}
+	return out
 }
 
 // declared are the keys the source declares, as far as they name one of the tables. They are told as such already, and here they say which tables refer to the same one.

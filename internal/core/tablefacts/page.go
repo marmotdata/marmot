@@ -24,18 +24,23 @@ type Known struct {
 	// Key is the columns of the primary key, and KeyEnforced whether the source keeps it from repeating and does not only write it down.
 	Key         []string `json:"key,omitempty"`
 	KeyEnforced bool     `json:"key_enforced,omitempty"`
-	// References are the foreign keys the source declares.
+	// References are the foreign keys the source declares and those a test showed.
 	References []Reference `json:"references,omitempty"`
 	// TurnedOff are the lines somebody said are not right, which nobody is told any more.
 	TurnedOff []TurnedOff `json:"turned_off,omitempty"`
 	Uncounted *Uncounted  `json:"uncounted,omitempty"`
 } // @name TableFacts
 
-// Reference is a foreign key a source declares. ToColumns pair with Columns by position, and are none when the source does not name them.
+// Reference is a foreign key a source declares or a test showed. ToColumns pair with Columns by position, and are none when the source does not name them.
 type Reference struct {
 	Columns   []string `json:"columns"`
 	To        string   `json:"to"`
 	ToColumns []string `json:"to_columns,omitempty"`
+	// DeclaredIn is the source that declares it, where two list keys of the table.
+	DeclaredIn string `json:"declared_in,omitempty"`
+	// TestedBy is what tests it where no source declares it, such as dbt, and Tested the day the test last passed, which is absent when no result is known.
+	TestedBy string `json:"tested_by,omitempty"`
+	Tested   string `json:"tested,omitempty"`
 } // @name TableReference
 
 // TurnedOff is a line about some columns that somebody turned off. It does not say what the line was, since a join names a table that not everybody may view.
@@ -99,7 +104,7 @@ func (r *Reader) Page(ctx context.Context, a *asset.Asset, counted bool) (*Known
 	t := Of(a.Providers, a.Schema, a.Metadata)
 	k := &Known{Key: t.Key, KeyEnforced: t.Unique}
 	for _, ref := range t.References {
-		k.References = append(k.References, Reference{Columns: ref.Columns, To: ref.ReferencedTable, ToColumns: ref.ReferencedColumns})
+		k.References = append(k.References, Reference{Columns: ref.Columns, To: ref.ReferencedTable, ToColumns: ref.ReferencedColumns, DeclaredIn: ref.DeclaredIn, TestedBy: ref.TestedBy, Tested: ref.Tested})
 	}
 	var err error
 	if r != nil {

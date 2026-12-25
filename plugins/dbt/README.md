@@ -38,7 +38,7 @@ dbt build
 dbt docs generate --no-compile
 ```
 
-Foreign keys that the warehouse declares take the place of those from dbt on the same table. Turn off **Facts about tables** (`include_facts`) to leave all of this out.
+Foreign keys that the warehouse declares stand beside those from dbt. One that both have is listed once, as declared. Turn off **Facts about tables** (`include_facts`) to leave all of this out.
 
 ## Naming
 

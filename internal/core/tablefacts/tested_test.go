@@ -175,3 +175,24 @@ func TestWithDataQueriesOffOnlyTurnedOffTestsAreListed(t *testing.T) {
 	require.Len(t, off, 1)
 	assert.Equal(t, []string{"order_id"}, off[0].Columns)
 }
+
+func TestWhoSaysAForeignKeyIsSaidWhereAnotherSaysOtherwise(t *testing.T) {
+	t.Parallel()
+	key := func(to, declaredIn, day string) map[string]any {
+		k := map[string]any{"columns": []any{"customer_id"}, "referenced_table": to, "referenced_columns": []any{"id"}}
+		if declaredIn != "" {
+			k["declared_in"] = declaredIn
+		} else {
+			k["source"], k["tested"] = "dbt", day
+		}
+		return k
+	}
+	lines := func(keys ...any) []string {
+		return Of(postgres, columns("customer_id"), map[string]any{"foreign_keys": keys}).Lines("SELECT customer_id FROM shop.orders", Room)
+	}
+	assert.Equal(t, []string{"customer_id points to shop.customers.id (declared in PostgreSQL).", "customer_id points to shop.clients.id (tested by dbt on 3 December 2026)."},
+		lines(key("shop.customers", "PostgreSQL", ""), key("shop.clients", "", "2026-12-03")))
+	assert.Equal(t, []string{"customer_id points to shop.customers.id."}, lines(key("shop.customers", "PostgreSQL", "")))
+	assert.Equal(t, []string{"customer_id points to shop.customers.id."}, lines(key("shop.customers", "", "2026-12-03")))
+	assert.Equal(t, []string{"customer_id points to shop.customers.id (dbt has a test, no result known)."}, lines(key("shop.customers", "", "")))
+}

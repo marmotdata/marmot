@@ -212,7 +212,7 @@ func inOrder(contribs []Contribution) []Contribution {
 	})
 }
 
-// MergeContributions works out an asset's fields from every contribution: a single-valued field comes from the best-ranked writer that set it, metadata is overlaid so the best-ranked writer wins each key, and tags are the union, without those of a deleted pipeline once another source of its rank or a better one has any. A description a source made up itself only counts where nobody wrote one.
+// MergeContributions works out an asset's fields from every contribution: a single-valued field comes from the best-ranked writer that set it, metadata is overlaid so the best-ranked writer wins each key but foreign_keys, where the lists of all sources are joined, and tags are the union, without those of a deleted pipeline once another source of its rank or a better one has any. A description a source made up itself only counts where nobody wrote one.
 func MergeContributions(contribs []Contribution) ContributionFields {
 	sorted := inOrder(contribs)
 
@@ -258,6 +258,7 @@ func MergeContributions(contribs []Contribution) ContributionFields {
 	for i := len(sorted) - 1; i >= 0; i-- {
 		maps.Copy(out.Metadata, sorted[i].Fields.Metadata)
 	}
+	joinForeignKeys(sorted, out.Metadata)
 
 	seen := map[string]bool{}
 	out.Tags = []string{}

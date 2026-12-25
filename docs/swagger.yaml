@@ -8334,7 +8334,8 @@ definitions:
       key_enforced:
         type: boolean
       references:
-        description: References are the foreign keys the source declares.
+        description: References are the foreign keys the source declares and those
+          a test showed.
         items:
           $ref: '#/definitions/TableReference'
         type: array
@@ -8370,6 +8371,17 @@ definitions:
         items:
           type: string
         type: array
+      declared_in:
+        description: DeclaredIn is the source that declares it, where two list keys
+          of the table.
+        type: string
+      tested:
+        type: string
+      tested_by:
+        description: TestedBy is what tests it where no source declares it, such as
+          dbt, and Tested the day the test last passed, which is absent when no result
+          is known.
+        type: string
       to:
         type: string
       to_columns:

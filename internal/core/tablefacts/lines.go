@@ -223,10 +223,10 @@ func (t Table) Lines(statement string, room int) []string {
 	for _, ref := range t.References {
 		// What the statement does already gives way to a key it may not know of
 		if len(t.Tested) > 0 && sql.has(own, ref.ReferencedTable, ref.Columns, ref.ReferencedColumns) {
-			bearing(ref.ReferencedTable, ref.Columns, referenceLine(ref), &has, &has)
+			bearing(ref.ReferencedTable, ref.Columns, t.referenceLine(ref), &has, &has)
 			continue
 		}
-		bearing(ref.ReferencedTable, ref.Columns, referenceLine(ref), &joined, &named)
+		bearing(ref.ReferencedTable, ref.Columns, t.referenceLine(ref), &joined, &named)
 	}
 	for _, j := range t.Joins {
 		if j.AsText || !sql.has(own, j.Table, j.Columns, j.ToColumns) {
@@ -258,6 +258,17 @@ func (t Table) Lines(statement string, room int) []string {
 		}
 	}
 	return out
+}
+
+// referenceLine is referenceLine with who says so, where another says that the same columns point elsewhere or a test has no known result.
+func (t Table) referenceLine(ref asset.ForeignKey) string {
+	l := referenceLine(ref)
+	who := func(s string) string { return name(cut(line(s), maxSource)) }
+	by := asset.ForeignKey{DeclaredIn: who(ref.DeclaredIn), TestedBy: who(ref.TestedBy), Tested: ref.Tested}.Said()
+	if by != "" && (!ref.Shown() || slices.ContainsFunc(t.References, func(o asset.ForeignKey) bool { return sameNames(o.Columns, ref.Columns) && !o.SameSource(ref) })) {
+		return strings.TrimSuffix(l, ".") + " (" + by + ")."
+	}
+	return l
 }
 
 func referenceLine(ref asset.ForeignKey) string {
