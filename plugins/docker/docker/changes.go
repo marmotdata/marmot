@@ -129,7 +129,7 @@ func (c *client) planChange(ctx context.Context, config *Config, ep *endpoint, r
 		summary += "; it is down for a moment"
 		if slices.Contains(verbs[toolStart].from, target.State.Status) {
 			summary, effect = target.Name+" is stopped; this starts it", toolStart
-		} else if target.State.Status == "restarting" {
+		} else if target.keepsCrashing(time.Now()) {
 			// It must not read like the restart of one that runs: a no to that one would count for this one too.
 			summary = "Restart " + target.Name + ", which keeps crashing"
 		}
@@ -152,6 +152,14 @@ func (c *client) planChange(ctx context.Context, config *Config, ep *endpoint, r
 }
 
 func state(s string) json.RawMessage { return json.RawMessage(fmt.Sprintf(`{"state":%q}`, s)) }
+
+// steadyAfter is how long a container that crashed has to run before it is no longer in a crash loop. Docker waits at most a minute between two tries.
+const steadyAfter = 5 * time.Minute
+
+// keepsCrashing holds for a crash loop between two tries and during one, when a container that takes a while to crash reads as running.
+func (c *containerInfo) keepsCrashing(now time.Time) bool {
+	return c.State.Status == "restarting" || c.State.Status == "running" && c.RestartCount > 0 && now.Sub(c.State.StartedAt) < steadyAfter
+}
 
 // nobody is what no container is called: Docker takes no name of one letter, and an ID has no z.
 const nobody = "z"

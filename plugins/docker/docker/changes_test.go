@@ -106,6 +106,24 @@ func TestHowAPlanReads(t *testing.T) {
 	assert.Equal(t, []string{`{"state":"running"}`, `{"state":"exited"}`}, []string{string(res.Before), string(res.After)})
 }
 
+// A container that crashes some time after each start reads as running for most of its loop.
+func TestACrashLoopReadsTheSameWhileItRuns(t *testing.T) {
+	summary := func(status string, restarts int, runs time.Duration) string {
+		f := home(t)
+		f.containers[2]["RestartCount"] = restarts
+		state := f.containers[2]["State"].(obj)
+		state["Status"], state["StartedAt"] = status, time.Now().Add(-runs).UTC().Format(time.RFC3339)
+		plan, err := planOf(t, f, toolRestart, "vpn", mayChange("*"))
+		require.NoError(t, err)
+		return plan.Summary
+	}
+	const loop, well = "Restart vpn, which keeps crashing", "Restart vpn; it is down for a moment"
+	assert.Equal(t, loop, summary("restarting", 14, 0))
+	assert.Equal(t, loop, summary("running", 14, 15*time.Second))
+	assert.Equal(t, well, summary("running", 0, 15*time.Second), "started by hand just now")
+	assert.Equal(t, well, summary("running", 1, 240*time.Hour), "crashed once long ago")
+}
+
 func TestWhatIsNeverChanged(t *testing.T) {
 	old := ownContainer
 	t.Cleanup(func() { ownContainer = old })
