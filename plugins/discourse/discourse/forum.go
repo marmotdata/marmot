@@ -38,8 +38,8 @@ type forum struct {
 	groups     []group
 	members    map[string][]string
 	topics     []*topic
-	// left holds what only some of the forum may see.
-	left []leftOut
+	// leftOut counts what only some of the forum may see.
+	leftOut int
 }
 
 func newForum(config *Config, c *client) *forum {
@@ -80,7 +80,7 @@ func (f *forum) readCategories(ctx context.Context) error {
 	}
 	for i := range f.categories {
 		if c := &f.categories[i]; !f.catalogued(c) {
-			f.leaveOut(categoryType, strconv.FormatInt(c.ID, 10))
+			f.leftOut++
 		}
 	}
 	return nil
@@ -101,10 +101,6 @@ func (f *forum) catalogued(c *category) bool {
 		c = f.byID[c.ParentID]
 	}
 	return false
-}
-
-func (f *forum) leaveOut(assetType, part string) {
-	f.left = append(f.left, leftOut{f.mrn(assetType, part), assetType})
 }
 
 // ref is how a pipeline names a category: its slug, and its parent's slug before it for a subcategory.
@@ -166,7 +162,7 @@ func (f *forum) readTags(ctx context.Context) error {
 		if g.open() {
 			f.tagGroups = append(f.tagGroups, g)
 		} else {
-			f.leaveOut(tagGroupType, strconv.FormatInt(g.ID, 10))
+			f.leftOut++
 		}
 		for _, t := range g.tags() {
 			if g.open() {
@@ -179,7 +175,7 @@ func (f *forum) readTags(ctx context.Context) error {
 	// The list of tags may leave out those in groups, while topics still carry them.
 	for name := range hidden {
 		if !shown[name] {
-			f.leaveOut(tagType, name)
+			f.leftOut++
 			f.hiddenTags[name] = true
 		}
 	}
@@ -322,7 +318,7 @@ func (f *forum) keep(t *topic, inListed map[int64]bool) bool {
 		return false
 	}
 	if !f.catalogued(c) {
-		f.leaveOut(topicType, strconv.FormatInt(t.ID, 10))
+		f.leftOut++
 		return false
 	}
 	first := t.firstPost()

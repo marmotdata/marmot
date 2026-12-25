@@ -18,16 +18,16 @@ func TestARestrictedCategoryGoesWithWhatIsBelowIt(t *testing.T) {
 			r, err := (&Source{noSleep: true}).Discover(pluginsdk.AcceptNotRead(t.Context()), f.config(map[string]any{"topic_categories": []any{"engineering/runbooks"}}))
 			require.NoError(t, err)
 			at := func(kind, part string) string { return "mrn://asset/" + kind + `/discourse/"` + f.host() + `".` + part }
-			for m, a := range byMRN(r) {
-				if a.Type == categoryType || a.Type == topicType {
-					assert.True(t, a.AttachOnly, m)
-					assert.Nil(t, a.Name)
-				}
+			for _, a := range byMRN(r) {
+				assert.NotEqual(t, categoryType, a.Type)
+				assert.NotEqual(t, topicType, a.Type)
+				assert.False(t, a.AttachOnly)
 			}
-			// The tag deploy is sent empty, so Marmot is told what went from it.
-			for _, m := range []string{at("category", "1"), at("category", "2"), at("category", "3"), at("topic", "10"), at("topic", "11"), at("tag", "layoffs")} {
-				assert.Contains(t, byMRN(r), m)
-			}
+			// The MRN of a tag holds its name, so not even that is sent.
+			raw, err := json.Marshal(r)
+			require.NoError(t, err)
+			assert.NotContains(t, string(raw), "layoffs")
+			assert.Empty(t, r.NotRead)
 			assert.Empty(t, r.Documentation)
 			assert.NotContains(t, edges(r), at("category", "1")+" CONTAINS "+at("category", "2"))
 

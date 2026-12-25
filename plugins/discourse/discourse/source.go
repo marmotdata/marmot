@@ -36,7 +36,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "discourse",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// Each catalogued topic is read on its own.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),
@@ -209,10 +209,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := f.build()
-	if len(f.left) > 0 {
-		log.Info().Int("items", len(f.left)).Msg("Left out categories, topics, tags and tag groups that Discourse does not say everyone may see")
+	if f.leftOut > 0 {
+		log.Info().Int("items", f.leftOut).Msg("Left out categories, topics, tags and tag groups that Discourse does not say everyone may see")
 	}
-	takeBack(ctx, result, f.left, categoryType, tagType, tagGroupType)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Discourse discovery completed")
 	return result, nil
 }
