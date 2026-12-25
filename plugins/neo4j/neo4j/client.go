@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j/db"
 )
 
 const systemDatabase = "system"
@@ -116,13 +118,23 @@ func (b *boltConn) explain(ctx context.Context, database, cypher string) (*expla
 	return out, nil
 }
 
+// convertPlan reads the plan out of the driver's own value: compiled as Go 1.18, as its go.mod asks, the driver's Children gives the last child once for every child. Without a plan the statement counts as one that may read anything.
 func convertPlan(p neo4j.Plan) *planNode {
-	n := &planNode{Operator: p.Operator()}
-	if d, ok := p.Arguments()["Details"].(string); ok {
-		n.Details = d
+	v := reflect.Indirect(reflect.ValueOf(p))
+	if v.Kind() != reflect.Struct || v.NumField() == 0 || v.Field(0).Type() != reflect.TypeFor[*db.Plan]() {
+		return nil
 	}
-	for _, c := range p.Children() {
-		n.Children = append(n.Children, convertPlan(c))
+	return planOf((*db.Plan)(v.Field(0).UnsafePointer()))
+}
+
+func planOf(p *db.Plan) *planNode {
+	if p == nil {
+		return nil
+	}
+	n := &planNode{Operator: p.Operator}
+	n.Details, _ = p.Arguments["Details"].(string)
+	for i := range p.Children {
+		n.Children = append(n.Children, planOf(&p.Children[i]))
 	}
 	return n
 }
