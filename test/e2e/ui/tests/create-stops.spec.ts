@@ -339,3 +339,16 @@ test('a filter added while the connection is tested leaves the answer and takes 
 	await expect(works).toBeVisible();
 	await expect(page.getByText('Tables it can see')).toHaveCount(0);
 });
+
+test('a login turned down before is not saved without a word after another one was tried', async ({ page }) => {
+	const source = await fakeSource(page, 'pinging database: FATAL: password authentication failed (SQLSTATE 28P01)');
+	await page.goto(`/pipelines/new?plugin=${PLUGIN}&set.host=kelp.example.test`);
+	for (const user of ['first', 'second', 'first']) {
+		await page.getByRole('textbox', { name: 'User' }).fill(user);
+		await page.getByRole('button', { name: 'Check and continue' }).click();
+		await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
+		await expect(page.getByText('password authentication failed')).toBeVisible();
+		await page.getByRole('button', { name: 'Back', exact: true }).click();
+	}
+	expect(source.created).toHaveLength(0);
+});

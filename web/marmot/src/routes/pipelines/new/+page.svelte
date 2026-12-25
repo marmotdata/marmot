@@ -605,7 +605,7 @@
 			answer.end(asked);
 			if (!here.aborted) {
 				checking = '';
-				answer.see(asked);
+				if (!answer.seen) answer.see(asked);
 			}
 		}
 	}

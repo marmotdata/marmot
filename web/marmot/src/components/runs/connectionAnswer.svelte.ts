@@ -61,9 +61,10 @@ export class ConnectionAnswer {
 		return this.#running !== null;
 	}
 
-	/** Whether a source was already asked with these settings, so that creating a pipeline does not wait again. */
+	/** Whether what a source says to these settings is shown or was nothing to show, so that creating a pipeline does not wait again. */
 	get seen(): boolean {
-		return this.#seen.includes(this.#now().connection);
+		const { connection } = this.#now();
+		return this.#given?.settings.connection === connection || this.#seen.includes(connection);
 	}
 
 	/** Starts a question about the settings as they are now. */
@@ -81,14 +82,13 @@ export class ConnectionAnswer {
 
 	give(question: Question, result: ConnectionTestResult | null, error = '') {
 		this.#given = { settings: question.settings, result, error };
-		this.see(question);
 	}
 
 	end(question: Question) {
 		if (this.#running?.question === question) this.#running = null;
 	}
 
-	/** Notes that a source was asked with these settings. */
+	/** Notes that a source was asked and brought nothing to show. */
 	see(question: Question) {
 		this.#seen.push(question.settings.connection);
 	}
