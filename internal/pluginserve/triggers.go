@@ -101,6 +101,7 @@ func startTriggers(ctx context.Context, opts ServeOptions, d *triggerDispatcher)
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
+				defer fault.Caught(fault.About{"source": src.Name, "trigger": name}, "Saying that a trigger was refused failed")
 				select {
 				case err := <-early:
 					if opts.OnTriggerRefused != nil {
@@ -149,6 +150,7 @@ func (w *triggerWatch) run(ctx context.Context, early chan<- error) {
 	for ctx.Err() == nil {
 		started := time.Now()
 		settled := time.AfterFunc(watchSettled, func() {
+			defer fault.Caught(fault.About{"source": w.source.Name, "trigger": w.name}, "Saying that a trigger watch works failed")
 			tell(nil)
 			if failing.Swap(nil) != nil {
 				log.Info().Str("source", w.source.Name).Str("trigger", w.name).Msg("Trigger watch works again")

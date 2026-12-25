@@ -135,6 +135,7 @@ func (r *eventRouter) refreshIfStale(ctx context.Context) error {
 
 // reload refreshes the list on its timer. When it cannot, the list it has stands until the next time.
 func (r *eventRouter) reload(ctx context.Context) {
+	defer fault.Caught(nil, "Reading event tasks failed")
 	if err := r.refresh(ctx); err != nil && ctx.Err() == nil {
 		log.Warn().Err(err).Msg("Reading event tasks failed")
 	}

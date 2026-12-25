@@ -541,15 +541,20 @@ func (s *stream) start() {
 			case <-s.stop:
 				return
 			case <-t.C:
-				s.mu.Lock()
-				if !s.closed {
-					_, _ = fmt.Fprint(s.w, ": ping\n\n")
-					_ = s.rc.Flush() //nolint:errcheck // a closed connection ends the turn through its context
-				}
-				s.mu.Unlock()
+				s.ping()
 			}
 		}
 	}()
+}
+
+func (s *stream) ping() {
+	defer fault.Caught(nil, "Keeping an answer's connection open failed")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.closed {
+		_, _ = fmt.Fprint(s.w, ": ping\n\n")
+		_ = s.rc.Flush() //nolint:errcheck // a closed connection ends the turn through its context
+	}
 }
 
 // Event implements core.Sink.

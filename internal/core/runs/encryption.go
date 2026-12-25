@@ -145,6 +145,7 @@ func (s *ScheduleService) WatchPluginVersions(encryptor *crypto.Encryptor) func(
 		}
 		log.Warn().Err(err).Str("plugin", entry.Meta.ID).Msg("Failed to encrypt plaintext pipeline secrets after a plugin version change, trying again")
 		go func() {
+			defer fault.Caught(fault.About{"plugin": entry.Meta.ID}, "Gave up encrypting plaintext pipeline secrets after a plugin version change; they are encrypted on the next restart")
 			for attempt := 0; attempt < replacedPluginAttempts-1; attempt++ {
 				select {
 				case <-stopped:

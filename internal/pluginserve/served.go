@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	pb "github.com/marmotdata/marmot/internal/pluginserve/proto"
 )
 
@@ -205,8 +206,11 @@ func (h *Hub) answered(ctx context.Context, source string, owner Owner) (bool, e
 	up := make(chan bool, len(replicas))
 	for _, r := range replicas {
 		go func() {
+			var answers bool
+			defer func() { up <- answers }()
+			defer fault.Caught(fault.About{"replica": r.address}, "Asking another Marmot for a serving plugin failed")
 			conn, err := h.peerConn(r.address)
-			up <- err == nil && peerAnswers(ctx, conn, source)
+			answers = err == nil && peerAnswers(ctx, conn, source)
 		}()
 	}
 	for range replicas {
@@ -244,6 +248,7 @@ func (s *session) answers(ctx context.Context, limit time.Duration) bool {
 	defer cancel()
 	pong := make(chan bool, 1)
 	go func() {
+		defer fault.Caught(nil, "Asking a serving plugin for an answer failed")
 		_, err := s.mux.Ping()
 		pong <- err == nil
 	}()

@@ -147,6 +147,7 @@ func (r *Runner) Start() {
 	r.cancel, r.stopped = cancel, make(chan struct{})
 	go func() {
 		defer close(r.stopped)
+		defer fault.Caught(nil, "Stopping the local runner failed")
 		r.sup.run(ctx)
 	}()
 }

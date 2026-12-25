@@ -453,6 +453,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	plugin.UseSocketDir(pluginSockets)
 	pluginLoadState := plugin.GetLoadState()
 	go func() {
+		defer fault.Caught(nil, "Loading plugins failed")
 		defer pluginLoadState.MarkReady()
 		// Versions an admin or the auto-update policy chose, and the plugins installed, are read from Postgres before anything is installed, so a replica never starts on a version the cluster has moved off and every replica downloads the same plugins.
 		// Without the manager, which needs only a valid config, every pinned plugin is installed as before.
@@ -715,6 +716,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 
 				if esConfig.ReindexOnStart && answers {
 					go func() {
+						defer fault.Caught(nil, "Failed to run startup reindex")
 						if err := reindexer.RunOnce(context.Background()); err != nil {
 							log.Error().Err(err).Msg("Failed to run startup reindex")
 						}

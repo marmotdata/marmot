@@ -74,6 +74,7 @@ func NewCollector(db *pgxpool.Pool, cfg CollectorConfig, lookupsStore lookups.St
 
 // Run starts the telemetry collection loop. Returns immediately if disabled.
 func (c *Collector) Run(ctx context.Context) {
+	defer fault.Caught(nil, "telemetry: stopped")
 	if !c.config.Enabled {
 		return
 	}

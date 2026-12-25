@@ -119,8 +119,17 @@ func startProcess(command func() (*exec.Cmd, error)) starter {
 		p := &process{cmd: cmd, pipe: inW, sockets: sockets, done: make(chan struct{})}
 		var readers sync.WaitGroup
 		readers.Add(2)
-		go func() { defer readers.Done(); readReports(outR, onReport) }()
-		go func() { defer readers.Done(); relayLogs(errR, f.redactor()) }()
+		// A child that nobody listens to would wait for ever, so it ends and is started again
+		go func() {
+			defer readers.Done()
+			defer fault.Caught(nil, "Reading what the local runner reports failed", p.Kill)
+			readReports(outR, onReport)
+		}()
+		go func() {
+			defer readers.Done()
+			defer fault.Caught(nil, "Reading the local runner's log failed", p.Kill)
+			relayLogs(errR, f.redactor())
+		}()
 		go func() {
 			defer fault.Caught(nil, "Could not tell the local runner what to serve", p.Kill)
 			if err := writeFrame(inW, f); err != nil {

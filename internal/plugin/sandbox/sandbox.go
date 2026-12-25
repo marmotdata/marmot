@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-hclog"
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // Level is how strongly this machine can confine a plugin.
@@ -385,6 +386,8 @@ func (l *Launch) Close() {
 
 // watch stops the plugin when its scratch directory outgrows its cap or is deeper than the host measures, when it runs more processes than it may where the kernel cannot hold it to an exact number, or when it uses more memory than it may where no cgroup holds it. The per-file limit bounds a single write; this bounds the sum, deleted files the plugin still holds open included. It is best-effort: what the host cannot measure, such as a directory it may not list or a file held only through a mapping the kernel hides from it, is left out of the sum and never stops the plugin.
 func (l *Launch) watch() {
+	// Nothing holds a plugin to its limits once this has ended
+	defer fault.Caught(nil, "Watching a plugin's limits failed, so the plugin was stopped", func() { killGroup(l.started.Load()) })
 	ticker := time.NewTicker(watchInterval)
 	defer ticker.Stop()
 	var held heldFiles

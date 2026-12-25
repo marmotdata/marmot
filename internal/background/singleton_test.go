@@ -42,3 +42,13 @@ func TestAJobThatPanicsRunsAgainAtItsNextTime(t *testing.T) {
 		t.Fatal("it did not run at its next time")
 	}
 }
+
+func TestABreakBeforeTheJobIsReachedEndsOnlyThatTry(t *testing.T) {
+	var tries atomic.Int32
+	// Without a pool the job breaks as it asks for a connection
+	task := background.NewSingletonTask(background.SingletonConfig{Name: "no pool", Interval: 10 * time.Millisecond, TaskFn: func(context.Context) error { tries.Add(1); return nil }})
+	task.Start(context.Background())
+	time.Sleep(100 * time.Millisecond)
+	task.Stop()
+	assert.Zero(t, tries.Load())
+}

@@ -190,6 +190,7 @@ func (s *Service) execute(parent context.Context, r *Run) {
 	hbDone := make(chan struct{})
 	go func() {
 		defer close(hbDone)
+		defer fault.Caught(fault.About{"run_id": r.ID}, "Keeping the run of an agent failed", func() { cancel(errRunLost) })
 		s.heartbeat(runCtx, r.ID, cancel)
 	}()
 

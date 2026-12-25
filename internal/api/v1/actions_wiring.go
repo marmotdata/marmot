@@ -12,6 +12,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/localrunner"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -60,6 +61,7 @@ func newActions(db *pgxpool.Pool, runner *localrunner.Runner, hub actions.Hub, t
 	s.cancel = cancel
 	go func() {
 		defer close(s.done)
+		defer fault.Caught(nil, "Looking after the changes that wait for approval failed")
 		s.service.Run(ctx)
 	}()
 	return s

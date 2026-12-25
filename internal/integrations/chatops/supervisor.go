@@ -248,7 +248,7 @@ func (sv *supervisor) listen(ctx context.Context) {
 		}
 	}()
 	if sv.svc.talk != nil {
-		sv.svc.talk.TookOver(ctx)
+		_ = fault.Try(nil, "Closing the answers in chat that another replica left failed", func() error { sv.svc.talk.TookOver(ctx); return nil })
 	}
 	var swept time.Time
 	said := map[string]string{}
@@ -318,7 +318,10 @@ func (sv *supervisor) reconcile(ctx context.Context, active map[string]*running,
 		active[key] = r
 		go func() {
 			defer close(r.done)
-			sv.keepListening(lctx, key, w, &r.waiting)
+			for lctx.Err() == nil {
+				_ = fault.Try(fault.About{"provider": w.creds.Provider, "connection_ids": w.connections}, "Listening to chat failed", func() error { sv.keepListening(lctx, key, w, &r.waiting); return nil })
+				_ = chat.Sleep(lctx, backoffMax)
+			}
 		}()
 	}
 }

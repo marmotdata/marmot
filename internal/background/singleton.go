@@ -105,6 +105,7 @@ func (t *SingletonTask) loop() {
 }
 
 func (t *SingletonTask) tryExecute() {
+	defer fault.Caught(fault.About{"task": t.name}, "Singleton task failed")
 	conn, err := t.db.Acquire(t.ctx)
 	if err != nil {
 		if t.ctx.Err() != nil {
@@ -139,7 +140,6 @@ func (t *SingletonTask) tryExecute() {
 		}
 	}()
 
-	defer fault.Caught(fault.About{"task": t.name}, "Singleton task failed")
 	if err := t.taskFn(t.ctx); err != nil {
 		if t.ctx.Err() != nil {
 			return
