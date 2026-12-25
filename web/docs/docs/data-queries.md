@@ -66,7 +66,13 @@ A partitioned PostgreSQL table is checked as one table, and its partitions aren'
 | Rows in a table | 5 million |
 | Read from one BigQuery source in a day (UTC) | 1 GB |
 
-The statements are in the [query audit](query-audit.md) with `marmot` as the caller, and don't count towards a table's use.
+The statements are in the [query audit](query-audit.md) with `marmot` as the caller, and don't count towards a table's use. In the database they can be told apart too:
+
+| Source | How Marmot's own statements show |
+| --- | --- |
+| PostgreSQL, TimescaleDB, CockroachDB | `application_name` is `marmot-counting` |
+| MySQL, MariaDB, ClickHouse | They start with `/* Marmot: counting for the catalog */` |
+| BigQuery | The job has the label `marmot-identity` with the value `marmot` |
 
 ## Permissions
 

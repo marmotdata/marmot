@@ -240,3 +240,21 @@ func TestACheckOfAFileAnotherProgramHoldsWaits(t *testing.T) {
 	f.runner.planErr = busy
 	require.ErrorIs(t, run(), ErrCheckBusy)
 }
+
+// Whoever watches their database sees which statements are Marmot's own.
+func TestACheckSaysWhoStartedIt(t *testing.T) {
+	const statement = "SELECT count(*) FROM orders"
+	for engine, want := range map[string]string{
+		"mysql": "/* Marmot: counting for the catalog */ " + statement, "mariadb": "/* Marmot: counting for the catalog */ " + statement, "clickhouse": "/* Marmot: counting for the catalog */ " + statement,
+		"postgresql": statement, "sqlite": statement,
+	} {
+		f, checks := checking(t)
+		checkDialects[testPluginID] = checkDialects[engine]
+		_, err := checks.RunCheck(context.Background(), "warehouse", statement, 5, new(int64), checkedOrders)
+		require.NoError(t, err)
+		assert.Equal(t, want, f.runner.lastReq.Statement, engine)
+		for _, q := range f.repo.queries {
+			assert.Equal(t, want, q.Statement, "the audit has what was run")
+		}
+	}
+}

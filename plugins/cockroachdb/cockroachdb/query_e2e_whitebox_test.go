@@ -147,3 +147,23 @@ func TestExecuteQueryStopsTheStatement(t *testing.T) {
 		return err == nil && running == 0
 	}, 5*time.Second, 50*time.Millisecond, "nothing is left running at the source")
 }
+
+// Whoever watches their database sees which statements Marmot started by itself.
+func TestCountingSaysWhoItIs(t *testing.T) {
+	raw := queryPoolEnv(t)
+	s := &Source{}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	// On the same connection, one after the other
+	for _, c := range [][2]string{{"marmot", "marmot-counting"}, {"user:ada", "marmot-query"}, {"marmot", "marmot-counting"}} {
+		var name any
+		err := s.ExecuteQuery(ctx, raw, pluginsdk.QueryRequest{Statement: "SELECT current_setting('application_name')", MaxRows: 1, Identity: c[0]}, func(chunk pluginsdk.QueryResultChunk) error {
+			for _, row := range chunk.Rows {
+				name = row[0]
+			}
+			return nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, c[1], name)
+	}
+}

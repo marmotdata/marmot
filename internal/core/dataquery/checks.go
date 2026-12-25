@@ -43,16 +43,20 @@ type checkDialect struct {
 	bills bool
 	// limit is the setting of its plugin that has the engine itself refuse a statement that would read more, for one that bills.
 	limit string
+	// note goes before a statement, for whoever watches an engine where neither a name nor a label of the connection says that it is Marmot's own.
+	note string
 }
+
+const checkNote = "/* Marmot: counting for the catalog */ "
 
 // checkDialects are the plugins whose tables Marmot can check: their plans name the tables a statement reads and none of them starts something that is paid for by the hour. Trino is not among them, since its plugin's estimate is of what a statement gives and not of what it reads.
 var checkDialects = map[string]checkDialect{
 	"postgresql":  {quote: alwaysQuoteIdent},
 	"timescale":   {quote: alwaysQuoteIdent},
 	"cockroachdb": {quote: alwaysQuoteIdent},
-	"mysql":       {quote: backtickIdent},
-	"mariadb":     {quote: backtickIdent},
-	"clickhouse":  {quote: alwaysQuoteIdent},
+	"mysql":       {quote: backtickIdent, note: checkNote},
+	"mariadb":     {quote: backtickIdent, note: checkNote},
+	"clickhouse":  {quote: alwaysQuoteIdent, note: checkNote},
 	"duckdb":      {quote: alwaysQuoteIdent},
 	// SQLite reads an unknown name in double quotes as text
 	"sqlite":   {quote: backtickIdent},
@@ -164,6 +168,7 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	if err != nil {
 		return nil, err
 	}
+	statement = dialect.note + statement
 	if err := sqlguard.CheckReadOnly(statement); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrCheckRefused, err)
 	}

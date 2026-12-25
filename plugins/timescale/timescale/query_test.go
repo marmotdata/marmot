@@ -322,3 +322,33 @@ func TestExecuteQueryStopsTheStatement(t *testing.T) {
 		return err == nil && running == 0
 	}, 5*time.Second, 50*time.Millisecond, "nothing is left running at the source")
 }
+
+// Whoever watches their database sees which statements Marmot started by itself.
+func TestCountingSaysWhoItIs(t *testing.T) {
+	// Any PostgreSQL will do here as well
+	dsn := os.Getenv("MARMOT_TEST_TIMESCALE_DSN")
+	if dsn == "" {
+		dsn = os.Getenv("MARMOT_TEST_POSTGRES_DSN")
+	}
+	if dsn == "" {
+		t.Skip("set MARMOT_TEST_TIMESCALE_DSN or MARMOT_TEST_POSTGRES_DSN to run against a real server")
+	}
+	cc, err := pgx.ParseConfig(dsn)
+	require.NoError(t, err)
+	raw := pluginsdk.RawConfig{"host": cc.Host, "port": int(cc.Port), "user": cc.User, "password": cc.Password, "query_database": cc.Database, "ssl_mode": "disable"}
+	s := &Source{}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	// On the same connection, one after the other
+	for _, c := range [][2]string{{"marmot", "marmot-counting"}, {"user:ada", "marmot-query"}, {"marmot", "marmot-counting"}} {
+		var name any
+		err := s.ExecuteQuery(ctx, raw, pluginsdk.QueryRequest{Statement: "SELECT current_setting('application_name')", MaxRows: 1, Identity: c[0]}, func(chunk pluginsdk.QueryResultChunk) error {
+			for _, row := range chunk.Rows {
+				name = row[0]
+			}
+			return nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, c[1], name)
+	}
+}

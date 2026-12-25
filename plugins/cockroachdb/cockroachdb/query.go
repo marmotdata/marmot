@@ -186,6 +186,17 @@ func readOnly(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) er
 	return fn(tx)
 }
 
+// nameCounting gives the connection a name of its own for the statements Marmot starts by itself, so that whoever watches the database knows them. It ends with the transaction.
+func nameCounting(ctx context.Context, tx pgx.Tx, identity string) error {
+	if identity != "marmot" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL application_name = 'marmot-counting'"); err != nil {
+		return fmt.Errorf("naming the connection: %w", err)
+	}
+	return nil
+}
+
 // readKeywords are the statements that only read. Anything else is refused before CockroachDB sees it: EXPLAIN of a write does not itself write, but ReadOnly is the only thing stopping the statement underneath, and autocommit_before_ddl shows that a CockroachDB default can quietly undermine that for a whole class of statement, so a write is never handed to the engine in the first place.
 var readKeywords = toSet("select", "with", "values", "table")
 
@@ -414,6 +425,9 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 
 	plan := &pluginsdk.QueryPlan{}
 	err = readOnly(ctx, pool, func(tx pgx.Tx) error {
+		if err := nameCounting(ctx, tx, req.Identity); err != nil {
+			return err
+		}
 		planText, err := explainStatement(ctx, tx, req.Statement)
 		if err != nil {
 			return explainMissing(err, config.QueryDatabase)
@@ -467,6 +481,9 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	}
 
 	return readOnly(ctx, pool, func(tx pgx.Tx) error {
+		if err := nameCounting(ctx, tx, req.Identity); err != nil {
+			return err
+		}
 		// Closing the rows reads the rest of the result, so the statement has its own context to cancel first when no more rows are wanted.
 		queryCtx, stop := context.WithCancel(ctx)
 		defer stop()

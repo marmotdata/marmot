@@ -157,6 +157,17 @@ func readOnly(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) er
 	return fn(tx)
 }
 
+// nameCounting gives the connection a name of its own for the statements Marmot starts by itself, so that whoever watches the database knows them. It ends with the transaction.
+func nameCounting(ctx context.Context, tx pgx.Tx, identity string) error {
+	if identity != "marmot" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL application_name = 'marmot-counting'"); err != nil {
+		return fmt.Errorf("naming the connection: %w", err)
+	}
+	return nil
+}
+
 type relation struct {
 	schema string
 	name   string
@@ -255,6 +266,9 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 
 	plan := &pluginsdk.QueryPlan{}
 	err = readOnly(ctx, pool, func(tx pgx.Tx) error {
+		if err := nameCounting(ctx, tx, req.Identity); err != nil {
+			return err
+		}
 		var planJSON []byte
 		if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON, VERBOSE) "+req.Statement, pgx.QueryExecModeExec).Scan(&planJSON); err != nil {
 			return fmt.Errorf("planning statement: %w", explainMissing(err, config.QueryDatabase))
@@ -315,6 +329,9 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	defer release()
 
 	return readOnly(ctx, pool, func(tx pgx.Tx) error {
+		if err := nameCounting(ctx, tx, req.Identity); err != nil {
+			return err
+		}
 		// Closing the rows reads the rest of the result, so the statement has its own context to cancel first when no more rows are wanted.
 		queryCtx, stop := context.WithCancel(ctx)
 		defer stop()
