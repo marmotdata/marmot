@@ -39,11 +39,21 @@ func (a Asset) SignsOfPeople() []string {
 	out := []string{}
 	for _, c := range a.Columns {
 		m := meaningOf(c.Name)
-		if m.sensitive != "" || !m.aggregate && (m.part || m.own || m.login || m.role || m.age || m.account || m.someone || m.someoneInText && isText(c.Type)) {
+		if m.sensitive != "" || !m.aggregate && (m.part || m.own || m.login || m.role || m.named || m.age || m.account || m.someone || m.someoneInText && isText(c.Type) || matchList(words(c.Name), comesLater) != "") {
 			out = append(out, c.Name)
 		}
 	}
 	return out
+}
+
+// comesLater are words that say little of a table that has such a column. In one that was said not to be about people, a column that comes with one since may well be of somebody.
+var comesLater = wordLists("nickname", "nick", "handle", "person", "people", "contact", "gender", "sex", "race", "birthplace", "occupation", "employer", "owner", "photo", "avatar", "bio")
+
+// RowsHeld reports whether some of a table's columns are kept from models and public pages only because it is taken to be about people, by name or by its columns.
+func (a Asset) RowsHeld() bool {
+	open := a
+	open.notPeople = true
+	return !a.notPeople && !markedWhole(a) && slices.ContainsFunc(a.Columns, func(c Column) bool { return marked(a, c) && !marked(open, c) })
 }
 
 // MarkedBy is the tag, the glossary term or the description that has the whole asset held: by says which, and what is the tag or the term.
