@@ -37,7 +37,7 @@ type Table struct {
 	// Tested are the keys that tests showed, which nobody declares. WithTested leaves out those somebody turned off.
 	Tested     []Tested
 	References []asset.ForeignKey
-	// Declared are the columns whose source declares every value they may hold.
+	// Declared are the columns whose source declares every value they may hold, or a test lists them.
 	Declared []Declared
 	// Words are what people wrote of its columns, which With adds. They are data like a row is, so whoever hands them to a model of Marmot's says where they came from: see Told.
 	Words []Word
@@ -56,7 +56,7 @@ func Of(providers []string, schema map[string]string, metadata map[string]any) T
 	var t Table
 	columns := map[string]string{}
 	listed := asset.Columns(schema)
-	t.Declared = declaredOf(listed)
+	t.Declared = append(declaredOf(listed), acceptedOf(listed, metadata)...)
 	for _, c := range listed {
 		columns[strings.ToLower(c.Name)] = c.Name
 	}

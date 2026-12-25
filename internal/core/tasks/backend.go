@@ -201,7 +201,7 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 	a = told[0]
 	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithTested(tested).WithoutAddresses()
 	columns := asset.Columns(a.Schema)
-	if len(facts.Words) > 0 || len(facts.Declared) > 0 || slices.ContainsFunc(columns, asset.SchemaColumn.Lists) || asset.ListsValuesIn(a.Metadata) {
+	if len(facts.Words) > 0 || len(facts.Declared) > 0 || slices.ContainsFunc(columns, func(c asset.SchemaColumn) bool { return c.Lists() || c.Unread() }) || asset.ListsValuesIn(a.Metadata) {
 		terms, err := g.svc.catalog.GetTerms(ctx, a.ID)
 		if err != nil {
 			return nil, fmt.Errorf("reading the asset's glossary terms: %w", err)

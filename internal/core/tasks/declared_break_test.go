@@ -77,3 +77,33 @@ func TestTheSQLOfATableDoesNotListTheValuesOfAMarkedColumnToAnAgent(t *testing.T
 	require.NoError(t, err)
 	assert.Equal(t, "CREATE TABLE lines (`kind` Enum8) ENGINE = Log", got.Metadata["ddl"])
 }
+
+func TestValuesATestAllowsReachAnAgentUntilTheColumnIsMarked(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	table := orderLinesAsset()
+	table.Schema["columns"] = `[{"column_name":"outcome","data_type":"text"}]`
+	table.Metadata = map[string]any{"ddl": "outcome text CHECK (outcome IN ('positive', 'negative'))", "accepted_values": []any{map[string]any{"column": "outcome", "values": []any{"positive", "negative"}, "source": "dbt", "tested": "2026-12-03"}}}
+	a.catalog.assets = map[string]*asset.Asset{orderLinesMRN: table}
+	a.exec(t, `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('lines', 'order_lines', $1, 'Table', '{postgresql}', 't')`, orderLinesMRN)
+	g := &governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}
+	a.queries.result = &dataquery.QueryResult{Columns: []dataquery.QueryColumn{{Name: "n"}}, ReferencedMRNs: []string{orderLinesMRN}, Context: []dataquery.AssetContext{{MRN: orderLinesMRN, Name: "order_lines"}}}
+	const statement = "SELECT count(*) AS n FROM order_lines WHERE outcome = 'x'"
+
+	got, err := g.GetAsset(ctx, orderLinesMRN)
+	require.NoError(t, err)
+	assert.Equal(t, `dbt tested on 3 December 2026 that it is one of "positive", "negative"`, got.Columns[0].Declared)
+	assert.Contains(t, got.Metadata["ddl"], "positive")
+	data, err := g.Query(ctx, "warehouse", statement, 10)
+	require.NoError(t, err)
+	assert.Contains(t, strings.Join(data.Notes, "\n"), `dbt tested on 3 December 2026 that outcome is one of "positive", "negative".`)
+
+	require.NoError(t, a.svc.marks.(*assetdetail.Store).SetFieldAnnotation(ctx, "lines", assetdetail.FieldAnnotationInput{Schema: "columns", Path: "outcome", PII: new(true)}, "alice"))
+	got, err = g.GetAsset(ctx, orderLinesMRN)
+	require.NoError(t, err)
+	assert.Empty(t, got.Columns[0].Declared)
+	assert.Equal(t, "outcome text CHECK (left out)", got.Metadata["ddl"])
+	data, err = g.Query(ctx, "warehouse", statement, 10)
+	require.NoError(t, err)
+	assert.NotContains(t, strings.Join(data.Notes, "\n"), "positive")
+}

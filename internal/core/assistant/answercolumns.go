@@ -17,8 +17,10 @@ const (
 	columnsTold = "\nEach schema here is only the names and types of its columns, as many as fit. fetch tells more of what the catalogue says of them."
 	// wordsLeftOut stands for what people wrote of a column when the card for the asset leaves it out.
 	wordsLeftOut = "(left out, as on the asset's card)"
-	// schemaLeftOut stands for a schema that is no JSON and lists the values of a type.
+	// schemaLeftOut stands for a schema that cannot be read as one, and may list the values of a type or be a row.
 	schemaLeftOut = "(left out)"
+	// valuesLeftOut stands for the values that a test allows in a column.
+	valuesLeftOut = "(left out)"
 	// answerLeftOut stands for an answer of the catalogue that cannot be read, as one that was cut for its length.
 	answerLeftOut = "(The answer is too long to be told. Ask for less, or use search and fetch.)"
 )
@@ -48,7 +50,7 @@ func describeAnswer(ctx context.Context, tr *transport, path string, res *apiRes
 		id, _ := o["id"].(string)
 		if schema, ok := texts(o["schema"]); ok && id != "" {
 			for key, raw := range schema {
-				if !json.Valid([]byte(raw)) && schemaInText.MatchString(raw) {
+				if !json.Valid([]byte(raw)) && schemaInText.MatchString(raw) || slices.ContainsFunc(asset.Columns(map[string]string{key: raw}), asset.SchemaColumn.Unread) {
 					schema[key] = schemaLeftOut
 					continue
 				}
@@ -64,8 +66,11 @@ func describeAnswer(ctx context.Context, tr *transport, path string, res *apiRes
 		}
 		changed = leaveOutWords(ctx, tr, id, marks) || changed
 		if catalog {
-			// Where an asset keeps the SQL that made it
-			for _, key := range []string{"query", "metadata"} {
+			if accepted := o["accepted_values"]; accepted != nil {
+				o["accepted_values"], changed = withoutValues(accepted), true
+			}
+			// Where an asset keeps the SQL that made it, and each source what it said of the asset
+			for _, key := range []string{"query", "metadata", "sources"} {
 				if asset.ListsValuesIn(o[key]) {
 					o[key], changed = asset.WithoutListedValuesIn(o[key]), true
 				}
@@ -87,6 +92,20 @@ func describeAnswer(ctx context.Context, tr *transport, path string, res *apiRes
 		said += columnsTold
 	}
 	return said
+}
+
+// withoutValues is the tests of the values that columns may hold with only what else they say, so that a reader still knows of them.
+func withoutValues(accepted any) any {
+	tests, ok := accepted.([]any)
+	if !ok {
+		return valuesLeftOut
+	}
+	out := make([]any, len(tests))
+	for i, v := range tests {
+		test, _ := v.(map[string]any)
+		out[i] = map[string]any{"column": test["column"], "source": test["source"], "tested": test["tested"], "values": valuesLeftOut}
+	}
+	return out
 }
 
 // leaveOutWords takes what people wrote out of the markers of an asset's fields, but for those whose words its card has.

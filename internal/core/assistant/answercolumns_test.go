@@ -20,6 +20,8 @@ func TestAnAnswerOfTheAPITellsOnlyNamesAndTypesOfColumns(t *testing.T) {
 		"Protobuf without an enum": {"// canary\nmessage M {}", schemaLeftOut},
 		"XML":                      {`<enumeration value="canary"/>`, schemaLeftOut},
 		"YAML":                     {"kind:\n  enum:\n    - canary", schemaLeftOut},
+		"a sample row":             {`{"kind":"canary"}`, schemaLeftOut},
+		"sample rows":              {`[{"kind":"canary"}]`, schemaLeftOut},
 		"a type by itself":         {`Enum8('canary' = 1)`, "kind Enum8"},
 	} {
 		asset := map[string]any{"id": "a", "rows": json.Number("12345678901234567"), "schema": map[string]string{"kind": tt.schema}}
@@ -74,6 +76,12 @@ func TestAnAnswerOfTheAPIHasTheSQLOfATableWithoutListedValues(t *testing.T) {
 	}
 	got := describeAnswer(t.Context(), nil, "/api/v1/assets/search?q=x", &apiResult{Status: 200, Body: body})
 	if strings.Contains(got, "canary") || strings.Count(got, "`kind` Enum8 DEFAULT 'x') ENGINE = Log") != 2 {
+		t.Error(got)
+	}
+	const said = `{"accepted_values":[{"column":"kind","values":["canary"],"source":"dbt","tested":"2026-12-03"}],"ddl":"kind text CHECK (kind IN ('canary'))"}`
+	const asset = `{"id":"a","metadata":` + said + `,"sources":[{"name":"dbt","properties":` + said + `}]}`
+	got = describeAnswer(t.Context(), nil, "/api/v1/assets/a", &apiResult{Status: 200, Body: []byte(asset)})
+	if strings.Contains(got, "canary") || strings.Count(got, `"column":"kind"`) != 2 || strings.Count(got, "kind text CHECK (left out)") != 2 {
 		t.Error(got)
 	}
 	if got := describeAnswer(t.Context(), nil, "/api/v1/query/history", &apiResult{Status: 200, Body: body}); !strings.Contains(got, "canary") {

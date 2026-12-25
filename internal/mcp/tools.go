@@ -752,6 +752,13 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		// Said above, but for those somebody turned off
 		delete(metadata, "unique_keys")
 	}
+	if tablefacts.ListsAccepted(metadata) || facts.HidesLists(a.Schema) {
+		delete(metadata, "accepted_values")
+		columns := asset.Columns(a.Schema)
+		if beside := facts.AcceptedBeside(columns[:min(len(columns), maxSchemaColumns)]); beside != "" {
+			metadata["accepted_values"] = beside
+		}
+	}
 	if !isEntry {
 		tc.writeAppliedKnowledge(ctx, &after, a)
 	}

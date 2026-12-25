@@ -352,7 +352,9 @@ func (a *noteAsset) columns(limit int) string {
 	var out, refs []string
 	room := limit
 	for _, c := range asset.Columns(a.Schema) {
-		if a.held != nil && a.held(c.Name) {
+		if c.Unread() {
+			c.Type = asset.NotRead
+		} else if a.held != nil && a.held(c.Name) {
 			c.Type = asset.TypeAlone(c.Type)
 		}
 		column := strings.TrimSpace(catalogueLine(c.Name) + " " + truncate(catalogueLine(c.Type), 40))

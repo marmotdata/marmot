@@ -65,6 +65,21 @@ func TypeAlone(kind string) string {
 	return strings.TrimSpace(strings.ReplaceAll(kind, "()", ""))
 }
 
+// NotRead stands for the type of a column that is a schema nobody can read.
+const NotRead = "schema not readable"
+
+// anyJSON is how a document or a list of anything starts, and emptyJSON one with nothing in it.
+var (
+	anyJSON   = regexp.MustCompile(`^\s*[\[{]\s*["\[{]`)
+	emptyJSON = regexp.MustCompile(`^\s*(?:\[\s*\]|\{\s*\})\s*$`)
+)
+
+// Unread reports whether the column is a whole schema that Columns could not read, such as a sample row, which may hold anything a row does.
+func (c SchemaColumn) Unread() bool {
+	kind := strings.TrimSpace(c.Type)
+	return anyJSON.MatchString(kind) || kind != "" && (kind[0] == '[' || kind[0] == '{') && json.Valid([]byte(kind)) && !emptyJSON.MatchString(kind)
+}
+
 // Lists reports whether the column's type lists values.
 func (c SchemaColumn) Lists() bool { return TypeAlone(c.Type) != c.Type }
 

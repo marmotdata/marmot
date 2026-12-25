@@ -121,3 +121,48 @@ func TestTheSQLOfATableDoesNotListTheValuesOfAHeldColumnToTheAssistant(t *testin
 	tc.marks = columnMarks{{Path: "outcome", PII: true}}
 	assert.NotContains(t, card(ours), "positive", "the SQL has a type the schema has not")
 }
+
+func TestValuesATestAllowsAreAtTheirColumnUnlessItIsHeld(t *testing.T) {
+	a := orderLines()
+	a.Schema = map[string]string{"columns": `[{"column_name":"outcome","data_type":"text"},{"column_name":"size","data_type":"text"}]`}
+	tests := []any{
+		map[string]any{"column": "outcome", "values": []any{"positive", "negative"}, "source": "dbt", "tested": "2026-12-03"},
+		map[string]any{"column": "size", "values": []any{"s", "l"}, "source": "dbt", "tested": "2026-12-03"},
+	}
+	a.Metadata = map[string]any{"materialized": "table", "accepted_values": tests}
+	tc := readContext(&readAssets{assets: []*asset.Asset{a}})
+	card := func(ctx context.Context) string { return must(t)(tc.discoverData(ctx, nil, DiscoverDataInput{ID: a1})) }
+	ours := origin.WithAssistant(context.Background())
+	const size = `- size: text, dbt tested on 3 December 2026 that it is one of "s", "l"`
+	tc.marks = columnMarks{}
+	got := card(ours)
+	assert.Contains(t, got, `- outcome: text, dbt tested on 3 December 2026 that it is one of "positive", "negative"`)
+	assert.NotContains(t, got, "accepted_values", "it is said once")
+	assert.Contains(t, got, "materialized")
+	tc.marks = columnMarks{{Path: "outcome", PII: true}}
+	assert.Contains(t, card(context.Background()), "positive", "a person's own client may read the rows")
+	got = card(ours)
+	assert.NotContains(t, got, "positive")
+	assert.NotContains(t, got, "accepted_values")
+	assert.Contains(t, got, size)
+	a.Metadata["accepted_values"] = map[string]any{"outcome": "positive"}
+	assert.NotContains(t, card(ours), "positive", "a form nobody knows")
+	a.Metadata["accepted_values"] = tests
+	tc.marks = noAnswer{}
+	assert.NotContains(t, card(ours), "positive", "the marks cannot be read")
+
+	a.Schema, tc.marks = nil, columnMarks{}
+	assert.Contains(t, card(context.Background()), `that size is one of "s", "l".`, "no schema has a line for it")
+	assert.NotContains(t, card(ours), "positive", "nobody knows which are held")
+	assert.Contains(t, a.Metadata, "accepted_values", "the asset itself is left alone")
+}
+
+func TestASampleRowIsNoSchema(t *testing.T) {
+	a := orderLines()
+	a.Schema = map[string]string{"value": `{"outcome":"positive"}`}
+	tc := readContext(&readAssets{assets: []*asset.Asset{a}})
+	assert.Contains(t, must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{ID: a1})), "positive", "a person's own client may read the rows")
+	got := must(t)(tc.discoverData(origin.WithAssistant(context.Background()), nil, DiscoverDataInput{ID: a1}))
+	assert.Contains(t, got, "- value: schema not readable")
+	assert.NotContains(t, got, "positive")
+}

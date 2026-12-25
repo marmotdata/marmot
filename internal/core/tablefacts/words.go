@@ -154,9 +154,14 @@ func (t Table) HidesLists(schema map[string]string) bool {
 	return t.unread || len(columns) == 0 || slices.ContainsFunc(columns, func(c asset.SchemaColumn) bool { return t.held(c.Name) })
 }
 
-// TypeOf is a column's type, without the values it lists when the column is held.
+// TypeOf is a column's type, without the values it lists when the column is held. To a reader who may not have what is held, a schema that cannot be read has none.
 func (t Table) TypeOf(c asset.SchemaColumn) string {
-	if t.held != nil && t.held(c.Name) {
+	switch {
+	case t.held == nil:
+		return c.Type
+	case c.Unread():
+		return asset.NotRead
+	case t.held(c.Name):
 		return asset.TypeAlone(c.Type)
 	}
 	return c.Type

@@ -21,8 +21,92 @@ var valueLists = func() (out []*regexp.Regexp) {
 	return out
 }()
 
-// WithoutListedValues is a text such as the SQL of a table with every type that lists its values, as enum('a', 'b') does, by its name alone. Any other string in it stays. A list whose end cannot be told, as in a text that was cut, goes with all that follows, which the text then says.
-func WithoutListedValues(text string) string {
+var (
+	// checkStart is where a table's constraint starts. ClickHouse writes one without parentheses, after its name.
+	checkStart = regexp.MustCompile("(?i)(?:^|[^\\w.])(?:check(\\s*)\\(|constraint\\s+(?:if\\s+not\\s+exists\\s+)?(?:`[^`]*`|\"[^\"]*\"|[^\\s`\"]+)\\s+(?:check|assume)\\b(\\s*))")
+	// checkGoesOn is what makes the parentheses a constraint starts with only its first part.
+	checkGoesOn = regexp.MustCompile(`(?i)^\s*(?:and\b|or\b|(?:not\s+)?in\b|[=<>!+*/%|-])`)
+	// checkLists is a list of values in a constraint, and checkSays any text in one.
+	checkLists = regexp.MustCompile(`(?i)\b(?:in|any|some)\s*[(\[]`)
+	checkSays  = regexp.MustCompile(`'|=\s*"`)
+)
+
+// checkCut stands for a constraint that names values.
+const checkCut = " (left out)"
+
+// WithoutListedValues is a text such as the SQL of a table with every type that lists its values, as enum('a', 'b') does, by its name alone, and without every CHECK that names values. Any other string in it stays. A list whose end cannot be told, as in a text that was cut, goes with all that follows, which the text then says.
+func WithoutListedValues(text string) string { return withoutListedTypes(withoutChecks(text)) }
+
+func withoutChecks(text string) string {
+	var b strings.Builder
+	for {
+		at := checkStart.FindStringSubmatchIndex(text)
+		if at == nil {
+			b.WriteString(text)
+			return b.String()
+		}
+		// Where the word ends and where what it checks starts
+		word, start := max(at[2], at[4]), max(at[3], at[5])
+		end := max(checkEnd(text[start:], false), checkEnd(text[start:], true))
+		switch {
+		case end < 0 && checkLists.MatchString(text[start:]):
+			b.WriteString(text[:word])
+			return b.String() + ListCut
+		case end < 0:
+			end = 1
+			fallthrough
+		case !checkLists.MatchString(text[start:start+end]) && !checkSays.MatchString(text[start:start+end]):
+			b.WriteString(text[:start+end])
+		default:
+			b.WriteString(text[:word] + checkCut)
+		}
+		text = text[start+end:]
+	}
+}
+
+// checkEnd is the length of the constraint a text starts with, or -1 when its end cannot be told. Sources differ on whether a backslash hides the quote after it.
+func checkEnd(text string, escapes bool) int {
+	depth, whole := 0, strings.HasPrefix(text, "(")
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; c {
+		case '\\':
+			if escapes {
+				i++
+			}
+		case '\'', '"', '`':
+			for i++; i < len(text) && text[i] != c; i++ {
+				if escapes && text[i] == '\\' {
+					i++
+				}
+			}
+			if i >= len(text) {
+				return -1
+			}
+		case '(', '[':
+			depth++
+		case ')', ']':
+			if depth == 0 {
+				return i
+			}
+			if depth--; depth == 0 && whole {
+				if !checkGoesOn.MatchString(text[i+1:]) {
+					return i + 1
+				}
+				whole = false
+			}
+		case ',', ';':
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	if whole || depth > 0 {
+		return -1
+	}
+	return len(text)
+}
+
+func withoutListedTypes(text string) string {
 	var b strings.Builder
 	for {
 		at := listStart.FindStringSubmatchIndex(text)
