@@ -129,6 +129,9 @@ func (c *client) planChange(ctx context.Context, config *Config, ep *endpoint, r
 		summary += "; it is down for a moment"
 		if slices.Contains(verbs[toolStart].from, target.State.Status) {
 			summary, effect = target.Name+" is stopped; this starts it", toolStart
+		} else if target.State.Status == "restarting" {
+			// It must not read like the restart of one that runs: a no to that one would count for this one too.
+			summary = "Restart " + target.Name + ", which keeps crashing"
 		}
 	}
 	warnings, dependants := consequences(effect, target, all)

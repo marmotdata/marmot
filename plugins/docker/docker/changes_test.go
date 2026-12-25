@@ -84,7 +84,7 @@ func TestHowAPlanReads(t *testing.T) {
 	quickly(t)
 	for _, c := range []struct{ tool, from, summary, before, after string }{
 		{toolRestart, "running", "Restart vpn; it is down for a moment", "", ""},
-		{toolRestart, "restarting", "Restart vpn; it is down for a moment", "", ""},
+		{toolRestart, "restarting", "Restart vpn, which keeps crashing", "", ""},
 		{toolRestart, "paused", "Restart vpn; it is down for a moment", `{"state":"paused"}`, `{"state":"running"}`},
 		{toolRestart, "exited", "vpn is stopped; this starts it", `{"state":"exited"}`, `{"state":"running"}`},
 		{toolStart, "exited", "Start vpn", `{"state":"exited"}`, `{"state":"running"}`},
