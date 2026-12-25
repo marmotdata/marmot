@@ -26,12 +26,12 @@ func TestAHandlerThatPanicsIsAnsweredInPlainWords(t *testing.T) {
 	mux.HandleFunc("GET /whole/{name}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Length", "3")
 		w.Header().Set(RequestIDHeader, "req-123")
-		panic("the row of Ada")
+		panic("the row of Zoe")
 	})
 	mux.HandleFunc("GET /part", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("half"))
 		assert.NoError(t, http.NewResponseController(w).Flush())
-		panic("the row of Ada")
+		panic("the row of Zoe")
 	})
 	mux.HandleFunc("GET /abort", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
 	mux.HandleFunc("GET /taken", func(w http.ResponseWriter, _ *http.Request) {
@@ -52,7 +52,7 @@ func TestAHandlerThatPanicsIsAnsweredInPlainWords(t *testing.T) {
 		return res, string(body), err
 	}
 
-	res, body, err := get("/whole/ada")
+	res, body, err := get("/whole/zoe")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusInternalServerError, res.StatusCode)
 	assert.JSONEq(t, `{"error":"Something went wrong inside Marmot","request_id":"req-123"}`, body)
@@ -72,7 +72,7 @@ func TestAHandlerThatPanicsIsAnsweredInPlainWords(t *testing.T) {
 	srv.Close()
 	assert.Equal(t, 2, strings.Count(logged.String(), `"stack"`), "each fault once, and an answer that is ended on purpose is none")
 	assert.Empty(t, std.String(), "net/http has nothing left to log")
-	assert.NotContains(t, strings.ToLower(logged.String()), "ada")
+	assert.NotContains(t, strings.ToLower(logged.String()), "zoe")
 	assert.Contains(t, logged.String(), `"route":"GET /whole/{name}"`)
 	assert.Contains(t, logged.String(), `"request_id":"req-123"`, "which whoever was answered can name")
 	assert.Contains(t, logged.String(), "faults_test.go", "and where it happened")
