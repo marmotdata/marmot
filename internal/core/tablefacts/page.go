@@ -380,11 +380,9 @@ func (r *Reader) uncounted(ctx context.Context, a *asset.Asset) (*Uncounted, err
 			if err := json.Unmarshal(p.look, &last); err != nil {
 				return nil, err
 			}
-			if last.Why == "" {
-				return nil, nil
-			}
 		}
 	}
+	looked := at.on && at.look != nil && last.Why == ""
 	if r.reach != nil && at.on {
 		if in, err := r.reach(ctx, at.name, a.ID); err != nil || !in {
 			return nil, err
@@ -413,6 +411,9 @@ func (r *Reader) uncounted(ctx context.Context, a *asset.Asset) (*Uncounted, err
 			return nil, nil
 		}
 		why = whySensitive
+	case looked:
+		// It was counted, and what was found says all there is to say
+		return nil, nil
 	case !at.on:
 		why = whyOff
 	case sized && rowCount > maxTableRows, last.Why == whyLarge:

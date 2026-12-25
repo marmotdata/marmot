@@ -111,6 +111,9 @@ func TestWhatIsSaidOfATableHoldsForItsPartitions(t *testing.T) {
 	require.NotNil(t, from)
 	assert.Equal(t, "user_agents", from.Table, "it is taken back where it was said")
 	assert.Equal(t, "Ana", from.NotBy)
+	// Whoever may edit assets can put another table there
+	b.exec(`UPDATE assets SET schema = jsonb_build_object('columns', '[{"column_name":"family","data_type":"text"},{"column_name":"ward","data_type":"text"}]'::text) WHERE id = $1`, part.ID)
+	assert.False(t, b.open(part, read, "family"), "a partition has the columns of its table")
 	said, err := b.marks.SaidNotPeople(context.Background(), []string{whole.ID, part.ID})
 	require.NoError(t, err)
 	assert.False(t, said[whole.ID].OfTable)
@@ -126,6 +129,45 @@ func TestWhatIsSaidOfATableIsNoPipelinesToDelete(t *testing.T) {
 	require.NoError(t, b.reader.store.forgetSource(context.Background(), "not about people"))
 	require.NoError(t, b.reader.store.save(context.Background(), "not about people", a.ID, true))
 	assert.True(t, b.open(a, "SELECT family FROM shop.user_agents", "family"))
+}
+
+// What closes a table after it was counted is told as before it ever was.
+func TestATableThatIsHeldAfterItWasCountedSaysSo(t *testing.T) {
+	b := newBench(t)
+	columns := func(later string) string {
+		return `UPDATE assets SET tags = '{}', schema = jsonb_build_object('columns', '[{"column_name":"ward","data_type":"text"},{"column_name":"status","data_type":"text"}` + later + `]'::text) WHERE id = $1`
+	}
+	a := b.table("patients", "ward text", "status text")
+	b.exec(`INSERT INTO asset_schedules (asset_id, schedule_id) SELECT $1, id FROM ingestion_schedules WHERE name = 'shop'`, a.ID)
+	b.exec(`INSERT INTO shop.patients SELECT 'A', 'open' FROM generate_series(1, 100)`)
+	b.exec(columns(""), a.ID)
+	held := func(why string) *People {
+		t.Helper()
+		k := b.page(a)
+		require.NotNil(t, k.Uncounted, why)
+		assert.Equal(t, whySensitive, k.Uncounted.Why, why)
+		return k.People
+	}
+	for why, c := range map[string]struct {
+		change func()
+		button bool
+	}{
+		"taken back":        {func() { require.NoError(t, b.marks.TakeBackNotPeople(context.Background(), a.ID)) }, true},
+		"a column of names": {func() { b.exec(columns(`,{"column_name":"first_name","data_type":"text"}`), a.ID) }, true},
+		"a tag":             {func() { b.exec(`UPDATE assets SET tags = '{pii}' WHERE id = $1`, a.ID) }, false},
+	} {
+		require.NotNil(t, held("before"))
+		b.notPeople(a)
+		b.now = b.now.Add(time.Minute)
+		b.check()
+		require.Contains(t, b.facts(a), "status")
+		require.Nil(t, b.page(a).Uncounted)
+		c.change()
+		left := held(why)
+		assert.Equal(t, c.button, left != nil && len(left.Columns) > 0, why)
+		b.exec(columns(""), a.ID)
+		require.NoError(t, b.marks.TakeBackNotPeople(context.Background(), a.ID))
+	}
 }
 
 // Models may read the rows of a table whose name only closes its counts, and the page may not say otherwise.
