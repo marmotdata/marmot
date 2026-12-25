@@ -76,8 +76,8 @@ func newFake(t *testing.T) *fake {
 		{"gid": "2001", "resource_type": "team", "name": "Data Platform", "description": "Owns the warehouse", "permalink_url": "https://app.asana.com/0/team/2001"},
 		{"gid": "2002", "resource_type": "team", "name": "Marketing", "description": "", "permalink_url": "https://app.asana.com/0/team/2002"},
 	}}
-	cfPriority := map[string]any{"gid": "6001", "resource_type": "custom_field", "name": "Priority", "resource_subtype": "enum", "description": "How urgent"}
-	cfEstimate := map[string]any{"gid": "6002", "resource_type": "custom_field", "name": "Estimate", "resource_subtype": "number", "description": ""}
+	cfPriority := map[string]any{"gid": "6001", "resource_type": "custom_field", "name": "Priority", "privacy_setting": "public_with_guests", "resource_subtype": "enum", "description": "How urgent"}
+	cfEstimate := map[string]any{"gid": "6002", "resource_type": "custom_field", "name": "Estimate", "privacy_setting": "public_with_guests", "resource_subtype": "number", "description": ""}
 	f.projects = map[string]map[string]any{
 		"3001": {
 			"gid": "3001", "resource_type": "project", "name": "Warehouse migration", "notes": "Move the warehouse to the new cluster.\nSee the runbook.",
@@ -119,10 +119,10 @@ func newFake(t *testing.T) *fake {
 	}
 	f.portfolios = map[string][]map[string]any{"1001": {
 		{
-			"gid": "5101", "resource_type": "portfolio", "name": "Data roadmap", "permalink_url": "https://app.asana.com/0/portfolio/5101/list", "created_at": "2026-01-02T10:00:00.000Z",
+			"gid": "5101", "resource_type": "portfolio", "name": "Data roadmap", "privacy_setting": "public_to_domain", "permalink_url": "https://app.asana.com/0/portfolio/5101/list", "created_at": "2026-01-02T10:00:00.000Z",
 			"owner": ada, "current_status_update": map[string]any{"gid": "7101", "resource_type": "status_update", "title": "Roadmap review"},
 		},
-		{"gid": "5102", "resource_type": "portfolio", "name": "Infrastructure", "permalink_url": "https://app.asana.com/0/portfolio/5102/list", "created_at": "2026-01-03T10:00:00.000Z", "owner": nil, "current_status_update": nil},
+		{"gid": "5102", "resource_type": "portfolio", "name": "Infrastructure", "privacy_setting": "public_to_domain", "permalink_url": "https://app.asana.com/0/portfolio/5102/list", "created_at": "2026-01-03T10:00:00.000Z", "owner": nil, "current_status_update": nil},
 	}}
 	f.items = map[string][]map[string]any{
 		"5101": {ref("3001", "project", "Warehouse migration"), ref("3002", "project", "Campaign Q1"), ref("5102", "portfolio", "Infrastructure"), ref("3999", "project", "Hidden project")},
@@ -131,7 +131,7 @@ func newFake(t *testing.T) *fake {
 	f.customFields = map[string][]map[string]any{
 		"1001": {
 			{
-				"gid": "6001", "resource_type": "custom_field", "name": "Priority", "description": "How urgent", "resource_subtype": "enum", "type": "enum",
+				"gid": "6001", "resource_type": "custom_field", "name": "Priority", "privacy_setting": "public_with_guests", "description": "How urgent", "resource_subtype": "enum", "type": "enum",
 				"is_formula_field": false, "is_global_to_workspace": true, "created_by": ada,
 				"enum_options": []any{
 					map[string]any{"gid": "6101", "resource_type": "enum_option", "name": "High", "enabled": true, "color": "red"},
@@ -139,19 +139,19 @@ func newFake(t *testing.T) *fake {
 					map[string]any{"gid": "6103", "resource_type": "enum_option", "name": "Retired", "enabled": false, "color": "none"},
 				},
 			},
-			{"gid": "6002", "resource_type": "custom_field", "name": "Estimate", "description": "", "resource_subtype": "number", "type": "number", "is_formula_field": false, "is_global_to_workspace": false, "precision": 1},
+			{"gid": "6002", "resource_type": "custom_field", "name": "Estimate", "privacy_setting": "public_with_guests", "description": "", "resource_subtype": "number", "type": "number", "is_formula_field": false, "is_global_to_workspace": false, "precision": 1},
 		},
 		"1002": {},
 	}
 	f.goals = []map[string]any{
 		{
-			"gid": "7201", "resource_type": "goal", "name": "Reliable data", "notes": "Every dashboard on fresh data.", "is_workspace_level": true,
+			"gid": "7201", "resource_type": "goal", "name": "Reliable data", "privacy_setting": "public_to_workspace", "notes": "Every dashboard on fresh data.", "is_workspace_level": true,
 			"start_on": "2026-10-01", "due_on": "2026-12-31", "owner": grace, "team": nil, "workspace": ref("1001", "workspace", "Acme"),
 			"time_period": map[string]any{"gid": "7301", "resource_type": "time_period", "display_name": "Q4 FY26", "period": "Q4", "start_on": "2026-10-01", "end_on": "2026-12-31"},
 			"status":      "green",
 		},
 		{
-			"gid": "7202", "resource_type": "goal", "name": "Migrate the warehouse", "notes": "", "is_workspace_level": false,
+			"gid": "7202", "resource_type": "goal", "name": "Migrate the warehouse", "privacy_setting": "public_to_workspace", "notes": "", "is_workspace_level": false,
 			"start_on": nil, "due_on": "2027-03-31", "owner": ada, "team": dataTeam, "workspace": ref("1001", "workspace", "Acme"), "time_period": nil, "status": "yellow",
 		},
 	}

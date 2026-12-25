@@ -24,15 +24,20 @@ const (
 const (
 	workspaceFields   = "name,is_organization"
 	teamFields        = "name,description,permalink_url"
-	projectFields     = "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description"
+	projectFields     = "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description,custom_field_settings.custom_field.privacy_setting"
 	sectionFields     = "name,created_at"
-	portfolioFields   = "name,permalink_url,created_at,owner.name,current_status_update.title"
+	portfolioFields   = "name,privacy_setting,permalink_url,created_at,owner.name,current_status_update.title"
 	itemFields        = "name,resource_type"
-	customFieldFields = "name,description,resource_subtype,is_formula_field,is_global_to_workspace,enum_options.name,enum_options.enabled"
-	goalFields        = "name,notes,is_workspace_level,start_on,due_on,owner.name,team.name,time_period.display_name"
+	customFieldFields = "name,description,privacy_setting,resource_subtype,is_formula_field,is_global_to_workspace,enum_options.name,enum_options.enabled"
+	goalFields        = "name,notes,privacy_setting,is_workspace_level,start_on,due_on,owner.name,team.name,time_period.display_name"
 	relationFields    = "resource_subtype,supporting_resource.name"
 	taskFields        = "name,notes,completed,resource_subtype,due_on,permalink_url,created_at,modified_at,assignee.name,tags.name,memberships.project.name,memberships.section.name"
 )
+
+// public reports whether everyone in the workspace, or in a portfolio's domain, may see a goal, portfolio or custom field with this privacy setting.
+func public(setting string) bool {
+	return slices.Contains([]string{"public", "public_with_guests", "public_to_workspace", "public_to_domain"}, setting)
+}
 
 // named is Asana's compact form of any object.
 type named struct {
@@ -67,6 +72,7 @@ type customFieldSetting struct {
 		Name            string `json:"name"`
 		ResourceSubtype string `json:"resource_subtype"`
 		Description     string `json:"description"`
+		PrivacySetting  string `json:"privacy_setting"`
 	} `json:"custom_field"`
 }
 
@@ -100,6 +106,7 @@ type section struct {
 }
 
 type portfolio struct {
+	PrivacySetting      string           `json:"privacy_setting"`
 	GID                 string           `json:"gid"`
 	Name                string           `json:"name"`
 	PermalinkURL        string           `json:"permalink_url"`
@@ -109,6 +116,7 @@ type portfolio struct {
 }
 
 type customField struct {
+	PrivacySetting      string `json:"privacy_setting"`
 	GID                 string `json:"gid"`
 	Name                string `json:"name"`
 	Description         string `json:"description"`
@@ -122,6 +130,7 @@ type customField struct {
 }
 
 type goal struct {
+	PrivacySetting   string `json:"privacy_setting"`
 	GID              string `json:"gid"`
 	Name             string `json:"name"`
 	Notes            string `json:"notes"`
@@ -196,6 +205,10 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 	b.finishGoals()
+	if len(b.left) > 0 {
+		log.Info().Int("items", len(b.left)).Msg("Left out goals, portfolios and custom fields that Asana does not say everyone in the workspace may see")
+	}
+	takeBack(ctx, b.result, b.left, workspaceType, teamType, portfolioType, goalType)
 
 	log.Info().
 		Int("assets", len(b.result.Assets)).
@@ -223,6 +236,8 @@ type builder struct {
 	pending []pendingEdge
 	seen    map[string]bool
 	edges   map[string]bool
+	// left holds what only some of the workspace may see.
+	left []leftOut
 }
 
 type pendingEdge struct {
@@ -377,7 +392,7 @@ func (b *builder) project(ctx context.Context, p *project) error {
 func projectColumns(p *project) []pluginsdk.Column {
 	var cols []pluginsdk.Column
 	for _, s := range p.CustomFieldSettings {
-		if s.CustomField == nil || oneLine(s.CustomField.Name) == "" {
+		if s.CustomField == nil || !public(s.CustomField.PrivacySetting) || oneLine(s.CustomField.Name) == "" {
 			continue
 		}
 		cols = append(cols, pluginsdk.Column{
@@ -464,6 +479,13 @@ func (b *builder) portfolios(ctx context.Context, w workspace, wsMRN, wsName str
 	if err != nil {
 		return fmt.Errorf("listing the portfolios of Asana workspace %s: %w", w.GID, err)
 	}
+	portfolios = slices.DeleteFunc(portfolios, func(pf portfolio) bool {
+		if public(pf.PrivacySetting) {
+			return false
+		}
+		b.left = append(b.left, leftOut{b.config.AssetMRN(portfolioType, provider, pf.GID), portfolioType})
+		return true
+	})
 	for _, pf := range portfolios {
 		mrn := b.config.AssetMRN(portfolioType, provider, pf.GID)
 		metadata := map[string]any{"portfolio_id": pf.GID, "workspace": wsName}
@@ -500,6 +522,10 @@ func (b *builder) portfolios(ctx context.Context, w workspace, wsMRN, wsName str
 
 func (b *builder) customField(f *customField, wsMRN, wsName string) {
 	mrn := b.config.AssetMRN(customFieldType, provider, f.GID)
+	if !public(f.PrivacySetting) {
+		b.left = append(b.left, leftOut{mrn, customFieldType})
+		return
+	}
 	metadata := map[string]any{
 		"custom_field_id": f.GID,
 		"workspace":       wsName,
@@ -546,6 +572,10 @@ func (b *builder) goals(ctx context.Context, w workspace, wsMRN, wsName string, 
 	for i := range goals {
 		g := &goals[i]
 		mrn := b.config.AssetMRN(goalType, provider, g.GID)
+		if !public(g.PrivacySetting) {
+			b.left = append(b.left, leftOut{mrn, goalType})
+			continue
+		}
 		metadata := map[string]any{"goal_id": g.GID, "workspace": wsName, "is_workspace_level": g.IsWorkspaceLevel}
 		setIf(metadata, "team", g.Team.name())
 		if g.TimePeriod != nil {

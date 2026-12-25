@@ -19,7 +19,7 @@
             "equalTo": "100"
           },
           "opt_fields": {
-            "equalTo": "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description"
+            "equalTo": "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description,custom_field_settings.custom_field.privacy_setting"
           },
           "archived": {
             "equalTo": "false"
@@ -77,7 +77,8 @@
                     "resource_type": "custom_field",
                     "name": "Priority",
                     "resource_subtype": "enum",
-                    "description": "How urgent the work is"
+                    "description": "How urgent the work is",
+                    "privacy_setting": "public"
                   }
                 },
                 {
@@ -89,7 +90,8 @@
                     "resource_type": "custom_field",
                     "name": "Estimate",
                     "resource_subtype": "number",
-                    "description": ""
+                    "description": "",
+                    "privacy_setting": "public"
                   }
                 }
               ]

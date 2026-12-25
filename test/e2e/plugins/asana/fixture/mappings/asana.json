@@ -157,7 +157,7 @@
             "equalTo": "100"
           },
           "opt_fields": {
-            "equalTo": "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description"
+            "equalTo": "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description,custom_field_settings.custom_field.privacy_setting"
           },
           "archived": {
             "equalTo": "false"
@@ -215,7 +215,8 @@
                     "resource_type": "custom_field",
                     "name": "Priority",
                     "resource_subtype": "enum",
-                    "description": "How urgent the work is"
+                    "description": "How urgent the work is",
+                    "privacy_setting": "public"
                   }
                 },
                 {
@@ -227,7 +228,8 @@
                     "resource_type": "custom_field",
                     "name": "Estimate",
                     "resource_subtype": "number",
-                    "description": ""
+                    "description": "",
+                    "privacy_setting": "public"
                   }
                 }
               ]
@@ -276,7 +278,7 @@
             "equalTo": "100"
           },
           "opt_fields": {
-            "equalTo": "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description"
+            "equalTo": "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description,custom_field_settings.custom_field.privacy_setting"
           },
           "archived": {
             "equalTo": "false"
@@ -667,7 +669,7 @@
             "equalTo": "100"
           },
           "opt_fields": {
-            "equalTo": "name,permalink_url,created_at,owner.name,current_status_update.title"
+            "equalTo": "name,privacy_setting,permalink_url,created_at,owner.name,current_status_update.title"
           },
           "workspace": {
             "equalTo": "1001"
@@ -700,7 +702,8 @@
                 "resource_type": "status_update",
                 "resource_subtype": "portfolio_status_update",
                 "title": "Roadmap review"
-              }
+              },
+              "privacy_setting": "public_to_domain"
             }
           ],
           "next_page": null
@@ -779,7 +782,7 @@
             "equalTo": "100"
           },
           "opt_fields": {
-            "equalTo": "name,description,resource_subtype,is_formula_field,is_global_to_workspace,enum_options.name,enum_options.enabled"
+            "equalTo": "name,description,privacy_setting,resource_subtype,is_formula_field,is_global_to_workspace,enum_options.name,enum_options.enabled"
           },
           "offset": {
             "absent": true
@@ -829,7 +832,8 @@
                   "enabled": false,
                   "color": "none"
                 }
-              ]
+              ],
+              "privacy_setting": "public"
             },
             {
               "gid": "6002",
@@ -845,7 +849,8 @@
                 "gid": "1101",
                 "resource_type": "user",
                 "name": "Grace Hopper"
-              }
+              },
+              "privacy_setting": "public"
             }
           ],
           "next_page": null
@@ -871,7 +876,7 @@
             "equalTo": "100"
           },
           "opt_fields": {
-            "equalTo": "name,notes,is_workspace_level,start_on,due_on,owner.name,team.name,time_period.display_name"
+            "equalTo": "name,notes,privacy_setting,is_workspace_level,start_on,due_on,owner.name,team.name,time_period.display_name"
           },
           "workspace": {
             "equalTo": "1001"
@@ -906,7 +911,8 @@
                 "gid": "7301",
                 "resource_type": "time_period",
                 "display_name": "Q4 FY26"
-              }
+              },
+              "privacy_setting": "public_to_workspace"
             },
             {
               "gid": "7202",
@@ -926,7 +932,8 @@
                 "resource_type": "team",
                 "name": "Data Platform"
               },
-              "time_period": null
+              "time_period": null,
+              "privacy_setting": "public_to_workspace"
             }
           ],
           "next_page": null
