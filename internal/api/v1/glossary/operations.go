@@ -123,6 +123,7 @@ func (h *Handler) createTerm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hideCreators(r.Context(), term)
 	common.RespondJSON(w, http.StatusCreated, term)
 }
 
@@ -161,6 +162,7 @@ func (h *Handler) getTerm(w http.ResponseWriter, r *http.Request) {
 
 	h.lookups.Record(r.Context(), lookups.CategoryGlossaryTerm)
 
+	hideCreators(r.Context(), term)
 	common.RespondJSON(w, http.StatusOK, term)
 }
 
@@ -233,6 +235,7 @@ func (h *Handler) updateTerm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hideCreators(r.Context(), term)
 	common.RespondJSON(w, http.StatusOK, term)
 }
 
@@ -303,6 +306,7 @@ func (h *Handler) listTerms(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hideCreators(r.Context(), result.Terms...)
 	common.RespondJSON(w, http.StatusOK, result)
 }
 
@@ -350,6 +354,7 @@ func (h *Handler) searchTerms(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hideCreators(r.Context(), result.Terms...)
 	common.RespondJSON(w, http.StatusOK, result)
 }
 
@@ -387,6 +392,7 @@ func (h *Handler) getChildren(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hideCreators(r.Context(), children...)
 	common.RespondJSON(w, http.StatusOK, map[string]interface{}{
 		"children": children,
 		"total":    len(children),
@@ -427,6 +433,7 @@ func (h *Handler) getAncestors(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hideCreators(r.Context(), ancestors...)
 	common.RespondJSON(w, http.StatusOK, map[string]interface{}{
 		"ancestors": ancestors,
 		"total":     len(ancestors),

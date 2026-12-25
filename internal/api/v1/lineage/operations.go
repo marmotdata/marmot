@@ -56,6 +56,9 @@ func (h *Handler) getDirectLineage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if isVisitor(r) {
+		edge.DeclaredBy = ""
+	}
 	h.lookups.Record(r.Context(), lookups.CategoryLineage)
 
 	common.RespondJSON(w, http.StatusOK, edge)
@@ -237,6 +240,11 @@ func (h *Handler) getAssetLineage(w http.ResponseWriter, r *http.Request) {
 	for i, a := range common.ForReader(r.Context(), h.measured, list...) {
 		lineageResp.Nodes[i].Asset = a
 	}
+	if isVisitor(r) {
+		for i := range lineageResp.Edges {
+			lineageResp.Edges[i].DeclaredBy = ""
+		}
+	}
 	common.RespondJSON(w, http.StatusOK, lineageResp)
 }
 
@@ -288,4 +296,9 @@ func declarerOf(r *http.Request) string {
 		return principal.DisplayName()
 	}
 	return ""
+}
+
+func isVisitor(r *http.Request) bool {
+	p, _ := common.PrincipalFromContext(r.Context())
+	return common.IsVisitor(p)
 }

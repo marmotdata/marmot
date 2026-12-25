@@ -116,7 +116,7 @@ type noLookups struct{ lookups.Recorder }
 func (noLookups) Record(context.Context, lookups.Category) {}
 
 func (*recordingService) GetAssetLineage(context.Context, string, int, string) (*lineage.LineageResponse, error) {
-	return &lineage.LineageResponse{Nodes: []lineage.LineageNode{{ID: "a", Asset: &asset.Asset{ID: "a", CreatedBy: "ada"}}, {ID: "gone"}}}, nil
+	return &lineage.LineageResponse{Nodes: []lineage.LineageNode{{ID: "a", Asset: &asset.Asset{ID: "a", CreatedBy: "ada"}}, {ID: "gone"}}, Edges: []lineage.LineageEdge{{ID: "e", DeclaredBy: "ada"}}}, nil
 }
 
 func TestAVisitorDoesNotSeeWhoCreatedAnAssetInItsLineage(t *testing.T) {
@@ -131,4 +131,24 @@ func TestAVisitorDoesNotSeeWhoCreatedAnAssetInItsLineage(t *testing.T) {
 	}
 	assert.Contains(t, ask(auth.NewUserPrincipal(&user.User{ID: "u1", Username: "grace"})), "ada")
 	assert.NotContains(t, ask(auth.NewUserPrincipal(&user.User{Username: "anonymous"})), "ada")
+}
+
+func (*recordingService) GetDirectLineage(context.Context, string) (*lineage.LineageEdge, error) {
+	return &lineage.LineageEdge{ID: "e", DeclaredBy: "ada"}, nil
+}
+
+func TestAVisitorDoesNotSeeWhoDeclaredALink(t *testing.T) {
+	h := &Handler{lineageService: &recordingService{}, lookups: noLookups{}}
+	for name, handle := range map[string]http.HandlerFunc{"the lineage": h.getAssetLineage, "the link": h.getDirectLineage} {
+		ask := func(p auth.Principal) string {
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/lineage/direct/e", nil)
+			req.SetPathValue("id", "e")
+			rec := httptest.NewRecorder()
+			handle(rec, req.WithContext(context.WithValue(req.Context(), common.PrincipalContextKey, p)))
+			require.Equal(t, http.StatusOK, rec.Code)
+			return rec.Body.String()
+		}
+		assert.Contains(t, ask(auth.NewUserPrincipal(&user.User{ID: "u1", Username: "grace"})), `"declared_by":"ada"`, name)
+		assert.NotContains(t, ask(auth.NewUserPrincipal(&user.User{Username: "anonymous"})), "ada", name)
+	}
 }
