@@ -321,6 +321,9 @@ func (r *PostgresRepository) DeleteByMRN(ctx context.Context, mrn string) error 
 	}
 	defer tx.Rollback(ctx)
 
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM assets WHERE mrn = $1 FOR UPDATE", mrn); err != nil {
+		return fmt.Errorf("locking asset: %w", err)
+	}
 	// Delete lineage edges first (foreign key constraint)
 	_, err = tx.Exec(ctx, `
 		DELETE FROM lineage_edges 
@@ -352,6 +355,7 @@ func (r *PostgresRepository) Delete(ctx context.Context, id string) error {
 // deleteForGood deletes an asset that nothing brings back, neither as it is now nor as a run removed it once.
 func deleteForGood(ctx context.Context, tx pgx.Tx, id string) error {
 	var mrn string
+	// The lock comes before the edges go, or one that a run writes meanwhile fails the deletion.
 	if err := tx.QueryRow(ctx, "SELECT mrn FROM assets WHERE id = $1 FOR UPDATE", id).Scan(&mrn); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound

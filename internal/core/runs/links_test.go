@@ -295,3 +295,117 @@ func deadlocks(t *testing.T, pool *pgxpool.Pool) string {
 	time.Sleep(1200 * time.Millisecond) // the server's counts lag by a second
 	return rowsOf(t, pool, `SELECT deadlocks::text FROM pg_stat_database WHERE datname = current_database()`)[0]
 }
+
+// A link that another pipeline declared and whose columns differ is taken over without a wait for whoever merges, moves or deletes one of its assets, who waits for the link's own row and would be the victim of a deadlock.
+func TestTakingALinkOverWithItsColumnsWaitsForNobody(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.TempDB(t)
+	service, _, _ := linkService(pool, func(s lineage.Service) lineage.Service { return s })
+	assets, links := manyLinks(2)
+	processRun(t, service, "one", assets, links)
+	merge, err := pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = merge.Rollback(context.Background()) }()
+	_, err = merge.Exec(t.Context(), `SELECT 1 FROM assets WHERE mrn = $1 FOR UPDATE`, tableMRN("t0"))
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	_, err = lineage.NewPostgresRepository(pool).DeclareLineages(ctx, []lineage.Declared{{Source: tableMRN("t0"), Target: tableMRN("t1"), Type: "DEPENDS_ON",
+		ColumnLineage: []lineage.ColumnEdge{{FromColumns: []string{"a"}, ToColumn: "b"}}}}, "two", nil)
+	assert.NoError(t, err, "the batch waits for the asset while it holds the link")
+}
+
+// A person who deletes an asset while a run writes links at it gets it deleted, and no error.
+func TestAnAssetIsDeletedBesideTheLinksWrittenAtIt(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.TempDB(t)
+	service, assets, _ := linkService(pool, func(s lineage.Service) lineage.Service { return s })
+	tables, _ := manyLinks(2)
+	processRun(t, service, "one", tables, nil)
+	gone, err := assets.GetByMRN(t.Context(), tableMRN("t1"))
+	require.NoError(t, err)
+	deleted := make(chan error, 1)
+	_, err = lineage.NewPostgresRepository(pool).DeclareLineages(t.Context(), []lineage.Declared{{Source: tableMRN("t0"), Target: tableMRN("t1"), Type: "DEPENDS_ON"}}, "one", func(*pgx.Batch, []lineage.Declaration) {
+		go func() { deleted <- assets.Delete(context.Background(), gone.ID) }()
+		require.Eventually(t, func() bool {
+			var waits bool
+			return pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waits) == nil && waits
+		}, 10*time.Second, 5*time.Millisecond)
+	})
+	require.NoError(t, err)
+	assert.NoError(t, <-deleted)
+}
+
+// A job that cannot be a name fails the link that names it, and none of the others.
+func TestALinkWithABadJobFailsAlone(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.TempDB(t)
+	service, _, _ := linkService(pool, func(s lineage.Service) lineage.Service { return s })
+	assets, links := manyLinks(5)
+	links[2].JobMRN = "mrn://asset/job/airflow/a\x00b"
+	run, err := service.StartRun(t.Context(), "one", "postgresql", "tester", plugin.RawPluginConfig{})
+	require.NoError(t, err)
+	out, err := service.ProcessEntities(t.Context(), run.RunID, assets, links, nil, nil, nil, "one", "postgresql")
+	require.NoError(t, err)
+	for i, l := range out.Lineage {
+		want := StatusCreated
+		if i == 2 {
+			want = StatusFailed
+		}
+		assert.Equal(t, want, l.Status, "link %d", i)
+	}
+}
+
+// A run that is cut stops soon also among links that are written one by one, such as those of a table to its partitions.
+func TestARunThatIsCutStopsAmongLinksWrittenByThemselves(t *testing.T) {
+	t.Parallel()
+	pool := pgtest.TempDB(t)
+	ctx, cut := context.WithCancel(t.Context())
+	defer cut()
+	counted := &cutAfterOne{cut: cut}
+	service, _, _ := linkService(pool, func(s lineage.Service) lineage.Service { counted.Service = s; return counted })
+	assets, links := manyLinks(60)
+	assets[0].Metadata = map[string]any{"partition_key": "day"}
+	for i := range links {
+		links[i].Source, links[i].Type = tableMRN("t0"), "CONTAINS"
+	}
+	run, err := service.StartRun(t.Context(), "one", "postgresql", "tester", plugin.RawPluginConfig{})
+	require.NoError(t, err)
+	_, err = service.ProcessEntities(ctx, run.RunID, assets, links, nil, nil, nil, "one", "postgresql")
+	require.ErrorContains(t, err, "cut short")
+	assert.Equal(t, 1, counted.after, "links written after the cut")
+}
+
+type cutAfterOne struct {
+	lineage.Service
+	cut   func()
+	after int
+}
+
+func (c *cutAfterOne) DeclareLineage(ctx context.Context, source, target, kind, job, by string, columns []lineage.ColumnEdge) (lineage.DeclareOutcome, error) {
+	c.cut()
+	c.after++
+	return c.Service.DeclareLineage(ctx, source, target, kind, job, by, columns)
+}
+
+type toldEdges []string
+
+func (e *toldEdges) LineageChanged(_ context.Context, source, target string, added bool) {
+	*e = append(*e, fmt.Sprint(source, " ", target, " ", added))
+}
+
+// Only links that are new are told, once each, and a run that sends the same again tells nothing.
+func TestOnlyNewLinksAreTold(t *testing.T) {
+	t.Parallel()
+	service, _, edges := linkService(pgtest.TempDB(t), func(s lineage.Service) lineage.Service { return s })
+	var told toldEdges
+	edges.SetEdgeObserver(&told)
+	assets, links := manyLinks(3)
+	processRun(t, service, "one", assets, links[:2])
+	require.Len(t, told, 2)
+	processRun(t, service, "two", assets, append(links, links[2]))
+	assert.Equal(t, toldEdges{
+		tableMRN("t0") + " " + tableMRN("t1") + " true", tableMRN("t1") + " " + tableMRN("t2") + " true", tableMRN("t2") + " " + tableMRN("t3") + " true",
+	}, told)
+}

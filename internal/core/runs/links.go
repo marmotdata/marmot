@@ -35,20 +35,27 @@ type link struct {
 	result                    LineageResult
 }
 
-// writeLinks writes some of a run's links together, and each that this leaves over by itself.
+// writeLinks writes some of a run's links together, and each that this leaves over by itself. A run that is cut stops between two writes.
 func (s *service) writeLinks(ctx context.Context, w *linkWriter, inputs []LineageInput) ([]LineageResult, error) {
-	mrns := make([]string, 0, 3*len(inputs))
-	for _, lin := range inputs {
-		mrns = append(mrns, lin.Source, lin.Target, lin.JobMRN)
+	cut, ctx := ctx, context.WithoutCancel(ctx)
+	n := len(inputs)
+	mrns := make([]string, 3*n)
+	for i, lin := range inputs {
+		mrns[i], mrns[n+i], mrns[2*n+i] = lin.Source, lin.Target, lin.JobMRN
 	}
-	refs, err := s.assetService.ResolveMRNs(ctx, mrns)
-	if err != nil {
-		return nil, fmt.Errorf("resolving lineage MRNs: %w", err)
+	refs, unresolved := s.assetService.ResolveMRNs(ctx, mrns)
+	if unresolved != nil {
+		// A job that cannot be read fails its own link only, so each link then resolves its job by itself.
+		var err error
+		if refs, err = s.assetService.ResolveMRNs(ctx, mrns[:2*n]); err != nil {
+			return nil, fmt.Errorf("resolving lineage MRNs: %w", err)
+		}
+		refs = append(refs, make([]string, n)...)
 	}
 
 	links, sent, edges := make([]*link, 0, len(inputs)), make([]*link, 0, len(inputs)), make([]lineage.Declared, 0, len(inputs))
 	for i, lin := range inputs {
-		source, target, job := refs[3*i], refs[3*i+1], refs[3*i+2]
+		source, target, job := refs[i], refs[n+i], refs[2*n+i]
 		if source != "" && source == target {
 			// A link of an asset to itself, such as a table whose foreign key points at its own rows, says nothing in a lineage graph.
 			continue
@@ -70,7 +77,8 @@ func (s *service) writeLinks(ctx context.Context, w *linkWriter, inputs []Lineag
 
 	// Every run writes its edges, whatever the checkpoints say. An edge is rejected when either end is missing, which happens routinely: a plugin emits an edge to a table another source has not been ingested yet. The failure is still checkpointed, and a checkpoint alone used to be taken as proof the edge was already there, so the edge was never written again under that pipeline name. Writing an edge that exists returns the existing one.
 	var written []lineage.Declaration
-	if len(edges) > 0 {
+	if len(edges) > 0 && unresolved == nil {
+		var err error
 		written, err = s.lineageService.DeclareLineages(ctx, edges, w.pipeline, func(b *pgx.Batch, done []lineage.Declaration) {
 			for i, l := range sent {
 				if done[i].Written {
@@ -86,6 +94,9 @@ func (s *service) writeLinks(ctx context.Context, w *linkWriter, inputs []Lineag
 	}
 	for i, l := range sent {
 		if written == nil || !written[i].Written {
+			if err := cut.Err(); err != nil {
+				return nil, fmt.Errorf("writing to the catalog was cut short: %w", err)
+			}
 			s.writeLink(ctx, w, l)
 		}
 	}

@@ -725,7 +725,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("writing to the catalog was cut short: %w", err)
 		}
-		results, err := s.writeLinks(context.WithoutCancel(ctx), &linkWriter{run: run, runID: runID, pipeline: pipelineName, community: community, owned: owned, before: lastCheckpoints, current: current, assets: response.Assets}, links)
+		results, err := s.writeLinks(ctx, &linkWriter{run: run, runID: runID, pipeline: pipelineName, community: community, owned: owned, before: lastCheckpoints, current: current, assets: response.Assets}, links)
 		if err != nil {
 			return nil, err
 		}

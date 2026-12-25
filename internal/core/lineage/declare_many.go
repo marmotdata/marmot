@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -86,7 +87,7 @@ type storedPair struct {
 	columns bool
 }
 
-// DeclareLineages waits for other writers of the same edges first, and once it holds a lock on anything else it waits for nothing: what somebody else holds is left out. So it is no part of a deadlock, whose victim could be what a person saves.
+// DeclareLineages waits for other writers of the same edges first. Once it holds a lock on anything else it does not queue for what somebody else holds but leaves that out, so that it is no part of a deadlock, whose victim could be what a person saves.
 func (r *PostgresRepository) DeclareLineages(ctx context.Context, edges []Declared, declaredBy string, alongside func(*pgx.Batch, []Declaration)) ([]Declaration, error) {
 	pairs, err := pairsOf(edges)
 	if err != nil {
@@ -116,7 +117,7 @@ func (r *PostgresRepository) DeclareLineages(ctx context.Context, edges []Declar
 			return fmt.Errorf("holding edges: %w", err)
 		}
 
-		var taken, columnsOf, columns []string
+		var changed changedEdges
 		var added newEdges
 		for i, p := range pairs {
 			s, first := stored[i], edges[p.edges[0]]
@@ -136,10 +137,7 @@ func (r *PostgresRepository) DeclareLineages(ctx context.Context, edges []Declar
 					continue
 				}
 				outcome.EdgeID, outcome.TookOver = *s.id, len(s.taken) > 0
-				taken = append(taken, s.taken...)
-				if s.columns {
-					columnsOf, columns = append(columnsOf, *s.id), append(columns, *p.columns)
-				}
+				changed.add(s, p.columns)
 			}
 			for n, edge := range p.edges {
 				if n > 0 {
@@ -150,12 +148,7 @@ func (r *PostgresRepository) DeclareLineages(ctx context.Context, edges []Declar
 		}
 
 		b := &pgx.Batch{}
-		if len(taken) > 0 {
-			b.Queue(`UPDATE lineage_edges SET declared_by = $2 WHERE id = ANY($1::uuid[])`, taken, declaredBy)
-		}
-		if len(columns) > 0 {
-			b.Queue(`UPDATE lineage_edges e SET column_lineage = u.c::jsonb FROM unnest($1::uuid[], $2::text[]) AS u(id, c) WHERE e.id = u.id`, columnsOf, columns)
-		}
+		changed.queue(b, declaredBy)
 		added.queue(b, declaredBy)
 		if alongside != nil {
 			alongside(b, out)
@@ -231,6 +224,35 @@ func all(held map[string]bool, keys []string) bool {
 		}
 	}
 	return true
+}
+
+// changedEdges are the edges that exist and get another declarer, other mappings or both.
+type changedEdges struct {
+	ids     []string
+	taken   []bool
+	columns []*string
+}
+
+func (c *changedEdges) add(s storedPair, columns *string) {
+	for _, id := range s.taken {
+		var its *string
+		if s.columns && id == *s.id {
+			its = columns
+		}
+		c.ids, c.taken, c.columns = append(c.ids, id), append(c.taken, true), append(c.columns, its)
+	}
+	if s.columns && !slices.Contains(s.taken, *s.id) {
+		c.ids, c.taken, c.columns = append(c.ids, *s.id), append(c.taken, false), append(c.columns, columns)
+	}
+}
+
+// queue changes each edge once. A second change in the same transaction checks the foreign keys again, and so waits for whoever merges an asset at the edge while that one waits for the edge.
+func (c *changedEdges) queue(b *pgx.Batch, declaredBy string) {
+	if len(c.ids) == 0 {
+		return
+	}
+	b.Queue(`UPDATE lineage_edges e SET declared_by = CASE WHEN u.taken THEN $4 ELSE e.declared_by END, column_lineage = COALESCE(u.c::jsonb, e.column_lineage)
+		FROM unnest($1::uuid[], $2::boolean[], $3::text[]) AS u(id, taken, c) WHERE e.id = u.id`, c.ids, c.taken, c.columns, declaredBy)
 }
 
 // newEdges are the columns of the edges to insert, each with an event of its own.

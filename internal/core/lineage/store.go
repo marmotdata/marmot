@@ -263,30 +263,30 @@ func (r *PostgresRepository) CreateDeclaredLineage(ctx context.Context, sourceMR
 		sourceMRN, targetMRN).Scan(&existingID)
 	switch {
 	case err == nil:
-		// Existing edge: keep its ID, but merge in new column lineage if any
-		// was supplied. Newer parse results win over older ones.
+		// Newer column lineage wins over older. Both changes are one, because a second in the same transaction checks the foreign keys again, and so waits for whoever merges an asset at the edge while that one waits for the edge.
+		var columns *string
 		if len(columnLineage) > 0 {
-			columnLineageJSON, err := json.Marshal(columnLineage)
+			raw, err := json.Marshal(columnLineage)
 			if err != nil {
 				return DeclareOutcome{}, fmt.Errorf("marshaling column lineage: %w", err)
 			}
-			if _, err := tx.Exec(ctx,
-				`UPDATE lineage_edges SET column_lineage = $1 WHERE id = $2`,
-				columnLineageJSON, existingID,
-			); err != nil {
-				return DeclareOutcome{}, fmt.Errorf("updating column lineage: %w", err)
-			}
+			text := string(raw)
+			columns = &text
 		}
 		outcome := DeclareOutcome{EdgeID: existingID, Existed: true}
-		if declaredBy != "" {
-			tag, err := tx.Exec(ctx, `
-				UPDATE lineage_edges SET declared_by = $3
-				WHERE source_mrn = $1 AND target_mrn = $2 AND origin = 'declared' AND declared_by IS DISTINCT FROM $3`,
-				sourceMRN, targetMRN, declaredBy)
-			if err != nil {
-				return DeclareOutcome{}, fmt.Errorf("recording who declared the edge: %w", err)
-			}
-			outcome.TookOver = tag.RowsAffected() > 0
+		if err := tx.QueryRow(ctx, `
+			WITH taken AS (
+				SELECT id FROM lineage_edges
+				WHERE $4 <> '' AND source_mrn = $1 AND target_mrn = $2 AND origin = 'declared' AND declared_by IS DISTINCT FROM $4
+			), changed AS (
+				UPDATE lineage_edges e SET
+					declared_by = CASE WHEN e.id IN (SELECT id FROM taken) THEN $4 ELSE e.declared_by END,
+					column_lineage = CASE WHEN e.id = $3 THEN COALESCE($5::jsonb, e.column_lineage) ELSE e.column_lineage END
+				WHERE e.id IN (SELECT id FROM taken) OR (e.id = $3 AND $5::jsonb IS NOT NULL)
+			)
+			SELECT EXISTS (SELECT 1 FROM taken)`,
+			sourceMRN, targetMRN, existingID, declaredBy, columns).Scan(&outcome.TookOver); err != nil {
+			return DeclareOutcome{}, fmt.Errorf("updating edge: %w", err)
 		}
 		if err := tx.Commit(ctx); err != nil {
 			return DeclareOutcome{}, fmt.Errorf("committing transaction: %w", err)
