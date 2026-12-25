@@ -16,6 +16,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/integrations/chatops"
 )
@@ -265,6 +266,7 @@ func (t *turn) names(ctx context.Context, reader chat.ThreadReader, writers []ch
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
+			defer fault.Caught(t.about(), "Finding what someone in a chat thread is called failed")
 			found[i] = t.s.names.of(t.at.connectionID+" "+a.UserID, t.s.now(), func() (string, error) {
 				if ctx.Err() != nil {
 					return "", ctx.Err()

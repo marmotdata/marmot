@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -421,4 +422,24 @@ func TestHeartbeatsCarryWhatWasRead(t *testing.T) {
 	var m map[string]any
 	require.NoError(t, json.Unmarshal(b, &m))
 	assert.EqualValues(t, 2, m["d"])
+}
+
+func TestAHandlerThatPanicsStopsNothingElse(t *testing.T) {
+	w := newWorld(t)
+	logged := captureLog(t)
+	w.h.OnPress = func(context.Context, chat.Press) chat.PressResult { panic("press") }
+	w.h.OnMessage = func(_ context.Context, in chat.Inbound) error {
+		if in.Text == "breaks" {
+			panic("message")
+		}
+		return nil
+	}
+	conn := w.ready()
+	w.event(conn, "INTERACTION_CREATE", pressEvent("i2"))
+	require.NoError(t, chattest.Eventually(func() bool { return strings.Count(logged(), `"stack"`) == 1 }))
+	w.event(conn, "MESSAGE_CREATE", `{"id":"1","channel_id":"333","type":0,"author":{"id":"42"},"content":"breaks"}`)
+	w.event(conn, "MESSAGE_CREATE", `{"id":"2","channel_id":"333","type":0,"author":{"id":"42"},"content":"hi"}`)
+	assert.Equal(t, "hi", w.messages(2)[1].Text)
+	assert.Equal(t, 2, strings.Count(logged(), `"stack"`))
+	assert.NotContains(t, logged(), "breaks")
 }

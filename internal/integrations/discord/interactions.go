@@ -11,6 +11,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 )
 
@@ -95,7 +96,9 @@ func (l *listener) interaction(ctx context.Context, data []byte) error {
 			return nil
 		}
 		acked := make(chan error, 1)
-		l.wg.Go(func() { acked <- l.ack(in, deferReply) })
+		l.wg.Go(func() {
+			acked <- fault.Try(nil, "Acknowledging a Discord command failed", func() error { return l.ack(in, deferReply) })
+		})
 		return l.later(ctx, func(ctx context.Context) {
 			err := <-acked
 			if err != nil && !hasCode(err, codeAlreadyAnswered) {
@@ -105,14 +108,14 @@ func (l *listener) interaction(ctx context.Context, data []byte) error {
 			cctx, cancel := context.WithTimeout(ctx, chat.PressTimeout)
 			defer cancel()
 			out := l.h.Command(cctx, cmd)
-			l.wg.Go(func() { l.answer(in, out, err != nil) })
+			l.beside(func() { l.answer(in, out, err != nil) })
 		})
 	case interactionButton:
 		id, ok := chat.ButtonID(in.Data.CustomID)
 		if !ok || in.Message == nil {
 			return nil
 		}
-		l.wg.Go(func() { l.press(in, id) })
+		l.beside(func() { l.press(in, id) })
 	}
 	return nil
 }

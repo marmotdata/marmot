@@ -12,6 +12,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 )
 
@@ -128,7 +129,7 @@ func (c *Client) Listen(ctx context.Context, creds *chat.Credentials, cur chat.C
 				confirm = u.ID + 1
 				continue
 			}
-			if err := l.take(ctx, u); err != nil {
+			if err := fault.Try(fault.About{"update_id": u.ID}, "Taking in a Telegram message failed", func() error { return l.take(ctx, u) }); err != nil {
 				if ctx.Err() != nil {
 					return nil
 				}
@@ -318,27 +319,18 @@ func (l *listener) beside(f func(ctx context.Context)) {
 	l.wg.Go(func() {
 		ctx, cancel := context.WithTimeout(l.after, chat.PressTimeout+replyWait)
 		defer cancel()
-		defer func() {
-			if r := recover(); r != nil {
-				log.Error().Str("panic", fmt.Sprintf("%T", r)).Msg("Answering on Telegram failed")
-			}
-		}()
+		defer fault.Caught(nil, "Answering on Telegram failed")
 		f(ctx)
 	})
 }
 
-// bounded gives a handler PressTimeout and then goes on without it. A handler that panics has failed; what it said is not logged, since it can hold a message's text.
+// bounded gives a handler PressTimeout and then goes on without it.
 func bounded(ctx context.Context, f func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(ctx, chat.PressTimeout)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				done <- fmt.Errorf("the handler failed (%T)", r)
-			}
-		}()
-		done <- f(ctx)
+		done <- fault.Try(nil, "Taking in a Telegram message failed", func() error { return f(ctx) })
 	}()
 	select {
 	case err := <-done:

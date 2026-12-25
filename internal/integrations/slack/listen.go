@@ -11,6 +11,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 )
 
@@ -63,7 +64,7 @@ func (c *Client) Listen(ctx context.Context, creds *chat.Credentials, _ chat.Cur
 		opened = time.Now()
 		id := newest
 		running.Go(func() {
-			err := l.socket(ctx, id)
+			err := fault.Try(nil, "Listening to Slack failed", func() error { return l.socket(ctx, id) })
 			l.tell(ctx, news{id: id, what: ended, err: err})
 		})
 	}
@@ -219,19 +220,18 @@ func (l *listener) socket(ctx context.Context, id int) error {
 func (l *listener) take(ctx context.Context, conn chat.Conn, env envelope) {
 	switch env.Type {
 	case "slash_commands":
-		l.one.Lock()
-		reply := l.command(ctx, env.Payload)
-		l.one.Unlock()
+		var reply map[string]any
+		_ = l.alone(func() error { reply = l.command(ctx, env.Payload); return nil })
 		ack(conn, env.EnvelopeID, reply)
 	case "interactive":
 		// The press is acknowledged before it is acted on, since a decision may take longer than Slack waits.
 		ack(conn, env.EnvelopeID, nil)
-		l.presses.Go(func() { l.press(context.WithoutCancel(ctx), env.Payload) })
+		l.presses.Go(func() {
+			defer fault.Caught(nil, "Acting on a Slack button failed")
+			l.press(context.WithoutCancel(ctx), env.Payload)
+		})
 	case "events_api":
-		l.one.Lock()
-		err := l.event(ctx, env.Payload)
-		l.one.Unlock()
-		if err != nil {
+		if err := l.alone(func() error { return l.event(ctx, env.Payload) }); err != nil {
 			log.Warn().Err(err).Msg("A Slack message could not be recorded and is left for Slack to deliver again")
 			return
 		}
@@ -239,6 +239,13 @@ func (l *listener) take(ctx context.Context, conn chat.Conn, env envelope) {
 	default:
 		ack(conn, env.EnvelopeID, nil)
 	}
+}
+
+// alone runs f while the bot takes in nothing else.
+func (l *listener) alone(f func() error) error {
+	l.one.Lock()
+	defer l.one.Unlock()
+	return fault.Try(nil, "Taking in a Slack event failed", f)
 }
 
 func ack(conn chat.Conn, id string, payload map[string]any) {

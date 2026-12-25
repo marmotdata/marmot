@@ -13,6 +13,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 )
 
@@ -94,8 +95,9 @@ func (l *listener) catchUp(ctx context.Context, guildID, roleID string, places [
 	for i, p := range places {
 		free <- struct{}{}
 		reads.Go(func() {
+			defer func() { <-free }()
+			defer fault.Caught(fault.About{"channel": p.id}, "Reading what was sent on Discord while nothing listened failed")
 			lists[i] = l.sentSince(rctx, p.id, since)
-			<-free
 		})
 	}
 	reads.Wait()

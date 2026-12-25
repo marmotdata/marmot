@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 )
 
@@ -176,6 +177,7 @@ func (s *Stream) text(settled bool) string {
 // run makes one request at a time, each decided on the newest text once the time between edits has passed.
 func (s *Stream) run(ctx context.Context) {
 	defer close(s.done)
+	defer fault.Caught(fault.About{"provider": s.cfg.Platform.Provider()}, "Keeping a chat answer up to date failed", func() { s.dead = true })
 	wait := s.interval()
 	for {
 		if !s.pause(ctx, wait) {

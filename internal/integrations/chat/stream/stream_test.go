@@ -403,3 +403,19 @@ func TestRefusedCredentialsEndTheAnswerAtOnce(t *testing.T) {
 		assert.LessOrEqual(t, len(p.Calls()), 5)
 	})
 }
+
+func TestAnAnswerWhoseEditPanicsIsSentAnew(t *testing.T) {
+	run(t, func(p *chattest.Platform, _ *Config) {
+		p.Fail = func(op string, _ int) error {
+			if op == "edit" {
+				panic("edit")
+			}
+			return nil
+		}
+	}, func(t *testing.T, p *chattest.Platform, s *Stream) {
+		s.Text("Seven.")
+		after(5 * time.Second)
+		require.NoError(t, s.Finish(t.Context()))
+		assert.Contains(t, p.Texts(), "Seven.")
+	})
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/integrations/chatops"
 )
@@ -335,7 +336,8 @@ func (s *Service) pressOwn(ctx context.Context, at place, u *user.User, b *butto
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), decideWait)
 		defer cancel()
 		problem := ""
-		if err := s.decideProposal(ctx, at, u.ID, b, approve); err != nil {
+		err := fault.Try(fault.About{"connection_id": at.connectionID}, "Deciding on a change from chat failed", func() error { return s.decideProposal(ctx, at, u.ID, b, approve) })
+		if err != nil {
 			_, message, known := actions.CodeOf(err)
 			if !known {
 				log.Error().Err(err).Str("connection_id", at.connectionID).Msg("Deciding on a change from chat failed")

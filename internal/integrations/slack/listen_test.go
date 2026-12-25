@@ -485,3 +485,34 @@ func TestTokensAreNeverLogged(t *testing.T) {
 		assert.NotContains(t, lines, secret)
 	}
 }
+
+func TestAHandlerThatPanicsStopsNothingElse(t *testing.T) {
+	api, d, c := fake(t)
+	h := chattest.NewHandler()
+	var broken atomic.Bool
+	broken.Store(true)
+	h.OnMessage = func(context.Context, chat.Inbound) error {
+		if broken.Load() {
+			panic("hi")
+		}
+		return nil
+	}
+	h.OnCommand = func(context.Context, chat.Command) chat.Outgoing { panic("new") }
+	h.OnPress = func(context.Context, chat.Press) chat.PressResult { panic("press") }
+	conn, _ := listening(t, c, d, h)
+	message := func(id string) string {
+		return event(id, `{"type":"message","channel":"D42","channel_type":"im","user":"U42","team":"T01","ts":"100.1","text":"hi"}`)
+	}
+	conn.Send(pressed("e1", jane, api.URL+"/respond", "m:yes1"))
+	id, _ := acked(t, conn)
+	assert.Equal(t, "e1", id)
+	conn.Send(`{"type":"slash_commands","envelope_id":"e2","payload":{"command":"/marmot","text":"new","user_id":"U42","team_id":"T01","channel_id":"D42","channel_name":"directmessage"}}`)
+	id, _ = acked(t, conn)
+	assert.Equal(t, "e2", id)
+	conn.Send(message("e3"))
+	require.NoError(t, chattest.Eventually(func() bool { return len(h.Messages()) == 1 }))
+	broken.Store(false)
+	conn.Send(message("e4"))
+	id, _ = acked(t, conn)
+	assert.Equal(t, "e4", id, "e3 is not acknowledged, so Slack sends it again")
+}

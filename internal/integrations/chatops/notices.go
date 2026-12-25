@@ -15,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 )
 
@@ -93,7 +94,7 @@ func newNoticer(s *Service) *noticer {
 // run posts until ctx ends.
 func (n *noticer) run(ctx context.Context, interval time.Duration) {
 	for ctx.Err() == nil {
-		err := n.pass(ctx)
+		err := fault.Try(nil, "Telling chat what agents did failed", func() error { return n.pass(ctx) })
 		switch {
 		case err == nil:
 			n.said = ""
@@ -141,7 +142,11 @@ func (n *noticer) later(key string, err error) {
 // tell posts one notice.
 func (n *noticer) tell(ctx context.Context, d *notice) {
 	s := n.svc
-	at, err := n.send(ctx, d)
+	var at chat.Ref
+	err := fault.Try(fault.About{"kind": d.kind, "about": d.ref}, "Telling a channel what an agent did failed", func() (err error) {
+		at, err = n.send(ctx, d)
+		return err
+	})
 	if errors.Is(err, errNobodyAsks) {
 		// Whoever set it up may no longer hear of it, which may change back
 		n.later(d.key(), nil)

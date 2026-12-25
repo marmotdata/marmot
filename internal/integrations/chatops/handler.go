@@ -7,6 +7,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 )
 
@@ -25,11 +26,14 @@ var (
 	_ chat.DirectChannels = (*handler)(nil)
 )
 
+func (h *handler) about() fault.About { return fault.About{"provider": h.provider} }
+
 // Connected implements chat.Handler.
 func (h *handler) Connected(on bool) { h.onConnected(on) }
 
 // Message implements chat.Handler. A mention in a workspace nobody connected is answered with that and nothing else, and one that could not be recorded and queued is left for the platform to deliver again.
-func (h *handler) Message(ctx context.Context, in chat.Inbound) error {
+func (h *handler) Message(ctx context.Context, in chat.Inbound) (err error) {
+	defer fault.Caught(h.about(), "Taking in a chat message failed", func() { err = fault.Err })
 	id, err := h.connectionFor(ctx, &in.Actor, in.Direct)
 	if err == nil && h.svc.talk == nil {
 		return nil
@@ -75,7 +79,7 @@ func (h *handler) allow(id string, from chat.Actor, channelID string, direct boo
 }
 
 // Command implements chat.Handler.
-func (h *handler) Command(ctx context.Context, cmd chat.Command) chat.Outgoing {
+func (h *handler) Command(ctx context.Context, cmd chat.Command) (out chat.Outgoing) {
 	private := func(out chat.Outgoing) chat.Outgoing {
 		if !cmd.Direct {
 			out.OnlyTo = cmd.Actor.UserID
@@ -83,6 +87,7 @@ func (h *handler) Command(ctx context.Context, cmd chat.Command) chat.Outgoing {
 		return out
 	}
 	reply := func(text string) chat.Outgoing { return private(chat.Outgoing{Text: text}) }
+	defer fault.Caught(h.about(), "Answering a chat command failed", func() { out = reply(replyTryLater) })
 	accounts, err := h.accounts(ctx, cmd.Actor, cmd.Direct)
 	id := ""
 	if err == nil {
@@ -120,7 +125,8 @@ func (h *handler) Command(ctx context.Context, cmd chat.Command) chat.Outgoing {
 }
 
 // Press implements chat.Handler.
-func (h *handler) Press(ctx context.Context, p chat.Press) chat.PressResult {
+func (h *handler) Press(ctx context.Context, p chat.Press) (res chat.PressResult) {
+	defer fault.Caught(h.about(), "Acting on a chat button failed", func() { res = chat.PressResult{Reply: replyTryLater} })
 	accounts, err := h.accounts(ctx, p.Actor, p.Direct)
 	id := ""
 	if err == nil {
@@ -160,6 +166,7 @@ func (h *handler) Press(ctx context.Context, p chat.Press) chat.PressResult {
 
 // ChannelChanged implements chat.ChannelWatcher.
 func (h *handler) ChannelChanged(ctx context.Context, c chat.ChannelChange) {
+	defer fault.Caught(h.about(), "Recording a change of a chat channel failed")
 	ws, err := h.workspaces(ctx)
 	if err != nil {
 		log.Error().Err(err).Str("provider", h.provider).Msg("Finding the connection of a chat channel failed")

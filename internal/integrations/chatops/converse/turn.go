@@ -14,6 +14,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/integrations/chat/stream"
 	"github.com/marmotdata/marmot/internal/integrations/chatops"
@@ -60,6 +61,7 @@ func (t *turn) run(base context.Context, ask func(ctx context.Context, c assista
 	saving := context.WithoutCancel(base)
 	ended := s.now()
 	defer func() { s.store.release(saving, t.thread, ended) }()
+	defer fault.Caught(t.about(), "Answering in chat failed", func() { t.broke(saving) })
 	if !s.turns.take(t.at.connectionID) {
 		t.fail(base, "Marmot is answering many people right now. Try again in a minute.")
 		return
@@ -82,7 +84,7 @@ func (t *turn) run(base context.Context, ask func(ctx context.Context, c assista
 		if t.thread.conversationID != "" && !t.quiet {
 			t.begin(ctx, t.thread.conversationID)
 		}
-		err = ask(ctx, c, t)
+		err = fault.Try(t.about(), "Answering in chat failed", func() error { return ask(ctx, c, t) })
 		ended = s.now()
 	}
 	if t.mute && base.Err() == nil {
@@ -100,6 +102,24 @@ func (t *turn) run(base context.Context, ask func(ctx context.Context, c assista
 		t.say(refusal(err))
 	}
 	t.finish(saving, base.Err() != nil)
+}
+
+func (t *turn) about() fault.About { return fault.About{"connection_id": t.at.connectionID} }
+
+// broke says that the turn went wrong, where its answer began or else as a reply.
+func (t *turn) broke(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, finishWait)
+	defer cancel()
+	if out := t.stream(); out != nil {
+		t.say(tryLater)
+		if out.Finish(ctx) == nil {
+			if err := t.s.store.finished(ctx, t.at.connectionID, out.Refs()); err != nil {
+				log.Warn().Err(err).Msg("Recording a finished answer in chat failed")
+			}
+			return
+		}
+	}
+	t.fail(ctx, tryLater)
 }
 
 // hold keeps the thread for as long as the turn runs, and ends the turn when it cannot.
@@ -342,7 +362,7 @@ func (t *turn) decide(ctx context.Context, c assistant.Caller, actionID string, 
 		running.Status = assistant.ActionRunning
 		t.redraw(ctx, &running, "")
 	}
-	err = t.s.deps.Assistant.DecideOn(ctx, c, actionID, d, sink)
+	err = fault.Try(t.about(), "Deciding on a change in chat failed", func() error { return t.s.deps.Assistant.DecideOn(ctx, c, actionID, d, sink) })
 	if err == nil {
 		return nil
 	}
@@ -413,6 +433,8 @@ func (t *turn) cards(ctx context.Context) []chat.Outgoing {
 
 // settle edits the messages of changes that stopped waiting while the conversation went on, so that no button is left that does nothing.
 func (t *turn) settle(ctx context.Context) {
+	// The answer is there by now, so nobody is told that it went wrong
+	defer fault.Caught(t.about(), "Redrawing the changes of a conversation in chat failed")
 	left, err := t.s.store.left(ctx, t.thread, t.s.now())
 	if err == nil && len(left) > 0 {
 		var d *assistant.ConversationDetail

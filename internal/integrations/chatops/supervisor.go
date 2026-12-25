@@ -11,6 +11,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 )
 
@@ -91,7 +92,7 @@ func (sv *supervisor) sync(ctx context.Context, tried func()) {
 		return
 	}
 	for ctx.Err() == nil {
-		err := src.Recognise(ctx)
+		err := fault.Try(nil, "Reading which chat bots of the configuration are known failed", func() error { return src.Recognise(ctx) })
 		if err == nil {
 			break
 		}
@@ -102,7 +103,7 @@ func (sv *supervisor) sync(ctx context.Context, tried func()) {
 	}
 	said := ""
 	for ctx.Err() == nil {
-		err := src.Sync(ctx)
+		err := fault.Try(nil, "Setting up chat bots from the configuration failed", func() error { return src.Sync(ctx) })
 		tried()
 		switch {
 		case err == nil:
@@ -252,8 +253,11 @@ func (sv *supervisor) listen(ctx context.Context) {
 	var swept time.Time
 	said := map[string]string{}
 	for ctx.Err() == nil {
-		want, skipped := sv.wanted(ctx, said)
-		sv.reconcile(ctx, active, want, skipped)
+		func() {
+			defer fault.Caught(nil, "Looking for the chat bots to listen to failed")
+			want, skipped := sv.wanted(ctx, said)
+			sv.reconcile(ctx, active, want, skipped)
+		}()
 		if time.Since(swept) >= sweepEvery {
 			swept = time.Now()
 			if err := sv.svc.sweep(ctx); err != nil && ctx.Err() == nil {
@@ -383,7 +387,7 @@ func (sv *supervisor) keepListening(ctx context.Context, key string, w wanted, w
 	wait := backoffMin
 	for ctx.Err() == nil {
 		started := time.Now()
-		err := p.Listen(ctx, w.creds, sv.svc.cursor(w.creds), h)
+		err := fault.Try(fault.About{"provider": w.creds.Provider, "connection_ids": w.connections}, "Listening to chat failed", func() error { return p.Listen(ctx, w.creds, sv.svc.cursor(w.creds), h) })
 		waiting.Store(true)
 		sv.setConnected(key, nil, false)
 		if ctx.Err() != nil {

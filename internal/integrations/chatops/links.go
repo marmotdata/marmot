@@ -15,6 +15,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 )
 
@@ -301,6 +302,7 @@ func (s *Service) redeem(ctx context.Context, accounts []account, hash []byte) s
 	}
 	log.Info().Str("provider", provider).Str("user_id", l.UserID).Msg("Chat account linked")
 	s.telling.Go(func() {
+		defer fault.Caught(fault.About{"user_id": l.UserID}, "Telling someone that a chat account was linked to them failed")
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), tellFor)
 		defer cancel()
 		s.tellLinked(ctx, l, replaced)

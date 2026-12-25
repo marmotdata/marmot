@@ -19,6 +19,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/ratelimit"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 	"github.com/marmotdata/marmot/internal/integrations/chatops"
 )
@@ -164,7 +165,10 @@ func (s *Service) start(f func(ctx context.Context)) bool {
 	if s.closed {
 		return false
 	}
-	s.wg.Go(func() { f(s.base) })
+	s.wg.Go(func() {
+		defer fault.Caught(nil, "Something Marmot does in chat failed")
+		f(s.base)
+	})
 	return true
 }
 
@@ -214,7 +218,7 @@ func (s *Service) NotConnected(connectionID string, in chat.Inbound) {
 
 // Message implements chatops.Conversation. When Marmot fails, whoever asked is told, and the message is left for the platform to deliver again only when that fails as well.
 func (s *Service) Message(ctx context.Context, connectionID string, in chat.Inbound) error {
-	err := s.message(ctx, connectionID, in)
+	err := fault.Try(fault.About{"connection_id": connectionID}, "Taking in a chat message failed", func() error { return s.message(ctx, connectionID, in) })
 	if err == nil || errors.Is(err, errClosed) || ctx.Err() != nil {
 		return err
 	}
@@ -258,17 +262,16 @@ func (s *Service) message(ctx context.Context, connectionID string, in chat.Inbo
 	if err != nil {
 		return err
 	}
+	page, quote := about, s.quoted(ctx, in)
+	if quote != nil {
+		page = quote
+	}
 	t, err := s.store.open(ctx, threadKey{connectionID: connectionID, channelID: in.Target.ChannelID, key: key, userID: u.ID}, who, now, in.ThreadKey == "" && in.Direct)
 	if errors.Is(err, errThreadBusy) {
 		return s.say(at, "I am still working on your last message here. Ask again when I am done.")
 	}
 	if err != nil {
 		return err
-	}
-	page := about
-	quote := s.quoted(ctx, in)
-	if quote != nil {
-		page = quote
 	}
 	turn := &turn{s: s, at: at, user: u, audience: who, thread: t, first: t.conversationID == ""}
 	if !s.start(func(ctx context.Context) {
@@ -392,7 +395,7 @@ func (s *Service) every(ctx context.Context, wait time.Duration, f func(ctx cont
 		defer cancel()
 		defer context.AfterFunc(base, cancel)()
 		for ctx.Err() == nil {
-			f(ctx)
+			_ = fault.Try(nil, "Something Marmot does in chat again and again failed", func() error { f(ctx); return nil })
 			_ = chat.Sleep(ctx, wait)
 		}
 	})

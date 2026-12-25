@@ -578,6 +578,13 @@ func (c *Connections) Recognise(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// failed keeps why a bot of the configuration is still waiting.
+func (c *Connections) failed(b configBot, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.waiting[slices.IndexFunc(c.waiting, func(w waitingBot) bool { return w.name == b.name })].lastError = shortError(err)
+}
+
 // settled has a bot of the configuration be the connection id from now on.
 func (c *Connections) settled(b configBot, id string) {
 	c.mu.Lock()
@@ -609,9 +616,7 @@ func (c *Connections) Sync(ctx context.Context) error {
 			continue
 		}
 		errs = append(errs, fmt.Errorf("chat bot %s of the configuration: %w", b.name, err))
-		c.mu.Lock()
-		c.waiting[slices.IndexFunc(c.waiting, func(w waitingBot) bool { return w.name == b.name })].lastError = shortError(err)
-		c.mu.Unlock()
+		c.failed(b.configBot, err)
 	}
 	return errors.Join(errs...)
 }

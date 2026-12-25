@@ -14,6 +14,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/integrations/chat"
 )
 
@@ -120,7 +121,10 @@ func (c *Client) Listen(ctx context.Context, creds *chat.Credentials, cur chat.C
 			case <-workCtx.Done():
 				return
 			case f := <-l.queue:
-				f(workCtx)
+				func() {
+					defer fault.Caught(nil, "Taking in a Discord event failed")
+					f(workCtx)
+				}()
 			}
 		}
 	})
@@ -332,6 +336,14 @@ func (w *writer) send(op int, d any) error {
 	return w.conn.Write(data)
 }
 
+// beside runs f beside the queue.
+func (l *listener) beside(f func()) {
+	l.wg.Go(func() {
+		defer fault.Caught(nil, "Answering on Discord failed")
+		f()
+	})
+}
+
 // later hands work to the queue. Reading waits while the queue is full, and Discord then keeps what is to come.
 func (l *listener) later(ctx context.Context, f func(context.Context)) error {
 	select {
@@ -368,7 +380,7 @@ func (l *listener) dispatch(ctx context.Context, p payload) error {
 		log.Info().Msg("Discord bot connected")
 		if !l.registered && snowflakePattern.MatchString(r.App.ID) {
 			l.registered = true
-			l.wg.Go(func() { l.register(r.App.ID) })
+			l.beside(func() { l.register(r.App.ID) })
 		}
 		l.awaited = map[string]bool{}
 		for _, g := range r.Guilds {
