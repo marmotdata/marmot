@@ -300,6 +300,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := d.result()
+	if d.truncated {
+		nameCutShort(ctx, result, "The pipeline's max_files was reached before every folder was listed. Raise it to read the rest.", []string{libraryType, folderType}, folderType, fileType)
+	}
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Microsoft 365 discovery completed")
 	return result, nil
 }

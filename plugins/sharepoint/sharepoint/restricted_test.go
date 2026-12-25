@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -49,4 +50,20 @@ func TestAChannelThatIsNotForTheWholeTeamIsLeftOut(t *testing.T) {
 			assert.NotContains(t, string(raw), "Acquisition")
 		})
 	}
+}
+
+func TestAtMaxFilesAnEmptiedFolderIsUnread(t *testing.T) {
+	f := newFake(t)
+	f.tenant()
+	result, err := f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), tenantConfig(map[string]any{"max_files": 1}))
+	require.NoError(t, err)
+	kinds := map[string][]string{}
+	for _, n := range result.NotRead {
+		kinds[n.Under] = append(kinds[n.Under], n.Type)
+	}
+	assert.Equal(t, []string{folderType, fileType}, kinds[folderMRN])
+
+	result, err = f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), tenantConfig(nil))
+	require.NoError(t, err)
+	assert.Empty(t, result.NotRead)
 }
