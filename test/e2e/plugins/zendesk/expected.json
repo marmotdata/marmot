@@ -7,16 +7,16 @@
     "source.go Discover: authors of non-draft articles (9001, 9002; draft 360032's author 9003 is not looked up), sorted, one GET /api/v2/users/show_many?ids=9001,9002 (client.go userNames keeps only name)",
     "source.go addBrand: name, MRN AssetMRN(Brand, Zendesk, e2e-acme, id), metadata brand_id, default, active, subdomain lower-cased, url = brand_url, host_mapping and help_center_state when non-empty; external link brand_url",
     "source.go addHelpCenter: Help Center '<brand> help center', metadata brand_id, brand, state, url = brand_url + /hc; brand CONTAINS help center; categories under the help center; sections: description oneLine, null when empty; a section whose parent_section_id is a section read hangs under it (Passwords under Accounts), else under its category; parent_section_id metadata only when set",
-    "source.go addHelpCenter articles: drafts skipped; metadata article_id, section_id, brand, promoted, visibility everyone or restricted when user_segment_id is set, section and category names, locale, source_locale, created_at, edited_at, url, labels when any, owner/owners = author display name; vote counts not read; description = excerpt(htmlToText(body)) (text.go: script dropped, h2 becomes '## ' and its marks are stripped from the excerpt, https links as [text](url), &amp; unescaped, one line); tags = config tags then labels; section CONTAINS article",
+    "source.go addHelpCenter articles: drafts and articles with a user_segment_id (Single sign-on for staff) skipped; metadata article_id, section_id, brand, promoted, visibility everyone, section and category names, locale, source_locale, created_at, edited_at, url, labels when any, owner/owners = author display name; vote counts not read; description = excerpt(htmlToText(body)) (text.go: script dropped, h2 becomes '## ' and its marks are stripped from the excerpt, https links as [text](url), &amp; unescaped, one line); tags = config tags then labels; section CONTAINS article",
     "source.go readSupport groups: deleted groups dropped; Team with metadata group_id, default, public, description from the group",
     "source.go readTicketSchema: inactive fields (Legacy code) and forms (Old form) dropped; Ticket Schema 'Tickets' MRN AssetMRN(Ticket Schema, Zendesk, e2e-acme, tickets) with every active field as a column (column: title, type, is_nullable = !required, description when set); each form with its ticket_field_ids that are active, in form order; metadata form_id, default, active, end_user_visible, in_all_brands, display_name; brand CONTAINS each form in its ticket_form_ids",
-    "source.go readSupport rules: inactive dropped (Retired macro); macros and views restricted to a User are dropped (My own reply); restricted to a Group: owner/owners = the group names; metadata rule_id, active, category_id for a trigger (string 10026); description oneLine, null when empty or null; conditions and actions never read",
+    "source.go readSupport rules: inactive dropped (Retired macro); macros and views with a restriction are dropped (My own reply, Unassigned tickets); metadata rule_id, active, category_id for a trigger (string 10026); description oneLine, null when empty or null; conditions and actions never read",
     "source.go readSupport SLA policies: metadata policy_id and targets '<priority> <metric> <target> min (calendar hours|business hours)'",
     "add: external link only where Zendesk gives a page (brands, help centers, categories, sections, articles). Removal per web/docs/docs/MRNs/index.md: an asset a pipeline stops seeing is withdrawn and deleted when nothing else describes it (fixture/remove drops Billing reply from macros)"
   ],
   "run": {
-    "assets_created": 23,
-    "lineage_created": 11
+    "assets_created": 21,
+    "lineage_created": 10
   },
   "assets": [
     {
@@ -252,36 +252,6 @@
       }
     },
     {
-      "mrn": "mrn://asset/article/zendesk@${ZONE}/e2e-acme.360033",
-      "type": "Article",
-      "name": "Single sign-on for staff",
-      "providers": [
-        "Zendesk"
-      ],
-      "description": "Staff sign in with SSO.",
-      "tags": [
-        "e2e"
-      ],
-      "metadata": {
-        "article_id": "360033",
-        "section_id": "360021",
-        "section": "Accounts",
-        "category": "Getting started",
-        "brand": "Acme",
-        "promoted": false,
-        "visibility": "restricted",
-        "locale": "en-us",
-        "source_locale": "en-us",
-        "created_at": "2026-02-02T09:00:00Z",
-        "edited_at": "2026-02-02T09:00:00Z",
-        "url": "https://e2e-acme.zendesk.com/hc/en-us/articles/360033",
-        "owner": "Grace Hopper",
-        "owners": [
-          "Grace Hopper"
-        ]
-      }
-    },
-    {
       "mrn": "mrn://asset/article/zendesk@${ZONE}/e2e-acme.360034",
       "type": "Article",
       "name": "API tokens",
@@ -451,11 +421,7 @@
       ],
       "metadata": {
         "rule_id": "360006003",
-        "active": true,
-        "owner": "Billing",
-        "owners": [
-          "Billing"
-        ]
+        "active": true
       }
     },
     {
@@ -489,26 +455,6 @@
       "metadata": {
         "rule_id": "360008001",
         "active": true
-      }
-    },
-    {
-      "mrn": "mrn://asset/view/zendesk@${ZONE}/e2e-acme.360009001",
-      "type": "View",
-      "name": "Unassigned tickets",
-      "providers": [
-        "Zendesk"
-      ],
-      "description": "Tickets with no assignee",
-      "tags": [
-        "e2e"
-      ],
-      "metadata": {
-        "rule_id": "360009001",
-        "active": true,
-        "owner": "Tier 1",
-        "owners": [
-          "Tier 1"
-        ]
       }
     },
     {
@@ -555,11 +501,6 @@
     {
       "source": "mrn://asset/section/zendesk@${ZONE}/e2e-acme.360022",
       "target": "mrn://asset/article/zendesk@${ZONE}/e2e-acme.360031",
-      "type": "CONTAINS"
-    },
-    {
-      "source": "mrn://asset/section/zendesk@${ZONE}/e2e-acme.360021",
-      "target": "mrn://asset/article/zendesk@${ZONE}/e2e-acme.360033",
       "type": "CONTAINS"
     },
     {

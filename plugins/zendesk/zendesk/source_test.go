@@ -38,11 +38,11 @@ func TestDiscover(t *testing.T) {
 		mrnOf("help-center", "1001"), mrnOf("help-center", "1002"),
 		mrnOf("category", "11"), mrnOf("category", "12"),
 		mrnOf("section", "21"), mrnOf("section", "22"), mrnOf("section", "23"),
-		mrnOf("article", "31"), mrnOf("article", "33"), mrnOf("article", "34"),
+		mrnOf("article", "31"), mrnOf("article", "34"),
 		mrnOf("team", "41"), mrnOf("team", "42"),
 		mrnOf("ticket-schema", "tickets"), mrnOf("ticket-form", "5001"),
-		mrnOf("macro", "61"), mrnOf("macro", "63"),
-		mrnOf("trigger", "71"), mrnOf("automation", "81"), mrnOf("view", "91"), mrnOf("sla-policy", "95"),
+		mrnOf("macro", "61"),
+		mrnOf("trigger", "71"), mrnOf("automation", "81"), mrnOf("sla-policy", "95"),
 	}
 	got := make([]string, 0, len(assets))
 	for m := range assets {
@@ -50,8 +50,8 @@ func TestDiscover(t *testing.T) {
 	}
 	assert.ElementsMatch(t, want, got)
 
-	// Drafts, deleted brands and groups, personal and inactive macros, inactive forms and fields are left out.
-	for _, gone := range []string{mrnOf("article", "32"), mrnOf("brand", "1003"), mrnOf("team", "43"), mrnOf("macro", "62"), mrnOf("macro", "64"), mrnOf("ticket-form", "5002")} {
+	// Drafts, articles for a user segment, deleted brands and groups, macros and views for some agents, inactive macros, inactive forms and fields are left out.
+	for _, gone := range []string{mrnOf("article", "32"), mrnOf("article", "33"), mrnOf("macro", "63"), mrnOf("view", "91"), mrnOf("brand", "1003"), mrnOf("team", "43"), mrnOf("macro", "62"), mrnOf("macro", "64"), mrnOf("ticket-form", "5002")} {
 		assert.NotContains(t, assets, gone)
 	}
 
@@ -67,10 +67,8 @@ func TestDiscover(t *testing.T) {
 		"owner": "Ada Lovelace", "owners": []string{"Ada Lovelace"},
 	}, art.Metadata)
 	assert.NotContains(t, art.Metadata, "vote_sum")
-	assert.Equal(t, "restricted", assets[mrnOf("article", "33")].Metadata["visibility"])
-	assert.Equal(t, "Grace Hopper", assets[mrnOf("article", "33")].Metadata["owner"])
 
-	require.Len(t, res.Documentation, 3)
+	require.Len(t, res.Documentation, 2)
 	assert.Equal(t, mrnOf("article", "31"), res.Documentation[0].MRN)
 	assert.Equal(t, "## Steps\n\nOpen [the reset page](https://acme.example/reset) & follow it.", res.Documentation[0].Content)
 	assert.NotContains(t, res.Documentation[0].Content, "alert")
@@ -86,9 +84,7 @@ func TestDiscover(t *testing.T) {
 	assert.Equal(t, false, cols[0]["is_nullable"])
 	assert.Equal(t, "tagger", cols[2]["data_type"])
 
-	assert.Equal(t, "Billing", assets[mrnOf("macro", "63")].Metadata["owner"])
 	assert.NotContains(t, assets[mrnOf("macro", "61")].Metadata, "owner")
-	assert.Equal(t, "Tier 1", assets[mrnOf("view", "91")].Metadata["owner"])
 	assert.Equal(t, "10026", assets[mrnOf("trigger", "71")].Metadata["category_id"])
 	assert.Equal(t, []string{"urgent first_reply_time 10 min (calendar hours)", "high first_reply_time 60 min (business hours)"}, assets[mrnOf("sla-policy", "95")].Metadata["targets"])
 	for _, a := range res.Assets {
@@ -110,7 +106,6 @@ func TestDiscover(t *testing.T) {
 		mrnOf("section", "21") + " CONTAINS " + mrnOf("section", "22"):        true,
 		mrnOf("category", "12") + " CONTAINS " + mrnOf("section", "23"):       true,
 		mrnOf("section", "22") + " CONTAINS " + mrnOf("article", "31"):        true,
-		mrnOf("section", "21") + " CONTAINS " + mrnOf("article", "33"):        true,
 		mrnOf("section", "23") + " CONTAINS " + mrnOf("article", "34"):        true,
 		mrnOf("brand", "1001") + " CONTAINS " + mrnOf("ticket-form", "5001"):  true,
 	}, edges)
@@ -155,7 +150,7 @@ func TestDiscoverNarrowed(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	assets := byMRN(t, res)
-	assert.Len(t, assets, 7)
+	assert.Len(t, assets, 6)
 	assert.Contains(t, assets, mrnOf("article", "31"))
 	assert.NotContains(t, assets[mrnOf("article", "31")].Metadata, "owner")
 	assert.Empty(t, res.Documentation)

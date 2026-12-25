@@ -232,7 +232,7 @@ func discoveryRoutes() []route {
 		get(subDocs, "/api/v2/help_center/articles", listPage("articles", "",
 			map[string]any{"id": 34, "section_id": 23, "author_id": 901, "title": "API tokens", "body": "<p>Create a token in settings.</p>", "locale": "en-us", "source_locale": "en-us", "html_url": "https://acme-docs.zendesk.com/hc/en-us/articles/34", "draft": false, "user_segment_id": nil, "created_at": "2026-04-04T09:00:00Z", "edited_at": "2026-04-05T09:00:00Z"},
 		)),
-		{Host: subAcme, Method: http.MethodGet, Path: "/api/v2/users/show_many", Query: map[string]string{"ids": "901,902"}, Body: map[string]any{"users": []map[string]any{
+		{Host: subAcme, Method: http.MethodGet, Path: "/api/v2/users/show_many", Query: map[string]string{"ids": "901"}, Body: map[string]any{"users": []map[string]any{
 			{"id": 901, "name": "Ada Lovelace", "email": "ada@acme.example", "phone": "+44 20 7946 0000"},
 			{"id": 902, "name": "Grace Hopper", "email": "grace@acme.example"},
 		}}},

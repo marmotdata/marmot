@@ -63,9 +63,9 @@ func TestCompiledPluginOverTheWire(t *testing.T) {
 
 	found, err := bin.Discover(ctx, f.config(nil))
 	require.NoError(t, err)
-	assert.Len(t, found.Assets, 23)
-	assert.Len(t, found.Lineage, 11)
-	assert.Len(t, found.Documentation, 3)
+	assert.Len(t, found.Assets, 20)
+	assert.Len(t, found.Lineage, 10)
+	assert.Len(t, found.Documentation, 2)
 
 	config := toolConfig(f, nil)
 	read, err := bin.ExecuteTool(ctx, config, request(toolSearchArticles, map[string]any{"query": "password"}))

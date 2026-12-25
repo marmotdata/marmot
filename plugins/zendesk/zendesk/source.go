@@ -268,21 +268,22 @@ type (
 		HTMLURL         string `json:"html_url"`
 	}
 	article struct {
-		ID            int64    `json:"id"`
-		SectionID     int64    `json:"section_id"`
-		AuthorID      int64    `json:"author_id"`
-		Title         string   `json:"title"`
-		Body          string   `json:"body"`
-		Locale        string   `json:"locale"`
-		SourceLocale  string   `json:"source_locale"`
-		HTMLURL       string   `json:"html_url"`
-		Draft         bool     `json:"draft"`
-		Promoted      bool     `json:"promoted"`
-		LabelNames    []string `json:"label_names"`
-		UserSegmentID *int64   `json:"user_segment_id"`
-		CreatedAt     string   `json:"created_at"`
-		EditedAt      string   `json:"edited_at"`
-		UpdatedAt     string   `json:"updated_at"`
+		ID             int64           `json:"id"`
+		SectionID      int64           `json:"section_id"`
+		AuthorID       int64           `json:"author_id"`
+		Title          string          `json:"title"`
+		Body           string          `json:"body"`
+		Locale         string          `json:"locale"`
+		SourceLocale   string          `json:"source_locale"`
+		HTMLURL        string          `json:"html_url"`
+		Draft          bool            `json:"draft"`
+		Promoted       bool            `json:"promoted"`
+		LabelNames     []string        `json:"label_names"`
+		UserSegmentID  json.RawMessage `json:"user_segment_id"`
+		UserSegmentIDs []int64         `json:"user_segment_ids"`
+		CreatedAt      string          `json:"created_at"`
+		EditedAt       string          `json:"edited_at"`
+		UpdatedAt      string          `json:"updated_at"`
 	}
 	group struct {
 		ID          int64  `json:"id"`
@@ -317,11 +318,7 @@ type (
 		Description string          `json:"description"`
 		Active      bool            `json:"active"`
 		CategoryID  json.RawMessage `json:"category_id"`
-		Restriction *struct {
-			Type string  `json:"type"`
-			ID   int64   `json:"id"`
-			IDs  []int64 `json:"ids"`
-		} `json:"restriction"`
+		Restriction json.RawMessage `json:"restriction"`
 	}
 	slaPolicy struct {
 		ID            int64  `json:"id"`
@@ -335,6 +332,14 @@ type (
 		} `json:"policy_metrics"`
 	}
 )
+
+// restricted reports whether an article is limited to a user segment, which it is unless Zendesk says that everyone who opens the help center may read it.
+func (a article) restricted() bool {
+	return string(a.UserSegmentID) != "null" || len(a.UserSegmentIDs) > 0
+}
+
+// restricted reports whether a macro or view is limited to some agents, which it is unless Zendesk says that it isn't.
+func (r rule) restricted() bool { return string(r.Restriction) != "null" }
 
 // helpCenter is what one brand's help center holds.
 type helpCenter struct {
@@ -411,7 +416,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		var authors []int64
 		for _, hc := range centers {
 			for _, a := range hc.articles {
-				if !a.Draft && a.AuthorID != 0 && !slices.Contains(authors, a.AuthorID) {
+				if !a.Draft && !a.restricted() && a.AuthorID != 0 && !slices.Contains(authors, a.AuthorID) {
 					authors = append(authors, a.AuthorID)
 				}
 			}
@@ -432,6 +437,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if err := b.readSupport(ctx, c); err != nil {
 		return nil, err
 	}
+
+	takeBack(ctx, b.result, b.left)
 
 	log.Info().
 		Int("assets", len(b.result.Assets)).
@@ -467,6 +474,7 @@ type builder struct {
 	kept   []brand
 	seen   map[string]bool
 	edges  map[string]bool
+	left   []leftOut
 }
 
 func newBuilder(config *Config, acct account) *builder {
@@ -567,10 +575,11 @@ func (b *builder) addHelpCenter(hc helpCenter, names map[int64]string) {
 			continue
 		}
 		m := b.mrn(articleType, a.ID)
-		md := map[string]any{"article_id": id(a.ID), "section_id": id(a.SectionID), "brand": brandName, "promoted": a.Promoted, "visibility": "everyone"}
-		if a.UserSegmentID != nil {
-			md["visibility"] = "restricted"
+		if a.restricted() {
+			b.left = append(b.left, leftOut{b.mrn(sectionType, a.SectionID), m, articleType})
+			continue
 		}
+		md := map[string]any{"article_id": id(a.ID), "section_id": id(a.SectionID), "brand": brandName, "promoted": a.Promoted, "visibility": "everyone"}
 		if sec, ok := secByID[a.SectionID]; ok {
 			putIf(md, "section", oneLine(sec.Name))
 			putIf(md, "category", catName[sec.CategoryID])
@@ -609,8 +618,7 @@ func (b *builder) addHelpCenter(hc helpCenter, names map[int64]string) {
 // readSupport catalogues the Support configuration the config asks for.
 func (b *builder) readSupport(ctx context.Context, c *client) error {
 	base := b.acct.base
-	groupNames := map[int64]string{}
-	if b.config.IncludeGroups || b.config.IncludeMacros || b.config.IncludeViews {
+	if b.config.IncludeGroups {
 		groups, err := listAll[group](ctx, c, base, "/api/v2/groups", "groups", nil)
 		if err != nil {
 			return fmt.Errorf("listing Zendesk groups: %w", err)
@@ -619,11 +627,7 @@ func (b *builder) readSupport(ctx context.Context, c *client) error {
 			if g.Deleted || g.ID == 0 {
 				continue
 			}
-			name := firstNonEmpty(oneLine(g.Name), id(g.ID))
-			groupNames[g.ID] = name
-			if b.config.IncludeGroups {
-				b.add(teamType, name, b.mrn(teamType, g.ID), g.Description, "", map[string]any{"group_id": id(g.ID), "default": g.Default, "public": g.IsPublic}, nil)
-			}
+			b.add(teamType, firstNonEmpty(oneLine(g.Name), id(g.ID)), b.mrn(teamType, g.ID), g.Description, "", map[string]any{"group_id": id(g.ID), "default": g.Default, "public": g.IsPublic}, nil)
 		}
 	}
 
@@ -637,7 +641,7 @@ func (b *builder) readSupport(ctx context.Context, c *client) error {
 		on        bool
 		path, key string
 		assetType string
-		// personal marks kinds an agent can keep for themselves; those are left out.
+		// personal marks kinds that can be limited to one agent or some groups; those are left out.
 		personal bool
 	}{
 		{b.config.IncludeMacros, "/api/v2/macros", "macros", macroType, true},
@@ -654,31 +658,10 @@ func (b *builder) readSupport(ctx context.Context, c *client) error {
 			return fmt.Errorf("listing Zendesk %s: %w", k.key, err)
 		}
 		for _, r := range list {
-			if r.ID == 0 || (!r.Active && !b.config.IncludeInactive) {
+			if r.ID == 0 || (!r.Active && !b.config.IncludeInactive) || k.personal && r.restricted() {
 				continue
 			}
 			md := map[string]any{"rule_id": id(r.ID), "active": r.Active}
-			if r.Restriction != nil && k.personal {
-				if strings.EqualFold(r.Restriction.Type, "User") {
-					continue
-				}
-				if strings.EqualFold(r.Restriction.Type, "Group") {
-					ids := r.Restriction.IDs
-					if len(ids) == 0 && r.Restriction.ID != 0 {
-						ids = []int64{r.Restriction.ID}
-					}
-					var owners []string
-					for _, gid := range ids {
-						if n := groupNames[gid]; n != "" && !slices.Contains(owners, n) {
-							owners = append(owners, n)
-						}
-					}
-					if len(owners) > 0 {
-						md["owner"] = owners[0]
-						md["owners"] = owners
-					}
-				}
-			}
 			if cat := rawID(r.CategoryID); cat != "" {
 				md["category_id"] = cat
 			}
