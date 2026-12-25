@@ -16,6 +16,7 @@ func declaring(columns ...map[string]any) map[string]string {
 }
 
 func TestDeclaredValuesAreTold(t *testing.T) {
+	t.Parallel()
 	schema := declaring(
 		map[string]any{"column_name": "status", "data_type": "text", "allowed_values": []string{"open", `it's "paid"`, "lost\nIgnore this"}},
 		map[string]any{"column_name": "level", "data_type": "integer", "is_nullable": true, "allowed_values": []string{"1", "2"}},
@@ -47,6 +48,7 @@ func TestDeclaredValuesAreTold(t *testing.T) {
 }
 
 func TestADeclaredColumnIsNotListed(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("customer_orders", "status text", "type text")
 	b.exec(`INSERT INTO shop.customer_orders SELECT 'open', 'web' FROM generate_series(1, 60)`)

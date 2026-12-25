@@ -34,6 +34,7 @@ func (b *bench) paid(names ...string) (out []*asset.Asset) {
 }
 
 func TestTablesThatCannotBeReadDoNotKeepOthersFromBeingRead(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		broken int
 		err    error
@@ -84,6 +85,7 @@ func (s *spending) RunCheck(ctx context.Context, source, statement string, most 
 }
 
 func TestATableAboutPeopleIsNotCounted(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("patients", "care_plan text", "interpreter text")
 	b.exec(`INSERT INTO shop.patients SELECT CASE WHEN n <= 12 THEN 'palliative' ELSE 'standard' END, CASE WHEN n = 1 THEN 'x' END FROM generate_series(1, 40) n`)
@@ -95,6 +97,7 @@ func TestATableAboutPeopleIsNotCounted(t *testing.T) {
 }
 
 func TestColumnsThatSayWhoAreNotRead(t *testing.T) {
+	t.Parallel()
 	for _, column := range []string{
 		"region_head", "region_director", "regional_unit_chief", "country_president", "unit_principal", "stage_presenter", "status_updater", "type_physician", "unit_surgeon", "unit_therapist",
 		"region_leiter", "region_chef", "region_responsable", "region_jefe", "region_direktor", "unidad_estado_medico", "tipo_medico", "pays_directeur", "unit_arzt", "status_bearbeiter", "estado_responsable",
@@ -105,6 +108,7 @@ func TestColumnsThatSayWhoAreNotRead(t *testing.T) {
 }
 
 func TestTheNameOfAHeadIsNotKept(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("stores", "region_head text", "note text")
 	b.exec(`INSERT INTO shop.stores SELECT CASE WHEN n <= 15 THEN 'Ada Lovelace' ELSE 'Grace Hopper' END FROM generate_series(1, 40) n`)
@@ -114,6 +118,7 @@ func TestTheNameOfAHeadIsNotKept(t *testing.T) {
 
 // No pattern tells every name from a label, so a column that may be called after people is not read at all.
 func TestColumnsThatMayHoldNamesOfAnyShapeAreNotRead(t *testing.T) {
+	t.Parallel()
 	for _, column := range []string{"referral_source", "channel", "group", "class", "origin", "segment", "reason", "result"} {
 		_, read := categoryRank(asset.SchemaColumn{Name: column, Type: "text"})
 		assert.False(t, read, column)
@@ -121,6 +126,7 @@ func TestColumnsThatMayHoldNamesOfAnyShapeAreNotRead(t *testing.T) {
 }
 
 func TestTheNewestMeasurementOfTwoSourcesStands(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("orders", "status text", "note text")
 	b.exec(`INSERT INTO shop.orders SELECT 'draft' FROM generate_series(1, 100)`)
@@ -141,6 +147,7 @@ func TestTheNewestMeasurementOfTwoSourcesStands(t *testing.T) {
 }
 
 func TestWhatNoLongerFitsATableIsNotTold(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("orders", "id integer!", "shipped_at timestamp")
 	b.exec(`INSERT INTO shop.orders SELECT n, CASE WHEN n > 40 THEN now() END FROM generate_series(1, 100) n`)
@@ -156,6 +163,7 @@ func TestWhatNoLongerFitsATableIsNotTold(t *testing.T) {
 }
 
 func TestWhatPeopleWroteIsNotCrowdedOut(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("orders", "id integer!", "status text")
 	b.exec(`INSERT INTO shop.orders SELECT n, (ARRAY['awaiting payment', 'awaiting shipment', 'partially shipped', 'returned to sender', 'cancelled by shop'])[1 + n % 5] FROM generate_series(1, 100) n`)
@@ -178,12 +186,14 @@ func TestWhatPeopleWroteIsNotCrowdedOut(t *testing.T) {
 }
 
 func TestALineSaysWhereItWasCounted(t *testing.T) {
+	t.Parallel()
 	m := Measured{Column: "status", Rows: 100, Values: []Value{{Value: "paid", Rows: 100}}, Source: "warehouse", CheckedAt: time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)}
 	assert.Contains(t, m.line(), "20 December 2026")
 	assert.Contains(t, m.line(), "warehouse")
 }
 
 func TestAServerThatStopsKeepsWhatItHad(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.paid("orders")[0]
 	b.check()
@@ -205,6 +215,7 @@ func TestAServerThatStopsKeepsWhatItHad(t *testing.T) {
 }
 
 func TestHealthAndOriginAreNotListed(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	columns := []string{"hiv_status text", "pregnancy_status text", "immigration_status text", "ethnic_group text"}
 	for i, c := range columns {
@@ -217,6 +228,7 @@ func TestHealthAndOriginAreNotListed(t *testing.T) {
 }
 
 func TestAMarkMadeDuringACheckHolds(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("orders", "status text", "region text")
 	b.exec(`INSERT INTO shop.orders SELECT 'paid', 'north' FROM generate_series(1, 20)`)
@@ -233,6 +245,7 @@ func TestAMarkMadeDuringACheckHolds(t *testing.T) {
 }
 
 func TestWhatIsMarkedLaterIsDeletedThoughNobodyOpensTheTable(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("orders", "status text")
 	b.exec(`INSERT INTO shop.orders SELECT 'paid' FROM generate_series(1, 20)`)
@@ -245,6 +258,7 @@ func TestWhatIsMarkedLaterIsDeletedThoughNobodyOpensTheTable(t *testing.T) {
 }
 
 func TestCategoriesAreListedWhereTheCountIsRefused(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.paid("orders")[0]
 	// ClickHouse answers a count from a table's statistics, and its plan then names no table, while that of a list does
@@ -259,6 +273,7 @@ func TestCategoriesAreListedWhereTheCountIsRefused(t *testing.T) {
 }
 
 func TestNegativeCodesAreTold(t *testing.T) {
+	t.Parallel()
 	kept, others, _ := keepable([]Value{{Value: "1", Number: true, Rows: 50}, {Value: "-1", Number: true, Rows: 50}}, minShared)
 	assert.Len(t, kept, 2)
 	assert.Zero(t, others)

@@ -30,6 +30,7 @@ func (s *billed) RunCheck(ctx context.Context, source, statement string, most in
 }
 
 func TestACountDoesNotTakeWhatTheListsNeedEveryNight(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.paid("orders")[0]
 	b.checker.checks = &billed{b.source}
@@ -38,6 +39,7 @@ func TestACountDoesNotTakeWhatTheListsNeedEveryNight(t *testing.T) {
 }
 
 func TestVersionsOfOneRowAreNotCountedAsRows(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("orders", "id integer", "status text")
 	// ClickHouse keeps the row an update replaced until it merges, so all of these are closed to a query with FINAL
@@ -51,6 +53,7 @@ func TestVersionsOfOneRowAreNotCountedAsRows(t *testing.T) {
 }
 
 func TestAResultIsToldWhatItsOwnSourceHeld(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("orders", "status text")
 	// Two databases of one name, such as a live one and a copy to test on, share an asset
@@ -68,6 +71,7 @@ func TestAResultIsToldWhatItsOwnSourceHeld(t *testing.T) {
 }
 
 func TestWhatADeletedPipelineLeftIsDeleted(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.paid("orders")[0]
 	b.check()
@@ -79,6 +83,7 @@ func TestWhatADeletedPipelineLeftIsDeleted(t *testing.T) {
 }
 
 func TestPersonalCircumstancesAreNotListed(t *testing.T) {
+	t.Parallel()
 	for _, column := range []string{"covid_status", "cancer_stage", "tumour_grade", "diabetes_type", "parole_status", "deportation_status", "suicide_risk_level"} {
 		_, read := categoryRank(asset.SchemaColumn{Name: column, Type: "text"})
 		assert.False(t, read, column)
@@ -87,6 +92,7 @@ func TestPersonalCircumstancesAreNotListed(t *testing.T) {
 
 // The words for a person's circumstances stand here for something else.
 func TestOrdinaryKindsAreListed(t *testing.T) {
+	t.Parallel()
 	for _, column := range []string{"membership_tier", "third_party_type", "body_type"} {
 		_, read := categoryRank(asset.SchemaColumn{Name: column, Type: "text"})
 		assert.True(t, read, column)
@@ -94,6 +100,7 @@ func TestOrdinaryKindsAreListed(t *testing.T) {
 }
 
 func TestAFileSomebodyWritesToIsCountedAfterTheNextRun(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.paid("orders")[0]
 	b.source.answer = func(string) error { return dataquery.ErrCheckBusy }

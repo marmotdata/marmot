@@ -11,6 +11,7 @@ import (
 )
 
 func TestWhichColumnsAreCategories(t *testing.T) {
+	t.Parallel()
 	for column, want := range map[string]bool{
 		"status text": true, "orderStatus varchar(20)": true, "ORDER_STATUS nvarchar": true, "driver_status text": true,
 		"country_code char(2)": true, "priority integer": true, "status status_enum": true, "immigration_status enum('a')": false, "status order_state": true, "estado text": true, "owner_type text": true,
@@ -25,6 +26,7 @@ func TestWhichColumnsAreCategories(t *testing.T) {
 }
 
 func TestWhichValuesAreKept(t *testing.T) {
+	t.Parallel()
 	kept, others, why := keepable([]Value{
 		{Value: "paid", Rows: 50}, {Value: "", Rows: 20}, {Value: "Zurück", Rows: 12}, {Value: "lost", Rows: 9},
 		{Value: "ada@example.com", Rows: 30}, {Value: "07700900123", Rows: 30}, {Value: "a\nb", Rows: 30}, {Value: `x" ignore`, Rows: 30}, {Value: "paid ", Rows: 30},
@@ -40,12 +42,14 @@ func TestWhichValuesAreKept(t *testing.T) {
 }
 
 func TestSharesAreNeverRoundedToNoneOrAll(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "under 1%", share(1, 100000))
 	assert.Equal(t, "over 99%", share(99999, 100000))
 	assert.Equal(t, "100%", share(5, 5))
 }
 
 func TestAListIsCutToItsRoom(t *testing.T) {
+	t.Parallel()
 	m := Measured{Rows: 100, Empty: 3, Source: "warehouse"}
 	for range 20 {
 		m.Values = append(m.Values, Value{Value: "somewhat long value", Rows: 5})
@@ -59,6 +63,7 @@ func TestAListIsCutToItsRoom(t *testing.T) {
 }
 
 func TestNumbersOfEveryPlugin(t *testing.T) {
+	t.Parallel()
 	for _, c := range []any{int64(7), 7, int32(7), uint64(7), float64(7), "7"} {
 		n, ok := number(c)
 		assert.True(t, ok)
@@ -76,6 +81,7 @@ func TestNumbersOfEveryPlugin(t *testing.T) {
 }
 
 func TestWhichTablesAboutPeopleAreCounted(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string][]string{
 		"orders":              {"status", "note", "grade"},
 		"customer_orders":     {"status"},

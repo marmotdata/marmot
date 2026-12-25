@@ -171,6 +171,7 @@ func checkDrawn(t *testing.T, tables []drawnTable) {
 }
 
 func TestThirtyTablesDrawnBeforehand(t *testing.T) {
+	t.Parallel()
 	drawn := readDrawn(t, thirtyTables)
 	require.Len(t, drawn, 30)
 	checkDrawn(t, drawn)

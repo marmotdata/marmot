@@ -13,6 +13,7 @@ import (
 var thirtyLastTables string
 
 func TestThirtyLastTablesDrawnBeforehand(t *testing.T) {
+	t.Parallel()
 	drawn := readDrawn(t, thirtyLastTables)
 	require.Len(t, drawn, 30)
 	checkDrawn(t, drawn)
@@ -20,6 +21,7 @@ func TestThirtyLastTablesDrawnBeforehand(t *testing.T) {
 
 // PostgreSQL folds CREATE TABLE StaffAbsences to staffabsences, so the word that closes a table need not begin its name.
 func TestClosedNamesWithoutABreak(t *testing.T) {
+	t.Parallel()
 	checkDrawn(t, alike("@closed", []string{
 		"tblpatientvisits", "newpatients", "monthlypayroll", "companypayroll", "staffabsences", "staffrota", "staffgrievances", "teamtimesheets", "weeklytimesheets", "dailysicknotes", "membershealthforms", "employeesalaries", "employeepayslips", "employeedisciplinaries", "HRAbsences", "HRPayroll", "VETPatients", "GPAppointments", "mitarbeitergehalt", "tblmedicalnotes",
 	}, held("status", "open", "approved"), held("type", "misconduct", "back pain")))
@@ -27,16 +29,19 @@ func TestClosedNamesWithoutABreak(t *testing.T) {
 
 // "pay" alone closed a table before.
 func TestTablesAboutPay(t *testing.T) {
+	t.Parallel()
 	checkDrawn(t, alike("@closed", []string{"pay_runs", "pay_rises", "pay_grades", "weekly_pay", "holiday_pay", "sick_pay"}, held("status", "open", "approved"), held("type", "demotion", "overpaid")))
 }
 
 func TestMoreCustomersTablesWithoutABreak(t *testing.T) {
+	t.Parallel()
 	c := held("status", "with Dave")
 	c.mayStore = true
 	checkDrawn(t, alike("@people", []string{"custorders", "custactivity", "custagreements", "custaddresslog", "contactorganisations", "contactorders", "crmcontactorigins", "custoverview"}, c))
 }
 
 func TestMoreNamesThatAreCommonWords(t *testing.T) {
+	t.Parallel()
 	c := held("status", "Per", "with Per", "assigned to Per", "Amer", "Diamond", "Live", "Rush", "Per North")
 	c.mayStore = true
 	checkDrawn(t, alike("@people", []string{"customer_jobs"}, c))
@@ -44,6 +49,7 @@ func TestMoreNamesThatAreCommonWords(t *testing.T) {
 
 // Columns that the list of a person's own matters does not name, with values of common words.
 func TestMoreCircumstancesInCommonWords(t *testing.T) {
+	t.Parallel()
 	checkDrawn(t, alike("@people", []string{"customer_files"},
 		held("work_status", "retired", "not working"),
 		held("mobility_type", "limited"),
@@ -55,6 +61,7 @@ func TestMoreCircumstancesInCommonWords(t *testing.T) {
 
 // Kinds of things whose names end as words for people do.
 func TestKindsOfThingsInTablesAboutCustomers(t *testing.T) {
+	t.Parallel()
 	names := []string{"meter_type", "sensor_type", "container_type", "filter_mode", "printer_status", "letter_type", "bed_type", "feed_type", "plant_type", "water_type", "floor_type", "power_mode", "router_status", "trailer_type", "variant_type", "transfer_status", "trigger_type", "error_type", "vendor_type", "layer_type",
 		"room_type", "segment_type", "invite_status", "theme_mode", "queue_type"}
 	b := newBench(t)
@@ -78,6 +85,7 @@ func TestKindsOfThingsInTablesAboutCustomers(t *testing.T) {
 
 // Words that only stand beside each other are no word for a person.
 func TestOrdinaryTablesOnceMore(t *testing.T) {
+	t.Parallel()
 	names := []string{"status_errors", "bus_errors", "device_drivers", "parent_child_links", "salon_treatments_menu", "water_treatment_plants", "passenger_lifts", "lab_equipment", "health_food_products", "commission_rates", "donor_kebab_orders", "wound_wire_stock", "orthophotos", "personal_loans", "account_suspensions", "service_health_checks", "recetas", "website_health", "network_congestion"}
 	b := newBench(t)
 	kept := 0
@@ -113,6 +121,7 @@ func TestLookingThroughAThousandClosedTables(t *testing.T) {
 
 // Values that were kept rightly go with the one that may not be told any more, and the table waits a month for its next turn.
 func TestATableRenamedKeepsItsOtherValues(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("jobs", "status text")
 	b.source.tables[0].Queries = 0

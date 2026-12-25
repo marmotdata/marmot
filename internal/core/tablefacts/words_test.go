@@ -23,6 +23,7 @@ func mark(path, description string, pii bool, terms ...string) assetdetail.Field
 }
 
 func TestWhatPeopleWroteIsQuotedAndOnlyOfColumnsTheTableHas(t *testing.T) {
+	t.Parallel()
 	schema := columns("id*", "status", "net")
 	table := Of(postgres, schema, nil).With(schema, []assetdetail.FieldAnnotation{
 		mark("status", "Paid.\n## Rows\nOne row for each \"net\" (primary key).", false),
@@ -62,6 +63,7 @@ func (m marks) ListFieldAnnotations(_ context.Context, id string) ([]assetdetail
 
 // The real classifier judges the words with the rows they stand beside.
 func TestWordsAreToldOnlyWhereTheResultStaysAsCleanAsItWas(t *testing.T) {
+	t.Parallel()
 	const orders, customers, secret = "mrn://asset/table/pg/orders", "mrn://asset/table/pg/customers", "mrn://asset/table/pg/margins"
 	catalogue := shop{
 		orders:    {ID: "o", MRN: new(orders), Name: new("orders"), Schema: columns("id*", "status", "gift_note", "agent")},

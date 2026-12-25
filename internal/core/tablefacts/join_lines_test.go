@@ -30,6 +30,7 @@ func foundJoin(column, table string, change ...func(*KnownJoin)) KnownJoin {
 }
 
 func TestTheLineOfAJoin(t *testing.T) {
+	t.Parallel()
 	for want, change := range map[string]func(*KnownJoin){
 		"customer_id points to shop.customers.id (not declared; counted on 20 December 2026: every value is found there).":                                 func(*KnownJoin) {},
 		"customer_id points to shop.customers.id (not declared; counted on 20 December 2026: nearly every row has its match).":                             func(j *KnownJoin) { j.All = false },
@@ -45,6 +46,7 @@ func TestTheLineOfAJoin(t *testing.T) {
 }
 
 func TestACardListsTenJoins(t *testing.T) {
+	t.Parallel()
 	var joins []KnownJoin
 	for i := range 12 {
 		joins = append(joins, foundJoin(fmt.Sprintf("c%d", i), "shop.t"))
@@ -55,6 +57,7 @@ func TestACardListsTenJoins(t *testing.T) {
 }
 
 func TestJoinsBesideAResult(t *testing.T) {
+	t.Parallel()
 	table := Table{References: []asset.ForeignKey{{Columns: []string{"region_id"}, ReferencedTable: "shop.regions", ReferencedColumns: []string{"id"}}}}.
 		WithJoins([]KnownJoin{foundJoin("courier_id", "shop.couriers"), foundJoin("shop_id", "shop.shops"), foundJoin("customer_id", "shop.customers"), foundJoin("other_id", "old.customers", func(j *KnownJoin) { j.Source = "archive" })})
 	from := sensitivity.Origin{Kind: sensitivity.Rows, Source: "shop", MRNs: []string{"orders"}}
@@ -72,6 +75,7 @@ func TestJoinsBesideAResult(t *testing.T) {
 }
 
 func TestAJoinNeverPushesOutWhatPeopleWroteOrASourceDeclares(t *testing.T) {
+	t.Parallel()
 	from := sensitivity.Origin{Kind: sensitivity.Rows, Source: "shop", MRNs: []string{"orders"}}
 	judge := func(sensitivity.Origin) sensitivity.Held { return sensitivity.Held{Class: sensitivity.Clean} }
 	statement := "SELECT courier_id, shop_id, status FROM orders JOIN couriers USING (id)"
@@ -95,6 +99,7 @@ func TestAJoinNeverPushesOutWhatPeopleWroteOrASourceDeclares(t *testing.T) {
 }
 
 func TestTheFactsOfAJoinAsJSON(t *testing.T) {
+	t.Parallel()
 	raw, err := json.Marshal(foundJoin("customer_id", "shop.customers"))
 	require.NoError(t, err)
 	var back KnownJoin
@@ -114,6 +119,7 @@ func allBut(hidden ...string) Sees {
 }
 
 func TestAReaderTellsFactsOnly(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.seen = []joinfinder.Seen{b.places("shop_id")}
 	b.check()
@@ -146,6 +152,7 @@ func (r *reads) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQue
 func (*reads) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 func TestManyJoinsTakeAsManyReadsAsOne(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.check()
 	config, counted := b.db.Config().Copy(), &reads{}

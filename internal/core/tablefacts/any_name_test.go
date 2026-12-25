@@ -34,6 +34,7 @@ func (b *bench) named(name string, columns ...string) *asset.Asset {
 }
 
 func TestAColumnOfAnyNameLeavesTheOthersOfItsTable(t *testing.T) {
+	t.Parallel()
 	names := []string{"b-status", "über status", "größe", "état", "état client", "año", "país", "część", "durum_ı", "статус", "κατάσταση", "状态", "ステータス", "상태", "סטטוס", "الحالة", "स्थिति", "order status", "order#", "a$b", "2nd", "it's", "a.b", "naïve-état"}
 	b := newBench(t)
 	tables := make([]*asset.Asset, len(names))
@@ -56,6 +57,7 @@ func TestAColumnOfAnyNameLeavesTheOthersOfItsTable(t *testing.T) {
 }
 
 func TestAVeryLongNameLeavesTheOthersOfItsTable(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	long := b.named("jobs", strings.Repeat("long_name", 700), "closed_at")
 	b.check()
@@ -63,6 +65,7 @@ func TestAVeryLongNameLeavesTheOthersOfItsTable(t *testing.T) {
 }
 
 func TestATableThatCannotBeKeptIsNotInTheWayOfTheNext(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	tables := b.paid("one", "two", "three")
 	b.exec(`ALTER TABLE asset_facts ADD CHECK (asset_id <> '` + tables[0].ID + `')`)
@@ -92,6 +95,7 @@ func TestAPanicEndsOneCheckOnly(t *testing.T) {
 }
 
 func TestSwitchedOffDuringACheckKeepsNothing(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.paid("jobs")[0]
 	b.source.answer = func(statement string) error {
@@ -116,6 +120,7 @@ func TestSwitchedOffDuringACheckKeepsNothing(t *testing.T) {
 }
 
 func TestATableThatCouldNotBeKeptOnceIsKeptTheNextDay(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.paid("jobs")[0]
 	b.exec(`ALTER TABLE asset_facts ADD CONSTRAINT passing CHECK (kind <> 'values')`)
@@ -129,6 +134,7 @@ func TestATableThatCouldNotBeKeptOnceIsKeptTheNextDay(t *testing.T) {
 
 // Deleting comes with the switch, but what is left for any reason is told nobody either.
 func TestOnlyWhatASourceCheckedNowGaveIsTold(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.paid("jobs")[0]
 	b.check()
@@ -154,6 +160,7 @@ func TestOnlyWhatASourceCheckedNowGaveIsTold(t *testing.T) {
 }
 
 func TestAStatementNamesAColumnOfAnyLetters(t *testing.T) {
+	t.Parallel()
 	for statement, want := range map[string]bool{
 		`select count("état") from jobs`:   true,
 		`select état from jobs`:            true,

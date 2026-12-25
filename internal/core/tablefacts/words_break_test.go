@@ -29,6 +29,7 @@ func described(n int) (shop, marks, Table, sensitivity.Origin) {
 
 // Each judgement reads every table of the query from the database again, three queries a table, while two or three words fit beside a result.
 func TestTheGateIsAskedOnlyOfWordsThatCanBeSaid(t *testing.T) {
+	t.Parallel()
 	catalogue, people, table, from := described(60)
 	asked := 0
 	table, _ = table.Told(from.Statement, wideMRN, from, func(o sensitivity.Origin) sensitivity.Held {
@@ -42,6 +43,7 @@ func TestTheGateIsAskedOnlyOfWordsThatCanBeSaid(t *testing.T) {
 
 // Words that found no room were never told, so a later mark on their column has nothing to hold back, and a count beside which nothing stands stays a count.
 func TestAResultCarriesOnlyTheWordsThatWereSaid(t *testing.T) {
+	t.Parallel()
 	const mrn = "mrn://asset/table/pg/orders"
 	a := &asset.Asset{ID: "o", MRN: new(mrn), Name: new("orders"), Schema: columns("settlement_reference_number", "status")}
 	long := strings.Repeat("Set by the clearing house. ", 20)
@@ -62,6 +64,7 @@ func TestAResultCarriesOnlyTheWordsThatWereSaid(t *testing.T) {
 
 // A result whose columns are not known counts as having read a table nobody catalogued the columns of. A word added to it must not make its columns known.
 func TestAWordDoesNotMakeAResultLessSensitive(t *testing.T) {
+	t.Parallel()
 	const orders, raw = "mrn://asset/table/pg/orders", "mrn://asset/table/pg/raw_events"
 	catalogue := shop{
 		orders: {ID: "o", MRN: new(orders), Name: new("orders"), Schema: columns("id*", "status")},
@@ -80,6 +83,7 @@ func TestAWordDoesNotMakeAResultLessSensitive(t *testing.T) {
 
 // A topic's key and value each have an id, and a line cannot say which of the two a person wrote of.
 func TestWordsStayWithTheSchemaTheyWereWrittenOn(t *testing.T) {
+	t.Parallel()
 	schema := map[string]string{
 		"key":   `{"type":"record","name":"K","fields":[{"name":"id","type":"string"}]}`,
 		"value": `{"type":"record","name":"V","fields":[{"name":"id","type":"long"},{"name":"total","type":"long"}]}`,
@@ -96,6 +100,7 @@ func TestWordsStayWithTheSchemaTheyWereWrittenOn(t *testing.T) {
 
 // The columns people wrote of and those the classifier knows are read from the schema by two readers, and only one of them follows a reference.
 func TestAMarkBehindAReferenceHoldsTheWords(t *testing.T) {
+	t.Parallel()
 	schema := map[string]string{"value": `{"type":"object","properties":{"buyer":{"$ref":"#/definitions/party"}},"definitions":{"party":{"type":"object","properties":{"nick":{"type":"string","description":"Personal data","pii":true}}}}}`}
 	people := []assetdetail.FieldAnnotation{mark("buyer.nick", "Mostly Ada Marsh.", false)}
 	a := &asset.Asset{ID: "o", Schema: schema}
@@ -117,6 +122,7 @@ func TestAWideTablesCardTakesLittleTime(t *testing.T) {
 
 // Each is a column its source marks where the classifier's reader of schemas does not look.
 func TestAMarkTheClassifierDoesNotReadHoldsTheWords(t *testing.T) {
+	t.Parallel()
 	const person = `{"name":"nick","type":"string","doc":"Personal data"}`
 	for path, schema := range map[string]string{
 		"nick":          `{"type":"record","name":"V","fields":[` + person + `]}`,

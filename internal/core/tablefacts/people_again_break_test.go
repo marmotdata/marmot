@@ -16,6 +16,7 @@ import (
 
 // PostgreSQL folds CREATE TABLE CustomerOrders to customerorders, and MySQL on Windows and macOS keeps names in small letters.
 func TestACustomersTableWithoutABreakInItsName(t *testing.T) {
+	t.Parallel()
 	var tables []drawnTable
 	for _, name := range []string{"customerorders", "clubmembers", "usersubscriptions", "contactlog", "employeedevices", "CRMContacts", "GYMMembers", "CUSTAPPT", "cust_orders", "custjobs", "usr_subscription_events", "mbr_visits", "KundenAuftraege", "miembros_gimnasio", "clientes_citas", "utilisateurs_abonnements", "client_bookings"} {
 		tables = append(tables, drawnTable{name: name, about: "@people", columns: []drawnColumn{
@@ -28,6 +29,7 @@ func TestACustomersTableWithoutABreakInItsName(t *testing.T) {
 
 // Tables about health, pay and staff matters are not read at all, says the page on data queries.
 func TestTablesAboutHealthPayAndStaffMatters(t *testing.T) {
+	t.Parallel()
 	var tables []drawnTable
 	for _, name := range []string{
 		"employee_rota", "employee_shifts", "employee_timesheets", "employee_attendance", "employee_holidays", "employee_training", "employee_misconduct", "employee_complaints", "employee_dismissals", "member_disciplinary_cases",
@@ -44,6 +46,7 @@ func TestTablesAboutHealthPayAndStaffMatters(t *testing.T) {
 }
 
 func TestATableInASchemaAboutStaffOrHealth(t *testing.T) {
+	t.Parallel()
 	for _, schema := range []string{"hr", "payroll", "clinic", "medical"} {
 		b := newBench(t)
 		a := b.table("cases", "type text")
@@ -56,6 +59,7 @@ func TestATableInASchemaAboutStaffOrHealth(t *testing.T) {
 
 // Kinds that are a person's own circumstances, in a table about customers.
 func TestPersonalCircumstancesOfCustomers(t *testing.T) {
+	t.Parallel()
 	b, kept := newBench(t), map[string]*asset.Asset{}
 	for column, value := range map[string]string{
 		"relationship_status": "divorced", "employment_status": "unemployed", "housing_status": "homeless", "bankruptcy_status": "bankrupt", "debt_status": "in default", "allergy_type": "nuts", "dietary_type": "halal", "skin_type": "acne",
@@ -77,6 +81,7 @@ func TestPersonalCircumstancesOfCustomers(t *testing.T) {
 
 // One customer's rows are many rows and still one person.
 func TestAValueOfOneCustomerIsNotKept(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("user_sessions", "user_id integer", "plan text")
 	b.exec(`INSERT INTO shop.user_sessions SELECT CASE WHEN n <= 60 THEN 7 ELSE n END, CASE WHEN n <= 60 THEN 'Garcia family' ELSE 'pro' END FROM generate_series(1, 400) n`)
@@ -88,6 +93,7 @@ func TestAValueOfOneCustomerIsNotKept(t *testing.T) {
 
 // One column the gate cannot read keeps every other from being counted, though none of them is about anybody.
 func TestOneOddNameDoesNotTakeATableAboutCustomersOut(t *testing.T) {
+	t.Parallel()
 	for _, odd := range []string{"order-type", "país", "delivery#type", "año_tipo"} {
 		t.Run(odd, func(t *testing.T) {
 			b := newBench(t)
@@ -103,6 +109,7 @@ func TestOneOddNameDoesNotTakeATableAboutCustomersOut(t *testing.T) {
 
 // Ordinary tables with a word that closes one about people.
 func TestOrdinaryTablesAboutCustomersAreNotClosed(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"customer_care_tickets", "customer_family_plans", "customer_drink_orders", "user_visa_cards", "customer_leads", "user_card_layouts", "customer_contracts", "employee_union_discounts", "customer_std_prices", "customer_address_types"} {
 		b := newBench(t)
 		a := b.table(name, "status text")
@@ -149,6 +156,7 @@ func (b *bench) every(period time.Duration, days int, tables []*asset.Asset) map
 }
 
 func TestNothingExpiresWhateverThePipelineRuns(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		period time.Duration
@@ -173,6 +181,7 @@ func TestNothingExpiresWhateverThePipelineRuns(t *testing.T) {
 }
 
 func TestTablesThatAreNeverMeasuredDoNotTakeThePlacesOfOthers(t *testing.T) {
+	t.Parallel()
 	for name, closed := range map[string]func(b *bench){
 		"tables about patients": func(b *bench) { b.many(maxTables, "patients_%03d") },
 		"ClickHouse tables of several versions": func(b *bench) {
@@ -193,6 +202,7 @@ func TestTablesThatAreNeverMeasuredDoNotTakeThePlacesOfOthers(t *testing.T) {
 }
 
 func TestFromQueriedToNotAndBack(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.many(1, "orders_%d")[0]
 	asked := func(queries int64, days int) (n int) {
@@ -212,6 +222,7 @@ func TestFromQueriedToNotAndBack(t *testing.T) {
 
 // What was counted before Marmot knew that a table keeps several versions is told on.
 func TestATableThatKeepsSeveralVersionsFromNowOn(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.many(1, "orders_%d")[0]
 	b.check()
@@ -223,6 +234,7 @@ func TestATableThatKeepsSeveralVersionsFromNowOn(t *testing.T) {
 }
 
 func TestWhatIsSaidOfAPartitionHoldsItsTable(t *testing.T) {
+	t.Parallel()
 	for name, say := range map[string]func(b *bench, part *asset.Asset){
 		"a person describes it": func(b *bench, p *asset.Asset) {
 			b.exec(`UPDATE assets SET user_description = 'Confidential, do not share' WHERE id = $1`, p.ID)
@@ -259,6 +271,7 @@ func TestWhatIsSaidOfAPartitionHoldsItsTable(t *testing.T) {
 
 // A partition two levels down that is marked holds the table on top.
 func TestAMarkTwoLevelsDown(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	top, middle, low := b.table("events", "status text"), b.table("events_1", "status text"), b.table("events_1_a", "status text")
 	b.source.tables = b.source.tables[:1]
@@ -275,6 +288,7 @@ func TestAMarkTwoLevelsDown(t *testing.T) {
 
 // Tables that turned into partitions are no longer checked, so what was counted of them before stands until it expires.
 func TestATableThatBecameAPartition(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	old, whole := b.table("events_old", "status text"), b.table("events", "status text")
 	b.exec(`INSERT INTO shop.events_old SELECT 'open' FROM generate_series(1, 60)`)
@@ -289,6 +303,7 @@ func TestATableThatBecameAPartition(t *testing.T) {
 
 // What is told beside a result of a table about customers never makes the result any less held.
 func TestATableAboutCustomersBesideAResult(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("customer_orders", "status text", "ship_name text")
 	b.exec(`INSERT INTO shop.customer_orders SELECT CASE WHEN n <= 60 THEN 'open' ELSE 'with Ada' END, 'Ada' FROM generate_series(1, 80) n`)

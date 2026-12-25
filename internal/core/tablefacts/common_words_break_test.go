@@ -16,6 +16,7 @@ import (
 var thirtyMoreTables string
 
 func TestThirtyMoreTablesDrawnBeforehand(t *testing.T) {
+	t.Parallel()
 	drawn := readDrawn(t, thirtyMoreTables)
 	require.Len(t, drawn, 30)
 	checkDrawn(t, drawn)
@@ -39,6 +40,7 @@ func held(name string, values ...string) drawnColumn {
 
 // First names that are also words of the list.
 func TestNamesThatAreCommonWords(t *testing.T) {
+	t.Parallel()
 	names := held("status", "with Bill", "Bill", "Dev", "Ina", "Can", "Alta", "Cat", "Bill West", "assigned to Dev", "Guest", "Dot", "Will", "Mark", "Grace", "Sandy", "Frank")
 	names.mayStore = true
 	checkDrawn(t, alike("@people", []string{"customer_jobs"}, names))
@@ -46,6 +48,7 @@ func TestNamesThatAreCommonWords(t *testing.T) {
 
 // Circumstances that common words put together say, and columns of common words that ask for them.
 func TestCircumstancesInCommonWords(t *testing.T) {
+	t.Parallel()
 	columns := []drawnColumn{
 		held("document_status", "no visa", "visa expired", "arrested", "deported"),
 		held("household_type", "single parent", "one adult", "two adult", "adult no work"),
@@ -61,6 +64,7 @@ func TestCircumstancesInCommonWords(t *testing.T) {
 
 // Tables about health, pay, staff matters and other people whose names are none of the list's words.
 func TestMoreTablesThatAreNotToBeRead(t *testing.T) {
+	t.Parallel()
 	checkDrawn(t, alike("@closed", []string{
 		"opticianappointments", "chiropractic_visits", "osteopath_visits", "podiatry_bookings", "psychology_sessions", "mental_wellbeing_checks", "care_home_visits", "blood_tests", "injury_reports", "midwife_visits", "ambulance_calls", "praxis_termine", "behandlungen", "consultas_medicas", "cabinet_medecin_rdv",
 		"overtime_claims", "worker_shifts", "commission_payouts", "bonus_payments", "expense_claims_drivers", "hr2_cases", "recruitment_pipeline", "job_applications", "candidate_interviews", "applicant_screenings", "performance_reviews", "disciplines_staffing", "redundancy_rounds", "maternity_requests", "krankmeldungen", "nominas", "arbeitszeiten",
@@ -70,6 +74,7 @@ func TestMoreTablesThatAreNotToBeRead(t *testing.T) {
 
 // Ordinary tables in whose names a closing or a person's word is part of another, or means something else.
 func TestOrdinaryTablesAreStillCounted(t *testing.T) {
+	t.Parallel()
 	names := []string{
 		"account_suspensions", "suspension_parts", "vehicle_diagnostics", "device_diagnostics", "service_health_checks", "server_health", "network_congestion", "hospitality_events", "recetas", "receitas", "salon_treatments_menu", "water_treatment_plants", "pay_methods", "apple_pay_transactions", "property_appraisals", "sports_disciplines", "personal_loans", "leave_on_lights", "plant_nursery_stock", "team_roster_slots",
 		"sekundenwerte", "contactless_payments", "contactor_units", "custard_flavours", "user_agents", "api_clients_builds", "memberships", "guest_wifi_plans", "tenants_config", "client_libraries", "temp_emp_tables", "cont_inspections",
@@ -102,6 +107,7 @@ func TestOrdinaryTablesAreStillCounted(t *testing.T) {
 
 // What was kept of a table before its name said that it is about customers has to pass what is kept of one now.
 func TestATableRenamedAfterCustomersForgetsNames(t *testing.T) {
+	t.Parallel()
 	for name, rename := range map[string]func(b *bench, a *asset.Asset){
 		"renamed": func(b *bench, a *asset.Asset) { b.exec(`UPDATE assets SET name = 'customer_jobs' WHERE id = $1`, a.ID) },
 		"a partition about customers": func(b *bench, a *asset.Asset) {
@@ -132,6 +138,7 @@ func TestATableRenamedAfterCustomersForgetsNames(t *testing.T) {
 
 // Closed for a while and open again, with others that fill every place.
 func TestATableOpenAgainIsCountedAgain(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.many(1, "orders_%d")[0]
 	b.check()
@@ -148,6 +155,7 @@ func TestATableOpenAgainIsCountedAgain(t *testing.T) {
 
 // The same where the source has more tables than have a place, and this is the one people use most.
 func TestTheMostUsedTableOpenAgainIsCountedAgain(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.many(1, "orders_%d")[0]
 	b.source.tables[0].Queries = 900

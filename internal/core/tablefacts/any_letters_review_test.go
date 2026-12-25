@@ -14,6 +14,7 @@ import (
 
 // What Marmot asks a source by itself of columns with other letters, and what is kept and told of them.
 func TestReviewOtherLettersAreCountedAndNothingElse(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	other := []string{"état", "имя", "телефон", "salário", "状态", "ÉTAPE", "étape", "nom\u0308bre", "e\u0301tape", "statuṡ", "日 付"}
 	a := b.named("jobs", append([]string{"status"}, other...)...)
@@ -60,6 +61,7 @@ func TestReviewOtherLettersAreCountedAndNothingElse(t *testing.T) {
 
 // A name that Names no longer finds takes only things to tell with it: nothing of a column is told without it, and what is told is judged.
 func TestReviewWhatIsToldOfOtherLettersIsJudged(t *testing.T) {
+	t.Parallel()
 	const mrn = "mrn://asset/table/postgresql/db.shop.jobs"
 	judge := func(marked bool) func(sensitivity.Origin) sensitivity.Held {
 		a := sensitivity.Asset{MRN: mrn, Name: "jobs", Columns: []sensitivity.Column{{Name: "état"}, {Name: "status"}}}

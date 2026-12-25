@@ -11,6 +11,7 @@ import (
 )
 
 func TestAJoinTheStatementHasIsNotTold(t *testing.T) {
+	t.Parallel()
 	one := foundJoin("customer_id", "shop.customers")
 	two := foundJoin("customer_id", "shop.customers", func(j *KnownJoin) {
 		j.Columns, j.ToColumns = []string{"customer_id", "shop"}, []string{"id", "shop"}
@@ -47,6 +48,7 @@ func TestAJoinTheStatementHasIsNotTold(t *testing.T) {
 }
 
 func TestATableThatRefersToItself(t *testing.T) {
+	t.Parallel()
 	const own = "mrn://asset/table/postgresql/db.shop.categories"
 	found := Table{MRN: own}.WithJoins([]KnownJoin{foundJoin("parent_id", "shop.categories")})
 	declared := Table{MRN: own, References: []asset.ForeignKey{{Columns: []string{"parent_id"}, ReferencedTable: "categories", ReferencedColumns: []string{"id"}}}}
@@ -68,6 +70,7 @@ func TestATableThatRefersToItself(t *testing.T) {
 }
 
 func TestReadingAStatementTakesTimeThatGrowsWithIt(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{strings.Repeat("from a, ", 40000), strings.Repeat("a = ", 80000), strings.Repeat("using (", 40000), strings.Repeat("a.", 100000), "from " + strings.Repeat("a, ", 100000)} {
 		readStatement(s)
 	}

@@ -36,6 +36,7 @@ func (b *joinBench) daily(days int) int {
 }
 
 func TestAServerStoppedWhileCountingCountsTheRestSoon(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.unused()
 	ctx, stop := context.WithCancel(context.Background())
@@ -53,6 +54,7 @@ func TestAServerStoppedWhileCountingCountsTheRestSoon(t *testing.T) {
 }
 
 func TestASourceThatDidNotAnswerOnceIsCountedAtTheNextRun(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.unused()
 	b.source.answer = func(statement string) error {
@@ -67,6 +69,7 @@ func TestASourceThatDidNotAnswerOnceIsCountedAtTheNextRun(t *testing.T) {
 }
 
 func TestSlowCountsDoNotKeepTheRestFromBeingCounted(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	// Three tables listed before orders whose joins are too slow to count
 	for i := range 3 {
@@ -85,6 +88,7 @@ func TestSlowCountsDoNotKeepTheRestFromBeingCounted(t *testing.T) {
 }
 
 func TestAMarkTakenBackBringsTheJoinBack(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.unused()
 	b.check()
@@ -97,6 +101,7 @@ func TestAMarkTakenBackBringsTheJoinBack(t *testing.T) {
 }
 
 func TestADeclaredKeyThatIsDroppedLeavesTheJoinToBeFound(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.unused()
 	b.check()
@@ -108,6 +113,7 @@ func TestADeclaredKeyThatIsDroppedLeavesTheJoinToBeFound(t *testing.T) {
 }
 
 func TestEveryTableOfALargeSourceHasItsTurn(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	// 210 tables with two references each, listed before orders
 	for i := range 210 {
@@ -120,6 +126,7 @@ func TestEveryTableOfALargeSourceHasItsTurn(t *testing.T) {
 }
 
 func TestAGuessOnFourValuesNeedsTwoAuthors(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.exec("DELETE FROM shop.shops WHERE id > 4")
 	b.exec("UPDATE shop.orders SET shop_id = shop_id % 4 + 1")
@@ -141,6 +148,7 @@ func TestAGuessOnFourValuesNeedsTwoAuthors(t *testing.T) {
 }
 
 func TestASourceThatLetsMarmotReadLaterIsCountedThen(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.unused()
 	b.source.answer = func(string) error { return dataquery.ErrCheckFailed }
@@ -152,6 +160,7 @@ func TestASourceThatLetsMarmotReadLaterIsCountedThen(t *testing.T) {
 }
 
 func TestWhatChangesDuringACountIsNotToldAsItWas(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(b *joinBench){
 		"the other table is dropped":  func(b *joinBench) { b.exec("DELETE FROM assets WHERE id = $1", b.customers.ID) },
 		"the table is dropped":        func(b *joinBench) { b.exec("DELETE FROM assets WHERE id = $1", b.shops.ID) },
@@ -182,6 +191,7 @@ func TestWhatChangesDuringACountIsNotToldAsItWas(t *testing.T) {
 }
 
 func TestTwoServersCountOnce(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	// A second server is another checker on the same database
 	second := &database{db: b.db, tables: b.source.tables}
@@ -199,6 +209,7 @@ func TestTwoServersCountOnce(t *testing.T) {
 }
 
 func TestAnotherPlaceStandsInForOneThatIsGone(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	place := b.table("open_orders", "id integer")
 	first, other := b.places("shop_id"), b.places("shop_id")

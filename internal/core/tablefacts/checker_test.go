@@ -155,6 +155,7 @@ func (b *bench) stored(a *asset.Asset) (n int) {
 }
 
 func TestAPipelineRunMeasuresATable(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	orders := b.table("orders", "id integer!", "status text", "shipped_at timestamp", "customer_email text", "note text")
 	b.exec(`INSERT INTO shop.orders SELECT n, CASE WHEN n <= 70 THEN 'paid' WHEN n <= 90 THEN 'open' WHEN n <= 93 THEN 'lost' END, CASE WHEN n > 35 THEN now() END, 'ada' || n || '@example.com', 'x' FROM generate_series(1, 100) n`)
@@ -188,6 +189,7 @@ func TestAPipelineRunMeasuresATable(t *testing.T) {
 }
 
 func TestSwitchingItOffForgetsWhatWasMeasured(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("orders", "status text")
 	b.exec(`INSERT INTO shop.orders SELECT 'paid' FROM generate_series(1, 20)`)
@@ -205,6 +207,7 @@ func (b *bench) part(whole, part *asset.Asset) {
 }
 
 func TestWhatIsMarkedOnAPartitionHoldsItsTable(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	whole, part := b.table("events", "status text", "stage text"), b.table("events_1", "status text", "stage text")
 	b.source.tables = b.source.tables[:1]
@@ -221,6 +224,7 @@ func TestWhatIsMarkedOnAPartitionHoldsItsTable(t *testing.T) {
 }
 
 func TestOnlyTheKindsOfATableAboutCustomersAreCounted(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	orders := b.table("customer_orders", "id integer", "status text", "city text", "note text", "ship_name text", "placed_at timestamp", "grade text")
 	b.exec(`INSERT INTO shop.customer_orders SELECT n, CASE WHEN n <= 60 THEN 'paid' WHEN n <= 109 THEN 'lost' END, 'Leeds', 'call Ada', 'Ada', now(), 'a' FROM generate_series(1, 120) n`)
@@ -238,6 +242,7 @@ func TestOnlyTheKindsOfATableAboutCustomersAreCounted(t *testing.T) {
 }
 
 func TestATableRenamedAfterCustomersKeepsOnlyWhatItMay(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("orders", "status text", "size text", "state text")
 	b.exec(`INSERT INTO shop.orders SELECT CASE WHEN n <= 60 THEN 'paid' ELSE 'lost' END, 'xl', 'open' FROM generate_series(1, 90) n`)
@@ -252,6 +257,7 @@ func TestATableRenamedAfterCustomersKeepsOnlyWhatItMay(t *testing.T) {
 }
 
 func TestATableNobodyQueriesIsMeasuredOnceAMonthAndNeverExpires(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	quietOne, busy := b.table("suppliers", "status text"), b.table("orders", "status text")
 	for _, name := range []string{"suppliers", "orders"} {
@@ -270,6 +276,7 @@ func TestATableNobodyQueriesIsMeasuredOnceAMonthAndNeverExpires(t *testing.T) {
 }
 
 func TestNoMoreThanTwoHundredTables(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	tables := b.many(maxTables+3, "t%03d")
 	b.exec("UPDATE assets SET name = 'patients' WHERE id = $1", tables[0].ID)
@@ -283,6 +290,7 @@ func TestNoMoreThanTwoHundredTables(t *testing.T) {
 }
 
 func TestNothingIsAskedWhereItIsSwitchedOff(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	b.table("orders", "status text")
 	b.source.off = true
@@ -291,6 +299,7 @@ func TestNothingIsAskedWhereItIsSwitchedOff(t *testing.T) {
 }
 
 func TestWhatIsMarkedLaterIsForgotten(t *testing.T) {
+	t.Parallel()
 	for name, mark := range map[string]func(b *bench, a *asset.Asset){
 		"a column marked": func(b *bench, a *asset.Asset) {
 			b.exec(`INSERT INTO asset_field_annotations (asset_id, field_path, pii) VALUES ($1, 'status', true)`, a.ID)
@@ -322,6 +331,7 @@ func TestWhatIsMarkedLaterIsForgotten(t *testing.T) {
 }
 
 func TestASensitiveTableIsNeverRead(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("patients", "status text", "diagnosis text")
 	_, err := b.assets.AddTag(context.Background(), a.ID, "confidential")
@@ -331,6 +341,7 @@ func TestASensitiveTableIsNeverRead(t *testing.T) {
 }
 
 func TestNamesAndLongListsAreNoCategories(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("tickets", "channel text", "assigned_agent text", "region text", "type text", "priority integer", "source text")
 	b.exec(`INSERT INTO shop.tickets SELECT CASE n % 3 WHEN 0 THEN 'Ada Lovelace' WHEN 1 THEN 'Grace Hopper' ELSE 'web' END, 'Alan Turing', 'region ' || (n % 60), 'a sentence that somebody wrote and that goes on for long', n % 2, CASE n % 4 WHEN 0 THEN 'Ada Lovelace' WHEN 1 THEN 'web' WHEN 2 THEN 'email' ELSE 'phone' END FROM generate_series(1, 6000) n`)
@@ -354,6 +365,7 @@ func TestNamesAndLongListsAreNoCategories(t *testing.T) {
 }
 
 func TestASourceThatIsSlowOrBreaks(t *testing.T) {
+	t.Parallel()
 	five := func(b *bench) (out []*asset.Asset) {
 		for _, n := range []string{"a", "b", "c", "d", "e"} {
 			out = append(out, b.table(n, "status text"))
@@ -432,6 +444,7 @@ func TestASourceThatIsSlowOrBreaks(t *testing.T) {
 }
 
 func TestOnlyTwentyTablesARun(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	for i := range 25 {
 		b.table(fmt.Sprintf("t%d", i), "note text")
@@ -447,6 +460,7 @@ func TestOnlyTwentyTablesARun(t *testing.T) {
 }
 
 func TestOnlyOneServerChecksASource(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	b.table("a", "note text")
 	b.source.answer = func(string) error {
@@ -474,6 +488,7 @@ func TestARunThatEndedWellWakesTheChecker(t *testing.T) {
 }
 
 func TestMeasuredValuesBesideAResult(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.table("orders", "status text", "note text")
 	b.exec(`INSERT INTO shop.orders SELECT 'paid' FROM generate_series(1, 20)`)

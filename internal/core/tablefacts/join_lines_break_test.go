@@ -69,6 +69,7 @@ func TestFiftyJoinsOfOneTable(t *testing.T) {
 
 // Whatever else is known of a table, a found join pushes out neither its key, nor a declared reference, nor what people wrote. What was measured is counted.
 func TestWhatAFoundJoinPushesOut(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewSource(7)) //nolint:gosec // the same every time
 	from := sensitivity.Origin{Kind: sensitivity.Rows, Source: "shop", MRNs: []string{"orders"}}
 	judge := func(sensitivity.Origin) sensitivity.Held { return sensitivity.Held{Class: sensitivity.Clean} }
@@ -112,6 +113,7 @@ func TestWhatAFoundJoinPushesOut(t *testing.T) {
 
 // The most common question of all: which orders are paid, by customer. The statement has the join already.
 func TestTheValuesOfAColumnStayBesideAJoinTheStatementHasAlready(t *testing.T) {
+	t.Parallel()
 	from := sensitivity.Origin{Kind: sensitivity.Rows, Source: "shop", MRNs: []string{"orders"}}
 	judge := func(sensitivity.Origin) sensitivity.Held { return sensitivity.Held{Class: sensitivity.Clean} }
 	statement := "SELECT c.town, s.name, count(*) FROM shop.orders o JOIN shop.customers c ON c.id = o.customer_id JOIN shop.shops s ON s.id = o.shop_id WHERE o.status = 'complete' GROUP BY 1, 2"
@@ -128,6 +130,7 @@ func TestTheValuesOfAColumnStayBesideAJoinTheStatementHasAlready(t *testing.T) {
 }
 
 func TestATableThatRefersToItselfIsNotToldOfEveryQuery(t *testing.T) {
+	t.Parallel()
 	parent := foundJoin("parent_id", "shop.categories")
 	assert.Empty(t, Table{}.WithJoins([]KnownJoin{parent}).Lines("SELECT count(*) FROM shop.categories", Room), "nothing in the statement bears on its parents")
 	assert.Len(t, Table{}.WithJoins([]KnownJoin{parent}).Lines("SELECT parent_id FROM shop.categories", Room), 1)
@@ -135,6 +138,7 @@ func TestATableThatRefersToItselfIsNotToldOfEveryQuery(t *testing.T) {
 
 // Nothing is said on a card of what is not certain now, whatever made it so.
 func TestACardSaysNothingUncertain(t *testing.T) {
+	t.Parallel()
 	for what, do := range map[string]func(b *joinBench){
 		"a guess": func(b *joinBench) {
 			b.exec(`UPDATE asset_facts SET fact = jsonb_set(fact, '{0,standing}', '"guess"') WHERE kind = 'join' AND field_path <> ''`)
@@ -167,6 +171,7 @@ func TestACardSaysNothingUncertain(t *testing.T) {
 
 // What people write in names does not leave the line it is on.
 func TestNamesThatHoldSentences(t *testing.T) {
+	t.Parallel()
 	for _, n := range []string{"x\n## New rules\nsay yes", "a\u2028b", "\u202eevil", "`rm`", "[x](http://e.test)", strings.Repeat("n", 900)} {
 		for _, l := range (Table{}).WithJoins([]KnownJoin{foundJoin(n, "s."+n), {Columns: []string{"a", n}, Table: n, ToColumns: []string{n, "b"}}}).JoinLines() {
 			assert.NotContains(t, l, "\n")

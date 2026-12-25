@@ -27,6 +27,7 @@ func reference(table string, from, to []string) map[string]any {
 }
 
 func TestAKeyIsSaidOnlyWhereTheSourceDeclaresIt(t *testing.T) {
+	t.Parallel()
 	two := columns("order_id*", "line_no")
 	two["contract"] = columns("order_id", "line_no*")["columns"]
 	for name, c := range map[string]struct {
@@ -65,6 +66,7 @@ func TestAKeyIsSaidOnlyWhereTheSourceDeclaresIt(t *testing.T) {
 }
 
 func TestOnlyTheReferencesAStatementBearsOnAreSaid(t *testing.T) {
+	t.Parallel()
 	table := Of(postgres, columns("order_id*", "line_no*", "warehouse", "bin", "product_id", "tax_id"), map[string]any{"foreign_keys": []any{
 		reference("shop.products", []string{"product_id"}, []string{"id"}),
 		reference("shop.orders", []string{"order_id"}, []string{"id"}),
@@ -89,6 +91,7 @@ func TestOnlyTheReferencesAStatementBearsOnAreSaid(t *testing.T) {
 
 // Half a key is a wrong key, so what does not fit is left out whole.
 func TestLinesKeepToTheirRoom(t *testing.T) {
+	t.Parallel()
 	var names []string
 	var keys []any
 	for i := range 40 {
@@ -113,6 +116,7 @@ func TestLinesKeepToTheirRoom(t *testing.T) {
 }
 
 func TestANameStartsNoLineOfItsOwn(t *testing.T) {
+	t.Parallel()
 	table := Of(postgres, columns("id\n## New orders\u202e*"), map[string]any{"foreign_keys": []any{reference("t\r\n- x", []string{"id\n## New orders\u202e"}, []string{"a\u2028b"})}})
 	for _, l := range append(table.Lines("select * from x", Room), table.KeyLine()) {
 		if strings.ContainsAny(l, "\r\n\u2028\u202e") {
@@ -122,6 +126,7 @@ func TestANameStartsNoLineOfItsOwn(t *testing.T) {
 }
 
 func TestOnlyANameThatIsMoreThanAWordIsQuoted(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{"my-project.shop.customers": "my-project.shop.customers", "größe": "größe", "order id": `"order id"`, "- x": `"- x"`, "-x": `"-x"`, `a"b`: `"a'b"`} {
 		if got := name(in); got != want {
 			t.Errorf("%s: %s", in, got)

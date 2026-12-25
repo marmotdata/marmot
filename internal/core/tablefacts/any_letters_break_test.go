@@ -31,6 +31,7 @@ func (b *bench) emptyRows(table, column string) (n int64) {
 
 // Each count is that of its own column, in one statement for the whole table, and no value of any of them is asked for.
 func TestCountsOfColumnsOfAnyLettersAreRight(t *testing.T) {
+	t.Parallel()
 	columns := []string{"closed_at", "état", "etat", "êtat", "Étape", "größe", "статус", "Заказ №2", "状态", "金额_2", "ステータス", "상태", "الحالة", "סטטוס", "स्थिति", "สถานะ", "trạng_thái", "դաշտ", "ველი", "date de création", "état  du  client", "ŻÓŁĆ", "note", strings.Repeat("д", 31), strings.Repeat("状", 21)}
 	left := map[string]bool{"Заказ №2": true}
 	b := newBench(t)
@@ -64,6 +65,7 @@ func TestCountsOfColumnsOfAnyLettersAreRight(t *testing.T) {
 
 // Names that differ in capitals or in how an accent is typed are never taken for each other, and the rest of the table is counted.
 func TestLikeNamesOfAnyLettersAreNotMixedUp(t *testing.T) {
+	t.Parallel()
 	const apart = "e\u0301tat"
 	for i, c := range []struct{ columns, counted []string }{
 		{[]string{"état", "ÉTAT", "größe", "closed_at"}, []string{"größe", "closed_at"}},
@@ -106,6 +108,7 @@ func namesInPlainLetters(statement, name string) bool {
 }
 
 func TestNamesInPlainLettersAreFoundAsBefore(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: the same names every time
 	parts := []string{"a", "b", "ab", "aba", "_", "1", " ", ".", `"`, "`", "'", ",", "(", "-", "$", "#", "\n"}
 	made := func(n int) string {
@@ -130,6 +133,7 @@ func TestNamesInPlainLettersAreFoundAsBefore(t *testing.T) {
 }
 
 func TestWhatIsSaidOfAColumnOfAnyLetters(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	columns := []string{"état", "état client", "الحالة", "状态"}
 	a := b.named("jobs", columns...)

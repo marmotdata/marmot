@@ -85,6 +85,7 @@ func (b *joinBench) counts() (n int) {
 }
 
 func TestARunFindsTheJoinsOfATable(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.check()
 	told := b.told()
@@ -107,6 +108,7 @@ func TestARunFindsTheJoinsOfATable(t *testing.T) {
 }
 
 func TestPeoplesSQLSettlesAJoin(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.seen = []joinfinder.Seen{b.places("shop_id")}
 	b.check()
@@ -138,6 +140,7 @@ func TestPeoplesSQLSettlesAJoin(t *testing.T) {
 }
 
 func TestAWitnessThatIsGoneTellsNothing(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	place := b.table("open_orders", "id integer")
 	seen := b.places("shop_id")
@@ -150,6 +153,7 @@ func TestAWitnessThatIsGoneTellsNothing(t *testing.T) {
 }
 
 func TestATableNobodyQueriesIsSettledDailyAndCountedMonthly(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	for i := range b.source.tables {
 		b.source.tables[i].Queries = 0
@@ -168,6 +172,7 @@ func TestATableNobodyQueriesIsSettledDailyAndCountedMonthly(t *testing.T) {
 }
 
 func TestWhatNoLongerFitsAJoinIsDeleted(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(b *joinBench){
 		"the other table is gone":  func(b *joinBench) { b.exec("DELETE FROM assets WHERE id = $1", b.customers.ID) },
 		"its column has a type":    func(b *joinBench) { b.schema(b.customers, "id text!") },
@@ -202,6 +207,7 @@ func (b *joinBench) schema(a *asset.Asset, columns ...string) {
 }
 
 func TestWhatIsNotCountedForAJoin(t *testing.T) {
+	t.Parallel()
 	big := int64(maxTableRows + 1)
 	for name, c := range map[string]struct {
 		change func(b *joinBench)
@@ -233,6 +239,7 @@ func TestWhatIsNotCountedForAJoin(t *testing.T) {
 }
 
 func TestATableThatMayNotBeReadStandsInTheWay(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	other := b.joinTable("customer", "id integer!", "town text")
 	b.exec(`UPDATE assets SET tags = '{pii}' WHERE id = $1`, other.ID)
@@ -241,6 +248,7 @@ func TestATableThatMayNotBeReadStandsInTheWay(t *testing.T) {
 }
 
 func TestACountThatFailsLeavesWhatIsKnown(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.check()
 	require.Contains(t, b.told(), "customer_id")
@@ -265,6 +273,7 @@ func TestACountThatFailsLeavesWhatIsKnown(t *testing.T) {
 }
 
 func TestASourceSwitchedOffKeepsNoJoin(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.check()
 	require.NotEmpty(t, b.told())
@@ -276,6 +285,7 @@ func TestASourceSwitchedOffKeepsNoJoin(t *testing.T) {
 }
 
 func TestAJoinIsToldOnlyWhileTheSourceOfBothTablesIsChecked(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.check()
 	off := `UPDATE ingestion_schedules SET check_tables = false WHERE name = `
@@ -305,6 +315,7 @@ func TestAJoinIsToldOnlyWhileTheSourceOfBothTablesIsChecked(t *testing.T) {
 }
 
 func TestTheColumnsOfASiblingKey(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	payments := b.joinTable("payments", "id integer!", "customer_id integer")
 	b.exec(`UPDATE assets SET metadata = '{"schema": "shop", "foreign_keys": [{"columns": ["customer_id"], "referenced_table": "shop.customers", "referenced_columns": ["id"]}]}' WHERE id = $1`, payments.ID)
@@ -314,6 +325,7 @@ func TestTheColumnsOfASiblingKey(t *testing.T) {
 }
 
 func TestMergedCounts(t *testing.T) {
+	t.Parallel()
 	row := func(at int, standings ...joinfinder.Standing) joinRow {
 		r := joinRow{assetID: "orders", columns: []string{"customer_id"}, at: time.Unix(int64(at), 0)}
 		for i, s := range standings {
@@ -353,6 +365,7 @@ func (b *joinBench) timesOut(from ...string) {
 }
 
 func TestOneSlowJoinHoldsBackNoOther(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.source.answer = func(statement string) error {
 		if isJoinCount(statement) && strings.Contains(statement, "shop.shops") {
@@ -370,6 +383,7 @@ func TestOneSlowJoinHoldsBackNoOther(t *testing.T) {
 }
 
 func TestAJoinSoonTooOldIsCountedBeforeAnythingNew(t *testing.T) {
+	t.Parallel()
 	first := func(b *joinBench) string {
 		i := slices.IndexFunc(b.source.asked, isJoinCount)
 		require.GreaterOrEqual(b, i, 0)
@@ -390,6 +404,7 @@ func TestAJoinSoonTooOldIsCountedBeforeAnythingNew(t *testing.T) {
 }
 
 func TestACountThatKeepsFailingDoesNotGoFirstEveryDay(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	orders := &joinfinder.Table{ID: "orders"}
 	key := keyOf(orders, []string{"customer_id"})
@@ -404,6 +419,7 @@ func TestACountThatKeepsFailingDoesNotGoFirstEveryDay(t *testing.T) {
 }
 
 func TestTheRunEndsAfterThreeSlowCountsInARow(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	var logs []string
 	for i := range 5 {
@@ -428,6 +444,7 @@ func TestTheRunEndsAfterThreeSlowCountsInARow(t *testing.T) {
 }
 
 func TestARunThatBrokeOffGoesOnAtTheNext(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.source.answer = func(statement string) error {
 		if isJoinCount(statement) {
@@ -484,6 +501,7 @@ func TestARunWhoseTimeIsOverIsNotMadeAgainAtOnce(t *testing.T) {
 }
 
 func TestAServerThatStopsGoesOnAtTheNextRun(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	ctx, stop := context.WithCancel(context.Background())
 	b.source.answer = func(statement string) error {
@@ -514,6 +532,7 @@ func TestAServerThatStopsGoesOnAtTheNextRun(t *testing.T) {
 }
 
 func TestASourceIsAskedSoMuchADayHoweverManyRunsItHas(t *testing.T) {
+	t.Parallel()
 	b := often(t, 1)
 	broken := func(statement string) error {
 		if isJoinCount(statement) {
@@ -541,6 +560,7 @@ func TestASourceIsAskedSoMuchADayHoweverManyRunsItHas(t *testing.T) {
 }
 
 func TestCountsThatCannotBeKeptAreNotMadeAgainAtOnce(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.exec(`CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'the disk is full'; END $$`)
 	b.exec(`CREATE TRIGGER no BEFORE INSERT ON asset_facts FOR EACH ROW WHEN (NEW.kind = 'join' AND NEW.field_path <> '') EXECUTE FUNCTION no()`)
@@ -554,6 +574,7 @@ func TestCountsThatCannotBeKeptAreNotMadeAgainAtOnce(t *testing.T) {
 }
 
 func TestTheTablesUsedMostAreLookedAtUntilThereAreTooManyColumns(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	ts := JoinReader{b.reader}.tables()
 	for most, want := range map[int]int{1: 0, 2: 1, 3: 2, 5: 2, 6: 3} {
@@ -598,6 +619,7 @@ func waysToMark() map[string]func(b *joinBench, a *asset.Asset, column string) {
 }
 
 func TestAMarkOnEitherSideOfATableThatRefersToItself(t *testing.T) {
+	t.Parallel()
 	for name, mark := range waysToMark() {
 		for _, column := range []string{"id", "parent_category_id"} {
 			t.Run(name+" "+column, func(t *testing.T) {
@@ -631,6 +653,7 @@ func TestAMarkOnEitherSideOfATableThatRefersToItself(t *testing.T) {
 }
 
 func TestAMarkIsHeededFromTheNextStatementOn(t *testing.T) {
+	t.Parallel()
 	for name, mark := range waysToMark() {
 		t.Run(name, func(t *testing.T) {
 			b := newJoinBench(t)
@@ -647,6 +670,7 @@ func TestAMarkIsHeededFromTheNextStatementOn(t *testing.T) {
 }
 
 func TestASourceWithoutTablesOrWithAnotherPluginKeepsNoJoin(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(b *joinBench){
 		"no tables": func(b *joinBench) { b.source.tables = nil },
 		"another plugin": func(b *joinBench) {
@@ -680,6 +704,7 @@ func (f failingMarks) ListFieldAnnotationsOf(ctx context.Context, ids []string) 
 }
 
 func TestAnErrorAboutATableSomebodyMayNotViewIsNotTold(t *testing.T) {
+	t.Parallel()
 	b := newJoinBench(t)
 	b.check()
 	require.NotEmpty(t, b.told())
