@@ -33,6 +33,20 @@ func readIn(t modelconn.Turn) []readFrom {
 	return out
 }
 
+// owed is what a model still has to hear of its calls, without those results that neither it nor the model the rule goes on with may be given. One of them would have the whole message refused, with the results that may go.
+func (s *Service) owed(ctx context.Context, chat modelconn.Session, results []modelconn.Result) []modelconn.Result {
+	out := slices.Clone(results)
+	for i, r := range out {
+		if !needsLookup(r.From) {
+			continue
+		}
+		if h := chat.Classify(ctx, r.From); h.Class != sensitivity.Clean && !s.models.MayGoOn(ctx, chat.Connection().ID, h) {
+			out[i].Content, out[i].From = notSent, byMarmot
+		}
+	}
+	return out
+}
+
 // told is where the looks at columns came from that the model may be told of.
 func (t *turnRows) told() sensitivity.Origin {
 	return withLooks(byMarmot, slices.DeleteFunc(slices.Clone(t.listed), func(o sensitivity.Origin) bool { return !t.mayHave(o, true) })...)

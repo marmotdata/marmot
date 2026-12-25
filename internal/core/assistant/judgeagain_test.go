@@ -302,3 +302,30 @@ func TestANoteOnTheFiguresOfAnAnswerIsRecorded(t *testing.T) {
 	assert.Empty(t, last.Find("nearest a result gives"))
 	assert.NotEmpty(t, last.Find("There were 9 sent orders."), "what the person saw stays")
 }
+
+// A result that waits for its model, here beside a change to decide on, is judged by itself when it goes.
+func TestAResultStillOwedIsLeftOutByItself(t *testing.T) {
+	reply := queriesOf(map[string]string{"depots": depotsSQL, "states": statesSQL})
+	reply.Calls = append(reply.Calls, call("change", toolCallAPI, map[string]any{"operation": "putAssetsID", "path_params": map[string]string{"id": "a1"},
+		"body": map[string]any{"user_description": "Orders placed online."}, "reason": "Describe the table."}))
+	m := &llmtest.Recorder{Protocol: "a", Answer: llmtest.Script(reply, answer("Done."), answer("Fine."))}
+	h := newHarness(t, PlanLimits{})
+	h.use(m, "outside")
+	gate := shopOf(t, h, readRows(), depotsSQL, statesSQL)
+	h.svc.models = outside{judged{h.models, sensitivity.NewClassifier(gate)}}
+	e := &events{}
+	require.NoError(t, h.svc.Send(t.Context(), h.alice, "", "Read both and describe the table.", nil, e))
+	tagged(gate)
+	require.NoError(t, h.svc.Decide(t.Context(), h.alice, pendingAction(t, e).ID, true, e))
+	sent := m.Requests()
+	last := sent[len(sent)-1]
+	assert.Empty(t, last.Find("Canary Wharf"))
+	got := map[string]string{}
+	for _, r := range last.Turn.Results {
+		got[r.CallID] = r.Content
+	}
+	assert.Len(t, got, 3)
+	assert.Equal(t, notSent, got["depots"])
+	assert.Contains(t, got["states"], "| sent | 9 |")
+	assert.Empty(t, messagesOf(t, e, "error"))
+}

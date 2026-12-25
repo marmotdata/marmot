@@ -990,6 +990,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 	if told {
 		s.notice(saveCtx, convID, movedNotice(conn.Name, foreign)+decided.moved(moved), sink)
 	}
+	turn.Results = s.owed(saveCtx, chat, turn.Results)
 	if foreign {
 		if turn, before, err = s.carryOver(saveCtx, convID, state, turn, q, told || judgedOut, sink); err != nil {
 			return giveUp(err)
