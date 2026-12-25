@@ -477,7 +477,9 @@
 			json<{ total: number }>('/glossary/list?limit=1'),
 			json<{ total: number }>('/products/list?limit=1'),
 			json<{ total: number }>('/users?limit=1'),
-			canQuery ? listQueryHistory({ limit: 8 }).catch(() => null) : Promise.resolve(null),
+			canQuery
+				? listQueryHistory({ without_marmot: true, limit: 8 }).catch(() => null)
+				: Promise.resolve(null),
 			canQuery ? getQueryStats(dayAgo).catch(() => null) : Promise.resolve(null),
 			canQuery ? getQueryStats(twoDaysAgo, dayAgo).catch(() => null) : Promise.resolve(null),
 			canQuery ? getQueryStats(weekAgo).catch(() => null) : Promise.resolve(null),

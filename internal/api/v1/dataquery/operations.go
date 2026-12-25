@@ -270,6 +270,7 @@ func (h *Handler) query(w http.ResponseWriter, r *http.Request) {
 // @Param    principal_id query string false "Principal ID"
 // @Param    mine query bool false "Only the caller's own queries"
 // @Param    client query string false "Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
+// @Param    without_marmot query bool false "Leave out what Marmot ran by itself, such as counting what a table holds"
 // @Param    from query string false "Only queries started at or after this time (RFC 3339)"
 // @Param    to query string false "Only queries started before this time (RFC 3339)"
 // @Param    q query string false "Matches the caller, agent, service account, source, statement or a referenced MRN"
@@ -321,6 +322,7 @@ func (h *Handler) historyFilter(w http.ResponseWriter, r *http.Request) (dataque
 		MRN:           q.Get("mrn"),
 		Origin:        q.Get("origin"),
 		Clients:       splitList(q.Get("client")),
+		WithoutMarmot: q.Get("without_marmot") == "true",
 		Search:        q.Get("q"),
 		Limit:         limit,
 		Offset:        offset,
@@ -373,6 +375,7 @@ const exportMax = 100_000
 // @Param    reason query string false "Outcome reason"
 // @Param    origin query string false "Only queries with this origin"
 // @Param    client query string false "Comma-separated clients"
+// @Param    without_marmot query bool false "Leave out what Marmot ran by itself"
 // @Param    from query string false "RFC 3339"
 // @Param    to query string false "RFC 3339"
 // @Param    q query string false "Search"

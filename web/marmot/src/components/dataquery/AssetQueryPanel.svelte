@@ -43,7 +43,11 @@
 		loading = true;
 		error = '';
 		// The tiles are a summary on top of the list, so a failure to load them leaves the list usable.
-		Promise.all([listQueryHistory({ mrn, limit: 25 }), getAssetQueryStats(mrn).catch(() => null)])
+		// The tab is for how people use the table, and the query audit keeps what Marmot ran by itself.
+		Promise.all([
+			listQueryHistory({ mrn, without_marmot: true, limit: 25 }),
+			getAssetQueryStats(mrn).catch(() => null)
+		])
 			.then(([data, s]) => {
 				queries = data.queries;
 				total = data.total;

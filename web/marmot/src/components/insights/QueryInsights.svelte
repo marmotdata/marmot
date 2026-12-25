@@ -145,7 +145,8 @@
 		recentLoading = true;
 		recentError = '';
 		try {
-			recent = (await listQueryHistory({ from: from.toISOString(), limit: RECENT_LIMIT })).queries;
+			const filter = { from: from.toISOString(), without_marmot: true, limit: RECENT_LIMIT };
+			recent = (await listQueryHistory(filter)).queries;
 		} catch {
 			recent = [];
 			recentError = m.insights_recent_error();

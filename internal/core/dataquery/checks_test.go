@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
@@ -228,6 +229,28 @@ func TestWhatChecksReadTodayIsKnownAfterARestart(t *testing.T) {
 	read, err := checksReadToday(ctx, db, ids[0])
 	require.NoError(t, err)
 	assert.Equal(t, int64(12), read)
+}
+
+func TestWhatMarmotRanCanBeLeftOutOfTheLog(t *testing.T) {
+	repo := NewPostgresRepository(pgtest.TempDB(t))
+	ctx := context.Background()
+	const table = "mrn://asset/table/postgresql/shop.orders"
+	for _, who := range []string{PrincipalMarmot, "user"} {
+		q := &Query{PrincipalType: who, PrincipalID: who, AuditSubject: who, Client: ClientAPI, SourceName: "shop", Statement: "SELECT 1", ReferencedMRNs: []string{table}, Decision: DecisionAllowed, Status: StatusRunning}
+		require.NoError(t, repo.CreateQuery(ctx, q))
+		require.NoError(t, repo.CompleteQuery(ctx, q.ID, QueryOutcome{Status: StatusCompleted}))
+	}
+	_, all, err := repo.ListQueries(ctx, QueryFilter{MRN: table, Limit: 10})
+	require.NoError(t, err)
+	assert.Equal(t, 2, all, "the audit keeps them")
+	list, total, err := repo.ListQueries(ctx, QueryFilter{MRN: table, WithoutMarmot: true, Limit: 10})
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	require.Len(t, list, 1)
+	assert.Equal(t, "user", list[0].PrincipalType)
+	stats, err := repo.AssetStats(ctx, table, StatsFilter{From: time.Now().Add(-24 * time.Hour), To: time.Now().Add(time.Hour)})
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), stats.Queries, "the number on the tab is of the same queries")
 }
 
 func TestACheckOfAFileAnotherProgramHoldsWaits(t *testing.T) {

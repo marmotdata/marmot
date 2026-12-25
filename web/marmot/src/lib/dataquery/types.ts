@@ -158,6 +158,8 @@ export interface QueryHistoryFilter {
 	mine?: boolean;
 	// Comma-separated clients to include, such as mcp,cli
 	client?: string;
+	// Leaves out what Marmot ran by itself, such as counting what a table holds
+	without_marmot?: boolean;
 	// RFC 3339 bounds on when the query started
 	from?: string;
 	to?: string;

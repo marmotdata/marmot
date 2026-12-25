@@ -147,6 +147,8 @@ type QueryFilter struct {
 	Reason  string
 	// Clients keeps only queries from these clients, such as mcp and cli
 	Clients []string
+	// WithoutMarmot leaves out what Marmot ran by itself, which is nobody's use of a table.
+	WithoutMarmot bool
 	// From and To bound when the query started; either may be zero
 	From time.Time
 	To   time.Time
@@ -377,6 +379,9 @@ func queryWhere(filter QueryFilter, read []string) (string, []any) {
 	}
 	if len(filter.Clients) > 0 {
 		where += ` AND client = ANY(` + arg(filter.Clients) + `)`
+	}
+	if filter.WithoutMarmot {
+		where += ` AND principal_type <> ` + arg(PrincipalMarmot)
 	}
 	if filter.Decision != "" {
 		where += ` AND decision = ` + arg(filter.Decision)
