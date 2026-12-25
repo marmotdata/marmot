@@ -149,7 +149,7 @@ func proveQuery(t *testing.T, p *proof) {
 		"in a subquery":  "SELECT note FROM parcels WHERE id IN (SELECT id FROM guests)",
 		"under a name":   "WITH g AS (SELECT note FROM guests) SELECT note FROM parcels UNION ALL SELECT note FROM g",
 		"through a view": "SELECT note FROM everybody",
-		"in a function":  "SELECT note, query_to_xml('select * from guests', true, false, '') FROM parcels",
+		"in a function":  "SELECT note, table_to_xml('guests', true, false, '') FROM parcels",
 		"by a comment":   "SELECT note FROM parcels /* */ UNION ALL TABLE guests",
 		"in another way": "SELECT note FROM shop.parcels UNION ALL SELECT note FROM parcels",
 	} {

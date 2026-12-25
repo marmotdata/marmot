@@ -15,7 +15,7 @@ func TestFunctionsThatChangeTheServer(t *testing.T) {
 		pg_backup_start pg_backup_stop pg_start_backup pg_stop_backup pg_create_restore_point pg_switch_wal pg_promote pg_wal_replay_pause pg_wal_replay_resume pg_export_snapshot
 		pg_log_backend_memory_contexts pg_log_standby_snapshot pg_rotate_logfile pg_reload_conf pg_cancel_backend pg_terminate_backend
 		pg_stat_reset pg_stat_reset_shared pg_stat_reset_backend_stats pg_stat_statements_reset pg_stat_force_next_flush pg_clear_attribute_stats pg_clear_relation_stats pg_restore_attribute_stats pg_restore_relation_stats
-		pg_import_system_collations pg_nextoid pg_stop_making_pinned_objects pg_extension_config_dump binary_upgrade_set_next_pg_type_oid binary_upgrade_create_empty_extension brin_summarize_range brin_summarize_new_values brin_desummarize_range gin_clean_pending_list lowrite`) {
+		pg_import_system_collations pg_nextoid pg_stop_making_pinned_objects pg_extension_config_dump binary_upgrade_set_next_pg_type_oid binary_upgrade_create_empty_extension brin_summarize_range brin_summarize_new_values brin_desummarize_range gin_clean_pending_list lowrite pg_lock_status`) {
 		assert.Error(t, CheckReadOnly("SELECT "+name+"()"), name)
 		assert.Error(t, CheckReadOnly("SELECT * FROM pg_catalog."+name+"('a')"), name)
 	}
@@ -29,6 +29,27 @@ func TestFunctionsThatReadTheServer(t *testing.T) {
 		assert.NoError(t, CheckReadOnly("SELECT "+call), call)
 	}
 	for _, statement := range []string{"SELECT * FROM pg_replication_slots", "SELECT * FROM pg_stat_statements", "SELECT pg_create_date, pg_log_level FROM t"} {
+		assert.NoError(t, CheckReadOnly(statement), statement)
+	}
+}
+
+func TestFunctionsThatRunATextAsSQL(t *testing.T) {
+	for _, statement := range []string{
+		"SELECT query_to_xml('SELECT 1', true, false, '')", "SELECT query_to_xmlschema('SELECT 1', true, false, '')", "SELECT pg_catalog.query_to_xml_and_xmlschema('SELECT 1', true, false, '')",
+		`SELECT "query_to_xml"('SELECT 1', true, false, '')`, "SELECT Query_To_XML /* a */ ('SELECT 1', true, false, '')",
+		"SELECT * FROM ts_stat('SELECT words FROM notes')", "SELECT * FROM ts_stat('SELECT words FROM notes', 'ab')",
+		"SELECT * FROM crosstab('SELECT 1, 2, 3') AS c(a int, b int)", "SELECT * FROM crosstab3('SELECT 1, 2, 3')", "SELECT * FROM crosstab_hash('SELECT 1', 'SELECT 2')",
+		"SELECT * FROM connectby('tree', 'id', 'parent', '1', 0) AS c(id int, parent int, level int)", "SELECT * FROM xpath_table('id', 'doc', 'docs', '/a', 'true') AS x(id int, a text)",
+		"SELECT ts_rewrite('a & b'::tsquery, 'SELECT t, s FROM aliases')", `SELECT public."ts_rewrite"(q, 'SELECT t, s FROM aliases') FROM t`, "SELECT ts_rewrite(q, x.y) FROM t",
+		"SELECT ts_rewrite(coalesce(q, r, w), concat('SELECT t, ', 's', ' FROM aliases'))", "SELECT ts_rewrite(q, (ARRAY['SELECT t, s FROM aliases', 'b', 'c'])[1])", "SELECT ts_rewrite(q, 'a' /* , , */)",
+		"SELECT ts_rewrite(ts_rewrite(q, 'a', 'b'), 'SELECT t, s FROM aliases')",
+	} {
+		assert.ErrorContains(t, CheckReadOnly(statement), "write that query itself", statement)
+	}
+	for _, statement := range []string{
+		"SELECT ts_rewrite('a & b'::tsquery, 'a'::tsquery, 'c'::tsquery)", `SELECT "ts_rewrite"(ts_rewrite(q, 'a', 'b'), plainto_tsquery('a, b'), 'c') FROM t`,
+		"SELECT ts_rewrite, ts_stat, crosstab FROM t", "SELECT 'query_to_xml(' || a FROM t", "SELECT table_to_xml('parcels', true, false, '')", "SELECT ts_rank(a, b), ts_headline('a', q) FROM t",
+	} {
 		assert.NoError(t, CheckReadOnly(statement), statement)
 	}
 }
