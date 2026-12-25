@@ -2,6 +2,8 @@ package dropbox
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -130,4 +132,30 @@ func TestAFolderLeftOutPastMaxItemsIsNamed(t *testing.T) {
 	require.True(t, ok)
 	assert.True(t, handbook.AttachOnly)
 	assert.Nil(t, handbook.Name)
+}
+
+func TestASharedFolderNothingIsKnownOfIsLeftOutUnlessNamed(t *testing.T) {
+	for _, named := range []bool{false, true} {
+		f := newFake(t)
+		f.account()
+		f.mu.Lock()
+		key := `sharing/list_folders ` + compact(`{"limit":1000}`)
+		r := f.routes[key]
+		r.body = `{"entries":[],"cursor":"sf2"}`
+		f.routes[key] = r
+		f.mu.Unlock()
+		folders := []any{"/Policies"}
+		if named {
+			folders = append(folders, "/Policies/Legal")
+			f.on(`files/list_folder {"path":"/Policies/Legal"`+listArg, 200, `{"entries":[
+				{".tag":"file","name":"old.docx","path_lower":"/policies/legal/old.docx","path_display":"/Policies/Legal/old.docx","id":"id:old0000000000000000001","rev":"0161","size":1024,"is_downloadable":true}],"cursor":"a","has_more":false}`)
+			f.on(`files/get_metadata {"path":"/Policies/Legal"}`, 200, f.routes[`files/get_metadata `+compact(`{"path":"/policies/legal"}`)].body)
+		}
+		result, err := runDiscover(t, f, tokenConfig(map[string]any{"folders": folders, "include_shared_folders": false}))
+		require.NoError(t, err)
+		got := assetsByMRN(result)
+		assert.Contains(t, got, mGuide)
+		assert.Equal(t, named, slices.Contains(slices.Collect(maps.Keys(got)), mLegal))
+		assert.Equal(t, named, slices.Contains(slices.Collect(maps.Keys(got)), mOld))
+	}
 }

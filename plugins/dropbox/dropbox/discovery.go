@@ -244,7 +244,10 @@ func (d *discovery) withoutRestricted(entries []entry, root string) []entry {
 		if e.PathLower == "" || e.PathLower == root {
 			return false
 		}
-		_, restricted := d.restricted[e.sharedFolderID()]
+		id := e.sharedFolderID()
+		_, restricted := d.restricted[id]
+		// Of a shared folder that the list of them does not hold, nothing is known of who may see it.
+		restricted = restricted || id != "" && d.shared[id] == nil
 		if !closed[path.Dir(e.PathLower)] && (e.Tag != "folder" || !restricted && !e.closed()) {
 			return false
 		}
