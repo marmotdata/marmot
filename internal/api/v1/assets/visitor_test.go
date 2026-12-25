@@ -35,6 +35,8 @@ func (wordless) GetByIDs(context.Context, []string) ([]*asset.Asset, error) { re
 
 type noRuns struct{ asset.Service }
 
+func (noRuns) GetTerms(context.Context, string) ([]asset.AssetTerm, error) { return nil, nil }
+
 func (noRuns) HasRunHistory(context.Context, string) (bool, error) { return false, nil }
 
 type noLinks struct{ assetrule.Service }

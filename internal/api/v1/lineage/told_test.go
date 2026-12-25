@@ -11,6 +11,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/lineage"
@@ -29,6 +30,14 @@ func (s oneTable) GetAssetLineage(context.Context, string, int, string) (*lineag
 	return &lineage.LineageResponse{Nodes: []lineage.LineageNode{{ID: "missing"}, {ID: s.a.ID, Asset: s.a}}}, nil
 }
 
+type wordless struct{}
+
+func (wordless) GetTermsOf(context.Context, []string) (map[string][]asset.AssetTerm, error) {
+	return nil, nil
+}
+
+func (wordless) GetByIDs(context.Context, []string) ([]*asset.Asset, error) { return nil, nil }
+
 type quiet struct{ lookups.Recorder }
 
 func (quiet) Record(context.Context, lookups.Category) {}
@@ -38,7 +47,7 @@ func TestTheAssistantReadsNoKeyThatWasTurnedOffInLineage(t *testing.T) {
 	a := &asset.Asset{ID: "11111111-1111-1111-1111-111111111111", Metadata: map[string]any{"foreign_keys": []any{map[string]any{"columns": []any{"id"}, "referenced_table": "shop.carts", "source": "dbt"}}}}
 	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1, 'orders', 'mrn://asset/table/postgresql/shop.orders', 'Table', '{PostgreSQL}', 't')`, a.ID)
 	require.NoError(t, err)
-	reader := tablefacts.NewReader(db, nil, nil, nil).WithoutCounts()
+	reader := tablefacts.NewReader(db, wordless{}, assetdetail.NewStore(db), nil).WithoutCounts()
 	page, err := reader.Page(t.Context(), a, false)
 	require.NoError(t, err)
 	require.NoError(t, reader.TurnOff(t.Context(), a, tablefacts.SeesAll(true), page.References[0].ID, "Ana"))

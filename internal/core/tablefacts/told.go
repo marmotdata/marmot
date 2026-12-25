@@ -128,7 +128,7 @@ func withoutTests(a *asset.Asset, off refusals, all bool) *asset.Asset {
 }
 
 func (s store) refusedOf(ctx context.Context, assetIDs []string) (map[string]refusals, error) {
-	rows, err := s.db.Query(ctx, `SELECT asset_id, source, field_path, fact, measured_at FROM asset_facts WHERE asset_id = ANY($1) AND kind = '`+kindRefused+`' ORDER BY measured_at, source`, assetIDs)
+	rows, err := s.db.Query(ctx, `SELECT asset_id, source, field_path, fact, measured_at FROM asset_facts WHERE asset_id = ANY($1) AND field_path <> '' AND kind = '`+kindRefused+`' ORDER BY measured_at, source`, assetIDs)
 	if err != nil {
 		return nil, fmt.Errorf("reading what was turned off of tables: %w", err)
 	}
