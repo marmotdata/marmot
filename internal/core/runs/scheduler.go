@@ -277,10 +277,7 @@ func (s *Scheduler) jobDispatcher() {
 					<-s.semaphore
 					s.activeWorkers.Add(-1)
 				}()
-				why := fault.Err.Error()
-				defer fault.Caught(fault.About{"run_id": j.ID}, "A pipeline run failed",
-					func() { _ = s.service.CompleteJobRun(context.Background(), j.ID, false, &why, 0, 0, 0, 0, 0) },
-					func() { s.endPluginRun(context.Background(), j.ID, plugin.StatusFailed, why) })
+				defer fault.Caught(fault.About{"run_id": j.ID}, "A pipeline run failed", func() { s.endRun(context.Background(), j.ID, fault.Err.Error()) })
 
 				worker := newWorker(s.service, s.runsService, s.encryptor, s.registry, s.linkAssets)
 				worker.versions = s.pluginVersions
@@ -400,6 +397,7 @@ func (s *Scheduler) pendingJobsPoller() {
 }
 
 func (s *Scheduler) checkPendingJobs() {
+	defer fault.Caught(nil, "Looking for waiting runs failed")
 	if !s.loadState.Ready() {
 		return
 	}
@@ -431,16 +429,21 @@ func (s *Scheduler) leaseCleanupLoop() {
 		case <-s.ctx.Done():
 			return
 		case <-ticker.C:
-			ctx := context.Background()
-			released, err := s.service.ReleaseExpiredClaims(ctx, s.leaseExpiry)
-			if err != nil {
-				log.Error().Err(err).Msg("Error releasing expired claims")
-			} else if released > 0 {
-				log.Warn().Int("count", released).Msg("Released expired job claims")
-			}
-			s.endAbandonedRuns(ctx)
+			s.cleanUpLeases()
 		}
 	}
+}
+
+func (s *Scheduler) cleanUpLeases() {
+	defer fault.Caught(nil, "Ending the runs of servers that stopped failed")
+	ctx := context.Background()
+	released, err := s.service.ReleaseExpiredClaims(ctx, s.leaseExpiry)
+	if err != nil {
+		log.Error().Err(err).Msg("Error releasing expired claims")
+	} else if released > 0 {
+		log.Warn().Int("count", released).Msg("Released expired job claims")
+	}
+	s.endAbandonedRuns(ctx)
 }
 
 // stoppedRun is what a run says whose server was told to stop while it was running.
@@ -490,7 +493,7 @@ func (s *Scheduler) endRun(ctx context.Context, id, reason string) {
 		status, reason, err = plugin.StatusCancelled, "", nil
 	}
 	if err != nil {
-		log.Error().Err(err).Str("run_id", id).Msg("Error ending an abandoned run")
+		log.Error().Err(err).Str("run_id", id).Msg("Error ending a run nobody is at")
 		return
 	}
 	s.endPluginRun(ctx, id, status, reason)
@@ -568,7 +571,9 @@ func (w *worker) watchRun(ctx context.Context, stop context.CancelCauseFunc, id 
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if !w.runWanted(ctx, id) {
+			wanted := true
+			_ = fault.Try(fault.About{"run_id": id}, "Looking whether a run is still wanted failed", func() error { wanted = w.runWanted(ctx, id); return nil })
+			if !wanted {
 				stop(errJobRunStopped)
 				return
 			}
@@ -587,7 +592,7 @@ func (w *worker) renewRun(ctx context.Context, stop context.CancelFunc, id strin
 		case <-ticker.C:
 			// A connection that died without a word must not hold up the attempts after this one.
 			attempt, cancel := context.WithTimeout(ctx, w.renewInterval)
-			err := w.service.RenewJobRun(attempt, id)
+			err := fault.Try(fault.About{"run_id": id}, "Renewing a run failed", func() error { return w.service.RenewJobRun(attempt, id) })
 			cancel()
 			if errors.Is(err, ErrJobRunNotActive) {
 				log.Warn().Str("run_id", id).Msg("Another server ended this run, so it stops here")

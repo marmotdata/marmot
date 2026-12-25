@@ -10,6 +10,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -29,6 +30,12 @@ func NewScheduleService(repo ScheduleRepository) *ScheduleService {
 // SetBroadcaster sets the event broadcaster for this service
 func (s *ScheduleService) SetBroadcaster(broadcaster EventBroadcaster) {
 	s.broadcaster = broadcaster
+}
+
+// broadcast tells open pages of a run. What goes wrong there changes nothing about the run.
+func (s *ScheduleService) broadcast(tell func(*JobRun), run *JobRun) {
+	defer fault.Caught(fault.About{"run_id": run.ID}, "Telling open pages of a run failed")
+	tell(run)
 }
 
 // SetFinishObserver registers what hears of a scheduled run that failed before it could start, such as on a plugin that could not be installed. Service tells of all the others. Call it before any run can end.
@@ -221,7 +228,7 @@ func (s *ScheduleService) BeginJobRunWrite(ctx context.Context, id string) error
 		return err
 	}
 	if run, err := s.repo.GetJobRun(ctx, id); err == nil {
-		s.broadcaster.BroadcastJobRunProgress(run)
+		s.broadcast(s.broadcaster.BroadcastJobRunProgress, run)
 	}
 	return nil
 }
@@ -343,7 +350,7 @@ func (s *ScheduleService) CreateJobRun(ctx context.Context, scheduleID *string, 
 	}
 
 	// Broadcast event
-	s.broadcaster.BroadcastJobRunCreated(run)
+	s.broadcast(s.broadcaster.BroadcastJobRunCreated, run)
 
 	return run, nil
 }
@@ -363,7 +370,7 @@ func (s *ScheduleService) ClaimJobRun(ctx context.Context, id, workerID string) 
 	}
 
 	// Broadcast event
-	s.broadcaster.BroadcastJobRunClaimed(run)
+	s.broadcast(s.broadcaster.BroadcastJobRunClaimed, run)
 
 	return run, nil
 }
@@ -376,7 +383,7 @@ func (s *ScheduleService) StartJobRun(ctx context.Context, id string) error {
 
 	// Broadcast event
 	if run, err := s.repo.GetJobRun(ctx, id); err == nil {
-		s.broadcaster.BroadcastJobRunStarted(run)
+		s.broadcast(s.broadcaster.BroadcastJobRunStarted, run)
 	}
 
 	return nil
@@ -390,7 +397,7 @@ func (s *ScheduleService) UpdateJobRunProgress(ctx context.Context, id string, a
 	// Get updated run for broadcasting
 	run, err := s.repo.GetJobRun(ctx, id)
 	if err == nil {
-		s.broadcaster.BroadcastJobRunProgress(run)
+		s.broadcast(s.broadcaster.BroadcastJobRunProgress, run)
 	}
 
 	return nil
@@ -409,7 +416,7 @@ func (s *ScheduleService) CompleteJobRun(ctx context.Context, id string, success
 	// Get updated run for broadcasting
 	run, err := s.repo.GetJobRun(ctx, id)
 	if err == nil {
-		s.broadcaster.BroadcastJobRunCompleted(run)
+		s.broadcast(s.broadcaster.BroadcastJobRunCompleted, run)
 		if !success && run.PluginRunID == nil && s.finished != nil {
 			s.finished.IngestionFinished(ctx, failedBeforeStart(run))
 		}
@@ -438,7 +445,7 @@ func (s *ScheduleService) CancelJobRun(ctx context.Context, id string) error {
 	// Get updated run for broadcasting
 	run, err := s.repo.GetJobRun(ctx, id)
 	if err == nil {
-		s.broadcaster.BroadcastJobRunCancelled(run)
+		s.broadcast(s.broadcaster.BroadcastJobRunCancelled, run)
 	}
 
 	return nil
@@ -450,7 +457,7 @@ func (s *ScheduleService) MarkJobRunPhase(ctx context.Context, id, phase string)
 		return err
 	}
 	if run, err := s.repo.GetJobRun(ctx, id); err == nil {
-		s.broadcaster.BroadcastJobRunProgress(run)
+		s.broadcast(s.broadcaster.BroadcastJobRunProgress, run)
 	}
 	return nil
 }
@@ -531,8 +538,8 @@ func (s *ScheduleService) CreateCLIJobRun(ctx context.Context, pipelineName, sou
 		return nil, err
 	}
 
-	s.broadcaster.BroadcastJobRunCreated(run)
-	s.broadcaster.BroadcastJobRunStarted(run)
+	s.broadcast(s.broadcaster.BroadcastJobRunCreated, run)
+	s.broadcast(s.broadcaster.BroadcastJobRunStarted, run)
 
 	return run, nil
 }
