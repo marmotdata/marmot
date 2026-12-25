@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -27,9 +27,25 @@ class TableReference(BaseModel):
     """
 
     columns: list[StrictStr] | None = None
+    declared_in: StrictStr | None = Field(
+        default=None,
+        description="DeclaredIn is the source that declares it, where two list keys of the table.",
+    )
+    tested: StrictStr | None = None
+    tested_by: StrictStr | None = Field(
+        default=None,
+        description="TestedBy is what tests it where no source declares it, such as dbt, and Tested the day the test last passed, which is absent when no result is known.",
+    )
     to: StrictStr | None = None
     to_columns: list[StrictStr] | None = None
-    __properties: ClassVar[list[str]] = ["columns", "to", "to_columns"]
+    __properties: ClassVar[list[str]] = [
+        "columns",
+        "declared_in",
+        "tested",
+        "tested_by",
+        "to",
+        "to_columns",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -81,6 +97,9 @@ class TableReference(BaseModel):
         return cls.model_validate(
             {
                 "columns": obj.get("columns"),
+                "declared_in": obj.get("declared_in"),
+                "tested": obj.get("tested"),
+                "tested_by": obj.get("tested_by"),
                 "to": obj.get("to"),
                 "to_columns": obj.get("to_columns"),
             }

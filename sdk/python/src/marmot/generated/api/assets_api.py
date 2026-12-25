@@ -1134,7 +1134,7 @@ class AssetsApi:
     ) -> TableFactsResponse:
         """Turn off what Marmot counted
 
-        Turns off one line that Marmot counted of a table: a column_facts or joins entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.
+        Turns off one line that Marmot counted of a table or that a test showed: a column_facts, joins or tested_keys entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.
 
         :param id: Asset ID (required)
         :type id: str
@@ -1200,7 +1200,7 @@ class AssetsApi:
     ) -> ApiResponse[TableFactsResponse]:
         """Turn off what Marmot counted
 
-        Turns off one line that Marmot counted of a table: a column_facts or joins entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.
+        Turns off one line that Marmot counted of a table or that a test showed: a column_facts, joins or tested_keys entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.
 
         :param id: Asset ID (required)
         :type id: str
@@ -1266,7 +1266,7 @@ class AssetsApi:
     ) -> RESTResponseType:
         """Turn off what Marmot counted
 
-        Turns off one line that Marmot counted of a table: a column_facts or joins entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.
+        Turns off one line that Marmot counted of a table or that a test showed: a column_facts, joins or tested_keys entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.
 
         :param id: Asset ID (required)
         :type id: str

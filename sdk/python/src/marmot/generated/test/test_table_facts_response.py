@@ -81,6 +81,9 @@ class TestTableFactsResponse(unittest.TestCase):
                             columns = [
                                 ''
                                 ],
+                            declared_in = '',
+                            tested = '',
+                            tested_by = '',
                             to = '',
                             to_columns = [
                                 ''
@@ -98,7 +101,16 @@ class TestTableFactsResponse(unittest.TestCase):
                     uncounted = marmot.generated.models.table_uncounted.TableUncounted(
                         pipeline = '',
                         pipeline_id = '',
-                        why = 'false', ), )
+                        why = 'false', ), ),
+                tested_keys = [
+                    marmot.generated.models.tested_key.TestedKey(
+                        columns = [
+                            ''
+                            ],
+                        id = '',
+                        source = '',
+                        tested = '', )
+                    ]
             )
         else:
             return TableFactsResponse(

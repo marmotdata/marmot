@@ -30,6 +30,7 @@ from marmot.generated.models.known_join import KnownJoin
 from marmot.generated.models.mrn_parts import MRNParts
 from marmot.generated.models.personal_column import PersonalColumn
 from marmot.generated.models.table_facts import TableFacts
+from marmot.generated.models.tested_key import TestedKey
 
 
 class AssetResponse(BaseModel):
@@ -110,6 +111,10 @@ class AssetResponse(BaseModel):
         default=None,
         description="Terms carries glossary term names a discovery assigned to this asset. It is input only: the links live in asset_terms, so reading an asset back from the database never fills this in.",
     )
+    tested_keys: list[TestedKey] | None = Field(
+        default=None,
+        description="TestedKeys are the columns that tests showed to hold one row for each value, such as dbt's. One that the source enforces as the primary key is left out.",
+    )
     type: StrictStr | None = None
     updated_at: StrictStr | None = None
     user_description: StrictStr | None = None
@@ -148,6 +153,7 @@ class AssetResponse(BaseModel):
         "table_facts",
         "tags",
         "terms",
+        "tested_keys",
         "type",
         "updated_at",
         "user_description",
@@ -262,6 +268,14 @@ class AssetResponse(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of table_facts
         if self.table_facts:
             _dict["table_facts"] = self.table_facts.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of each item in tested_keys (list)
+        _items = []
+        if self.tested_keys:
+            for _item_tested_keys in self.tested_keys:
+                _items.append(
+                    _item_tested_keys.to_dict() if _item_tested_keys is not None else None
+                )
+            _dict["tested_keys"] = _items
         return _dict
 
     @classmethod
@@ -340,6 +354,9 @@ class AssetResponse(BaseModel):
                 else None,
                 "tags": obj.get("tags"),
                 "terms": obj.get("terms"),
+                "tested_keys": [TestedKey.from_dict(_item) for _item in obj["tested_keys"]]
+                if obj.get("tested_keys") is not None
+                else None,
                 "type": obj.get("type"),
                 "updated_at": obj.get("updated_at"),
                 "user_description": obj.get("user_description"),

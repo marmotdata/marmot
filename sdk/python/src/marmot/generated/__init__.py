@@ -652,6 +652,7 @@ __all__ = [
     "TestConnectionRequest",
     "TestConnectionResponse",
     "TestModelRequest",
+    "TestedKey",
     "TokenExchangeResponse",
     "TokenResponse",
     "ToolAction",
@@ -1891,6 +1892,7 @@ if _typing.TYPE_CHECKING:
         TestConnectionResponse as TestConnectionResponse,
     )
     from marmot.generated.models.test_model_request import TestModelRequest as TestModelRequest
+    from marmot.generated.models.tested_key import TestedKey as TestedKey
     from marmot.generated.models.token_exchange_response import (
         TokenExchangeResponse as TokenExchangeResponse,
     )
@@ -2663,6 +2665,7 @@ else:
         "TestConnectionRequest": ".models.test_connection_request",
         "TestConnectionResponse": ".models.test_connection_response",
         "TestModelRequest": ".models.test_model_request",
+        "TestedKey": ".models.tested_key",
         "TokenExchangeResponse": ".models.token_exchange_response",
         "TokenResponse": ".models.token_response",
         "ToolAction": ".models.tool_action",

@@ -42,6 +42,9 @@ class TestTableFacts(unittest.TestCase):
                         columns = [
                             ''
                             ],
+                        declared_in = '',
+                        tested = '',
+                        tested_by = '',
                         to = '',
                         to_columns = [
                             ''

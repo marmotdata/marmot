@@ -25,6 +25,7 @@ from marmot.generated.models.field_annotation import FieldAnnotation
 from marmot.generated.models.known_join import KnownJoin
 from marmot.generated.models.personal_column import PersonalColumn
 from marmot.generated.models.table_facts import TableFacts
+from marmot.generated.models.tested_key import TestedKey
 
 
 class FieldAnnotationsResponse(BaseModel):
@@ -40,12 +41,14 @@ class FieldAnnotationsResponse(BaseModel):
         description="PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.",
     )
     table_facts: TableFacts | None = None
+    tested_keys: list[TestedKey] | None = None
     __properties: ClassVar[list[str]] = [
         "annotations",
         "column_facts",
         "joins",
         "personal_columns",
         "table_facts",
+        "tested_keys",
     ]
 
     model_config = ConfigDict(
@@ -118,6 +121,14 @@ class FieldAnnotationsResponse(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of table_facts
         if self.table_facts:
             _dict["table_facts"] = self.table_facts.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of each item in tested_keys (list)
+        _items = []
+        if self.tested_keys:
+            for _item_tested_keys in self.tested_keys:
+                _items.append(
+                    _item_tested_keys.to_dict() if _item_tested_keys is not None else None
+                )
+            _dict["tested_keys"] = _items
         return _dict
 
     @classmethod
@@ -147,6 +158,9 @@ class FieldAnnotationsResponse(BaseModel):
                 else None,
                 "table_facts": TableFacts.from_dict(obj["table_facts"])
                 if obj.get("table_facts") is not None
+                else None,
+                "tested_keys": [TestedKey.from_dict(_item) for _item in obj["tested_keys"]]
+                if obj.get("tested_keys") is not None
                 else None,
             }
         )

@@ -166,6 +166,9 @@ class TestAssetResponse(unittest.TestCase):
                             columns = [
                                 ''
                                 ],
+                            declared_in = '',
+                            tested = '',
+                            tested_by = '',
                             to = '',
                             to_columns = [
                                 ''
@@ -189,6 +192,15 @@ class TestAssetResponse(unittest.TestCase):
                     ],
                 terms = [
                     ''
+                    ],
+                tested_keys = [
+                    marmot.generated.models.tested_key.TestedKey(
+                        columns = [
+                            ''
+                            ],
+                        id = '',
+                        source = '',
+                        tested = '', )
                     ],
                 type = '',
                 updated_at = '',

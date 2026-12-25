@@ -36,7 +36,8 @@ class TableFacts(BaseModel):
     )
     key_enforced: StrictBool | None = None
     references: list[TableReference] | None = Field(
-        default=None, description="References are the foreign keys the source declares."
+        default=None,
+        description="References are the foreign keys the source declares and those a test showed.",
     )
     turned_off: list[TableFactTurnedOff] | None = Field(
         default=None,
