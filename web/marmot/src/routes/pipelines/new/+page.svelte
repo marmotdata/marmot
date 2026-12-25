@@ -162,6 +162,7 @@
 	// A community plugin's private endpoints and local paths are allowed once, when the pipeline is created
 	const gate = new AllowanceGate();
 	let question = $state<HTMLElement>();
+	let goOn = $state<HTMLElement>();
 	// The registry tier of each approved community plugin, for its badge in the list
 	let tiers = $state<Record<string, string>>({});
 
@@ -749,7 +750,11 @@
 			const here = onStep.signal;
 			// The look starts the plugin, so a community plugin's question comes first
 			stopped = !(await gate.check(name.trim(), selectedPluginId, cleaned));
-			if (stopped) bringIntoView(() => question);
+			if (stopped)
+				bringIntoView(
+					() => question,
+					() => goOn
+				);
 			if (stopped || here.aborted) return;
 			stopped = await stopsAtTest(cleaned);
 			if (stopped || here.aborted) return;
@@ -1152,6 +1157,7 @@
 						</mm-button>
 					{/if}
 					<mm-button
+						bind:this={goOn}
 						variant="primary"
 						type="submit"
 						loading={validating || saving || installingId !== ''}

@@ -1,3 +1,5 @@
+import { scrollToShow } from './bringIntoView.ts';
+
 /** How long after a press of a key another one belongs to it, as the browser itself says for a mouse. */
 const DOUBLE_PRESS = 500;
 
@@ -13,7 +15,7 @@ export class Presses {
 	#press: Press | null = null;
 	#lastKey = -Infinity;
 	/** What has to be read first, with how to ask when it came into view. */
-	#read = new Map<Element, () => number>();
+	#read = new Map<HTMLElement, () => number>();
 
 	/** Watches how presses begin, for as long as the form is there. */
 	watch = (form: HTMLElement) => {
@@ -89,7 +91,7 @@ export class Presses {
 		const { began, again } = this.#press ?? { began: performance.now(), again: false };
 		for (const [node, since] of this.#read) {
 			if (!again && began > since()) continue;
-			node.scrollIntoView({ block: 'nearest' });
+			scrollToShow(node);
 			return false;
 		}
 		return true;

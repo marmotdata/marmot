@@ -520,6 +520,7 @@ test('the question before a community plugin comes into view on a small screen, 
 	await page.route('**/api/v1/plugins/community/allowances', (route) => route.fulfill({ json: {} }));
 	await create(page, 'disable', id);
 	await expect(page.getByTestId('allowance-confirm')).toBeInViewport({ ratio: 1 });
+	await expect(page.getByRole('button', { name: 'Allow and create pipeline' })).toBeInViewport({ ratio: 1 });
 	await page.getByRole('button', { name: 'Allow and create pipeline' }).click();
 	await expect.poll(() => source.created).toHaveLength(1);
 });
@@ -550,5 +551,19 @@ for (const width of [1440, 390]) {
 		await createButton(page).click();
 		await expect.poll(() => source.created).toHaveLength(1);
 		expect(links).toEqual([{ name: 'wiki', url: 'https://wiki.example.test' }]);
+	});
+}
+
+for (const what of ['answer', 'question'] as const) {
+	test(`a long ${what} brought into view leaves the bar at the top on the screen`, async ({ page }) => {
+		await page.setViewportSize({ width: 844, height: 390 });
+		const id = what === 'question' ? 'kelp/kelp' : PLUGIN;
+		await fakeSource(page, what === 'answer' ? `${refusedLogin} ${'why it was so '.repeat(120)}` : undefined, id);
+		const needs = Array.from({ length: 9 }, (_, i) => ({ kind: 'host', value: `kelp-${i}.example.test` }));
+		await page.route('**/api/v1/plugins/community/allowances/needs', (route) => route.fulfill({ json: { needs, private_hosts_allowed: true } }));
+		await create(page, 'disable', id);
+		await expect(what === 'answer' ? page.getByText('password authentication failed') : page.getByTestId('allowance-confirm')).toBeVisible();
+		await page.waitForTimeout(500);
+		await expect(page.getByRole('link', { name: 'Marmot', exact: true }).or(page.getByRole('button', { name: 'Ask Marmot' })).first()).toBeInViewport({ ratio: 1 });
 	});
 }
