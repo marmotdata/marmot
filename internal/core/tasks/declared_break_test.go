@@ -59,3 +59,21 @@ func TestTheTypeOfAMarkedColumnDoesNotListItsValuesToAnAgent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "enum", got.Columns[0].Type)
 }
+
+func TestTheSQLOfATableDoesNotListTheValuesOfAMarkedColumnToAnAgent(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	table := orderLinesAsset()
+	table.Schema["columns"] = `[{"column_name":"kind","data_type":"Enum8('a' = 1)"}]`
+	table.Metadata = map[string]any{"ddl": "CREATE TABLE lines (`kind` Enum8('a' = 1)) ENGINE = Log"}
+	a.catalog.assets = map[string]*asset.Asset{orderLinesMRN: table}
+	a.exec(t, `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('lines', 'order_lines', $1, 'Table', '{postgresql}', 't')`, orderLinesMRN)
+	g := &governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}
+	got, err := g.GetAsset(ctx, orderLinesMRN)
+	require.NoError(t, err)
+	assert.Contains(t, got.Metadata["ddl"], "Enum8('a' = 1)")
+	require.NoError(t, a.svc.marks.(*assetdetail.Store).SetFieldAnnotation(ctx, "lines", assetdetail.FieldAnnotationInput{Schema: "columns", Path: "kind", PII: new(true)}, "alice"))
+	got, err = g.GetAsset(ctx, orderLinesMRN)
+	require.NoError(t, err)
+	assert.Equal(t, "CREATE TABLE lines (`kind` Enum8) ENGINE = Log", got.Metadata["ddl"])
+}

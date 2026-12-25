@@ -91,3 +91,28 @@ func TestTheTypeOfAHeldColumnDoesNotListItsValuesToTheAssistant(t *testing.T) {
 	tc.marks, tc.assetService = columnMarks{}, &noTermsRead{*both}
 	assert.NotContains(t, card(ours), "positive", "the terms cannot be read")
 }
+
+// ClickHouse keeps the statement that made a table as its query.
+func TestTheSQLOfATableDoesNotListTheValuesOfAHeldColumnToTheAssistant(t *testing.T) {
+	const ddl = "CREATE TABLE lab.results (`outcome` Enum8('positive' = 1, 'negative' = 2), `site` String DEFAULT 'north') ENGINE = MergeTree SETTINGS index_granularity = 8192"
+	a := orderLines()
+	a.Schema = map[string]string{"columns": `[{"column_name":"outcome","data_type":"Enum8('positive' = 1, 'negative' = 2)"},{"column_name":"site","data_type":"String"}]`}
+	a.Query, a.QueryLanguage = new(ddl), new("sql")
+	a.Metadata = map[string]any{"ddl": ddl, "short": "outcome Enum8('positive' = 1)", "nested": map[string]any{"ddl": ddl}}
+	both := &readAssets{assets: []*asset.Asset{a}}
+	tc := readContext(both)
+	card := func(ctx context.Context) string { return must(t)(tc.discoverData(ctx, nil, DiscoverDataInput{ID: a1})) }
+	ours := origin.WithAssistant(context.Background())
+	tc.marks = columnMarks{{Path: "site", PII: true}}
+	assert.Contains(t, card(ours), "Enum8('positive' = 1, 'negative' = 2)", "the held column lists nothing")
+	tc.marks = columnMarks{{Path: "outcome", PII: true}}
+	assert.Contains(t, card(context.Background()), "'positive'", "a person's own client may read the rows")
+	got := card(ours)
+	assert.NotContains(t, got, "positive")
+	assert.Contains(t, got, "`outcome` Enum8, `site` String DEFAULT 'north'")
+	assert.Contains(t, a.Metadata["short"], "positive", "the asset stays as it was")
+	tc.marks = noAnswer{}
+	assert.NotContains(t, card(ours), "positive", "the marks cannot be read")
+	tc.marks, tc.assetService = columnMarks{}, &noTermsRead{*both}
+	assert.NotContains(t, card(ours), "positive", "the terms cannot be read")
+}

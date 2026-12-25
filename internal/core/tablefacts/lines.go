@@ -47,6 +47,8 @@ type Table struct {
 	Joins []KnownJoin
 	// held is the columns Without was told of.
 	held func(column string) bool
+	// unread is set when nobody knows which columns are held.
+	unread bool
 }
 
 // Of reads the facts of a table from what its plugins store. Nothing is guessed: a key or reference that names a column the table does not have is left out.

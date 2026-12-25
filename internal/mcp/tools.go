@@ -717,7 +717,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	facts, marks := tc.factsOf(ctx, a)
 	if origin.IsAssistant(ctx) {
 		if termsErr != nil {
-			facts = facts.Without(func(string) bool { return true })
+			facts = facts.WithoutAny()
 		}
 		facts = facts.Without(sensitivity.Describe(a, terms, marks).ColumnHeld)
 	}
@@ -725,7 +725,12 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		b.WriteString("\n" + key)
 	}
 
-	metadata := writeLongMetadata(&long, a.Metadata)
+	said, sql := a.Metadata, deref(a.Query)
+	if facts.HidesLists(a.Schema) {
+		said, _ = asset.WithoutListedValuesIn(a.Metadata).(map[string]any)
+		sql = asset.WithoutListedValues(sql)
+	}
+	metadata := writeLongMetadata(&long, said)
 	if facts.KeyLine() != "" {
 		delete(metadata, "primary_key")
 	}
@@ -748,12 +753,12 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		after.WriteString("\n\n## Joins Marmot found\n- " + strings.Join(joins, "\n- "))
 	}
 	writeMetadata(&after, metadata)
-	if a.Query != nil && strings.TrimSpace(*a.Query) != "" {
+	if strings.TrimSpace(sql) != "" {
 		lang := "sql"
 		if a.QueryLanguage != nil && *a.QueryLanguage != "" {
 			lang = *a.QueryLanguage
 		}
-		after.WriteString("\n\n## Query\n" + quoted(fenced(lang, truncate(*a.Query, maxQueryText))))
+		after.WriteString("\n\n## Query\n" + quoted(fenced(lang, truncate(sql, maxQueryText))))
 	}
 
 	lineageShown := false
@@ -956,7 +961,7 @@ func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.
 	if err != nil {
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what people wrote of a table's columns")
 		// A list of a marked column may not be told, and nobody knows which are marked
-		return facts.Without(func(string) bool { return true }), nil
+		return facts.WithoutAny(), nil
 	}
 	return facts.With(a.Schema, marks), marks
 }

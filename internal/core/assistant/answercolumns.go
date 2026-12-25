@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -15,7 +17,12 @@ const (
 	columnsTold = "\nEach schema here is only the names and types of its columns. fetch tells the rest of what the catalogue says of them."
 	// wordsLeftOut stands for what people wrote of a column when the card for the asset leaves it out.
 	wordsLeftOut = "(left out, as the column is held as sensitive)"
+	// schemaLeftOut stands for a schema that is no JSON and lists the values of a type.
+	schemaLeftOut = "(left out)"
 )
+
+// enumInText is an enum as a schema in Protobuf, GraphQL or YAML has one, and not a type that stands by itself.
+var enumInText = regexp.MustCompile(`(?is)\benum\b.*[{:\n]|[{:\n].*\benum\b`)
 
 // describeAnswer is describeResult for an operation's answer. The answer has every schema as its source wrote it and everything people wrote of the columns, so of a schema only names and types are told, and people's words only where the asset's card has them.
 func describeAnswer(ctx context.Context, tr *transport, path string, res *apiResult) string {
@@ -25,11 +32,16 @@ func describeAnswer(ctx context.Context, tr *transport, path string, res *apiRes
 	if res.Status >= 400 || dec.Decode(&body) != nil {
 		return describeResult(res)
 	}
-	schemas, words := false, false
+	schemas, changed := false, false
+	of, _, _ := strings.Cut(path, "?")
 	eachObject(body, func(o map[string]any) bool {
 		id, _ := o["id"].(string)
 		if schema, ok := texts(o["schema"]); ok && id != "" {
 			for key, raw := range schema {
+				if !json.Valid([]byte(raw)) && enumInText.MatchString(raw) {
+					schema[key] = schemaLeftOut
+					continue
+				}
 				one := noteAsset{Schema: map[string]string{key: raw}, held: func(string) bool { return true }}
 				schema[key] = one.columns(maxNoteColumns)
 			}
@@ -38,13 +50,18 @@ func describeAnswer(ctx context.Context, tr *transport, path string, res *apiRes
 		marks, _ := o["field_annotations"].([]any)
 		if marks == nil {
 			marks, _ = o["annotations"].([]any)
-			of, _, _ := strings.Cut(path, "?")
 			id, _ = url.PathUnescape(of[strings.LastIndex(of, "/")+1:])
 		}
-		words = leaveOutWords(ctx, tr, id, marks) || words
+		changed = leaveOutWords(ctx, tr, id, marks) || changed
 		return true
 	})
-	if !schemas && !words {
+	if part, _, _ := strings.Cut(strings.TrimPrefix(of, "/api/v1/"), "/"); slices.Contains(catalogRoutes, part) {
+		// Any text of an asset's may be the SQL that made it
+		if asset.ListsValuesIn(body) {
+			body, changed = asset.WithoutListedValuesIn(body), true
+		}
+	}
+	if !schemas && !changed {
 		return describeResult(res)
 	}
 	var b bytes.Buffer

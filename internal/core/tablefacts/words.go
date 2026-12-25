@@ -138,6 +138,22 @@ func (t Table) Without(held func(column string) bool) Table {
 	return t
 }
 
+// WithoutAny is Without for a table nobody can tell the held columns of, so every one counts as held.
+func (t Table) WithoutAny() Table {
+	t = t.Without(func(string) bool { return true })
+	t.unread = true
+	return t
+}
+
+// HidesLists reports whether a text of the table's, such as its DDL, may list the values of a held column.
+func (t Table) HidesLists(schema map[string]string) bool {
+	if t.held == nil {
+		return false
+	}
+	columns := asset.Columns(schema)
+	return t.unread || len(columns) == 0 || slices.ContainsFunc(columns, func(c asset.SchemaColumn) bool { return c.Lists() && t.held(c.Name) })
+}
+
 // TypeOf is a column's type, without the values it lists when the column is held.
 func (t Table) TypeOf(c asset.SchemaColumn) string {
 	if t.held != nil && t.held(c.Name) {

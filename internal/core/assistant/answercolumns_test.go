@@ -8,10 +8,16 @@ import (
 
 func TestAnAnswerOfTheAPITellsOnlyNamesAndTypesOfColumns(t *testing.T) {
 	for name, tt := range map[string]struct{ schema, want string }{
-		"a list of columns": {`[{"column_name":"kind","data_type":"enum('canary','x')","comment":"canary"},{"column_name":"size","data_type":"text","allowed_values":["canary"]}]`, "kind enum, size text"},
-		"JSON Schema":       {`{"type":"object","properties":{"in":{"type":"object","properties":{"kind":{"type":"string","enum":["canary"],"examples":["canary"]}}}}}`, "in.kind string"},
-		"Avro":              {`{"type":"record","name":"R","fields":[{"name":"kind","type":{"type":"enum","name":"K","symbols":["canary"]},"doc":"canary"}]}`, "kind enum"},
-		"a type by itself":  {`Enum8('canary' = 1)`, "kind Enum8"},
+		"a list of columns":       {`[{"column_name":"kind","data_type":"enum('canary','x')","comment":"canary"},{"column_name":"size","data_type":"text","allowed_values":["canary"]}]`, "kind enum, size text"},
+		"JSON Schema":             {`{"type":"object","properties":{"in":{"type":"object","properties":{"kind":{"type":"string","enum":["canary"],"examples":["canary"]}}}}}`, "in.kind string"},
+		"Avro":                    {`{"type":"record","name":"R","fields":[{"name":"kind","type":{"type":"enum","name":"K","symbols":["canary"]},"doc":"canary"}]}`, "kind enum"},
+		"defaults":                {`[{"column_name":"kind","data_type":"text","column_default":"'canary'","default_expression":"canary"}]`, "kind text"},
+		"defaults in JSON Schema": {`{"type":"object","properties":{"kind":{"type":"string","default":"canary","const":"canary","examples":["canary"]}}}`, "kind string"},
+		"default of an Avro enum": {`{"type":"record","name":"R","fields":[{"name":"kind","default":"canary","type":{"type":"enum","name":"K","symbols":["canary"],"default":"canary"}}]}`, "kind enum"},
+		"Protobuf":                {"syntax = \"proto3\";\nenum Kind { canary = 0; }", schemaLeftOut},
+		"GraphQL on a line":       {"enum Kind { canary }", schemaLeftOut},
+		"YAML":                    {"kind:\n  enum:\n    - canary", schemaLeftOut},
+		"a type by itself":        {`Enum8('canary' = 1)`, "kind Enum8"},
 	} {
 		asset := map[string]any{"id": "a", "rows": json.Number("12345678901234567"), "schema": map[string]string{"kind": tt.schema}}
 		for where, answer := range map[string]any{"an asset": asset, "a list": map[string]any{"assets": []any{asset}}, "lineage": map[string]any{"nodes": []any{map[string]any{"asset": asset}}}} {
@@ -54,5 +60,20 @@ func TestAnAnswerOfTheAPIHasTheWordsOfAColumnThatTheCardHas(t *testing.T) {
 				t.Errorf("%s, %s: %s", name, where, got)
 			}
 		}
+	}
+}
+
+func TestAnAnswerOfTheAPIHasTheSQLOfATableWithoutListedValues(t *testing.T) {
+	const ddl = "CREATE TABLE lab.r (`kind` Enum8('canary' = 1, 'it\\'s' = 2) DEFAULT 'x') ENGINE = Log"
+	body, err := json.Marshal(map[string]any{"assets": []any{map[string]any{"id": "a", "query": ddl, "metadata": map[string]any{"ddl": ddl}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := describeAnswer(t.Context(), nil, "/api/v1/assets/search?q=x", &apiResult{Status: 200, Body: body})
+	if strings.Contains(got, "canary") || strings.Count(got, "`kind` Enum8 DEFAULT 'x') ENGINE = Log") != 2 {
+		t.Error(got)
+	}
+	if got := describeAnswer(t.Context(), nil, "/api/v1/query/history", &apiResult{Status: 200, Body: body}); !strings.Contains(got, "canary") {
+		t.Errorf("a query somebody ran is theirs: %s", got)
 	}
 }
