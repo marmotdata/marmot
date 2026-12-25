@@ -531,6 +531,8 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			assetError, status = "failed to store the asset's SQL", StatusFailed
 		}
 
+		// recorded is false when what the run says of the asset could not be put on record. The earlier owner then keeps it, or nobody would.
+		recorded := true
 		switch status {
 		case StatusUnchanged:
 			// Nothing new to say, but a writer that has never contributed to this asset, such as an owner inheriting the baseline from before owners existed, still has to be recorded as one.
@@ -540,6 +542,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 				assetID, err = s.contribute(ctx, community, assetID, assetMRN, writer, role, fields)
 			}
 			if err != nil {
+				recorded, _ = s.assetService.TouchContribution(ctx, assetID, writer)
 				log.Warn().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to record the run's contribution")
 			}
 		case StatusCreated:
@@ -619,7 +622,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		} else if person, zone, zoned := strings.Cut(run.Owner, "/"); zoned && isInZone(assetMRN, zone) && (inheritedBaseline || heldFor(assetCheckpoints[assetMRN]) != "") {
 			earlierWriter = WriterKey(pipelineName, sourceName, person)
 		}
-		if status != StatusFailed && status != StatusSkipped && earlierWriter != "" && assetID != "" {
+		if status != StatusFailed && status != StatusSkipped && recorded && earlierWriter != "" && assetID != "" {
 			if _, err := s.assetService.Withdraw(ctx, assetID, earlierWriter); err != nil {
 				log.Warn().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to hand over the earlier owner's contribution")
 			}

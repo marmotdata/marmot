@@ -404,10 +404,13 @@ func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID 
 			return fmt.Errorf("locking assets: %w", err)
 		}
 	}
-	// Moving the links writes anew what tables their partitions are in, link by link. Two merges of tables that share partitions take the links and those rows in one order, or they would wait for each other.
+	// Moving the links writes anew what tables their partitions are in, link by link. Two merges of tables that share partitions, or partitions of partitions, take the links and those rows in one order, or they would wait for each other.
 	for _, order := range []string{
 		`SELECT 1 FROM lineage_edges e JOIN assets a ON a.mrn IN (e.source_mrn, e.target_mrn) WHERE a.id = $1 ORDER BY e.id FOR UPDATE OF e`,
-		`SELECT 1 FROM asset_partitions WHERE asset_id IN (SELECT t.id FROM assets a JOIN lineage_edges e ON e.source_mrn = a.mrn AND e.type = 'CONTAINS' JOIN assets t ON t.mrn = e.target_mrn WHERE a.id = $1) ORDER BY asset_id FOR UPDATE`,
+		`WITH RECURSIVE below(mrn, level) AS (
+			SELECT mrn, 0 FROM assets WHERE id = $1
+			UNION SELECT e.target_mrn, b.level + 1 FROM below b JOIN lineage_edges e ON e.source_mrn = b.mrn AND e.type = 'CONTAINS' WHERE b.level < 10)
+		SELECT 1 FROM asset_partitions WHERE asset_id IN (SELECT a.id FROM below b JOIN assets a ON a.mrn = b.mrn WHERE b.level > 0) ORDER BY asset_id FOR UPDATE`,
 	} {
 		if _, err := tx.Exec(ctx, order, loserID); err != nil {
 			return fmt.Errorf("locking the links: %w", err)
@@ -1172,8 +1175,12 @@ func (s *service) Contribute(ctx context.Context, assetID, writer, role string, 
 	said := Contribution{AssetID: assetID, Writer: writer, Role: role, Fields: fields}
 	a, err := s.recomputeAfter(ctx, assetID, skipNotification, func(repo Repository) error { return repo.UpsertContribution(ctx, said) }, gone...)
 	if err != nil && !errors.Is(err, ErrAssetNotFound) && !isEdit(writer, fields) {
-		// What a source says goes on record all the same, or its asset could be taken for one that no source knows. The next change to the asset shows it.
-		if recordErr := s.repo.UpsertContribution(ctx, said); recordErr != nil {
+		// A source that is new to the asset goes on record all the same, or the asset could be taken for one that no source knows. One that is on record says it again with its next run, which has to see what it said before.
+		contribs, recordErr := s.repo.ListContributions(ctx, assetID)
+		if recordErr == nil && !slices.ContainsFunc(contribs, func(c Contribution) bool { return c.Writer == writer }) {
+			recordErr = s.repo.UpsertContribution(ctx, said)
+		}
+		if recordErr != nil {
 			return nil, errors.Join(err, recordErr)
 		}
 	}
@@ -1320,6 +1327,12 @@ func (s *service) recomputeAfter(ctx context.Context, assetID string, skipNotifi
 		if err := change(repo); err != nil {
 			return UpdateInput{}, err
 		}
+		// The change may have taken SQL off the asset itself, which is no news here.
+		changed, err := repo.Get(ctx, assetID)
+		if err != nil {
+			return UpdateInput{}, fmt.Errorf("getting asset: %w", err)
+		}
+		*now = *changed
 		contribs, err := repo.ListContributions(ctx, assetID)
 		if err != nil {
 			return UpdateInput{}, err

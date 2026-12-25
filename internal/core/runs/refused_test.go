@@ -29,3 +29,20 @@ func TestAnAssetStaysWhenItsNewOwnerCannotBeRecorded(t *testing.T) {
 		e.run(t, views)
 	}
 }
+
+// Where not even the words can be recorded, the earlier owner keeps the asset.
+func TestAnAssetStaysWithItsEarlierOwnerWhenNothingCanBeRecorded(t *testing.T) {
+	t.Parallel()
+	e := newSQLTester(t)
+	e.owner = ""
+	views := source{"shop": {"a": {"", 1}, "b": {"select 'b'", 1}}}
+	e.run(t, views)
+	before := e.view(t, "a").ID
+	e.owner = "user:1"
+	e.exec(t, `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$; CREATE TRIGGER refuse BEFORE INSERT ON asset_contributions FOR EACH ROW EXECUTE FUNCTION refuse()`)
+	e.run(t, views)
+	e.exec(t, `DROP TRIGGER refuse ON asset_contributions`)
+	assert.Equal(t, before, e.view(t, "a").ID)
+	e.run(t, views)
+	assert.Equal(t, before, e.view(t, "a").ID)
+}
