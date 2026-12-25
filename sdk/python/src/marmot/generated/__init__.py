@@ -98,6 +98,7 @@ __all__ = [
     "AssetContributionFields",
     "AssetCount",
     "AssetExternalLink",
+    "AssetHeldBy",
     "AssetIdentityResponse",
     "AssetOwnerMessageResponse",
     "AssetOwnersResponse",
@@ -413,6 +414,7 @@ __all__ = [
     "ModelUsageResponse",
     "ModelUsageTotal",
     "ModelUseUsage",
+    "NotPeopleRequest",
     "NotRead",
     "OAuthErrorResponse",
     "OAuthLinkRequest",
@@ -577,6 +579,7 @@ __all__ = [
     "TableFactTurnedOff",
     "TableFacts",
     "TableFactsResponse",
+    "TablePeople",
     "TableReference",
     "TableUncounted",
     "TagRequest",
@@ -826,6 +829,7 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.asset_count import AssetCount as AssetCount
     from marmot.generated.models.asset_external_link import AssetExternalLink as AssetExternalLink
+    from marmot.generated.models.asset_held_by import AssetHeldBy as AssetHeldBy
     from marmot.generated.models.asset_identity_response import (
         AssetIdentityResponse as AssetIdentityResponse,
     )
@@ -1471,6 +1475,7 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.model_usage_total import ModelUsageTotal as ModelUsageTotal
     from marmot.generated.models.model_use_usage import ModelUseUsage as ModelUseUsage
+    from marmot.generated.models.not_people_request import NotPeopleRequest as NotPeopleRequest
     from marmot.generated.models.not_read import NotRead as NotRead
     from marmot.generated.models.o_auth_error_response import (
         OAuthErrorResponse as OAuthErrorResponse,
@@ -1787,6 +1792,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.table_facts_response import (
         TableFactsResponse as TableFactsResponse,
     )
+    from marmot.generated.models.table_people import TablePeople as TablePeople
     from marmot.generated.models.table_reference import TableReference as TableReference
     from marmot.generated.models.table_uncounted import TableUncounted as TableUncounted
     from marmot.generated.models.tag_request import TagRequest as TagRequest
@@ -2111,6 +2117,7 @@ else:
         "AssetContributionFields": ".models.asset_contribution_fields",
         "AssetCount": ".models.asset_count",
         "AssetExternalLink": ".models.asset_external_link",
+        "AssetHeldBy": ".models.asset_held_by",
         "AssetIdentityResponse": ".models.asset_identity_response",
         "AssetOwnerMessageResponse": ".models.asset_owner_message_response",
         "AssetOwnersResponse": ".models.asset_owners_response",
@@ -2426,6 +2433,7 @@ else:
         "ModelUsageResponse": ".models.model_usage_response",
         "ModelUsageTotal": ".models.model_usage_total",
         "ModelUseUsage": ".models.model_use_usage",
+        "NotPeopleRequest": ".models.not_people_request",
         "NotRead": ".models.not_read",
         "OAuthErrorResponse": ".models.o_auth_error_response",
         "OAuthLinkRequest": ".models.o_auth_link_request",
@@ -2590,6 +2598,7 @@ else:
         "TableFactTurnedOff": ".models.table_fact_turned_off",
         "TableFacts": ".models.table_facts",
         "TableFactsResponse": ".models.table_facts_response",
+        "TablePeople": ".models.table_people",
         "TableReference": ".models.table_reference",
         "TableUncounted": ".models.table_uncounted",
         "TagRequest": ".models.tag_request",

@@ -21,6 +21,7 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.table_fact_turned_off import TableFactTurnedOff
+from marmot.generated.models.table_people import TablePeople
 from marmot.generated.models.table_reference import TableReference
 from marmot.generated.models.table_uncounted import TableUncounted
 
@@ -35,6 +36,7 @@ class TableFacts(BaseModel):
         description="Key is the columns of the primary key, and KeyEnforced whether the source keeps it from repeating and does not only write it down.",
     )
     key_enforced: StrictBool | None = None
+    people: TablePeople | None = None
     references: list[TableReference] | None = Field(
         default=None,
         description="References are the foreign keys the source declares and those a test showed.",
@@ -47,6 +49,7 @@ class TableFacts(BaseModel):
     __properties: ClassVar[list[str]] = [
         "key",
         "key_enforced",
+        "people",
         "references",
         "turned_off",
         "uncounted",
@@ -89,6 +92,9 @@ class TableFacts(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of people
+        if self.people:
+            _dict["people"] = self.people.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in references (list)
         _items = []
         if self.references:
@@ -119,6 +125,9 @@ class TableFacts(BaseModel):
             {
                 "key": obj.get("key"),
                 "key_enforced": obj.get("key_enforced"),
+                "people": TablePeople.from_dict(obj["people"])
+                if obj.get("people") is not None
+                else None,
                 "references": [TableReference.from_dict(_item) for _item in obj["references"]]
                 if obj.get("references") is not None
                 else None,

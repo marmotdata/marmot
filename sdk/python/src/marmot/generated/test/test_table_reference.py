@@ -37,6 +37,7 @@ class TestTableReference(unittest.TestCase):
                     ''
                     ],
                 declared_in = '',
+                id = '',
                 tested = '',
                 tested_by = '',
                 to = '',

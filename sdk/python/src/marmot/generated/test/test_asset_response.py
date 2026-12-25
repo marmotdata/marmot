@@ -92,6 +92,9 @@ class TestAssetResponse(unittest.TestCase):
                         updated_by = '', )
                     ],
                 has_run_history = True,
+                held_by = marmot.generated.models.asset_held_by.AssetHeldBy(
+                    by = 'tag',
+                    what = '', ),
                 id = '',
                 is_stub = True,
                 joins = [
@@ -161,12 +164,24 @@ class TestAssetResponse(unittest.TestCase):
                         ''
                         ],
                     key_enforced = True,
+                    people = marmot.generated.models.table_people.TablePeople(
+                        columns = [
+                            ''
+                            ],
+                        not_at = '',
+                        not_by = '',
+                        rows_held = True,
+                        signs = [
+                            ''
+                            ],
+                        table = '', ),
                     references = [
                         marmot.generated.models.table_reference.TableReference(
                             columns = [
                                 ''
                                 ],
                             declared_in = '',
+                            id = '',
                             tested = '',
                             tested_by = '',
                             to = '',

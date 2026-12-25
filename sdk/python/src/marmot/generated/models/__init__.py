@@ -51,6 +51,7 @@ __all__ = [
     "AssetContributionFields",
     "AssetCount",
     "AssetExternalLink",
+    "AssetHeldBy",
     "AssetIdentityResponse",
     "AssetOwnerMessageResponse",
     "AssetOwnersResponse",
@@ -366,6 +367,7 @@ __all__ = [
     "ModelUsageResponse",
     "ModelUsageTotal",
     "ModelUseUsage",
+    "NotPeopleRequest",
     "NotRead",
     "OAuthErrorResponse",
     "OAuthLinkRequest",
@@ -530,6 +532,7 @@ __all__ = [
     "TableFactTurnedOff",
     "TableFacts",
     "TableFactsResponse",
+    "TablePeople",
     "TableReference",
     "TableUncounted",
     "TagRequest",
@@ -708,6 +711,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.asset_contribution_fields import AssetContributionFields
     from marmot.generated.models.asset_count import AssetCount
     from marmot.generated.models.asset_external_link import AssetExternalLink
+    from marmot.generated.models.asset_held_by import AssetHeldBy
     from marmot.generated.models.asset_identity_response import AssetIdentityResponse
     from marmot.generated.models.asset_owner_message_response import AssetOwnerMessageResponse
     from marmot.generated.models.asset_owners_response import AssetOwnersResponse
@@ -1043,6 +1047,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.model_usage_response import ModelUsageResponse
     from marmot.generated.models.model_usage_total import ModelUsageTotal
     from marmot.generated.models.model_use_usage import ModelUseUsage
+    from marmot.generated.models.not_people_request import NotPeopleRequest
     from marmot.generated.models.not_read import NotRead
     from marmot.generated.models.o_auth_error_response import OAuthErrorResponse
     from marmot.generated.models.o_auth_link_request import OAuthLinkRequest
@@ -1213,6 +1218,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.table_fact_turned_off import TableFactTurnedOff
     from marmot.generated.models.table_facts import TableFacts
     from marmot.generated.models.table_facts_response import TableFactsResponse
+    from marmot.generated.models.table_people import TablePeople
     from marmot.generated.models.table_reference import TableReference
     from marmot.generated.models.table_uncounted import TableUncounted
     from marmot.generated.models.tag_request import TagRequest
@@ -1394,6 +1400,7 @@ else:
         "AssetContributionFields": ".asset_contribution_fields",
         "AssetCount": ".asset_count",
         "AssetExternalLink": ".asset_external_link",
+        "AssetHeldBy": ".asset_held_by",
         "AssetIdentityResponse": ".asset_identity_response",
         "AssetOwnerMessageResponse": ".asset_owner_message_response",
         "AssetOwnersResponse": ".asset_owners_response",
@@ -1709,6 +1716,7 @@ else:
         "ModelUsageResponse": ".model_usage_response",
         "ModelUsageTotal": ".model_usage_total",
         "ModelUseUsage": ".model_use_usage",
+        "NotPeopleRequest": ".not_people_request",
         "NotRead": ".not_read",
         "OAuthErrorResponse": ".o_auth_error_response",
         "OAuthLinkRequest": ".o_auth_link_request",
@@ -1873,6 +1881,7 @@ else:
         "TableFactTurnedOff": ".table_fact_turned_off",
         "TableFacts": ".table_facts",
         "TableFactsResponse": ".table_facts_response",
+        "TablePeople": ".table_people",
         "TableReference": ".table_reference",
         "TableUncounted": ".table_uncounted",
         "TagRequest": ".tag_request",

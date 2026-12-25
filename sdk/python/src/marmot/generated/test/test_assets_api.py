@@ -47,6 +47,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         Delete an asset
         """
 
+    async def test_delete_assets_not_about_people_id(self) -> None:
+        """Test case for delete_assets_not_about_people_id
+
+        Take back that a table isn't about people
+        """
+
+    def test_delete_assets_not_about_people_id_sync(self) -> None:
+        """Test case for delete_assets_not_about_people_id (synchronous)
+
+        Take back that a table isn't about people
+        """
+
     async def test_delete_assets_owners(self) -> None:
         """Test case for delete_assets_owners
 
@@ -537,6 +549,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for put_assets_id (synchronous)
 
         Update an asset
+        """
+
+    async def test_put_assets_not_about_people_id(self) -> None:
+        """Test case for put_assets_not_about_people_id
+
+        Say that a table isn't about people
+        """
+
+    def test_put_assets_not_about_people_id_sync(self) -> None:
+        """Test case for put_assets_not_about_people_id (synchronous)
+
+        Say that a table isn't about people
         """
 
     async def test_put_assets_table_facts_id_line(self) -> None:

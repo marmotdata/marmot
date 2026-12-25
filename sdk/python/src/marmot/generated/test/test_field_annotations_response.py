@@ -65,6 +65,9 @@ class TestFieldAnnotationsResponse(unittest.TestCase):
                                 value = '', )
                             ], )
                     ],
+                held_by = marmot.generated.models.asset_held_by.AssetHeldBy(
+                    by = 'tag',
+                    what = '', ),
                 joins = [
                     marmot.generated.models.known_join.KnownJoin(
                         all = True,
@@ -96,12 +99,24 @@ class TestFieldAnnotationsResponse(unittest.TestCase):
                         ''
                         ],
                     key_enforced = True,
+                    people = marmot.generated.models.table_people.TablePeople(
+                        columns = [
+                            ''
+                            ],
+                        not_at = '',
+                        not_by = '',
+                        rows_held = True,
+                        signs = [
+                            ''
+                            ],
+                        table = '', ),
                     references = [
                         marmot.generated.models.table_reference.TableReference(
                             columns = [
                                 ''
                                 ],
                             declared_in = '',
+                            id = '',
                             tested = '',
                             tested_by = '',
                             to = '',

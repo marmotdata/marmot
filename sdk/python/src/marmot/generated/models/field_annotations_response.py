@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.asset_held_by import AssetHeldBy
 from marmot.generated.models.column_fact import ColumnFact
 from marmot.generated.models.field_annotation import FieldAnnotation
 from marmot.generated.models.known_join import KnownJoin
@@ -35,6 +36,7 @@ class FieldAnnotationsResponse(BaseModel):
 
     annotations: list[FieldAnnotation] | None = None
     column_facts: list[ColumnFact] | None = None
+    held_by: AssetHeldBy | None = None
     joins: list[KnownJoin] | None = None
     personal_columns: list[PersonalColumn] | None = Field(
         default=None,
@@ -45,6 +47,7 @@ class FieldAnnotationsResponse(BaseModel):
     __properties: ClassVar[list[str]] = [
         "annotations",
         "column_facts",
+        "held_by",
         "joins",
         "personal_columns",
         "table_facts",
@@ -104,6 +107,9 @@ class FieldAnnotationsResponse(BaseModel):
                     _item_column_facts.to_dict() if _item_column_facts is not None else None
                 )
             _dict["column_facts"] = _items
+        # override the default output from pydantic by calling `to_dict()` of held_by
+        if self.held_by:
+            _dict["held_by"] = self.held_by.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in joins (list)
         _items = []
         if self.joins:
@@ -147,6 +153,9 @@ class FieldAnnotationsResponse(BaseModel):
                 else None,
                 "column_facts": [ColumnFact.from_dict(_item) for _item in obj["column_facts"]]
                 if obj.get("column_facts") is not None
+                else None,
+                "held_by": AssetHeldBy.from_dict(obj["held_by"])
+                if obj.get("held_by") is not None
                 else None,
                 "joins": [KnownJoin.from_dict(_item) for _item in obj["joins"]]
                 if obj.get("joins") is not None

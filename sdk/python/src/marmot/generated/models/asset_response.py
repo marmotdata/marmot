@@ -21,6 +21,7 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.asset_external_link import AssetExternalLink
+from marmot.generated.models.asset_held_by import AssetHeldBy
 from marmot.generated.models.asset_source import AssetSource
 from marmot.generated.models.column_fact import ColumnFact
 from marmot.generated.models.enriched_external_link import EnrichedExternalLink
@@ -58,6 +59,7 @@ class AssetResponse(BaseModel):
         description="FieldAnnotations are the markers people set on schema fields, merged by the UI onto the fields the schema describes.",
     )
     has_run_history: StrictBool | None = None
+    held_by: AssetHeldBy | None = None
     id: StrictStr | None = None
     is_stub: StrictBool | None = None
     joins: list[KnownJoin] | None = Field(
@@ -130,6 +132,7 @@ class AssetResponse(BaseModel):
         "external_links",
         "field_annotations",
         "has_run_history",
+        "held_by",
         "id",
         "is_stub",
         "joins",
@@ -242,6 +245,9 @@ class AssetResponse(BaseModel):
                     else None
                 )
             _dict["field_annotations"] = _items
+        # override the default output from pydantic by calling `to_dict()` of held_by
+        if self.held_by:
+            _dict["held_by"] = self.held_by.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in joins (list)
         _items = []
         if self.joins:
@@ -319,6 +325,9 @@ class AssetResponse(BaseModel):
                 if obj.get("field_annotations") is not None
                 else None,
                 "has_run_history": obj.get("has_run_history"),
+                "held_by": AssetHeldBy.from_dict(obj["held_by"])
+                if obj.get("held_by") is not None
+                else None,
                 "id": obj.get("id"),
                 "is_stub": obj.get("is_stub"),
                 "joins": [KnownJoin.from_dict(_item) for _item in obj["joins"]]

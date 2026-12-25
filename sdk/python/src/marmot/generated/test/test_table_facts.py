@@ -37,12 +37,24 @@ class TestTableFacts(unittest.TestCase):
                     ''
                     ],
                 key_enforced = True,
+                people = marmot.generated.models.table_people.TablePeople(
+                    columns = [
+                        ''
+                        ],
+                    not_at = '',
+                    not_by = '',
+                    rows_held = True,
+                    signs = [
+                        ''
+                        ],
+                    table = '', ),
                 references = [
                     marmot.generated.models.table_reference.TableReference(
                         columns = [
                             ''
                             ],
                         declared_in = '',
+                        id = '',
                         tested = '',
                         tested_by = '',
                         to = '',

@@ -31,6 +31,10 @@ class TableReference(BaseModel):
         default=None,
         description="DeclaredIn is the source that declares it, where two list keys of the table.",
     )
+    id: StrictStr | None = Field(
+        default=None,
+        description="ID names the line for turning it off, which one that a source declares has none of.",
+    )
     tested: StrictStr | None = None
     tested_by: StrictStr | None = Field(
         default=None,
@@ -41,6 +45,7 @@ class TableReference(BaseModel):
     __properties: ClassVar[list[str]] = [
         "columns",
         "declared_in",
+        "id",
         "tested",
         "tested_by",
         "to",
@@ -98,6 +103,7 @@ class TableReference(BaseModel):
             {
                 "columns": obj.get("columns"),
                 "declared_in": obj.get("declared_in"),
+                "id": obj.get("id"),
                 "tested": obj.get("tested"),
                 "tested_by": obj.get("tested_by"),
                 "to": obj.get("to"),
