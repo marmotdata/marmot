@@ -87,7 +87,7 @@ class Parser {
 		return found;
 	}
 
-	private declare(
+	private define(
 		schema: Record<string, Json>,
 		namespace: string | undefined
 	): { name: string | undefined; namespace: string | undefined } {
@@ -114,7 +114,7 @@ class Parser {
 	}
 
 	private record(schema: Record<string, Json>, namespace: string | undefined): AvroType {
-		const { name, namespace: inner } = this.declare(schema, namespace);
+		const { name, namespace: inner } = this.define(schema, namespace);
 		if (!Array.isArray(schema.fields)) fail(`non-array ${schema.type} fields`);
 		const type: AvroType = { kind: 'record', name, fields: [] };
 		// Registered before its fields so a record can refer to itself.
@@ -138,7 +138,7 @@ class Parser {
 	}
 
 	private enumType(schema: Record<string, Json>, namespace: string | undefined): AvroType {
-		const { name } = this.declare(schema, namespace);
+		const { name } = this.define(schema, namespace);
 		const symbols = schema.symbols;
 		if (!Array.isArray(symbols)) fail(`invalid ${name} symbols`);
 		const seen = new Set<string>();
@@ -159,7 +159,7 @@ class Parser {
 	}
 
 	private fixed(schema: Record<string, Json>, namespace: string | undefined): AvroType {
-		const { name } = this.declare(schema, namespace);
+		const { name } = this.define(schema, namespace);
 		const size = schema.size;
 		if (typeof size !== 'number' || !Number.isInteger(size) || size < 0)
 			fail(`invalid ${name} size`);

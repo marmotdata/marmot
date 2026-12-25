@@ -20,12 +20,12 @@ addFormats(ajv);
 const meta = ajv.getSchema(ajv.opts.defaultMeta ?? 'http://json-schema.org/draft-07/schema');
 if (!meta) throw new Error('draft-07 meta-schema not found');
 let code = standaloneCode(ajv, meta);
-// Standalone output still pulls ajv's small runtime helpers in with require(), which a browser module cannot run; each becomes an import.
+// Standalone output still pulls ajv's small runtime helpers in with require(), which a browser module cannot run; each becomes an import, with the .js that Node wants when it runs the unit tests.
 const imports = [];
 code = code.replace(/require\("([^"]+)"\)(\.default)?/g, (_m, mod) => {
 	const name = `runtime${imports.length}`;
 	imports.push(
-		`import * as ${name}Module from '${mod}';\nconst ${name} = ${name}Module.default?.default ?? ${name}Module.default ?? ${name}Module;`
+		`import * as ${name}Module from '${mod}.js';\nconst ${name} = ${name}Module.default?.default ?? ${name}Module.default ?? ${name}Module;`
 	);
 	return name;
 });

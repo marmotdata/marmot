@@ -1,5 +1,5 @@
-import type { Field } from './types';
-import { jsonSchemaProblem } from './jsonSchemaCheck';
+import type { Field } from './types.ts';
+import { jsonSchemaProblem } from './jsonSchemaCheck.ts';
 
 export interface JsonSchemaObject {
 	$ref?: string;
@@ -33,6 +33,24 @@ export interface JsonSchemaObject {
 
 function isJsonSchemaObject(value: unknown): value is JsonSchemaObject {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+// Names that only the way a schema is written gives a row, such as one of several options, stand between these until the fields are done, see placed.
+const row = (name: string) => `\uE000${name}\uE001`;
+const rowName = /\uE000([^\uE001]*)\uE001/g;
+const ROOT = row('root');
+
+/** Gives each field its shown name and the path of the field itself. */
+function placed(fields: Field[]): Field[] {
+	return fields.map((f) => {
+		const name = f.name.replace(`${ROOT}.`, '').replace(rowName, '$1');
+		const path =
+			f.name
+				.replace(/\.?\uE000[^\uE001]*\uE001/g, '')
+				.replaceAll('[]', '')
+				.replace(f.name.startsWith('\uE000') ? /^\./ : '', '') || '$';
+		return path === name.replaceAll('[]', '') ? { ...f, name } : { ...f, name, path };
+	});
 }
 
 export function resolveRef(ref: string, rootSchema: JsonSchemaObject): JsonSchemaObject | null {
@@ -167,7 +185,7 @@ export function processComposition(
 		});
 
 		fieldSchema.anyOf.forEach((schema: JsonSchemaObject, index: number) => {
-			const optionName = schema.title || schema.description || `Option ${index + 1}`;
+			const optionName = row(schema.title || schema.description || `Option ${index + 1}`);
 
 			if (!schema.properties && !schema.type && fieldSchema.properties) {
 				const mergedSchema: JsonSchemaObject = {
@@ -196,7 +214,7 @@ export function processComposition(
 		});
 
 		fieldSchema.oneOf.forEach((schema: JsonSchemaObject, index: number) => {
-			const optionName = schema.title || schema.description || `Option ${index + 1}`;
+			const optionName = row(schema.title || schema.description || `Option ${index + 1}`);
 
 			if (!schema.properties && !schema.type && fieldSchema.properties) {
 				const mergedSchema: JsonSchemaObject = {
@@ -274,7 +292,7 @@ export function processComposition(
 
 		fields.push(
 			...processSchemaRecursively(
-				`${fieldName} (not)`,
+				row(`${fieldName.replace(rowName, '$1')} (not)`),
 				fieldSchema.not,
 				rootSchema,
 				depth + 1,
@@ -475,6 +493,7 @@ export function processJsonSchema(schemaSection: unknown): Field[] {
 
 					fields.push({
 						name: titleMatch ? titleMatch[1].trim() : 'root',
+						path: '$',
 						type: 'object',
 						description: descMatch ? descMatch[1].trim() : undefined,
 						required: true,
@@ -528,6 +547,7 @@ export function processJsonSchema(schemaSection: unknown): Field[] {
 					return [
 						{
 							name: 'root',
+							path: '$',
 							type: 'object',
 							description: 'JSON Schema in YAML format'
 						}
@@ -541,6 +561,7 @@ export function processJsonSchema(schemaSection: unknown): Field[] {
 				return [
 					{
 						name: 'root',
+						path: '$',
 						type: 'object',
 						description: 'JSON Schema (parsing needed)'
 					}
@@ -553,7 +574,7 @@ export function processJsonSchema(schemaSection: unknown): Field[] {
 		const fields: Field[] = [];
 
 		if (schema.anyOf || schema.oneOf || schema.allOf || schema.not) {
-			fields.push(...processComposition('root', schema, schema, 0, ''));
+			fields.push(...processComposition(ROOT, schema, schema, 0, ''));
 		}
 
 		if (
@@ -579,10 +600,10 @@ export function processJsonSchema(schemaSection: unknown): Field[] {
 		}
 
 		if (fields.length === 0) {
-			fields.push(...processSchemaRecursively('root', schema, schema, 0, ''));
+			fields.push(...processSchemaRecursively(ROOT, schema, schema, 0, ''));
 		}
 
-		return fields;
+		return placed(fields);
 	} catch (error) {
 		return [
 			{

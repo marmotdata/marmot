@@ -6,7 +6,7 @@
 	import { toasts } from '#lib/stores/toast.ts';
 	import type { Asset, FieldAnnotation } from '#lib/assets/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { applyAnnotations, parseSchema } from './schemaColumns';
+	import { applyAnnotations, fieldPath, parseSchema } from './schemaColumns';
 	import FieldTermsDrawer from './FieldTermsDrawer.svelte';
 	import { resolve } from '$app/paths';
 	import { toast } from '@marmotdata/elements/toast.js';
@@ -58,7 +58,7 @@
 	let deleteDialog = $state<MmConfirmDialog>();
 
 	// The field whose glossary terms are open in the picker. The outline's field panel is where everything else about a field is changed.
-	let termsField = $state<{ schema: string; path: string } | null>(null);
+	let termsField = $state<TermsField | null>(null);
 	let termBusy = $state<string | null>(null);
 
 	let keys = $derived(Object.keys(schemas));
@@ -193,6 +193,8 @@
 	);
 
 	type FieldTerm = FieldAnnotation['glossary_terms'][number];
+	// shown is the field as the outline names it, which is not always what its markers are kept under
+	type TermsField = { schema: string; path: string; shown: string };
 
 	function fieldTerms(schema: string, path: string): FieldTerm[] {
 		return (
@@ -355,16 +357,18 @@
 
 	// The panel waits for the save, so a switch that could not be saved goes back
 	function onFieldChange(e: CustomEvent<MmFieldChangeDetail>) {
-		e.detail.waitUntil(setField(e.detail.path, e.detail.change));
+		e.detail.waitUntil(setField(fieldPath(e.detail.column, e.detail.path), e.detail.change));
 	}
 
 	function onUnlinkTerm(e: CustomEvent<MmUnlinkTermDetail>) {
-		const term = fieldTerms(activeKey, e.detail.path).find((t) => t.id === e.detail.term.id);
-		if (term) unlinkTerm(activeKey, e.detail.path, term);
+		const path = fieldPath(e.detail.column, e.detail.path);
+		const term = fieldTerms(activeKey, path).find((t) => t.id === e.detail.term.id);
+		if (term) unlinkTerm({ schema: activeKey, path, shown: e.detail.path }, term);
 	}
 
 	// Each link and unlink saves the field's whole term list at once and offers Undo, which reads the list as it is then so other changes in between survive
-	async function linkTerm(schema: string, path: string, term: FieldTerm, announce = true) {
+	async function linkTerm(field: TermsField, term: FieldTerm, announce = true) {
+		const { schema, path, shown } = field;
 		const ids = fieldTerms(schema, path).map((t) => t.id);
 		if (ids.includes(term.id)) return true;
 		termBusy = term.id;
@@ -373,16 +377,17 @@
 		if (ok && announce) {
 			toast({
 				tone: 'success',
-				message: m.schema_field_term_linked_toast({ term: term.name, path }),
+				message: m.schema_field_term_linked_toast({ term: term.name, path: shown }),
 				action: m.glossary_undo(),
 				duration: 8000,
-				onAction: () => unlinkTerm(schema, path, term, false)
+				onAction: () => unlinkTerm(field, term, false)
 			});
 		}
 		return ok;
 	}
 
-	async function unlinkTerm(schema: string, path: string, term: FieldTerm, announce = true) {
+	async function unlinkTerm(field: TermsField, term: FieldTerm, announce = true) {
+		const { schema, path, shown } = field;
 		const ids = fieldTerms(schema, path).map((t) => t.id);
 		if (!ids.includes(term.id)) return true;
 		termBusy = term.id;
@@ -395,10 +400,10 @@
 		if (ok && announce) {
 			toast({
 				tone: 'success',
-				message: m.schema_field_term_unlinked_toast({ term: term.name, path }),
+				message: m.schema_field_term_unlinked_toast({ term: term.name, path: shown }),
 				action: m.glossary_undo(),
 				duration: 8000,
-				onAction: () => linkTerm(schema, path, term, false)
+				onAction: () => linkTerm(field, term, false)
 			});
 		}
 		return ok;
@@ -541,7 +546,11 @@
 					empty-text={m.schema_no_fields_for({ name: activeKey })}
 					onmm-field-change={onFieldChange}
 					onmm-link-term={(e: CustomEvent<MmTermDetail>) =>
-						(termsField = { schema: activeKey, path: e.detail.path })}
+						(termsField = {
+							schema: activeKey,
+							path: fieldPath(e.detail.column, e.detail.path),
+							shown: e.detail.path
+						})}
 					onmm-unlink-term={onUnlinkTerm}
 					onmm-select-field={(e: CustomEvent<MmSelectFieldDetail>) => (openField = e.detail.path)}
 					known={knownPaths}
@@ -600,13 +609,11 @@
 
 {#if termsField}
 	<FieldTermsDrawer
-		path={termsField.path}
+		path={termsField.shown}
 		terms={termsFieldTerms}
 		busy={termBusy}
-		onLink={(t) =>
-			termsField ? linkTerm(termsField.schema, termsField.path, t) : Promise.resolve(false)}
-		onUnlink={(t) =>
-			termsField ? unlinkTerm(termsField.schema, termsField.path, t) : Promise.resolve(false)}
+		onLink={(t) => (termsField ? linkTerm(termsField, t) : Promise.resolve(false))}
+		onUnlink={(t) => (termsField ? unlinkTerm(termsField, t) : Promise.resolve(false))}
 		onClose={() => (termsField = null)}
 	/>
 {/if}

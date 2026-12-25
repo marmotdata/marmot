@@ -1,4 +1,4 @@
-import type { Field } from './types';
+import type { Field } from './types.ts';
 
 /**
  * Native SQL column schema format (Trino, ClickHouse, etc.):

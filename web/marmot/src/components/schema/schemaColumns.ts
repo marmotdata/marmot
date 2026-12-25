@@ -3,8 +3,19 @@ import type { Field } from '#lib/schema/types.ts';
 import type { FieldAnnotation } from '#lib/assets/types.ts';
 import { processSchema, validateSchema } from '#lib/schema/utils.ts';
 
+/** A row of the outline. path is the name its field has everywhere else, when the names of the rows above it do not make it up. */
+export interface FieldColumn extends SchemaColumn {
+	path?: string;
+	fields?: FieldColumn[];
+}
+
+/** What markers on a row are kept under: $ for one that stands for the whole schema. */
+export function fieldPath(column: SchemaColumn, rowPath: string): string {
+	return (column as FieldColumn).path ?? rowPath.replaceAll('[]', '');
+}
+
 export interface ParsedSchema {
-	columns: SchemaColumn[];
+	columns: FieldColumn[];
 	/** The document as the source wrote it, for the outline's JSON and YAML views; undefined when it is not JSON (protobuf text, for example). */
 	source?: unknown;
 	/** The original text when it is not JSON, shown as-is under the outline. */
@@ -21,10 +32,10 @@ const FORMAT_TYPES: Record<string, string> = {
 	uuid: 'uuid'
 };
 
-function toColumn(f: Field): SchemaColumn {
+function toColumn(f: Field, above?: string): FieldColumn {
 	const symbols = Array.isArray(f.enum) ? f.enum.map((v) => String(v)) : undefined;
-	const col: SchemaColumn = {
-		name: (f.name ?? '').split('.').pop() || f.name,
+	const col: FieldColumn = {
+		name: ownName(f.name ?? '', above),
 		type: (f.format && FORMAT_TYPES[f.format]) || (symbols?.length ? 'enum' : f.type || 'unknown')
 	};
 	if (f.description) col.description = f.description;
@@ -38,18 +49,31 @@ function toColumn(f: Field): SchemaColumn {
 	return col;
 }
 
+/** A field's name in the row under the one it is in. Its own name may have dots in it. */
+function ownName(name: string, above?: string): string {
+	if (above && name.startsWith(above)) {
+		const rest = name.slice(above.length).replace(/^\[\]\./, '.');
+		if (rest.startsWith('.') && rest.length > 1) return rest.slice(1);
+		if (rest === '[]') return name.split('.').pop() || name;
+	}
+	return name;
+}
+
 /** Turns the flat, indent-levelled field list the schema parsers produce into the nested outline `mm-schema-table` reads. */
-export function fieldsToColumns(fields: Field[]): SchemaColumn[] {
-	const roots: SchemaColumn[] = [];
-	const stack: { level: number; col: SchemaColumn }[] = [];
+export function fieldsToColumns(fields: Field[]): FieldColumn[] {
+	const roots: FieldColumn[] = [];
+	const stack: { level: number; col: FieldColumn; name: string; row: string }[] = [];
 	for (const f of fields) {
 		const level = f.indentLevel ?? 0;
-		const col = toColumn(f);
 		while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
-		const parent = stack[stack.length - 1]?.col;
-		if (parent) (parent.fields ??= []).push(col);
+		const parent = stack[stack.length - 1];
+		const col = toColumn(f, parent?.name);
+		const row = parent ? `${parent.row}.${col.name}` : col.name;
+		const path = f.path ?? f.name.replaceAll('[]', '');
+		if (path !== fieldPath(col, row)) col.path = path;
+		if (parent) (parent.col.fields ??= []).push(col);
 		else roots.push(col);
-		stack.push({ level, col });
+		stack.push({ level, col, name: f.name, row });
 	}
 	return roots;
 }
@@ -73,19 +97,19 @@ export function parseSchema(raw: unknown): ParsedSchema {
 	return { columns: fieldsToColumns(fields), source, rawText, example, warnings };
 }
 
-/** Lays the markers people set (personal data, certified, an edited description, glossary terms) onto the outline, matching each annotation by the field's dotted path. Terms carry their id, so the field panel can remove one, and a link to their glossary page when termHref is given. */
+/** Lays the markers people set (personal data, certified, an edited description, glossary terms) onto the outline, matching each annotation by the field's path. Terms carry their id, so the field panel can remove one, and a link to their glossary page when termHref is given. */
 export function applyAnnotations(
-	columns: SchemaColumn[],
+	columns: FieldColumn[],
 	annotations: FieldAnnotation[] | undefined,
 	termHref?: (id: string) => string
-): SchemaColumn[] {
+): FieldColumn[] {
 	if (!annotations?.length) return columns;
 	const byPath = new Map(annotations.map((a) => [a.path, a]));
-	const walk = (cols: SchemaColumn[], prefix: string): SchemaColumn[] =>
+	const walk = (cols: FieldColumn[], prefix: string): FieldColumn[] =>
 		cols.map((c) => {
 			const path = prefix ? `${prefix}.${c.name}` : c.name;
-			const a = byPath.get(path);
-			const next: SchemaColumn = { ...c };
+			const a = byPath.get(fieldPath(c, path));
+			const next: FieldColumn = { ...c };
 			if (c.fields) next.fields = walk(c.fields, path);
 			if (!a) return next;
 			if (a.pii) next.pii = true;

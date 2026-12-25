@@ -1,5 +1,5 @@
-import type { Field } from './types';
-import { avroSchemaError } from './avroCheck';
+import type { Field } from './types.ts';
+import { avroSchemaError } from './avroCheck.ts';
 
 type AvroSchemaValue = string | AvroSchemaObject | AvroSchemaValue[] | null | undefined;
 
@@ -123,7 +123,14 @@ export function processField(
 	if (fieldSchema.type === 'record' && fieldSchema.fields) {
 		const recordNamespace = resolveNamespace(namespace, fieldSchema.name ?? '');
 		fieldSchema.fields.forEach((nestedField: AvroSchemaObject) => {
-			fields.push(...processField(nestedField.name ?? '', nestedField, recordNamespace, depth + 1));
+			fields.push(
+				...processField(
+					`${fieldName}.${nestedField.name ?? ''}`,
+					nestedField,
+					recordNamespace,
+					depth + 1
+				)
+			);
 		});
 	}
 	// Process array items if they are records
@@ -202,7 +209,8 @@ export function processAvroSchema(schema: unknown): Field[] {
 
 					const docMatch = schema.match(/doc:\s*(.+)/);
 					fields.push({
-						name,
+						name: name.split('.').pop() || name,
+						path: '$',
 						type: 'record',
 						description: docMatch ? docMatch[1] : undefined,
 						required: true,
@@ -236,6 +244,7 @@ export function processAvroSchema(schema: unknown): Field[] {
 					return [
 						{
 							name: 'root',
+							path: '$',
 							type: 'record',
 							description: 'Avro schema in YAML format'
 						}
@@ -249,6 +258,7 @@ export function processAvroSchema(schema: unknown): Field[] {
 				return [
 					{
 						name: 'root',
+						path: '$',
 						type: 'record',
 						description: 'Avro schema (parsing needed)'
 					}
@@ -262,7 +272,8 @@ export function processAvroSchema(schema: unknown): Field[] {
 
 		if (avroSchema.type === 'record' && avroSchema.fields) {
 			fields.push({
-				name: avroSchema.name || 'root',
+				name: avroSchema.name?.split('.').pop() || 'root',
+				path: '$',
 				type: 'record',
 				description: avroSchema.doc,
 				required: true,
