@@ -144,3 +144,17 @@ func TestWhatAFolderNamedAttachOnlyHeldGoesThoughWhatHeldItIsUnread(t *testing.T
 		})
 	}
 }
+
+// An MRN can hold what the asset is called.
+func TestAnAssetNamedAttachOnlyThatThePipelineNeverHadIsNotRecorded(t *testing.T) {
+	t.Parallel()
+	const ops, had, never, titled = "mrn://asset/project/jira/ops", "mrn://asset/project/jira/had", "mrn://asset/project/jira/never", "mrn://asset/project/jira/titled"
+	run, _, recorded := tracked(t)
+	run([]CreateAssetInput{trackedAsset(ops, "Project", "Ops"), trackedAsset(had, "Project", "Had")}, nil)
+	addition := trackedAsset(titled, "Project", "Titled")
+	addition.AttachOnly = true
+	run([]CreateAssetInput{trackedAsset(ops, "Project", "Ops"), trackedAsset(had, "Project", ""), trackedAsset(never, "Project", ""), addition}, nil)
+	assert.NotContains(t, recorded(), never)
+	assert.Contains(t, recorded(), had, "a run says what it removed")
+	assert.Contains(t, recorded(), titled, "an addition that waits for its asset is still reported")
+}

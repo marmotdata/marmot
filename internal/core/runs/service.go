@@ -667,6 +667,11 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			found = append(found, assetID)
 		}
 
+		// One named by its MRN alone that the pipeline never had says nothing about the run.
+		if status == StatusSkipped && ast.Name == "" && assetCheckpoints[assetMRN] == nil {
+			continue
+		}
+
 		entity := &RunEntity{
 			ID:         uuid.New().String(),
 			RunID:      runID,
