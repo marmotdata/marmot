@@ -32,3 +32,5 @@ Queries run in one database. Without **Query Database** that is **Database**, wh
 Each scanned table is matched to its asset in that database's catalog. A table name found in more than one schema, a table in another database, or a call to a user-defined function makes the plan incomplete, and the statement then needs a grant on the whole source.
 
 The user's own privileges are the real boundary on what a query can read, so grant `SELECT` only on the schemas it should query.
+
+CockroachDB Cloud can bill by use. After each run, Marmot counts what the tables of a source that answers queries hold, which is use too. To avoid that cost, turn off **Let Marmot count what the tables hold** in the pipeline.

@@ -35,3 +35,5 @@ The server must ask for client certificates and trust the CA that signed them, t
 ## Data queries
 
 Only a single `SELECT` or `WITH` statement is accepted, and one that calls a table function reading from outside ClickHouse, such as `url`, `s3`, `file` or `remote`, is refused. Every statement runs with the `readonly` setting; a user whose profile is already read-only at level 1 also refuses the time and row limits Marmot sends, so that profile's own limits apply. Before a statement runs, ClickHouse parses it with `EXPLAIN AST`, which runs no part of it, and the tables it names are looked up in `system.tables`, with views followed to the tables they read, and matched to their assets. A statement whose tables Marmot can't all name needs a grant on the whole source, such as one that calls `dictGet` or a function you created, or reads a `Merge`, `Distributed` or `Buffer` table.
+
+ClickHouse Cloud can bill by use. After each run, Marmot counts what the tables of a source that answers queries hold, which is use too. To avoid that cost, turn off **Let Marmot count what the tables hold** in the pipeline.
