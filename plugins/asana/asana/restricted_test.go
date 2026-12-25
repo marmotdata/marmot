@@ -97,7 +97,7 @@ func TestAPrivateProjectIsLeftOutWithItsTasks(t *testing.T) {
 }
 
 func TestAPrivateProjectWhoseMembersCannotBeRead(t *testing.T) {
-	for status, fails := range map[int]bool{403: false, 404: false, 400: true} {
+	for status, fails := range map[int]bool{404: false, 403: true, 400: true} {
 		f := newFake(t)
 		f.projects["3001"]["privacy_setting"] = "private"
 		f.fail["/memberships"] = status

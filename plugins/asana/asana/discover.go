@@ -368,7 +368,7 @@ func (b *builder) mayCatalogue(ctx context.Context, p *project) (bool, error) {
 	}
 	// Asana turns private_to_team into private with the team as a member, so only the members tell the two apart.
 	members, err := listAll[projectMember](ctx, b.c, "/memberships", url.Values{"parent": {p.GID}, "member": {p.teamGID}, "opt_fields": {"member.gid"}})
-	if s := statusOf(err); s == http.StatusForbidden || s == http.StatusNotFound {
+	if statusOf(err) == http.StatusNotFound {
 		return false, nil
 	}
 	if err != nil {

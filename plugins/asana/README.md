@@ -6,7 +6,7 @@ People appear by display name only, as owners and assignees. The plugin never as
 
 Create a personal access token in the Asana developer console, or a service account token in the Admin console on an Enterprise plan, and set it as `token`. Each token reads only what its account can see.
 
-An OAuth app with granular scopes needs `workspaces:read`, `teams:read`, `projects:read`, `portfolios:read`, `goals:read`, `custom_fields:read`, `tasks:read`, `tags:read` and `users:read` to catalogue. The write tools also need `tasks:write` and `stories:write`, and the trigger reads Asana's events endpoint, which has no granular scope, so it needs a token or an app with full permissions.
+An OAuth app with granular scopes needs `workspaces:read`, `teams:read`, `projects:read`, `portfolios:read`, `goals:read`, `custom_fields:read`, `tasks:read`, `tags:read` and `users:read` to catalogue. The write tools also need `tasks:write` and `stories:write`. The trigger reads Asana's `/events`, reading goals its `/goal_relationships` and telling whether a private project is its team's its `/memberships`. These have no granular scope, so they need a token or an app with full permissions, and a run that is refused one of them fails.
 
 Asana lists only the portfolios a token's own user owns, so a personal token catalogues that user's portfolios. A service account token catalogues every portfolio in the workspace.
 
