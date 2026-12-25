@@ -263,6 +263,9 @@ func (b *builder) children(ctx context.Context, p *project, parent string) {
 		var err error
 		mrs, err = getPaged[mergeRequest](ctx, b.client, base+"/merge_requests", open, maxChildren)
 		b.warn(err, p, parent, mergeRequestType, "merge requests")
+		if err != nil && !refused(err) && b.config.activeBranches() {
+			b.result.NotRead = append(b.result.NotRead, notListed(parent, branchType, "branches of some projects"))
+		}
 	}
 	if b.config.IncludeBranches && p.DefaultBranch != "" && !off(p.RepositoryAccessLevel, nil) {
 		branches, err := getPaged[branch](ctx, b.client, base+"/repository/branches", nil, maxChildren)
@@ -311,12 +314,17 @@ func (b *builder) warn(err error, p *project, parent, assetType, what string) {
 
 // lostRight fails a run whose token may not list something in any project, since it lost that right or never had it.
 func (b *builder) lostRight() error {
+	var kinds []string
 	for _, what := range slices.Sorted(maps.Keys(b.asked)) {
-		if b.forbidden[what] == b.asked[what] {
-			return fmt.Errorf("GitLab answers 403 for the %s of every project; give the token the read_api scope and an account that may read them, or turn them off in the pipeline", what)
+		// Merge requests may be asked for only to tell which branches are active
+		if b.forbidden[what] == b.asked[what] && (what != "merge requests" || b.config.IncludeMergeRequests) {
+			kinds = append(kinds, what)
 		}
 	}
-	return nil
+	if len(kinds) == 0 {
+		return nil
+	}
+	return fmt.Errorf("GitLab answers 403 for the %s of every project; give the token the read_api scope and an account that may read them, or turn them off in the pipeline", strings.Join(kinds, " and "))
 }
 
 // active keeps the default branch, the source branch of each open merge

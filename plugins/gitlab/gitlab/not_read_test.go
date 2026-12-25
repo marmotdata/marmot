@@ -94,3 +94,31 @@ func TestWhatIsTurnedOffInAProjectIsNotAskedFor(t *testing.T) {
 	})
 	assert.NotEmpty(t, f.discover(t, map[string]any{"projects": []any{"acme/data/pipelines"}}).Assets)
 }
+
+// A guest may read neither branches nor merge requests of a private project, and one message says all there is to do.
+func TestEveryRefusedKindIsInOneMessage(t *testing.T) {
+	f := newFake(t)
+	f.status(http.StatusForbidden, func(r *http.Request) bool {
+		return strings.HasSuffix(r.URL.Path, "/merge_requests") || strings.HasSuffix(r.URL.Path, "/branches")
+	})
+	_, err := (&Source{}).Discover(t.Context(), pluginsdk.RawConfig{"instance_url": f.srv.URL, "token": testToken})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "branches and merge requests")
+}
+
+// Active branches are told by their merge requests, which are asked for even when they are not included.
+func TestMergeRequestsThatOnlyTellActiveBranches(t *testing.T) {
+	of := func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/merge_requests") }
+	f := newFake(t)
+	require.Contains(t, names(f.discover(t, nil), branchType), "acme/data/pipelines:mr-head")
+
+	f.status(http.StatusForbidden, of)
+	assert.NotEmpty(t, names(f.discover(t, map[string]any{"include_merge_requests": false}), branchType), "a refusal doesn't fail a run that leaves merge requests out")
+
+	f.status(http.StatusBadGateway, of)
+	var unread []string
+	for _, n := range f.discover(t, nil).NotRead {
+		unread = append(unread, n.Type)
+	}
+	assert.Contains(t, unread, branchType, "a branch that is active only through its merge request was not found")
+}
