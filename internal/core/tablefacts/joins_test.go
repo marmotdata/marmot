@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -479,13 +480,58 @@ func often(t *testing.T, tables int) *joinBench {
 	return b
 }
 
+// timeIsOver is a context whose deadline passes when end is called, however slow the machine is, and for those made from it before end returns.
+type timeIsOver struct {
+	context.Context
+	mu    sync.Mutex
+	over  chan struct{}
+	after map[*func()]bool
+}
+
+func (c *timeIsOver) Done() <-chan struct{} { return c.over }
+
+func (c *timeIsOver) Err() error {
+	select {
+	case <-c.over:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
+}
+
+// AfterFunc is what the context package asks for before it waits in a goroutine.
+func (c *timeIsOver) AfterFunc(f func()) func() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.after[&f] = true
+	return func() bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		waited := c.after[&f]
+		delete(c.after, &f)
+		return waited
+	}
+}
+
+func (c *timeIsOver) end() {
+	c.mu.Lock()
+	if c.Err() == nil {
+		close(c.over)
+	}
+	all := c.after
+	c.after = map[*func()]bool{}
+	c.mu.Unlock()
+	for f := range all {
+		(*f)()
+	}
+}
+
 func TestARunWhoseTimeIsOverIsNotMadeAgainAtOnce(t *testing.T) {
 	b := newJoinBench(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
+	ctx := &timeIsOver{Context: context.Background(), over: make(chan struct{}), after: map[*func()]bool{}}
 	b.source.answer = func(statement string) error {
 		if isJoinCount(statement) {
-			<-ctx.Done()
+			ctx.end()
 			return ctx.Err()
 		}
 		return nil
