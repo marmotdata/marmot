@@ -24,7 +24,7 @@ import (
 
 // perModel are the settings that a line of the file gives after the model's name, as in
 //
-//	claude-haiku-5-5  input=1 output=5 cache_read=0.1 cache_write=1.25 key=ANTHROPIC_API_KEY
+//	claude-haiku-5-5  input=0.10 output=0.50 cache_read=0.01 cache_write=0.125 key=ANTHROPIC_API_KEY
 //
 // key names the variable that holds the key. Left out, it is MARMOT_EVAL_API_KEY, or none for a model with a url or on this machine, which is never sent the key of another address.
 var perModel = map[string]string{

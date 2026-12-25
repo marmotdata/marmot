@@ -75,7 +75,7 @@ assistant-eval:
 	MARMOT_EVAL_MODEL=$(MODEL) GOWORK=off go test -tags eval -run TestAssistantEval -count=1 -timeout 4h -v ./internal/core/assistant/evals/
 
 # evals asks one model the chat and agent cases on a stack of its own, and prints a table. It needs Docker. A model that may cost money needs its prices in dollars for a million tokens and a limit for the whole run, such as
-#   make evals MODEL=claude-haiku-5-5 PRICE_INPUT=1 PRICE_OUTPUT=5 MAX_USD=1.50
+#   make evals MODEL=claude-haiku-5-5 PRICE_INPUT=0.10 PRICE_OUTPUT=0.50 MAX_USD=1.50
 # with its key in MARMOT_EVAL_API_KEY. SET is tuning, holdout or all. The rest is optional: SUITE=chat or agents, GROUP, CASES (ids, or @internal/evals/core.txt), RUNS, STYLES=1 for the cases that are also asked in messy writing, OUT, STACK for one that is up and KEEP=1 to leave its own up. See internal/evals/cmd/evalrun.
 SET ?= tuning
 OUT ?= evals-out/$(subst :,-,$(subst /,-,$(MODEL)))-$(shell date -u +%Y%m%d-%H%M%S)
@@ -90,7 +90,7 @@ evals:
 # evals-final asks every model of a file everything, clean and in messy writing, ROUNDS times over, for at most MAX_USD dollars in all, and prints one table:
 #   make evals-final MODELS=models.txt MAX_USD=20
 # A line of the file is a model, its prices for a million tokens and the variable its key is in, such as
-#   claude-haiku-5-5 input=1 output=5 cache_read=0.1 cache_write=1.25 key=ANTHROPIC_API_KEY
+#   claude-haiku-5-5 input=0.10 output=0.50 cache_read=0.01 cache_write=0.125 key=ANTHROPIC_API_KEY
 # url, protocol and context are optional. A model with a url and no key is sent none. After a stop, the same command carries on in OUT and counts what was spent there.
 evals-final: OUT = evals-out/final
 evals-final: SET = all
