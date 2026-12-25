@@ -122,3 +122,27 @@ test('the drawer on Home opens the form on what is picked, and leaves ignoring t
 	await expect(page.getByRole('textbox', { name: 'Host' })).toHaveValue('kelp-db.example.test');
 	await expect(page.locator('mm-drawer')).toHaveCount(0);
 });
+
+for (const path of ['/runs', '/pipelines/new']) {
+	test(`what is ignored comes back with Undo, on ${path}`, async ({ page }) => {
+		const state = await fake(page, ['kelp-db', 'kelp-two']);
+		const calls: string[] = [];
+		await page.route('**/api/v1/ingestion/suggestions/**', (route) => {
+			calls.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+			const back = route.request().url().endsWith('/restore');
+			state.names = back ? ['kelp-db', 'kelp-two'] : ['kelp-two'];
+			return route.fulfill({ status: 204 });
+		});
+		await page.goto(path);
+		const row = page.locator('mm-list-item', { hasText: 'kelp-db' });
+		await expect(row).toBeVisible();
+		await row.locator('mm-menu-button').click();
+		await page.getByRole('menuitem', { name: 'Ignore' }).click();
+		await expect(row).toHaveCount(0);
+		await expect(page.locator('mm-list-item', { hasText: 'kelp-two' })).toBeVisible();
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await expect(row).toBeVisible();
+		await expect(page).toHaveURL(new RegExp(`${path}$`));
+		expect(calls).toEqual(['DELETE /api/v1/ingestion/suggestions/found-kelp-db', 'POST /api/v1/ingestion/suggestions/found-kelp-db/restore']);
+	});
+}
