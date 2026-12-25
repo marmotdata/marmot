@@ -3181,6 +3181,146 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/assets/not-about-people/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Says that a table isn't about people, which its name or its columns had Marmot think. Its columns are then counted, and models, agents and public pages may get its rows as they may those of any other table. Tags, glossary terms and descriptions that mark it, columns marked as personal data and those whose own name says so, such as email, hold as before. It lasts until the table has another name or a new column that speaks of people. Takes the permission to manage models and a person's own sign-in: no API key, app or agent may do it. The request names the table and those of its columns that speak of people, as they were seen, and is refused where the table has another name or more of them since. Returns what is told of the table now.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assets"
+                ],
+                "summary": "Say that a table isn't about people",
+                "operationId": "putAssetsNotAboutPeopleID",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The table as it was seen",
+                        "name": "seen",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/NotPeopleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TableFactsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Has Marmot go by the name and the columns of a table again. What it counted for no other reason is deleted. Takes the same rights as saying it. Returns what is told of the table now.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assets"
+                ],
+                "summary": "Take back that a table isn't about people",
+                "operationId": "deleteAssetsNotAboutPeopleID",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TableFactsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/assets/owners/": {
             "get": {
                 "security": [
@@ -26315,6 +26455,24 @@ const docTemplate = `{
                 }
             }
         },
+        "AssetHeldBy": {
+            "type": "object",
+            "properties": {
+                "by": {
+                    "type": "string",
+                    "enum": [
+                        "tag",
+                        "term",
+                        "description",
+                        "name"
+                    ]
+                },
+                "what": {
+                    "description": "What is the tag or the term.",
+                    "type": "string"
+                }
+            }
+        },
         "AssetIdentityResponse": {
             "type": "object",
             "properties": {
@@ -26413,6 +26571,9 @@ const docTemplate = `{
                 },
                 "has_run_history": {
                     "type": "boolean"
+                },
+                "held_by": {
+                    "$ref": "#/definitions/AssetHeldBy"
                 },
                 "id": {
                     "type": "string"
@@ -31218,6 +31379,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/ColumnFact"
                     }
                 },
+                "held_by": {
+                    "$ref": "#/definitions/AssetHeldBy"
+                },
                 "joins": {
                     "type": "array",
                     "items": {
@@ -34082,6 +34246,21 @@ const docTemplate = `{
                         "draft",
                         "test"
                     ]
+                }
+            }
+        },
+        "NotPeopleRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "signs": {
+                    "description": "Signs are the columns that speak of people, as the table's facts name them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -37417,6 +37596,9 @@ const docTemplate = `{
                 "key_enforced": {
                     "type": "boolean"
                 },
+                "people": {
+                    "$ref": "#/definitions/TablePeople"
+                },
                 "references": {
                     "description": "References are the foreign keys the source declares and those a test showed.",
                     "type": "array",
@@ -37459,6 +37641,40 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/TestedKey"
                     }
+                }
+            }
+        },
+        "TablePeople": {
+            "type": "object",
+            "properties": {
+                "columns": {
+                    "description": "Columns are those that aren't counted for no other reason, of the first that would be.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "not_at": {
+                    "type": "string"
+                },
+                "not_by": {
+                    "description": "NotBy said that the table isn't about people, on NotAt.",
+                    "type": "string"
+                },
+                "rows_held": {
+                    "description": "RowsHeld is whether models and public pages are kept from some of its columns for this alone.",
+                    "type": "boolean"
+                },
+                "signs": {
+                    "description": "Signs are the columns that speak of people. Saying that the table isn't about any takes them, as what was seen.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "table": {
+                    "description": "Table is the partitioned table of which it was said, where this is a partition.",
+                    "type": "string"
                 }
             }
         },

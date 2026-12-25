@@ -325,6 +325,19 @@ definitions:
       url:
         type: string
     type: object
+  AssetHeldBy:
+    properties:
+      by:
+        enum:
+        - tag
+        - term
+        - description
+        - name
+        type: string
+      what:
+        description: What is the tag or the term.
+        type: string
+    type: object
   AssetIdentityResponse:
     properties:
       aliases:
@@ -395,6 +408,8 @@ definitions:
         type: array
       has_run_history:
         type: boolean
+      held_by:
+        $ref: '#/definitions/AssetHeldBy'
       id:
         type: string
       is_stub:
@@ -3807,6 +3822,8 @@ definitions:
         items:
           $ref: '#/definitions/ColumnFact'
         type: array
+      held_by:
+        $ref: '#/definitions/AssetHeldBy'
       joins:
         items:
           $ref: '#/definitions/KnownJoin'
@@ -5944,6 +5961,17 @@ definitions:
         - draft
         - test
         type: string
+    type: object
+  NotPeopleRequest:
+    properties:
+      name:
+        type: string
+      signs:
+        description: Signs are the columns that speak of people, as the table's facts
+          name them.
+        items:
+          type: string
+        type: array
     type: object
   NotRead:
     properties:
@@ -8336,6 +8364,8 @@ definitions:
         type: array
       key_enforced:
         type: boolean
+      people:
+        $ref: '#/definitions/TablePeople'
       references:
         description: References are the foreign keys the source declares and those
           a test showed.
@@ -8367,6 +8397,34 @@ definitions:
         items:
           $ref: '#/definitions/TestedKey'
         type: array
+    type: object
+  TablePeople:
+    properties:
+      columns:
+        description: Columns are those that aren't counted for no other reason, of
+          the first that would be.
+        items:
+          type: string
+        type: array
+      not_at:
+        type: string
+      not_by:
+        description: NotBy said that the table isn't about people, on NotAt.
+        type: string
+      rows_held:
+        description: RowsHeld is whether models and public pages are kept from some
+          of its columns for this alone.
+        type: boolean
+      signs:
+        description: Signs are the columns that speak of people. Saying that the table
+          isn't about any takes them, as what was seen.
+        items:
+          type: string
+        type: array
+      table:
+        description: Table is the partitioned table of which it was said, where this
+          is a partition.
+        type: string
     type: object
   TableReference:
     properties:
@@ -14861,6 +14919,108 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Get user's assets
+      tags:
+      - assets
+  /api/v1/assets/not-about-people/{id}:
+    delete:
+      description: Has Marmot go by the name and the columns of a table again. What
+        it counted for no other reason is deleted. Takes the same rights as saying
+        it. Returns what is told of the table now.
+      operationId: deleteAssetsNotAboutPeopleID
+      parameters:
+      - description: Asset ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TableFactsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Take back that a table isn't about people
+      tags:
+      - assets
+    put:
+      consumes:
+      - application/json
+      description: 'Says that a table isn''t about people, which its name or its columns
+        had Marmot think. Its columns are then counted, and models, agents and public
+        pages may get its rows as they may those of any other table. Tags, glossary
+        terms and descriptions that mark it, columns marked as personal data and those
+        whose own name says so, such as email, hold as before. It lasts until the
+        table has another name or a new column that speaks of people. Takes the permission
+        to manage models and a person''s own sign-in: no API key, app or agent may
+        do it. The request names the table and those of its columns that speak of
+        people, as they were seen, and is refused where the table has another name
+        or more of them since. Returns what is told of the table now.'
+      operationId: putAssetsNotAboutPeopleID
+      parameters:
+      - description: Asset ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The table as it was seen
+        in: body
+        name: seen
+        required: true
+        schema:
+          $ref: '#/definitions/NotPeopleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TableFactsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Say that a table isn't about people
       tags:
       - assets
   /api/v1/assets/owners/:
