@@ -6,6 +6,7 @@ import (
 	"time"
 
 	validator "github.com/go-playground/validator/v10"
+	"github.com/jackc/pgx/v5"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/rs/zerolog/log"
@@ -38,6 +39,8 @@ type Service interface {
 	CreateDeclaredLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string, declaredBy string, columnLineage []ColumnEdge) (string, error)
 	// DeclareLineage is CreateDeclaredLineage that also says whether the edge was already there and whether this declarer took it over from another.
 	DeclareLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string, declaredBy string, columnLineage []ColumnEdge) (DeclareOutcome, error)
+	// DeclareLineages is DeclareLineage for up to MaxDeclared edges at once, with their MRNs resolved.
+	DeclareLineages(ctx context.Context, edges []Declared, declaredBy string, alongside func(*pgx.Batch, []Declaration)) ([]Declaration, error)
 	BatchObservedLineage(ctx context.Context, edges []ObservedEdge) error
 	EdgeExists(ctx context.Context, source, target string) (bool, error)
 	// FindEdge returns the stored edge of a type between two assets, or nil when there is none.

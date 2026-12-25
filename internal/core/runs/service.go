@@ -721,85 +721,15 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 
 	// current holds the checkpoint keys of the edges and documents this run sent.
 	current := make(map[string]bool, len(lineage)+len(docs))
-	for _, lin := range lineage {
+	for links := range slices.Chunk(lineage, linksAtOnce) {
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("writing to the catalog was cut short: %w", err)
 		}
-		ctx := context.WithoutCancel(ctx)
-		refs, err := s.assetService.ResolveMRNs(ctx, []string{lin.Source, lin.Target})
+		results, err := s.writeLinks(context.WithoutCancel(ctx), &linkWriter{run: run, runID: runID, pipeline: pipelineName, community: community, owned: owned, before: lastCheckpoints, current: current, assets: response.Assets}, links)
 		if err != nil {
-			return nil, fmt.Errorf("resolving lineage MRNs: %w", err)
+			return nil, err
 		}
-		if refs[0] != "" && refs[0] == refs[1] {
-			// A link of an asset to itself, such as a table whose foreign key points at its own rows, says nothing in a lineage graph.
-			continue
-		}
-		lineageKey := lineageCheckpointKey(lin.Type, refs[0], refs[1])
-		// Every edge the run sent counts as still sent, refused or failed ones too, so none of them reads as withdrawn.
-		current[lineageKey] = true
-		if community != nil && !s.ownsMRN(ctx, community, owned, refs[0]) && !s.ownsMRN(ctx, community, owned, refs[1]) {
-			// An edge between two assets the plugin does not own would rewire another system's lineage, so one end must be the plugin's own.
-			response.Lineage = append(response.Lineage, LineageResult{Source: refs[0], Target: refs[1], Type: lin.Type, Status: StatusFailed,
-				Error: fmt.Sprintf("community plugin %s may only add lineage to or from an asset its own pipeline describes", community.source)})
-			continue
-		}
-		edgeHash := hashLineage(lin)
-
-		status := StatusCreated
-		checkpoint, known := lastCheckpoints[lineageKey]
-		if known && checkpoint.Operation != StatusDeleted {
-			status = StatusUpdated
-		}
-
-		// Every run writes the edge, whatever the checkpoint says. An edge
-		// is rejected when either end is missing, which happens routinely:
-		// a plugin emits an edge to a table another source has not been
-		// ingested yet. The failure is still checkpointed, and a checkpoint
-		// alone used to be taken as proof the edge was already there, so
-		// the edge was never written again under that pipeline name.
-		// Writing an edge that exists returns the existing one.
-		outcome, err := s.lineageService.DeclareLineage(ctx, refs[0], refs[1], lin.Type, lin.JobMRN, pipelineName, lin.ColumnLineage)
-		switch {
-		case err != nil && waitsForAsset(err, response.Assets):
-			log.Debug().Str("source", refs[0]).Str("target", refs[1]).Str("type", lin.Type).Msg("Lineage waits for an asset the catalog does not hold yet")
-			status = StatusWaiting
-		case err != nil:
-			log.Error().Err(err).Str("source", refs[0]).Str("target", refs[1]).Str("type", lin.Type).Msg("Failed to create lineage")
-			status = StatusFailed
-		case status == StatusUpdated && checkpoint.Operation != StatusFailed && len(checkpoint.SourceFields) > 0 && checkpoint.SourceFields[0] == edgeHash && outcome.Existed && !outcome.TookOver:
-			// The checkpoint records what the last run declared, not what the catalog holds, so an edge is unchanged only when it was still there and this pipeline was still the one that declared it.
-			status = StatusUnchanged
-		}
-
-		result := LineageResult{
-			Source: refs[0],
-			Target: refs[1],
-			Type:   lin.Type,
-			Status: status,
-		}
-		response.Lineage = append(response.Lineage, result)
-
-		entity := &RunEntity{
-			ID:         uuid.New().String(),
-			RunID:      runID,
-			EntityType: "lineage",
-			EntityMRN:  lineageKey,
-			EntityName: fmt.Sprintf("%s -> %s", refs[0], refs[1]),
-			Status:     result.Status,
-			CreatedAt:  time.Now(),
-		}
-		if err := s.repo.AddRunEntity(ctx, run.ID, entity); err != nil {
-			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", lineageKey).Msg("Failed to add lineage run entity")
-		}
-
-		// A checkpoint only has to say the edge was not written, in the word earlier releases know.
-		operation := result.Status
-		if operation == StatusWaiting {
-			operation = StatusFailed
-		}
-		if err := s.addCheckpoint(ctx, run, "lineage", lineageKey, operation, []string{edgeHash}); err != nil {
-			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", lineageKey).Msg("Failed to add lineage checkpoint")
-		}
+		response.Lineage = append(response.Lineage, results...)
 	}
 
 	for _, doc := range docs {

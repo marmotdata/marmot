@@ -7,6 +7,7 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -266,11 +267,20 @@ type cutAfter struct {
 	cut  context.CancelFunc
 }
 
-func (r cutAfter) AddCheckpoint(ctx context.Context, run string, c *plugin.RunCheckpoint) error {
+func (r cutAfter) noted() {
 	if *r.left--; *r.left == 0 {
 		r.cut()
 	}
+}
+
+func (r cutAfter) AddCheckpoint(ctx context.Context, run string, c *plugin.RunCheckpoint) error {
+	r.noted()
 	return r.Repository.AddCheckpoint(ctx, run, c)
+}
+
+func (r cutAfter) QueueRecord(b *pgx.Batch, run string, entity *RunEntity, c *plugin.RunCheckpoint) {
+	r.noted()
+	r.Repository.QueueRecord(b, run, entity, c)
 }
 
 func TestAWriteThatIsCutStopsBetweenTwoEntitiesAndNeverCountsAsDone(t *testing.T) {
@@ -293,8 +303,13 @@ func TestAWriteThatIsCutStopsBetweenTwoEntitiesAndNeverCountsAsDone(t *testing.T
 		require.ErrorIs(t, err, context.Canceled, "after %d", after)
 		var noted, written int
 		require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM run_checkpoints), (SELECT count(*) FROM assets WHERE NOT is_stub) + (SELECT count(*) FROM lineage_edges) + (SELECT count(*) FROM documentation)`).Scan(&noted, &written))
-		assert.Equal(t, after, noted)
-		assert.Equal(t, after, written, "all that was written is noted")
+		want := after
+		if after == len(assets)+1 {
+			// The links are written together, so a run that is cut among them stops after the last.
+			want = len(assets) + len(edges)
+		}
+		assert.Equal(t, want, noted)
+		assert.Equal(t, want, written, "all that was written is noted")
 	}
 }
 

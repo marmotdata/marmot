@@ -1,0 +1,149 @@
+package runs
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/plugin"
+)
+
+// linksAtOnce is how many links are written in one transaction, with the run's record of them.
+const linksAtOnce = lineage.MaxDeclared
+
+// linkWriter is what a run knows while it writes its links.
+type linkWriter struct {
+	run             *plugin.Run
+	runID, pipeline string
+	community       *communityRun
+	owned           map[string]bool
+	before          map[string]*plugin.RunCheckpoint
+	// current collects the checkpoint keys of every link the run sent.
+	current map[string]bool
+	assets  []AssetResult
+}
+
+// link is one link of a run on its way into the catalog.
+type link struct {
+	LineageInput
+	source, target, key, hash string
+	result                    LineageResult
+}
+
+// writeLinks writes some of a run's links together, and each that this leaves over by itself.
+func (s *service) writeLinks(ctx context.Context, w *linkWriter, inputs []LineageInput) ([]LineageResult, error) {
+	mrns := make([]string, 0, 3*len(inputs))
+	for _, lin := range inputs {
+		mrns = append(mrns, lin.Source, lin.Target, lin.JobMRN)
+	}
+	refs, err := s.assetService.ResolveMRNs(ctx, mrns)
+	if err != nil {
+		return nil, fmt.Errorf("resolving lineage MRNs: %w", err)
+	}
+
+	links, sent, edges := make([]*link, 0, len(inputs)), make([]*link, 0, len(inputs)), make([]lineage.Declared, 0, len(inputs))
+	for i, lin := range inputs {
+		source, target, job := refs[3*i], refs[3*i+1], refs[3*i+2]
+		if source != "" && source == target {
+			// A link of an asset to itself, such as a table whose foreign key points at its own rows, says nothing in a lineage graph.
+			continue
+		}
+		l := &link{LineageInput: lin, source: source, target: target, key: lineageCheckpointKey(lin.Type, source, target), hash: hashLineage(lin)}
+		l.result = LineageResult{Source: source, Target: target, Type: lin.Type}
+		links = append(links, l)
+		// Every edge the run sent counts as still sent, refused or failed ones too, so none of them reads as withdrawn.
+		w.current[l.key] = true
+		if w.community != nil && !s.ownsMRN(ctx, w.community, w.owned, source) && !s.ownsMRN(ctx, w.community, w.owned, target) {
+			// An edge between two assets the plugin does not own would rewire another system's lineage, so one end must be the plugin's own.
+			l.result.Status = StatusFailed
+			l.result.Error = fmt.Sprintf("community plugin %s may only add lineage to or from an asset its own pipeline describes", w.community.source)
+			continue
+		}
+		sent = append(sent, l)
+		edges = append(edges, lineage.Declared{Source: source, Target: target, Type: lin.Type, JobMRN: job, ColumnLineage: lin.ColumnLineage})
+	}
+
+	// Every run writes its edges, whatever the checkpoints say. An edge is rejected when either end is missing, which happens routinely: a plugin emits an edge to a table another source has not been ingested yet. The failure is still checkpointed, and a checkpoint alone used to be taken as proof the edge was already there, so the edge was never written again under that pipeline name. Writing an edge that exists returns the existing one.
+	var written []lineage.Declaration
+	if len(edges) > 0 {
+		written, err = s.lineageService.DeclareLineages(ctx, edges, w.pipeline, func(b *pgx.Batch, done []lineage.Declaration) {
+			for i, l := range sent {
+				if done[i].Written {
+					l.result.Status = w.status(l, done[i].DeclareOutcome)
+					entity, checkpoint := w.record(l)
+					s.repo.QueueRecord(b, w.run.ID, entity, checkpoint)
+				}
+			}
+		})
+		if err != nil {
+			log.Warn().Err(err).Str("run_id", w.runID).Int("links", len(edges)).Msg("Failed to write links together, so each is written by itself")
+		}
+	}
+	for i, l := range sent {
+		if written == nil || !written[i].Written {
+			s.writeLink(ctx, w, l)
+		}
+	}
+
+	results := make([]LineageResult, len(links))
+	for i, l := range links {
+		results[i] = l.result
+	}
+	return results, nil
+}
+
+// writeLink writes one link by itself, with its MRNs resolved anew.
+func (s *service) writeLink(ctx context.Context, w *linkWriter, l *link) {
+	outcome, err := s.lineageService.DeclareLineage(ctx, l.source, l.target, l.Type, l.JobMRN, w.pipeline, l.ColumnLineage)
+	switch {
+	case err != nil && waitsForAsset(err, w.assets):
+		log.Debug().Str("source", l.source).Str("target", l.target).Str("type", l.Type).Msg("Lineage waits for an asset the catalog does not hold yet")
+		l.result.Status = StatusWaiting
+	case err != nil:
+		log.Error().Err(err).Str("source", l.source).Str("target", l.target).Str("type", l.Type).Msg("Failed to create lineage")
+		l.result.Status = StatusFailed
+	default:
+		l.result.Status = w.status(l, outcome)
+	}
+	entity, checkpoint := w.record(l)
+	if err := s.repo.AddRunEntity(ctx, w.run.ID, entity); err != nil {
+		log.Error().Err(err).Str("run_id", w.runID).Str("entity_mrn", l.key).Msg("Failed to add lineage run entity")
+	}
+	if err := s.repo.AddCheckpoint(ctx, w.run.ID, checkpoint); err != nil {
+		log.Error().Err(err).Str("run_id", w.runID).Str("entity_mrn", l.key).Msg("Failed to add lineage checkpoint")
+	}
+}
+
+// status says what writing a link changed. The checkpoint records what the last run declared, not what the catalog holds, so an edge is unchanged only when it was still there and this pipeline was still the one that declared it.
+func (w *linkWriter) status(l *link, outcome lineage.DeclareOutcome) string {
+	checkpoint := w.before[l.key]
+	switch {
+	case checkpoint == nil || checkpoint.Operation == StatusDeleted:
+		return StatusCreated
+	case checkpoint.Operation != StatusFailed && len(checkpoint.SourceFields) > 0 && checkpoint.SourceFields[0] == l.hash && outcome.Existed && !outcome.TookOver:
+		return StatusUnchanged
+	}
+	return StatusUpdated
+}
+
+// record is what the run notes of a link it wrote or failed to.
+func (w *linkWriter) record(l *link) (*RunEntity, *plugin.RunCheckpoint) {
+	now := time.Now()
+	// A checkpoint only has to say the edge was not written, in the word earlier releases know.
+	operation := l.result.Status
+	if operation == StatusWaiting {
+		operation = StatusFailed
+	}
+	return &RunEntity{
+		ID: uuid.New().String(), RunID: w.runID, EntityType: "lineage", EntityMRN: l.key,
+		EntityName: fmt.Sprintf("%s -> %s", l.source, l.target), Status: l.result.Status, CreatedAt: now,
+	}, &plugin.RunCheckpoint{
+		ID: uuid.New().String(), RunID: w.run.RunID, EntityType: "lineage", EntityMRN: l.key,
+		Operation: operation, SourceFields: []string{l.hash}, CreatedAt: now,
+	}
+}

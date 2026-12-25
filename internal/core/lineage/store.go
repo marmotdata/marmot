@@ -18,6 +18,7 @@ type Repository interface {
 	GetAssetLineage(ctx context.Context, assetID string, limit int, direction string) (*LineageResponse, error)
 	CreateDirectLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string) (string, error)
 	CreateDeclaredLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string, declaredBy string, columnLineage []ColumnEdge) (DeclareOutcome, error)
+	DeclareLineages(ctx context.Context, edges []Declared, declaredBy string, alongside func(*pgx.Batch, []Declaration)) ([]Declaration, error)
 	// BatchObservedLineage returns the edges that were not there before.
 	BatchObservedLineage(ctx context.Context, edges []ObservedEdge) ([]ObservedEdge, error)
 	EdgeExists(ctx context.Context, source, target string) (bool, error)

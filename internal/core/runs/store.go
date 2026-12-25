@@ -55,6 +55,8 @@ type Repository interface {
 	// CleanupStaleRuns fails the runs that started longer ago than timeout and never ended, and returns them.
 	CleanupStaleRuns(ctx context.Context, timeout time.Duration) ([]*plugin.Run, error)
 	AddRunEntity(ctx context.Context, runDBID string, entity *RunEntity) error
+	// QueueRecord queues an entity and its checkpoint, to be written with what they are about.
+	QueueRecord(b *pgx.Batch, runDBID string, entity *RunEntity, checkpoint *plugin.RunCheckpoint)
 	ListRunEntities(ctx context.Context, runDBID, entityType, status string, limit, offset int) ([]*RunEntity, int, error)
 }
 
@@ -228,16 +230,34 @@ func (r *PostgresRepository) List(ctx context.Context, pipelineName string, limi
 	return runs, total, nil
 }
 
-func (r *PostgresRepository) AddCheckpoint(ctx context.Context, runDBID string, checkpoint *plugin.RunCheckpoint) error {
-	query := `
+const (
+	addCheckpointQuery = `
 		INSERT INTO run_checkpoints (id, run_id, entity_type, entity_mrn, operation, source_fields, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (run_id, entity_type, entity_mrn) 
+		ON CONFLICT (run_id, entity_type, entity_mrn)
 		DO UPDATE SET operation = $5, source_fields = $6, created_at = $7`
+	addRunEntityQuery = `
+		INSERT INTO run_entities (id, run_id, entity_type, entity_mrn, entity_name, status, error_message, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (run_id, entity_type, entity_mrn)
+		DO UPDATE SET status = $6, error_message = $7, created_at = $8`
+)
 
-	_, err := r.db.Exec(ctx, query,
-		checkpoint.ID, runDBID, checkpoint.EntityType, checkpoint.EntityMRN,
-		checkpoint.Operation, checkpoint.SourceFields, checkpoint.CreatedAt)
+func checkpointValues(runDBID string, c *plugin.RunCheckpoint) []any {
+	return []any{c.ID, runDBID, c.EntityType, c.EntityMRN, c.Operation, c.SourceFields, c.CreatedAt}
+}
+
+func entityValues(runDBID string, e *RunEntity) []any {
+	return []any{e.ID, runDBID, e.EntityType, e.EntityMRN, e.EntityName, e.Status, e.ErrorMessage, e.CreatedAt}
+}
+
+func (r *PostgresRepository) QueueRecord(b *pgx.Batch, runDBID string, entity *RunEntity, checkpoint *plugin.RunCheckpoint) {
+	b.Queue(addRunEntityQuery, entityValues(runDBID, entity)...)
+	b.Queue(addCheckpointQuery, checkpointValues(runDBID, checkpoint)...)
+}
+
+func (r *PostgresRepository) AddCheckpoint(ctx context.Context, runDBID string, checkpoint *plugin.RunCheckpoint) error {
+	_, err := r.db.Exec(ctx, addCheckpointQuery, checkpointValues(runDBID, checkpoint)...)
 
 	if err != nil {
 		return fmt.Errorf("inserting checkpoint: %w", err)
@@ -448,15 +468,7 @@ func (r *PostgresRepository) CleanupStaleRuns(ctx context.Context, timeout time.
 }
 
 func (r *PostgresRepository) AddRunEntity(ctx context.Context, runDBID string, entity *RunEntity) error {
-	query := `
-		INSERT INTO run_entities (id, run_id, entity_type, entity_mrn, entity_name, status, error_message, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		ON CONFLICT (run_id, entity_type, entity_mrn) 
-		DO UPDATE SET status = $6, error_message = $7, created_at = $8`
-
-	_, err := r.db.Exec(ctx, query,
-		entity.ID, runDBID, entity.EntityType, entity.EntityMRN,
-		entity.EntityName, entity.Status, entity.ErrorMessage, entity.CreatedAt)
+	_, err := r.db.Exec(ctx, addRunEntityQuery, entityValues(runDBID, entity)...)
 
 	if err != nil {
 		return fmt.Errorf("inserting run entity: %w", err)
