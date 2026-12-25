@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -77,10 +78,9 @@ func TestATableThatCannotBeKeptIsNotInTheWayOfTheNext(t *testing.T) {
 func TestAPanicEndsOneCheckOnly(t *testing.T) {
 	b := newBench(t)
 	a := b.paid("jobs")[0]
-	panics := true
+	var panicked atomic.Bool
 	b.source.answer = func(string) error {
-		if panics {
-			panics = false
+		if panicked.CompareAndSwap(false, true) {
 			panic("a driver's")
 		}
 		return nil
@@ -89,7 +89,7 @@ func TestAPanicEndsOneCheckOnly(t *testing.T) {
 	defer b.checker.Stop()
 	for range 2 {
 		b.checker.IngestionFinished(context.Background(), &plugin.Run{PipelineName: "shop", Status: plugin.StatusCompleted})
-		require.Eventually(t, func() bool { return !panics }, 5*time.Second, 10*time.Millisecond)
+		require.Eventually(t, panicked.Load, 5*time.Second, 10*time.Millisecond)
 	}
 	require.Eventually(t, func() bool { return b.stored(a) > 0 }, 5*time.Second, 10*time.Millisecond)
 }
