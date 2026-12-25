@@ -2,13 +2,10 @@ package docker
 
 import (
 	"bytes"
-	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/go-hclog"
-	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -97,23 +94,4 @@ func TestVolumesOfADriverThatDoesNotAnswerAreNotGone(t *testing.T) {
 	require.Len(t, res.NotRead, 1)
 	assert.Equal(t, typeVolume, res.NotRead[0].Type)
 	assert.NotContains(t, res.NotRead[0].Reason, "10.0.0.9")
-}
-
-// An update removes a container and creates it again under its name, which may fall between the list and the read of it.
-func TestAContainerCreatedAgainDuringTheReadIsFound(t *testing.T) {
-	f := home(t)
-	inner, lists := f.Config.Handler, 0
-	f.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/containers/json") {
-			if lists++; lists == 1 {
-				answer(w, 200, []obj{{"Id": strings.Repeat("e", 64), "Names": []string{"/vpn"}}})
-				return
-			}
-		}
-		inner.ServeHTTP(w, r)
-	})
-	res, err := (&Source{}).Discover(t.Context(), f.config())
-	require.NoError(t, err)
-	assert.Equal(t, 2, lists)
-	assert.True(t, slices.ContainsFunc(res.Assets, func(a pluginsdk.Asset) bool { return a.Type == typeContainer && *a.Name == "vpn" }))
 }

@@ -78,15 +78,6 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	if err != nil {
 		return nil, err
 	}
-	// One that is gone by now was perhaps created again under its name, as an update does, so the host is asked once more.
-	if len(containers) < len(services(items)) {
-		if items, err = c.containers(ctx); err != nil {
-			return nil, err
-		}
-		if containers, err = c.inspectAll(ctx, services(items)); err != nil {
-			return nil, err
-		}
-	}
 	images, err := c.images(ctx)
 	if err != nil {
 		return nil, err
@@ -109,7 +100,7 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 		logger.Warn(leftOut(n))
 	}
 	if !complete {
-		d.result.NotRead = append(d.result.NotRead, pluginsdk.NotRead{Type: typeVolume, Reason: "Docker could not list the volumes of every volume driver. Docker's own log says which driver does not answer."})
+		d.result.NotRead = append(d.result.NotRead, pluginsdk.NotRead{Type: typeVolume, Reason: "Docker could not list all volumes, because a volume driver or the swarm does not answer. Docker's own log says which."})
 	}
 	d.addVolumes(kept)
 	d.addContainers(containers, watchtowerRuns(items), imageMRNs)
