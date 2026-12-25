@@ -5,6 +5,7 @@ import type { KnowledgeAboutItem } from '#lib/knowledge/api.ts';
 import {
 	inRow,
 	isPlaced,
+	isShown,
 	knownColumns,
 	plainPath,
 	referenced,
@@ -189,4 +190,17 @@ test('a tested key stands on its columns, and once where it is the key the sourc
 	assert.equal(known.get('line_no')?.tested[0].id, 'b');
 	assert.equal(inRow(known.get('order_no')!), true);
 	assert.equal(known.has('plain'), false);
+});
+
+test('a column is shown where any schema of the page holds it', () => {
+	const schemas = {
+		columns: '[{"column_name":"family"},{"column_name":"pr\\u00e9nom"}]',
+		other: '{"properties":{"login":{}}}',
+		proto: 'message A {}'
+	};
+	assert.ok(isShown(schemas, 'family'));
+	assert.ok(isShown(schemas, 'prénom'));
+	assert.ok(isShown(schemas, 'login'));
+	assert.equal(isShown(schemas, 'first_name'), false);
+	assert.equal(isShown(undefined, 'family'), false);
 });

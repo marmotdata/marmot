@@ -139,7 +139,17 @@ export interface TableFacts {
 		pipeline_id: string;
 	};
 	/** What comes of Marmot taking the table to be about people, or who said that it isn't. */
-	people?: { columns?: string[]; not_by?: string; not_at?: string };
+	people?: {
+		columns?: string[];
+		/** The columns that speak of people. */
+		signs?: string[];
+		/** Whether models and public pages are kept from some columns for this alone. */
+		rows_held?: boolean;
+		/** The partitioned table of which it was said. */
+		table?: string;
+		not_by?: string;
+		not_at?: string;
+	};
 }
 
 export interface FieldAnnotation {

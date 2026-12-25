@@ -20,6 +20,7 @@
 	import {
 		inRow,
 		isPlaced,
+		isShown,
 		knownColumns,
 		NOTHING,
 		withKey,
@@ -201,9 +202,18 @@
 		changeFacts(method, 'table-facts', line);
 
 	// Lifts what Marmot thinks of the table by its name and columns, or takes that back
-	const setNotPeople = (is: boolean) => changeFacts(is ? 'PUT' : 'DELETE', 'not-about-people');
+	const setNotPeople = (is: boolean) =>
+		changeFacts(
+			is ? 'PUT' : 'DELETE',
+			'not-about-people',
+			'',
+			is ? { name: asset.name, signs: shownSigns() } : undefined
+		);
 
-	async function changeFacts(method: 'DELETE' | 'PUT', what: string, line = '') {
+	// Only what this page showed is accepted: a column that came since has the server refuse
+	const shownSigns = () => (people?.signs ?? []).filter((c) => isShown(asset.schema, c));
+
+	async function changeFacts(method: 'DELETE' | 'PUT', what: string, line = '', body?: object) {
 		// The page may be on another table by the time of the answer
 		const of = asset;
 		const turn = ++asked;
@@ -211,7 +221,7 @@
 		try {
 			const response = await fetchApi(
 				`/assets/${what}/${encodeURIComponent(of.id)}${line && `/${encodeURIComponent(line)}`}`,
-				{ method }
+				{ method, body: body && JSON.stringify(body) }
 			);
 			const data = await response.json().catch(() => ({}));
 			if (!response.ok) throw new Error(data.error || m.schema_error_unknown());
@@ -463,7 +473,7 @@
 
 {#snippet notPeople()}
 	{#if canSayNotPeople}
-		{m.schema_not_people_means()}
+		{people?.rows_held ? m.schema_not_people_means() : ''}
 		<mm-button
 			size="sm"
 			variant="ghost"
@@ -576,13 +586,19 @@
 
 			{#if people?.not_at}
 				<p class="note">
-					{people.not_by
-						? m.schema_not_people_said_by({
-								name: people.not_by,
+					{people.table
+						? m.schema_not_people_partition({
+								table: people.table,
+								name: people.not_by ?? '',
 								day: formatDate(people.not_at)
 							})
-						: m.schema_not_people_said({ day: formatDate(people.not_at) })}
-					{#if canSayNotPeople}
+						: people.not_by
+							? m.schema_not_people_said_by({
+									name: people.not_by,
+									day: formatDate(people.not_at)
+								})
+							: m.schema_not_people_said({ day: formatDate(people.not_at) })}
+					{#if canSayNotPeople && !people.table}
 						<mm-button
 							size="sm"
 							variant="ghost"

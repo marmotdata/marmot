@@ -153,3 +153,14 @@ export function withPersonal(
 export function isPlaced(source: unknown, path: string): boolean {
 	return source !== undefined && path !== WHOLE_SCHEMA;
 }
+
+/** Whether one of an asset's schemas, as the page has them, holds a field that the server names. */
+export function isShown(schemas: Record<string, unknown> | undefined, path: string): boolean {
+	return Object.values(schemas ?? {}).some((held) => {
+		try {
+			return isPlaced(typeof held === 'string' ? JSON.parse(held) : held, path);
+		} catch {
+			return false;
+		}
+	});
+}
