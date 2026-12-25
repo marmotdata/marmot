@@ -17,8 +17,10 @@ func TestWithoutListedValues(t *testing.T) {
 		"CREATE TYPE mood AS ENUM (\n  'sad',\n  'ok'\n);":     "CREATE TYPE mood AS ENUM;",
 		`k ENUM('a\', 'secret (x)'), n INT`:                    "k ENUM, n INT",
 		"enum('', 'a') x":                                      "enum x",
-		"k Enum8('positive' = 1, 'neg":                         "k Enum8",
-		"k Enum8('positive'":                                   "k Enum8",
+		"k Enum8('positive' = 1, 'neg":                         "k Enum8" + ListCut,
+		"k `enum`('a'), n Enum8(NULL, 'b')":                    "k `enum`, n Enum8" + ListCut,
+		`spark.conf.set("a", b); df.write()`:                   `spark.conf.set("a", b); df.write()`,
+		"k Enum8('positive'":                                   "k Enum8" + ListCut,
 		"SELECT 'enum', set(1), 'a' FROM t WHERE k IN ('a')":   "SELECT 'enum', set(1), 'a' FROM t WHERE k IN ('a')",
 		"UPDATE t SET a = 'b', offset('a')":                    "UPDATE t SET a = 'b', offset('a')",
 	} {

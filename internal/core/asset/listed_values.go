@@ -6,8 +6,11 @@ import (
 	"strings"
 )
 
-// listStart is where a type starts to list its values, whether the text it stands in is SQL or a string within it.
-var listStart = regexp.MustCompile(`(?i)\b(enum(?:8|16)?|set)\s*\(\s*(?:\\?['"])`)
+// ListCut stands for the rest of a text after a list whose end cannot be told.
+const ListCut = " (the rest is left out)"
+
+// listStart is where a type starts to list its values, whether the text it stands in is SQL or a string within it. A method called set is none.
+var listStart = regexp.MustCompile("(?i)(?:^|[^\\w.])`?(?:(enum(?:8|16)?)`?\\s*\\(|(set)`?\\s*\\(\\s*\\\\?['\"])")
 
 // valueLists are the ways to write such a list: by how the quotes in a value are written and, last, how those around it are where the type is in a string itself.
 var valueLists = func() (out []*regexp.Regexp) {
@@ -18,7 +21,7 @@ var valueLists = func() (out []*regexp.Regexp) {
 	return out
 }()
 
-// WithoutListedValues is a text such as the SQL of a table with every type that lists its values, as enum('a', 'b') does, by its name alone. Any other string in it stays. A list whose end cannot be told, as in a text that was cut, goes with all that follows.
+// WithoutListedValues is a text such as the SQL of a table with every type that lists its values, as enum('a', 'b') does, by its name alone. Any other string in it stays. A list whose end cannot be told, as in a text that was cut, goes with all that follows, which the text then says.
 func WithoutListedValues(text string) string {
 	var b strings.Builder
 	for {
@@ -27,8 +30,12 @@ func WithoutListedValues(text string) string {
 			b.WriteString(text)
 			return b.String()
 		}
-		b.WriteString(text[:at[3]])
-		text = text[at[3]:]
+		name := max(at[3], at[5])
+		b.WriteString(text[:name])
+		text = text[name:]
+		if text[0] == '`' {
+			b.WriteByte('`')
+		}
 		text = text[strings.IndexByte(text, '('):]
 		end := 0
 		// Sources differ on whether a backslash hides the quote after it, so the longest list goes
@@ -36,7 +43,7 @@ func WithoutListedValues(text string) string {
 			end = max(end, len(l.FindString(text)))
 		}
 		if end == 0 {
-			return b.String()
+			return b.String() + ListCut
 		}
 		text = text[end:]
 	}

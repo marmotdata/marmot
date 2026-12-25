@@ -115,4 +115,9 @@ func TestTheSQLOfATableDoesNotListTheValuesOfAHeldColumnToTheAssistant(t *testin
 	assert.NotContains(t, card(ours), "positive", "the marks cannot be read")
 	tc.marks, tc.assetService = columnMarks{}, &noTermsRead{*both}
 	assert.NotContains(t, card(ours), "positive", "the terms cannot be read")
+
+	tc.assetService = both
+	a.Schema = map[string]string{"columns": `[{"column_name":"outcome","data_type":"String"}]`}
+	tc.marks = columnMarks{{Path: "outcome", PII: true}}
+	assert.NotContains(t, card(ours), "positive", "the SQL has a type the schema has not")
 }

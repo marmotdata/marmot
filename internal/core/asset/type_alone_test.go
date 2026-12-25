@@ -28,6 +28,8 @@ func TestTypeAlone(t *testing.T) {
 		"enum(a (b), c)":                                  "enum",
 		"enum<a, b>":                                      "enum",
 		"array<string>":                                   "array<string>",
+		"set<text>":                                       "set<text>",
+		"struct<set:string,x:int>":                        "struct<set:string,x:int>",
 		"enum Kind { A = 1; }":                            "enum",
 		"kind: {enum: [a]}":                               "kind: {enum",
 		"integer[]":                                       "integer[]",

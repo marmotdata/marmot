@@ -145,13 +145,13 @@ func (t Table) WithoutAny() Table {
 	return t
 }
 
-// HidesLists reports whether a text of the table's, such as its DDL, may list the values of a held column.
+// HidesLists reports whether a text of the table's, such as its DDL, may list the values of a held column. The SQL may give a column a type that its schema has not, so any held column counts.
 func (t Table) HidesLists(schema map[string]string) bool {
 	if t.held == nil {
 		return false
 	}
 	columns := asset.Columns(schema)
-	return t.unread || len(columns) == 0 || slices.ContainsFunc(columns, func(c asset.SchemaColumn) bool { return c.Lists() && t.held(c.Name) })
+	return t.unread || len(columns) == 0 || slices.ContainsFunc(columns, func(c asset.SchemaColumn) bool { return t.held(c.Name) })
 }
 
 // TypeOf is a column's type, without the values it lists when the column is held.

@@ -14,31 +14,41 @@ import (
 
 const (
 	// columnsTold follows an answer whose schemas were cut to what a note has of a table's columns.
-	columnsTold = "\nEach schema here is only the names and types of its columns. fetch tells the rest of what the catalogue says of them."
+	columnsTold = "\nEach schema here is only the names and types of its columns, as many as fit. fetch tells more of what the catalogue says of them."
 	// wordsLeftOut stands for what people wrote of a column when the card for the asset leaves it out.
-	wordsLeftOut = "(left out, as the column is held as sensitive)"
+	wordsLeftOut = "(left out, as on the asset's card)"
 	// schemaLeftOut stands for a schema that is no JSON and lists the values of a type.
 	schemaLeftOut = "(left out)"
+	// answerLeftOut stands for an answer of the catalogue that cannot be read, as one that was cut for its length.
+	answerLeftOut = "(The answer is too long to be told. Ask for less, or use search and fetch.)"
 )
 
-// enumInText is an enum as a schema in Protobuf, GraphQL or YAML has one, and not a type that stands by itself.
-var enumInText = regexp.MustCompile(`(?is)\benum\b.*[{:\n]|[{:\n].*\benum\b`)
+// schemaInText is a schema in Protobuf, GraphQL, YAML or XML, and not a type that stands by itself.
+var schemaInText = regexp.MustCompile(`(?i)[\n{]|:(?:\s|$)|^\s*<`)
 
 // describeAnswer is describeResult for an operation's answer. The answer has every schema as its source wrote it and everything people wrote of the columns, so of a schema only names and types are told, and people's words only where the asset's card has them.
 func describeAnswer(ctx context.Context, tr *transport, path string, res *apiResult) string {
+	of, _, _ := strings.Cut(path, "?")
+	part, _, _ := strings.Cut(strings.TrimPrefix(of, "/api/v1/"), "/")
+	catalog := slices.Contains(catalogRoutes, part)
 	dec := json.NewDecoder(bytes.NewReader(res.Body))
 	dec.UseNumber()
 	var body any
-	if res.Status >= 400 || dec.Decode(&body) != nil {
+	if res.Status >= 400 {
+		return describeResult(res)
+	}
+	if dec.Decode(&body) != nil {
+		if raw := bytes.TrimSpace(res.Body); catalog && len(raw) > 0 && (raw[0] == '{' || raw[0] == '[') {
+			return describeResult(&apiResult{Status: res.Status, Body: []byte(answerLeftOut)})
+		}
 		return describeResult(res)
 	}
 	schemas, changed := false, false
-	of, _, _ := strings.Cut(path, "?")
 	eachObject(body, func(o map[string]any) bool {
 		id, _ := o["id"].(string)
 		if schema, ok := texts(o["schema"]); ok && id != "" {
 			for key, raw := range schema {
-				if !json.Valid([]byte(raw)) && enumInText.MatchString(raw) {
+				if !json.Valid([]byte(raw)) && schemaInText.MatchString(raw) {
 					schema[key] = schemaLeftOut
 					continue
 				}
@@ -53,14 +63,16 @@ func describeAnswer(ctx context.Context, tr *transport, path string, res *apiRes
 			id, _ = url.PathUnescape(of[strings.LastIndex(of, "/")+1:])
 		}
 		changed = leaveOutWords(ctx, tr, id, marks) || changed
+		if catalog {
+			// Where an asset keeps the SQL that made it
+			for _, key := range []string{"query", "metadata"} {
+				if asset.ListsValuesIn(o[key]) {
+					o[key], changed = asset.WithoutListedValuesIn(o[key]), true
+				}
+			}
+		}
 		return true
 	})
-	if part, _, _ := strings.Cut(strings.TrimPrefix(of, "/api/v1/"), "/"); slices.Contains(catalogRoutes, part) {
-		// Any text of an asset's may be the SQL that made it
-		if asset.ListsValuesIn(body) {
-			body, changed = asset.WithoutListedValuesIn(body), true
-		}
-	}
 	if !schemas && !changed {
 		return describeResult(res)
 	}
