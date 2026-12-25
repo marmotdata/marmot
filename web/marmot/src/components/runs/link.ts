@@ -175,6 +175,8 @@ export function sentFrom(
 ): Destination {
 	const names = path.split('.');
 	if (!fromLink && STAYS.test(names.at(-1) ?? '')) return { address: '' };
+	// Whoever fills in an address that is a secret itself says there where it goes
+	if (ADDRESS.test(names.at(-1) ?? '')) return { address: '' };
 	let [fields, values] = [spec, config];
 	let [near, found] = [fields, values];
 	for (const name of names.slice(0, -1)) {

@@ -370,3 +370,13 @@ test('nothing is said of the host once a secret address is filled in, as the plu
 		}
 	}
 });
+
+test('a secret address does not say that it goes to the host beside it', () => {
+	const uri = { ...field('connection_uri'), sensitive: true };
+	const spec = [uri, field('host'), { ...field('password'), sensitive: true }];
+	for (const fromLink of [false, true]) {
+		const config = { host: 'db.internal' };
+		assert.deepEqual(sentFrom('connection_uri', spec, config, fromLink), { address: '' });
+		assert.equal(sentFrom('password', spec, config, fromLink).address, 'db.internal');
+	}
+});
