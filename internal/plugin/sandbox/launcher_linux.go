@@ -165,42 +165,100 @@ func execFD(fd int, args, env []string) error {
 	return fmt.Errorf("starting the plugin binary: %w", errno)
 }
 
-// measureTasks finds how many processes and threads the kernel counts for this user, which nothing reports and which is more than /proc shows. It lowers its own limit and tries to fork until it finds the number at which a fork first succeeds.
+// tasksCount is what measureTasks and the process that counts for it share.
+type tasksCount struct {
+	limit unix.Rlimit
+	// tasks is the count, or 0 while it is not known.
+	tasks uint64
+}
+
+// measureTasks finds how many processes and threads the kernel counts for this user, which nothing reports and which is more than /proc shows. A process of its own finds it out by lowering its limit, never this one: under a lowered limit Go cannot start a thread, and it ends a process in which it needs one.
 func measureTasks() (uint64, error) {
-	var old unix.Rlimit
-	if err := unix.Getrlimit(unix.RLIMIT_NPROC, &old); err != nil {
+	shared, err := unix.Mmap(-1, 0, int(unsafe.Sizeof(tasksCount{})), unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED|unix.MAP_ANONYMOUS)
+	if err != nil {
 		return 0, err
 	}
-	defer func() { _ = unix.Setrlimit(unix.RLIMIT_NPROC, &old) }()
-	try := func(limit uint64) bool {
-		if err := unix.Setrlimit(unix.RLIMIT_NPROC, &unix.Rlimit{Cur: limit, Max: old.Max}); err != nil {
-			return false
+	defer func() { _ = unix.Munmap(shared) }()
+	count := (*tasksCount)(unsafe.Pointer(&shared[0])) //nolint:gosec // G103: the mapping has the size of the struct and starts on a page
+	// Once more if the count was cut short. Without one the plugin does not start, as its limit would be a guess.
+	for range 2 {
+		if err := unix.Getrlimit(unix.RLIMIT_NPROC, &count.limit); err != nil {
+			return 0, err
 		}
-		pid, _, errno := unix.RawSyscall6(unix.SYS_CLONE, uintptr(unix.SIGCHLD), 0, 0, 0, 0, 0)
+		pid, errno := startCounting(count)
 		if errno != 0 {
-			return false
+			err = fmt.Errorf("starting a process to count them: %w", errno)
+			continue
 		}
-		if pid == 0 {
-			// The child is a copy of this thread alone and does nothing but leave.
-			for {
-				_, _, _ = unix.RawSyscall(unix.SYS_EXIT_GROUP, 0, 0, 0)
+		var status unix.WaitStatus
+		for {
+			if _, err = unix.Wait4(pid, &status, 0, nil); !errors.Is(err, unix.EINTR) {
+				break
 			}
 		}
-		_, _ = unix.Wait4(int(pid), nil, 0, nil) //nolint:gosec // G115: a process id
-		return true
+		if err == nil && status.Exited() && count.tasks > 0 {
+			return count.tasks, nil
+		}
+		err = errors.New("this user is already at its process limit, or the count was cut short")
 	}
-	low, high := uint64(0), min(old.Max, 1<<22)
-	if !try(high) {
-		return 0, errors.New("this user is already at its process limit")
+	return 0, err
+}
+
+// startCounting starts the process that counts. It is a copy of this thread alone, in which nothing of Go's runtime runs: it may only make raw system calls, and may neither allocate nor grow its stack.
+//
+//go:noinline
+//go:norace
+//go:nosplit
+func startCounting(count *tasksCount) (int, unix.Errno) {
+	pid, _, errno := unix.RawSyscall6(unix.SYS_CLONE, uintptr(unix.SIGCHLD), 0, 0, 0, 0, 0)
+	if errno != 0 || pid != 0 {
+		return int(pid), errno //nolint:gosec // G115: a process id
 	}
-	for high-low > 1 {
-		if middle := low + (high-low)/2; try(middle) {
-			high = middle
-		} else {
-			low = middle
+	low, high := uint64(0), uint64(1<<22)
+	if count.limit.Max < high {
+		high = count.limit.Max
+	}
+	if canFork(count, high) {
+		for high-low > 1 {
+			if middle := low + (high-low)/2; canFork(count, middle) {
+				high = middle
+			} else {
+				low = middle
+			}
+		}
+		// The process that counts is one of those it counted. No other number may come out as 0, which means not known.
+		if high > 1 {
+			high--
+		}
+		count.tasks = high
+	}
+	for {
+		_, _, _ = unix.RawSyscall(unix.SYS_EXIT_GROUP, 0, 0, 0)
+	}
+}
+
+// canFork reports whether this process can start another one under limit. It runs in the process that counts, so what is said there holds here.
+//
+//go:norace
+//go:nosplit
+func canFork(count *tasksCount, limit uint64) bool {
+	count.limit.Cur = limit
+	if _, _, errno := unix.RawSyscall6(unix.SYS_PRLIMIT64, 0, unix.RLIMIT_NPROC, uintptr(unsafe.Pointer(&count.limit)), 0, 0, 0); errno != 0 { //nolint:gosec // G103: prlimit takes a pointer to the limit
+		return false
+	}
+	// It sends no signal when it ends, as Go's handler must not run here.
+	pid, _, errno := unix.RawSyscall6(unix.SYS_CLONE, 0, 0, 0, 0, 0, 0)
+	if errno != 0 {
+		return false
+	}
+	for pid == 0 {
+		_, _, _ = unix.RawSyscall(unix.SYS_EXIT_GROUP, 0, 0, 0)
+	}
+	for {
+		if _, _, errno := unix.RawSyscall6(unix.SYS_WAIT4, pid, 0, unix.WALL, 0, 0, 0); errno != unix.EINTR {
+			return true
 		}
 	}
-	return high, nil
 }
 
 // dataLimit is the cap on the plugin's data segment for a memory limit: twice the limit plus dataReserve, so it never stops a plugin the cgroup or the watchdog would let run, and only stops one that grows faster than the watchdog looks where neither holds it. Address space is not capped, because a Go binary reserves far more of it than it uses.
@@ -220,7 +278,7 @@ func setLimits(cfg launcherConfig) error {
 		// Outside a user namespace the process limit counts everything this user runs, so the cap is set above that; the host's watchdog holds the plugin to its own number.
 		running, err := measureTasks()
 		if err != nil {
-			return fmt.Errorf("measuring the process limit: %w", err)
+			return fmt.Errorf("counting the processes this user runs, which the plugin's own limit is added to: %w", err)
 		}
 		limits.Processes += running + processSlack
 	}
