@@ -182,7 +182,7 @@ func discoveryRoutes() []route {
 			{"id": 21, "name": "Accounts", "description": "Signing in and out", "visibility": 1, "articles_count": 3, "sub_folders_count": 1, "parent_folder_id": nil},
 		}),
 		get("/api/v2/solutions/categories/12/folders", []obj{
-			{"id": 23, "name": "Runbooks", "visibility": 4, "company_ids": []int{9911}, "sub_folders_count": 0},
+			{"id": 23, "name": "Runbooks", "visibility": 3, "sub_folders_count": 0},
 		}),
 		get("/api/v2/solutions/folders/21/subfolders", []obj{
 			{"id": 22, "name": "Passwords", "visibility": 2, "parent_folder_id": 21, "sub_folders_count": 0},

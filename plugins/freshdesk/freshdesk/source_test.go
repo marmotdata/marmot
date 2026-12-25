@@ -92,7 +92,7 @@ func TestDiscover(t *testing.T) {
 
 	folder := assets[mrnOf("solution-folder", "22")]
 	assert.Equal(t, map[string]any{"folder_id": "22", "category_id": "11", "category": "Getting started", "parent_folder_id": "21", "visibility": "logged_in_users", "url": portal + "/support/solutions/folders/22"}, folder.Metadata)
-	assert.Equal(t, "selected_companies", assets[mrnOf("solution-folder", "23")].Metadata["visibility"])
+	assert.Equal(t, "agents", assets[mrnOf("solution-folder", "23")].Metadata["visibility"])
 	assert.Nil(t, assets[mrnOf("solution-category", "12")].Description)
 
 	team := assets[mrnOf("team", "41")]

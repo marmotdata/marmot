@@ -88,7 +88,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "freshdesk",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// The knowledge base is one list per category and per folder.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.DeriveSpec(Config{}),
@@ -296,11 +296,8 @@ type (
 	}
 )
 
-// Folder visibility, as Freshdesk numbers it.
-var visibilityNames = map[int]string{
-	1: "all_users", 2: "logged_in_users", 3: "agents", 4: "selected_companies", 5: "bots",
-	6: "selected_contact_segments", 7: "selected_company_segments",
-}
+// Folder visibility, as Freshdesk numbers it. A folder for some companies, contacts or bots alone, or with a number that isn't here, is left out with everything in it.
+var visibilityNames = map[int]string{1: "all_users", 2: "logged_in_users", 3: "agents"}
 
 // Automatic ticket assignment, as Freshdesk numbers it.
 var assignmentNames = map[int]string{0: "disabled", 1: "round_robin", 2: "skill_based_round_robin", 3: "load_based_round_robin", 12: "omniroute"}
@@ -325,6 +322,8 @@ type knowledgeBase struct {
 	// folders lists each category's folders, nested ones after their parent, with the category each is in.
 	folders  []placedFolder
 	articles []article
+	// leftOut counts the folders that only some may see.
+	leftOut int
 }
 
 type placedFolder struct {
@@ -379,6 +378,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 
+	if kb.leftOut > 0 {
+		log.Info().Int("folders", kb.leftOut).Msg("Left out solution folders that only some companies, contacts or bots may see")
+	}
 	b.addKnowledgeBase(kb, names)
 	for _, g := range groups {
 		b.addGroup(g, names)
@@ -432,6 +434,10 @@ func readKnowledgeBase(ctx context.Context, c *client, acct account, config *Con
 func readFolders(ctx context.Context, c *client, acct account, kb *knowledgeBase, categoryID, parentID int64, folders []folder, depth int) error {
 	for _, f := range folders {
 		if f.ID == 0 {
+			continue
+		}
+		if visibilityNames[f.Visibility] == "" {
+			kb.leftOut++
 			continue
 		}
 		kb.folders = append(kb.folders, placedFolder{folder: f, categoryID: categoryID, parentID: parentID})
