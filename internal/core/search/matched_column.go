@@ -50,10 +50,18 @@ func has(text, word string) bool {
 // maxColumnsTried bounds how many columns of one asset are compared with a word.
 const maxColumnsTried = 50
 
-// NameMatchedColumns sets the column and the comment in the source that an asset was found by, when a word searched for is not in what a result shows of it. It is best effort: a failure is logged and leaves them out.
+// NameMatchedColumns sets the column and the comment in the source that an asset was found by, or else the passage of a document, when a word searched for is not in what a result shows of it. It is best effort: a failure is logged and leaves them out.
 func (r *PostgresRepository) NameMatchedColumns(ctx context.Context, searchQuery string, results []*Result) {
 	words := strings.Fields(searchQuery)
 	typing := !strings.ContainsAny(searchQuery, searchOperatorChars)
+	// Only the last word may be the start of one
+	queryOf := func(i int) string { return wordQuery(words[i], typing && i == len(words)-1 && len(searchQuery) > 2) }
+	var all []string
+	for i := range words {
+		if query := queryOf(i); query != "" {
+			all = append(all, query)
+		}
+	}
 	unseen := map[string][]string{}
 	var ids []string
 	for _, res := range results {
@@ -67,16 +75,9 @@ func (r *PostgresRepository) NameMatchedColumns(ctx context.Context, searchQuery
 		tags, _ := res.Metadata["tags"].([]string)
 		text := spelled(strings.Join(append(shown, tags...), " "))
 		for i, w := range words {
-			// Only the last word may be the start of one, and a word after a minus is one to leave out
-			if spelled(w) == "__" || w[0] == '-' || has(text, spelled(w)) {
-				continue
+			if query := queryOf(i); query != "" && !has(text, spelled(w)) {
+				unseen[res.ID] = append(unseen[res.ID], query)
 			}
-			w = notWord.ReplaceAllString(w, "_")
-			query := "'" + w + "'"
-			if typing && i == len(words)-1 && len(searchQuery) > 2 {
-				query += ":*"
-			}
-			unseen[res.ID] = append(unseen[res.ID], query)
 		}
 		if len(unseen[res.ID]) > 0 {
 			ids = append(ids, res.ID)
@@ -95,6 +96,21 @@ func (r *PostgresRepository) NameMatchedColumns(ctx context.Context, searchQuery
 			res.MatchedColumn, res.MatchedComment = columns[res.ID], safetext.Line(comments[res.ID])
 		}
 	}
+	if err := r.quotePassages(ctx, results, unseen, all); err != nil {
+		log.Warn().Err(err).Msg("Failed to quote the documents that search results matched by")
+	}
+}
+
+// wordQuery is the tsquery for one word of a search, or for what begins with it, and empty where there is nothing to look for: signs alone, or a word after a minus, which is one to leave out.
+func wordQuery(w string, begins bool) string {
+	if spelled(w) == "__" || w[0] == '-' {
+		return ""
+	}
+	query := "'" + notWord.ReplaceAllString(w, "_") + "'"
+	if begins {
+		query += ":*"
+	}
+	return query
 }
 
 // What a query may match of an asset, the best first for each result: a comment of the asset itself, the name of a column, or else the comment of one.

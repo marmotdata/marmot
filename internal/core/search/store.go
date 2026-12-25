@@ -37,6 +37,8 @@ type PostgresRepository struct {
 	db       *pgxpool.Pool
 	recorder metrics.Recorder
 	signals  *assetsignal.Service
+	// passagePlaces is what the package's passagePlaces says, but in tests.
+	passagePlaces []int
 }
 
 func NewPostgresRepository(db *pgxpool.Pool, recorder metrics.Recorder) *PostgresRepository {
@@ -44,6 +46,8 @@ func NewPostgresRepository(db *pgxpool.Pool, recorder metrics.Recorder) *Postgre
 		db:       db,
 		recorder: recorder,
 		signals:  assetsignal.New(db),
+
+		passagePlaces: passagePlaces,
 	}
 }
 
@@ -337,8 +341,9 @@ type textArm struct {
 	but string
 	// rank orders what matched, where a row of an earlier arm goes before those of a later one.
 	rank string
-	// below is the rank that every row of the arm stays under, or 0 when all its rows are looked at. The others look at a window of rows before ranking, as a common word can match most of a catalog.
-	below int
+	// windowed says that the arm looks at a window of rows before ranking, as a common word can match most of a catalog, and below is the rank that they all stay under.
+	windowed bool
+	below    int
 }
 
 // textArms are the ways a row can match a search's text, best first, and the parameters they use. No row is in two of them. The list of results and its counts both use them, so they never disagree about what matched.
@@ -378,15 +383,18 @@ func textArms(searchQuery string) ([]textArm, []any) {
 		wordsRank += " + ts_rank(words, " + tsquery + ", 32) / 1000"
 	}
 	arms := []textArm{
-		{from: "search_index", where: inIndex, rank: "1 + " + ranker + "(search_text, " + tsquery + ", 32)", below: 2},
+		{from: "search_index", where: inIndex, rank: "1 + " + ranker + "(search_text, " + tsquery + ", 32)", windowed: true, below: 2},
 		// Tags, documentation and columns, which are kept beside the index
-		{from: "search_words JOIN search_index ON type = of_type AND entity_id = of_id", where: "words @@ " + tsquery, but: "NOT " + inIndex, rank: wordsRank, below: 1},
+		{from: "search_words JOIN search_index ON type = of_type AND entity_id = of_id", where: "words @@ " + tsquery, but: "NOT " + inIndex, rank: wordsRank, windowed: true, below: 1},
+		// The text of documents, which ranks below 0 so that a long page never goes before what is named or described by the word
+		{from: "document_words JOIN search_index ON type = of_type AND entity_id = of_id", where: "words @@ " + tsquery + " AND " + searchedSQL, but: "NOT " + inIndex + " AND NOT EXISTS (SELECT 1 FROM search_words w WHERE w.of_type = type AND w.of_id = entity_id AND w.words @@ " + tsquery + ")", rank: ranker + "(words, " + tsquery + ", 32) - 1", windowed: true},
 	}
 	if name == "" {
 		return arms, params
 	}
 	arms[0].but = "NOT " + name
 	arms[1].but += " AND NOT " + name
+	arms[2].but += " AND NOT " + name
 	arms = append([]textArm{{from: "search_index", where: name, rank: nameRank}}, arms...)
 	if parts := Levels(searchQuery); len(parts) > 1 {
 		// marts.refunds in full is the table refunds in marts, before what only mentions both
@@ -424,12 +432,17 @@ func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Fil
 	limitParam, offsetParam := len(params)+1, len(params)+2
 	params = append(params, filter.Limit, filter.Offset)
 
+	byRelevance := filter.Sort == "" || filter.Sort == SortRelevance
+	places := r.passagePlaces
+	if !byRelevance {
+		places = nil
+	}
 	var ctes, all []string
 	for i, arm := range arms {
 		limit := ""
-		if arm.below > 0 {
+		if arm.windowed {
 			limit = fmt.Sprintf("LIMIT %d", structuredResultWindow)
-			if i > 0 && (filter.Sort == "" || filter.Sort == SortRelevance) {
+			if i > 0 && byRelevance && (arm.below > 0 || len(places) == 0) {
 				// The page is full of better matches, so there is no need to look for more.
 				limit = fmt.Sprintf("AND (SELECT COUNT(*) FROM (%s) better WHERE rank >= %d) < $%d::int + $%d::int ", strings.Join(all, " UNION ALL "), arm.below, limitParam, offsetParam) + limit
 			}
@@ -442,14 +455,18 @@ func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Fil
 		)`, i, arm.rank, arm.rows(filters, fold), limit))
 		all = append(all, fmt.Sprintf("SELECT * FROM arm%d", i))
 	}
+	from, order := "("+strings.Join(all, " UNION ALL ")+") matches", orderBy(filter.Sort, "rank DESC, updated_at DESC")
+	if len(places) > 0 {
+		from, order = placed(strings.Join(all, " UNION ALL "), places)
+	}
 	return fmt.Sprintf(`
 		WITH %s
 		SELECT type, entity_id, name, description, url_path, rank::real,
 		       updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
-		FROM (%s) matches%s
+		FROM %s%s
 		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, strings.Join(ctes, ", "), strings.Join(all, " UNION ALL "), popularJoin(filter.Sort), orderBy(filter.Sort, "rank DESC, updated_at DESC"), limitParam, offsetParam), params
+	`, strings.Join(ctes, ", "), from, popularJoin(filter.Sort), order, limitParam, offsetParam), params
 }
 
 // windowSQL selects columns of the first structuredResultWindow rows that match a search's text and filters.

@@ -171,6 +171,8 @@ type Server struct {
 	syncService *searchService.IndexSyncService
 	// searchRepair reindexes by itself when Elasticsearch missed changes or is filled by an earlier release
 	searchRepair *background.SingletonTask
+	// documentWords has searches read the documents stored by a release that did not
+	documentWords *background.SingletonTask
 
 	// Operator Run CRD syncer
 	operatorSyncer *operatorSync.Syncer
@@ -672,6 +674,12 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	var esClient *elasticsearch.Client
 	var syncSvc *searchService.IndexSyncService
 	var reindexer *searchService.Reindexer
+	documentWords := background.NewSingletonTask(background.SingletonConfig{
+		Name: "document-words", DB: db, Interval: searchService.DocumentWordsInterval,
+		TaskFn: searchService.NewDocumentFiller(searchRepo).Run,
+	})
+	documentWords.Start(context.Background())
+
 	var searchRepair *background.SingletonTask
 
 	if esConfig := config.Search.Elasticsearch; esConfig != nil && esConfig.Enabled {
@@ -807,6 +815,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		esIndexer:                  esClient,
 		syncService:                syncSvc,
 		searchRepair:               searchRepair,
+		documentWords:              documentWords,
 		pluginVersions:             pluginVersions,
 		stopPluginVersions:         stopPluginVersions,
 		communityPlugins:           communityPlugins,
@@ -1071,6 +1080,9 @@ func (s *Server) Stop() {
 	}
 	if s.operatorSyncer != nil {
 		s.operatorSyncer.Stop()
+	}
+	if s.documentWords != nil {
+		s.documentWords.Stop()
 	}
 	if s.searchRepair != nil {
 		s.searchRepair.Stop()

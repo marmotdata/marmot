@@ -36298,6 +36298,14 @@ const docTemplate = `{
                     "description": "MatchedComment is what an asset's source says of it, when the word searched for is there and in nothing else shown of it.",
                     "type": "string"
                 },
+                "matched_passage": {
+                    "description": "MatchedPassage is where the text of an asset's document has the word searched for, when nothing else shown of the asset has it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/SearchMatchedPassage"
+                        }
+                    ]
+                },
                 "member_count": {
                     "description": "MemberCount is how many people are in a team.",
                     "type": "integer"
@@ -37053,6 +37061,22 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "SearchMatchedPassage": {
+            "type": "object",
+            "properties": {
+                "source": {
+                    "description": "Source is what the document came from, such as GitHub.",
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when Marmot last read a change of the document.",
                     "type": "string"
                 }
             }

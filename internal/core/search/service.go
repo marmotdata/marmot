@@ -48,6 +48,8 @@ type Result struct {
 	MatchedColumn string `json:"matched_column,omitempty"`
 	// MatchedComment is what an asset's source says of it, when the word searched for is there and in nothing else shown of it.
 	MatchedComment string `json:"matched_comment,omitempty"`
+	// MatchedPassage is where the text of an asset's document has the word searched for, when nothing else shown of the asset has it.
+	MatchedPassage *MatchedPassage `json:"matched_passage,omitempty"`
 	// Stale is set on assets: true when the pipeline that refreshes it has missed more than two runs' worth of time.
 	Stale *bool `json:"stale,omitempty"`
 	// LinkedAssetCount is how many assets a glossary term is linked to.
@@ -57,6 +59,15 @@ type Result struct {
 	// MemberCount is how many people are in a team.
 	MemberCount *int `json:"member_count,omitempty"`
 } // @name Result
+
+// MatchedPassage is a short piece of a document that a source holds, such as an issue or a README.
+type MatchedPassage struct {
+	Text string `json:"text"`
+	// Source is what the document came from, such as GitHub.
+	Source string `json:"source"`
+	// UpdatedAt is when Marmot last read a change of the document.
+	UpdatedAt time.Time `json:"updated_at"`
+} // @name SearchMatchedPassage
 
 // ResultOwner is a person or team that owns a search result.
 type ResultOwner struct {
