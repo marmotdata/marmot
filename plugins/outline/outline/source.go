@@ -39,7 +39,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "outline",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// Each collection's documents are listed with their text, a page of 100 at a time.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),
@@ -209,6 +209,10 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := w.build()
+	if w.truncated {
+		nameCutShort(ctx, result, "The pipeline's max_documents was reached before every document was read. Raise it to read the rest.", []string{collectionType}, documentType)
+	}
+	letGo(ctx, result, w.left)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Outline discovery completed")
 	return result, nil
 }

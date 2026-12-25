@@ -87,6 +87,10 @@ type workspace struct {
 	collections []collection
 	documents   []document
 	groups      []group
+	// left holds the private collections left out.
+	left []leftOut
+	// truncated says that documents past max_documents were not read.
+	truncated bool
 }
 
 // read lists the collections, their published documents and the groups. A configured collection the key cannot see fails the run.
@@ -118,6 +122,7 @@ func (w *workspace) read(ctx context.Context) error {
 		// A private collection has members of its own, so it is read only when the pipeline names it.
 		if len(w.config.Collections) == 0 && !c.open() {
 			private++
+			w.left = append(w.left, leftOut{w.config.AssetMRN(collectionType, provider, c.ID), collectionType, provider})
 			continue
 		}
 		w.collections = append(w.collections, c)
@@ -141,6 +146,7 @@ func (w *workspace) read(ctx context.Context) error {
 				continue
 			}
 			if len(w.documents) >= w.config.MaxDocuments {
+				w.truncated = true
 				log.Warn().Int("max_documents", w.config.MaxDocuments).Msg("Reached max_documents; the remaining documents are not catalogued")
 				break
 			}
