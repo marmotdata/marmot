@@ -19,9 +19,10 @@ func TestASchemaThatIsNoneIsUnread(t *testing.T) {
 		`[]string`:                          false,
 		`integer[]`:                         false,
 		`{"type":"object","properties":{}}`: false,
-		`{"type":"object","properties":{"a":{"type":"string"}}}`: false,
-		`[{"column_name":"a","data_type":"text"}]`:               false,
+		`{"type":"object","properties":{"a":{"type":"string"}}}`:      false,
+		`[{"name":"a","type":"{\"type\":\"struct\",\"fields\":[]}"}]`: false,
+		`[{"column_name":"a","data_type":"text"}]`:                    false,
 	} {
-		assert.Equal(t, unread, Columns(map[string]string{"value": raw})[0].Unread(), raw)
+		assert.Equal(t, unread, Unread(map[string]string{"value": raw}, Columns(map[string]string{"value": raw})[0]), raw)
 	}
 }

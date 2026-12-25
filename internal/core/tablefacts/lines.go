@@ -45,6 +45,8 @@ type Table struct {
 	Measured []Measured
 	// Joins are those to other tables that Marmot found and nobody declared, which WithJoins adds.
 	Joins []KnownJoin
+	// notRead are the columns that are a whole schema nobody can read.
+	notRead []string
 	// held is the columns Without was told of.
 	held func(column string) bool
 	// unread is set when nobody knows which columns are held.
@@ -59,6 +61,9 @@ func Of(providers []string, schema map[string]string, metadata map[string]any) T
 	t.Declared = append(declaredOf(listed), acceptedOf(listed, metadata)...)
 	for _, c := range listed {
 		columns[strings.ToLower(c.Name)] = c.Name
+		if asset.Unread(schema, c) {
+			t.notRead = append(t.notRead, c.Name)
+		}
 	}
 	// has is whether the table has every one of these columns, which cannot be told when the catalogue has none
 	has := func(names []string) bool {

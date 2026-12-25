@@ -159,7 +159,7 @@ func (t Table) TypeOf(c asset.SchemaColumn) string {
 	switch {
 	case t.held == nil:
 		return c.Type
-	case c.Unread():
+	case slices.Contains(t.notRead, c.Name):
 		return asset.NotRead
 	case t.held(c.Name):
 		return asset.TypeAlone(c.Type)

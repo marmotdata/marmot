@@ -79,7 +79,7 @@ func TestAnAnswerOfTheAPIHasTheSQLOfATableWithoutListedValues(t *testing.T) {
 		t.Error(got)
 	}
 	const said = `{"accepted_values":[{"column":"kind","values":["canary"],"source":"dbt","tested":"2026-12-03"}],"ddl":"kind text CHECK (kind IN ('canary'))"}`
-	const asset = `{"id":"a","metadata":` + said + `,"sources":[{"name":"dbt","properties":` + said + `}]}`
+	const asset = `{"id":"a","metadata":` + said + `,"sources":[{"name":"dbt","properties":{"metadata":` + said + `,"schema":{"columns":"[{\"name\":\"kind\",\"type\":\"text\",\"allowed_values\":[\"canary\"]}]"}}}]}`
 	got = describeAnswer(t.Context(), nil, "/api/v1/assets/a", &apiResult{Status: 200, Body: []byte(asset)})
 	if strings.Contains(got, "canary") || strings.Count(got, `"column":"kind"`) != 2 || strings.Count(got, "kind text CHECK (left out)") != 2 {
 		t.Error(got)

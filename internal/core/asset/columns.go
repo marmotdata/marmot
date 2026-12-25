@@ -74,10 +74,14 @@ var (
 	emptyJSON = regexp.MustCompile(`^\s*(?:\[\s*\]|\{\s*\})\s*$`)
 )
 
-// Unread reports whether the column is a whole schema that Columns could not read, such as a sample row, which may hold anything a row does.
-func (c SchemaColumn) Unread() bool {
-	kind := strings.TrimSpace(c.Type)
-	return anyJSON.MatchString(kind) || kind != "" && (kind[0] == '[' || kind[0] == '{') && json.Valid([]byte(kind)) && !emptyJSON.MatchString(kind)
+// Unread reports whether a column of a schema is a whole value of it that Columns could not read, such as a sample row, which may hold anything a row does.
+func Unread(schema map[string]string, c SchemaColumn) bool {
+	raw, whole := schema[c.Name]
+	kind := strings.TrimSpace(raw)
+	if !whole || raw != c.Type || kind == "" || emptyJSON.MatchString(kind) {
+		return false
+	}
+	return anyJSON.MatchString(kind) || (kind[0] == '[' || kind[0] == '{') && json.Valid([]byte(kind))
 }
 
 // Lists reports whether the column's type lists values.

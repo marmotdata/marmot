@@ -352,7 +352,7 @@ func (a *noteAsset) columns(limit int) string {
 	var out, refs []string
 	room := limit
 	for _, c := range asset.Columns(a.Schema) {
-		if c.Unread() {
+		if asset.Unread(a.Schema, c) {
 			c.Type = asset.NotRead
 		} else if a.held != nil && a.held(c.Name) {
 			c.Type = asset.TypeAlone(c.Type)

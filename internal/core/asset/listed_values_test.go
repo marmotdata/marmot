@@ -1,7 +1,9 @@
 package asset
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -31,7 +33,13 @@ func TestWithoutListedValues(t *testing.T) {
 		`k text CHECK (k IN ('a\', 'b')), n int`:              "k text CHECK (left out), n int",
 		`run('CREATE TABLE r (k text CHECK (k = \'a\')) x')`:  `run('CREATE TABLE r (k text CHECK (left out)) x')`,
 		"Please check (don't skip) it, and check it's in 'a'": "Please check (don't skip) it, and check it's in 'a'",
-		"CHECK (size > 0), CHECK (k = 'a')":                "CHECK (size > 0), CHECK (left out)",
+		"CHECK (size > 0), CHECK (k = 'a')":                   "CHECK (size > 0), CHECK (left out)",
+		"CONSTRAINT c CHECK (lower(k)) LIKE 'a%', n Int8":     "CONSTRAINT c CHECK (left out), n Int8",
+		"CONSTRAINT c CHECK (concat(k, 'x')) NOT ILIKE 'bx')": "CONSTRAINT c CHECK (left out))",
+		"k text CHECK /* c */ (k IN ('a')) NOT NULL":          "k text CHECK (left out) NOT NULL",
+		"k text CHECK (k > 0 /* it's */) DEFAULT 'x', n int":  "k text CHECK (k > 0 /* it's */) DEFAULT 'x', n int",
+		"k text CHECK (n > 0) -- 'x'":                         "k text CHECK (n > 0) -- 'x'",
+		"k text CHECK (k = 'a":                                "k text CHECK" + ListCut,
 		"CREATE VIEW v AS SELECT 'a' WITH CHECK OPTION":       "CREATE VIEW v AS SELECT 'a' WITH CHECK OPTION",
 	} {
 		assert.Equal(t, want, WithoutListedValues(text), text)
@@ -40,4 +48,12 @@ func TestWithoutListedValues(t *testing.T) {
 	given := map[string]any{"ddl": "k enum('a')", "n": 1, "all": []any{"set('b')", map[string]any{"x": "enum('c')"}}}
 	assert.Equal(t, map[string]any{"ddl": "k enum", "n": 1, "all": []any{"set", map[string]any{"x": "enum"}}}, WithoutListedValuesIn(given))
 	assert.Equal(t, "k enum('a')", given["ddl"])
+}
+
+func TestConstraintsWithoutAnEndTakeNoLongTime(t *testing.T) {
+	text := strings.Repeat("check(", 200_000)
+	start := time.Now()
+	assert.Equal(t, text, WithoutListedValues(text))
+	assert.Less(t, time.Since(start), 20*time.Second)
+	assert.NotContains(t, WithoutListedValues(text+"k = 'secret'"), "secret")
 }

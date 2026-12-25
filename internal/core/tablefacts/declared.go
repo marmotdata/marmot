@@ -42,6 +42,10 @@ func declaredOf(columns []asset.SchemaColumn) (out []Declared) {
 	return out
 }
 
+func sameValues(a, b []string) bool {
+	return slices.Equal(slices.Compact(slices.Sorted(slices.Values(a))), slices.Compact(slices.Sorted(slices.Values(b))))
+}
+
 // ListsAccepted reports whether metadata has values that tests allow, which are told in words of their own.
 func ListsAccepted(metadata map[string]any) bool { return len(acceptedIn(metadata)) > 0 }
 
@@ -79,7 +83,7 @@ func acceptedIn(metadata map[string]any) (out []Declared) {
 	return out
 }
 
-// acceptedOf is what tests allow in the columns whose source declares nothing of the kind, by the names they have in the schema. One that names a column the table lacks is left out, and so is one with a day nobody can read.
+// acceptedOf is what tests allow in columns by the names they have in the schema, or where it allows other values than the source. One with a day nobody can read is left out. One that names a column the schema lacks stays, as only the test may know of it.
 func acceptedOf(columns []asset.SchemaColumn, metadata map[string]any) (out []Declared) {
 	for _, d := range acceptedIn(metadata) {
 		if _, err := time.Parse(time.DateOnly, d.day); err != nil && d.day != "" {
@@ -90,10 +94,13 @@ func acceptedOf(columns []asset.SchemaColumn, metadata map[string]any) (out []De
 			if i < 0 {
 				i = lastColumn(columns, func(name string) bool { return strings.EqualFold(name, d.Column) })
 			}
-			if i < 0 || len(columns[i].Values) > 0 {
+			if i >= 0 && sameValues(columns[i].Values, d.Values) {
 				continue
 			}
-			c := columns[i]
+			c := asset.SchemaColumn{Name: d.Column}
+			if i >= 0 {
+				c = columns[i]
+			}
 			d.Column, d.Nullable = c.Name, c.Nullable != nil && *c.Nullable
 			if c.Type != "" {
 				d.Number = wholeNumber.MatchString(strings.ToLower(c.Type))
@@ -120,6 +127,8 @@ func (d Declared) said(before, it string, most int) string {
 			parts = append(parts, v)
 		} else if q := `"` + v + `"`; quote(line(v), maxValue) == q {
 			parts = append(parts, q)
+		} else if line(v) == v && !strings.Contains(v, "'") && utf8.RuneCountInString(v) <= maxValue {
+			parts = append(parts, "'"+v+"'")
 		}
 	}
 	start, end := before+"is declared to be one of ", ""
@@ -158,11 +167,11 @@ func (d Declared) line() string {
 	return ""
 }
 
-// AcceptedBeside is what tests allow in the columns that are not among those shown, for a card that tells the others at their columns.
+// AcceptedBeside is what tests allow in the columns that are not among those shown or whose source declares other values, for a card that tells the rest at their columns.
 func (t Table) AcceptedBeside(shown []asset.SchemaColumn) string {
 	var out []string
 	for _, d := range t.Declared {
-		if d.tested && !slices.ContainsFunc(shown, func(c asset.SchemaColumn) bool { return c.Name == d.Column }) {
+		if at, _ := t.DeclaredOn(d.Column); d.tested && (!at.tested || !slices.ContainsFunc(shown, func(c asset.SchemaColumn) bool { return c.Name == d.Column })) {
 			out = append(out, d.line())
 		}
 	}

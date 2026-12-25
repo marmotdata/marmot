@@ -48,16 +48,15 @@ func describeAnswer(ctx context.Context, tr *transport, path string, res *apiRes
 	schemas, changed := false, false
 	eachObject(body, func(o map[string]any) bool {
 		id, _ := o["id"].(string)
-		if schema, ok := texts(o["schema"]); ok && id != "" {
-			for key, raw := range schema {
-				if !json.Valid([]byte(raw)) && schemaInText.MatchString(raw) || slices.ContainsFunc(asset.Columns(map[string]string{key: raw}), asset.SchemaColumn.Unread) {
-					schema[key] = schemaLeftOut
-					continue
-				}
-				one := noteAsset{Schema: map[string]string{key: raw}, held: func(string) bool { return true }}
-				schema[key] = one.columns(maxNoteColumns)
+		if id != "" {
+			schemas = onlyNamesAndTypes(o) || schemas
+		}
+		sources, _ := o["sources"].([]any)
+		for _, v := range sources {
+			source, _ := v.(map[string]any)
+			if said, ok := source["properties"].(map[string]any); ok {
+				schemas = onlyNamesAndTypes(said) || schemas
 			}
-			o["schema"], schemas = schema, schemas || len(schema) > 0
 		}
 		marks, _ := o["field_annotations"].([]any)
 		if marks == nil {
@@ -92,6 +91,25 @@ func describeAnswer(ctx context.Context, tr *transport, path string, res *apiRes
 		said += columnsTold
 	}
 	return said
+}
+
+// onlyNamesAndTypes puts the names and types of its columns in the place of each schema that an object has.
+func onlyNamesAndTypes(o map[string]any) bool {
+	schema, ok := texts(o["schema"])
+	if !ok || len(schema) == 0 {
+		return false
+	}
+	for key, raw := range schema {
+		alone := map[string]string{key: raw}
+		if !json.Valid([]byte(raw)) && schemaInText.MatchString(raw) || slices.ContainsFunc(asset.Columns(alone), func(c asset.SchemaColumn) bool { return asset.Unread(alone, c) }) {
+			schema[key] = schemaLeftOut
+			continue
+		}
+		one := noteAsset{Schema: alone, held: func(string) bool { return true }}
+		schema[key] = one.columns(maxNoteColumns)
+	}
+	o["schema"] = schema
+	return true
 }
 
 // withoutValues is the tests of the values that columns may hold with only what else they say, so that a reader still knows of them.
