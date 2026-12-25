@@ -249,6 +249,9 @@ func TestAWindowHidesNoTable(t *testing.T) {
 			"SELECT v FROM open WHERE id IN (SELECT id FROM shut WINDOW shut AS (ORDER BY id))",
 			"SELECT v FROM open WINDOW w AS (ORDER BY id), shut AS (w) UNION ALL SELECT v FROM shut",
 			"SELECT v FROM open GROUP BY v WITH ROLLUP WINDOW w AS (ORDER BY v), shut AS (w) UNION ALL SELECT v FROM shut",
+			"SELECT name FROM open GROUP BY name WITH ROLLUP WINDOW w AS (ORDER BY name), shut AS (w) UNION ALL SELECT name FROM shut",
+			"SELECT v FROM open GROUP BY ALL WITH ROLLUP WINDOW w AS (ORDER BY v), shut AS (w) UNION ALL SELECT v FROM shut",
+			"SELECT v FROM open GROUP BY v WITH TOTALS WINDOW w AS (ORDER BY v), shut AS (w) UNION ALL SELECT v FROM shut",
 			"SELECT v FROM open WHERE at::timestamp with time zone < now() WINDOW w AS (ORDER BY id), shut AS (w) UNION ALL SELECT v FROM shut",
 			"SELECT (WITH shut AS (SELECT 1 AS id) SELECT max(id) FROM shut), v FROM open, shut",
 			"SELECT v FROM (WITH shut AS (SELECT 1 AS v) SELECT v FROM shut) x UNION ALL SELECT v FROM open JOIN shut ON 1 = 1",
@@ -257,6 +260,10 @@ func TestAWindowHidesNoTable(t *testing.T) {
 		}
 		for _, statement := range []string{
 			"SELECT v FROM open WINDOW open AS (ORDER BY id)",
+			"SELECT name FROM open GROUP BY name WITH ROLLUP ORDER BY name",
+			"SELECT v FROM open UNION DISTINCT WITH shut AS (SELECT 1 AS v) SELECT v FROM shut",
+			"SELECT v FROM open EXCEPT DISTINCT WITH shut AS (SELECT 1 AS v) SELECT v FROM shut",
+			"SELECT v FROM open UNION ALL BY NAME WITH shut AS (SELECT 1 AS v) SELECT v FROM shut",
 			"SELECT (WITH shut AS (SELECT 1 AS id) SELECT max(id) FROM shut), v FROM open",
 		} {
 			assert.False(t, s.leavesOut(t.Context(), dialectIn(open), statement, planned(open)), "%s: %s", open, statement)

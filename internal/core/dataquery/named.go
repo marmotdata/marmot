@@ -497,7 +497,9 @@ func (n *nameScan) nameBefore(i int) *sqlToken {
 func (n *nameScan) clause(i int) bool {
 	t, f := n.toks[i], n.top()
 	before, after := n.at(i-1), n.at(i+1)
-	first := i == 0 || before.symbol("(") || before.symbol(";") || before.symbol(")") && f.with || before.is("all", "union", "except", "intersect", "minus", "explain", "analyze") || before.is("name") && n.at(i-2).is("by")
+	// GROUP BY ALL and a column called name also stand before WITH ROLLUP and the like
+	first := i == 0 || before.symbol("(") || before.symbol(";") || before.symbol(")") && f.with || before.is("union", "except", "intersect", "minus", "explain", "analyze") || before.is("all") && !n.at(i-2).is("by") ||
+		before.is("distinct") && n.at(i-2).is("union", "except", "intersect") || before.is("name") && n.at(i-2).is("by") && !n.at(i-3).is("group")
 	if f.table && t.is("by", "window", "limit", "settings", "for", "union") {
 		return false
 	}
