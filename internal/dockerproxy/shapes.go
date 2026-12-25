@@ -248,6 +248,16 @@ type volumes struct {
 		CreatedAt  string
 		Labels     labels
 	}
+	Warnings []warning `json:",omitempty"`
+}
+
+// warning says that Docker warned and not what of, because its text can hold what a driver answered, such as an address or a user.
+type warning struct{}
+
+func (*warning) UnmarshalJSON([]byte) error { return nil }
+
+func (warning) MarshalJSON() ([]byte, error) {
+	return []byte(`"Docker gave a warning, which its own log holds"`), nil
 }
 
 type event struct {

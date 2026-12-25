@@ -207,7 +207,7 @@ func TestErrorsNeverRepeatDockersText(t *testing.T) {
 func TestOtherAnswersLoseWhatIsNotNamed(t *testing.T) {
 	answers := map[string]string{
 		"/info":            `{"Name":"nas","HttpProxy":"http://u:` + canary + `@p","Labels":["a=` + canary + `"],"RegistryConfig":{"Mirrors":["` + canary + `"]}}`,
-		"/volumes":         `{"Volumes":[{"Name":"nas","Options":{"o":"username=u,password=` + canary + `"},"Status":{"a":"` + canary + `"}}]}`,
+		"/volumes":         `{"Volumes":[{"Name":"nas","Options":{"o":"username=u,password=` + canary + `"},"Status":{"a":"` + canary + `"}}],"Warnings":["driver nfs: ` + canary + `"]}`,
 		"/networks":        `[{"Name":"nas","Options":{"key":"` + canary + `"}}]`,
 		"/containers/json": `[{"Names":["/nas"],"Command":"run --token ` + canary + `"}]`,
 		"/images/json":     `[{"RepoTags":["nas"],"History":"` + canary + `"}]`,
@@ -220,6 +220,17 @@ func TestOtherAnswersLoseWhatIsNotNamed(t *testing.T) {
 		assert.Equal(t, 200, status, target)
 		assert.Contains(t, body, "nas", target)
 		assert.NotContains(t, body, canary, target)
+	}
+}
+
+// The plugin has to know that a volume driver did not answer, or it takes that driver's volumes for deleted.
+func TestAWarningAboutVolumesGoesThrough(t *testing.T) {
+	for answer, want := range map[string]int{`{"Volumes":[],"Warnings":["driver nfs: ` + canary + `"]}`: 1, `{"Volumes":[],"Warnings":null}`: 0, `{"Volumes":[]}`: 0} {
+		_, url, _ := start(t, LevelRead, says(answer))
+		_, body := call(t, "GET", url+"/volumes")
+		var got struct{ Warnings []string }
+		require.NoError(t, json.Unmarshal([]byte(body), &got), body)
+		assert.Len(t, got.Warnings, want, body)
 	}
 }
 
