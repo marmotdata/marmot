@@ -680,7 +680,7 @@ An agent you ask for in chat is drafted there. You look the draft over and save 
 ### Limitations
 
 - The bot reads text. It can't open pictures, files or voice messages.
-- What you write goes to your model, a password included. When a message looks like it holds a password, key or token, Marmot answers it and warns you. Delete the message in chat and change the credential.
+- Marmot takes the password out of a connection you paste before your model reads it. Anything else you write goes to your model, a password or key on its own included. When a message looks like it holds one, Marmot answers it and warns you. Delete the message in chat, change the credential and add the connection in Marmot.
 - Messages in chat are also kept by the chat service, under its own rules.
 - One chat account can send 20 messages a minute, and one channel 60.
 
@@ -5596,7 +5596,7 @@ Open **Ask Marmot** and ask "What can Marmot do?". An answer appears with the mo
 | "The model reached the most it can write at once before it finished." | Ask for one thing at a time, or raise **Maximum output tokens** for the model in **Settings → Models**. |
 | "The model asked for a lookup in a form its own server could not read" | The model wrote a broken request twice in a row. Ask again. If it happens often, use a larger model. |
 | "That took too many steps, so Marmot stopped. Try a narrower question." | Ask about fewer things at once. If it happens often, use a larger model. |
-| "This looks like it holds a password or key." | The message was sent to your model as you wrote it. If the credential is real, change it, then delete the conversation. Enter credentials on the page for a [new pipeline](../Plugins/index.md) and not in the chat. |
+| "This looks like it holds a password or key." | Marmot takes out only the password of a connection you paste. The rest of the message was sent to your model as you wrote it. If the credential is real, change it, then delete the conversation. Enter credentials on the page for a [new pipeline](../Plugins/index.md) and not in the chat. |
 | Ask Marmot can't find something you know exists | Check that the person asking can open it in **Discover**, then ask for it by its exact name. |
 | Ask Marmot can't query a source | The person needs `assets:query`, and the source needs [querying turned on](../query-data.md#turn-on-querying-for-a-source). |
 
@@ -7115,6 +7115,8 @@ models:
 ```
 
 When only an email address stands in the way, Ask Marmot leaves the address out and carries on.
+
+If you mark a table after Ask Marmot has queried it, the rows are left out of what a model is sent from your next message on, unless it may receive them. You still see them. What the model has written about them stays in the conversation, so start a new one to leave that behind too.
 
 ### See what models cost
 
