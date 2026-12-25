@@ -143,10 +143,19 @@
 		</div>
 	{/each}
 
-	{#each known.references as r (`${r.to}:${r.columns}`)}
+	{#each known.references as r (`${r.to}:${r.columns}:${r.to_columns}`)}
 		<div>
 			{@render points(r.to, r.columns, r.to_columns, href(referenced(r.to, pointsTo)?.mrn))}
-			<p class="from">{m.schema_known_declared_long({ provider })}</p>
+			<p class="from">
+				{r.tested_by
+					? r.tested
+						? m.schema_known_tested({
+								source: r.tested_by,
+								day: formatDate(`${r.tested}T00:00`)
+							})
+						: m.schema_known_test_unknown({ source: r.tested_by })
+					: m.schema_known_declared_long({ provider: r.declared_in ?? provider })}
+			</p>
 		</div>
 	{/each}
 

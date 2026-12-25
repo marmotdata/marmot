@@ -15,7 +15,7 @@
 
 	// A line about several columns stands on the first of them
 	const leads = (columns: string[]) => columns[0]?.toLowerCase() === column.toLowerCase();
-	const testedBy = (t: TestedKey) =>
+	const testedBy = (t: Pick<TestedKey, 'source' | 'tested'>) =>
 		t.tested
 			? m.schema_known_tested_short({ source: t.source, day: formatDate(`${t.tested}T00:00`) })
 			: m.schema_known_test_unknown_short({ source: t.source });
@@ -57,7 +57,7 @@
 		</span>
 	{/if}
 {/each}
-{#each known.references as r (`${r.to}:${r.columns}`)}
+{#each known.references as r (`${r.to}:${r.columns}:${r.to_columns}`)}
 	{#if leads(r.columns)}
 		<span class="line">
 			<span class="said">
@@ -68,7 +68,11 @@
 						})
 					: m.schema_known_points({ target: target(r.to, r.to_columns) })}
 			</span>
-			<span class="from">{m.schema_known_declared({ provider })}</span>
+			<span class="from">
+				{r.tested_by
+					? testedBy({ source: r.tested_by, tested: r.tested })
+					: m.schema_known_declared({ provider: r.declared_in ?? provider })}
+			</span>
 		</span>
 	{/if}
 {/each}

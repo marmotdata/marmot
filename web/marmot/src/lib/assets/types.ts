@@ -120,7 +120,16 @@ export interface TableFacts {
 	key?: string[];
 	/** The source keeps the key from repeating and does not only write it down. */
 	key_enforced?: boolean;
-	references?: { columns: string[]; to: string; to_columns?: string[] }[];
+	references?: {
+		columns: string[];
+		to: string;
+		to_columns?: string[];
+		/** Where it is declared, when two sources list keys of the table. */
+		declared_in?: string;
+		/** What tests it where no source declares it, and the day that last passed. */
+		tested_by?: string;
+		tested?: string;
+	}[];
 	turned_off?: { id: string; columns: string[]; by: string; at: string }[];
 	uncounted?: {
 		why: 'off' | 'too_large' | 'too_slow' | 'sensitive' | 'failed' | 'waiting';
