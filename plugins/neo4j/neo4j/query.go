@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -40,6 +41,8 @@ type checked struct {
 	cypher string
 	// database is the one a leading USE clause names, or "".
 	database string
+	// unplanned is set when the statement calls a function that may read what no plan names.
+	unplanned bool
 }
 
 // maxStatement is the longest statement in bytes, far more than people write.
@@ -68,7 +71,7 @@ func checkStatement(cypher string) (*checked, error) {
 	if err != nil {
 		return nil, err
 	}
-	out.database = read.database
+	out.database, out.unplanned = read.database, out.unplanned || read.unplanned
 	return out, nil
 }
 
@@ -103,11 +106,15 @@ func checkText(cypher string) (*checked, error) {
 		}
 	}
 
-	if function := words.refusedFunction(cypher); function != "" {
-		return nil, fmt.Errorf("%w: the function %s is not allowed, only Neo4j's own and those of APOC that just compute are", errReadOnly, function)
+	unplanned := false
+	for _, function := range words.functions() {
+		if function.runs() {
+			return nil, fmt.Errorf("%w: the function %s is not allowed, it can run a statement of its own or reach outside the graph", errReadOnly, function.text())
+		}
+		unplanned = unplanned || !function.computes(cypher)
 	}
 
-	out := &checked{cypher: strings.TrimSpace(cypher[:end])}
+	out := &checked{cypher: strings.TrimSpace(cypher[:end]), unplanned: unplanned}
 	if uses > 0 {
 		if uses > 1 || !words.at(0).is("use") {
 			return nil, fmt.Errorf("%w: USE may only start the statement", errReadOnly)
@@ -128,31 +135,34 @@ func (words sqlWords) isProperty(i int) bool {
 	return before.sign("$") || before.sign(".") && (number.to != before.from || number.kind != kindNumber && !number.glued)
 }
 
-// ownNamespaces are those of Neo4j's own functions. Those of genai are not among them, because they send text to a provider outside.
-var ownNamespaces = setOf("coll date datetime db duration graph localdatetime localtime point string time uuid vector")
+// computing are the functions, or with a dot at the end the namespaces, that only work with what they are given: Neo4j's own, those of APOC and those of Graph Data Science. readsMore are those among them that read nodes which no plan names.
+var (
+	computing = strings.Fields(`
+coll. date. datetime. db.namefromelementid duration. graph. localdatetime. localtime. point. string. time. uuid. vector.
+apoc.agg. apoc.any. apoc.bitwise. apoc.coll. apoc.convert. apoc.data. apoc.date. apoc.diff. apoc.hashing. apoc.json. apoc.label. apoc.map. apoc.math. apoc.node. apoc.nodes. apoc.number.
+apoc.path. apoc.rel. apoc.schema. apoc.scoring. apoc.temporal. apoc.text. apoc.util. apoc.version apoc.meta.cypher.
+apoc.create.uuid apoc.create.uuidbase64 apoc.create.uuidbase64tohex apoc.create.uuidhextobase64 apoc.create.vnode apoc.create.vrelationship apoc.create.virtual.fromnode
+gds.similarity. gds.alpha.similarity. gds.util.nan gds.util.infinity gds.util.isfinite gds.util.isinfinite gds.version`)
+	readsMore = []string{"apoc.map.fromnodes", "apoc.hashing.fingerprintgraph"}
+)
 
-// apocNamespaces are those whose functions only work with what they are given.
-var apocNamespaces = setOf("agg any bitwise coll convert data date diff hashing json label map math node nodes number path rel schema scoring temporal text util")
+// running are the functions and namespaces that run a text, read files, addresses or the server's settings, or send data to somebody else.
+var running = strings.Fields(`
+genai. ai. apoc.cypher. apoc.agg.row apoc.periodic. apoc.load. apoc.import. apoc.export. apoc.static. apoc.ml. apoc.nlp. apoc.model. apoc.bolt. apoc.es. apoc.mongo. apoc.mongodb. apoc.couchbase. apoc.redis. apoc.gephi.`)
 
-// apocFunctions are functions of APOC that are allowed though the rest of their namespace is not, or the other way round: the refused ones run a text or read nodes that no plan names.
-var apocFunctions = map[string]bool{
-	"version": true, "create.uuid": true, "create.uuidbase64": true, "create.uuidbase64tohex": true, "create.uuidhextobase64": true,
-	"create.vnode": true, "create.vrelationship": true, "create.virtual.fromnode": true,
-	"meta.cypher.type": true, "meta.cypher.types": true, "meta.cypher.istype": true,
-	"agg.row": false, "map.fromnodes": false, "hashing.fingerprintgraph": false,
+func isOneOf(function string, names []string) bool {
+	return slices.ContainsFunc(names, func(n string) bool {
+		return function == n || strings.HasSuffix(n, ".") && strings.HasPrefix(function, n)
+	})
 }
 
-func setOf(names string) map[string]bool {
-	out := map[string]bool{}
-	for _, n := range strings.Fields(names) {
-		out[n] = true
-	}
-	return out
-}
+// functionName is the name of a function in the statement, a word for each part.
+type functionName []sqlWord
 
-// refusedFunction is the first function called that may do more than compute, or empty. One without a namespace is Neo4j's own, as nobody else can add one there.
-func (words sqlWords) refusedFunction(cypher string) string {
+// functions gives the functions called by a name with a namespace. One without is Neo4j's own, as nobody else can add one there.
+func (words sqlWords) functions() []functionName {
 	named := func(w sqlWord) bool { return w.kind == kindWord || w.kind == kindName }
+	var out []functionName
 	for i := range words {
 		if !words[i].sign("(") || !named(words.at(i-1)) {
 			continue
@@ -161,36 +171,38 @@ func (words sqlWords) refusedFunction(cypher string) string {
 		for words.at(from-1).sign(".") && named(words.at(from-2)) {
 			from -= 2
 		}
-		// The procedures have a check of their own
-		if words.at(from - 1).is("call") {
-			continue
-		}
-		name, glued := "", false
+		var f functionName
 		for at := from; at < i; at += 2 {
-			name += "." + strings.Trim(cypher[words[at].from:words[at].to], "`")
-			glued = glued || words[at].glued
+			f = append(f, words[at])
 		}
-		if name = name[1:]; strings.Contains(name, ".") && (glued || !computes(name)) {
-			return name
+		// The procedures have a check of their own
+		if strings.Contains(f.text(), ".") && !words.at(from-1).is("call") {
+			out = append(out, f)
 		}
 	}
-	return ""
+	return out
 }
 
-// computes reports whether a function with a namespace only works with what it is given. A name with other letters than ASCII ones is none of those that do.
-func computes(function string) bool {
-	if strings.ContainsFunc(function, func(r rune) bool { return r >= utf8.RuneSelf }) {
-		return false
+// text is the name in small letters.
+func (f functionName) text() string {
+	parts := make([]string, len(f))
+	for i, w := range f {
+		parts[i] = w.text
 	}
-	namespace, name, _ := strings.Cut(strings.ToLower(function), ".")
-	if namespace != "apoc" {
-		return ownNamespaces[namespace]
+	return strings.Join(parts, ".")
+}
+
+// runs reports whether a function can be one of those in running. One right after a number may have lost its first letters to it.
+func (f functionName) runs() bool { return f[0].glued || isOneOf(f.text(), running) }
+
+// computes reports whether a function only works with what it is given. Letters beyond ASCII make it another name than it may look.
+func (f functionName) computes(cypher string) bool {
+	for _, w := range f {
+		if strings.ContainsFunc(cypher[w.from:w.to], func(r rune) bool { return r >= utf8.RuneSelf }) {
+			return false
+		}
 	}
-	if allowed, known := apocFunctions[name]; known {
-		return allowed
-	}
-	namespace, _, deeper := strings.Cut(name, ".")
-	return deeper && apocNamespaces[namespace]
+	return isOneOf(f.text(), computing) && !isOneOf(f.text(), readsMore)
 }
 
 // procedure is the name of the procedure that begins at i, in small letters, or empty where that is not certain.
@@ -280,7 +292,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, err
 	}
 	labels, types, complete := readsOf(ex.plan)
-	plan := &pluginsdk.QueryPlan{Incomplete: !complete}
+	plan := &pluginsdk.QueryPlan{Incomplete: !complete || stmt.unplanned}
 	for _, l := range labels {
 		plan.ReferencedMRNs = append(plan.ReferencedMRNs, config.assetMRN(typeLabel, stmt.database, l))
 	}

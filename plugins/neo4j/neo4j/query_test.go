@@ -266,37 +266,48 @@ func TestDatabaseThatUseNames(t *testing.T) {
 	}
 }
 
-func TestOnlyFunctionsThatComputeAreAllowed(t *testing.T) {
-	for _, call := range []string{
-		"count(n)", "date.truncate('month', n.at)", "datetime.fromEpochMillis(1)", "Point.Distance(a, b)", "duration.between(a, b)", "vector.similarity.cosine(a, b)", "coll.sort(a)", "string.join(a, ',')",
-		"apoc.text.join(a, ',')", "apoc.coll.toSet(a)", "apoc.map.merge(a, b)", "apoc.date.format(1)", "apoc.convert.toJson(n)", "apoc.number.exact.add('1', '2')", "apoc.meta.cypher.type(a)", "apoc.version()", "apoc.create.uuid()", "apoc . text . join(a, ',')",
-		"\u00a0apoc.text.join(a, ',')", "[1, 2][0..size(a)]", "a[b..size(a)]", "n.kind IN (['a'])", "n.a1.b + (1)",
+func TestWhatFunctionsMayDo(t *testing.T) {
+	const passes, unplanned, refused = "passes", "unplanned", "refused"
+	for want, calls := range map[string][]string{
+		passes: {
+			"count(n)", "date.truncate('month', n.at)", "datetime.fromEpochMillis(1)", "Point.Distance(a, b)", "duration.between(a, b)", "vector.similarity.cosine(a, b)", "coll.sort(a)", "string.join(a, ',')",
+			"apoc.text.join(a, ',')", "apoc.coll.toSet(a)", "apoc.map.merge(a, b)", "apoc.date.format(1)", "apoc.convert.toJson(n)", "apoc.number.exact.add('1', '2')", "apoc.meta.cypher.type(a)", "apoc.version()", "apoc.create.uuid()", "apoc . text . join(a, ',')",
+			"\u00a0apoc.text.join(a, ',')", "[1, 2][0..size(a)]", "a[b..size(a)]", "n.kind IN (['a'])", "n.a1.b + (1)", "gds.similarity.cosine(a, b)", "gds.util.isFinite(a)", "gds.util.NaN()",
+		},
+		unplanned: {
+			"gds.util.asNode(1)", "gds.util.asNodes([1])", "gds.util.nodeProperty('g', 1, 'a')", "apoc.map.fromNodes('A', 'b')", "apoc.hashing.fingerprintGraph()", "apoc.meta.nodes.count(['A'])", "apoc.something.new(1)",
+			"custom.mine('a')", "date.truncate(shop.other(1))", "`shop`.`other`(1)", "`shop.other`(1)", "apoc.te\u017ft(1)", "apoc.te\u017ft.join(1)", "apoc.versions(1)", "shop.m\u00fcnchen(1)",
+		},
+		refused: {
+			"apoc.cypher.runFirstColumnSingle('LOAD CSV FROM \"file:///a\" AS l RETURN l', {})", "apoc.cypher.runFirstColumnMany('RETURN 1', {})", "APOC . `cypher` /* a */ . runFirstColumnSingle ('RETURN 1', {})",
+			"`apoc.cypher`.runFirstColumnSingle('RETURN 1', {})", "`apoc.cypher.runFirstColumnSingle`('RETURN 1', {})", "[1..apoc.cypher.runFirstColumnSingle('RETURN 1', {})]", "shop.other(apoc.cypher.runFirstColumnSingle('RETURN 1', {}))",
+			`apoc.\u0063ypher.runFirstColumnSingle('RETURN 1', {})`, `sh\u006fp.other(1)`, "apoc.agg.row(a, 'b')", "apoc.load.json('a')", "apoc.static.get('a')", "genai.vector.encode('a', 'b', {})", "ai.text.embed('a', 'b', {})",
+		},
 	} {
-		_, err := checkStatement("MATCH (n) RETURN " + call)
-		assert.NoError(t, err, call)
+		for _, call := range calls {
+			c, err := checkStatement("MATCH (n) RETURN " + call)
+			got := passes
+			if err != nil {
+				assert.ErrorIs(t, err, errReadOnly, call)
+				assert.ErrorContains(t, err, "the function ", call)
+				got = refused
+			} else if c.unplanned {
+				got = unplanned
+			}
+			assert.Equal(t, want, got, call)
+		}
 	}
-	for call, named := range map[string]string{
-		"apoc.cypher.runFirstColumnSingle('LOAD CSV FROM \"file:///a\" AS l RETURN l', {})": "apoc.cypher.runFirstColumnSingle",
-		"apoc.cypher.runFirstColumnMany('RETURN 1', {})":                                    "apoc.cypher.runFirstColumnMany",
-		"APOC . `cypher` /* a */ . runFirstColumnSingle ('RETURN 1', {})":                   "APOC.cypher.runFirstColumnSingle",
-		"`apoc.cypher`.runFirstColumnSingle('RETURN 1', {})":                                "apoc.cypher.runFirstColumnSingle",
-		"`apoc.cypher.runFirstColumnSingle`('RETURN 1', {})":                                "apoc.cypher.runFirstColumnSingle",
-		"[1..apoc.cypher.runFirstColumnSingle('RETURN 1', {})]":                             "apoc.cypher.runFirstColumnSingle",
-		"apoc.agg.row(a, 'b')":              "apoc.agg.row",
-		"apoc.map.fromNodes('A', 'b')":      "apoc.map.fromNodes",
-		"apoc.hashing.fingerprintGraph()":   "apoc.hashing.fingerprintGraph",
-		"apoc.static.get('a')":              "apoc.static.get",
-		"apoc.custom('a')":                  "apoc.custom",
-		"genai.vector.encode('a', 'b', {})": "genai.vector.encode",
-		"custom.mine('a')":                  "custom.mine",
-		"date.truncate(shop.other(1))":      "shop.other",
-	} {
-		_, err := checkStatement("MATCH (n) RETURN " + call)
-		assert.ErrorIs(t, err, errReadOnly, call)
-		assert.ErrorContains(t, err, "the function "+named+" is not allowed", call)
+}
+
+func TestAPlanIsIncompleteWhereAFunctionMayReadMore(t *testing.T) {
+	f := newFake()
+	f.plan = &explained{readOnly: true, plan: op("ProduceResults", "a", op("NodeByLabelScan", "a:Person"))}
+	for statement, want := range map[string]bool{"MATCH (a:Person) RETURN gds.similarity.cosine(a.x, a.y)": false, "MATCH (a:Person) RETURN gds.util.asNode(a.id)": true, "MATCH (a:Person) RETURN shop.other(a)": true} {
+		plan, err := sourceWith(f).PlanQuery(t.Context(), baseConfig(), pluginsdk.QueryRequest{Statement: statement})
+		require.NoError(t, err, statement)
+		assert.Equal(t, want, plan.Incomplete, statement)
+		assert.Equal(t, []string{"mrn://asset/node-label/neo4j@prod/neo4j.person"}, plan.ReferencedMRNs, statement)
 	}
-	_, err := checkStatement(`RETURN apoc.\u0063ypher.runFirstColumnSingle('RETURN 1', {})`)
-	assert.ErrorIs(t, err, errReadOnly)
 }
 
 func TestALongStatementIsRefused(t *testing.T) {
