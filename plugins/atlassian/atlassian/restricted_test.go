@@ -122,9 +122,10 @@ func TestAParentPastTheLimitIsReadByItself(t *testing.T) {
 		map[string]any{"results": []any{map[string]any{"id": "p-run", "title": "Runbook", "parentId": "p-far", "parentType": "page"}}, "_links": map[string]any{}})
 	f.answer(func(r *http.Request) bool { return r.URL.Path == "/wiki/api/v2/pages/p-far" }, map[string]any{"id": "p-far"})
 	f.states = map[string]string{"pages/p-far": "VIEW_RESTRICTED"}
-	described, named := sent(f.discoverUnread(t, map[string]any{"include_jira": false, "max_pages_per_space": 1}))
+	result := f.discoverUnread(t, map[string]any{"include_jira": false, "max_pages_per_space": 1})
+	described, _ := sent(result)
 	assert.Equal(t, []string{"eng"}, described)
-	assert.Equal(t, []string{"p-run"}, named, "the space is named as unread past the limit, so the page is named to leave")
+	assert.Empty(t, result.NotRead, "the space isn't named as unread, or Marmot would keep the pages below the limited one that fall past the limit")
 }
 
 func TestAnIssueOnlySomeMaySeeIsLeftOut(t *testing.T) {

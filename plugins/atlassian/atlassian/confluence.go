@@ -164,10 +164,8 @@ func (b *builder) confluence(ctx context.Context) error {
 		if err != nil {
 			log.Warn().Err(err).Str("space", s.Key).Msg("Failed to list Confluence pages")
 			unread[s.ID] = notListed("", pageType, "pages of some Confluence spaces")
-		} else if len(list) >= b.config.MaxPages {
-			// A page whose child pages fall past the limit looks as if they were deleted
-			unread[s.ID] = pluginsdk.NotRead{Type: pageType, Reason: fmt.Sprintf("Some Confluence spaces have %d pages or more, the pipeline's max_pages_per_space. Raise it to read the rest.", b.config.MaxPages)}
 		}
+		cut, limitedBefore := len(list) >= b.config.MaxPages, limited
 		who, err := limits.ofPages(ctx, list)
 		if err != nil {
 			return fmt.Errorf("reading who can view the pages of Confluence space %s: %w", s.Key, err)
@@ -184,6 +182,10 @@ func (b *builder) confluence(ctx context.Context) error {
 			}
 			return who[p.ID] != accessOpen
 		})
+		// A page whose child pages fall past the limit looks as if they were deleted. Below a limited page they must go, and a page that was not listed can't be told to be below one.
+		if _, ok := unread[s.ID]; !ok && cut && limited == limitedBefore {
+			unread[s.ID] = pluginsdk.NotRead{Type: pageType, Reason: fmt.Sprintf("Some Confluence spaces have %d pages or more, the pipeline's max_pages_per_space. Raise it to read the rest.", b.config.MaxPages)}
+		}
 		pages[s.ID] = list
 		for _, p := range list {
 			accounts[firstNonEmpty(p.OwnerID, p.AuthorID)] = true
