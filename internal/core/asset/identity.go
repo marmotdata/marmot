@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -1294,46 +1293,23 @@ func (s *service) DeleteZoneBinding(ctx context.Context, provider, host string) 
 	return nil
 }
 
-// recompute rewrites an asset's writer-owned fields from its contributions. Fields people edit in Marmot itself, such as the user description, are not writer-owned and are left alone.
+// recompute rewrites an asset's writer-owned fields from its contributions. Fields people edit in Marmot itself, such as the user description, are not writer-owned and are left alone. The contributions are read and the asset written while it is held, so whoever writes last has seen what everyone said.
 func (s *service) recompute(ctx context.Context, assetID string, skipNotification bool, gone ...string) (*Asset, error) {
-	contribs, err := s.repo.ListContributions(ctx, assetID)
-	if err != nil {
-		return nil, err
-	}
-	for try := 1; ; try++ {
-		a, err := s.rewrite(ctx, assetID, contribs, skipNotification, gone)
+	return s.updateHeld(ctx, assetID, func(repo Repository, now *Asset) (UpdateInput, error) {
+		contribs, err := repo.ListContributions(ctx, assetID)
 		if err != nil {
-			return nil, err
+			return UpdateInput{}, err
 		}
-		now, err := s.repo.ListContributions(ctx, assetID)
-		if err != nil {
-			return nil, err
-		}
-		// SQL that was taken off meanwhile may just have been written back. An asset only people write on keeps what its last source left.
-		if MergeContributions(contribs).Query != nil && MergeContributions(now).Query == nil && slices.ContainsFunc(now, func(c Contribution) bool { return !c.Edited() }) {
-			if err := s.repo.SettleSQL(ctx, assetID); err != nil {
-				return nil, err
-			}
-		}
-		// What they say is compared too, as two writes can carry the same time.
-		if try == maxRewrites || reflect.DeepEqual(contribs, now) {
-			if try > 1 {
-				// The others' writes crossed with these, so the search index may have read one that is gone.
-				s.searchChanged(ctx, assetID)
-			}
-			return a, nil
-		}
-		// Someone else wrote meanwhile and may have been written over.
-		contribs = now
-	}
+		input, err := fromContributions(ctx, repo, now, contribs, gone)
+		input.SkipNotification, input.contributed = skipNotification, true
+		return input, err
+	})
 }
 
-// maxRewrites is how often an asset is worked out again when others write to it at the same time.
-const maxRewrites = 5
-
-func (s *service) rewrite(ctx context.Context, assetID string, contribs []Contribution, skipNotification bool, gone []string) (*Asset, error) {
+// fromContributions is the update that makes an asset what its writers say.
+func fromContributions(ctx context.Context, repo Repository, now *Asset, contribs []Contribution, gone []string) (UpdateInput, error) {
 	if !slices.ContainsFunc(contribs, func(c Contribution) bool { return !c.Edited() }) {
-		return s.recomputeKept(ctx, assetID, contribs, skipNotification, gone)
+		return fromEdits(now, contribs, gone), nil
 	}
 	merged := MergeContributions(contribs)
 	// An asset is a stub while only systems that merely mention it, such as OpenLineage events, say anything about it. Once its own system or a person writes to it, it is a real asset and shows up in search.
@@ -1345,40 +1321,38 @@ func (s *service) rewrite(ctx context.Context, assetID string, contribs []Contri
 		}
 	}
 	input := UpdateInput{
-		IsStub:           &stub,
-		Name:             merged.Name,
-		Type:             merged.Type,
-		Providers:        merged.Providers,
-		Description:      merged.Description,
-		Metadata:         merged.Metadata,
-		Schema:           merged.Schema,
-		Tags:             merged.Tags,
-		ExternalLinks:    merged.ExternalLinks,
-		Query:            merged.Query,
-		QueryLanguage:    merged.QueryLanguage,
-		SkipNotification: skipNotification,
-		contributed:      true,
+		IsStub:        &stub,
+		Name:          merged.Name,
+		Type:          merged.Type,
+		Providers:     merged.Providers,
+		Description:   merged.Description,
+		Metadata:      merged.Metadata,
+		Schema:        merged.Schema,
+		Tags:          merged.Tags,
+		ExternalLinks: merged.ExternalLinks,
+		Query:         merged.Query,
+		QueryLanguage: merged.QueryLanguage,
 	}
 	// A real asset people wrote on stays in search when only a mention is left of it.
 	if stub {
-		if written, err := s.repo.WrittenByPeople(ctx, assetID); err != nil || written {
+		written, err := repo.WrittenByPeople(ctx, now.ID)
+		if err != nil {
+			return input, err
+		}
+		if written {
 			input.IsStub = nil
 		}
 	}
-	return s.Update(ctx, assetID, input)
+	return input, nil
 }
 
-// recomputeKept puts people's edits on an asset no source describes any more, which otherwise stays as the last one left it, without the tags they took off.
-func (s *service) recomputeKept(ctx context.Context, assetID string, edits []Contribution, skipNotification bool, gone []string) (*Asset, error) {
-	a, err := s.Get(ctx, assetID)
-	if err != nil {
-		return nil, err
-	}
+// fromEdits puts people's edits on an asset no source describes any more, which otherwise stays as the last one left it, without the tags they took off.
+func fromEdits(a *Asset, edits []Contribution, gone []string) UpdateInput {
 	merged := MergeContributions(edits)
 	stub := a.IsStub && len(edits) == 0
 	input := UpdateInput{
 		IsStub: &stub, Name: merged.Name, Description: merged.Description, Schema: merged.Schema, ExternalLinks: merged.ExternalLinks,
-		Query: merged.Query, QueryLanguage: merged.QueryLanguage, SkipNotification: skipNotification, contributed: true,
+		Query: merged.Query, QueryLanguage: merged.QueryLanguage,
 	}
 	if len(merged.Providers) > 0 {
 		input.Providers = merged.Providers
@@ -1396,5 +1370,5 @@ func (s *service) recomputeKept(ctx context.Context, assetID string, edits []Con
 	if !slices.Equal(tags, a.Tags) {
 		input.Tags = tags
 	}
-	return s.Update(ctx, assetID, input)
+	return input
 }

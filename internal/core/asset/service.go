@@ -751,18 +751,41 @@ func (s *service) Summary(ctx context.Context) (*AssetSummary, error) {
 }
 
 func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*Asset, error) {
+	return s.updateHeld(ctx, id, func(Repository, *Asset) (UpdateInput, error) { return input, nil })
+}
+
+// updateHeld updates an asset with what input makes of it, while nobody else can change it, and tells who listens once it is stored.
+func (s *service) updateHeld(ctx context.Context, id string, input func(Repository, *Asset) (UpdateInput, error)) (*Asset, error) {
+	var updated *Asset
+	tell := func() {}
+	err := s.repo.Hold(ctx, id, func(repo Repository) error {
+		asset, err := repo.Get(ctx, id)
+		if err != nil {
+			return fmt.Errorf("getting asset: %w", err)
+		}
+		in, err := input(repo, asset)
+		if err != nil {
+			return err
+		}
+		updated, tell, err = s.update(ctx, repo, asset, in)
+		return err
+	})
+	if errors.Is(err, ErrNotFound) {
+		return nil, ErrAssetNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	tell()
+	return updated, nil
+}
+
+// update stores an update of an asset that is held, and returns what tells who listens about it.
+func (s *service) update(ctx context.Context, repo Repository, asset *Asset, input UpdateInput) (*Asset, func(), error) {
 	if err := s.validator.Struct(input); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+		return nil, nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
 	input.Tags = taglist.Clean(input.Tags)
-
-	asset, err := s.repo.Get(ctx, id)
-	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return nil, ErrAssetNotFound
-		}
-		return nil, fmt.Errorf("getting asset: %w", err)
-	}
 
 	// Detect which fields are being changed before updating
 	oldAsset := *asset
@@ -839,7 +862,7 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 	}
 
 	if !updated {
-		return asset, nil
+		return asset, func() {}, nil
 	}
 
 	// The day a test last passed is stored, but an asset that only gets a new one hasn't changed.
@@ -847,32 +870,32 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 		asset.UpdatedAt = time.Now()
 	}
 
-	write := s.repo.Update
+	write := repo.Update
 	switch {
 	case input.UserDescription == nil:
 		write = func(ctx context.Context, asset *Asset) error {
-			return s.repo.UpdateKeepingWords(ctx, asset, input.Query != nil || input.QueryLanguage != nil)
+			return repo.UpdateKeepingWords(ctx, asset, input.Query != nil || input.QueryLanguage != nil)
 		}
 	case input.onlyWords():
-		write = s.repo.UpdateWords
+		write = repo.UpdateWords
 	}
 	if err := write(ctx, asset); err != nil {
-		return nil, fmt.Errorf("failed to update asset: %w", err)
+		return nil, nil, fmt.Errorf("failed to update asset: %w", err)
 	}
 
-	if s.notificationObserver != nil && !input.SkipNotification && len(changedFields) > 0 {
-		changeType := "asset_change"
-		if schemaUpdated {
-			changeType = "schema_change"
+	return asset, func() {
+		if s.notificationObserver != nil && !input.SkipNotification && len(changedFields) > 0 {
+			changeType := "asset_change"
+			if schemaUpdated {
+				changeType = "schema_change"
+			}
+			telling(asset.ID, func() { s.notificationObserver.OnAssetUpdated(ctx, asset, changeType, changedFields) })
 		}
-		telling(asset.ID, func() { s.notificationObserver.OnAssetUpdated(ctx, asset, changeType, changedFields) })
-	}
-	s.observeUpdate(ctx, &oldAsset, asset, &input, changedFields)
-	if oldAsset.IsStub != asset.IsStub || slices.ContainsFunc(changedFields, isSearched) {
-		s.searchChanged(ctx, id)
-	}
-
-	return asset, nil
+		s.observeUpdate(ctx, &oldAsset, asset, &input, changedFields)
+		if oldAsset.IsStub != asset.IsStub || slices.ContainsFunc(changedFields, isSearched) {
+			s.searchChanged(ctx, asset.ID)
+		}
+	}, nil
 }
 
 // onlyWords reports whether an update sets the description people wrote and nothing else.

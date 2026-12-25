@@ -46,6 +46,7 @@ type Repository interface {
 	Update(ctx context.Context, asset *Asset) error
 	UpdateKeepingWords(ctx context.Context, asset *Asset, sql bool) error
 	UpdateWords(ctx context.Context, asset *Asset) error
+	Hold(ctx context.Context, id string, do func(Repository) error) error
 	Delete(ctx context.Context, id string) error
 	DeleteByMRN(ctx context.Context, mrn string) error
 	ListByPattern(ctx context.Context, pattern string, assetType string) ([]*Asset, error)
@@ -115,8 +116,16 @@ type AssetSummary struct {
 	Tags      map[string]int              `json:"tags"`
 }
 
+// querier is what a repository reads and writes through: the pool, or one transaction while an asset is held.
+type querier interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
 type PostgresRepository struct {
-	db       *pgxpool.Pool
+	db       querier
 	recorder metrics.Recorder
 }
 
@@ -233,6 +242,20 @@ const notHeld = `NOT EXISTS (SELECT 1 FROM knowledge_entries held WHERE held.ass
 
 // confirmedOnly leaves out the assets of knowledge entries nobody has confirmed, which are stubs, where other stubs are wanted.
 const confirmedOnly = "NOT (is_stub AND EXISTS (SELECT 1 FROM knowledge_entries unconfirmed WHERE unconfirmed.asset_id = assets.id AND unconfirmed.confirm_by IS NOT NULL))"
+
+// Hold runs do while nobody else can change the asset or what its writers say about it, so what do reads still stands when it writes. Do has to go through the repository it is given: another connection would wait for this one.
+func (r *PostgresRepository) Hold(ctx context.Context, id string, do func(Repository) error) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		held, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR NO KEY UPDATE`, id)
+		if err != nil {
+			return fmt.Errorf("locking asset: %w", err)
+		}
+		if held.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return do(&PostgresRepository{db: tx, recorder: r.recorder})
+	})
+}
 
 // Update also reads back whether the asset is a stub, which one nobody has confirmed stays.
 func (r *PostgresRepository) Update(ctx context.Context, asset *Asset) error {
