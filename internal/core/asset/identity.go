@@ -1245,18 +1245,20 @@ func (s *service) SQLOnRecord(ctx context.Context, assetIDs []string, writer str
 // Withdraw removes a writer's contribution. An asset nobody contributes to any more is deleted, unless people wrote on it: then it stays as its last writer left it. Otherwise it is rewritten from what is left.
 func (s *service) Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error) {
 	var left Withdrawal
+	successor := false
 	_, err := s.recomputeAfter(ctx, assetID, true, func(repo Repository) (*string, error) {
 		before, err := repo.ListContributions(ctx, assetID)
 		if err != nil {
 			return nil, err
 		}
+		successor = handsOver(before, writer)
 		if left, err = repo.Withdraw(ctx, assetID, writer, false); err != nil {
 			return nil, err
 		}
 		if left.Alone {
 			return nil, errOnlyLooked
 		}
-		if handsOver(before, writer) && !leavesOutOnlyWhatIsGone(writer) {
+		if successor && !leavesOutOnlyWhatIsGone(writer) {
 			return nil, nil
 		}
 		return MergeContributions(before).Description, nil
@@ -1265,18 +1267,24 @@ func (s *service) Withdraw(ctx context.Context, assetID, writer string) (Withdra
 	case errors.Is(err, ErrAssetNotFound):
 		return Withdrawal{Alone: true}, nil
 	case err != nil && !errors.Is(err, errOnlyLooked):
-		// The source is gone all the same, or one that never comes back would hold the asset for good. The next change to the asset shows it.
+		// Only the run that hands the asset over withdraws the earlier owner, so that happens all the same, or the asset could never go. Any other source is withdrawn again by the next run, which has to see what it said before.
+		if !successor {
+			return left, err
+		}
 		if _, withdrawErr := s.repo.Withdraw(ctx, assetID, writer, false); withdrawErr != nil {
 			return left, errors.Join(err, withdrawErr)
 		}
 		return left, err
 	case err == nil:
 		return left, nil
-	case left.Deleted():
-		left, err = s.withdrawLast(ctx, assetID, writer)
-	default:
-		// People wrote on it, so it stays as this writer leaves it.
+	}
+	err = nil
+	if !left.Deleted() {
+		// People wrote on it, so it stays as this writer leaves it, unless they take that back meanwhile.
 		left, err = s.repo.Withdraw(ctx, assetID, writer, false)
+	}
+	if err == nil && left.Deleted() {
+		left, err = s.withdrawLast(ctx, assetID, writer)
 	}
 	if errors.Is(err, ErrNotFound) {
 		return Withdrawal{Alone: true}, nil

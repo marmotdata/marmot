@@ -895,7 +895,7 @@ func (s *service) update(ctx context.Context, repo Repository, asset *Asset, inp
 			telling(asset.ID, func() { s.notificationObserver.OnAssetUpdated(ctx, asset, changeType, changedFields) })
 		}
 		s.observeUpdate(ctx, &oldAsset, asset, &input, changedFields)
-		if fillerGone || oldAsset.IsStub != asset.IsStub || slices.ContainsFunc(changedFields, isSearched) {
+		if fillerGone || copyGone || oldAsset.IsStub != asset.IsStub || slices.ContainsFunc(changedFields, isSearched) {
 			s.searchChanged(ctx, asset.ID)
 		}
 	}, nil
