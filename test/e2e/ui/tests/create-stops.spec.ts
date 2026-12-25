@@ -5,6 +5,7 @@ import { test, expect, type Page } from '@playwright/test';
 const PLUGIN = 'kelp';
 const configSpec = [
 	{ name: 'host', type: 'string', label: 'Address', description: 'Where Kelp listens.', required: true, sensitive: false },
+	{ name: 'user', type: 'string', label: 'User', description: 'Who signs in.', required: false, sensitive: false },
 	{ name: 'ssl_mode', type: 'string', label: 'SSL Mode', description: 'How to encrypt.', required: false, sensitive: false, default: 'disable', options: [{ label: 'disable', value: 'disable' }, { label: 'require', value: 'require' }] }
 ];
 
@@ -279,4 +280,62 @@ test('that the connection is checked is said beside the button pressed', async (
 		const [button, text] = [await go.boundingBox(), await words.boundingBox()];
 		expect(Math.abs(button!.y - text!.y)).toBeLessThan(60);
 	}
+});
+
+test('a warning kept on the page while its button is at work does not come back for settings that were never tried', async ({ page }) => {
+	const source = await fakeSource(page);
+	await page.goto(`/pipelines/new?plugin=${PLUGIN}&set.host=kelp.example.test`);
+	const user = page.getByRole('textbox', { name: 'User' });
+	await user.fill('marmot');
+	await page.getByRole('combobox', { name: 'SSL Mode' }).click();
+	await page.getByRole('option', { name: 'require' }).click();
+	await page.getByRole('button', { name: 'Test connection' }).click();
+	await page.route('**/api/v1/ingestion/test-connection', async (route) => {
+		await new Promise((r) => setTimeout(r, 1500));
+		await route.fallback();
+	});
+	await page.getByRole('button', { name: 'Turn off TLS and test again' }).click();
+	await user.fill('marmotx');
+	await user.fill('marmot');
+	await page.waitForTimeout(2500);
+	await expect(page.getByText('This server answered without TLS.')).toHaveCount(0);
+	const before = source.tested.length;
+	await page.getByRole('button', { name: 'Check and continue' }).click();
+	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
+	await expect.poll(() => source.created).toEqual(['disable']);
+	expect(source.tested.length).toBeGreaterThan(before);
+});
+
+test('a kind of button that waits keeps its colour with the pointer on it', async ({ page }) => {
+	await fakeSource(page);
+	await page.route('**/api/v1/ingestion/test-connection', () => undefined);
+	await create(page, 'disable');
+	const button = page.locator('mm-button[loading]');
+	const colours = async () => button.evaluate((e) => { const { backgroundColor, opacity } = getComputedStyle(e.shadowRoot!.querySelector('[part~=button]')!); return backgroundColor + opacity; });
+	for (const variant of ['primary', 'danger', 'secondary', 'ghost']) {
+		await button.evaluate((e, v) => e.setAttribute('variant', v), variant);
+		await page.mouse.move(2, 2);
+		await page.waitForTimeout(300);
+		const away = await colours();
+		expect(away).toMatch(/\)1$/);
+		await button.hover();
+		await page.waitForTimeout(300);
+		expect(await colours(), variant).toBe(away);
+	}
+});
+
+test('a filter added while the connection is tested leaves the answer and takes only its numbers away', async ({ page }) => {
+	await fakeSource(page);
+	await page.goto(`/pipelines/new?plugin=${PLUGIN}&set.host=kelp.example.test`);
+	await page.getByRole('button', { name: 'Test connection' }).click();
+	const works = page.getByText('Marmot connected with these settings.');
+	await expect(works).toBeVisible();
+	await expect(page.getByText('Tables it can see')).toBeVisible();
+	await page.getByRole('button', { name: 'Check and continue' }).click();
+	const include = page.getByRole('textbox', { name: 'Include' });
+	await include.fill('^shop_');
+	await include.press('Enter');
+	await page.getByRole('button', { name: 'Back', exact: true }).click();
+	await expect(works).toBeVisible();
+	await expect(page.getByText('Tables it can see')).toHaveCount(0);
 });

@@ -448,6 +448,7 @@
 								<ConnectionTestCallout
 									result={answer.result}
 									error={answer.error}
+									counts={answer.counts}
 									spec={plugin?.config_spec}
 									ongoto={focusField}
 									certificateField={certificateField(plugin?.config_spec, config)}

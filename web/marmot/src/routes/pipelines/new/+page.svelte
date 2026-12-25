@@ -832,6 +832,7 @@
 	<ConnectionTestCallout
 		result={answer.result}
 		error={answer.error}
+		counts={answer.counts}
 		spec={selectedPlugin?.config_spec}
 		ongoto={goToSetting}
 		certificateField={certificateField(selectedPlugin?.config_spec, config)}
@@ -1155,7 +1156,7 @@
 						<mm-description term={m.pipelines_first_run()}>
 							{m.pipelines_first_run_now()}
 						</mm-description>
-						{#if answer.result?.succeeded}
+						{#if answer.result?.succeeded && answer.counts}
 							<mm-description term={m.pipelines_tables_visible()}>
 								{formatNumber(answer.result.tables)}
 							</mm-description>

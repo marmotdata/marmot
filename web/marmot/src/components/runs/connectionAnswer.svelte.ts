@@ -22,7 +22,7 @@ export class ConnectionAnswer {
 		error: string;
 	} | null>(null);
 	#running = $state.raw<{ question: Question; stop: AbortController } | null>(null);
-	#seen = '';
+	#seen = [] as string[];
 
 	/** To be made as a component starts, as it watches the settings from then on. */
 	constructor(pluginId: () => string, config: () => ConfigObject) {
@@ -35,16 +35,22 @@ export class ConnectionAnswer {
 		});
 		this.#now = () => now;
 		$effect(() => {
-			if (this.#running && !this.belongs(this.#running.question)) this.#running.stop.abort();
+			if (!this.#running || this.belongs(this.#running.question)) return;
+			// What was kept on the page until this test answers has nothing to wait for any more
+			this.#given = null;
+			this.#running.stop.abort();
 		});
 	}
 
 	get result(): ConnectionTestResult | null {
 		const given = this.#given;
 		if (!given || given.settings.connection !== this.#now().connection) return null;
-		return given.result?.succeeded && given.settings.filter !== this.#now().filter
-			? null
-			: given.result;
+		return given.result;
+	}
+
+	/** Whether the numbers found still hold, which depend on the filters as well. */
+	get counts(): boolean {
+		return this.#given?.settings.filter === this.#now().filter;
 	}
 
 	get error(): string {
@@ -57,7 +63,7 @@ export class ConnectionAnswer {
 
 	/** Whether a source was already asked with these settings, so that creating a pipeline does not wait again. */
 	get seen(): boolean {
-		return this.#seen === this.#now().connection;
+		return this.#seen.includes(this.#now().connection);
 	}
 
 	/** Starts a question about the settings as they are now. */
@@ -75,16 +81,16 @@ export class ConnectionAnswer {
 
 	give(question: Question, result: ConnectionTestResult | null, error = '') {
 		this.#given = { settings: question.settings, result, error };
-		this.#seen = question.settings.connection;
+		this.see(question);
 	}
 
 	end(question: Question) {
 		if (this.#running?.question === question) this.#running = null;
 	}
 
-	/** Notes that a source was asked and brought nothing to show. */
+	/** Notes that a source was asked with these settings. */
 	see(question: Question) {
-		this.#seen = question.settings.connection;
+		this.#seen.push(question.settings.connection);
 	}
 
 	clear() {
@@ -98,8 +104,6 @@ export class ConnectionAnswer {
 
 	/** Goes on showing it for the settings as they are after that change. */
 	keep(shown = this.#given) {
-		if (!shown) return;
-		this.#given = { ...shown, settings: this.#now() };
-		this.#seen = this.#now().connection;
+		if (shown) this.#given = { ...shown, settings: this.#now() };
 	}
 }
