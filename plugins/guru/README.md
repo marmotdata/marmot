@@ -6,7 +6,7 @@ The plugin keeps only display names: each card's owner, its verifiers (people or
 
 ## Before you start
 
-Create an API token on the **API access** page of Guru's **Apps and integrations** settings. A user token signs in with the user's email address as the username and sees what that user can see. A collection token signs in with its collection's ID and reads only that collection. A collection token is read-only, so tools that verify cards or change their content need a user token. Verifying a card also needs a user who is one of its verifiers.
+Create an API token on the **API access** page of Guru's **Apps and integrations** settings. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may see a collection or folder, so use an account that sees only what everyone may. A user token signs in with the user's email address as the username and sees what that user can see. A collection token signs in with its collection's ID and reads only that collection. A collection token is read-only, so tools that verify cards or change their content need a user token. Verifying a card also needs a user who is one of its verifiers.
 
 ## Limits
 

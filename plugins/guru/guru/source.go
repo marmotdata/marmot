@@ -67,7 +67,7 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	Username string `json:"username" label:"Username" description:"For a user token, the email address of the Guru user it belongs to. For a collection token, the ID of its collection." validate:"required,max=320"`
-	Token    string `json:"token" label:"API token" description:"A Guru user token or collection token, created on the API access page of Guru's Apps and integrations settings. A collection token can read only its collection, and tools need a user token." sensitive:"true" validate:"required"`
+	Token    string `json:"token" label:"API token" description:"A Guru user token or collection token, created on the API access page of Guru's Apps and integrations settings. A collection token can read only its collection, and tools need a user token. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." sensitive:"true" validate:"required"`
 
 	Collections []string `json:"collections,omitempty" label:"Collections" description:"IDs of the Guru collections to catalog. Empty catalogs every collection the token can read."`
 
