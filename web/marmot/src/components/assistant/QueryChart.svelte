@@ -93,6 +93,8 @@
 
 	const otherLabel = $derived.by(() => {
 		if (!chart.other) return '';
+		// Where the query may have left out rows, these are not all the others there are
+		if (chart.cut) return m.assistant_chart_others_shown({ count: chart.other.count });
 		// Small multiples fold series, such as services; a ranking folds its categories
 		const folded = chart.kind === 'multiples' ? (chart.series ?? '') : chart.x;
 		const things = locale.startsWith('en') ? pluralNoun(columnLabel(folded)) : '';
