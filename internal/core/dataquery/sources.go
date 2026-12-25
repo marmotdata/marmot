@@ -557,7 +557,7 @@ func PartitionsOf(ctx context.Context, db *pgxpool.Pool, assetIDs []string, desc
 			UNION
 			SELECT part.of, e.target_mrn FROM part JOIN lineage_edges e ON e.source_mrn = part.mrn AND e.type = 'CONTAINS'
 		)
-		SELECT part.of, a.id, a.name, a.mrn, COALESCE(a.tags, '{}'),
+		SELECT part.of, a.id, a.name, a.mrn, COALESCE(a.providers, '{}'), COALESCE(a.tags, '{}'),
 		       CASE WHEN $2 THEN a.description END, CASE WHEN $2 THEN a.user_description END, CASE WHEN $2 THEN a.schema END,
 		       $2 AND (EXISTS (SELECT 1 FROM asset_terms t WHERE t.asset_id = a.id) OR EXISTS (SELECT 1 FROM asset_field_annotations f WHERE f.asset_id = a.id))
 		FROM part JOIN assets a ON a.mrn = part.mrn`, assetIDs, described)
@@ -569,7 +569,7 @@ func PartitionsOf(ctx context.Context, db *pgxpool.Pool, assetIDs []string, desc
 	for rows.Next() {
 		var of string
 		var p Partition
-		if err := rows.Scan(&of, &p.Asset.ID, &p.Asset.Name, &p.Asset.MRN, &p.Asset.Tags, &p.Asset.Description, &p.Asset.UserDescription, &p.Asset.Schema, &p.Marked); err != nil {
+		if err := rows.Scan(&of, &p.Asset.ID, &p.Asset.Name, &p.Asset.MRN, &p.Asset.Providers, &p.Asset.Tags, &p.Asset.Description, &p.Asset.UserDescription, &p.Asset.Schema, &p.Marked); err != nil {
 			return nil, fmt.Errorf("reading a partition: %w", err)
 		}
 		out[of] = append(out[of], p)

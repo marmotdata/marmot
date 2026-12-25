@@ -37,6 +37,8 @@ func (a *Asset) Heed(said assetdetail.NotPeople) bool {
 		})
 	}
 	if a.notPeople {
+		// Nobody was shown the names of partitions when they said it of the table
+		a.lifts = a.lifts && (!said.OfTable || saysNoMore(a.Name, said.Name))
 		*a = a.lifted()
 	}
 	return a.notPeople
@@ -81,8 +83,15 @@ func (a Asset) lifted() Asset {
 	return a
 }
 
-// AddPartition takes over the description of a partition, whose rows are the table's too. What only the partition's name says goes with what the table's name does.
-func (a *Asset) AddPartition(part *Asset) {
+// saysNoMore reports whether a partition's name has nothing sensitive that the name of its table hasn't.
+func saysNoMore(partition, table string) bool {
+	return !sensitiveText(strings.Replace(partition, table, " ", 1))
+}
+
+// AddPartition takes over the description of a partition, whose rows are the table's too. What only the partition's name says is lifted with the table's name where it says no more.
+func (a *Asset) AddPartition(partition *Asset) {
+	part := *partition
+	part.lifts = part.lifts && saysNoMore(part.Name, a.Name)
 	alone := part.lifted().Description
 	if a.notPeople {
 		a.Description += alone
@@ -116,26 +125,33 @@ func (a Asset) MarkedBy() (by, what string) {
 	return "description", ""
 }
 
-// madeUp is how plugins describe what has no description of its own, up to the name and after it: "PostgreSQL table shop.", "MongoDB collection db.", " in database shop".
+// madeUp is how plugins describe what has no description of its own, after the name of their provider and up to the name, and after that: "table shop.", "collection db.", " in database shop".
 var (
-	madeUpStart = regexp.MustCompile(`^[\pL\d][\pL\d/&-]*(?: [\pL\d/&-]+){0,3} (?:table|view|index|stream|collection) (?:[^\s.]+\.)*$`)
+	madeUpStart = regexp.MustCompile(`^ (?:(?:external )?table|(?:materialized )?view|index|data stream|collection) (?:[^\s.]+\.)*$`)
 	madeUpEnd   = regexp.MustCompile(`^(?: in (?:database|project|cluster) \S+)?$`)
 )
 
-// namedOnly reports whether a plugin made up a description, which has a sensitive word that its asset's name has too and nothing else in it does.
-func namedOnly(description, name string) bool {
+// namedOnly reports whether the plugin of one of an asset's providers made up a description, which has a sensitive word that the asset's name has too and nothing else in it does.
+func namedOnly(description, name string, providers []string) bool {
 	if name == "" || !sensitiveText(name) {
 		return false
 	}
-	for from := 0; ; {
-		i := strings.Index(description[from:], name)
-		if i < 0 {
-			return false
+	for _, provider := range providers {
+		rest, ok := strings.CutPrefix(description, provider)
+		if !ok || provider == "" {
+			continue
 		}
-		start, end := description[:from+i], description[from+i+len(name):]
-		if madeUpStart.MatchString(start) && madeUpEnd.MatchString(end) {
-			return !sensitiveText(start + end)
+		for from := 0; ; {
+			i := strings.Index(rest[from:], name)
+			if i < 0 {
+				break
+			}
+			start, end := rest[:from+i], rest[from+i+len(name):]
+			if madeUpStart.MatchString(start) && madeUpEnd.MatchString(end) {
+				return !sensitiveText(provider + start + end)
+			}
+			from += i + 1
 		}
-		from += i + 1
 	}
+	return false
 }

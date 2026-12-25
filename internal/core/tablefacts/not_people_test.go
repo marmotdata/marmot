@@ -223,6 +223,13 @@ func TestATableHeldForItsNameAloneIsLiftedToo(t *testing.T) {
 			b.check()
 			assert.Contains(t, b.facts(a), "status")
 
+			// A partition that comes later, or is put there by hand, has a name nobody was shown
+			b.exec(`UPDATE assets SET name = 'salaries', description = 'PostgreSQL table shop.salaries in database shop' WHERE id = $1`, part.ID)
+			assert.False(t, b.open(part, read+"_2026", "maker"))
+			assert.Empty(t, b.facts(a))
+			b.exec(`UPDATE assets SET name = $2, description = 'PostgreSQL table shop.' || $2 || ' in database shop' WHERE id = $1`, part.ID, name+"_2026")
+			assert.True(t, b.open(part, read+"_2026", "maker"))
+
 			b.exec(`UPDATE assets SET user_description = 'Confidential' WHERE id = $1`, part.ID)
 			assert.False(t, b.open(part, read+"_2026", "maker"))
 			assert.Empty(t, b.facts(a), "what is said of a partition holds its table")
