@@ -305,3 +305,31 @@ func TestADayHoldsForServersBesideEachOther(t *testing.T) {
 	wg.Wait()
 	assert.Equal(t, int64(5), ran.Load())
 }
+
+// A column that is text by now is quoted in what the database says of reading it as a number, and nothing of that is kept, logged or given back.
+func TestWhatADatabaseQuotesInAnErrorOfACheckIsNotKept(t *testing.T) {
+	db := pgtest.TempDB(t)
+	for statement, code := range map[string]string{
+		"SELECT v::numeric FROM (SELECT '1 High Street'::text AS v) x":             "22P02",
+		"SELECT v::date FROM (SELECT '1 High Street'::text AS v) x":                "22007",
+		"DO $$ BEGIN RAISE EXCEPTION 'no such town as %', '1 High Street'; END $$": "P0001",
+	} {
+		_, quoted := db.Exec(t.Context(), statement)
+		require.ErrorContains(t, quoted, "1 High Street")
+		f, checks := checking(t)
+		f.runner.execErr = quoted
+		_, err := checks.RunCheck(t.Context(), "warehouse", "SELECT count(*) FROM orders", 5, new(int64), checkedOrders)
+		require.ErrorIs(t, err, ErrCheckFailed)
+		require.ErrorContains(t, err, code)
+		assert.NotContains(t, err.Error(), "High Street")
+		q := f.repo.only(t)
+		assert.Contains(t, *q.Error, code)
+		assert.NotContains(t, *q.Error, "High Street")
+	}
+	// What says nothing of the rows stays
+	_, plain := db.Exec(t.Context(), "SELECT count(gone) FROM pg_class")
+	f, checks := checking(t)
+	f.runner.execErr = plain
+	_, err := checks.RunCheck(t.Context(), "warehouse", "SELECT count(*) FROM orders", 5, new(int64), checkedOrders)
+	require.ErrorContains(t, err, `column "gone" does not exist`)
+}
