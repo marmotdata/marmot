@@ -18,6 +18,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/joinfinder"
 	"github.com/marmotdata/marmot/internal/core/sqlwitness"
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 const (
@@ -113,7 +114,11 @@ func (f *Finder) JoinsSeen(ctx context.Context, tables []sqlwitness.Table) ([]jo
 			return nil, fmt.Errorf("reading the catalogue's SQL: %w", err)
 		}
 		each, enough := context.WithTimeout(reading, f.each)
-		said, err := t.read(each, names, byID, dialect)
+		var said []sqlwitness.Said
+		err := fault.Try(fault.About{"asset_id": t.id}, "Reading the SQL of an asset for its joins failed", func() (err error) {
+			said, err = t.read(each, names, byID, dialect)
+			return err
+		})
 		enough()
 		if err != nil {
 			if reading.Err() != nil {
@@ -143,14 +148,14 @@ func (f *Finder) JoinsSeen(ctx context.Context, tables []sqlwitness.Table) ([]jo
 	return found.list(), nil
 }
 
-// giveUp notes that a text took too long, so that it is not read again until it changes or the note is as old as facts get.
+// giveUp notes that a text could not be read or took too long, so that it is not read again until it changes or the note is as old as facts get.
 func (f *Finder) giveUp(ctx context.Context, t text) error {
-	log.Warn().Str("asset_id", t.id).Msg("The SQL of an asset took too long to read for its joins")
+	log.Warn().Str("asset_id", t.id).Msg("The SQL of an asset could not be read for its joins, or took too long")
 	_, err := f.db.Exec(ctx, `
 		INSERT INTO asset_facts (asset_id, field_path, kind, fact, source) SELECT id, 'query', 'unread', jsonb_build_object('print', md5($2::text)), '' FROM assets WHERE id = $1
 		ON CONFLICT (asset_id, schema_name, field_path, kind, source) DO UPDATE SET fact = EXCLUDED.fact, measured_at = NOW()`, t.id, t.sql)
 	if err != nil {
-		return fmt.Errorf("noting that SQL took too long to read: %w", err)
+		return fmt.Errorf("noting that SQL could not be read: %w", err)
 	}
 	return nil
 }

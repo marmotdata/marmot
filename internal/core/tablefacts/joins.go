@@ -19,6 +19,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/joinfinder"
 	"github.com/marmotdata/marmot/internal/core/sqlwitness"
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // joinRow is what some columns of a table may refer to: every table that was considered, since one that was left out may be what people's SQL joins.
@@ -892,7 +893,7 @@ func (c *joinCounter) ask(ctx context.Context, statement string, n int, tables .
 		// One slow table says nothing of the next, but several in a row that the source has enough to do
 		c.late++
 		c.stopped = c.late == maxFailures
-	case errors.Is(err, dataquery.ErrCheckRefused), errors.Is(err, dataquery.ErrCheckFailed), errors.Is(err, dataquery.ErrCheckBudget), errors.Is(err, dataquery.ErrCheckTooLarge), errors.Is(err, dataquery.ErrCheckCost):
+	case errors.Is(err, dataquery.ErrCheckRefused), errors.Is(err, dataquery.ErrCheckFailed), errors.Is(err, dataquery.ErrCheckBudget), errors.Is(err, dataquery.ErrCheckTooLarge), errors.Is(err, dataquery.ErrCheckCost), errors.Is(err, fault.Err):
 	default:
 		c.err, c.stopped, c.broken = err, true, true
 	}

@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/sqlguard"
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // PrincipalMarmot is who the query log names for a statement Marmot wrote and ran by itself. It is nobody's use of a table, so the statistics leave it out.
@@ -177,7 +178,14 @@ func (s *service) MayCheck(ctx context.Context, sourceName, assetID string) (boo
 	return len(tables) > 0 && tables[0].Type == "Table" && strings.HasPrefix(tables[0].SampleStatement, "SELECT *\nFROM "), err
 }
 
-func (s *service) RunCheck(ctx context.Context, sourceName, statement string, maxRows int64, budget *int64, tables ...CheckTable) (*QueryResult, error) {
+func (s *service) RunCheck(ctx context.Context, sourceName, statement string, maxRows int64, budget *int64, tables ...CheckTable) (result *QueryResult, err error) {
+	logged := ""
+	defer fault.Caught(fault.About{"source": sourceName}, "A check of a table failed", func() {
+		if result, err = nil, fault.Err; logged != "" {
+			msg := fault.Err.Error()
+			s.complete(ctx, logged, QueryOutcome{Status: StatusFailed, Error: &msg})
+		}
+	})
 	source, dialect, err := s.checkedSource(ctx, sourceName)
 	if err != nil {
 		return nil, err
@@ -254,6 +262,7 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	} else if err := s.repo.CreateQuery(ctx, record); err != nil {
 		return nil, err
 	}
+	logged = record.ID
 	timeoutCtx, cancelTimeout := context.WithTimeout(ctx, checkTimeout)
 	defer cancelTimeout()
 	queryCtx, cancel := context.WithCancelCause(timeoutCtx)
@@ -261,7 +270,7 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	progress := s.running.add(record.ID, cancel)
 	defer s.running.remove(record.ID)
 
-	result, _, err := s.execute(queryCtx, runner, record.ID, OriginTableCheck, req, maxRows, progress)
+	result, _, err = s.execute(queryCtx, runner, record.ID, OriginTableCheck, req, maxRows, progress)
 	if err != nil {
 		if cancelled := errors.Is(context.Cause(queryCtx), errCancelled); cancelled || ctx.Err() != nil {
 			s.complete(ctx, record.ID, QueryOutcome{Status: StatusCancelled, Reason: ReasonCancelled})

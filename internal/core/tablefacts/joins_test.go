@@ -18,6 +18,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/joinfinder"
 	"github.com/marmotdata/marmot/internal/core/sqlwitness"
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // joinBench is a shop whose orders name their customers by numbers with gaps, which the count settles alone, and their shops by a few that count up, which it does not.
@@ -782,4 +783,34 @@ func TestAnErrorAboutATableSomebodyMayNotViewIsNotTold(t *testing.T) {
 	require.NotEmpty(t, b.told())
 	b.reader.marks = failingMarks{b.marks, b.customers.ID}
 	assert.Empty(t, b.told(*b.customers.MRN))
+}
+
+func TestAJoinWhoseCountPanicsLeavesTheMeasuringAndTheLock(t *testing.T) {
+	t.Parallel()
+	b := newJoinBench(t)
+	b.source.answer = func(statement string) error {
+		if strings.HasPrefix(statement, "WITH") {
+			panic("the row of Ada")
+		}
+		return nil
+	}
+	require.ErrorIs(t, b.checker.Check(context.Background(), "shop"), fault.Err)
+	assert.NotEmpty(t, b.facts(b.orders), "what was measured before is kept")
+	assert.Zero(t, b.db.Stat().AcquiredConns())
+	b.source.answer = nil
+	b.next(24 * time.Hour)
+	assert.Contains(t, b.told(), "customer_id")
+}
+
+func TestACountThatBrokeInMarmotHoldsUpNoOther(t *testing.T) {
+	t.Parallel()
+	b := newJoinBench(t)
+	b.source.answer = func(statement string) error {
+		if strings.HasPrefix(statement, "WITH") && strings.Contains(statement, "shop_id") {
+			return fault.Err
+		}
+		return nil
+	}
+	b.check()
+	assert.Contains(t, b.told(), "customer_id")
 }

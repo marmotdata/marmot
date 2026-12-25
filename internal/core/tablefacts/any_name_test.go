@@ -208,3 +208,27 @@ func TestATableOfAnyNameIsMeasured(t *testing.T) {
 		assert.Contains(t, got, "closed_at", *a.MRN)
 	}
 }
+
+func TestATableThatPanicsHoldsUpNoOther(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	tables := b.paid("one", "two")
+	b.source.answer = func(statement string) error {
+		if strings.Contains(statement, "shop.one") {
+			panic("the row of Ada")
+		}
+		return nil
+	}
+	b.check()
+	assert.Zero(t, b.stored(tables[0]))
+	assert.Contains(t, b.facts(tables[1]), "status")
+	assert.Zero(t, b.db.Stat().AcquiredConns(), "no connection is kept")
+	var locks int
+	require.NoError(t, b.db.QueryRow(context.Background(), "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())").Scan(&locks))
+	assert.Zero(t, locks, "nor the lock on the source")
+
+	b.source.answer = nil
+	b.now = b.now.Add(minAge + time.Hour)
+	b.check()
+	assert.Contains(t, b.facts(tables[0]), "status", "it has its turn again")
+}

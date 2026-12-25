@@ -23,6 +23,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/joinwitness"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/sqlwitness"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -135,13 +136,8 @@ func (c *Checker) next() string {
 }
 
 // checkSafely keeps a panic in one check, of a driver for example, from taking the server down.
-func (c *Checker) checkSafely(ctx context.Context, source string) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("panic: %v", r)
-		}
-	}()
-	return c.Check(ctx, source)
+func (c *Checker) checkSafely(ctx context.Context, source string) error {
+	return fault.Try(fault.About{"source": source}, "Checking the tables of a source failed", func() error { return c.Check(ctx, source) })
 }
 
 // Check measures the tables of one source that are due, within the bounds of one pipeline run.
@@ -180,9 +176,12 @@ func (c *Checker) Check(ctx context.Context, source string) error {
 		return err
 	}
 	asks := &sourceRun{checks: c.checks, source: source, quote: quote, budget: dataquery.CheckBudget}
-	if err = c.checkAll(run, asks, tables); err == nil {
-		err = c.findJoins(run, asks, tables)
-	}
+	err = fault.Try(fault.About{"source": source}, "Checking the tables of a source failed", func() error {
+		if err := c.checkAll(run, asks, tables); err != nil {
+			return err
+		}
+		return c.findJoins(run, asks, tables)
+	})
 	// Switched off meanwhile, it may have been kept after everything else was deleted
 	after, cancelAfter := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancelAfter()
@@ -241,12 +240,19 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 		if err != nil {
 			return fmt.Errorf("reading a table to check: %w", err)
 		}
-		about, err := c.reader.describe(ctx, a)
-		if err != nil {
+		// One table that Marmot breaks on leaves the others theirs
+		err = fault.Try(fault.About{"source": run.source, "table": t.MRN}, "Reading what is known of a table failed", func() error {
+			about, err := c.reader.describe(ctx, a)
+			if err != nil {
+				return err
+			}
+			if columns := measurable(a, about); len(columns) > 0 {
+				open = append(open, candidate{CheckTable: t, columns: columns, floor: floorOf(about), about: about})
+			}
+			return nil
+		})
+		if err != nil && !errors.Is(err, fault.Err) {
 			return err
-		}
-		if columns := measurable(a, about); len(columns) > 0 {
-			open = append(open, candidate{CheckTable: t, columns: columns, floor: floorOf(about), about: about})
 		}
 	}
 	// The one looked at longest ago goes first and among those never looked at the most used, so that each has its turn and none that fails is in the way of the rest
@@ -263,7 +269,15 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 		if seen && c.now().Sub(before.at) < again {
 			continue
 		}
-		l, err := c.look(ctx, run, t, before, seen)
+		var l looked
+		err := fault.Try(fault.About{"source": run.source, "table": t.MRN}, "Measuring a table failed", func() (err error) {
+			l, err = c.look(ctx, run, t, before, seen)
+			return err
+		})
+		if errors.Is(err, fault.Err) {
+			done++
+			continue
+		}
 		if err != nil {
 			return err
 		}
@@ -394,6 +408,8 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 			l.counted.Why, l.counted.Settled = whyLarge, true
 		case errors.Is(err, dataquery.ErrCheckFailed):
 			l.counted.Why, l.refused = "the source reported an error", true
+		case errors.Is(err, fault.Err):
+			l.untouched = true
 		default:
 			return nil, false, err
 		}

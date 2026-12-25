@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
@@ -339,4 +340,12 @@ func TestWhatADatabaseQuotesInAnErrorOfACheckIsNotKept(t *testing.T) {
 	f.runner.execErr = errors.New("ERROR: permission denied for table orders (SQLSTATE 42501)")
 	_, err = checks.RunCheck(t.Context(), "warehouse", "SELECT count(*) FROM orders", 5, new(int64), checkedOrders)
 	require.ErrorContains(t, err, "permission denied for table orders")
+}
+
+func TestACheckThatPanicsIsLoggedAsFailed(t *testing.T) {
+	f, _ := checking(t)
+	f.svc = NewService(f.repo, f.sources, f.assets, brokenRunner{f.runner}, f.trigger, nil, Options{QueryTimeout: time.Minute, MaxRowsDefault: 100, MaxRowsCap: 1000})
+	_, err := f.svc.(Checks).RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders", 5, new(int64), checkedOrders) //nolint:forcetypeassert // as above
+	require.ErrorIs(t, err, fault.Err)
+	assert.Equal(t, StatusFailed, f.repo.only(t).Status, "and not running for ever")
 }
