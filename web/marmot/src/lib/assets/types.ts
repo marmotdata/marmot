@@ -64,7 +64,7 @@ export interface Asset {
 	/** The columns that Marmot treats as personal data by itself, whatever is marked. */
 	personal_columns?: PersonalColumn[];
 	/** What has Marmot treat every column of the table as personal data. */
-	held_by?: { by: 'tag' | 'term' | 'description'; what?: string };
+	held_by?: { by: 'tag' | 'term' | 'description' | 'name'; what?: string };
 	/** What Marmot counted in the table's columns; absent for a source it does not count. */
 	column_facts?: ColumnFact[];
 	/** What the columns refer to by Marmot's own count, where the source declares nothing. */

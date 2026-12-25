@@ -84,7 +84,8 @@
 		description: {
 			column: m.schema_personal_by_table_description,
 			table: m.schema_uncounted_sensitive_description
-		}
+		},
+		name: { column: m.schema_personal_by_table_name, table: m.schema_uncounted_sensitive_name }
 	};
 	const PERSONAL_BY = {
 		name: m.schema_personal_by_name,
