@@ -89,14 +89,14 @@ for (const width of [1440, 390]) {
 
 test('the filled form is the one way on, and a button for another source stays', async ({ page }) => {
 	for (const [plugin, left] of [['postgresql', 0], ['mysql', 1]] as const) {
-		await page.unrouteAll();
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
 		await fake(page, { offers: `/pipelines/new?plugin=${plugin}` });
 		await paste(page, PASTE);
 		await expect(page.getByRole('link', { name: 'Connect db.kelp.test:5433' })).toHaveCount(1);
 		await expect(page.getByRole('link', { name: 'Add PostgreSQL' })).toHaveCount(left);
 	}
 	// Without an answer it is there as well
-	await page.unrouteAll();
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
 	const { holds } = await fake(page, { silent: true });
 	await newVisit(page);
 	const box = page.getByRole('textbox', { name: /ask marmot/i }).first();
@@ -140,7 +140,7 @@ test('a message that could not be sent comes back without the password', async (
 test('a setting that is not kept secret never gets an address with the password in it', async ({ page }) => {
 	const uri = { name: 'connection_uri', label: 'Connection URI' };
 	for (const sensitive of [false, true]) {
-		await page.unrouteAll();
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
 		await fake(page, { plugin: { id: 'mongodb', name: 'MongoDB', config_spec: [text(uri.name, uri.label, { sensitive, type: sensitive ? 'password' : 'string' })] } });
 		await paste(page, `mongodb+srv://reader:${PASSWORD}@c0.kelp.test/shop`);
 		await page.getByRole('link', { name: 'Connect c0.kelp.test' }).click();
