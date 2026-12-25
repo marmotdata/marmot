@@ -57,3 +57,35 @@ func TestAnAssetNamedAttachOnlyLeavesTheContainerThatWasSentEmpty(t *testing.T) 
 		})
 	}
 }
+
+// While part of the source is unread, a run keeps what it does not find, unless that was in something the run read. Naming a project that is left out, attach-only, says that it was read, so what it held goes too.
+func TestWhatAnAssetNamedAttachOnlyHeldGoesWhileAnotherPartIsUnread(t *testing.T) {
+	t.Parallel()
+	const private, open, secret, plain = "mrn://asset/project/tracker/eng", "mrn://asset/project/tracker/ops", "mrn://asset/issue/tracker/eng-1", "mrn://asset/issue/tracker/ops-1"
+	in := func(m, kind, title string) CreateAssetInput {
+		return CreateAssetInput{Name: title, MRN: &m, Type: kind, Providers: []string{"Tracker"}}
+	}
+	db := pgtest.TempDB(t)
+	assets := asset.NewService(asset.NewPostgresRepository(db, recorderStub{}))
+	docs := assetdocs.NewService(assetdocs.NewPostgresRepository(db))
+	s := NewService(NewPostgresRepository(db), assets, lineage.NewService(lineage.NewPostgresRepository(db), assets), nil, docs, recorderStub{})
+	run := func(sent []CreateAssetInput, links []LineageInput, unread ...NotReadInput) {
+		r, err := s.StartRun(t.Context(), "tracker", "tracker", "tester", plugin.RawPluginConfig{})
+		require.NoError(t, err)
+		_, err = s.ProcessEntities(ReadInFull(t.Context()), r.RunID, sent, links, nil, nil, nil, "tracker", "tracker", unread...)
+		require.NoError(t, err)
+		require.NoError(t, s.CompleteRun(t.Context(), r.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
+	}
+	run([]CreateAssetInput{in(private, "Project", "Eng"), in(open, "Project", "Ops"), in(secret, "Issue", "Eng 1"), in(plain, "Issue", "Ops 1")},
+		[]LineageInput{{Source: private, Target: secret, Type: "CONTAINS"}, {Source: open, Target: plain, Type: "CONTAINS"}})
+
+	stub := in(private, "Project", "")
+	stub.AttachOnly = true
+	run([]CreateAssetInput{in(open, "Project", "Ops"), stub}, nil, NotReadInput{Under: open, Type: "Issue", Reason: "The issues of some projects could not be listed."})
+	left, err := assets.GetByMRNs(t.Context(), []string{private, open, secret, plain})
+	require.NoError(t, err)
+	assert.NotContains(t, left, private)
+	assert.NotContains(t, left, secret)
+	assert.Contains(t, left, open)
+	assert.Contains(t, left, plain, "what was in the unread part stays")
+}
