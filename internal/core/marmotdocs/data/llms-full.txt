@@ -12437,6 +12437,8 @@ The **Configure** step for a PostgreSQL source:
 
 Options differ by plugin. Each plugin's page in the [plugin registry](https://plugins.marmotdata.io) lists them.
 
+If you select **Create pipeline** without testing first, Marmot looks at the connection for up to 5 seconds. It stops once when the source refuses the login, has no TLS or shows a certificate that Marmot can't check. Anything else shows in the first run.
+
 #### Trust a self-made certificate
 
 A server at home or in a lab often has a certificate it made itself. Marmot can't tell by itself that such a server is yours, so **Test connection**, or **Create pipeline** when you did not test, stops and shows the certificate's fingerprint. Compare it with the one the server shows. If they match, select **Trust this certificate**. Marmot tests again, and the pipeline trusts only that certificate once it is saved. The pipeline's page says who trusted it and when. Selecting **Create pipeline** once more instead saves the pipeline without trusting the server, and its runs stop there until you do.
@@ -16598,6 +16600,7 @@ Open an asset and select its **Lineage** tab, or **Open lineage** from **Where i
 - Upstream assets are on the left and downstream on the right.
 - **Depth** sets how many steps out the graph reaches. An asset with more beyond the depth shows a handle such as "+3 upstream".
 - **Observed** adds edges Marmot saw happen, from an agent's recorded runs or its data queries, to the ones declared for it. **Structure** adds containment, such as the database a table sits in.
+- A partitioned table is one asset on the graph, with the links of all its partitions. Its **Contents** tab lists the partitions.
 - Selecting an asset opens its details beside the graph, with its owners and how it connects to the asset you started from.
 
 Declared edges are solid and observed edges dashed; **Legend** explains the rest.
