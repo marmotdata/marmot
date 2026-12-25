@@ -282,7 +282,7 @@ func (r *PostgresRepository) CreateDeclaredLineage(ctx context.Context, sourceMR
 				UPDATE lineage_edges e SET
 					declared_by = CASE WHEN e.id IN (SELECT id FROM taken) THEN $4 ELSE e.declared_by END,
 					column_lineage = CASE WHEN e.id = $3 THEN COALESCE($5::jsonb, e.column_lineage) ELSE e.column_lineage END
-				WHERE e.id IN (SELECT id FROM taken) OR (e.id = $3 AND $5::jsonb IS NOT NULL)
+				WHERE e.id = ANY(ARRAY(SELECT id FROM taken) || CASE WHEN $5::jsonb IS NULL THEN '{}' ELSE ARRAY[$3::uuid] END)
 			)
 			SELECT EXISTS (SELECT 1 FROM taken)`,
 			sourceMRN, targetMRN, existingID, declaredBy, columns).Scan(&outcome.TookOver); err != nil {

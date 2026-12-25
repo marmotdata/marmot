@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -408,4 +409,38 @@ func TestOnlyNewLinksAreTold(t *testing.T) {
 	assert.Equal(t, toldEdges{
 		tableMRN("t0") + " " + tableMRN("t1") + " true", tableMRN("t1") + " " + tableMRN("t2") + " true", tableMRN("t2") + " " + tableMRN("t3") + " true",
 	}, told)
+}
+
+// A link that exists is declared again without a read of every other link.
+func TestAnExistingLinkIsDeclaredWithoutReadingTheOthers(t *testing.T) {
+	t.Parallel()
+	cfg := pgtest.TempDB(t).Config().Copy()
+	cfg.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	const links = 20000
+	_, err = pool.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, created_by) SELECT gen_random_uuid()::text, 't' || g, 'mrn://asset/table/postgresql/t' || g, 'Table', '{PostgreSQL}', 'tester' FROM generate_series(0, $1::int) g`, links)
+	require.NoError(t, err)
+	_, err = pool.Exec(t.Context(), `WITH ev AS (INSERT INTO lineage_events (event_time, event_type, event_data) VALUES (now(), 'DIRECT', '{}') RETURNING event_id)
+		INSERT INTO lineage_edges (source_mrn, target_mrn, event_id, type, origin, declared_by) SELECT 'mrn://asset/table/postgresql/t' || g, 'mrn://asset/table/postgresql/t' || g + 1, event_id, 'DEPENDS_ON', 'declared', 'one' FROM ev, generate_series(0, $1::int - 1) g`, links)
+	require.NoError(t, err)
+	_, err = pool.Exec(t.Context(), `ANALYZE lineage_edges`)
+	require.NoError(t, err)
+	read := func() int {
+		_, err := pool.Exec(t.Context(), `SELECT pg_stat_force_next_flush()`)
+		require.NoError(t, err)
+		_, err = pool.Exec(t.Context(), `SELECT 1`)
+		require.NoError(t, err)
+		n, err := strconv.Atoi(rowsOf(t, pool, `SELECT seq_tup_read::text FROM pg_stat_user_tables WHERE relname = 'lineage_edges'`)[0])
+		require.NoError(t, err)
+		return n
+	}
+	before := read()
+	repo := lineage.NewPostgresRepository(pool)
+	for _, by := range []string{"one", "two", ""} {
+		_, err = repo.CreateDeclaredLineage(t.Context(), tableMRN("t5"), tableMRN("t6"), "DEPENDS_ON", "", by, []lineage.ColumnEdge{{FromColumns: []string{"a"}, ToColumn: "b"}})
+		require.NoError(t, err)
+	}
+	assert.Zero(t, read()-before, "links read one after another to change one link three times")
 }
