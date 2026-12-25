@@ -404,6 +404,15 @@ func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID 
 			return fmt.Errorf("locking assets: %w", err)
 		}
 	}
+	// Moving the links writes anew what tables their partitions are in, link by link. Two merges of tables that share partitions take the links and those rows in one order, or they would wait for each other.
+	for _, order := range []string{
+		`SELECT 1 FROM lineage_edges e JOIN assets a ON a.mrn IN (e.source_mrn, e.target_mrn) WHERE a.id = $1 ORDER BY e.id FOR UPDATE OF e`,
+		`SELECT 1 FROM asset_partitions WHERE asset_id IN (SELECT t.id FROM assets a JOIN lineage_edges e ON e.source_mrn = a.mrn AND e.type = 'CONTAINS' JOIN assets t ON t.mrn = e.target_mrn WHERE a.id = $1) ORDER BY asset_id FOR UPDATE`,
+	} {
+		if _, err := tx.Exec(ctx, order, loserID); err != nil {
+			return fmt.Errorf("locking the links: %w", err)
+		}
+	}
 	for _, move := range moveWritten {
 		if _, err := tx.Exec(ctx, move, loserID, winnerID); err != nil {
 			return fmt.Errorf("moving what people wrote: %w", err)

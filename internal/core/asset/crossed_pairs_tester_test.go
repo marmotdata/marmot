@@ -294,7 +294,7 @@ func TestTester_AHeldAssetIsLetGoWhateverHappens(t *testing.T) {
 			a, err := r.Get(ctx, "a")
 			require.NoError(t, err)
 			a.Tags = []string{"wrong"}
-			require.NoError(t, r.UpdateKeepingWords(ctx, a))
+			require.NoError(t, r.UpdateKeepingWords(ctx, a, false))
 			return context.DeadlineExceeded
 		})
 		require.ErrorIs(t, err, context.DeadlineExceeded)

@@ -139,7 +139,8 @@ func schemaOf(raw []byte) (map[string]string, error) {
 // settle stores what underNames gives for the older markers that may be on the field at path, before it is changed, and returns the asset's schema. The others stay as they are, since one of the fields they may be on can be away for a while.
 func settle(ctx context.Context, tx pgx.Tx, assetID, key, path string) (map[string]string, error) {
 	var raw []byte
-	err := tx.QueryRow(ctx, `SELECT schema FROM assets WHERE id = $1 FOR KEY SHARE`, assetID).Scan(&raw)
+	// Held as an update holds it: a run could delete the asset beside a weaker lock, and the marker with it.
+	err := tx.QueryRow(ctx, `SELECT schema FROM assets WHERE id = $1 FOR NO KEY UPDATE`, assetID).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("%w: asset not found", ErrInvalidInput)
 	}

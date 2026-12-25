@@ -216,3 +216,31 @@ func TestAssetsLinkedBothWaysMoveAtOnce(t *testing.T) {
 	require.NoError(t, db.QueryRow(t.Context(), `SELECT count(*) FROM lineage_edges WHERE source_mrn LIKE '%/new.%' AND target_mrn LIKE '%/new.%'`).Scan(&followed))
 	assert.Equal(t, 120, followed)
 }
+
+// Two tables that share partitions are each merged into another at the same moment. What tables a partition is in is written by both merges.
+func TestMergesOfTablesThatSharePartitionsDoNotLockEachOther(t *testing.T) {
+	db := pgtest.TempDB(t)
+	repo := NewPostgresRepository(db, quietRecorder{})
+	const event = "11111111-1111-4111-8111-111111111111"
+	_, err := db.Exec(t.Context(), `INSERT INTO lineage_events (event_id, event_time, event_type, event_data) VALUES ($1, now(), 'COMPLETE', '{}')`, event)
+	require.NoError(t, err)
+	for i := range 40 {
+		round := strconv.Itoa(i)
+		_, err = db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, metadata, created_by)
+			SELECT n || $1::text, n, 'mrn://asset/table/postgresql/' || n || $1::text, 'Table', '{PostgreSQL}', CASE WHEN n LIKE 'p%' THEN '{}' ELSE '{"partition_key": "RANGE (d)"}'::jsonb END, 'p'
+			FROM unnest('{old1_,old2_,new1_,new2_,p1_,p2_,p3_,p4_,p5_,p6_}'::text[]) n`, round)
+		require.NoError(t, err)
+		_, err = db.Exec(t.Context(), `INSERT INTO lineage_edges (event_id, source_mrn, target_mrn, type)
+			SELECT $2, 'mrn://asset/table/postgresql/' || t || $1::text, 'mrn://asset/table/postgresql/' || p || $1::text, 'CONTAINS'
+			FROM unnest('{old1_,old2_}'::text[]) t, unnest('{p1_,p2_,p3_,p4_,p5_,p6_}'::text[]) p ORDER BY random()`, round, event)
+		require.NoError(t, err)
+		var wg sync.WaitGroup
+		for _, n := range []string{"1_", "2_"} {
+			wg.Go(func() { assert.NoError(t, repo.MergeAssets(context.Background(), "old"+n+round, "new"+n+round)) })
+		}
+		wg.Wait()
+	}
+	var moved int
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT count(*) FROM lineage_edges WHERE source_mrn LIKE '%/new%'`).Scan(&moved))
+	assert.Equal(t, 480, moved)
+}
