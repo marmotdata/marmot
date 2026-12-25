@@ -201,10 +201,9 @@ export function sentFrom(
 		near.filter((f) => !hides(f, found, config)),
 		found
 	);
-	// MongoDB's URI is one address with all its hosts, and goes before every setting
 	const all = addressesIn(shown).flatMap((a) =>
 		/^mongodb(\+srv)?:/i.test(a)
-			? [/^mongodb\+/i.test(a) ? !/[?&](tls|ssl)=false/i.test(a) : /[?&](tls|ssl)=true/i.test(a)]
+			? [mongoEncrypted(a)]
 			: a.split(',').map((one) => encryptedAt(one, setting))
 	);
 	return {
@@ -228,6 +227,14 @@ function encryptionIn(fields: ConfigField[], config: ConfigObject): boolean | un
 	}
 	const strength = STRENGTHS.get(String(value ?? ''));
 	return strength === undefined || strength === 1 ? undefined : strength > 1;
+}
+
+/** Whether MongoDB's driver encrypts a connection URI: one address with all its hosts, whose own options go before every setting. They stand behind the first ? after the login. */
+function mongoEncrypted(uri: string): boolean {
+	const options = uri.replace(/^[^@]*@/, '').replace(/^[^?]*/, '');
+	return /^mongodb\+/i.test(uri)
+		? !/[?&;](tls|ssl)=false/i.test(options)
+		: /[?&;](tls|ssl)=true/i.test(options);
 }
 
 // What a scheme says goes before a setting for the web and for those that mean TLS by themselves. Others leave it to the setting
