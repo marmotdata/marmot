@@ -59,7 +59,16 @@ type metricInput struct {
 	Filter        *metricFilter `json:"filter"`
 	OffsetWindow  any           `json:"offset_window"`
 	OffsetToGrain any           `json:"offset_to_grain"`
+	timeSpine
 }
+
+// timeSpine is set on a metric that also counts the days it has no rows for.
+type timeSpine struct {
+	FillNulls any  `json:"fill_nulls_with"`
+	Join      bool `json:"join_to_timespine"`
+}
+
+func (t timeSpine) isSet() bool { return t.FillNulls != nil || t.Join }
 
 // metricFilter is one condition in dbt 1.6 and a list of them since.
 type metricFilter struct {
@@ -96,6 +105,7 @@ type metric struct {
 		Expr        any           `json:"expr"`
 		Metrics     []metricInput `json:"metrics"`
 		Private     bool          `json:"is_private"`
+		timeSpine
 		// Aggregation is where dbt 1.12 keeps a metric's own aggregation, without a measure.
 		Aggregation *struct {
 			Agg         string `json:"agg"`
@@ -226,6 +236,8 @@ func (s *Source) expression(m metric) (how, why string) {
 	switch {
 	case m.Window != nil && m.Window.Count != nil || m.Type == "cumulative":
 		return "", "it adds up a window of time"
+	case p.isSet() || p.Measure != nil && p.Measure.isSet():
+		return "", "it also counts the days without a row"
 	case m.CalculationMethod == "derived" || m.CalculationMethod == "expression":
 		how = metricCall.ReplaceAllString(m.Expression, "$1")
 	case m.CalculationMethod != "":
@@ -329,7 +341,7 @@ func aggregated(agg, of string) string {
 
 var (
 	metricCall    = regexp.MustCompile(`\{\{\s*metric\(\s*['"]([\w.]+)['"]\s*\)\s*\}\}`)
-	dimensionCall = regexp.MustCompile(`\{\{\s*Dimension\(\s*['"]([\w]+)['"][^)]*\)\s*\}\}`)
+	dimensionCall = regexp.MustCompile(`\{\{\s*Dimension\(\s*['"]([\w]+)['"]\s*,?\s*\)\s*\}\}`)
 )
 
 // condition is a filter with its dimensions written as the columns they stand for, or false when it names one of another table or one of time, which dbt cuts to a day or a month first.
