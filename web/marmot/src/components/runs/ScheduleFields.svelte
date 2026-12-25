@@ -42,9 +42,17 @@
 	const includeExample = '^public_.*';
 	const excludeExample = '^_tmp_.*';
 
-	let links = $derived<KeyValuePair[]>(
-		(config.external_links ?? []).map((l) => ({ key: l.name, value: l.url }))
-	);
+	// The editor draws its rows anew for a list it did not give itself, which takes the cursor out of the field someone types in
+	let typedLinks: KeyValuePair[] = [];
+	let links = $derived.by<KeyValuePair[]>(() => {
+		const given = (config.external_links ?? []).map((l) => ({ key: l.name, value: l.url }));
+		return JSON.stringify(given) === JSON.stringify(typedLinks) ? typedLinks : given;
+	});
+
+	function setLinks(typed: KeyValuePair[]) {
+		typedLinks = typed;
+		config.external_links = typed.map((p) => ({ name: p.key, url: p.value }));
+	}
 
 	function setFilter(key: 'include' | 'exclude', values: string[]) {
 		config.filter = { ...config.filter, [key]: values };
@@ -129,8 +137,7 @@
 					value-placeholder="https://"
 					add-label={m.pipelines_add_external_link()}
 					value={links}
-					onmm-change={(e: CustomEvent<{ value: { key: string; value: string }[] }>) =>
-						(config.external_links = e.detail.value.map((p) => ({ name: p.key, url: p.value })))}
+					onmm-change={(e: CustomEvent<{ value: KeyValuePair[] }>) => setLinks(e.detail.value)}
 				></mm-key-value-editor>
 			</div>
 		</div>

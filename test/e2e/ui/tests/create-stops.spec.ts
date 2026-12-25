@@ -524,6 +524,7 @@ test('the question before a community plugin comes into view on a small screen, 
 	await expect.poll(() => source.created).toHaveLength(1);
 });
 
+
 for (const width of [1440, 390]) {
 	test(`a link is typed in one go below an answer, and the page stays where it is, at ${width} px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 640 });
