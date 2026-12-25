@@ -63,8 +63,11 @@ func checkReadStatement(statement string) error {
 	}
 	// NEXT VALUE FOR advances a sequence, which no rollback undoes
 	_, single := words.single()
-	if !single || !words.first().is("select", "with") || words.uses(refusedWords) != "" || words.uses(lockHints) != "" || words.has("next", "value", "for") {
+	if !single || !words.first().is("select", "with") || words.withoutModels().uses(refusedWords) != "" || words.uses(lockHints) != "" || words.has("next", "value", "for") {
 		return errReadOnly
+	}
+	if words.callsRefused() {
+		return errRefusedFunction
 	}
 	return nil
 }
@@ -91,7 +94,7 @@ type planObject struct {
 // planSummary is what a statement's plan says it reads.
 type planSummary struct {
 	objects []planObject
-	// opaque is set when the plan reads something it cannot name: a user-defined function, which may run a query of its own, or a remote server.
+	// opaque is set when the plan reads something it cannot name: a user-defined function, which may run a query of its own, an object without a table, or a remote server.
 	opaque bool
 }
 
@@ -146,7 +149,11 @@ func parseShowPlan(plans [][]byte) (*planSummary, error) {
 					summary.opaque = true
 					continue
 				}
-				if o.Table == "" || seen[o] {
+				if o.Table == "" {
+					summary.opaque = true
+					continue
+				}
+				if seen[o] {
 					continue
 				}
 				seen[o] = true
@@ -249,6 +256,10 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 	}
 
 	plan := &pluginsdk.QueryPlan{Incomplete: summary.opaque}
+	// The plan doesn't tell of the built-ins that an expression calls
+	if words, err := syntax.read(req.Statement); err != nil || len(words.opaqueCalls()) > 0 {
+		plan.Incomplete = true
+	}
 	seen := map[string]bool{}
 	for _, o := range summary.objects {
 		database := unquoteIdent(o.Database)

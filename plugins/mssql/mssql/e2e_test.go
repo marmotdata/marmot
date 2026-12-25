@@ -67,6 +67,8 @@ func seed(t *testing.T) {
 	defer master.Close()
 
 	exec(t, master, `IF DB_ID('shop') IS NULL CREATE DATABASE shop`)
+	// What a new database gets differs between editions
+	exec(t, master, `ALTER DATABASE shop SET RECOVERY SIMPLE`)
 	exec(t, master, `IF DB_ID('analytics') IS NULL CREATE DATABASE analytics`)
 
 	shop := open(t, "shop")
@@ -535,6 +537,145 @@ func TestE2E_PlanQueryMarksAUserFunctionIncomplete(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.True(t, plan.Incomplete, "customer_spend_opaque runs a query the plan cannot name")
+}
+
+// What the plugin takes from SQL Server's documentation, for a real server to settle.
+func TestE2E_PlanQueryKnowsTheFunctionsOfTheServer(t *testing.T) {
+	seed(t)
+	binary := plugintest.Build(t, "..")
+	queryIn := func(database, statement string) (*pluginsdk.QueryPlan, error) {
+		config := queryConfig(t)
+		config["query_database"] = database
+		plan, _, err := binary.Query(context.Background(), config, pluginsdk.QueryRequest{Statement: statement})
+		return plan, err
+	}
+	query := func(statement string) (*pluginsdk.QueryPlan, error) { return queryIn("shop", statement) }
+
+	// Ordinary statements run, and access to the tables they name is enough
+	for _, statement := range []string{
+		"SELECT TOP (5) UPPER(full_name), LEN(email), FORMAT(created_at, 'yyyy-MM') FROM dbo.customers (NOLOCK) ORDER BY customer_id",
+		"SELECT TOP (5) PERCENT UPPER(full_name) FROM dbo.customers ORDER BY customer_id",
+		"SELECT TOP (5) WITH TIES UPPER(full_name) FROM dbo.customers ORDER BY customer_id",
+		"SELECT * FROM dbo.orders o (NOLOCK) JOIN dbo.customers AS c (NOLOCK) ON c.customer_id = o.customer_id",
+		"SELECT * FROM dbo.orders (NOLOCK), dbo.customers (READPAST)",
+		"SELECT {fn NOW()}, {fn UCASE(full_name)} FROM dbo.customers",
+		"SELECT YEAR(placed_at), COUNT(*), CONVERT([decimal](18, 2), SUM(total)) FROM dbo.orders WITH (NOLOCK) GROUP BY YEAR(placed_at) HAVING (COUNT(*) > 0)",
+		"SELECT customer_id, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY placed_at DESC), LAG(total) OVER (ORDER BY placed_at) FROM dbo.orders",
+		"WITH spend (id, amount) AS (SELECT customer_id, SUM(total) FROM dbo.orders GROUP BY customer_id) SELECT id, ISNULL(amount, 0), IIF(amount > 50, 'high', 'low') FROM spend",
+		"SELECT STUFF((SELECT ',' + region_name FROM sales.regions FOR XML PATH('')), 1, 1, '')",
+		"SELECT v.name, DATEADD(day, v.days, SYSDATETIME()) FROM (VALUES ('week', 7), ('month', 30)) AS v (name, days)",
+		"SELECT order_id FROM dbo.orders_for_customer(1)",
+		// a seek, a sort, a hash join, a window sum and a query that calls itself
+		"SELECT total FROM dbo.orders WHERE order_id = 1",
+		"SELECT total FROM dbo.orders ORDER BY total DESC",
+		"SELECT o.total, c.email FROM dbo.orders o INNER HASH JOIN dbo.customers c ON c.customer_id = o.customer_id",
+		"SELECT SUM(total) OVER (ORDER BY placed_at ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) FROM dbo.orders",
+		"WITH n (id) AS (SELECT MIN(order_id) FROM dbo.orders UNION ALL SELECT n.id + 1 FROM n JOIN dbo.orders o ON o.order_id = n.id + 1) SELECT id FROM n",
+		"SELECT * FROM dbo.order_totals",
+		"SELECT * FROM analytics.dbo.daily_totals",
+	} {
+		plan, err := query(statement)
+		if assert.NoError(t, err, statement) {
+			assert.False(t, plan.Incomplete, statement)
+		}
+	}
+	// Compare what this prints with what the last release says, as only a difference is new
+	for _, statement := range []string{
+		"SELECT value FROM STRING_SPLIT('a,b', ',')",
+		"SELECT value FROM OPENJSON('[1]')",
+		"SELECT value FROM GENERATE_SERIES(1, 3)",
+		"SELECT x.v.value('.', 'int') FROM (SELECT CAST('<a>1</a>' AS xml) d) t CROSS APPLY t.d.nodes('/a') x(v)",
+	} {
+		if plan, err := query(statement); err != nil {
+			t.Logf("%s: %v", statement, err)
+		} else {
+			t.Logf("%s: needs the whole source: %t", statement, plan.Incomplete)
+		}
+	}
+	for _, statement := range []string{
+		"SELECT OBJECT_DEFINITION(OBJECT_ID('dbo.order_totals'))",
+		"SELECT TOP (1) OBJECT_DEFINITION(OBJECT_ID('dbo.order_totals')) FROM dbo.customers",
+		// If this is an error, a column can't be named like a hint, and the plugin can take every such name for one
+		"SELECT OBJECT_DEFINITION(snapshot) FROM (SELECT OBJECT_ID('dbo.order_totals') AS snapshot) q",
+		"SELECT definition FROM sys.sql_modules",
+		"SELECT t.text FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t",
+		"SELECT name FROM sys.fn_helpcollations()",
+		"SELECT name FROM fn_helpcollations()",
+		"SELECT name FROM ::fn_helpcollations()",
+	} {
+		plan, err := query(statement)
+		if assert.NoError(t, err, statement) {
+			assert.True(t, plan.Incomplete, statement)
+		}
+	}
+	for _, statement := range []string{
+		"SELECT * FROM sys.fn_trace_gettable('/tmp/none.trc', DEFAULT)",
+		"SELECT * FROM fn_trace_gettable('/tmp/none.trc', DEFAULT)",
+		"SELECT * FROM sys.\uff46n_trace_gettable('/tmp/none.trc', DEFAULT)",
+		"SELECT * FROM master.[sys].[fn_get_audit_file]('/tmp/none', DEFAULT, DEFAULT)",
+		"SELECT * FROM sys.fn_xe_file_target_read_file('/tmp/none*.xel', NULL, NULL, NULL)",
+		"SELECT * FROM sys.dm_os_file_exists('/etc/passwd')",
+	} {
+		_, err := query(statement)
+		assert.ErrorContains(t, err, "only a single SELECT statement can run", statement)
+	}
+
+	// Whether the server runs these isn't known. If it does, access to a table must not be enough
+	never := func(database, statement string) {
+		t.Helper()
+		if plan, err := queryIn(database, statement); err != nil {
+			t.Logf("%s: %v", statement, err)
+		} else {
+			assert.True(t, plan.Incomplete, statement)
+		}
+	}
+	for _, statement := range []string{
+		// Taken for a table with a hint, which is right only while the server wants sys before the function's name
+		"SELECT * FROM (SELECT 0x01 AS nolock) q CROSS APPLY dm_exec_sql_text(nolock)",
+		"SELECT * FROM fn_dblog(NULL, NULL)",
+		"SELECT * FROM ::fn_dblog(NULL, NULL)",
+		"SELECT * FROM master..fn_dblog(NULL, NULL)",
+		"SELECT * FROM [sys].[fn_dblog](NULL, NULL)",
+		"SELECT * FROM orders_for_customer(5)",
+		"SELECT [OBJECT_DEFINITION](OBJECT_ID('dbo.order_totals'))",
+	} {
+		never("shop", statement)
+	}
+
+	master := open(t, "master")
+	t.Cleanup(func() {
+		exec(t, master, "ALTER DATABASE shop SET COMPATIBILITY_LEVEL = 150")
+		exec(t, master, "DROP DATABASE IF EXISTS marmot_wide")
+		exec(t, master, "DROP DATABASE IF EXISTS marmot_binary")
+		_ = master.Close()
+	})
+	// A function that reads a table, written out in the plan and not
+	for _, level := range []string{"150", "140"} {
+		exec(t, master, "ALTER DATABASE shop SET COMPATIBILITY_LEVEL = "+level)
+		plan, err := query("SELECT dbo.customer_spend(1)")
+		if assert.NoError(t, err, level) {
+			assert.True(t, plan.Incomplete || len(plan.ReferencedMRNs) == 1, "level %s: %v", level, plan.ReferencedMRNs)
+		}
+	}
+	// Wide letters, where the collation takes them for the plain ones and where it doesn't
+	for database, collation := range map[string]string{"marmot_wide": "Latin1_General_CI_AS", "marmot_binary": "Latin1_General_BIN2"} {
+		exec(t, master, "DROP DATABASE IF EXISTS "+database)
+		exec(t, master, "CREATE DATABASE "+database+" COLLATE "+collation)
+		never(database, "SELECT * FROM \uff53ys.dm_exec_sql_text(0x01)")
+		never(database, "SELECT \uff2fBJECT_DEFINITION(1)")
+	}
+	wide := open(t, "marmot_wide")
+	exec(t, wide, "CREATE TABLE dbo.sales (id INT NOT NULL PRIMARY KEY, amount INT NOT NULL)")
+	exec(t, wide, "CREATE VIEW dbo.sales_by_amount WITH SCHEMABINDING AS SELECT amount, COUNT_BIG(*) AS n FROM dbo.sales GROUP BY amount")
+	exec(t, wide, "CREATE UNIQUE CLUSTERED INDEX ix ON dbo.sales_by_amount (amount)")
+	require.NoError(t, wide.Close())
+	for _, statement := range []string{"SELECT * FROM dbo.sales_by_amount", "SELECT * FROM dbo.sales_by_amount WITH (NOEXPAND)"} {
+		plan, err := queryIn("marmot_wide", statement)
+		if assert.NoError(t, err, statement) {
+			assert.False(t, plan.Incomplete, statement)
+			assert.Contains(t, plan.ReferencedMRNs, "mrn://asset/view/sql-server/marmot_wide.dbo.sales_by_amount", statement)
+		}
+	}
 }
 
 func TestE2E_ExecuteQueryReturnsRowsUpToTheCap(t *testing.T) {
