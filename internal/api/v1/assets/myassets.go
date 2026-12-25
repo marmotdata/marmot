@@ -64,7 +64,7 @@ func (h *Handler) getMyAssets(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response := SearchResponse{
-		Assets: assets,
+		Assets: h.measured.ForAssistant(r.Context(), assets...),
 		Total:  total,
 		Limit:  limit,
 		Offset: offset,

@@ -410,7 +410,7 @@ func (h *Handler) upsertByMRN(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		common.HideCreators(r.Context(), updated)
-		common.RespondJSON(w, http.StatusOK, updated)
+		common.RespondJSON(w, http.StatusOK, h.measured.ForAssistant(r.Context(), updated)[0])
 		return
 	}
 
@@ -453,7 +453,7 @@ func (h *Handler) mergeAsset(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusInternalServerError, "Internal server error")
 	default:
 		common.HideCreators(r.Context(), merged)
-		common.RespondJSON(w, http.StatusOK, merged)
+		common.RespondJSON(w, http.StatusOK, h.measured.ForAssistant(r.Context(), merged)[0])
 	}
 }
 

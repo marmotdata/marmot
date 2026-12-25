@@ -8,7 +8,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rs/zerolog/log"
+
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 )
 
 const foreignList = "foreign_keys"
@@ -18,7 +21,11 @@ func foreignTest(columns []asset.SchemaColumn, k asset.ForeignKey) (refusal, boo
 	if k.TestedBy == "" {
 		return refusal{}, false
 	}
-	names, typeOf, ok := columnsNamed(columns, k.Columns)
+	listed := k.Columns
+	if len(columns) == 0 {
+		listed = strings.Split(strings.ToLower(strings.Join(listed, "\x00")), "\x00")
+	}
+	names, typeOf, ok := columnsNamed(columns, listed)
 	if !ok || len(names) != len(k.Columns) {
 		return refusal{}, false
 	}
@@ -41,10 +48,10 @@ func foreignTest(columns []asset.SchemaColumn, k asset.ForeignKey) (refusal, boo
 
 // foreignTests are those of an asset's metadata.
 func foreignTests(a *asset.Asset) []refusal {
-	keys, _ := asset.ForeignKeys(a.Metadata)
-	if !slices.ContainsFunc(keys, func(k asset.ForeignKey) bool { return k.TestedBy != "" }) {
+	if !listsForeignTest(a) {
 		return nil
 	}
+	keys, _ := asset.ForeignKeys(a.Metadata)
 	var out []refusal
 	columns := asset.Columns(a.Schema)
 	for _, k := range keys {
@@ -55,11 +62,28 @@ func foreignTests(a *asset.Asset) []refusal {
 	return out
 }
 
-// Told gives assets as people and models are told of them: without the unique and foreign keys that only a test showed and somebody turned off. Those it changes are copies. However many there are, it asks the database once, and not at all where no test showed any. With an error none of what tests showed is left, since nobody knows what was turned off.
+func listsForeignTest(a *asset.Asset) bool {
+	keys, _ := asset.ForeignKeys(a.Metadata)
+	return slices.ContainsFunc(keys, func(k asset.ForeignKey) bool { return k.TestedBy != "" })
+}
+
+// ForAssistant is Told for what the API answers Ask Marmot, which passes on what it reads. Others get the metadata as its sources sent it, since a list written back without a key would become that person's own.
+func (r *Reader) ForAssistant(ctx context.Context, list ...*asset.Asset) []*asset.Asset {
+	if !origin.IsAssistant(ctx) {
+		return list
+	}
+	told, err := r.Told(ctx, list...)
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not read what was turned off of tables")
+	}
+	return told
+}
+
+// Told gives assets as people and models are told of them: without the unique and foreign keys that only a test showed and somebody turned off, or that are about a column that is gone. Those it changes are copies. However many there are, it asks the database once, and not at all where no test showed any. With an error none of what tests showed is left, since nobody knows what was turned off.
 func (r *Reader) Told(ctx context.Context, list ...*asset.Asset) ([]*asset.Asset, error) {
 	var ids []string
 	for _, a := range list {
-		if a != nil && (ListsTested(a.Metadata) || len(foreignTests(a)) > 0) {
+		if a != nil && (ListsTested(a.Metadata) || listsForeignTest(a)) {
 			ids = append(ids, a.ID)
 		}
 	}
@@ -69,7 +93,7 @@ func (r *Reader) Told(ctx context.Context, list ...*asset.Asset) ([]*asset.Asset
 	off, err := r.store.refusedOf(ctx, ids)
 	out := slices.Clone(list)
 	for i, a := range out {
-		if a != nil && (len(off[a.ID]) > 0 || err != nil && slices.Contains(ids, a.ID)) {
+		if a != nil && slices.Contains(ids, a.ID) {
 			out[i] = withoutTests(a, off[a.ID], err != nil)
 		}
 	}
@@ -98,7 +122,8 @@ func withoutTests(a *asset.Asset, off refusals, all bool) *asset.Asset {
 			return false
 		}
 		f, ok := foreignTest(columns, k)
-		return ok && (all || off.has(f.id, f.Types...))
+		// One about a column that is gone has no line to turn off, and the page does not say it either
+		return k.TestedBy != "" && (all || !ok || off.has(f.id, f.Types...))
 	})
 	return &told
 }

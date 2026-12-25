@@ -221,7 +221,7 @@ type TableFactsResponse struct {
 } // @name TableFactsResponse
 
 // @Summary Turn off what Marmot counted
-// @Description Turns off one line that Marmot counted of a table or that a test showed: a column_facts, joins or tested_keys entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.
+// @Description Turns off one line that Marmot counted of a table or that a test showed: a column_facts, joins, tested_keys or table_facts.references entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.
 // @Tags assets
 // @Produce json
 // @Param id path string true "Asset ID"

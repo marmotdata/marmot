@@ -1,0 +1,51 @@
+package lineage
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+	"github.com/marmotdata/marmot/internal/telemetry/lookups"
+)
+
+type oneTable struct {
+	lineage.Service
+	a *asset.Asset
+}
+
+func (s oneTable) GetAssetLineage(context.Context, string, int, string) (*lineage.LineageResponse, error) {
+	return &lineage.LineageResponse{Nodes: []lineage.LineageNode{{ID: "missing"}, {ID: s.a.ID, Asset: s.a}}}, nil
+}
+
+type quiet struct{ lookups.Recorder }
+
+func (quiet) Record(context.Context, lookups.Category) {}
+
+func TestTheAssistantReadsNoKeyThatWasTurnedOffInLineage(t *testing.T) {
+	db := pgtest.TempDB(t)
+	a := &asset.Asset{ID: "11111111-1111-1111-1111-111111111111", Metadata: map[string]any{"foreign_keys": []any{map[string]any{"columns": []any{"id"}, "referenced_table": "shop.carts", "source": "dbt"}}}}
+	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1, 'orders', 'mrn://asset/table/postgresql/shop.orders', 'Table', '{PostgreSQL}', 't')`, a.ID)
+	require.NoError(t, err)
+	reader := tablefacts.NewReader(db, nil, nil, nil).WithoutCounts()
+	page, err := reader.Page(t.Context(), a, false)
+	require.NoError(t, err)
+	require.NoError(t, reader.TurnOff(t.Context(), a, tablefacts.SeesAll(true), page.References[0].ID, "Ana"))
+	h := (&Handler{lineageService: oneTable{a: a}, lookups: quiet{}}).WithMeasured(reader)
+	read := func(ctx context.Context) string {
+		rec := httptest.NewRecorder()
+		h.getAssetLineage(rec, httptest.NewRequest(http.MethodGet, "/api/v1/lineage/assets/"+a.ID, nil).WithContext(ctx))
+		require.Equal(t, http.StatusOK, rec.Code)
+		return rec.Body.String()
+	}
+	assert.Contains(t, read(t.Context()), "shop.carts")
+	assert.NotContains(t, read(origin.WithAssistant(t.Context())), "shop.carts")
+}

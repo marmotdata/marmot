@@ -4208,7 +4208,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Turns off one line that Marmot counted of a table or that a test showed: a column_facts, joins or tested_keys entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.",
+                "description": "Turns off one line that Marmot counted of a table or that a test showed: a column_facts, joins, tested_keys or table_facts.references entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.",
                 "produces": [
                     "application/json"
                 ],

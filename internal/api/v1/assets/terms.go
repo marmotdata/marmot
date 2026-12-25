@@ -246,7 +246,7 @@ func (h *Handler) getAssetsByTerm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	common.RespondJSON(w, http.StatusOK, AssetsByTermResponse{
-		Assets: assets,
+		Assets: h.measured.ForAssistant(r.Context(), assets...),
 		Total:  total,
 		Links:  links,
 		Groups: groups,

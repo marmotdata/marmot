@@ -50,5 +50,5 @@ func (h *Handler) batchGetAssets(w http.ResponseWriter, r *http.Request) {
 	}
 
 	common.HideCreators(r.Context(), assets...)
-	common.RespondJSON(w, http.StatusOK, BatchGetResponse{Assets: assets})
+	common.RespondJSON(w, http.StatusOK, BatchGetResponse{Assets: h.measured.ForAssistant(r.Context(), assets...)})
 }

@@ -61,7 +61,7 @@ func (h *Handler) addTag(w http.ResponseWriter, r *http.Request) {
 	}
 
 	common.HideCreators(r.Context(), updated)
-	common.RespondJSON(w, http.StatusOK, updated)
+	common.RespondJSON(w, http.StatusOK, h.measured.ForAssistant(r.Context(), updated)[0])
 }
 
 // @Summary Remove tag from asset
@@ -109,7 +109,7 @@ func (h *Handler) removeTag(w http.ResponseWriter, r *http.Request) {
 	}
 
 	common.HideCreators(r.Context(), updated)
-	common.RespondJSON(w, http.StatusOK, updated)
+	common.RespondJSON(w, http.StatusOK, h.measured.ForAssistant(r.Context(), updated)[0])
 }
 
 // @Summary Get tag suggestions

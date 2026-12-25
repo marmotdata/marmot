@@ -7,6 +7,7 @@ import (
 	"github.com/marmotdata/marmot/pkg/config"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 )
@@ -17,6 +18,7 @@ type Handler struct {
 	authService    auth.Service
 	config         *config.Config
 	lookups        lookups.Recorder
+	measured       *tablefacts.Reader
 }
 
 func NewHandler(lineageService lineage.Service, userService user.Service, authService auth.Service, config *config.Config, lookupsRecorder lookups.Recorder) *Handler {
@@ -27,6 +29,12 @@ func NewHandler(lineageService lineage.Service, userService user.Service, authSe
 		config:         config,
 		lookups:        lookupsRecorder,
 	}
+}
+
+// WithMeasured leaves what people turned off of tables out of what Ask Marmot reads.
+func (h *Handler) WithMeasured(r *tablefacts.Reader) *Handler {
+	h.measured = r
+	return h
 }
 
 func (h *Handler) Routes() []common.Route {

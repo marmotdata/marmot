@@ -11,9 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -188,6 +190,15 @@ func TestSomebodyTurnsOffAKeyThatATestShowed(t *testing.T) {
 	assert.Contains(t, h.enrichAssetResponse(r, a).Metadata, "foreign_keys", "as dbt sent it")
 	assert.NotContains(t, h.enrichAssetResponse(r.WithContext(origin.WithAssistant(r.Context())), a).Metadata, "foreign_keys")
 	h.assetService = service
+	for _, answer := range []http.HandlerFunc{h.searchAssets, h.addTag, h.updateAsset} {
+		r := httptest.NewRequest(http.MethodPost, "/?types=Table", strings.NewReader(`{"tag":"core"}`))
+		r.SetPathValue("id", id)
+		rec := httptest.NewRecorder()
+		answer(rec, r.WithContext(context.WithValue(origin.WithAssistant(r.Context()), common.PrincipalContextKey, auth.NewUserPrincipal(&user.User{ID: "u-1", Username: "ada"}))))
+		assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "orders")
+		assert.NotContains(t, rec.Body.String(), "shop.carts")
+	}
 	out = call(http.MethodPut, foreign)
 	require.Len(t, out.TableFacts.References, 1)
 	assert.Empty(t, out.TableFacts.TurnedOff)

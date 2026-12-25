@@ -98,7 +98,7 @@ func (h *Handler) searchAssets(w http.ResponseWriter, r *http.Request) {
 
 	common.HideCreators(r.Context(), results...)
 	response := SearchResponse{
-		Assets:  results,
+		Assets:  h.measured.ForAssistant(r.Context(), results...),
 		Total:   total,
 		Limit:   searchFilter.Limit,
 		Offset:  searchFilter.Offset,

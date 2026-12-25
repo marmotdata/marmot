@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -135,7 +136,9 @@ type known struct {
 	*asset.Asset
 	columns map[string]string
 	keys    []asset.ForeignKey
-	about   *table
+	// wrong are the keys that only a test showed and somebody turned off.
+	wrong []asset.ForeignKey
+	about *table
 }
 
 // tables reads each table once.
@@ -166,12 +169,22 @@ func (ts tables) load(ctx context.Context, ids []string) error {
 		if err != nil {
 			return fmt.Errorf("reading the tables of joins: %w", err)
 		}
-		for _, a := range list {
+		told, err := ts.reader.Told(ctx, list...)
+		if err != nil {
+			return err
+		}
+		for i, a := range list {
 			t := &known{Asset: a, columns: map[string]string{}}
 			for _, c := range asset.Columns(a.Schema) {
 				t.columns[c.Name] = c.Type
 			}
-			t.keys, _ = asset.ForeignKeys(a.Metadata)
+			t.keys, _ = asset.ForeignKeys(told[i].Metadata)
+			if told[i] != a {
+				all, _ := asset.ForeignKeys(a.Metadata)
+				t.wrong = slices.DeleteFunc(all, func(k asset.ForeignKey) bool {
+					return slices.ContainsFunc(t.keys, func(o asset.ForeignKey) bool { return reflect.DeepEqual(k, o) })
+				})
+			}
 			ts.read[a.ID] = t
 		}
 	}
@@ -221,7 +234,26 @@ func (t *known) declares(columns []string) bool {
 	})
 }
 
-// holds reports whether a join can still be true and told: its tables and columns are there with the types that were counted, nobody marked one and the source declares none.
+// turnedOff reports whether somebody turned off a tested key that says the same as a join.
+func (t *known) turnedOff(columns []string, to *known, toColumns []string) bool {
+	if to.MRN == nil {
+		return false
+	}
+	return slices.ContainsFunc(t.wrong, func(k asset.ForeignKey) bool {
+		if len(k.Columns) != len(columns) || !strings.HasSuffix("."+strings.ToLower((*to.MRN)[strings.LastIndex(*to.MRN, "/")+1:]), "."+strings.ToLower(k.ReferencedTable)) {
+			return false
+		}
+		for i, c := range columns {
+			at := slices.IndexFunc(k.Columns, func(d string) bool { return strings.EqualFold(c, d) })
+			if at < 0 || len(k.ReferencedColumns) > 0 && !strings.EqualFold(k.ReferencedColumns[at], toColumns[i]) {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// holds reports whether a join can still be true and told: its tables and columns are there with the types that were counted, nobody marked one, nobody said that it is wrong when a test showed it, and the source declares none.
 func (ts tables) holds(ctx context.Context, r joinRow, j joinFact) (bool, error) {
 	from, err := ts.get(ctx, r.assetID)
 	if err != nil {
@@ -230,6 +262,9 @@ func (ts tables) holds(ctx context.Context, r joinRow, j joinFact) (bool, error)
 	to, err := ts.get(ctx, j.To)
 	if err != nil || from == nil || to == nil || from.declares(r.columns) || len(j.Types) != len(r.columns) || len(j.ToColumns) != len(r.columns) {
 		return false, err
+	}
+	if from.turnedOff(r.columns, to, j.ToColumns) {
+		return false, nil
 	}
 	for i, c := range r.columns {
 		a, hasA := from.columns[c]
