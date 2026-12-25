@@ -25,7 +25,7 @@ type TableFacts struct {
 	// key enforced
 	KeyEnforced bool `json:"key_enforced,omitempty"`
 
-	// References are the foreign keys the source declares.
+	// References are the foreign keys the source declares and those a test showed.
 	References []*TableReference `json:"references"`
 
 	// TurnedOff are the lines somebody said are not right, which nobody is told any more.

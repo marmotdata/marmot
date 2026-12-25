@@ -17,6 +17,15 @@ type TableReference struct {
 	// columns
 	Columns []string `json:"columns"`
 
+	// DeclaredIn is the source that declares it, where two list keys of the table.
+	DeclaredIn string `json:"declared_in,omitempty"`
+
+	// tested
+	Tested string `json:"tested,omitempty"`
+
+	// TestedBy is what tests it where no source declares it, such as dbt, and Tested the day the test last passed, which is absent when no result is known.
+	TestedBy string `json:"tested_by,omitempty"`
+
 	// to
 	To string `json:"to,omitempty"`
 
