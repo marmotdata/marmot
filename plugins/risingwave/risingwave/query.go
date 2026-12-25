@@ -329,7 +329,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 			return err
 		}
 		// The plan doesn't tell what the functions in an expression do
-		if told, err := planTells(ctx, tx, words, strings.ToLower(summary.text)); err != nil || !told {
+		if told, err := planTells(ctx, tx, req.Statement, words, summary.text); err != nil || !told {
 			log.Debug().Err(err).Msg("Statement calls a function that is not known to be harmless")
 			plan.Incomplete = true
 		}

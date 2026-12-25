@@ -47,6 +47,29 @@ func TestCalledNames(t *testing.T) {
 	}
 }
 
+func TestCallsMade(t *testing.T) {
+	for _, tc := range []struct {
+		statement, planned string
+		made               bool
+	}{
+		{"SELECT 1", "told(o.id) as $expr1", true},
+		{"SELECT 1", "Upper(told(o.id))", true},
+		{"SELECT 1", "abs(o.id)", true},
+		{"SELECT 1", "(o.id + filter(o.id))", true},
+		{"SELECT 1", "filter(o.id)", true},
+		{"SELECT 1", "Upper(o.a)\ncount filter((o.id > 1:Int32))\nstring_agg(o.a, ',':Varchar order_by(o.id ASC)) filter(IsNotNull(o.id))\nsum(o.id) OVER(ORDER BY o.id ASC)", false},
+		{"SELECT 'exit(1)'", "'exit(1)':Varchar", false},
+		{"SELECT 'Exit(1) or exit(2)'", "'Exit(1) or exit(2)':Varchar\nk = Utf8(\"Exit(1) or exit(2)\")", false},
+		{"SELECT 'exit(1)'", "'exit(1)':Varchar, exit(1:Int32)", true},
+		{"SELECT 'x', ':Varchar, told(o.id), ', ':z'", "'x':Varchar, told(o.id), ':z':Varchar", true},
+		{"SELECT 'b(o.id), ' AS \"a'b\"", "a'b(o.id), ':z':Varchar", true},
+	} {
+		words, err := syntax.read(tc.statement)
+		require.NoError(t, err)
+		assert.Equal(t, tc.made, words.callsMade(tc.statement, tc.planned), tc.planned)
+	}
+}
+
 func TestFunctions_Integration(t *testing.T) {
 	dsn := os.Getenv("MARMOT_TEST_RISINGWAVE_DSN")
 	if dsn == "" {
@@ -61,7 +84,7 @@ func TestFunctions_Integration(t *testing.T) {
 	}
 	drop := func() {
 		exec("DROP FUNCTION IF EXISTS marmot_peek")
-		for _, view := range []string{"marmot_view", "marmot_rows_view", "marmot_sum_view"} {
+		for _, view := range []string{"marmot_view", "marmot_rows_view", "marmot_sum_view", "marmot_plain_view"} {
 			exec("DROP VIEW IF EXISTS " + view)
 		}
 		exec("DROP AGGREGATE IF EXISTS marmot_sum")
@@ -69,6 +92,7 @@ func TestFunctions_Integration(t *testing.T) {
 		exec("DROP FUNCTION IF EXISTS marmot_tells")
 		exec("DROP FUNCTION IF EXISTS marmot_told")
 		exec("DROP FUNCTION IF EXISTS bit_length(varchar)")
+		exec("DROP USER IF EXISTS marmot_low")
 		exec("DROP TABLE IF EXISTS marmot_open")
 		exec("DROP TABLE IF EXISTS marmot_shut")
 	}
@@ -105,6 +129,7 @@ func TestFunctions_Integration(t *testing.T) {
 	exec("CREATE VIEW marmot_rows_view AS SELECT * FROM marmot_rows(1)")
 	exec("CREATE AGGREGATE marmot_sum(value INT) RETURNS INT LANGUAGE javascript AS 'export function create_state() { return 0; } export function accumulate(state, value) { return state + value; }'")
 	exec("CREATE VIEW marmot_sum_view AS SELECT marmot_sum(id) FROM marmot_open")
+	exec("CREATE VIEW marmot_plain_view AS SELECT upper(a) AS a, count(*) FILTER (WHERE id > 1) AS n FROM marmot_open GROUP BY a")
 	assert.True(t, plan("SELECT * FROM marmot_rows_view").Incomplete)
 	assert.True(t, plan("SELECT * FROM marmot_sum_view").Incomplete)
 	assert.True(t, plan("SELECT marmot_tells(1)").Incomplete)
@@ -112,6 +137,29 @@ func TestFunctions_Integration(t *testing.T) {
 	assert.True(t, plan("SELECT * FROM marmot_view").Incomplete)
 	assert.True(t, plan("SELECT * FROM marmot_peek()").Incomplete, "a function in SQL in place of a table")
 	assert.True(t, plan("SELECT pg_get_viewdef(1) FROM marmot_open").Incomplete)
+
+	// A user who may only read isn't told of functions that others made
+	exec("CREATE USER marmot_low NOSUPERUSER")
+	exec("GRANT CONNECT ON DATABASE " + cc.Database + " TO marmot_low")
+	exec("GRANT USAGE ON SCHEMA public TO marmot_low")
+	exec("GRANT SELECT ON TABLE marmot_open TO marmot_low")
+	views := []string{"marmot_view", "marmot_rows_view", "marmot_sum_view", "marmot_plain_view"}
+	for _, view := range views {
+		exec("GRANT SELECT ON VIEW " + view + " TO marmot_low")
+	}
+	owner := raw["user"]
+	raw["user"] = "marmot_low"
+	for _, view := range views {
+		assert.Equal(t, view != "marmot_plain_view", plan("SELECT * FROM "+view).Incomplete, view)
+	}
+	assert.True(t, plan("SELECT concat('a', told, ':Varchar, marmot_told(marmot_open.id)', ':z') FROM marmot_view").Incomplete)
+	for _, statement := range []string{
+		ordinary, "SELECT * FROM marmot_open WHERE a LIKE '%exit(1)%' OR a IN ('f(x', 'y')", "SELECT string_agg(a, ',' ORDER BY id) FILTER (WHERE id > 1), sum(DISTINCT id), avg(id) OVER (ORDER BY id) FROM marmot_open GROUP BY id",
+		"SELECT row_number() OVER (PARTITION BY a ORDER BY id), lag(id) OVER (ORDER BY id), a::varchar, CASE WHEN id > 1 THEN lower(a) END FROM marmot_open", `SELECT regexp_match(a, 'user_(\d+)') FROM marmot_open`, "SELECT a, count(DISTINCT id) FROM marmot_open GROUP BY a", "SELECT unnest(ARRAY[1, id]), extract(year FROM d) FROM marmot_open",
+	} {
+		assert.False(t, plan(statement).Incomplete, statement)
+	}
+	raw["user"] = owner
 
 	// A function somebody made is called in place of a built-in
 	exec("CREATE FUNCTION bit_length(VARCHAR) RETURNS INT LANGUAGE javascript AS 'return 4711;'")

@@ -3,6 +3,7 @@ package risingwave
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -94,7 +95,11 @@ func (words sqlWords) calledNames() (names, unknown []string) {
 }
 
 // planTells reports whether the plan shows all that a statement's functions read. It does for a function somebody made in SQL, which RisingWave writes out in the plan. One in another language may read anything, and RisingWave calls it in place of its own of the same name.
-func planTells(ctx context.Context, tx pgx.Tx, words sqlWords, planned string) (bool, error) {
+func planTells(ctx context.Context, tx pgx.Tx, statement string, words sqlWords, planned string) (bool, error) {
+	if words.callsMade(statement, planned) {
+		return false, nil
+	}
+	planned = strings.ToLower(planned)
 	names, unknown := words.calledNames()
 	rows, err := tx.Query(ctx, "SELECT name, language FROM rw_catalog.rw_functions")
 	if err != nil {
@@ -122,6 +127,42 @@ func planTells(ctx context.Context, tx pgx.Tx, words sqlWords, planned string) (
 		}
 	}
 	return !slices.ContainsFunc(names, func(n string) bool { return other[n] }) && !slices.ContainsFunc(unknown, func(n string) bool { return !inSQL[n] }), nil
+}
+
+// smallInPlans are the aggregates and window functions, which a plan writes in small letters. It writes RisingWave's other functions as in DateTrunc(.
+var smallInPlans = toSet(
+	"count", "sum", "sum0", "avg", "min", "max", "array_agg", "string_agg", "bool_and", "bool_or", "bit_and", "bit_or", "bit_xor", "stddev_pop", "stddev_samp", "var_pop", "var_samp", "jsonb_agg", "jsonb_object_agg",
+	"percentile_cont", "percentile_disc", "mode", "approx_count_distinct", "approx_percentile", "arg_min", "arg_max", "first_value", "last_value", "grouping", "row_number", "rank", "dense_rank", "lag", "lead",
+	// what a plan has for columns that a primary key in GROUP BY settles
+	"internal_last_seen_value",
+)
+
+var (
+	plannedCall = regexp.MustCompile(`([\p{L}\p{N}_$]+)\(`)
+	// plannedClause is what follows an aggregate, as in sum(o.id) filter( or string_agg(o.a order_by(
+	plannedClause = regexp.MustCompile(`([\p{Ll}\p{N}_)] )(?:filter|order_by)\(`)
+	plannedType   = regexp.MustCompile(`:\p{Lu}`)
+)
+
+// callsMade reports whether a plan has the name of a function that somebody made, which rw_functions keeps from a user who may only read. One whose name has a capital in front looks like RisingWave's own.
+func (words sqlWords) callsMade(statement, planned string) bool {
+	// Plans don't escape the quotes in a text, so only the statement's own texts are left out, and none that could reach from one text of the plan to the next, past the type that ends each
+	if !slices.ContainsFunc(words, func(w sqlWord) bool { return w.kind == kindName && strings.Contains(w.text, "'") }) {
+		for _, w := range words {
+			if w.kind != kindText {
+				continue
+			}
+			text, plain := strings.CutPrefix(strings.TrimSuffix(statement[w.from:w.to], "'"), "'")
+			if plain && strings.Contains(text, "(") && !strings.ContainsAny(text, `'"`) && !plannedType.MatchString(text) {
+				planned = strings.NewReplacer("'"+text+"':", "'':", `Utf8("`+text+`")`, "").Replace(planned)
+			}
+		}
+	}
+	planned = plannedClause.ReplaceAllString(planned, "$1(")
+	return slices.ContainsFunc(plannedCall.FindAllStringSubmatch(planned, -1), func(call []string) bool {
+		first, _ := utf8.DecodeRuneInString(call[1])
+		return !unicode.IsUpper(first) && !smallInPlans[call[1]]
+	})
 }
 
 // callsName reports whether a plan in small letters holds the name before a bracket, and not as the end of a longer one.
