@@ -85,11 +85,13 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 	}
 	k := &keptParts{assets: map[string]bool{}, under: map[string]bool{}, left: map[runLink]bool{}, places: map[string]bool{}}
 
-	sent := map[string]bool{}
+	// left are the assets the run named only to add to and that no other source has. What such an asset held was read, unless it is what holds an unread part.
+	sent, left := map[string]bool{}, map[string]bool{}
 	for _, a := range response.Assets {
 		// An asset the run found but could not write has not been read into the catalog, so it can still be kept.
 		if a.MRN != "" && a.Status != StatusFailed {
 			sent[a.MRN] = true
+			left[a.MRN] = a.Status == StatusSkipped && !slices.ContainsFunc(parts, func(p NotReadInput) bool { return p.Under == a.MRN })
 		}
 	}
 
@@ -106,7 +108,9 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 	children, holders := map[string][]string{}, map[string][]string{}
 	for _, l := range slices.Concat(links.before, links.places, links.now) {
 		if l.kind == containsEdge && !k.left[l] {
-			children[l.source] = append(children[l.source], l.target)
+			if !left[l.source] {
+				children[l.source] = append(children[l.source], l.target)
+			}
 			holders[l.target] = append(holders[l.target], l.source)
 		}
 	}

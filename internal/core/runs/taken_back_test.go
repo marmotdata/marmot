@@ -89,3 +89,58 @@ func TestWhatAnAssetNamedAttachOnlyHeldGoesWhileAnotherPartIsUnread(t *testing.T
 	assert.Contains(t, left, open)
 	assert.Contains(t, left, plain, "what was in the unread part stays")
 }
+
+// tracked gives a function that runs one pipeline, reading everything but the parts it names, and what the last run recorded can be listed from.
+func tracked(t *testing.T) (run func(sent []CreateAssetInput, links []LineageInput, unread ...NotReadInput), assets asset.Service, recorded func() []string) {
+	t.Helper()
+	db := pgtest.TempDB(t)
+	assets = asset.NewService(asset.NewPostgresRepository(db, recorderStub{}))
+	docs := assetdocs.NewService(assetdocs.NewPostgresRepository(db))
+	s := NewService(NewPostgresRepository(db), assets, lineage.NewService(lineage.NewPostgresRepository(db), assets), nil, docs, recorderStub{})
+	last := ""
+	run = func(sent []CreateAssetInput, links []LineageInput, unread ...NotReadInput) {
+		r, err := s.StartRun(t.Context(), "p", "p", "tester", plugin.RawPluginConfig{})
+		require.NoError(t, err)
+		last = r.ID
+		_, err = s.ProcessEntities(ReadInFull(t.Context()), r.RunID, sent, links, nil, nil, nil, "p", "p", unread...)
+		require.NoError(t, err)
+		require.NoError(t, s.CompleteRun(t.Context(), r.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
+	}
+	recorded = func() (out []string) {
+		entities, _, err := s.ListRunEntities(t.Context(), last, "asset", "", 100, 0)
+		require.NoError(t, err)
+		for _, e := range entities {
+			out = append(out, e.EntityMRN)
+		}
+		return out
+	}
+	return run, assets, recorded
+}
+
+func trackedAsset(m, kind, title string) CreateAssetInput {
+	return CreateAssetInput{Name: title, MRN: &m, Type: kind, Providers: []string{"X"}, AttachOnly: title == ""}
+}
+
+// The run stopped at a limit before it came to folder b, which holds the folder r that is left out and named. What r held goes with it, though b is not sent. When r is itself what holds the unread part, what it held stays.
+func TestWhatAFolderNamedAttachOnlyHeldGoesThoughWhatHeldItIsUnread(t *testing.T) {
+	t.Parallel()
+	const a, x, b, r, secret = "mrn://asset/folder/dropbox/a", "mrn://asset/folder/dropbox/a1", "mrn://asset/folder/dropbox/b", "mrn://asset/folder/dropbox/r", "mrn://asset/file/dropbox/secret"
+	for name, tc := range map[string]struct {
+		under string
+		stays bool
+	}{"another part unread": {x, false}, "it holds the unread part": {r, true}} {
+		t.Run(name, func(t *testing.T) {
+			run, assets, _ := tracked(t)
+			run([]CreateAssetInput{trackedAsset(a, "Folder", "A"), trackedAsset(x, "Folder", "A1"), trackedAsset(b, "Folder", "B"), trackedAsset(r, "Folder", "R"), trackedAsset(secret, "File", "Secret")},
+				[]LineageInput{{Source: a, Target: x, Type: "CONTAINS"}, {Source: b, Target: r, Type: "CONTAINS"}, {Source: r, Target: secret, Type: "CONTAINS"}})
+			const why = "The limit was reached before everything was read."
+			run([]CreateAssetInput{trackedAsset(a, "Folder", "A"), trackedAsset(x, "Folder", "A1"), trackedAsset(r, "Folder", "")},
+				[]LineageInput{{Source: a, Target: x, Type: "CONTAINS"}},
+				NotReadInput{Under: tc.under, Type: "Folder", Reason: why}, NotReadInput{Under: tc.under, Type: "File", Reason: why})
+			left, err := assets.GetByMRNs(t.Context(), []string{r, secret})
+			require.NoError(t, err)
+			assert.NotContains(t, left, r)
+			assert.Equal(t, tc.stays, left[secret] != nil)
+		})
+	}
+}
