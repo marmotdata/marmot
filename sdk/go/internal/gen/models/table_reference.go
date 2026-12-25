@@ -20,6 +20,9 @@ type TableReference struct {
 	// DeclaredIn is the source that declares it, where two list keys of the table.
 	DeclaredIn string `json:"declared_in,omitempty"`
 
+	// ID names the line for turning it off, which one that a source declares has none of.
+	ID string `json:"id,omitempty"`
+
 	// tested
 	Tested string `json:"tested,omitempty"`
 
