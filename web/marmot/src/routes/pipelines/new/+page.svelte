@@ -26,6 +26,7 @@
 	import AllowanceConfirm from '#components/runs/AllowanceConfirm.svelte';
 	import { AllowanceGate } from '#components/runs/allowanceGate.svelte.ts';
 	import { bringIntoView } from '#components/runs/bringIntoView.ts';
+	import { Presses } from '#components/runs/presses.ts';
 	import { ConnectionAnswer } from '#components/runs/connectionAnswer.svelte.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import TierBadge from '#components/settings/plugins/TierBadge.svelte';
@@ -160,6 +161,7 @@
 
 	// A community plugin's private endpoints and local paths are allowed once, when the pipeline is created
 	const gate = new AllowanceGate();
+	let question = $state<HTMLElement>();
 	// The registry tier of each approved community plugin, for its badge in the list
 	let tiers = $state<Record<string, string>>({});
 
@@ -523,10 +525,11 @@
 	}
 
 	const trustedHere = new TrustedHere();
+	const presses = new Presses();
 
 	// One press trusts a certificate nobody vouched for before. The test that follows must meet the same one, and nothing is kept until the pipeline is saved
 	async function trustCertificate(fingerprint: string) {
-		if (testing || saving) return;
+		if (testing || saving || !presses.counts()) return;
 		const { shown } = answer;
 		trustedHere.trust(fingerprint, selectedPluginId);
 		config[CERTIFICATE_FIELD] = fingerprint;
@@ -545,7 +548,7 @@
 
 	// One press gives up the protection the server lacks, for this source only, and tests again
 	async function acceptLessSafe(change: LessSafeSetting) {
-		if (testing || saving) return;
+		if (testing || saving || !presses.counts()) return;
 		const { shown } = answer;
 		const [holder, name] = holderOf(config, change.setting);
 		const before = holder[name];
@@ -716,6 +719,7 @@
 		} else if (step === 'configure') {
 			if (await validateConfig()) step = 'schedule';
 		} else {
+			if (saving || !presses.counts()) return;
 			await create();
 		}
 		window.scrollTo({ top: 0 });
@@ -738,12 +742,17 @@
 			}
 		}
 		saving = true;
+		const focused = document.activeElement;
+		let stopped = false;
 		try {
 			const cleaned = configToCreate(config, selectedPlugin?.config_spec);
 			const here = onStep.signal;
 			// The look starts the plugin, so a community plugin's question comes first
-			if (!(await gate.check(name.trim(), selectedPluginId, cleaned)) || here.aborted) return;
-			if ((await stopsAtTest(cleaned)) || here.aborted) return;
+			stopped = !(await gate.check(name.trim(), selectedPluginId, cleaned));
+			if (stopped) bringIntoView(() => question);
+			if (stopped || here.aborted) return;
+			stopped = await stopsAtTest(cleaned);
+			if (stopped || here.aborted) return;
 			const res = await fetchApi('/ingestion/schedules', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
@@ -787,7 +796,16 @@
 			error = e instanceof Error ? e.message : m.pipelines_error_create();
 		} finally {
 			saving = false;
+			if (stopped) focusAgain(focused);
 		}
+	}
+
+	/** Puts the cursor back where it was before the form was locked, as a locked field or button loses it and the next press of a key would do nothing. */
+	async function focusAgain(el: Element | null) {
+		await tick();
+		if (el && 'updateComplete' in el) await el.updateComplete;
+		if (document.activeElement === document.body && el instanceof HTMLElement)
+			el.focus({ preventScroll: true });
 	}
 
 	onMount(() => {
@@ -899,6 +917,7 @@
 			style="gap: var(--space-12)"
 			aria-label={m.pipelines_form_label({ step: stepLabels[step] })}
 			novalidate
+			{@attach presses.watch}
 			onsubmit={(e) => {
 				e.preventDefault();
 				next();
@@ -1103,7 +1122,7 @@
 					</div>
 				{:else}
 					{#if answer.error || (answer.result && !answer.result.succeeded && !answer.result.timed_out)}
-						{@render tested()}
+						<div {@attach presses.first(answer.result ?? answer.error)}>{@render tested()}</div>
 					{/if}
 					<ScheduleFields
 						bind:cronExpression
@@ -1115,7 +1134,9 @@
 				{/if}
 
 				{#if step === 'schedule' && gate.needs}
-					<AllowanceConfirm needs={gate.needs} />
+					<div bind:this={question} {@attach presses.first(gate.needs)}>
+						<AllowanceConfirm needs={gate.needs} />
+					</div>
 				{/if}
 
 				<hr class="mm-rule" />

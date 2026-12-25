@@ -54,6 +54,7 @@ test('creating a pipeline stops at a server without TLS, and one press goes on w
 	await create(page, 'require');
 	await expect(page.getByText('This server answered without TLS.')).toBeVisible();
 	expect(source.created).toHaveLength(0);
+	await expect(page.getByRole('button', { name: 'Turn off TLS and create pipeline' })).toBeInViewport({ ratio: 1 });
 	await page.getByRole('button', { name: 'Turn off TLS and create pipeline' }).click();
 	await expect.poll(() => source.created).toEqual(['disable']);
 	expect(source.tested).toEqual(['require', 'disable']);
@@ -63,6 +64,7 @@ test('creating again leaves the encryption as it was asked for', async ({ page }
 	const source = await fakeSource(page);
 	await create(page, 'require');
 	await expect(page.getByText('This server answered without TLS.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Turn off TLS and create pipeline' })).toBeInViewport({ ratio: 1 });
 	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
 	await expect.poll(() => source.created).toEqual(['require']);
 });
@@ -73,6 +75,7 @@ test('creating a pipeline stops once at a login the source turned down', async (
 	await expect(page.getByText('password authentication failed')).toBeVisible();
 	await expect(page.getByText('press Create pipeline to create it anyway')).toBeVisible();
 	expect(source.created).toHaveLength(0);
+	await expect(page.getByText('press Create pipeline to create it anyway')).toBeInViewport();
 	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
 	await expect.poll(() => source.created).toEqual(['require']);
 });
@@ -89,8 +92,9 @@ test('a community plugin is not started before the question what it may reach is
 	await create(page, 'require', id);
 	await expect(page.getByTestId('allowance-confirm')).toBeVisible();
 	expect(source.tested).toEqual([]);
+	await expect(page.getByTestId('allowance-confirm')).toBeInViewport({ ratio: 1 });
 	await page.getByRole('button', { name: 'Allow and create pipeline' }).click();
-	await expect(page.getByText('press Create pipeline to create it anyway')).toBeVisible();
+	await expect(page.getByText('press Create pipeline to create it anyway')).toBeInViewport();
 	expect(source.tested).toEqual(['require']);
 	expect(source.created).toHaveLength(0);
 	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
@@ -196,6 +200,7 @@ test('going on without TLS says that the connection is checked, leaves out the d
 	// Without TLS the source never answers
 	await page.route('**/api/v1/ingestion/test-connection', (route) => (route.request().postData()?.includes('"disable"') ? undefined : route.fallback()));
 	await create(page, 'require');
+	await expect(page.getByRole('button', { name: 'Turn off TLS and create pipeline' })).toBeInViewport({ ratio: 1 });
 	await page.getByRole('button', { name: 'Turn off TLS and create pipeline' }).click();
 	await expect(page.getByText('Checking the connection…')).toBeVisible();
 	await expect.poll(() => sent, { timeout: 9000 }).toEqual([['require', false], ['disable', false], ['disable', true]]);
@@ -242,6 +247,7 @@ test('going back while going on without TLS and changing the address shows no an
 		await new Promise((r) => setTimeout(r, 1500));
 		await route.fallback();
 	});
+	await expect(page.getByRole('button', { name: 'Turn off TLS and create pipeline' })).toBeInViewport({ ratio: 1 });
 	await page.getByRole('button', { name: 'Turn off TLS and create pipeline' }).click();
 	await page.getByRole('button', { name: 'Back', exact: true }).click();
 	await page.getByRole('textbox', { name: 'Address' }).fill('other.example.test');
@@ -260,6 +266,7 @@ test('a change of tags or filters does not ask the same source again', async ({ 
 	await include.fill('^shop_');
 	await include.press('Enter');
 	await expect(page.getByText('press Create pipeline to create it anyway')).toBeVisible();
+	await expect(page.getByText('press Create pipeline to create it anyway')).toBeInViewport();
 	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
 	await expect.poll(() => source.created).toHaveLength(1);
 	expect(source.tested).toHaveLength(1);
@@ -274,6 +281,7 @@ test('that the connection is checked is said beside the button pressed', async (
 		await expect(page.getByText('This server answered without TLS.')).toBeVisible();
 		await page.route('**/api/v1/ingestion/test-connection', () => undefined);
 		const go = page.getByRole('button', { name: 'Turn off TLS and create pipeline' });
+		await expect(go).toBeInViewport({ ratio: 1 });
 		await go.click();
 		const words = page.getByText('Checking the connection…');
 		await expect(words).toBeInViewport();
@@ -428,3 +436,118 @@ test('each answer comes into view once, also one with the same words as before',
 		await expect(words).not.toBeInViewport();
 	}
 });
+
+const answersAfter = (page: Page, ms: number) =>
+	page.route('**/api/v1/ingestion/test-connection', async (route) => {
+		await new Promise((r) => setTimeout(r, ms));
+		await route.fallback();
+	});
+
+test('after a stop the keyboard is still on the button, and Enter or the space bar creates the pipeline', async ({ page }) => {
+	for (const key of ['Enter', ' ']) {
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+		const source = await fakeSource(page, refusedLogin);
+		await answersAfter(page, 800);
+		await page.goto(`/pipelines/new?plugin=${PLUGIN}&set.host=kelp.example.test`);
+		await page.getByRole('button', { name: 'Check and continue' }).click();
+		await createButton(page).focus();
+		await page.keyboard.press(key);
+		await expect(page.getByText('password authentication failed')).toBeInViewport();
+		await expect(createButton(page)).toBeFocused();
+		expect(source.created).toHaveLength(0);
+		await page.keyboard.press(key);
+		await expect.poll(() => source.created).toHaveLength(1);
+	}
+});
+
+test('a press begun before the answer was there does not go on, and the next one does at once', async ({ page }) => {
+	const source = await fakeSource(page, refusedLogin);
+	await answersAfter(page, 900);
+	await create(page, 'require');
+	const box = (await createButton(page).boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.mouse.down();
+	await expect(page.getByText('password authentication failed')).toBeVisible();
+	// The finger is still down as the answer comes, and lets go on the button wherever that is by now
+	const after = (await createButton(page).boundingBox())!;
+	await page.mouse.move(after.x + after.width / 2, after.y + after.height / 2);
+	await page.mouse.up();
+	await page.waitForTimeout(500);
+	expect(source.created).toHaveLength(0);
+	// As a screen reader presses it, without a pointer or a key
+	await createButton(page).evaluate((b) => (b as HTMLElement).click());
+	await expect.poll(() => source.created).toHaveLength(1);
+});
+
+test('a press that is the rest of a double one reaches nothing a stop has brought', async ({ page }) => {
+	const second = async (name: string) => {
+		const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.down({ clickCount: 2 });
+		await page.mouse.up({ clickCount: 2 });
+		await page.waitForTimeout(500);
+	};
+	const source = await fakeSource(page);
+	await create(page, 'require');
+	await expect(page.getByText('This server answered without TLS.')).toBeVisible();
+	await second('Turn off TLS and create pipeline');
+	await second('Create pipeline');
+	expect(source.created).toHaveLength(0);
+	await expect(page.getByRole('button', { name: 'Turn off TLS and create pipeline' })).toBeInViewport({ ratio: 1 });
+	await page.getByRole('button', { name: 'Turn off TLS and create pipeline' }).click();
+	await expect.poll(() => source.created).toEqual(['disable']);
+
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+	const id = 'kelp/kelp';
+	await fakeSource(page, undefined, id);
+	let allowed = 0;
+	await page.route('**/api/v1/plugins/community/allowances/needs', (route) => route.fulfill({ json: { needs: [{ kind: 'host', value: 'kelp.example.test' }], private_hosts_allowed: true } }));
+	await page.route('**/api/v1/plugins/community/allowances', (route) => { allowed++; return route.fulfill({ json: {} }); });
+	await create(page, 'disable', id);
+	await expect(page.getByTestId('allowance-confirm')).toBeVisible();
+	await second('Allow and create pipeline');
+	expect(allowed).toBe(0);
+	await expect(page.getByTestId('allowance-confirm')).toBeInViewport({ ratio: 1 });
+	await page.getByRole('button', { name: 'Allow and create pipeline' }).click();
+	await expect.poll(() => allowed).toBe(1);
+});
+
+test('the question before a community plugin comes into view on a small screen, and one press answers it', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 640 });
+	const id = 'kelp/kelp';
+	const source = await fakeSource(page, undefined, id);
+	await page.route('**/api/v1/plugins/community/allowances/needs', (route) => route.fulfill({ json: { needs: [{ kind: 'host', value: 'kelp.example.test' }], private_hosts_allowed: true } }));
+	await page.route('**/api/v1/plugins/community/allowances', (route) => route.fulfill({ json: {} }));
+	await create(page, 'disable', id);
+	await expect(page.getByTestId('allowance-confirm')).toBeInViewport({ ratio: 1 });
+	await page.getByRole('button', { name: 'Allow and create pipeline' }).click();
+	await expect.poll(() => source.created).toHaveLength(1);
+});
+
+for (const width of [1440, 390]) {
+	test(`a link is typed in one go below an answer, and the page stays where it is, at ${width} px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 640 });
+		const source = await fakeSource(page, refusedLogin);
+		let links: unknown;
+		page.on('request', (r) => {
+			if (r.method() === 'POST' && r.url().endsWith('/ingestion/schedules')) links = (r.postDataJSON() as { config: Record<string, unknown> }).config.external_links;
+		});
+		await create(page, 'disable');
+		await expect(page.getByText('password authentication failed')).toBeInViewport();
+		await createButton(page).scrollIntoViewIfNeeded();
+		const name = page.getByRole('textbox', { name: 'Name 1' });
+		await name.click();
+		await page.waitForTimeout(300);
+		const before = (await name.boundingBox())!.y;
+		await page.keyboard.type('wiki', { delay: 60 });
+		await page.waitForTimeout(300);
+		await expect(name).toHaveValue('wiki');
+		await expect(name).toBeFocused();
+		expect(Math.abs((await name.boundingBox())!.y - before)).toBeLessThan(40);
+		await page.keyboard.press('Tab');
+		await page.keyboard.type('https://wiki.example.test', { delay: 20 });
+		await createButton(page).click();
+		await expect.poll(() => source.created).toHaveLength(1);
+		expect(links).toEqual([{ name: 'wiki', url: 'https://wiki.example.test' }]);
+	});
+}

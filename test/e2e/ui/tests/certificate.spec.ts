@@ -101,6 +101,7 @@ test('creating a pipeline without a test stops at the certificate once', async (
 	await page.getByRole('button', { name: 'Create pipeline' }).click();
 	await expect(page.getByText('Is this your Kelp?')).toBeVisible();
 	expect(source.created).toHaveLength(0);
+	await expect(trust(page)).toBeInViewport({ ratio: 1 });
 	await trust(page).click();
 	await expect.poll(() => source.created.length).toBe(1);
 	expect(source.created[0]).toMatchObject({ config: { certificate_fingerprint: FIRST, token: SECRET } });
@@ -112,6 +113,7 @@ test('creating again without trusting saves the pipeline and trusts nothing', as
 	await page.getByRole('button', { name: 'Check and continue' }).click();
 	await page.getByRole('button', { name: 'Create pipeline' }).click();
 	await expect(trust(page)).toBeVisible();
+	await expect(trust(page)).toBeInViewport({ ratio: 1 });
 	await page.getByRole('button', { name: 'Create pipeline' }).click();
 	await expect.poll(() => source.created.length).toBe(1);
 	expect((source.created[0].config as Record<string, unknown>).certificate_fingerprint || '').toBe('');

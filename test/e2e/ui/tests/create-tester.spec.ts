@@ -171,6 +171,7 @@ test('the TLS button does nothing while the first press is saving', async ({ pag
 	await create(page).click();
 	const go = page.getByRole('button', { name: 'Turn off TLS and create pipeline' });
 	await expect(go).toBeVisible();
+	await expect(go).toBeInViewport({ ratio: 1 });
 	await create(page).click();
 	await expect.poll(() => s.created.length).toBe(1);
 	await go.click({ force: true, timeout: 1500 }).catch(() => {});
@@ -186,6 +187,7 @@ test('the TLS button pressed twice, and then Back while it tests', async ({ page
 	let s = await fake(page, (tls) => (tls === 'false' ? OK : PLAIN), 300, 500);
 	await toLast(page);
 	await create(page).click();
+	await expect(page.getByRole('button', { name: 'Turn off TLS and create pipeline' })).toBeInViewport({ ratio: 1 });
 	await page.getByRole('button', { name: 'Turn off TLS and create pipeline' }).dblclick();
 	await wait(2000);
 	expect(s.created.map((c) => (c.config as { tls: string }).tls)).toEqual(['false']);
@@ -193,6 +195,7 @@ test('the TLS button pressed twice, and then Back while it tests', async ({ page
 	s = await fake(page, (tls) => (tls === 'false' ? OK : PLAIN), 1500);
 	await toLast(page);
 	await create(page).click();
+	await expect(page.getByRole('button', { name: 'Turn off TLS and create pipeline' })).toBeInViewport({ ratio: 1 });
 	await page.getByRole('button', { name: 'Turn off TLS and create pipeline' }).click();
 	await expect.poll(() => s.looks).toBe(2);
 	await page.getByRole('button', { name: 'Back', exact: true }).click();
