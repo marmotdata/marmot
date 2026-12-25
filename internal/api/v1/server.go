@@ -679,8 +679,11 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 			var err error
 			esClient, err = elasticsearch.NewClient(esConfig)
 			answers := err == nil && esClient.Healthy(context.Background())
+			if err == nil {
+				err = searchRepo.ListUnsent(context.Background(), true)
+			}
 			if err == nil && !answers {
-				// It may miss changes that no server could send it. A reindex, once it answers, fills it and clears the mark.
+				// Whether it was ever filled is unknown. A reindex, once it answers, fills it and clears the mark.
 				err = searchRepo.MarkMissed(context.Background())
 			}
 			if err != nil {
@@ -712,7 +715,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 				glossarySvc.SetSearchObserver(syncSvc)
 				teamSvc.SetSearchObserver(syncSvc)
 				dataProductSvc.SetSearchObserver(syncSvc)
-				docsSvc.SetSearchObserver(&docsSearchSyncAdapter{syncSvc: syncSvc, assetSvc: assetSvc})
+				docsSvc.SetSearchObserver(docsSearchSyncAdapter{syncSvc})
 
 				reindexer = searchService.NewReindexer(esClient, searchRepo, esConfig.BulkSize)
 				reindexBroadcaster := websocket.NewSearchReindexBroadcaster(wsHub)
@@ -738,6 +741,8 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 				}
 			}
 		}
+	} else if err := searchRepo.ListUnsent(context.Background(), false); err != nil {
+		log.Warn().Err(err).Msg("Failed to empty the list of changes for a search index that is no longer used")
 	}
 
 	// Data queries: a queryable source is an ingestion source with querying switched
@@ -1966,22 +1971,11 @@ func (n *docsMentionNotifier) handleTeamMention(ctx context.Context, mention doc
 
 // docsSearchSyncAdapter adapts IndexSyncService to docs.SearchObserver.
 type docsSearchSyncAdapter struct {
-	syncSvc  *searchService.IndexSyncService
-	assetSvc asset.Service
+	*searchService.IndexSyncService
 }
 
-func (a *docsSearchSyncAdapter) OnDocChanged(ctx context.Context, entityType docsService.EntityType, entityID string) {
-	switch entityType {
-	case docsService.EntityTypeAsset:
-		asst, err := a.assetSvc.GetByMRN(ctx, entityID)
-		if err != nil || asst == nil {
-			log.Warn().Err(err).Str("entity_id", entityID).Msg("Failed to resolve asset for search sync")
-			return
-		}
-		a.syncSvc.OnEntityChanged(ctx, string(entityType), asst.ID)
-	default:
-		a.syncSvc.OnEntityChanged(ctx, string(entityType), entityID)
-	}
+func (a docsSearchSyncAdapter) OnDocChanged(ctx context.Context, entityType docsService.EntityType, entityID string) {
+	a.OnEntityChanged(ctx, string(entityType), entityID)
 }
 
 type responseWriter struct {

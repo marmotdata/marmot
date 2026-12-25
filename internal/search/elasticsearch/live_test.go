@@ -166,7 +166,7 @@ func TestAnIndexOfAnEarlierReleaseKeepsAnswering(t *testing.T) {
 	current, err := c.Current(t.Context())
 	require.NoError(t, err)
 	assert.False(t, current, "it has the fields and not yet what goes in them")
-	require.NoError(t, c.Index(t.Context(), table("fct_windmills_repairs", "", "", "id")))
+	require.NoError(t, c.BulkIndex(t.Context(), []search.SearchDocument{table("fct_windmills_repairs", "", "", "id")}))
 	c.refresh(t)
 
 	assert.Equal(t, []string{"windmills", "fct_windmills_repairs"}, found(t, c, search.Filter{Query: "windmills"}))
@@ -200,16 +200,16 @@ func TestTheNewestVersionStaysWhateverArrivesLast(t *testing.T) {
 		doc.Version = version
 		return doc
 	}
-	require.NoError(t, c.Index(t.Context(), read(20, "falcons")))
+	require.NoError(t, c.BulkIndex(t.Context(), []search.SearchDocument{read(20, "falcons")}))
 	require.NoError(t, c.BulkIndex(t.Context(), []search.SearchDocument{read(10, "herons")}), "a batch that was read before")
-	require.NoError(t, c.Delete(t.Context(), "asset", "orders", 10))
+	require.NoError(t, c.BulkDelete(t.Context(), []search.EntityRef{{Type: "asset", ID: "orders"}, {Type: "asset", ID: "none"}}, 10))
 	c.refresh(t)
 	assert.Equal(t, []string{"orders"}, found(t, c, search.Filter{Query: "falcons"}))
-	require.NoError(t, c.Delete(t.Context(), "asset", "orders", 30))
+	require.NoError(t, c.BulkDelete(t.Context(), []search.EntityRef{{Type: "asset", ID: "orders"}, {Type: "asset", ID: "none"}}, 30))
 	require.NoError(t, c.BulkIndex(t.Context(), []search.SearchDocument{read(20, "falcons")}), "a batch that was read before the deletion")
 	c.refresh(t)
 	assert.Empty(t, found(t, c, search.Filter{Query: "falcons"}))
-	require.NoError(t, c.Index(t.Context(), read(40, "falcons")))
+	require.NoError(t, c.BulkIndex(t.Context(), []search.SearchDocument{read(40, "falcons")}))
 	c.refresh(t)
 	assert.Equal(t, []string{"orders"}, found(t, c, search.Filter{Query: "falcons"}))
 }
@@ -226,7 +226,7 @@ func TestAnIndexDeletedWhileMarmotRunsIsMadeAgain(t *testing.T) {
 
 	doc := table("orders", "", "", "")
 	doc.URLPath = "/discover/table/pg/orders"
-	require.NoError(t, c.Index(t.Context(), doc), "a save makes Elasticsearch create one of its own")
+	require.NoError(t, c.BulkIndex(t.Context(), []search.SearchDocument{doc}), "a save makes Elasticsearch create one of its own")
 	current, err = c.Current(t.Context())
 	require.NoError(t, err)
 	assert.False(t, current)

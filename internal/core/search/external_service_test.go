@@ -21,7 +21,7 @@ type mockIndexer struct {
 
 func (m *mockIndexer) Index(ctx context.Context, doc SearchDocument) error       { return nil }
 func (m *mockIndexer) BulkIndex(ctx context.Context, docs []SearchDocument) error { return nil }
-func (m *mockIndexer) Delete(ctx context.Context, entityType, entityID string, version int64) error {
+func (m *mockIndexer) BulkDelete(context.Context, []EntityRef, int64) error {
 	return nil
 }
 func (m *mockIndexer) Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, error) {
@@ -253,14 +253,21 @@ func TestExternalSearchService_NameSortStaysOnIndexer(t *testing.T) {
 	}
 }
 
+func oneDocument(t *testing.T, repo *PostgresRepository, id string) *SearchDocument {
+	t.Helper()
+	docs, err := repo.searchDocuments(t.Context(), ` WHERE si.type = 'asset' AND si.entity_id = $1`, id)
+	require.NoError(t, err)
+	require.Len(t, docs, 1)
+	return &docs[0]
+}
+
 func TestExternalIndexGetsWhatIsSaidOfAnAsset(t *testing.T) {
 	db := pgtest.TempDB(t)
 	commented(t, db, "s1", "inv_hdr", "", `{"comment": "Invoices, one row each"}`, "columns", `[{"column_name":"st","comment":"2 is overdue"}]`)
 	_, err := db.Exec(t.Context(), `INSERT INTO asset_field_annotations (asset_id, field_path, description) VALUES ('s1', 'st', 'Three means lapsed')`)
 	require.NoError(t, err)
 
-	doc, err := NewPostgresRepository(db, quietRecorder{}).GetSearchDocument(t.Context(), "asset", "s1")
-	require.NoError(t, err)
+	doc := oneDocument(t, NewPostgresRepository(db, quietRecorder{}), "s1")
 	assert.Equal(t, "Invoices, one row each", doc.Metadata["comment"])
 	assert.Equal(t, []string{"st", "2", "is", "overdue", "Three", "means", "lapsed"}, strings.Fields(doc.Columns))
 }
@@ -284,8 +291,7 @@ func TestExternalIndexGetsColumnsAndResultsNameThem(t *testing.T) {
 	scanned, err := repo.ScanSearchDocuments(t.Context(), "", "", 10)
 	require.NoError(t, err)
 	require.Len(t, scanned, 2)
-	one, err := repo.GetSearchDocument(t.Context(), "asset", "a1")
-	require.NoError(t, err)
+	one := oneDocument(t, repo, "a1")
 	assert.Greater(t, one.Version, scanned[0].Version, "a later read is a later version")
 	one.Version = scanned[0].Version
 	assert.Equal(t, scanned[0], *one)
@@ -297,9 +303,6 @@ func TestExternalIndexGetsColumnsAndResultsNameThem(t *testing.T) {
 	next, err := repo.ScanSearchDocuments(t.Context(), "asset", "a1", 10)
 	require.NoError(t, err)
 	assert.Len(t, next, 1)
-	gone, err := repo.GetSearchDocument(t.Context(), "asset", "none")
-	require.NoError(t, err)
-	assert.Nil(t, gone)
 
 	indexer := &mockIndexer{searchFunc: func(context.Context, Filter) ([]*Result, int, *Facets, error) {
 		return []*Result{{Type: ResultTypeAsset, ID: "a1", Name: "suppliers"}}, 1, &Facets{}, nil

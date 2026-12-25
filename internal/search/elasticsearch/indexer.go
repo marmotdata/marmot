@@ -49,34 +49,6 @@ func statusOf(answer opensearchapi.Inspect) int {
 // newestWins has the index keep the document of the latest version, whatever the order they arrive in. A write that comes too late is answered with a conflict, which is no failure.
 const newestWins = "external_gte"
 
-// Index indexes a single document.
-func (c *Client) Index(ctx context.Context, doc search.SearchDocument) error {
-	body, err := json.Marshal(documentToMap(doc))
-	if err != nil {
-		return fmt.Errorf("marshaling document %s:%s: %w", doc.Type, doc.EntityID, err)
-	}
-
-	version := int(doc.Version)
-	resp, err := c.es.Index(ctx, opensearchapi.IndexReq{
-		Index:      c.index,
-		DocumentID: docID(doc.Type, doc.EntityID),
-		Body:       bytes.NewReader(body),
-		Params:     opensearchapi.IndexParams{Version: &version, VersionType: newestWins},
-	})
-	if err != nil {
-		status := 0
-		if resp != nil {
-			status = statusOf(resp.Inspect())
-		}
-		if status == http.StatusConflict {
-			return nil
-		}
-		return fmt.Errorf("indexing document %s:%s: %w", doc.Type, doc.EntityID, failure(status, err))
-	}
-
-	return nil
-}
-
 // BulkIndex indexes multiple documents using the bulk API, in smaller parts when they are too large for one request.
 func (c *Client) BulkIndex(ctx context.Context, docs []search.SearchDocument) error {
 	if len(docs) == 0 {
@@ -102,63 +74,67 @@ func (c *Client) BulkIndex(ctx context.Context, docs []search.SearchDocument) er
 		buf.WriteByte('\n')
 	}
 
-	res, err := c.es.Bulk(ctx, opensearchapi.BulkReq{
-		Index: c.index,
-		Body:  &buf,
-	})
+	status, err := c.bulk(ctx, &buf)
+	if status == http.StatusRequestEntityTooLarge && len(docs) > 1 {
+		half := len(docs) / 2
+		return errors.Join(c.BulkIndex(ctx, docs[:half]), c.BulkIndex(ctx, docs[half:]))
+	}
 	if err != nil {
-		status := 0
-		if res != nil {
-			status = statusOf(res.Inspect())
-		}
-		if status == http.StatusRequestEntityTooLarge && len(docs) > 1 {
-			half := len(docs) / 2
-			return errors.Join(c.BulkIndex(ctx, docs[:half]), c.BulkIndex(ctx, docs[half:]))
-		}
 		return fmt.Errorf("bulk indexing: %w", failure(status, err))
 	}
-
-	if res.Errors {
-		var failed []string
-		worst := http.StatusBadRequest
-		for _, item := range res.Items {
-			for _, op := range item {
-				if op.Error == nil || op.Status == http.StatusConflict {
-					continue
-				}
-				failed = append(failed, fmt.Sprintf("%s: %s", op.ID, op.Error.Reason))
-				if !isRefusal(op.Status) {
-					worst = op.Status
-				}
-			}
-		}
-		if len(failed) > 0 {
-			return failure(worst, fmt.Errorf("bulk indexing completed with errors: %s", strings.Join(failed, "; ")))
-		}
-	}
-
 	return nil
 }
 
-// Delete removes a document from the index, unless it has a later version. One that is not there is a success.
-func (c *Client) Delete(ctx context.Context, entityType, entityID string, version int64) error {
-	at := int(version)
-	resp, err := c.es.Document.Delete(ctx, opensearchapi.DocumentDeleteReq{
-		Index:      c.index,
-		DocumentID: docID(entityType, entityID),
-		Params:     opensearchapi.DocumentDeleteParams{Version: &at, VersionType: newestWins},
-	})
+// bulk sends one bulk request. The status of an error is that of the answer, or of the item that is worth sending again when there is one.
+func (c *Client) bulk(ctx context.Context, body *bytes.Buffer) (int, error) {
+	res, err := c.es.Bulk(ctx, opensearchapi.BulkReq{Index: c.index, Body: body})
 	if err != nil {
-		status := 0
-		if resp != nil {
-			status = statusOf(resp.Inspect())
+		if res == nil {
+			return 0, err
 		}
-		if status == http.StatusNotFound || status == http.StatusConflict {
-			return nil
-		}
-		return fmt.Errorf("deleting document %s:%s: %w", entityType, entityID, failure(status, err))
+		return statusOf(res.Inspect()), err
 	}
+	if !res.Errors {
+		return http.StatusOK, nil
+	}
+	var failed []string
+	worst := http.StatusBadRequest
+	for _, item := range res.Items {
+		for _, op := range item {
+			if op.Error == nil || op.Status == http.StatusConflict {
+				continue
+			}
+			failed = append(failed, fmt.Sprintf("%s: %s", op.ID, op.Error.Reason))
+			if !isRefusal(op.Status) {
+				worst = op.Status
+			}
+		}
+	}
+	if len(failed) == 0 {
+		return http.StatusOK, nil
+	}
+	return worst, fmt.Errorf("completed with errors: %s", strings.Join(failed, "; "))
+}
 
+// BulkDelete removes documents from the index, unless it has a later version. One that is not there is a success.
+func (c *Client) BulkDelete(ctx context.Context, refs []search.EntityRef, version int64) error {
+	if len(refs) == 0 {
+		return nil
+	}
+	var buf bytes.Buffer
+	for _, ref := range refs {
+		meta, err := json.Marshal(map[string]any{
+			"delete": map[string]any{"_id": docID(ref.Type, ref.ID), "version": version, "version_type": newestWins},
+		})
+		if err != nil {
+			return fmt.Errorf("marshaling the deletion of %s:%s: %w", ref.Type, ref.ID, err)
+		}
+		buf.Write(meta)
+		buf.WriteByte('\n')
+	}
+	if status, err := c.bulk(ctx, &buf); err != nil {
+		return fmt.Errorf("deleting documents: %w", failure(status, err))
+	}
 	return nil
 }
 

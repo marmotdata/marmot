@@ -54,11 +54,6 @@ func (h *heldIndexer) Entities(_ context.Context, after *EntityRef, limit int) (
 	return slices.Clone(h.held[from:min(from+limit, len(h.held))]), nil
 }
 
-func (h *heldIndexer) Delete(_ context.Context, kind, id string, _ int64) error {
-	h.deleted = append(h.deleted, kind+":"+id)
-	return nil
-}
-
 func TestAnIndexIsMendedByItselfOnce(t *testing.T) {
 	db := pgtest.TempDB(t)
 	_, err := db.Exec(t.Context(), `

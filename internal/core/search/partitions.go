@@ -62,38 +62,6 @@ func (r *PostgresRepository) foldFor(ctx context.Context, searchQuery string, fi
 	return asset.NewFold(AskedName(searchQuery), parsedQuery.ExactNames(), found), nil
 }
 
-// SendPartitions gives the documents of up to limit tables that became or ceased to be a partition to send, and remembers that they were sent unless it fails or they changed again meanwhile. It returns how many there were.
-func (r *PostgresRepository) SendPartitions(ctx context.Context, limit int, send func([]SearchDocument) error) (int, error) {
-	rows, err := r.db.Query(ctx, `SELECT asset_id, own || ' ' || tables::text FROM asset_partitions WHERE NOT sent ORDER BY asset_id LIMIT $1`, limit)
-	if err != nil {
-		return 0, fmt.Errorf("looking for changed partitions: %w", err)
-	}
-	var ids, tables []string
-	var id, in string
-	if _, err := pgx.ForEachRow(rows, []any{&id, &in}, func() error {
-		ids, tables = append(ids, id), append(tables, in)
-		return nil
-	}); err != nil {
-		return 0, fmt.Errorf("reading changed partitions: %w", err)
-	}
-	if len(ids) == 0 {
-		return 0, nil
-	}
-	docs, err := r.searchDocuments(ctx, ` WHERE si.type = 'asset' AND si.entity_id = ANY($1)`, ids)
-	if err != nil {
-		return 0, err
-	}
-	if err := send(docs); err != nil {
-		return 0, err
-	}
-	if _, err := r.db.Exec(ctx, `
-		UPDATE asset_partitions p SET sent = TRUE FROM unnest($1::text[], $2::text[]) AS told(id, tables)
-		WHERE p.asset_id = told.id AND p.own || ' ' || p.tables::text = told.tables`, ids, tables); err != nil {
-		return 0, fmt.Errorf("remembering which partitions the index has: %w", err)
-	}
-	return len(ids), nil
-}
-
 // enrichPartitions says of a partitioned table how many partitions hold its rows.
 func (r *PostgresRepository) enrichPartitions(ctx context.Context, results []*Result, assetIDs []string) {
 	rows, err := r.db.Query(ctx, `

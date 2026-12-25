@@ -141,12 +141,13 @@ func TestPartitionsAreKeptAsTheCatalogChanges(t *testing.T) {
 func TestTheIndexIsToldOfPartitionsOnce(t *testing.T) {
 	ctx := context.Background()
 	db := pgtest.TempDB(t)
-	seedPartitions(t, db)
 	repo := NewPostgresRepository(db, quietRecorder{})
+	require.NoError(t, repo.ListUnsent(ctx, true))
+	seedPartitions(t, db)
 	send := func(fail error) map[string][]string {
 		t.Helper()
 		got := map[string][]string{}
-		_, err := repo.SendPartitions(ctx, 100, func(docs []SearchDocument) error {
+		_, err := repo.SendUnsent(ctx, 100, func(docs []SearchDocument, _ []EntityRef, _ int64) error {
 			for _, d := range docs {
 				got[d.EntityID] = d.PartitionOf
 			}
@@ -155,14 +156,14 @@ func TestTheIndexIsToldOfPartitionsOnce(t *testing.T) {
 		require.ErrorIs(t, err, fail)
 		return got
 	}
-	assert.Len(t, send(ErrIndexUnavailable), 26, "the index does not answer")
+	assert.Len(t, send(ErrIndexUnavailable), 28, "the index does not answer")
 	assert.Empty(t, send(ErrIndexUnavailable)["payment_y2026_03"], "it has a tag of its own")
 	assert.Equal(t, []string{"payment_y2025", "payment"}, send(nil)["payment_y2025_01"])
 	assert.Empty(t, send(nil))
 
 	_, err := db.Exec(ctx, `DELETE FROM lineage_edges WHERE target_mrn LIKE '%.payment_y2025_01'`)
 	require.NoError(t, err)
-	assert.Equal(t, map[string][]string{"payment_y2025_01": {}}, send(nil), "a partition no more")
+	assert.Equal(t, map[string][]string{"payment_y2025_01": nil}, send(nil), "a partition no more")
 	_, err = db.Exec(ctx, `UPDATE lineage_edges SET type = 'CONTAINS'`)
 	require.NoError(t, err)
 	assert.Empty(t, send(nil), "a run that changes nothing")

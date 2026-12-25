@@ -18,10 +18,6 @@ type scanningRepo struct {
 	count int
 }
 
-func (r *scanningRepo) GetSearchDocument(ctx context.Context, entityType, entityID string) (*SearchDocument, error) {
-	return nil, nil
-}
-
 func (r *scanningRepo) ScanSearchDocuments(ctx context.Context, afterType, afterID string, limit int) ([]SearchDocument, error) {
 	// Find start position
 	start := 0

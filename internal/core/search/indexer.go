@@ -31,7 +31,7 @@ type SearchDocument struct {
 	Version int64
 }
 
-// ErrIndexUnavailable is a write that failed because the index was not there to take it, not because it refused the document. The change is missing from the index until a reindex.
+// ErrIndexUnavailable is a write that failed because the index was not there to take it, not because it refused the document. The change is worth sending again.
 var ErrIndexUnavailable = errors.New("search index unavailable")
 
 // EntityRef names an entry of the search index.
@@ -42,10 +42,9 @@ type EntityRef struct {
 
 // SearchIndexer defines the interface for external search backends.
 type SearchIndexer interface {
-	Index(ctx context.Context, doc SearchDocument) error
 	BulkIndex(ctx context.Context, docs []SearchDocument) error
-	// Delete removes an entry, unless the index has a document of a later version.
-	Delete(ctx context.Context, entityType, entityID string, version int64) error
+	// BulkDelete removes entries, unless the index has a document of a later version.
+	BulkDelete(ctx context.Context, refs []EntityRef, version int64) error
 	Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, error)
 	Healthy(ctx context.Context) bool
 	CreateIndex(ctx context.Context) error

@@ -82,7 +82,7 @@ type CountKey struct{ Dimension, Key string }
 func (r *PostgresRepository) foldedCounts(ctx context.Context) (map[CountKey]int, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT a.type, a.providers, a.tags, count(*) FROM asset_partitions p JOIN assets a ON a.id = p.asset_id
-		WHERE NOT p.own AND p.tables <> '{}' GROUP BY 1, 2, 3`)
+		WHERE NOT p.own GROUP BY 1, 2, 3`)
 	if err != nil {
 		return nil, fmt.Errorf("counting partitions: %w", err)
 	}

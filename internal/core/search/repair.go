@@ -14,7 +14,7 @@ const RepairInterval = time.Minute
 // maxRepairWait is the longest that a server waits after reindexes that failed one after another.
 const maxRepairWait = time.Hour
 
-// Repairer runs a reindex by itself when the external index missed a change while it did not answer, or when no reindex by this release has filled it yet, as after an upgrade or when it is new or was deleted. Run it on one server at a time.
+// Repairer runs a reindex by itself when the external index may miss changes that search_unsent does not list, as when a server started while it did not answer, or when no reindex by this release has filled it yet, as after an upgrade or when it is new or was deleted. Run it on one server at a time.
 type Repairer struct {
 	indexer   SearchIndexer
 	repo      IndexRepository
@@ -49,7 +49,7 @@ func (r *Repairer) Run(ctx context.Context) error {
 		}
 		log.Info().Msg("The search index is new or was filled by an earlier release, reindexing")
 	} else {
-		log.Info().Msg("The search index answers again after it missed changes, reindexing")
+		log.Info().Msg("The search index may miss changes from before, reindexing")
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, time.Hour)

@@ -193,12 +193,10 @@ func (r *Reindexer) removeLeftovers(ctx context.Context) (int, error) {
 		if err != nil {
 			return removed, err
 		}
-		for _, ref := range gone {
-			if err := r.indexer.Delete(ctx, ref.Type, ref.ID, version); err != nil {
-				return removed, err
-			}
-			removed++
+		if err := r.indexer.BulkDelete(ctx, gone, version); err != nil {
+			return removed, err
 		}
+		removed += len(gone)
 		after = &held[len(held)-1]
 	}
 }

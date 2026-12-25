@@ -3,112 +3,139 @@ package search
 import (
 	"context"
 	"errors"
-	"hash/fnv"
 	"sync"
 	"time"
 
-	"github.com/rs/zerolog/log"
-
 	"github.com/marmotdata/marmot/internal/fault"
+	"github.com/rs/zerolog/log"
 )
 
-// SearchObserver is notified when non-asset entities change.
+// SearchObserver is notified when entities change.
 type SearchObserver interface {
 	OnEntityChanged(ctx context.Context, entityType, entityID string)
 	OnEntityDeleted(ctx context.Context, entityType, entityID string)
 }
 
-// IndexSyncService keeps an external search index in sync with the
-// search_index table. It implements SearchObserver for all entity types
-// and is wired as an asset observer adapter in server.go.
+// IndexSyncService sends an external search index what changed. Postgres lists each change in search_unsent, in the change's own transaction, so an index that takes no writes gets it later and so does one whose server was killed. It is a SearchObserver only so as not to wait for the next look at the list.
 type IndexSyncService struct {
-	indexer SearchIndexer
-	repo    IndexRepository
-	// turns bounds how many entities are read and sent at once, since a pipeline can save thousands. An entity always has the same turn, so that its changes go one after another.
-	turns    [syncsAtOnce]sync.Mutex
+	indexer  SearchIndexer
+	repo     IndexRepository
 	stopWait time.Duration
+	// checkEvery is how often it sees to it that changes are listed.
+	checkEvery time.Duration
+	// wake holds one token at most, as one look finds all that changed.
+	wake chan struct{}
 
-	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 }
 
 // IndexRepository provides read access to the search_index table for syncing.
 type IndexRepository interface {
-	GetSearchDocument(ctx context.Context, entityType, entityID string) (*SearchDocument, error)
 	ScanSearchDocuments(ctx context.Context, afterType, afterID string, limit int) ([]SearchDocument, error)
 	CountSearchDocuments(ctx context.Context) (int, error)
 	// Version is the version of what is read from now on; see SearchDocument.
 	Version(ctx context.Context) (int64, error)
 	// WithoutDocument returns those of the entries that have no row in search_index.
 	WithoutDocument(ctx context.Context, refs []EntityRef) ([]EntityRef, error)
-	// MarkMissed remembers that the external index missed a change. Missed returns the mark of the last one, empty when there is none, and ClearMissed forgets it unless another came since.
+	// MarkMissed remembers that the external index needs a reindex. Missed returns the mark of the last one, empty when there is none, and ClearMissed forgets it unless another came since.
 	MarkMissed(ctx context.Context) error
 	Missed(ctx context.Context) (string, error)
 	ClearMissed(ctx context.Context, mark string) error
-	// SendPartitions sends the documents of tables whose place as a partition changed, and returns how many there were.
-	SendPartitions(ctx context.Context, limit int, send func([]SearchDocument) error) (int, error)
+	// ListUnsent has changes listed for SendUnsent from now on, and marks that the index needs a reindex when they were not.
+	ListUnsent(ctx context.Context, on bool) error
+	// SendUnsent sends what changed since the index was last told, and returns how many changes that were.
+	SendUnsent(ctx context.Context, limit int, send func(docs []SearchDocument, gone []EntityRef, version int64) error) (int, error)
 }
 
-const syncsAtOnce = 8
-
-// Lineage says what is a partition and is saved after the assets, so the index is told by looking for changes every partitionsEvery.
 const (
-	partitionsEvery  = 5 * time.Second
-	partitionsAtOnce = 500
+	// unsentEvery is how often the list is looked at without being woken, for changes that no observer hears of and those of a server that stopped.
+	unsentEvery  = 5 * time.Second
+	unsentAtOnce = 500
+	// maxUnsentWait is the longest wait after an index that took nothing several times.
+	maxUnsentWait = time.Minute
+	sendTimeout   = time.Minute
+	seeingFailed  = "Failed to see that changes are listed for the search index"
 )
 
 // NewIndexSyncService creates a new sync service.
 func NewIndexSyncService(indexer SearchIndexer, repo IndexRepository) *IndexSyncService {
-	return &IndexSyncService{
-		indexer: indexer,
-		repo:    repo,
-
-		stopWait: 5 * time.Second,
-	}
+	return &IndexSyncService{indexer: indexer, repo: repo, stopWait: 5 * time.Second, checkEvery: unsentEvery, wake: make(chan struct{}, 1)}
 }
 
-// Start begins processing sync events.
+// Start begins sending changes.
 func (s *IndexSyncService) Start(ctx context.Context) {
-	s.ctx, s.cancel = context.WithCancel(ctx) //nolint:gosec // G118: cancel is called in Stop()
+	ctx, s.cancel = context.WithCancel(ctx) //nolint:gosec // G118: cancel is called in Stop()
 	s.wg.Go(func() {
-		tick := time.NewTicker(partitionsEvery)
-		defer tick.Stop()
+		wait, checked := unsentEvery, time.Now()
 		for {
+			next := time.NewTimer(wait)
+			wake := s.wake
+			if wait > unsentEvery {
+				// An index that takes nothing is not asked again for each save
+				wake = nil
+			}
 			select {
-			case <-s.ctx.Done():
+			case <-ctx.Done():
+				next.Stop()
 				return
-			case <-tick.C:
-				s.syncPartitions(s.ctx)
+			case <-wake:
+				next.Stop()
+			case <-next.C:
+			}
+			// A server that starts without the index in its config ends the list, also when others still use it
+			if time.Since(checked) >= s.checkEvery {
+				checked = time.Now()
+				if err := fault.Try(nil, seeingFailed, func() error { return s.repo.ListUnsent(ctx, true) }); err != nil && ctx.Err() == nil {
+					log.Warn().Err(err).Msg(seeingFailed)
+				}
+			}
+			if err := fault.Try(nil, "Failed to send changes to the search index", func() error { return s.sendUnsent(ctx) }); err == nil {
+				wait = unsentEvery
+			} else if ctx.Err() == nil {
+				wait = min(2*wait, maxUnsentWait)
+				log.Warn().Err(err).Dur("again_in", wait).Msg("The search index did not take the latest changes, they are sent again")
 			}
 		}
 	})
 }
 
-// syncPartitions sends the index what became or ceased to be a partition. What it does not take for want of an answer is sent again the next time.
-func (s *IndexSyncService) syncPartitions(ctx context.Context) {
-	defer fault.Caught(nil, "Failed to send partitions to the search index")
+// sendUnsent sends the index all that changed, until it takes no more.
+func (s *IndexSyncService) sendUnsent(ctx context.Context) error {
 	for {
-		sent, err := s.repo.SendPartitions(ctx, partitionsAtOnce, func(docs []SearchDocument) error {
-			err := s.indexer.BulkIndex(ctx, docs)
-			if err != nil && !errors.Is(err, ErrIndexUnavailable) {
-				log.Warn().Err(err).Msg("The search index refused a partition")
-				return nil
+		sent, err := s.repo.SendUnsent(ctx, unsentAtOnce, func(docs []SearchDocument, gone []EntityRef, version int64) error {
+			ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+			defer cancel()
+			if err := s.index(ctx, docs); err != nil {
+				return err
 			}
-			return err
+			return taken(s.indexer.BulkDelete(ctx, gone, version))
 		})
-		if err != nil && ctx.Err() == nil {
-			log.Warn().Err(err).Msg("Failed to send partitions to the search index, trying again")
-		}
-		if err != nil || sent < partitionsAtOnce {
-			return
+		if err != nil || sent < unsentAtOnce {
+			return err
 		}
 	}
 }
 
-// Stop stops processing sync events and waits for in-flight operations, but
-// not for long: what an index that does not answer holds up is left to a
-// reindex.
+// index sends documents. One that breaks Marmot is found by halves and given up, so that it does not hold up the others.
+func (s *IndexSyncService) index(ctx context.Context, docs []SearchDocument) error {
+	err := fault.Try(nil, "Failed to send entries to the search index", func() error { return s.indexer.BulkIndex(ctx, docs) })
+	if half := len(docs) / 2; half > 0 && errors.Is(err, fault.Err) {
+		return errors.Join(s.index(ctx, docs[:half]), s.index(ctx, docs[half:]))
+	}
+	return taken(err)
+}
+
+// taken is an error only where sending the same again can help. A document that the index refuses is logged and given up.
+func taken(err error) error {
+	if err == nil || errors.Is(err, ErrIndexUnavailable) {
+		return err
+	}
+	log.Warn().Err(err).Msg("The search index refused an entry")
+	return nil
+}
+
+// Stop stops sending and waits for what is under way, but not for long. What is not sent stays on the list.
 func (s *IndexSyncService) Stop() {
 	if s.cancel != nil {
 		s.cancel()
@@ -121,107 +148,23 @@ func (s *IndexSyncService) Stop() {
 	select {
 	case <-done:
 	case <-time.After(s.stopWait):
-		s.missed()
 	}
 }
 
-// missed remembers in Postgres that the index lacks a change, so that any
-// server can mend it, also after a restart.
-func (s *IndexSyncService) missed() {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := s.repo.MarkMissed(ctx); err != nil {
-		log.Error().Err(err).Msg("Failed to remember that the search index missed a change - it needs a reindex")
+// OnEntityChanged implements SearchObserver.
+func (s *IndexSyncService) OnEntityChanged(context.Context, string, string) {
+	select {
+	case s.wake <- struct{}{}:
+	default:
 	}
 }
 
-// OnEntityChanged implements SearchObserver. It reads the entity from
-// the search_index table and pushes it to the external index.
-func (s *IndexSyncService) OnEntityChanged(ctx context.Context, entityType, entityID string) {
-	s.syncEntity(ctx, entityType, entityID)
-}
-
-// OnEntityDeleted implements SearchObserver. It looks at search_index again
-// rather than trust the order of events, so that a deletion and a save that
-// cross leave the index as Postgres is.
+// OnEntityDeleted implements SearchObserver.
 func (s *IndexSyncService) OnEntityDeleted(ctx context.Context, entityType, entityID string) {
-	s.syncEntity(ctx, entityType, entityID)
+	s.OnEntityChanged(ctx, entityType, entityID)
 }
 
-func (s *IndexSyncService) remove(ctx context.Context, entityType, entityID string, version int64) {
-	if err := s.indexer.Delete(ctx, entityType, entityID, version); err != nil {
-		log.Warn().Err(err).
-			Str("type", entityType).
-			Str("id", entityID).
-			Msg("Failed to delete entity from search index")
-		if errors.Is(err, ErrIndexUnavailable) {
-			s.missed()
-		}
-	}
-}
-
-// SyncAsset syncs an asset by ID. Called by the adapter in server.go.
+// SyncAsset is OnEntityChanged for an asset.
 func (s *IndexSyncService) SyncAsset(ctx context.Context, assetID string) {
-	s.syncEntity(ctx, string(ResultTypeAsset), assetID)
-}
-
-// DeleteAsset deletes an asset from the index.
-func (s *IndexSyncService) DeleteAsset(ctx context.Context, assetID string) {
-	s.OnEntityDeleted(ctx, string(ResultTypeAsset), assetID)
-}
-
-// inBackground runs one piece of work when it is its turn, apart from the
-// request that asked for it: neither a cancelled request nor an index that
-// does not answer holds up the other.
-func (s *IndexSyncService) inBackground(entityType, entityID string, work func(ctx context.Context)) {
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(entityType + ":" + entityID))
-	turn := &s.turns[h.Sum32()%syncsAtOnce]
-
-	s.wg.Add(1)
-	go func() {
-		defer s.wg.Done()
-		turn.Lock()
-		defer turn.Unlock()
-
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		defer fault.Caught(fault.About{"type": entityType, "id": entityID}, "Failed to sync entity to search index", s.missed)
-		work(ctx)
-	}()
-}
-
-// syncEntity reads the entity from search_index and pushes it to ES.
-func (s *IndexSyncService) syncEntity(_ context.Context, entityType, entityID string) {
-	s.inBackground(entityType, entityID, func(ctx context.Context) {
-		// Before the document is read, so that one saved in between counts as newer than a deletion
-		version, err := s.repo.Version(ctx)
-		var doc *SearchDocument
-		if err == nil {
-			doc, err = s.repo.GetSearchDocument(ctx, entityType, entityID)
-		}
-		if err != nil {
-			log.Warn().Err(err).
-				Str("type", entityType).
-				Str("id", entityID).
-				Msg("Failed to read entity from search_index for sync")
-			s.missed()
-			return
-		}
-		if doc == nil {
-			// Entity not in search_index (might have been deleted), remove from ES
-			s.remove(ctx, entityType, entityID, version)
-			return
-		}
-
-		if err := s.indexer.Index(ctx, *doc); err != nil {
-			log.Warn().Err(err).
-				Str("type", entityType).
-				Str("id", entityID).
-				Msg("Failed to index entity to search index")
-			if errors.Is(err, ErrIndexUnavailable) {
-				s.missed()
-			}
-		}
-	})
+	s.OnEntityChanged(ctx, string(ResultTypeAsset), assetID)
 }

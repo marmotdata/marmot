@@ -96,7 +96,7 @@ func TestAFailedWriteSaysWhetherAReindexCanMendIt(t *testing.T) {
 
 	for code, missed := range map[int]bool{400: false, 403: true, 429: true, 500: true} {
 		status, body = code, refused
-		err := client.Index(t.Context(), doc)
+		err := client.BulkIndex(t.Context(), []search.SearchDocument{doc})
 		require.Error(t, err)
 		assert.Equal(t, missed, errors.Is(err, search.ErrIndexUnavailable), "status %d: %v", code, err)
 	}
@@ -106,12 +106,12 @@ func TestAFailedWriteSaysWhetherAReindexCanMendIt(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, missed, errors.Is(err, search.ErrIndexUnavailable), "item status %s: %v", code, err)
 	}
-	status, body = 409, refused
-	require.NoError(t, client.Index(t.Context(), doc), "a later version is there already")
-	require.NoError(t, client.Delete(t.Context(), "asset", "1", 1))
+	status, body = 200, `{"errors":true,"items":[{"index":{"_id":"asset:1","status":409,"error":{"type":"x","reason":"no"}}}]}`
+	require.NoError(t, client.BulkIndex(t.Context(), []search.SearchDocument{doc}), "a later version is there already")
+	require.NoError(t, client.BulkDelete(t.Context(), []search.EntityRef{{Type: "asset", ID: "1"}}, 1))
 	server.Close()
-	require.ErrorIs(t, client.Index(t.Context(), doc), search.ErrIndexUnavailable)
-	require.ErrorIs(t, client.Delete(t.Context(), "asset", "1", 1), search.ErrIndexUnavailable)
+	require.ErrorIs(t, client.BulkIndex(t.Context(), []search.SearchDocument{doc}), search.ErrIndexUnavailable)
+	require.ErrorIs(t, client.BulkDelete(t.Context(), []search.EntityRef{{Type: "asset", ID: "1"}}, 1), search.ErrIndexUnavailable)
 	require.ErrorIs(t, client.BulkIndex(t.Context(), []search.SearchDocument{doc}), search.ErrIndexUnavailable)
 }
 

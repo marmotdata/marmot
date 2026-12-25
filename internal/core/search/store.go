@@ -1053,18 +1053,6 @@ func scanSearchDocument(row pgx.Row) (*SearchDocument, error) {
 	return &doc, err
 }
 
-// GetSearchDocument reads a single row from the search_index table.
-func (r *PostgresRepository) GetSearchDocument(ctx context.Context, entityType, entityID string) (*SearchDocument, error) {
-	doc, err := scanSearchDocument(r.db.QueryRow(ctx, searchDocumentSQL+` WHERE si.type = $1 AND si.entity_id = $2`, entityType, entityID))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("getting search document: %w", err)
-	}
-	return doc, nil
-}
-
 // ScanSearchDocuments reads search_index rows using keyset pagination.
 // Pass empty strings for afterType/afterID to start from the beginning.
 func (r *PostgresRepository) ScanSearchDocuments(ctx context.Context, afterType, afterID string, limit int) ([]SearchDocument, error) {
@@ -1113,10 +1101,10 @@ func (r *PostgresRepository) WithoutDocument(ctx context.Context, refs []EntityR
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[EntityRef])
 }
 
-// missedKey is the instance setting that marks a change the external index missed. Its value is new each time.
+// missedKey is the instance setting that marks that the external index may miss changes that search_unsent does not list, such as those from when no server used one. Its value is new each time.
 const missedKey = "search.missed_change"
 
-// MarkMissed remembers that the external index missed a change.
+// MarkMissed remembers that the external index needs a reindex.
 func (r *PostgresRepository) MarkMissed(ctx context.Context) error {
 	_, err := r.db.Exec(ctx, `
 		INSERT INTO instance_settings (key, value) VALUES ($1, to_jsonb(gen_random_uuid()::text))

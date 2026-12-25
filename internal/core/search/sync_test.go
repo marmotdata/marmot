@@ -8,6 +8,12 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
 type trackingIndexer struct {
@@ -17,13 +23,6 @@ type trackingIndexer struct {
 	searchFn func(ctx context.Context, filter Filter) ([]*Result, int, *Facets, error)
 }
 
-func (t *trackingIndexer) Index(ctx context.Context, doc SearchDocument) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.indexed = append(t.indexed, doc)
-	return nil
-}
-
 func (t *trackingIndexer) BulkIndex(ctx context.Context, docs []SearchDocument) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -31,10 +30,12 @@ func (t *trackingIndexer) BulkIndex(ctx context.Context, docs []SearchDocument) 
 	return nil
 }
 
-func (t *trackingIndexer) Delete(ctx context.Context, entityType, entityID string, version int64) error {
+func (t *trackingIndexer) BulkDelete(_ context.Context, refs []EntityRef, _ int64) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.deleted = append(t.deleted, entityType+":"+entityID)
+	for _, ref := range refs {
+		t.deleted = append(t.deleted, ref.Type+":"+ref.ID)
+	}
 	return nil
 }
 
@@ -67,282 +68,322 @@ func (m *missedMarks) MarkMissed(context.Context) error {
 }
 func (m *missedMarks) Missed(context.Context) (string, error)    { return "", nil }
 func (m *missedMarks) ClearMissed(context.Context, string) error { return nil }
-func (m *missedMarks) SendPartitions(context.Context, int, func([]SearchDocument) error) (int, error) {
+func (m *missedMarks) ListUnsent(context.Context, bool) error    { return nil }
+func (m *missedMarks) SendUnsent(context.Context, int, func([]SearchDocument, []EntityRef, int64) error) (int, error) {
 	return 0, nil
 }
 
-type mockIndexRepo struct {
-	missedMarks
-	docs map[string]*SearchDocument // "type:id" -> doc
+// unsent lists what waits to be sent, as type:id.
+func unsent(t *testing.T, db *pgxpool.Pool) []string {
+	t.Helper()
+	list := []string{}
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT COALESCE(array_agg(DISTINCT type || ':' || entity_id), '{}') FROM search_unsent`).Scan(&list))
+	return list
 }
 
-func (r *mockIndexRepo) GetSearchDocument(ctx context.Context, entityType, entityID string) (*SearchDocument, error) {
-	doc, ok := r.docs[entityType+":"+entityID]
-	if !ok {
-		return nil, nil
+// listedDB is a database whose changes are listed for an index, with one table that the index knows.
+func listedDB(t *testing.T) (*pgxpool.Pool, *PostgresRepository, func(string, ...any)) {
+	t.Helper()
+	db := pgtest.TempDB(t)
+	repo := NewPostgresRepository(db, quietRecorder{})
+	require.NoError(t, repo.ListUnsent(t.Context(), true))
+	exec := func(q string, args ...any) {
+		t.Helper()
+		_, err := db.Exec(t.Context(), q, args...)
+		require.NoError(t, err)
 	}
-	return doc, nil
+	exec(oneTable, "orders")
+	sendAll(t, repo, nil)
+	return db, repo, exec
 }
 
-func (r *mockIndexRepo) ScanSearchDocuments(ctx context.Context, afterType, afterID string, limit int) ([]SearchDocument, error) {
-	return nil, nil
+const oneTable = `INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by) VALUES ($1::text, $1::text, 'mrn://asset/table/postgresql/shop.' || $1::text, 'Table', '{PostgreSQL}', '{}', '{}', '{}', 'test')`
+
+func sendAll(t *testing.T, repo *PostgresRepository, fail error) (docs []SearchDocument, gone []EntityRef) {
+	t.Helper()
+	_, err := repo.SendUnsent(t.Context(), 1000, func(d []SearchDocument, g []EntityRef, _ int64) error {
+		docs, gone = d, g
+		return fail
+	})
+	require.ErrorIs(t, err, fail)
+	return docs, gone
 }
 
-func (r *mockIndexRepo) CountSearchDocuments(ctx context.Context) (int, error) {
-	return len(r.docs), nil
-}
-
-func TestIndexSyncService_OnEntityChanged(t *testing.T) {
-	now := time.Now()
-	indexer := &trackingIndexer{}
-	repo := &mockIndexRepo{
-		docs: map[string]*SearchDocument{
-			"glossary:term-1": {
-				Type:      "glossary",
-				EntityID:  "term-1",
-				Name:      "Test Term",
-				URLPath:   "/glossary/term-1",
-				UpdatedAt: now,
-			},
-		},
-	}
-
-	svc := NewIndexSyncService(indexer, repo)
-	svc.Start(context.Background())
-
-	svc.OnEntityChanged(context.Background(), "glossary", "term-1")
-
-	// Wait for async goroutine
-	svc.Stop()
-
-	indexer.mu.Lock()
-	defer indexer.mu.Unlock()
-
-	if len(indexer.indexed) != 1 {
-		t.Fatalf("expected 1 indexed doc, got %d", len(indexer.indexed))
-	}
-	if indexer.indexed[0].EntityID != "term-1" {
-		t.Errorf("expected entity_id=term-1, got %s", indexer.indexed[0].EntityID)
-	}
-}
-
-func TestIndexSyncService_OnEntityDeleted(t *testing.T) {
-	indexer := &trackingIndexer{}
-	repo := &mockIndexRepo{docs: map[string]*SearchDocument{}}
-
-	svc := NewIndexSyncService(indexer, repo)
-	svc.Start(context.Background())
-
-	svc.OnEntityDeleted(context.Background(), "team", "team-1")
-	svc.Stop()
-
-	indexer.mu.Lock()
-	defer indexer.mu.Unlock()
-
-	if len(indexer.deleted) != 1 {
-		t.Fatalf("expected 1 deleted entry, got %d", len(indexer.deleted))
-	}
-	if indexer.deleted[0] != "team:team-1" {
-		t.Errorf("expected deleted team:team-1, got %s", indexer.deleted[0])
+func TestEachChangeThatAnIndexHoldsIsListed(t *testing.T) {
+	db, repo, exec := listedDB(t)
+	for _, c := range []struct {
+		what, sql string
+		want      []string
+	}{
+		{"a pipeline that finds nothing new", `UPDATE assets SET updated_at = now() + interval '1 hour', last_sync_at = now()`, []string{}},
+		{"a tag", `UPDATE assets SET tags = '{pii}' WHERE id = 'orders'`, []string{"asset:orders"}},
+		{"metadata", `UPDATE assets SET metadata = '{"rows": 3}' WHERE id = 'orders'`, []string{"asset:orders"}},
+		{"a provider", `UPDATE assets SET providers = '{PostgreSQL,Airflow}' WHERE id = 'orders'`, []string{"asset:orders"}},
+		{"a column", `UPDATE assets SET schema = '{"columns": "[{\"name\": \"iban\"}]"}' WHERE id = 'orders'`, []string{"asset:orders"}},
+		{"words on a column", `INSERT INTO asset_field_annotations (asset_id, field_path, description) VALUES ('orders', 'iban', 'Where the money goes')`, []string{"asset:orders"}},
+		{"a page", `INSERT INTO doc_pages (entity_type, entity_id, title, content, position) VALUES ('asset', 'mrn://asset/table/postgresql/shop.orders', 'Runbook', 'Who to call', 0)`, []string{"asset:orders"}},
+		{"a team", `INSERT INTO teams (id, name) VALUES ('11111111-1111-4111-8111-111111111111', 'Finance')`, []string{"team:11111111-1111-4111-8111-111111111111"}},
+		{"who is in a team", `UPDATE teams SET updated_at = now() + interval '1 hour'`, []string{"team:11111111-1111-4111-8111-111111111111"}},
+		{"many at once", `INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by) SELECT 'n' || i, 'n' || i, 'mrn://asset/table/postgresql/shop.n' || i, 'Table', '{}', '{}', '{}', '{}', 'test' FROM generate_series(1, 3) i`, []string{"asset:n1", "asset:n2", "asset:n3"}},
+		{"a deletion", `DELETE FROM assets WHERE id = 'n1'`, []string{"asset:n1"}},
+	} {
+		exec(c.sql)
+		assert.Equal(t, c.want, unsent(t, db), c.what)
+		sendAll(t, repo, nil)
+		assert.Empty(t, unsent(t, db), c.what)
 	}
 }
 
-func TestIndexSyncService_OnEntityChanged_NotFound(t *testing.T) {
-	indexer := &trackingIndexer{}
-	repo := &mockIndexRepo{docs: map[string]*SearchDocument{}}
-
-	svc := NewIndexSyncService(indexer, repo)
-	svc.Start(context.Background())
-
-	// Entity not in search_index should trigger a delete
-	svc.OnEntityChanged(context.Background(), "glossary", "nonexistent")
-
-	svc.Stop()
-
-	indexer.mu.Lock()
-	defer indexer.mu.Unlock()
-
-	if len(indexer.indexed) != 0 {
-		t.Errorf("expected 0 indexed docs, got %d", len(indexer.indexed))
+func TestAChangeStaysListedUntilTheIndexHasIt(t *testing.T) {
+	db, repo, exec := listedDB(t)
+	exec(oneTable, "refunds")
+	exec(`DELETE FROM assets WHERE id = 'orders'`)
+	for range 2 {
+		docs, gone := sendAll(t, repo, ErrIndexUnavailable)
+		require.Len(t, docs, 1)
+		assert.Equal(t, "refunds", docs[0].Name)
+		assert.Equal(t, []EntityRef{{Type: "asset", ID: "orders"}}, gone)
 	}
-	if len(indexer.deleted) != 1 {
-		t.Fatalf("expected 1 deleted entry for missing doc, got %d", len(indexer.deleted))
-	}
+
+	// It changes again while the index takes it
+	_, err := repo.SendUnsent(t.Context(), 10, func([]SearchDocument, []EntityRef, int64) error {
+		exec(`UPDATE assets SET tags = '{late}' WHERE id = 'refunds'`)
+		return nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"asset:refunds"}, unsent(t, db))
+	docs, _ := sendAll(t, repo, nil)
+	assert.Equal(t, []string{"late"}, docs[0].Tags)
 }
 
-func TestIndexSyncService_SyncAsset(t *testing.T) {
-	now := time.Now()
-	indexer := &trackingIndexer{}
-	repo := &mockIndexRepo{
-		docs: map[string]*SearchDocument{
-			"asset:asset-1": {
-				Type:      "asset",
-				EntityID:  "asset-1",
-				Name:      "My Table",
-				URLPath:   "/discover/my-table",
-				UpdatedAt: now,
-			},
-		},
-	}
+func TestAChangeThatIsUndoneIsNotListedAndOneUnderWayHoldsUpNothing(t *testing.T) {
+	db, repo, exec := listedDB(t)
+	exec(oneTable, "refunds")
+	tx, err := db.Begin(t.Context())
+	require.NoError(t, err)
+	_, err = tx.Exec(t.Context(), `UPDATE assets SET tags = '{maybe}' WHERE id = 'refunds'`)
+	require.NoError(t, err)
+	_, err = tx.Exec(t.Context(), oneTable, "never")
+	require.NoError(t, err)
 
-	svc := NewIndexSyncService(indexer, repo)
-	svc.Start(context.Background())
-
-	svc.SyncAsset(context.Background(), "asset-1")
-
-	svc.Stop()
-
-	indexer.mu.Lock()
-	defer indexer.mu.Unlock()
-
-	if len(indexer.indexed) != 1 {
-		t.Fatalf("expected 1 indexed doc, got %d", len(indexer.indexed))
-	}
-	if indexer.indexed[0].Type != "asset" {
-		t.Errorf("expected type=asset, got %s", indexer.indexed[0].Type)
-	}
+	docs, _ := sendAll(t, repo, nil)
+	require.Len(t, docs, 1)
+	assert.Empty(t, docs[0].Tags)
+	assert.Empty(t, unsent(t, db))
+	require.NoError(t, tx.Rollback(t.Context()))
+	assert.Empty(t, unsent(t, db))
 }
 
-func TestIndexSyncService_DeleteAsset(t *testing.T) {
-	indexer := &trackingIndexer{}
-	repo := &mockIndexRepo{docs: map[string]*SearchDocument{}}
-
-	svc := NewIndexSyncService(indexer, repo)
-	svc.Start(context.Background())
-
-	svc.DeleteAsset(context.Background(), "asset-1")
-	svc.Stop()
-
-	indexer.mu.Lock()
-	defer indexer.mu.Unlock()
-
-	if len(indexer.deleted) != 1 {
-		t.Fatalf("expected 1 deleted entry, got %d", len(indexer.deleted))
+func TestListingAChangeWaitsForNoOne(t *testing.T) {
+	db, repo, exec := listedDB(t)
+	exec(oneTable, "refunds")
+	// Two transactions change the same two in opposite order, which deadlocks wherever a listed entry is locked
+	first, err := db.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = first.Rollback(context.Background()) }()
+	_, err = first.Exec(t.Context(), `INSERT INTO asset_partitions (asset_id, tables) VALUES ('orders', '{t}'), ('refunds', '{t}')`)
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	for _, id := range []string{"refunds", "orders"} {
+		_, err = db.Exec(ctx, `UPDATE assets SET tags = '{b}' WHERE id = $1`, id)
+		require.NoError(t, err)
 	}
-	if indexer.deleted[0] != "asset:asset-1" {
-		t.Errorf("expected deleted asset:asset-1, got %s", indexer.deleted[0])
+	require.NoError(t, first.Commit(t.Context()))
+	docs, _ := sendAll(t, repo, nil)
+	assert.Len(t, docs, 2)
+}
+
+func TestAListThatWaitsHoldsEachEntryOnce(t *testing.T) {
+	db, repo, exec := listedDB(t)
+	for i := range 5 {
+		exec(`UPDATE assets SET tags = ARRAY['t' || $1::int] WHERE id = 'orders'`, i)
 	}
+	sendAll(t, repo, ErrIndexUnavailable)
+	var n int
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT count(*) FROM search_unsent`).Scan(&n))
+	assert.Equal(t, 1, n)
+	docs, _ := sendAll(t, repo, nil)
+	require.Len(t, docs, 1)
+	assert.Equal(t, []string{"t4"}, docs[0].Tags)
 }
 
-// blockedIndexer does not answer until it is let go, and counts how many calls wait.
-type blockedIndexer struct {
-	trackingIndexer
-	waiting chan struct{}
-	letGo   chan struct{}
+func TestNothingIsListedWithoutAnIndex(t *testing.T) {
+	db := pgtest.TempDB(t)
+	repo := NewPostgresRepository(db, quietRecorder{})
+	_, err := db.Exec(t.Context(), oneTable, "orders")
+	require.NoError(t, err)
+	assert.Empty(t, unsent(t, db))
+	require.NoError(t, repo.ListUnsent(t.Context(), false))
+
+	require.NoError(t, repo.ListUnsent(t.Context(), true))
+	first, err := repo.Missed(t.Context())
+	require.NoError(t, err)
+	assert.NotEmpty(t, first, "orders is not on the list, so the index needs a reindex")
+	require.NoError(t, repo.ClearMissed(t.Context(), first))
+	require.NoError(t, repo.ListUnsent(t.Context(), true))
+	again, err := repo.Missed(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, again, "a restart needs none")
+
+	_, err = db.Exec(t.Context(), oneTable, "refunds")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"asset:refunds"}, unsent(t, db))
+	require.NoError(t, repo.ListUnsent(t.Context(), false))
+	_, err = db.Exec(t.Context(), oneTable, "invoices")
+	require.NoError(t, err)
+	assert.Empty(t, unsent(t, db))
 }
 
-func (b *blockedIndexer) Delete(ctx context.Context, entityType, entityID string, version int64) error {
-	b.waiting <- struct{}{}
-	<-b.letGo
-	return b.trackingIndexer.Delete(ctx, entityType, entityID, version)
+// listRepo is a list of deletions to send.
+type listRepo struct {
+	IndexRepository
+	mu     sync.Mutex
+	gone   []EntityRef
+	checks atomic.Int32
 }
 
-func TestAnIndexThatDoesNotAnswerHoldsUpNoSave(t *testing.T) {
-	const deletions = 5 * syncsAtOnce
-	indexer := &blockedIndexer{waiting: make(chan struct{}, 2*deletions), letGo: make(chan struct{})}
-	svc := NewIndexSyncService(indexer, &mockIndexRepo{})
-	for i := range deletions {
-		// These would never return if they waited
-		svc.OnEntityDeleted(context.Background(), "asset", "same")
-		svc.OnEntityDeleted(context.Background(), "asset", fmt.Sprint(i))
-	}
-	<-indexer.waiting
-	time.Sleep(50 * time.Millisecond)
-	if more := len(indexer.waiting) + 1; more > syncsAtOnce {
-		t.Errorf("%d at once, more than %d", more, syncsAtOnce)
-	}
-	close(indexer.letGo)
-	svc.Stop()
-	if len(indexer.deleted) != 2*deletions {
-		t.Errorf("expected %d deletions in the end, got %d", 2*deletions, len(indexer.deleted))
-	}
-}
-
-// lateIndexer lets a deletion overtake a save that has read its entity and not yet sent it.
-type lateIndexer struct {
-	trackingIndexer
-	sending chan struct{}
-	goOn    chan struct{}
-}
-
-func (l *lateIndexer) Index(ctx context.Context, doc SearchDocument) error {
-	l.sending <- struct{}{}
-	<-l.goOn
-	return l.trackingIndexer.Index(ctx, doc)
-}
-
-func (l *lateIndexer) Delete(context.Context, string, string, int64) error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.indexed = nil
+func (r *listRepo) ListUnsent(context.Context, bool) error {
+	r.checks.Add(1)
 	return nil
 }
 
-func TestADeletionRightAfterASaveWins(t *testing.T) {
-	indexer := &lateIndexer{sending: make(chan struct{}), goOn: make(chan struct{})}
-	repo := &mockIndexRepo{docs: map[string]*SearchDocument{"asset:a": {Type: "asset", EntityID: "a"}}}
-	svc := NewIndexSyncService(indexer, repo)
-	svc.OnEntityChanged(context.Background(), "asset", "a")
-	<-indexer.sending
-	delete(repo.docs, "asset:a")
-	svc.OnEntityDeleted(context.Background(), "asset", "a")
-	time.Sleep(20 * time.Millisecond)
-	close(indexer.goOn)
-	svc.Stop()
-	if len(indexer.indexed) != 0 {
-		t.Error("the late save put the deleted asset back")
+func (r *listRepo) add(n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for range n {
+		r.gone = append(r.gone, EntityRef{Type: "asset", ID: fmt.Sprint(len(r.gone))})
 	}
 }
 
-// failingIndexer fails every write in one way.
+func (r *listRepo) left() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.gone)
+}
+
+func (r *listRepo) SendUnsent(_ context.Context, limit int, send func([]SearchDocument, []EntityRef, int64) error) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := min(limit, len(r.gone))
+	if err := send(nil, r.gone[:n], 1); err != nil {
+		return 0, err
+	}
+	r.gone = r.gone[n:]
+	return n, nil
+}
+
+// failingIndexer fails deletions in one way.
 type failingIndexer struct {
 	trackingIndexer
 	err error
 }
 
-func (f *failingIndexer) Index(context.Context, SearchDocument) error         { return f.err }
-func (f *failingIndexer) Delete(context.Context, string, string, int64) error { return f.err }
+func (f *failingIndexer) BulkDelete(context.Context, []EntityRef, int64) error { return f.err }
 
-func TestOnlyAChangeTheIndexMissedIsRemembered(t *testing.T) {
+func TestAWakeSendsAllThatWaits(t *testing.T) {
+	indexer, repo := &trackingIndexer{}, &listRepo{}
+	svc := NewIndexSyncService(indexer, repo)
+	svc.Start(t.Context())
+	defer svc.Stop()
+	repo.add(2*unsentAtOnce + 1)
+	for range 100 {
+		// Never waits, however often it is called
+		svc.OnEntityDeleted(t.Context(), "asset", "1")
+	}
+	assert.Eventually(t, func() bool { return repo.left() == 0 }, unsentEvery/2, 5*time.Millisecond)
+}
+
+func TestAServerThatIsNeverIdleStillSeesThatChangesAreListed(t *testing.T) {
+	repo := &listRepo{}
+	svc := NewIndexSyncService(&trackingIndexer{}, repo)
+	svc.checkEvery = 10 * time.Millisecond
+	svc.Start(t.Context())
+	defer svc.Stop()
+	assert.Eventually(t, func() bool {
+		svc.OnEntityChanged(t.Context(), "asset", "1")
+		return repo.checks.Load() > 2
+	}, unsentEvery/2, time.Millisecond)
+}
+
+func TestOnlyWhatAnIndexRefusesIsGivenUp(t *testing.T) {
 	for name, tc := range map[string]struct {
 		err  error
-		want int32
+		left int
 	}{
-		"no answer":              {fmt.Errorf("indexing: %w", ErrIndexUnavailable), 2},
+		"no answer":              {fmt.Errorf("indexing: %w", ErrIndexUnavailable), 3},
 		"a document it refuses":  {errors.New("mapping conflict"), 0},
 		"a write that went well": {nil, 0},
 	} {
-		repo := &mockIndexRepo{docs: map[string]*SearchDocument{"asset:a": {Type: "asset", EntityID: "a"}}}
-		svc := NewIndexSyncService(&failingIndexer{err: tc.err}, repo)
-		svc.OnEntityChanged(context.Background(), "asset", "a")
-		svc.OnEntityDeleted(context.Background(), "asset", "b")
-		svc.Stop()
-		if got := repo.made.Load(); got != tc.want {
-			t.Errorf("%s: %d marks, want %d", name, got, tc.want)
-		}
+		repo := &listRepo{}
+		repo.add(3)
+		err := NewIndexSyncService(&failingIndexer{err: tc.err}, repo).sendUnsent(t.Context())
+		assert.Equal(t, tc.left > 0, err != nil, name)
+		assert.Equal(t, tc.left, repo.left(), name)
 	}
 }
 
-func TestStoppingLeavesWhatHangsToAReindex(t *testing.T) {
-	indexer := &blockedIndexer{waiting: make(chan struct{}, 1), letGo: make(chan struct{})}
+// hangingIndexer does not answer until it is let go.
+type hangingIndexer struct {
+	trackingIndexer
+	asked, letGo chan struct{}
+}
+
+func (h *hangingIndexer) BulkDelete(context.Context, []EntityRef, int64) error {
+	h.asked <- struct{}{}
+	<-h.letGo
+	return ErrIndexUnavailable
+}
+
+func TestStoppingDoesNotWaitForAnIndexThatHangs(t *testing.T) {
+	indexer, repo := &hangingIndexer{asked: make(chan struct{}, 1), letGo: make(chan struct{})}, &listRepo{}
 	defer close(indexer.letGo)
-	repo := &mockIndexRepo{}
+	repo.add(1)
 	svc := NewIndexSyncService(indexer, repo)
 	svc.stopWait = 10 * time.Millisecond
-	svc.OnEntityDeleted(context.Background(), "asset", "a")
-	<-indexer.waiting
+	svc.Start(t.Context())
+	svc.OnEntityChanged(t.Context(), "asset", "1")
+	<-indexer.asked
 	svc.Stop()
-	if repo.made.Load() != 1 {
-		t.Error("the deletion that still hangs was not remembered")
-	}
 }
 
-type brokenPartitions struct{ mockIndexRepo }
+// brokenIndexer breaks on one document.
+type brokenIndexer struct{ trackingIndexer }
 
-func (*brokenPartitions) SendPartitions(context.Context, int, func([]SearchDocument) error) (int, error) {
+func (b *brokenIndexer) BulkIndex(ctx context.Context, docs []SearchDocument) error {
+	for _, d := range docs {
+		if d.EntityID == "3" {
+			panic("orders_2026")
+		}
+	}
+	return b.trackingIndexer.BulkIndex(ctx, docs)
+}
+
+func TestADocumentThatPanicsIsTheOnlyOneNotSent(t *testing.T) {
+	docs := make([]SearchDocument, 7)
+	for i := range docs {
+		docs[i].EntityID = fmt.Sprint(i)
+	}
+	indexer := &brokenIndexer{}
+	require.NoError(t, NewIndexSyncService(indexer, &listRepo{}).index(t.Context(), docs))
+	assert.Len(t, indexer.indexed, 6)
+}
+
+type brokenList struct {
+	listRepo
+	asked atomic.Int32
+}
+
+func (r *brokenList) SendUnsent(context.Context, int, func([]SearchDocument, []EntityRef, int64) error) (int, error) {
+	r.asked.Add(1)
 	panic("orders_2026")
 }
 
-func TestSendingPartitionsThatPanicsLeavesTheNextRoundToCome(t *testing.T) {
-	NewIndexSyncService(&trackingIndexer{}, &brokenPartitions{}).syncPartitions(t.Context())
+func TestAListThatPanicsLeavesTheNextRoundToCome(t *testing.T) {
+	repo := &brokenList{}
+	svc := NewIndexSyncService(&trackingIndexer{}, repo)
+	svc.Start(t.Context())
+	svc.OnEntityChanged(t.Context(), "asset", "1")
+	assert.Eventually(t, func() bool { return repo.asked.Load() == 1 }, unsentEvery/2, time.Millisecond)
+	svc.Stop()
 }
