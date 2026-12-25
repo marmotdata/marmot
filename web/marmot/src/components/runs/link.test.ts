@@ -380,3 +380,13 @@ test('a secret address does not say that it goes to the host beside it', () => {
 		assert.equal(sentFrom('password', spec, config, fromLink).address, 'db.internal');
 	}
 });
+
+test('nothing is claimed of a switch that is off because the plugin has it off', () => {
+	const tls = (over: boolean) => ({ ...field('tls'), type: 'bool', default: over });
+	const told = (byDefault: boolean, value: boolean) =>
+		sentFrom('api_key', [field('host_port'), tls(byDefault)], { host_port: 'a:7233', tls: value })
+			.encrypted;
+	assert.equal(told(false, false), undefined);
+	assert.equal(told(false, true), true);
+	assert.equal(told(true, false), false);
+});

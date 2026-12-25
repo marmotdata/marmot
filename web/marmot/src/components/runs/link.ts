@@ -218,6 +218,10 @@ export function sentFrom(
 	};
 }
 
+/** An encryption switch the plugin has off, which some plugins turn on by themselves for a secret that needs it. */
+export const isOffByDefault = (f: ConfigField): boolean =>
+	f.type === 'bool' && f.default === false && /^(tls|ssl|secure|encrypt|encrypted)$/.test(f.name);
+
 /** Whether the form's own setting has the connection encrypted, or nothing when it has none or the server chooses. */
 function encryptionIn(fields: ConfigField[], config: ConfigObject): boolean | undefined {
 	const field = fields.find((f) => ENCRYPTS.test(f.name) || f.name === 'start_tls');
@@ -227,6 +231,8 @@ function encryptionIn(fields: ConfigField[], config: ConfigObject): boolean | un
 		if (!field.fields?.some((f) => f.name === 'enabled')) return undefined;
 		return (value as ConfigObject | undefined)?.enabled === true;
 	}
+	// Such a plugin decides by itself, so nothing is claimed
+	if (value === false && isOffByDefault(field)) return undefined;
 	const strength = STRENGTHS.get(String(value ?? ''));
 	return strength === undefined || strength === 1 ? undefined : strength > 1;
 }

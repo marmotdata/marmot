@@ -1,4 +1,5 @@
 import { regularCron } from '#lib/utils/cron.ts';
+import { isOffByDefault } from './link.ts';
 import cronstrue from 'cronstrue/i18n';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
@@ -466,17 +467,14 @@ export function cleanConfigForSubmit(configObj: ConfigObject, fields: ConfigFiel
 	return cleaned;
 }
 
-const ENCRYPTION_SWITCH = /^(tls|ssl|secure|encrypt|encrypted)$/;
-
-/** The settings of a new pipeline as they are sent. An encryption switch that is off because the plugin has it off is left out: some plugins turn it on for a secret that needs it, and refuse a config that says off. */
+/** The settings of a new pipeline as they are sent. An encryption switch that is off as the plugin has it is left out, as a plugin that turns it on by itself refuses a config that says off. */
 export function configToCreate(
 	config: ConfigObject,
 	fields: ConfigField[] | null | undefined
 ): ConfigObject {
 	const cleaned = cleanConfigForSubmit(config, fields ?? []);
 	for (const f of fields ?? []) {
-		if (f.type === 'bool' && f.default === false && ENCRYPTION_SWITCH.test(f.name))
-			if (cleaned[f.name] === false) delete cleaned[f.name];
+		if (isOffByDefault(f) && cleaned[f.name] === false) delete cleaned[f.name];
 	}
 	return cleaned;
 }
