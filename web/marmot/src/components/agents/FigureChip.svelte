@@ -9,7 +9,7 @@
 	// One number in a result. The server read the value out of a query's result itself, so the chip can say exactly which cell it came from and link to that query's audit entry.
 	let { figure }: { figure: ResultFigure } = $props();
 
-	let display = $derived(figureText(figure.display || cellText(figure.value)));
+	let display = $derived(figureText(figure.display || cellText(figure.value), figure.column));
 	let items = $derived([
 		{ label: m.agents_figure_col_label(), value: figure.label || figure.id },
 		{ label: m.agents_figure_col_query(), value: figure.query },

@@ -7,9 +7,17 @@ import { cellText } from './template.ts';
 const CENTS = /^[-+]?\d+\.\d{1,2}$/;
 const NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]\d+)?$/;
 
-/** One figure on its own, as a result names it. Anything that is not a number stays as it is. */
-export function figureText(text: string): string {
-	return CENTS.test(text) ? formatCell(text, getLocale(), { format: 'currency' }) : text;
+/** A whole number with four digits or more that is no year, and a column that counts or adds up. Any other may hold ids, codes or days. */
+const WHOLE = /^-?(?!(?:19|20)\d\d$)[1-9]\d{3,}$/;
+const COUNTS =
+	/^(?!.*[_ ](?:id|code|date)$)(?:(?:count|total|sum|quantity|qty)(?:$|[_( ])|.*[_ ](?:count|total|sum|quantity|qty)$)/i;
+
+/** One figure on its own, as a result names it, a count or a sum as tables write it. Anything that is not a number stays as it is. */
+export function figureText(text: string, column?: string): string {
+	if (CENTS.test(text)) return formatCell(text, getLocale(), { format: 'currency' });
+	return WHOLE.test(text) && COUNTS.test(column ?? '')
+		? formatCell(text, getLocale(), { column })
+		: text;
 }
 
 /** A result table's rows as text, each column of numbers written one way: to two decimals when none of its values has more and some have any. */

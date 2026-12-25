@@ -15,6 +15,27 @@ test('a figure with cents is written with both and its thousands apart', () => {
 		assert.equal(figureText(raw), want, raw);
 });
 
+test('a count or a sum has its thousands apart, and what may be an id, a code or a year is left alone', () => {
+	for (const [raw, column, want] of [
+		['11673', 'count', '11,673'],
+		['11673', 'COUNT(*)', '11,673'],
+		['-24000', 'order_total', '-24,000'],
+		['11673', 'num_client', '11673'],
+		['11673', 'total sets', '11,673'],
+		['11673', 'TOTAL_ID', '11673'],
+		['11673', 'USER_ID', '11673'],
+		['11673', 'count_id', '11673'],
+		['20241225', 'day', '20241225'],
+		['00123', 'total', '00123'],
+		['11673', undefined, '11673'],
+		['1949', 'count', '1949'],
+		['1300', 'set_count', '1,300'],
+		['7', 'sets', '7'],
+		['orders', 'name', 'orders']
+	] as const)
+		assert.equal(figureText(raw, column), want, raw);
+});
+
 test('each column of a table is written one way', () => {
 	assert.deepEqual(
 		tableText(
