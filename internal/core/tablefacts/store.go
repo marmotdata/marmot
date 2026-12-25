@@ -193,7 +193,9 @@ type Reader struct {
 	marks  Marks
 	judge  sensitivity.Classifier
 	reach  Reach
-	now    func() time.Time
+	// countsOff is set where data queries are off, when nothing that was found by one is told.
+	countsOff bool
+	now       func() time.Time
 }
 
 func NewReader(db *pgxpool.Pool, assets Assets, marks Marks, judge sensitivity.Classifier) *Reader {
@@ -202,7 +204,7 @@ func NewReader(db *pgxpool.Pool, assets Assets, marks Marks, judge sensitivity.C
 
 // Of gives one measurement for each column that has any. A column that is gone, has another type, is marked or named as sensitive by now or was measured too long ago has none.
 func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
-	if r == nil || a == nil || a.MRN == nil {
+	if r == nil || r.countsOff || a == nil || a.MRN == nil {
 		return nil, nil
 	}
 	facts, err := r.store.of(ctx, a.ID)

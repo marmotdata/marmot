@@ -35,6 +35,8 @@ type AssetResponse struct {
 	ColumnFacts []tablefacts.Measured `json:"column_facts,omitempty"`
 	// Joins are what the table's columns refer to by Marmot's own count, where nobody declared it; only those to tables the caller may view.
 	Joins []tablefacts.KnownJoin `json:"joins,omitempty"`
+	// TestedKeys are the columns that tests showed to hold one row for each value, such as dbt's. One that the source enforces as the primary key is left out.
+	TestedKeys []tablefacts.Tested `json:"tested_keys,omitempty"`
 	// TableFacts is what else is known of a table: the keys its source declares, the lines people turned off and why nothing was counted.
 	TableFacts *tablefacts.Known `json:"table_facts,omitempty"`
 	// Stale is true when the pipeline that refreshes the asset has missed more than two runs' worth of time.
@@ -297,7 +299,7 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 	if err != nil {
 		log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get all that is known of the asset as a table")
 	}
-	resp.ColumnFacts, resp.Joins, resp.TableFacts = facts.ColumnFacts, facts.Joins, facts.TableFacts
+	resp.ColumnFacts, resp.Joins, resp.TestedKeys, resp.TableFacts = facts.ColumnFacts, facts.Joins, facts.TestedKeys, facts.TableFacts
 
 	return resp
 }

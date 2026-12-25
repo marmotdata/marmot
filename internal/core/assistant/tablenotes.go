@@ -247,6 +247,8 @@ type noteAsset struct {
 	ColumnFacts []tablefacts.Measured `json:"column_facts"`
 	// Joins are those Marmot found that nobody declared.
 	Joins []tablefacts.KnownJoin `json:"joins"`
+	// TestedKeys are those tests showed and nobody turned off.
+	TestedKeys []tablefacts.Tested `json:"tested_keys"`
 }
 
 // readNoteAsset reads an asset as the person, or nil when they may not read it.
@@ -272,7 +274,7 @@ func (a *noteAsset) facts(failed bool) tablefacts.Table {
 	if a == nil {
 		return tablefacts.Table{}
 	}
-	t := tablefacts.Of(a.Providers, a.Schema, a.Metadata)
+	t := tablefacts.Of(a.Providers, a.Schema, a.Metadata).WithTested(a.TestedKeys)
 	if failed {
 		t.References = nil
 		return t

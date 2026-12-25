@@ -33,7 +33,9 @@ type Table struct {
 	// Key is the columns of its primary key, or none when the source declares none or says two different things.
 	Key []string
 	// Unique is whether its source keeps the key from repeating, and does not only write it down.
-	Unique     bool
+	Unique bool
+	// Tested are the keys that tests showed, which nobody declares. WithTested leaves out those somebody turned off.
+	Tested     []Tested
 	References []asset.ForeignKey
 	// Declared are the columns whose source declares every value they may hold.
 	Declared []Declared
@@ -61,6 +63,7 @@ func Of(providers []string, schema map[string]string, metadata map[string]any) T
 	if key := PrimaryKey(providers, schema, metadata); has(key) {
 		t.Key, t.Unique = key, len(key) > 0 && slices.ContainsFunc(providers, func(p string) bool { return slices.Contains(enforcing, strings.ToLower(p)) })
 	}
+	t.Tested = testedOf(schema, metadata)
 	refs, _ := asset.ForeignKeys(metadata)
 	for _, ref := range refs {
 		if has(ref.Columns) && !slices.ContainsFunc(t.References, func(o asset.ForeignKey) bool {
@@ -173,14 +176,20 @@ func sameNames(a, b []string) bool {
 	return slices.Equal(fold(a), fold(b))
 }
 
-// KeyLine says what one row of the table is, or what is declared of it where the source does not hold rows to that. It is empty when its source declares no key.
+// KeyLine says what one row of the table is, or what is declared of it where the source does not hold rows to that, with the test that passed when there is one. It is empty when its source declares no key.
 func (t Table) KeyLine() string {
 	if len(t.Key) == 0 {
 		return ""
 	}
 	one := len(t.Key) == 1
+	tested, passed := t.ofKey()
 	var l string
 	switch {
+	case passed:
+		l = tested.said() + " (declared as the primary key)."
+		if !one {
+			l += " One of them alone may repeat."
+		}
 	case t.Unique && one:
 		l = fmt.Sprintf("One row for each %s (primary key).", name(t.Key[0]))
 	case t.Unique:
@@ -196,12 +205,13 @@ func (t Table) KeyLine() string {
 	return l
 }
 
-// Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then what people wrote of the columns it names, then the values their source declares, then what was measured of them and last the joins Marmot found that it does not have already. A table that refers to itself counts as named when it is read twice. A line that does not fit is left out whole, since half a key is a wrong one.
+// Lines says what bears on a statement that reads the table, in at most room characters: what one row is, then the references whose columns or table the statement names, those to a table it names first, then a second tested key it names a column of, then what people wrote of the columns it names, then the values their source declares, then what was measured of them and last the joins Marmot found that it does not have already. A table that refers to itself counts as named when it is read twice. A line that does not fit is left out whole, since half a key is a wrong one.
 func (t Table) Lines(statement string, room int) []string {
 	sql := readStatement(statement)
 	// Without an MRN nobody knows which of the tables it is
 	own := func(path string) bool { return t.MRN == "" || t.itself(path) }
-	var joined, named, foundJoined, foundNamed []string
+	always, others := t.keyLines()
+	var joined, named, has, tested, foundJoined, foundNamed []string
 	bearing := func(table string, columns []string, line string, joined, named *[]string) {
 		switch {
 		case sql.joins(table, t.itself(table)):
@@ -211,11 +221,21 @@ func (t Table) Lines(statement string, room int) []string {
 		}
 	}
 	for _, ref := range t.References {
+		// What the statement does already gives way to a key it may not know of
+		if len(t.Tested) > 0 && sql.has(own, ref.ReferencedTable, ref.Columns, ref.ReferencedColumns) {
+			bearing(ref.ReferencedTable, ref.Columns, referenceLine(ref), &has, &has)
+			continue
+		}
 		bearing(ref.ReferencedTable, ref.Columns, referenceLine(ref), &joined, &named)
 	}
 	for _, j := range t.Joins {
 		if j.AsText || !sql.has(own, j.Table, j.Columns, j.ToColumns) {
 			bearing(j.Table, j.Columns, j.line(), &foundJoined, &foundNamed)
+		}
+	}
+	for _, k := range others {
+		if slices.ContainsFunc(k.Columns, func(c string) bool { return Names(sql.words, strings.ToLower(c)) }) {
+			tested = append(tested, k.line())
 		}
 	}
 	found := slices.Concat(foundJoined, foundNamed)
@@ -231,7 +251,7 @@ func (t Table) Lines(statement string, room int) []string {
 		said = append(said, w.line())
 	}
 	var out []string
-	for _, l := range slices.Concat([]string{t.KeyLine()}, joined, named, said, declared, measured, found) {
+	for _, l := range slices.Concat(always, joined, named, tested, has, said, declared, measured, found) {
 		if n := utf8.RuneCountInString(l); n > 0 && n <= room {
 			out = append(out, l)
 			room -= n

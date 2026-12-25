@@ -49,9 +49,25 @@ func TestWhatWasCountedInAColumnReachesAnAgent(t *testing.T) {
 func TestWithDataQueriesOffNothingCountedIsTold(t *testing.T) {
 	a := newActionHarness(t)
 	deps := Deps{DB: a.svc.store.db, Models: a.models, Catalog: a.catalog, Access: a.access}
-	assert.Nil(t, NewService(a.svc.cfg, deps).measured)
+	table := orderLinesAsset()
+	table.Schema["columns"] = strings.TrimSuffix(table.Schema["columns"], "]") + `,{"column_name":"status","data_type":"text"}]`
+	table.Metadata = map[string]any{"unique_keys": []any{map[string]any{"columns": []any{"status"}, "source": "dbt", "tested": "2026-12-03"}}}
+	a.exec(t, `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('lines', 'order_lines', $1, 'Table', '{postgresql}', 't')`, orderLinesMRN)
+	a.exec(t, `INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, check_tables) VALUES ('warehouse', 'postgresql', '{}', '', true, true, true)`)
+	a.exec(t, `INSERT INTO asset_facts (asset_id, field_path, kind, fact, column_type, source) VALUES ('lines', 'status', 'counts', '{"rows":100,"empty":5}', 'text', 'warehouse')`)
+	told := func() (counted, tested int) {
+		reader := NewService(a.svc.cfg, deps).measured
+		counts, err := reader.Of(t.Context(), table)
+		require.NoError(t, err)
+		keys, err := reader.Tested(t.Context(), table)
+		require.NoError(t, err)
+		return len(counts), len(keys)
+	}
+	counted, tested := told()
+	assert.Equal(t, [2]int{0, 1}, [2]int{counted, tested}, "a test is no query of Marmot's")
 	deps.Queries = a.queries
-	assert.NotNil(t, NewService(a.svc.cfg, deps).measured)
+	counted, tested = told()
+	assert.Equal(t, [2]int{1, 1}, [2]int{counted, tested})
 }
 
 func TestAJoinThatWasFoundReachesAnAgentThatMayViewBothTables(t *testing.T) {

@@ -190,7 +190,11 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 		// They are the least of what is said of an asset, and one that cannot be looked up now takes nothing else with it
 		log.Warn().Err(err).Str("mrn", mrn).Msg("Could not read the joins found from a table")
 	}
-	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithoutAddresses()
+	tested, err := g.svc.measured.Tested(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithTested(tested).WithoutAddresses()
 	if len(facts.Words) > 0 || len(facts.Declared) > 0 {
 		terms, err := g.svc.catalog.GetTerms(ctx, a.ID)
 		if err != nil {
@@ -198,7 +202,7 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 		}
 		facts = facts.Without(sensitivity.Describe(a, terms, marks).ColumnHeld)
 	}
-	detail.Key = facts.KeyLine()
+	detail.Key = strings.Join(facts.KeyLines(), " ")
 	for _, l := range facts.JoinLines() {
 		detail.Joins = append(detail.Joins, sensitivity.NoAddress(l))
 	}
@@ -360,7 +364,11 @@ func (g *governed) tableNotes(ctx context.Context, id Identity, statement string
 		if err != nil {
 			log.Warn().Err(err).Str("mrn", c.MRN).Msg("Could not read the joins found from a table to say them beside a query's result")
 		}
-		facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithoutAddresses()
+		tested, err := g.svc.measured.Tested(ctx, a)
+		if err != nil {
+			log.Warn().Err(err).Str("mrn", c.MRN).Msg("Could not read which keys tests showed of a table to say them beside a query's result")
+		}
+		facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata).With(a.Schema, marks).WithMeasured(measured).WithJoins(joins).WithTested(tested).WithoutAddresses()
 		facts, from = facts.Told(statement, c.MRN, from, func(o sensitivity.Origin) sensitivity.Held { return g.svc.sensitive.Classify(ctx, o) })
 		for _, l := range facts.Lines(statement, tablefacts.Room) {
 			out = append(out, sensitivity.NoAddress(tableName(c)+": "+l))

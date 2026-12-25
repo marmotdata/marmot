@@ -4068,7 +4068,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Turns off one line that Marmot counted of a table: a column_facts or joins entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.",
+                "description": "Turns off one line that Marmot counted of a table or that a test showed: a column_facts, joins or tested_keys entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.",
                 "produces": [
                     "application/json"
                 ],
@@ -26526,6 +26526,13 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "tested_keys": {
+                    "description": "TestedKeys are the columns that tests showed to hold one row for each value, such as dbt's. One that the source enforces as the primary key is left out.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TestedKey"
+                    }
+                },
                 "type": {
                     "type": "string"
                 },
@@ -31225,6 +31232,12 @@ const docTemplate = `{
                 },
                 "table_facts": {
                     "$ref": "#/definitions/TableFacts"
+                },
+                "tested_keys": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TestedKey"
+                    }
                 }
             }
         },
@@ -37439,6 +37452,12 @@ const docTemplate = `{
                 },
                 "table_facts": {
                     "$ref": "#/definitions/TableFacts"
+                },
+                "tested_keys": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TestedKey"
+                    }
                 }
             }
         },
@@ -39968,6 +39987,29 @@ const docTemplate = `{
                 },
                 "protocol": {
                     "$ref": "#/definitions/ModelProtocol"
+                }
+            }
+        },
+        "TestedKey": {
+            "type": "object",
+            "properties": {
+                "columns": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "description": "ID names the line for turning it off, where that can be kept.",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source is what ran the test, such as dbt.",
+                    "type": "string"
+                },
+                "tested": {
+                    "description": "Day is when it last passed, and empty when no result of it is known.",
+                    "type": "string"
                 }
             }
         },

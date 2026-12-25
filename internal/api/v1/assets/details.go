@@ -206,15 +206,16 @@ func (h *Handler) deleteFieldAnnotation(w http.ResponseWriter, r *http.Request) 
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// TableFactsResponse is all that Marmot counted of a table and what else is known of it, as in the asset response.
+// TableFactsResponse is all that Marmot counted of a table, what tests showed and what else is known of it, as in the asset response.
 type TableFactsResponse struct {
 	ColumnFacts []tablefacts.Measured  `json:"column_facts"`
 	Joins       []tablefacts.KnownJoin `json:"joins"`
+	TestedKeys  []tablefacts.Tested    `json:"tested_keys"`
 	TableFacts  *tablefacts.Known      `json:"table_facts,omitempty"`
 } // @name TableFactsResponse
 
 // @Summary Turn off what Marmot counted
-// @Description Turns off one line that Marmot counted of a table: a column_facts or joins entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.
+// @Description Turns off one line that Marmot counted of a table or that a test showed: a column_facts, joins or tested_keys entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.
 // @Tags assets
 // @Produce json
 // @Param id path string true "Asset ID"
@@ -270,8 +271,9 @@ func (h *Handler) sees(r *http.Request) tablefacts.Sees {
 // tableFacts is what whoever asks is told of a table, with whatever could be read of it beside an error.
 func (h *Handler) tableFacts(r *http.Request, a *asset.Asset) (TableFactsResponse, error) {
 	var out TableFactsResponse
-	var counted, joined, known error
+	var counted, joined, tested, known error
 	out.Joins, joined = h.measured.Joins(r.Context(), a, h.sees(r))
+	out.TestedKeys, tested = h.measured.Tested(r.Context(), a)
 	reader := h.measured
 	// What comes from a table's rows, who changed it and the pipeline it is from are not for people without an account
 	if p, _ := common.PrincipalFromContext(r.Context()); common.IsVisitor(p) {
@@ -279,7 +281,7 @@ func (h *Handler) tableFacts(r *http.Request, a *asset.Asset) (TableFactsRespons
 	}
 	out.ColumnFacts, counted = reader.Of(r.Context(), a)
 	out.TableFacts, known = reader.Page(r.Context(), a, len(out.ColumnFacts) > 0)
-	return out, errors.Join(counted, joined, known)
+	return out, errors.Join(counted, joined, tested, known)
 }
 
 // changedFacts answers with what is told of a table after a change to it, or says what was wrong with that.

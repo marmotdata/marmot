@@ -133,3 +133,47 @@ func TestSomebodyWhoMayEditATableTurnsOffWhatWasCounted(t *testing.T) {
 	assert.Equal(t, []PersonalColumn{{Path: "qty", By: "description"}}, described.PersonalColumns)
 	assert.False(t, described.Annotations[0].PII)
 }
+
+func TestSomebodyTurnsOffAKeyThatATestShowed(t *testing.T) {
+	const id = "11111111-1111-1111-1111-111111111111"
+	db := pgtest.TempDB(t)
+	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, schema, metadata, created_by, created_at, updated_at) VALUES ($1, 'orders', 'mrn://asset/table/postgresql/shop.orders', 'Table', '{PostgreSQL}', '{"columns": "[{\"column_name\": \"id\", \"data_type\": \"integer\"}]"}', '{"unique_keys": [{"columns": ["id"], "source": "dbt", "tested": "2026-12-03"}]}', 't', now(), now())`, id)
+	require.NoError(t, err)
+	service := asset.NewService(asset.NewPostgresRepository(db, noRecorder{}))
+	details := assetdetail.NewStore(db)
+	h := (&Handler{assetService: service, userService: people{may: map[string]bool{"assets:view": true, "assets:manage": true}}, config: &config.Config{}}).WithDetails(details).
+		WithMeasured(tablefacts.NewReader(db, service, details, nothingMarked{}).WithoutCounts())
+	mux := http.NewServeMux()
+	for _, route := range h.Routes() {
+		if strings.HasPrefix(route.Path, "/api/v1/assets/table-facts/") {
+			handler := route.Handler
+			for i := len(route.Middleware) - 1; i >= 0; i-- {
+				handler = route.Middleware[i](handler)
+			}
+			mux.HandleFunc(route.Method+" "+route.Path, handler)
+		}
+	}
+	call := func(method, line string) TableFactsResponse {
+		r := httptest.NewRequest(method, "/api/v1/assets/table-facts/"+id+"/"+line, nil)
+		r.Header.Set("X-API-Key", "k")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, r)
+		require.Equal(t, http.StatusOK, rec.Code)
+		var out TableFactsResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out
+	}
+	a, err := service.Get(t.Context(), id)
+	require.NoError(t, err)
+	told, err := h.measured.Tested(t.Context(), a)
+	require.NoError(t, err)
+	require.Len(t, told, 1)
+
+	out := call(http.MethodDelete, told[0].ID)
+	assert.Empty(t, out.TestedKeys)
+	assert.Equal(t, []string{"id"}, out.TableFacts.TurnedOff[0].Columns)
+	out = call(http.MethodPut, told[0].ID)
+	require.Len(t, out.TestedKeys, 1)
+	assert.Equal(t, "2026-12-03", out.TestedKeys[0].Day)
+	assert.Nil(t, out.TableFacts)
+}

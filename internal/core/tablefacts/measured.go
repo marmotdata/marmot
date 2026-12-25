@@ -73,7 +73,7 @@ func (m Measured) Said(most int) string {
 	if m.Rows <= 0 {
 		return ""
 	}
-	day := "(counted on " + m.CheckedAt.UTC().Format("2 January 2006") + " in " + cut(line(m.Source), 40) + ")"
+	day := "(counted on " + m.CheckedAt.UTC().Format("2 January 2006") + " in " + cut(line(m.Source), maxSource) + ")"
 	empty := ""
 	if m.Empty > 0 {
 		empty = "no value (NULL) in " + share(m.Empty, m.Rows) + " of rows"

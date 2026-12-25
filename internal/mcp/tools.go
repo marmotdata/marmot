@@ -720,13 +720,17 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		}
 		facts = facts.Without(sensitivity.Describe(a, terms, marks).ColumnHeld)
 	}
-	if key := facts.KeyLine(); key != "" {
+	for _, key := range facts.KeyLines() {
 		b.WriteString("\n" + key)
 	}
 
 	metadata := writeLongMetadata(&long, a.Metadata)
 	if facts.KeyLine() != "" {
 		delete(metadata, "primary_key")
+	}
+	if tablefacts.ListsTested(metadata) {
+		// Said above, but for those somebody turned off
+		delete(metadata, "unique_keys")
 	}
 	if !isEntry {
 		tc.writeAppliedKnowledge(ctx, &after, a)
@@ -927,7 +931,11 @@ func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.
 	if err != nil {
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read the joins found from a table")
 	}
-	facts = facts.WithMeasured(measured).WithJoins(joins)
+	tested, err := tc.measured.Tested(ctx, a)
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read which keys tests showed of a table")
+	}
+	facts = facts.WithMeasured(measured).WithJoins(joins).WithTested(tested)
 	if a.MRN != nil {
 		facts.MRN = *a.MRN
 	}

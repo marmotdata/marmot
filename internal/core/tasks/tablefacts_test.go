@@ -123,3 +123,14 @@ func TestWhatPeopleWroteOfAColumnKeepsToItsMarks(t *testing.T) {
 	require.NoError(t, a.svc.marks.(*assetdetail.Store).SetFieldAnnotation(ctx, "lines", assetdetail.FieldAnnotationInput{Schema: "columns", Path: "qty", PII: &yes}, "alice"))
 	assert.Equal(t, sensitivity.Sensitive, a.svc.sensitive.Classify(ctx, data.From).Class, "marked since")
 }
+
+func TestAnAgentReadsAKeyThatATestShowed(t *testing.T) {
+	a := newActionHarness(t)
+	table := orderLinesAsset()
+	table.Schema = map[string]string{"columns": `[{"column_name":"order_id","data_type":"integer"},{"column_name":"line_no","data_type":"integer"}]`}
+	table.Metadata = map[string]any{"unique_keys": []any{map[string]any{"columns": []any{"order_id", "line_no"}, "source": "dbt", "tested": "2026-12-03"}}}
+	a.catalog.assets = map[string]*asset.Asset{orderLinesMRN: table}
+	got, err := (&governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}).GetAsset(t.Context(), orderLinesMRN)
+	require.NoError(t, err)
+	assert.Equal(t, "dbt tested on 3 December 2026 that order_id and line_no together have one row for each combination.", got.Key)
+}

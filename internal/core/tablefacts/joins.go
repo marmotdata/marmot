@@ -273,7 +273,7 @@ func SeesAll(ok bool) Sees {
 
 // Joins is JoinReader.Of over what the reader reads. A nil reader gives none, as with data queries off.
 func (r *Reader) Joins(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJoin, error) {
-	if r == nil {
+	if r == nil || r.countsOff {
 		return nil, nil
 	}
 	return JoinReader{r}.Of(ctx, a, sees)

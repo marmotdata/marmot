@@ -254,9 +254,10 @@ func NewService(cfg Config, deps Deps) *Service {
 		now:        time.Now,
 		usage:      modelusage.New(deps.DB),
 	}
+	s.measured = tablefacts.NewReader(deps.DB, deps.Catalog, marks, sensitive)
 	// With data queries off nothing that was found by one is told
-	if deps.Queries != nil {
-		s.measured = tablefacts.NewReader(deps.DB, deps.Catalog, marks, sensitive)
+	if deps.Queries == nil {
+		s.measured = s.measured.WithoutCounts()
 	}
 	if s.people == nil {
 		s.people = actions.RolePeople{}

@@ -86,6 +86,14 @@ func (r *Reader) WithReach(reach Reach) *Reader {
 	return r
 }
 
+// WithoutCounts has the reader tell nothing that was counted, only what tests showed and nobody turned off.
+func (r *Reader) WithoutCounts() *Reader {
+	if r != nil {
+		r.countsOff = true
+	}
+	return r
+}
+
 // Page is what the page of a table says of it. counted is whether Of had anything. A nil reader still gives what the source declares.
 func (r *Reader) Page(ctx context.Context, a *asset.Asset, counted bool) (*Known, error) {
 	t := Of(a.Providers, a.Schema, a.Metadata)
@@ -97,7 +105,7 @@ func (r *Reader) Page(ctx context.Context, a *asset.Asset, counted bool) (*Known
 	if r != nil {
 		var off, why error
 		k.TurnedOff, off = r.turnedOff(ctx, a)
-		if !counted {
+		if !counted && !r.countsOff {
 			k.Uncounted, why = r.uncounted(ctx, a)
 		}
 		err = errors.Join(off, why)
@@ -125,7 +133,7 @@ type refusal struct {
 	id, path string
 	// Types are those of the columns, and of the ones they are joined to.
 	Types [][2]string `json:"types"`
-	// Join is set when the path is a list of columns.
+	// Join is set when the path is a list of columns, as that of a tested key is too.
 	Join bool   `json:"join,omitempty"`
 	By   string `json:"by"`
 	at   time.Time
@@ -176,7 +184,7 @@ func (s store) refuse(ctx context.Context, assetID string, f refusal) error {
 	return nil
 }
 
-// line is one that Marmot counted and tells whoever sees by sees, or ErrNoLine.
+// line is one that Marmot counted or a test showed and tells whoever sees by sees, or ErrNoLine.
 func (r *Reader) line(ctx context.Context, a *asset.Asset, sees Sees, id string) (refusal, error) {
 	measured, err := r.Of(ctx, a)
 	if err != nil {
@@ -184,6 +192,13 @@ func (r *Reader) line(ctx context.Context, a *asset.Asset, sees Sees, id string)
 	}
 	if i := slices.IndexFunc(measured, func(m Measured) bool { return m.ID == id }); i >= 0 {
 		return refusal{id: id, path: measured[i].Column, Types: [][2]string{{measured[i].columnType}}}, nil
+	}
+	tested, err := r.Tested(ctx, a)
+	if err != nil {
+		return refusal{}, err
+	}
+	if i := slices.IndexFunc(tested, func(k Tested) bool { return k.ID == id }); i >= 0 {
+		return refusal{id: id, path: joinRow{columns: tested[i].byName()}.path(), Types: tested[i].types, Join: true}, nil
 	}
 	joins, err := r.Joins(ctx, a, sees)
 	if err != nil {
@@ -195,7 +210,7 @@ func (r *Reader) line(ctx context.Context, a *asset.Asset, sees Sees, id string)
 	return refusal{}, ErrNoLine
 }
 
-// TurnOff has a line that Marmot counted told to nobody any more, as long as its columns keep their types. sees is what the person may view, who can turn off no line they are not shown.
+// TurnOff has a line that Marmot counted or a test showed told to nobody any more, as long as its columns keep their types. sees is what the person may view, who can turn off no line they are not shown.
 func (r *Reader) TurnOff(ctx context.Context, a *asset.Asset, sees Sees, id, by string) error {
 	if r == nil {
 		return ErrNoLine
@@ -243,12 +258,18 @@ func (r *Reader) turnedOff(ctx context.Context, a *asset.Asset) ([]TurnedOff, er
 		types[c.Name] = c.Type
 	}
 	var out []TurnedOff
+	keys := testedOf(a.Schema, a.Metadata)
 	for _, f := range list {
+		// Nobody is told what was counted, so what was turned off of it is no news either
+		if r.countsOff && !slices.ContainsFunc(keys, func(k Tested) bool { return k.ID == f.id }) {
+			continue
+		}
 		columns := f.columns()
 		same := len(columns) == len(f.Types)
 		for i := 0; same && i < len(columns); i++ {
 			kind, there := types[columns[i]]
-			same = there && kind == f.Types[i][0]
+			// Of a table without columns nobody knows more than that the line was about these
+			same = (there || len(types) == 0) && kind == f.Types[i][0]
 		}
 		if same {
 			out = append(out, TurnedOff{ID: f.id, Columns: columns, By: f.By, At: f.at})
