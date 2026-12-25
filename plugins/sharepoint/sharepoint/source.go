@@ -54,7 +54,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "sharepoint",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// Each site page's content and each list's columns is a request of its own.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),

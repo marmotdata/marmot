@@ -105,7 +105,7 @@ type ChannelFields struct {
 	ChannelID      string `json:"channel_id" metadata:"channel_id" description:"Channel ID"`
 	TeamID         string `json:"team_id" metadata:"team_id" description:"ID of the team"`
 	Team           string `json:"team" metadata:"team" description:"Name of the team"`
-	MembershipType string `json:"membership_type" metadata:"membership_type" description:"standard, private or shared"`
+	MembershipType string `json:"membership_type" metadata:"membership_type" description:"Always standard, as private and shared channels are left out"`
 	IsArchived     bool   `json:"is_archived" metadata:"is_archived" description:"Whether the channel is archived"`
 	CreatedAt      string `json:"created_at" metadata:"created_at" description:"When the channel was created"`
 	URL            string `json:"url" metadata:"url" description:"Channel web URL"`

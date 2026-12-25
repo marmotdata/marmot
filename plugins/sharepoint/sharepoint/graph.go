@@ -148,12 +148,16 @@ func (c *column) dataType() string {
 }
 
 type sitePage struct {
-	ID             string      `json:"id"`
-	Name           string      `json:"name"`
-	Title          string      `json:"title"`
-	Description    string      `json:"description"`
-	WebURL         string      `json:"webUrl"`
-	PageLayout     string      `json:"pageLayout"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	WebURL      string `json:"webUrl"`
+	PageLayout  string `json:"pageLayout"`
+	// PublishingState tells a published page from a draft, which only those who may edit the site see.
+	PublishingState struct {
+		Level string `json:"level"`
+	} `json:"publishingState"`
 	CreatedBy      identitySet `json:"createdBy"`
 	LastModifiedBy identitySet `json:"lastModifiedBy"`
 	CanvasLayout   *struct {

@@ -15,7 +15,7 @@ published Graph description and reference, not recorded from a tenant.
 | `GET /v1.0/drives/<id>/items/<folder>/children?$top=200` | a Word document |
 | `GET /v1.0/sites/<id>/lists` and `.../lists/<id>/columns` | a custom list with five visible columns and a hidden one, a document library list and a hidden list |
 | `GET /v1.0/sites/<id>/pages/microsoft.graph.sitePage` and `.../pages/<id>/microsoft.graph.sitePage?$expand=canvasLayout` | one page with two text web parts and an image web part |
-| `GET /v1.0/teams/<id>`, `.../channels`, `/groups/<id>/owners`, `/groups/<id>/sites/root` | the Data Platform team, a standard and a private channel, its owner and its site with an empty library |
+| `GET /v1.0/teams/<id>`, `.../channels`, `/groups/<id>/owners`, `/groups/<id>/sites/root` | the Data Platform team, a standard channel, a private one that is left out, its owner and its site with an empty library |
 
 `fixture/remove` lists the Finance library root without README.md. `fixture/break` renames the Rows column.
 

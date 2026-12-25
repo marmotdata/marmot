@@ -183,7 +183,7 @@ func (f *fake) tenant() {
 		{"name": "ContentType", "displayName": "Content Type", "hidden": true, "lookup": {}}]}`)
 	f.on("GET /sites/"+testSite+"/pages/microsoft.graph.sitePage", 200, `{"value": [
 		{"id": "`+testPage+`", "name": "Data-glossary.aspx", "title": "Data glossary", "description": "Terms we use",
-		 "webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages/Data-glossary.aspx", "pageLayout": "article",
+		 "webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages/Data-glossary.aspx", "pageLayout": "article", "publishingState": {"level": "published", "versionId": "2.0"},
 		 "createdBy": {"user": {"displayName": "Ana Lopez"}}, "lastModifiedBy": {"user": {"displayName": "Ben Ode"}}}]}`)
 	f.on("GET /sites/"+testSite+"/pages/"+testPage+"/microsoft.graph.sitePage?$expand=canvasLayout", 200, `{
 		"id": "`+testPage+`", "title": "Data glossary", "description": "Terms we use",

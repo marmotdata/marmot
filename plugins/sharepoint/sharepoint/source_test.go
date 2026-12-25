@@ -47,7 +47,7 @@ func TestDiscoverCataloguesSitesAndTeams(t *testing.T) {
 	result, err := f.source().Discover(context.Background(), tenantConfig(nil))
 	require.NoError(t, err)
 	assets := byMRN(result)
-	assert.Len(t, result.Assets, 12)
+	assert.Len(t, result.Assets, 11)
 
 	site := assets[siteMRN]
 	assert.Equal(t, "Finance", *site.Name)
@@ -100,7 +100,7 @@ func TestDiscoverCataloguesSitesAndTeams(t *testing.T) {
 	assert.Equal(t, "General", *ch.Name)
 	assert.Equal(t, "standard", ch.Metadata["membership_type"])
 	assert.Equal(t, "Data Platform", ch.Metadata["team"])
-	assert.Equal(t, "private", assets["mrn://asset/channel/microsoft-teams/19:ffeeddccbbaa@thread.tacv2"].Metadata["membership_type"])
+	assert.NotContains(t, assets, "mrn://asset/channel/microsoft-teams/19:ffeeddccbbaa@thread.tacv2", "a private channel is left out")
 	assert.Equal(t, []string{"Chen Wu"}, assets[teamSiteMRN].Metadata["owners"])
 
 	assert.ElementsMatch(t, []string{
@@ -113,7 +113,6 @@ func TestDiscoverCataloguesSitesAndTeams(t *testing.T) {
 		teamSiteMRN + " CONTAINS mrn://asset/library/sharepoint/b!platformdocs01",
 		teamMRN + " CONTAINS " + teamSiteMRN,
 		teamMRN + " CONTAINS " + channelMRN,
-		teamMRN + " CONTAINS mrn://asset/channel/microsoft-teams/19:ffeeddccbbaa@thread.tacv2",
 	}, edges(result))
 	assert.Equal(t, 1, f.tokens, "the token is cached for the run")
 	assert.True(t, f.saw("GET /drives/"+testDrive+"/items/root/children?$top=200&$skiptoken=p2"), "next links are followed")
@@ -148,7 +147,7 @@ func TestDiscoverOptionsLeaveThingsOut(t *testing.T) {
 		types[a.Type]++
 		assert.NotContains(t, a.Metadata, "owners", *a.MRN)
 	}
-	assert.Equal(t, map[string]int{"Site": 1, "Library": 1, "Team": 1, "Channel": 2}, types)
+	assert.Equal(t, map[string]int{"Site": 1, "Library": 1, "Team": 1, "Channel": 1}, types)
 	assert.Empty(t, result.Documentation)
 	assert.False(t, f.saw("GET /groups/"+testGroup+"/owners"))
 }
