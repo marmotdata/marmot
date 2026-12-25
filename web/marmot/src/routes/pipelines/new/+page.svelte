@@ -331,7 +331,7 @@
 			const taken = spec.filter((f) => pasted[f.name] !== undefined && !inSight(f));
 			said.config = Object.fromEntries(taken.map((f) => [f.name, pasted[f.name]]));
 			said.filled = taken.map((f) => f.label);
-			if (assistant.pasted?.once) assistant.usedPaste();
+			if (assistant.pasted?.once) assistant.pasted = null;
 		}
 		if (said.name)
 			givenName = freeName(

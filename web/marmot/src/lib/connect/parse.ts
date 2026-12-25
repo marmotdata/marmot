@@ -648,13 +648,14 @@ function takenAt(text: string, written: string, password: string, at: number) {
 
 /** A message without the passwords of connections pasted before it. */
 export function withoutPasted(message: string, before: Pasted[]): string {
-	for (const { login, secrets } of before) {
-		if (login) {
-			const end = login.written.endsWith('@') ? '' : `(?!${LETTER})`;
-			message = message.replace(new RegExp(escaped(login.written) + end, 'gu'), () => login.shown);
-		}
-		for (const secret of secrets) if (secret.length >= 6) message = without(message, secret);
+	for (const { login } of before) {
+		if (!login) continue;
+		const end = login.written.endsWith('@') ? '' : `(?!${LETTER})`;
+		message = message.replace(new RegExp(escaped(login.written) + end, 'gu'), () => login.shown);
 	}
+	// The longest first, as a shorter one may be a part of it
+	const secrets = before.flatMap((p) => p.secrets).sort((a, b) => b.length - a.length);
+	for (const secret of secrets) if (secret.length >= 6) message = without(message, secret);
 	return message;
 }
 

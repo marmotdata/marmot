@@ -127,11 +127,17 @@ class AssistantState {
 		else this.show();
 	}
 
-	/** The last connection pasted, whose password is kept here and nowhere else until it is connected. */
+	/** The last connection pasted, whose settings are kept here and nowhere else until it is connected. */
 	pasted = $state.raw<Pasted | null>(null);
 
 	/** Every connection pasted, kept in this tab until the conversation is left, to know its password again. */
 	private pastes: Pasted[] = [];
+
+	/** Holds a pasted connection for the form it is needed in. */
+	keepPaste(pasted: Pasted): void {
+		this.pasted = pasted;
+		this.pastes = [...this.pastes, pasted];
+	}
 
 	/** The messages that a password was taken out of. */
 	masked = $state.raw<string[]>([]);
@@ -149,11 +155,6 @@ class AssistantState {
 				.some((p) => p === named || p.startsWith(named + ':'));
 		const samePort = !port || !pasted.config.port || String(pasted.config.port) === port;
 		return there && samePort ? pasted.config : null;
-	}
-
-	/** Lets go of the settings pasted, so that no other form gets them. Their password is still taken out of what is written in the chat. */
-	usedPaste(): void {
-		if (this.pasted) this.pasted = { ...this.pasted, plugin: '', config: {} };
 	}
 
 	/** Starts a new conversation; the next message opens it. */
@@ -283,10 +284,7 @@ class AssistantState {
 		// A password that is pasted with where it goes stays here, for the form it is needed in, also when a later message has it again
 		const read = parse(message);
 		const pasted = read && pastedAfter(read, this.pastes);
-		if (pasted) {
-			this.pasted = pasted;
-			this.pastes = [...this.pastes, pasted];
-		}
+		if (pasted) this.keepPaste(pasted);
 		const sent = pasted?.text ?? withoutPasted(message, this.pastes);
 		if (sent !== message) this.masked = [...this.masked, sent];
 		this.open = true;

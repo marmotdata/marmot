@@ -88,7 +88,7 @@
 	/** Opens the form on what was pasted. The password goes along in memory, as from the chat, and never in the address. */
 	function connectPasted() {
 		if (!pasted) return;
-		assistant.pasted = { ...pasted, once: true };
+		assistant.keepPaste({ ...pasted, once: true });
 		const query = new URLSearchParams({ plugin: pasted.plugin, schedule: 'daily' });
 		goto(resolve(`/pipelines/new?${query}` as '/pipelines/new'));
 	}

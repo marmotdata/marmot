@@ -357,6 +357,16 @@ test('a password of letters is known again where it touches other text', () => {
 	assert.equal(withoutPasted('postgres://a$$b:a$$b@h.io/x', dollars), 'postgres://a$$b:…@h.io/x');
 });
 
+test('a password that has an earlier one in it leaves no tail', () => {
+	const first = parse('postgres://me:Kestrel_77x@h1.io/shop')!;
+	const second = parse('mysql://me:Kestrel_77x-Two@h2.io/shop')!;
+	for (const before of [
+		[first, second],
+		[second, first]
+	])
+		assert.equal(withoutPasted('it is Kestrel_77x-Two, not Kestrel_77x', before), 'it is …, not …');
+});
+
 test('a new paste keeps its host and loses the passwords pasted before', () => {
 	const docker = parse('mysql://app:docker@h1.io/shop')!;
 	const strong = parse('mysql://app:KxqZvbTrnm@h1.io/shop')!;

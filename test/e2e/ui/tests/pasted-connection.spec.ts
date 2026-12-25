@@ -128,6 +128,30 @@ test('the password stays out of a later message that has it again', async ({ pag
 	expect(await holds()).toEqual([]);
 });
 
+test('with two addresses pasted the password of either stays here, and an answer that only looks like one is sent as written', async ({ page }) => {
+	const { requests, holds } = await fake(page);
+	await paste(page, PASTE);
+	const box = page.getByPlaceholder(/^Ask a question, or/);
+	let answers = 1;
+	const say = async (message: string, shown: string) => {
+		await box.fill(message);
+		await box.press('Enter');
+		await expect(page.getByText(shown)).toBeVisible();
+		await expect(page.getByText('Its page is ready.')).toHaveCount(++answers);
+	};
+	// The second password has the first one in it
+	const second = `${PASSWORD}-Two`;
+	await say(`mysql://writer:${second}@two.kelp.test:3306/shop`, 'mysql://writer:…@two.kelp.test:3306/shop');
+	await say(`the first one is ${PASSWORD}`, 'the first one is …');
+	await say(`and the second ${second}`, 'and the second …');
+	await expect(page.getByText(/Sent without the password/)).toHaveCount(4);
+	for (const answer of ['Kestrel78green', 'use Reader_2026!', 'kestrel77']) await say(answer, answer);
+	await expect(page.getByText(/Sent without the password/)).toHaveCount(4);
+	const sent = requests.filter((q) => q.includes('/assistant/messages'));
+	expect(sent.filter((q) => /Kestrel78green|Reader_2026!|"kestrel77"/.test(q))).toHaveLength(3);
+	expect(await holds()).toEqual([]);
+});
+
 test('a message that could not be sent comes back without the password', async ({ page }) => {
 	const { holds } = await fake(page, { refused: 500 });
 	await page.goto('/');
