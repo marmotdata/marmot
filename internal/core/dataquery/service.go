@@ -462,7 +462,25 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 		return nil, err
 	}
 
-	runner, err := s.runnerFor(ctx, source)
+	var runner sourceRunner
+	var record *Query
+	// The query log would otherwise lack it or have it run for ever. The reason of one that was let through stays that, since the source is not to blame
+	about := fault.About{"source": source.Name}
+	defer fault.Caught(about, "Running a query failed", func() {
+		result, err = nil, fault.Err
+		if record == nil {
+			s.recordUnplanned(ctx, principal, input, client, source, fault.Err)
+			return
+		}
+		msg := fault.Err.Error()
+		var receipt *RunnerReceipt
+		if _, served := runner.(servedRunner); served {
+			receipt = &RunnerReceipt{Status: ReceiptMissing, Problem: "Marmot broke off before it read the receipt"}
+		}
+		s.complete(ctx, record.ID, QueryOutcome{Status: StatusFailed, Error: &msg, Receipt: receipt})
+	})
+
+	runner, err = s.runnerFor(ctx, source)
 	if err != nil {
 		return nil, err
 	}
@@ -505,24 +523,15 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 		return nil, fmt.Errorf("checking access: %w", err)
 	}
 
-	record := s.newRecord(principal, input, client, source, resources, decision)
+	entry := s.newRecord(principal, input, client, source, resources, decision)
 	if !decision.Allowed {
-		return nil, s.refuse(ctx, principal, record, decision)
+		return nil, s.refuse(ctx, principal, entry, decision)
 	}
-	if err := s.repo.CreateQuery(ctx, record); err != nil {
+	if err := s.repo.CreateQuery(ctx, entry); err != nil {
 		return nil, err
 	}
-
-	// The query log would otherwise have it run for ever. Its reason stays the one it was let through for, since the source is not to blame
-	defer fault.Caught(fault.About{"query_id": record.ID, "source": source.Name}, "Running a query failed", func() {
-		result, err = nil, fault.Err
-		msg := fault.Err.Error()
-		var receipt *RunnerReceipt
-		if _, served := runner.(servedRunner); served {
-			receipt = &RunnerReceipt{Status: ReceiptMissing, Problem: "Marmot broke off before it read the receipt"}
-		}
-		s.complete(ctx, record.ID, QueryOutcome{Status: StatusFailed, Error: &msg, Receipt: receipt})
-	})
+	record = entry
+	about["query_id"] = record.ID
 
 	progress := s.running.add(record.ID, cancel)
 	defer s.running.remove(record.ID)
@@ -670,7 +679,11 @@ func (s *service) recordUnplanned(ctx context.Context, principal auth.Principal,
 		log.Error().Err(err).Str("source", source.Name).Msg("Failed to record a data query that could not be planned")
 		return
 	}
-	s.complete(ctx, record.ID, QueryOutcome{Status: StatusDenied, Reason: reason, Error: &msg})
+	status := StatusDenied
+	if errors.Is(planErr, fault.Err) {
+		status = StatusFailed
+	}
+	s.complete(ctx, record.ID, QueryOutcome{Status: status, Reason: reason, Error: &msg})
 }
 
 // failureReason sorts a planning or execution error into the outcome reasons the audit filters by.

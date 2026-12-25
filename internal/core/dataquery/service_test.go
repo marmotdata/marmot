@@ -846,3 +846,23 @@ func TestAFinishedQueryKeepsItsAnswerWhenWhatFollowsPanics(t *testing.T) {
 	assert.EqualValues(t, 3, res.RowCount)
 	assert.Equal(t, StatusCompleted, f.repo.only(t).Status, "and is not logged twice")
 }
+
+// cannotPlan breaks on the plan of a statement and quotes it, as a parser may.
+type cannotPlan struct{ *fakeRunner }
+
+func (cannotPlan) PlanQuery(_ context.Context, _ string, _ map[string]any, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
+	panic("cannot read " + req.Statement)
+}
+
+func TestAQueryWhosePlanPanicsIsInTheQueryLog(t *testing.T) {
+	f := newFixture(t)
+	f.svc = NewService(f.repo, f.sources, f.assets, cannotPlan{f.runner}, f.trigger, nil, Options{QueryTimeout: time.Minute, MaxRowsDefault: 100, MaxRowsCap: 1000})
+	_, err := f.svc.Query(context.Background(), fakePrincipal{canQuery: true}, QueryInput{Source: "warehouse", Statement: "SELECT card FROM orders WHERE name = 'Ada'"}, ClientAPI)
+	require.ErrorIs(t, err, fault.Err)
+	assert.NotContains(t, err.Error(), "Ada")
+	q := f.repo.only(t)
+	assert.Equal(t, StatusFailed, q.Status)
+	assert.NotEqual(t, DecisionAllowed, q.Decision, "nobody was let through")
+	require.NotNil(t, q.Error)
+	assert.Equal(t, fault.Err.Error(), *q.Error)
+}
