@@ -121,5 +121,11 @@ func measuredFacts(queries dataquery.Service, db *pgxpool.Pool, assets asset.Ser
 	if queries == nil {
 		return nil
 	}
-	return tablefacts.NewReader(db, assets, assetdetail.NewStore(db), judge)
+	reader := tablefacts.NewReader(db, assets, assetdetail.NewStore(db), judge)
+	if checks, ok := queries.(interface {
+		MayCheck(ctx context.Context, source, assetID string) (bool, error)
+	}); ok {
+		reader.WithReach(checks.MayCheck)
+	}
+	return reader
 }

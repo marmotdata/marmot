@@ -25,6 +25,8 @@ type Value struct {
 
 // Measured is what Marmot counted in one column of a table, by statements it wrote itself.
 type Measured struct {
+	// ID names the line for turning it off.
+	ID     string `json:"id"`
 	Column string `json:"column"`
 	// Rows is how many the table had, and Empty how many of them had no value.
 	Rows  int64 `json:"rows"`
@@ -36,6 +38,8 @@ type Measured struct {
 	// Source and Statement say what was run where.
 	Source    string `json:"source"`
 	Statement string `json:"statement"`
+	// columnType is what the column was when it was counted.
+	columnType string
 } // @name ColumnFact
 
 // share is a part of a whole in words that never round a few to none or most to all.

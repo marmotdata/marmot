@@ -281,7 +281,7 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 		if err := c.keep(ctx, run.source, t.AssetID, l.counted.Why == "", append(l.facts, l.fact(c.now()))...); err != nil {
 			log.Warn().Err(err).Str("source", run.source).Str("table", t.MRN).Msg("Could not keep what was measured of a table")
 			// It is not the first to be read the next time, which may go better
-			l.counted.Why = "could not be kept"
+			l.counted.Why = whyNotKept
 			if err := c.keep(ctx, run.source, t.AssetID, false, l.fact(c.now())); err != nil {
 				if unkept++; unkept == maxFailures {
 					return fmt.Errorf("keeping what was measured of tables: %w", err)
@@ -382,16 +382,16 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 			l.counted.Why, l.stop = "the source did not answer in time", true
 		case errors.Is(err, dataquery.ErrCheckTimeout):
 			// One slow table is enough for one run
-			l.counted.Why, l.counted.Settled, l.stop = "too slow", true, true
+			l.counted.Why, l.counted.Settled, l.stop = whySlow, true, true
 		case errors.Is(err, dataquery.ErrCheckRefused):
 			// A partition made since the last pipeline run is not in the catalogue yet
 			l.counted.Why, l.counted.Settled, l.notRun = "not run", len(t.Partitions) == 0, true
 		case errors.Is(err, dataquery.ErrCheckBudget):
-			l.counted.Why, l.later = "too large for what was left of the day", true
+			l.counted.Why, l.later = whyLeftOver, true
 		case errors.Is(err, dataquery.ErrCheckCost):
 			l.counted.Why, l.counted.Settled = "its cost is not known", true
 		case errors.Is(err, dataquery.ErrCheckTooLarge):
-			l.counted.Why, l.counted.Settled = "too large", true
+			l.counted.Why, l.counted.Settled = whyLarge, true
 		case errors.Is(err, dataquery.ErrCheckFailed):
 			l.counted.Why, l.refused = "the source reported an error", true
 		default:

@@ -163,6 +163,19 @@ func (s *service) TablesToCheck(ctx context.Context, sourceName string) ([]Check
 	return out, dialect.quote, nil
 }
 
+// MayCheck reports whether an asset is a table that TablesToCheck could list for a source, which one in another database or a partition is not.
+func (s *service) MayCheck(ctx context.Context, sourceName, assetID string) (bool, error) {
+	source, _, err := s.checkedSource(ctx, sourceName)
+	if errors.Is(err, ErrCheckOff) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	tables, err := s.sourceTables(ctx, nil, source.Name, SourceTablesFilter{AssetID: assetID, Limit: 1, ByWorth: true})
+	return len(tables) > 0 && tables[0].Type == "Table" && strings.HasPrefix(tables[0].SampleStatement, "SELECT *\nFROM "), err
+}
+
 func (s *service) RunCheck(ctx context.Context, sourceName, statement string, maxRows int64, budget *int64, tables ...CheckTable) (*QueryResult, error) {
 	source, dialect, err := s.checkedSource(ctx, sourceName)
 	if err != nil {

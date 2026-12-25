@@ -281,6 +281,8 @@ func (r *Reader) Joins(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJ
 
 // KnownJoin is a join nobody declared that can be told.
 type KnownJoin struct {
+	// ID names the line for turning it off.
+	ID      string       `json:"id"`
 	Columns []string     `json:"columns"`
 	To      *asset.Asset `json:"-"`
 	// Table is To with its schema, as SQL names it.
@@ -292,10 +294,15 @@ type KnownJoin struct {
 	// All is set where every value was found in the other table, and otherwise nearly every row's was. Seen is set where people's SQL has the join too.
 	All  bool `json:"all,omitempty"`
 	Seen bool `json:"seen,omitempty"`
+	// Values is how many different values the columns had, ValuesFound how many of them the other table has, and SeenIn where people's SQL has the join, for who may view that.
+	Values      int64  `json:"values,omitempty"`
+	ValuesFound int64  `json:"values_found,omitempty"`
+	SeenIn      string `json:"seen_in,omitempty"`
 	// Why says in a few words what it rests on.
 	Why       string    `json:"why"`
 	CheckedAt time.Time `json:"checked_at"`
 	Source    string    `json:"source"`
+	types     [][2]string
 } // @name KnownJoin
 
 // Of gives what the columns of a table refer to, as found by Marmot, to someone who may view both tables. A place in people's SQL is named only to who may view that too. What no longer fits the tables is left out and deleted. A guess is not told, nor is a join of which either table is no longer in the source it was counted in or that source is not checked now. However many joins there are, it reads as often as for one.
@@ -307,8 +314,15 @@ func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJ
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
+	off, err := r.reader.store.refused(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
 	// Of two sources that hold the table the last to be counted is right, as in Reader.Of
 	newest := slices.MaxFunc(rows, func(a, b joinRow) int { return a.at.Compare(b.at) })
+	for i, row := range rows {
+		rows[i].joins = slices.DeleteFunc(row.joins, func(j joinFact) bool { return off.has(row.lineID(j), j.Types...) })
+	}
 	rows = slices.DeleteFunc(rows, func(row joinRow) bool { return row.source != newest.source || row.fact() == nil })
 	ids := []string{a.ID}
 	for _, row := range rows {
@@ -363,7 +377,7 @@ func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJ
 		if !slices.Contains(checked, a.ID) || !slices.Contains(checked, j.To) {
 			continue
 		}
-		why := "the name fits and the values are there"
+		why, seenIn := "the name fits and the values are there", ""
 		if j.Witness != nil {
 			place := ts.read[j.Witness.Asset]
 			if place == nil {
@@ -372,11 +386,12 @@ func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJ
 			}
 			why = "also joined this way in a query"
 			if place.MRN != nil && seen[*place.MRN] {
-				why = "also joined this way in " + j.Witness.Where
+				seenIn = j.Witness.Where
+				why = "also joined this way in " + seenIn
 			}
 		}
 		to := ts.read[j.To].Asset
-		out = append(out, KnownJoin{Columns: row.columns, To: to, Table: tableName(to), ToMRN: *to.MRN, ToColumns: j.ToColumns, AsText: j.AsText, All: j.Match.ValuesFound == j.Match.Values, Seen: j.Witness != nil, Why: why, CheckedAt: row.at, Source: row.source})
+		out = append(out, KnownJoin{ID: row.lineID(*j), types: j.Types, Values: j.Match.Values, ValuesFound: j.Match.ValuesFound, SeenIn: seenIn, Columns: row.columns, To: to, Table: tableName(to), ToMRN: *to.MRN, ToColumns: j.ToColumns, AsText: j.AsText, All: j.Match.ValuesFound == j.Match.Values, Seen: j.Witness != nil, Why: why, CheckedAt: row.at, Source: row.source})
 	}
 	return out, nil
 }

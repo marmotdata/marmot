@@ -34,6 +34,8 @@ const (
 	kindJoin = "join"
 	// kindLook is about the table, with an empty column: when it was last looked at.
 	kindLook = "look"
+	// kindRefused is a line somebody turned off, see refusal. Its source is the line and no pipeline, so that nothing a run writes or deletes touches it.
+	kindRefused = "refused"
 )
 
 // fact is one measurement as it is stored.
@@ -74,7 +76,7 @@ func checkedSources(plugins string) string {
 func (s store) of(ctx context.Context, assetID string) ([]fact, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT field_path, kind, column_type, fact, source, statement, query_id::text, measured_at
-		FROM asset_facts WHERE asset_id = $1 AND kind <> '`+kindJoin+`' AND source IN `+checkedSources("$2")+` ORDER BY field_path, kind, measured_at DESC`, assetID, dataquery.CheckedPlugins())
+		FROM asset_facts WHERE asset_id = $1 AND kind NOT IN ('`+kindJoin+`', '`+kindRefused+`') AND source IN `+checkedSources("$2")+` ORDER BY field_path, kind, measured_at DESC`, assetID, dataquery.CheckedPlugins())
 	if err != nil {
 		return nil, fmt.Errorf("reading what was measured of a table: %w", err)
 	}
@@ -140,7 +142,7 @@ func (s store) save(ctx context.Context, source, assetID string, all bool, facts
 
 // expire deletes what is too old to be told, whichever table it is of.
 func (s store) expire(ctx context.Context, before time.Time) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM asset_facts WHERE field_path <> '' AND measured_at < $1`, before)
+	_, err := s.db.Exec(ctx, `DELETE FROM asset_facts WHERE field_path <> '' AND kind <> '`+kindRefused+`' AND measured_at < $1`, before)
 	if err != nil {
 		return fmt.Errorf("deleting old measurements: %w", err)
 	}
@@ -190,6 +192,7 @@ type Reader struct {
 	assets Assets
 	marks  Marks
 	judge  sensitivity.Classifier
+	reach  Reach
 	now    func() time.Time
 }
 
@@ -204,6 +207,10 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 	}
 	facts, err := r.store.of(ctx, a.ID)
 	if err != nil || len(facts) == 0 {
+		return nil, err
+	}
+	off, err := r.store.refused(ctx, a.ID)
+	if err != nil {
 		return nil, err
 	}
 	about, err := r.describe(ctx, a)
@@ -238,10 +245,14 @@ func (r *Reader) Of(ctx context.Context, a *asset.Asset) ([]Measured, error) {
 			gone = append(gone, f)
 			continue
 		}
+		id := countID(f.column)
+		if off.has(id, [2]string{c.Type}) {
+			continue
+		}
 		if f.source != newest.source || f.counted.Why != "" || f.counted.Rows <= 0 {
 			continue
 		}
-		m := Measured{Column: f.column, Rows: f.counted.Rows, Empty: f.counted.Empty, Values: f.counted.Values, OtherValues: f.counted.OtherValues, CheckedAt: f.at, Source: f.source, Statement: f.statement}
+		m := Measured{ID: id, columnType: c.Type, Column: f.column, Rows: f.counted.Rows, Empty: f.counted.Empty, Values: f.counted.Values, OtherValues: f.counted.OtherValues, CheckedAt: f.at, Source: f.source, Statement: f.statement}
 		if len(m.Values) > 0 && r.judge.Classify(ctx, m.origin(*a.MRN)).Class != sensitivity.Clean {
 			m.Values, m.OtherValues = nil, 0
 		}

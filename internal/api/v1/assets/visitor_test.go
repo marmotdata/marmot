@@ -58,10 +58,19 @@ func TestAVisitorIsNotShownWhatTheRowsHold(t *testing.T) {
 		require.NoError(t, err)
 	}
 	h := (&Handler{assetService: noRuns{}, assetRuleService: noLinks{}}).WithMeasured(tablefacts.NewReader(db, wordless{}, assetdetail.NewStore(db), harmless{}))
+	_, err := db.Exec(t.Context(), `INSERT INTO asset_facts (asset_id, field_path, kind, fact, source) VALUES ('`+id+`', 'status', 'refused', '{"types":[["text"]],"by":"Ana"}', 'a-line')`)
+	require.NoError(t, err)
+	known := func(u *user.User) *tablefacts.Known {
+		r := httptest.NewRequest("GET", "/api/v1/assets/"+id, nil)
+		return h.enrichAssetResponse(r.WithContext(context.WithValue(r.Context(), common.PrincipalContextKey, auth.NewUserPrincipal(u))), a).TableFacts
+	}
 	shown := func(u *user.User) []tablefacts.Measured {
 		r := httptest.NewRequest("GET", "/api/v1/assets/"+id, nil)
 		return h.enrichAssetResponse(r.WithContext(context.WithValue(r.Context(), common.PrincipalContextKey, auth.NewUserPrincipal(u))), a).ColumnFacts
 	}
 	assert.Len(t, shown(&user.User{ID: "u-1", Username: "ada"}), 1)
 	assert.Empty(t, shown(common.GetAnonymousUser("user")))
+	require.NotNil(t, known(&user.User{ID: "u-1", Username: "ada"}))
+	assert.Len(t, known(&user.User{ID: "u-1", Username: "ada"}).TurnedOff, 1)
+	assert.Nil(t, known(common.GetAnonymousUser("user")), "nor who turned a line off")
 }
