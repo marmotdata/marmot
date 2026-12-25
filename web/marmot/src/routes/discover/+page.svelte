@@ -108,6 +108,7 @@
 		results: SearchResult[];
 		total: number;
 		facets: Facets;
+		documents_searched?: 'some' | 'none';
 	}
 
 	/** The filters Discover keeps in its own URL params, read and written by the facets as well as the search bar. */
@@ -142,6 +143,8 @@
 	let barValue = $state('');
 	let results = $state<SearchResult[]>([]);
 	let total = $state(0);
+	/** Whether a document with the words searched for may be missing, as not all were looked at. */
+	let unread = $state(false);
 	let facets = $state<Facets>({
 		types: {},
 		asset_types: [],
@@ -274,6 +277,7 @@
 			if (id !== request) return;
 			results = data.results ?? [];
 			total = data.total ?? 0;
+			unread = !!data.documents_searched;
 			facets = {
 				types: data.facets?.types ?? {},
 				asset_types: data.facets?.asset_types ?? [],
@@ -724,8 +728,10 @@
 					{/if}
 				{:else if loaded && !loading && results.length === 0}
 					<mm-empty-state
-						heading={m.discover_empty_heading()}
-						description={m.discover_empty_description()}
+						heading={unread ? m.discover_empty_unread_heading() : m.discover_empty_heading()}
+						description={unread
+							? m.discover_empty_unread_description()
+							: m.discover_empty_description()}
 						seed={5}
 					>
 						{#if hasFilters}
