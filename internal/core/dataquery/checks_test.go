@@ -154,18 +154,74 @@ func TestTheOrderInWhichTablesAreChecked(t *testing.T) {
 func TestACheckKeepsToItsBudget(t *testing.T) {
 	f, checks := checking(t)
 	checkDialects[testPluginID] = checkDialects["bigquery"]
+	source := f.sources.sources["warehouse"]
 	f.runner.plan = &pluginsdk.QueryPlan{ReferencedMRNs: []string{ordersMRN}, EstimatedBytes: 700 << 20}
-	budget := int64(CheckBudget)
+	table := checkedOrders
 	run := func() error {
-		_, err := checks.RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders", 5, &budget, checkedOrders)
+		// Another run of the pipeline on the same day begins with a budget of its own
+		budget := int64(CheckBudget)
+		_, err := checks.RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders", 5, &budget, table)
 		return err
 	}
+	limit := func() any { return f.runner.ranWith["max_bytes_billed"] }
 	require.NoError(t, run())
+	assert.Equal(t, int64(700<<20), limit(), "BigQuery itself refuses to read more than was counted for it")
 	require.ErrorIs(t, run(), ErrCheckBudget)
-	assert.Equal(t, int64(CheckBudget-700<<20), budget)
+
+	f.runner.plan.EstimatedBytes = 1
+	source.Config = map[string]any{"max_bytes_billed": float64(5 << 20)}
+	require.NoError(t, run())
+	assert.Equal(t, int64(5<<20), limit(), "a lower limit of the source's own stays")
+	source.Config = map[string]any{"max_bytes_billed": float64(5 << 30)}
+	require.NoError(t, run())
+	assert.Equal(t, int64(10<<20), limit(), "the least that is billed for a table")
+	f.runner.plan.EstimatedBytes = 304 << 20
+	require.NoError(t, run())
+	f.runner.plan.EstimatedBytes = 1
+	require.ErrorIs(t, run(), ErrCheckBudget, "the day's budget is used up to the last byte")
+
 	f.runner.plan.EstimatedBytes = CheckBudget + 1
 	require.ErrorIs(t, run(), ErrCheckTooLarge)
-	f.runner.plan.EstimatedBytes = 0
-	require.NoError(t, run())
-	assert.Equal(t, int64(CheckBudget-710<<20), budget, "the least that is billed for a table")
+}
+
+// BigQuery says 0 bytes of a table with rules for its rows, whatever reading it costs.
+func TestACheckWhoseCostIsNotKnownIsNotRun(t *testing.T) {
+	f, checks := checking(t)
+	checkDialects[testPluginID] = checkDialects["bigquery"]
+	f.runner.plan = &pluginsdk.QueryPlan{ReferencedMRNs: []string{ordersMRN}}
+	none, some := int64(0), int64(5)
+	for name, c := range map[string]struct {
+		rows *int64
+		want error
+	}{"rows": {&some, ErrCheckCost}, "nobody knows how many": {nil, ErrCheckCost}, "no rows": {&none, nil}} {
+		table := checkedOrders
+		table.RowCount = c.rows
+		_, err := checks.RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders", 5, new(int64(CheckBudget)), table)
+		require.ErrorIs(t, err, c.want, name)
+	}
+	assert.Len(t, f.repo.queries, 1)
+}
+
+func TestWhatChecksReadTodayIsKnownAfterARestart(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	repo := NewPostgresRepository(db)
+	var ids [2]string
+	for i, name := range []string{"shop", "other"} {
+		require.NoError(t, db.QueryRow(ctx, `INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable) VALUES ($1, 'bigquery', '{}', '', true, true) RETURNING id`, name).Scan(&ids[i]))
+	}
+	origin := OriginTableCheck
+	add := func(source string, read int64) string {
+		q := &Query{PrincipalType: PrincipalMarmot, PrincipalID: PrincipalMarmot, AuditSubject: PrincipalMarmot, Client: PrincipalMarmot, Origin: &origin, SourceID: &source, SourceName: "x", Statement: "SELECT 1", Decision: DecisionAllowed, Status: StatusRunning, MayRead: read}
+		require.NoError(t, repo.CreateQuery(ctx, q))
+		return q.ID
+	}
+	add(ids[0], 5)
+	add(ids[0], 7)
+	add(ids[1], 100)
+	_, err := db.Exec(ctx, `UPDATE data_queries SET started_at = now() - interval '1 day' WHERE id = $1`, add(ids[0], 1000))
+	require.NoError(t, err)
+	read, err := repo.ChecksReadToday(ctx, ids[0])
+	require.NoError(t, err)
+	assert.Equal(t, int64(12), read)
 }

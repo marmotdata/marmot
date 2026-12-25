@@ -862,7 +862,7 @@ func (c *joinCounter) ask(ctx context.Context, statement string, n int, tables .
 		// One slow table says nothing of the next, but several in a row that the source has enough to do
 		c.late++
 		c.stopped = c.late == maxFailures
-	case errors.Is(err, dataquery.ErrCheckRefused), errors.Is(err, dataquery.ErrCheckFailed), errors.Is(err, dataquery.ErrCheckBudget), errors.Is(err, dataquery.ErrCheckTooLarge):
+	case errors.Is(err, dataquery.ErrCheckRefused), errors.Is(err, dataquery.ErrCheckFailed), errors.Is(err, dataquery.ErrCheckBudget), errors.Is(err, dataquery.ErrCheckTooLarge), errors.Is(err, dataquery.ErrCheckCost):
 	default:
 		c.err, c.stopped, c.broken = err, true, true
 	}

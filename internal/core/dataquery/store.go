@@ -113,7 +113,9 @@ type Query struct {
 	Agent          *string `json:"agent,omitempty"`
 	Credential     *string `json:"credential,omitempty"`
 	// Origin names what caused the query, such as task_run:<id>, when something other than a person's request did.
-	Origin       *string        `json:"origin,omitempty"`
+	Origin *string `json:"origin,omitempty"`
+	// MayRead is how many bytes a statement of Marmot's own was allowed to read of a source that bills by use.
+	MayRead      int64          `json:"-"`
 	RowsReturned *int64         `json:"rows_returned,omitempty"`
 	Truncated    bool           `json:"truncated"`
 	Error        *string        `json:"error,omitempty"`
@@ -169,6 +171,8 @@ type QueryOutcome struct {
 // stored here: they are ingestion sources, resolved through a SourceProvider.
 type Repository interface {
 	CreateQuery(ctx context.Context, q *Query) error
+	// ChecksReadToday is how many bytes the statements that measured a source's tables since midnight UTC may have read.
+	ChecksReadToday(ctx context.Context, sourceID string) (int64, error)
 	CompleteQuery(ctx context.Context, id string, outcome QueryOutcome) error
 	GetQuery(ctx context.Context, id string) (*Query, error)
 	ListQueries(ctx context.Context, filter QueryFilter) ([]*Query, int, error)
@@ -213,16 +217,27 @@ func (r *PostgresRepository) CreateQuery(ctx context.Context, q *Query) error {
 	}
 	err := r.db.QueryRow(ctx, `
 		INSERT INTO data_queries (principal_type, principal_id, audit_subject, client, source_id, source_name,
-			statement, referenced_mrns, decision, decision_detail, status, outcome_reason, service_account, agent, credential, origin)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, ''), $13, $14, $15, $16)
+			statement, referenced_mrns, decision, decision_detail, status, outcome_reason, service_account, agent, credential, origin, may_read)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, ''), $13, $14, $15, $16, NULLIF($17::bigint, 0))
 		RETURNING id, started_at`,
 		q.PrincipalType, q.PrincipalID, q.AuditSubject, q.Client, q.SourceID, q.SourceName,
-		q.Statement, q.ReferencedMRNs, q.Decision, q.DecisionDetail, q.Status, q.OutcomeReason, q.ServiceAccount, q.Agent, q.Credential, q.Origin,
+		q.Statement, q.ReferencedMRNs, q.Decision, q.DecisionDetail, q.Status, q.OutcomeReason, q.ServiceAccount, q.Agent, q.Credential, q.Origin, q.MayRead,
 	).Scan(&q.ID, &q.StartedAt)
 	if err != nil {
 		return fmt.Errorf("recording query: %w", err)
 	}
 	return nil
+}
+
+func (r *PostgresRepository) ChecksReadToday(ctx context.Context, sourceID string) (int64, error) {
+	var read int64
+	err := r.db.QueryRow(ctx, `
+		SELECT COALESCE(SUM(may_read), 0)::bigint FROM data_queries
+		WHERE origin = $1 AND source_id = $2 AND started_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`, OriginTableCheck, sourceID).Scan(&read)
+	if err != nil {
+		return 0, fmt.Errorf("adding up what checks read: %w", err)
+	}
+	return read, nil
 }
 
 // CompleteQuery records a query's outcome and folds it into the hourly

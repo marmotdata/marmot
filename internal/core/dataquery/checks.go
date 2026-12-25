@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,7 +25,7 @@ const OriginTableCheck = "table_check"
 const (
 	// checkTimeout ends a statement, and the planning of one.
 	checkTimeout = 10 * time.Second
-	// CheckBudget is how much of a source that bills by use may be read after one pipeline run.
+	// CheckBudget is how much of a source that bills by use may be read in one day (UTC), however many pipeline runs it has.
 	CheckBudget = 1 << 30
 	// minBilled is the least BigQuery bills for a table a statement reads.
 	minBilled = 10 << 20
@@ -38,6 +39,8 @@ type checkDialect struct {
 	quote func(string) string
 	// bills is set for an engine that bills by what is read, whose plan says beforehand how much that is.
 	bills bool
+	// limit is the setting of its plugin that has the engine itself refuse a statement that would read more, for one that bills.
+	limit string
 }
 
 // checkDialects are the plugins whose tables Marmot can check: their plans name the tables a statement reads and none of them starts something that is paid for by the hour. Trino is not among them, since its plugin's estimate is of what a statement gives and not of what it reads.
@@ -51,7 +54,7 @@ var checkDialects = map[string]checkDialect{
 	"duckdb":      {quote: alwaysQuoteIdent},
 	// SQLite reads an unknown name in double quotes as text
 	"sqlite":   {quote: backtickIdent},
-	"bigquery": {quote: func(id string) string { return "`" + bigqueryIdent(id) + "`" }, bills: true},
+	"bigquery": {quote: func(id string) string { return "`" + bigqueryIdent(id) + "`" }, bills: true, limit: "max_bytes_billed"},
 }
 
 // ChecksTables reports whether Marmot can check the tables of a plugin's sources.
@@ -66,9 +69,10 @@ var (
 	ErrCheckOff = errors.New("the source's tables are not to be checked")
 	// ErrCheckRefused means the statement was not run, since it might read more than its table.
 	ErrCheckRefused = errors.New("the statement was not run")
-	// ErrCheckBudget means it would read more than is left of what one run may of a source that bills by use, and ErrCheckTooLarge more than all of it.
+	// ErrCheckBudget means it would read more than is left of what may be read in a day of a source that bills by use, ErrCheckTooLarge more than all of it and ErrCheckCost that the source does not say how much.
 	ErrCheckBudget   = errors.New("the statement would read more than is left")
-	ErrCheckTooLarge = errors.New("the statement would read more than one run may")
+	ErrCheckTooLarge = errors.New("the statement would read more than may be read in a day")
+	ErrCheckCost     = errors.New("the source does not say how much the statement would read")
 	// ErrCheckTimeout means the table was too slow to read, and ErrCheckUnplanned that the source did not say in time what it would read.
 	ErrCheckTimeout   = errors.New("the statement took too long")
 	ErrCheckUnplanned = errors.New("the source did not answer in time")
@@ -96,7 +100,7 @@ type CheckTable struct {
 type Checks interface {
 	// TablesToCheck lists tables of a source, the most queried in the last 30 days first, then those the most foreign keys point to, the most is made from and the most rows are in, and how it writes a column's name. It gives ErrCheckOff for one that is not switched on.
 	TablesToCheck(ctx context.Context, source string) ([]CheckTable, func(string) string, error)
-	// RunCheck runs a statement Marmot wrote that reads the given tables, each of them and nothing else. budget is what may still be read of a source that bills by use, and is taken from.
+	// RunCheck runs a statement Marmot wrote that reads the given tables, each of them and nothing else. budget is what this run may still read of a source that bills by use, and is taken from; what is left of the day may be less.
 	RunCheck(ctx context.Context, source, statement string, maxRows int64, budget *int64, tables ...CheckTable) (*QueryResult, error)
 }
 
@@ -196,22 +200,23 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	if slices.ContainsFunc(tables, func(t CheckTable) bool { return !named[t.AssetID] }) {
 		return nil, fmt.Errorf("%w: its plan does not name every table", ErrCheckRefused)
 	}
+	var cost int64
 	if dialect.bills {
-		cost := max(plan.EstimatedBytes, minBilled)
-		if cost > CheckBudget {
-			return nil, ErrCheckTooLarge
-		}
-		if cost > *budget {
-			return nil, ErrCheckBudget
+		if cost, err = s.costOf(ctx, source, plan, *budget, tables); err != nil {
+			return nil, err
 		}
 		*budget -= cost
+		if local, ok := runner.(localRunner); ok {
+			// Its own, as runnerFor copies it
+			local.config[dialect.limit] = lower(local.config[dialect.limit], cost)
+		}
 	}
 
 	origin, agent := OriginTableCheck, "Marmot"
 	record := &Query{
 		PrincipalType: PrincipalMarmot, PrincipalID: PrincipalMarmot, AuditSubject: PrincipalMarmot, Client: PrincipalMarmot, Agent: &agent, Origin: &origin,
 		SourceID: &source.ID, SourceName: source.Name, Statement: statement, ReferencedMRNs: plan.ReferencedMRNs,
-		Decision: DecisionAllowed, Status: StatusRunning, OutcomeReason: ReasonPolicy,
+		Decision: DecisionAllowed, Status: StatusRunning, OutcomeReason: ReasonPolicy, MayRead: cost,
 	}
 	if err := s.repo.CreateQuery(ctx, record); err != nil {
 		return nil, err
@@ -249,4 +254,34 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	s.complete(ctx, record.ID, QueryOutcome{Status: StatusCompleted, RowsReturned: &result.RowCount, Truncated: result.Truncated})
 	result.QueryID, result.ReferencedMRNs = record.ID, plan.ReferencedMRNs
 	return result, nil
+}
+
+// costOf is the most a statement may read of a source that bills by use, in whole megabytes as they are billed, or an error when that is not known or is more than is left.
+func (s *service) costOf(ctx context.Context, source *Source, plan *pluginsdk.QueryPlan, budget int64, tables []CheckTable) (int64, error) {
+	// BigQuery says 0 of a table with row access policies, and also of one without rows
+	if plan.EstimatedBytes <= 0 && slices.ContainsFunc(tables, func(t CheckTable) bool { return t.RowCount == nil || *t.RowCount > 0 }) {
+		return 0, ErrCheckCost
+	}
+	if plan.EstimatedBytes > CheckBudget {
+		return 0, ErrCheckTooLarge
+	}
+	const mb = 1 << 20
+	cost := max((plan.EstimatedBytes+mb-1)/mb*mb, minBilled)
+	read, err := s.repo.ChecksReadToday(ctx, source.ID)
+	if err != nil {
+		return 0, err
+	}
+	if cost > min(budget, CheckBudget-read) {
+		return 0, ErrCheckBudget
+	}
+	return cost, nil
+}
+
+// lower is most, or what a source's settings already allow when that is less.
+func lower(set any, most int64) int64 {
+	n, err := strconv.ParseFloat(fmt.Sprint(set), 64)
+	if err != nil || n < 1 || n >= float64(most) {
+		return most
+	}
+	return int64(n)
 }

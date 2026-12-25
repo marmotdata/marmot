@@ -55,7 +55,6 @@ type queryClients struct {
 
 type cachedClient struct {
 	client   *bigquery.Client
-	config   *Config
 	lastUsed time.Time
 }
 
@@ -69,7 +68,8 @@ func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*bigquer
 	hash := configHash(config)
 
 	if c := s.query.get(hash); c != nil {
-		return c.client, c.config, nil
+		// The limit is each call's own
+		return c.client, config, nil
 	}
 
 	// Opening can take seconds, so it happens outside the lock and never
@@ -78,8 +78,8 @@ func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*bigquer
 	if err != nil {
 		return nil, nil, fmt.Errorf("connecting to BigQuery: %w", err)
 	}
-	c := s.query.put(hash, &cachedClient{client: client, config: config})
-	return c.client, c.config, nil
+	c := s.query.put(hash, &cachedClient{client: client})
+	return c.client, config, nil
 }
 
 func (q *queryClients) get(hash string) *cachedClient {
@@ -122,8 +122,11 @@ func (q *queryClients) closeIdle(now time.Time) {
 	}
 }
 
+// configHash is the same for two configs that differ in the bytes a query may bill only, which Marmot lowers for the statements it runs by itself.
 func configHash(c *Config) string {
-	data, err := json.Marshal(c) //nolint:gosec // G117: hashed in memory as a cache key, never stored or logged
+	same := *c
+	same.MaxBytesBilled = 0
+	data, err := json.Marshal(same) //nolint:gosec // G117: hashed in memory as a cache key, never stored or logged
 	if err != nil {
 		return ""
 	}

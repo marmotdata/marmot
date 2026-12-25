@@ -4440,7 +4440,7 @@
 	"pipelines_group_cloud_sign_in": "Sign in through AWS, Google Cloud or Azure",
 	"pipelines_help_label": "About this plugin",
 	"pipelines_check_tables_hint": "After each run, Marmot counts empty and common values in this source's tables and, in PostgreSQL, which IDs match between them. It uses the same connection for up to 5 minutes, and Query audit records each query.",
-	"pipelines_check_tables_hint_bills": "After each run, Marmot counts empty and common values in this source's tables. It uses the same connection, reads at most 1 GB a run, and Query audit records each query.",
+	"pipelines_check_tables_hint_bills": "After each run, Marmot counts empty and common values in this source's tables. It uses the same connection, reads at most 1 GB a day, and Query audit records each query.",
 	"pipelines_check_tables_label": "Let Marmot count what the tables hold",
 	"pipelines_ingest_on_query_hint": "Refreshes the details of a table when a query reads it, at most hourly.",
 	"pipelines_ingest_on_query_label": "Refresh the catalog when queried",

@@ -61,13 +61,15 @@ func (f *fakeSources) GetQueryableSource(_ context.Context, name string) (*Sourc
 }
 
 type fakeRunner struct {
-	plan      *pluginsdk.QueryPlan
-	planErr   error
-	chunks    []pluginsdk.QueryResultChunk
-	execErr   error
-	lastReq   pluginsdk.QueryRequest
-	lastCfg   map[string]any
-	executed  bool
+	plan     *pluginsdk.QueryPlan
+	planErr  error
+	chunks   []pluginsdk.QueryResultChunk
+	execErr  error
+	lastReq  pluginsdk.QueryRequest
+	lastCfg  map[string]any
+	executed bool
+	// ranWith is the config of the last statement that was executed.
+	ranWith   map[string]any
 	streamsOK bool
 	// block, when set, makes execution wait until its context ends, standing in for a slow source.
 	block chan struct{}
@@ -78,8 +80,8 @@ func (r *fakeRunner) PlanQuery(_ context.Context, _ string, config map[string]an
 	return r.plan, r.planErr
 }
 
-func (r *fakeRunner) ExecuteQuery(ctx context.Context, _ string, _ map[string]any, _ pluginsdk.QueryRequest) (pluginsdk.QueryStream, error) {
-	r.executed = true
+func (r *fakeRunner) ExecuteQuery(ctx context.Context, _ string, config map[string]any, req pluginsdk.QueryRequest) (pluginsdk.QueryStream, error) {
+	r.executed, r.ranWith, r.lastReq = true, config, req
 	if r.execErr != nil {
 		return nil, r.execErr
 	}
@@ -134,6 +136,17 @@ type memRepo struct {
 
 func newMemRepo() *memRepo {
 	return &memRepo{queries: map[string]*Query{}}
+}
+
+func (m *memRepo) ChecksReadToday(_ context.Context, sourceID string) (read int64, _ error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, q := range m.queries {
+		if q.SourceID != nil && *q.SourceID == sourceID {
+			read += q.MayRead
+		}
+	}
+	return read, nil
 }
 
 func (m *memRepo) CreateQuery(_ context.Context, q *Query) error {

@@ -387,7 +387,9 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 			// A partition made since the last pipeline run is not in the catalogue yet
 			l.counted.Why, l.counted.Settled, l.notRun = "not run", len(t.Partitions) == 0, true
 		case errors.Is(err, dataquery.ErrCheckBudget):
-			l.counted.Why, l.later = "too large for what was left of this run", true
+			l.counted.Why, l.later = "too large for what was left of the day", true
+		case errors.Is(err, dataquery.ErrCheckCost):
+			l.counted.Why, l.counted.Settled = "its cost is not known", true
 		case errors.Is(err, dataquery.ErrCheckTooLarge):
 			l.counted.Why, l.counted.Settled = "too large", true
 		case errors.Is(err, dataquery.ErrCheckFailed):
