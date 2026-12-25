@@ -152,9 +152,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Int("lineage", len(c.lineage)).
 		Msg("Discovered Google Drive")
 
-	result := &pluginsdk.DiscoveryResult{Assets: c.assets, Lineage: c.lineage, NotRead: c.unread(ctx)}
-	// Keeping what an emptied folder held would keep what was left out too, as an MRN here is a path that says what the file is called.
-	if limited == 0 && s.config.MaxFiles > 0 && listed >= s.config.MaxFiles {
+	result := &pluginsdk.DiscoveryResult{Assets: c.assets, Lineage: c.lineage}
+	// Naming anything as unread would keep what was left out too, and it can't be named to leave, as an MRN here is a path that says what the file is called.
+	if limited > 0 {
+		return result, nil
+	}
+	result.NotRead = c.unread(ctx)
+	if s.config.MaxFiles > 0 && listed >= s.config.MaxFiles {
 		nameCutShort(ctx, result, "The pipeline's max_files was reached before everything was listed. Raise it to read the rest.", []string{"Folder"}, "Folder", "File", "Spreadsheet")
 	}
 	return result, nil

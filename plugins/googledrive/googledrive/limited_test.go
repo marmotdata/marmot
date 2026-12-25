@@ -57,6 +57,16 @@ func TestACutOffListingKeepsOnlyWhatItKnowsTheFoldersOf(t *testing.T) {
 	assert.Contains(t, names(discover(t, &fakeDrive{items: items}, nil, config)), "unknown.pdf")
 }
 
+// Marmot would keep the tables of a spreadsheet moved to the limited folder with those of the unread one.
+func TestUnreadableSheetsAreNotNamedWhenSomethingWasLeftOut(t *testing.T) {
+	items := []driveItem{spreadsheetItem("s1", "Budget"), limitedFolder("board", "Board"), spreadsheetItem("pay", "Pay", "board")}
+	source := &Source{drive: &fakeDrive{items: items}, sheets: &fakeSheets{err: errors.New("denied")}}
+	result, err := source.Discover(pluginsdk.AcceptNotRead(t.Context()), pluginsdk.RawConfig{})
+	require.NoError(t, err)
+	assert.Contains(t, names(result), "Budget")
+	assert.Empty(t, result.NotRead)
+}
+
 func TestUnreadableSheetsAreNamed(t *testing.T) {
 	config := pluginsdk.RawConfig{}
 	items := []driveItem{spreadsheetItem("s1", "Budget")}

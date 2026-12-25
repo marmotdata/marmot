@@ -1,6 +1,6 @@
 The Google Drive plugin catalogues the folders, files and spreadsheets a team keeps in Drive, so the spreadsheet a report is built from can be found next to the warehouse tables feeding it. A drive is imported as a tree: the drive at the root, folders under it and files under the folder holding them. Each sheet of a Google Sheets file can be catalogued as a table whose header row becomes the columns. Every sheet is catalogued, hidden ones included; a sheet with fewer rows than `header_row` has no header row and is catalogued without columns. `folder_id` reads the folder and everything under it.
 
-A folder with limited access, which only the people added to it can open, is left out with everything in it unless `folder_id` names it. With `max_files` set, so is an item whose folder was not among those read.
+A folder with limited access, which only the people added to it can open, is left out with everything in it unless `folder_id` names it. With `max_files` set, so is an item whose folder was not among those read. While a folder is left out, the tables of a spreadsheet that cannot be read leave the catalog too.
 
 The asset types and names match what the OpenMetadata plugin produces for a Google Drive service, so a drive imported from OpenMetadata is taken over, not duplicated, when this plugin later reads Drive directly.
 
