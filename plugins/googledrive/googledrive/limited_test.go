@@ -237,25 +237,22 @@ func TestAtMaxFilesAnEmptiedFolderIsUnreadUnlessSomethingWasLeftOut(t *testing.T
 	}
 }
 
-// minuteQuota answers 60 reads a minute, as Google does for one user, and 429 past that. It never answers for the spreadsheet broken.
+// minuteQuota answers 60 reads at once and then one more each second, and 429 past that. It never answers for the spreadsheet broken.
 type minuteQuota struct {
-	mu     sync.Mutex
-	start  time.Time
-	minute int
-	used   int
+	mu   sync.Mutex
+	at   time.Time
+	used float64
 }
 
 func (q *minuteQuota) RoundTrip(r *http.Request) (*http.Response, error) {
 	time.Sleep(300 * time.Millisecond)
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if m := int(time.Since(q.start) / time.Minute); m != q.minute {
-		q.minute, q.used = m, 0
-	}
+	q.used, q.at = max(0, q.used-time.Since(q.at).Seconds()), time.Now()
 	code, body := http.StatusOK, `{"sheets":[{"properties":{"sheetId":1,"title":"Q1","gridProperties":{"rowCount":9}}}]}`
-	if q.used++; q.used > 60 {
+	if q.used+1 > 60 {
 		code, body = http.StatusTooManyRequests, `{}`
-	} else if strings.Contains(r.URL.Path, "broken") {
+	} else if q.used++; strings.Contains(r.URL.Path, "broken") {
 		code, body = http.StatusInternalServerError, `{}`
 	}
 	return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
@@ -266,7 +263,7 @@ func TestADriveOfManySpreadsheetsIsReadWithinTheQuota(t *testing.T) {
 	for name, broken := range map[string]int{"all answer": 0, "one never answers": 1} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				service, err := sheets.NewService(t.Context(), option.WithHTTPClient(&http.Client{Transport: &minuteQuota{start: time.Now()}}))
+				service, err := sheets.NewService(t.Context(), option.WithHTTPClient(&http.Client{Transport: &minuteQuota{at: time.Now()}}))
 				require.NoError(t, err)
 				var items []driveItem
 				if broken > 0 {
