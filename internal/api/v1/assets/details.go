@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	apiauth "github.com/marmotdata/marmot/internal/api/auth"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/rs/zerolog/log"
@@ -337,8 +339,18 @@ func (h *Handler) heldBy(r *http.Request, a *asset.Asset) *HeldBy {
 
 // notPeopleRoutes are for whoever decides which models may get personal data, since what they lift is what keeps a table's rows from the others. It is a decision of a person on the page, so no API key, app or agent may take it.
 func (h *Handler) notPeopleRoutes(withAuth, view func(http.HandlerFunc) http.HandlerFunc) []common.Route {
+	// Ask Marmot calls the API with the session of whoever it talks to
+	notAsked := func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if origin.IsAssistant(r.Context()) {
+				common.RespondError(w, http.StatusForbidden, "Only a person can say this, on the table's page")
+				return
+			}
+			next(w, r)
+		}
+	}
 	may := []func(http.HandlerFunc) http.HandlerFunc{
-		withAuth, common.RequireJWTSession(""), common.RequirePermission(h.userService, "models", "manage"), view, apiauth.RefuseAppTokens(h.authService),
+		withAuth, common.RequireJWTSession(""), notAsked, common.RequirePermission(h.userService, "models", "manage"), view, apiauth.RefuseAppTokens(h.authService),
 	}
 	return []common.Route{
 		{Path: "/api/v1/assets/not-about-people/{id}", Method: http.MethodPut, Handler: h.sayNotPeople, Middleware: may},
@@ -346,13 +358,23 @@ func (h *Handler) notPeopleRoutes(withAuth, view func(http.HandlerFunc) http.Han
 	}
 }
 
+// NotPeopleRequest is the table as whoever says that it isn't about people saw it.
+type NotPeopleRequest struct {
+	Name string `json:"name"`
+	// Signs are the columns that speak of people, as the table's facts name them.
+	Signs []string `json:"signs"`
+} // @name NotPeopleRequest
+
 // @Summary Say that a table isn't about people
-// @Description Says that a table isn't about people, which its name or its columns had Marmot think. Its columns are then counted, and models, agents and public pages may get its rows as they may those of any other table. Tags, glossary terms and descriptions that mark it, columns marked as personal data and those whose own name says so, such as email, hold as before. It lasts until the table has another name or a new column that speaks of people. Takes the permission to manage models and a person's own sign-in: no API key, app or agent may do it. Returns what is told of the table now.
+// @Description Says that a table isn't about people, which its name or its columns had Marmot think. Its columns are then counted, and models, agents and public pages may get its rows as they may those of any other table. Tags, glossary terms and descriptions that mark it, columns marked as personal data and those whose own name says so, such as email, hold as before. It lasts until the table has another name or a new column that speaks of people. Takes the permission to manage models and a person's own sign-in: no API key, app or agent may do it. The request names the table and those of its columns that speak of people, as they were seen, and is refused where the table has another name or more of them since. Returns what is told of the table now.
 // @Tags assets
+// @Accept json
 // @Produce json
 // @Param id path string true "Asset ID"
+// @Param seen body NotPeopleRequest true "The table as it was seen"
 // @Security BearerAuth
 // @Success 200 {object} TableFactsResponse
+// @Failure 400 {object} common.ErrorResponse
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} common.ErrorResponse
 // @Failure 404 {object} common.ErrorResponse
@@ -363,6 +385,11 @@ func (h *Handler) notPeopleRoutes(withAuth, view func(http.HandlerFunc) http.Han
 func (h *Handler) sayNotPeople(w http.ResponseWriter, r *http.Request) {
 	a, ok := h.assetOr404(w, r)
 	if !ok {
+		return
+	}
+	var seen NotPeopleRequest
+	if err := json.NewDecoder(r.Body).Decode(&seen); err != nil {
+		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
 	by := ""
@@ -378,6 +405,10 @@ func (h *Handler) sayNotPeople(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		common.RespondError(w, http.StatusConflict, "Marmot doesn't take this table to be about people")
+		return
+	}
+	if err == nil && (seen.Name != said.Name || slices.ContainsFunc(said.Signs, func(c string) bool { return !slices.Contains(seen.Signs, c) })) {
+		common.RespondError(w, http.StatusConflict, "The table has changed since you opened this page. Reload it and look again.")
 		return
 	}
 	if err == nil {
@@ -407,5 +438,13 @@ func (h *Handler) takeBackNotPeople(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.changedFacts(w, r, a, h.details.TakeBackNotPeople(r.Context(), a.ID))
+	err := h.details.TakeBackNotPeople(r.Context(), a.ID)
+	if err == nil {
+		by := ""
+		if principal, ok := common.PrincipalFromContext(r.Context()); ok {
+			by = principal.DisplayName()
+		}
+		log.Info().Str("asset_id", a.ID).Str("by", by).Msg("Somebody took back that a table is not about people")
+	}
+	h.changedFacts(w, r, a, err)
 }

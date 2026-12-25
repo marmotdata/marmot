@@ -12,6 +12,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -57,8 +58,9 @@ func TestOnlyAnAdministratorOnThePageSaysThatATableIsNotAboutPeople(t *testing.T
 			mux.HandleFunc(route.Method+" "+route.Path, handler)
 		}
 	}
+	seen, ctx := `{"name": "user_agents", "signs": []}`, t.Context()
 	call := func(method, header, value string) (int, TableFactsResponse) {
-		r := httptest.NewRequest(method, "/api/v1/assets/not-about-people/"+id, nil)
+		r := httptest.NewRequestWithContext(ctx, method, "/api/v1/assets/not-about-people/"+id, strings.NewReader(seen))
 		if header != "" {
 			r.Header.Set(header, value)
 		}
@@ -79,6 +81,22 @@ func TestOnlyAnAdministratorOnThePageSaysThatATableIsNotAboutPeople(t *testing.T
 		assert.Equal(t, http.StatusForbidden, code, "an administrator's key is no person on the page")
 	}
 	ada := "Bearer " + tokens["ada"]
+	ctx = origin.WithAssistant(t.Context())
+	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		code, _ := call(method, "Authorization", ada)
+		assert.Equal(t, http.StatusForbidden, code, "Ask Marmot has the session of whoever it talks to")
+	}
+	ctx = t.Context()
+
+	const columns = `UPDATE assets SET schema = jsonb_build_object('columns', $2::text) WHERE id = $1`
+	exec(columns, id, `[{"column_name": "family"}, {"column_name": "first_name"}]`)
+	code, _ := call(http.MethodPut, "Authorization", ada)
+	assert.Equal(t, http.StatusConflict, code, "first_name came after the page was opened")
+	seen = `{"name": "agents", "signs": ["first_name"]}`
+	code, _ = call(http.MethodPut, "Authorization", ada)
+	assert.Equal(t, http.StatusConflict, code, "it had another name")
+	exec(columns, id, `[{"column_name": "family"}]`)
+	seen = `{"name": "user_agents", "signs": []}`
 	for range 2 {
 		code, out := call(http.MethodPut, "Authorization", ada)
 		require.Equal(t, http.StatusOK, code)
@@ -92,6 +110,6 @@ func TestOnlyAnAdministratorOnThePageSaysThatATableIsNotAboutPeople(t *testing.T
 		assert.Nil(t, out.TableFacts)
 	}
 	exec(`UPDATE assets SET name = 'shipments' WHERE id = $1`, id)
-	code, _ := call(http.MethodPut, "Authorization", ada)
+	code, _ = call(http.MethodPut, "Authorization", ada)
 	assert.Equal(t, http.StatusConflict, code, "there is nothing to put right")
 }
