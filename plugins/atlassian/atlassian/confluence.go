@@ -145,8 +145,7 @@ func (b *builder) confluence(ctx context.Context) error {
 	unread := map[string]pluginsdk.NotRead{}
 	accounts := map[string]bool{}
 	limits := newRestrictions(b.client)
-	limited := map[string][]string{}
-	leftOut := 0
+	limited := 0
 	for _, s := range spaces {
 		if len(b.config.Spaces) > 0 && !slices.Contains(b.config.Spaces, s.Key) {
 			continue
@@ -176,8 +175,8 @@ func (b *builder) confluence(ctx context.Context) error {
 		list = slices.DeleteFunc(list, func(p confluencePage) bool {
 			switch who[p.ID] {
 			case accessLimited:
-				limited[s.ID] = append(limited[s.ID], p.ID)
-				leftOut++
+				limited++
+				b.left = append(b.left, leftOut{b.config.AssetMRN(pageType, confluenceProvider, b.host, s.Key, p.ID), pageType, confluenceProvider})
 			case accessUnread:
 				if _, ok := unread[s.ID]; !ok {
 					unread[s.ID] = pluginsdk.NotRead{Type: pageType, Reason: "Who can view some Confluence pages could not be read."}
@@ -190,8 +189,8 @@ func (b *builder) confluence(ctx context.Context) error {
 			accounts[firstNonEmpty(p.OwnerID, p.AuthorID)] = true
 		}
 	}
-	if leftOut > 0 {
-		log.Info().Int("pages", leftOut).Msg("Left out Confluence pages that only some people may view")
+	if limited > 0 {
+		log.Info().Int("pages", limited).Msg("Left out Confluence pages that only some people may view")
 	}
 	// A login that lost the team's spaces still sees its own personal one, which the pipeline may leave out.
 	b.noSpaces = len(kept) == 0 && len(b.config.Spaces) == 0
@@ -203,9 +202,6 @@ func (b *builder) confluence(ctx context.Context) error {
 		if n, ok := unread[s.ID]; ok {
 			n.Under = spaceMRN
 			b.result.NotRead = append(b.result.NotRead, n)
-			for _, id := range limited[s.ID] {
-				b.leaveOut(ctx, confluenceProvider, pageType, b.config.AssetMRN(pageType, confluenceProvider, b.host, s.Key, id))
-			}
 		}
 		pageMRN := map[string]string{}
 		for _, p := range pages[s.ID] {

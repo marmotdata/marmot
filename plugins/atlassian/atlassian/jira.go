@@ -107,14 +107,15 @@ func (b *builder) jira(ctx context.Context) error {
 			b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Under: b.config.AssetMRN(projectType, jiraProvider, b.host, k), Type: projectType, Reason: "Some Jira projects the pipeline names are not on the site, or the login may not browse them. Take those that are gone out of the pipeline."})
 		}
 	}
-	leftOut := 0
+	limited := 0
 	for i := range projects {
 		p := &projects[i]
 		if len(b.config.Projects) > 0 && !slices.Contains(b.config.Projects, p.Key) {
 			continue
 		}
 		if p.IsPrivate && !slices.Contains(b.config.Projects, p.Key) {
-			leftOut++
+			limited++
+			b.left = append(b.left, leftOut{b.config.AssetMRN(projectType, jiraProvider, b.host, p.Key), projectType, jiraProvider})
 			continue
 		}
 		mrn := b.addProject(p)
@@ -128,17 +129,15 @@ func (b *builder) jira(ctx context.Context) error {
 		}
 		for j := range issues {
 			if issues[j].limited() {
-				leftOut++
-				if err != nil {
-					b.leaveOut(ctx, jiraProvider, issueType, b.config.AssetMRN(issueType, jiraProvider, b.host, p.Key, issues[j].Key))
-				}
+				limited++
+				b.left = append(b.left, leftOut{b.config.AssetMRN(issueType, jiraProvider, b.host, p.Key, issues[j].Key), issueType, jiraProvider})
 				continue
 			}
 			b.addIssue(p, mrn, &issues[j])
 		}
 	}
-	if leftOut > 0 {
-		log.Info().Int("items", leftOut).Msg("Left out Jira projects and issues that only some people may see")
+	if limited > 0 {
+		log.Info().Int("items", limited).Msg("Left out Jira projects and issues that only some people may see")
 	}
 	return nil
 }

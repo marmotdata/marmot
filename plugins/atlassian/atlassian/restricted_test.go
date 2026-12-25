@@ -188,3 +188,38 @@ func TestAPrivateProjectIsLeftOutUnlessNamed(t *testing.T) {
 		assert.Empty(t, result.NotRead)
 	}
 }
+
+// A token that ran out is refused everything, which says nothing about the pages.
+func TestALoginThatStopsWorkingKeepsThePages(t *testing.T) {
+	f := newFake(t)
+	f.refuse(func(r *http.Request) bool {
+		return strings.Contains(r.URL.Path, "/wiki/api/v2/") && (strings.HasSuffix(r.URL.Path, "/restriction-state") || r.URL.Query().Get("limit") == "1")
+	})
+	result := f.discoverUnread(t, onlyConfluence)
+	described, named := sent(result)
+	assert.Equal(t, []string{"eng"}, described)
+	assert.Empty(t, named)
+	require.Len(t, result.NotRead, 1)
+	assert.Equal(t, pageType, result.NotRead[0].Type)
+}
+
+func TestOnePageTheLoginMayNotAskAboutIsLeftOutAlone(t *testing.T) {
+	f := newFake(t)
+	f.refuse(func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/p-run/restriction-state") })
+	result := f.discoverUnread(t, onlyConfluence)
+	described, _ := sent(result)
+	assert.Equal(t, []string{"eng", "p-folder", "p-home"}, described)
+	assert.Empty(t, result.NotRead)
+}
+
+// With another project's issues unread Marmot keeps issues it does not find, unless they were in a project the run read, so the private project is named.
+func TestAPrivateProjectIsNamedWhenIssuesOfAnotherAreUnread(t *testing.T) {
+	f := newFake(t)
+	f.answer(func(r *http.Request) bool { return r.URL.Path == "/rest/api/3/project/search" }, map[string]any{"isLast": true, "values": []any{
+		map[string]any{"id": "1", "key": "ENG", "name": "Engineering", "isPrivate": true}, map[string]any{"id": "2", "key": "OPS", "name": "Operations"},
+	}})
+	f.refuse(func(r *http.Request) bool { return r.URL.Path == "/rest/api/3/search/jql" })
+	described, named := sent(f.discoverUnread(t, map[string]any{"include_confluence": false}))
+	assert.Equal(t, []string{"ops"}, described)
+	assert.Equal(t, []string{"eng"}, named)
+}

@@ -222,6 +222,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 
 	b.nameEmptyProduct()
+	letGo(ctx, b.result, b.left)
 
 	log.Info().
 		Int("assets", len(b.result.Assets)).
@@ -247,6 +248,8 @@ type builder struct {
 	// noProjects and noSpaces say that the site had none to read for a pipeline that reads them all.
 	noProjects, noSpaces bool
 	seen                 map[string]bool
+	// left holds what only some people may see.
+	left []leftOut
 }
 
 func (b *builder) add(provider, assetType, name, mrn, description, link string, metadata map[string]any, labels []string) bool {

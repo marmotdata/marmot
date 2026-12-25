@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"sync"
 
-	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -44,14 +43,13 @@ type restrictions struct {
 	// direct holds what is set on the content itself, whole what holds with its parents.
 	direct, whole map[string]access
 
-	mu sync.Mutex
-	// refused holds the kinds the login may not ask about.
-	refused  map[string]bool
+	mu       sync.Mutex
 	failures int
+	warned   bool
 }
 
 func newRestrictions(c *client) *restrictions {
-	return &restrictions{client: c, nodes: map[string]treeNode{}, direct: map[string]access{}, whole: map[string]access{}, refused: map[string]bool{}}
+	return &restrictions{client: c, nodes: map[string]treeNode{}, direct: map[string]access{}, whole: map[string]access{}}
 }
 
 // ofPages gives each page's access by its ID.
@@ -137,10 +135,10 @@ func (r *restrictions) readDirect(ctx context.Context, n treeNode) access {
 // read reads something about a node, and gives accessOpen when it could.
 func (r *restrictions) read(ctx context.Context, n treeNode, suffix string, out any) access {
 	r.mu.Lock()
-	refused, failures := r.refused[n.kind], r.failures
+	failures := r.failures
 	r.mu.Unlock()
 	switch {
-	case refused || contentPaths[n.kind] == "":
+	case contentPaths[n.kind] == "":
 		return accessLimited
 	case failures >= maxRestrictionFailures:
 		return accessUnread
@@ -149,29 +147,24 @@ func (r *restrictions) read(ctx context.Context, n treeNode, suffix string, out 
 	if err == nil {
 		return accessOpen
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	answer := accessUnread
 	switch statusOf(err) {
 	case http.StatusNotFound:
 		return accessLimited
 	case http.StatusUnauthorized, http.StatusForbidden:
-		if !r.refused[n.kind] {
-			r.refused[n.kind] = true
-			log.Warn().Err(err).Str("kind", n.kind).Msg("The login may not read who can view this kind of Confluence content, so it is left out with the pages in it")
+		// A login whose token ran out is refused too, but then it can't list the spaces any more either.
+		if r.client.get(ctx, r.client.confluence, "/wiki/api/v2/spaces", url.Values{"limit": {"1"}, "status": {"current"}}, nil) == nil {
+			answer = accessLimited
 		}
-		return accessLimited
 	}
-	r.failures++
-	if r.failures == 1 {
-		log.Warn().Err(err).Msg("Failed to read who can view some Confluence content")
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if answer == accessUnread {
+		r.failures++
 	}
-	return accessUnread
-}
-
-// leaveOut makes Marmot let go of an asset that sits in a part named as not read. Marmot keeps what the run does not send of such a part, and withdraws an attach-only asset that no other source describes. It carries the MRN alone.
-func (b *builder) leaveOut(ctx context.Context, provider, assetType, mrn string) {
-	if pluginsdk.AcceptsNotRead(ctx) && !b.seen[mrn] {
-		b.seen[mrn] = true
-		b.result.Assets = append(b.result.Assets, pluginsdk.Asset{MRN: &mrn, Type: assetType, Providers: []string{provider}, AttachOnly: true})
+	if !r.warned {
+		r.warned = true
+		log.Warn().Err(err).Msg("Could not read who can view some Confluence content, so its pages are left out")
 	}
+	return answer
 }
