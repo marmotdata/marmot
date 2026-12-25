@@ -310,6 +310,24 @@ func TestAPlanIsIncompleteWhereAFunctionMayReadMore(t *testing.T) {
 	}
 }
 
+// Neo4j shows a node that the pattern does not name as (), so its plan does not tell the label of what these give.
+func TestAPlanIsIncompleteWhereAFunctionGivesANamelessNode(t *testing.T) {
+	for _, c := range []struct {
+		details, returns string
+		incomplete       bool
+	}{
+		{"(a)-[r:KNOWS]->()", "endNode(r).word", true}, {"(a)<-[r:KNOWS]-()", "`startNode` (r).word", true}, {"()-[r:KNOWS]->(a)", "apoc.rel.startNode(r).word", true}, {"()<-[r:KNOWS]-(a)", "ENDNODE(r)", true},
+		{"(a)-[r:KNOWS]->()", "apoc.convert.toJson(r)", true}, {"(a)-[r:KNOWS]->()", "e\\u006edNode(r)", true},
+		{"(a)-[r:KNOWS]->()", "r.since", false}, {"(a)-[r:KNOWS]->()", "r.endNode", false}, {"(a)-[r:KNOWS]->()", "apoc.text.join(r.a, ',')", false}, {"(a)-[r:KNOWS]->(b)", "endNode(r).word", false},
+	} {
+		f := newFake()
+		f.plan = &explained{readOnly: true, plan: op("ProduceResults", "a", op("Filter", "a:Person AND b:Person", op("Expand(All)", c.details, op("NodeByLabelScan", "a:Person"))))}
+		plan, err := sourceWith(f).PlanQuery(t.Context(), baseConfig(), pluginsdk.QueryRequest{Statement: "MATCH (a:Person)-[r:KNOWS]-() RETURN " + c.returns})
+		require.NoError(t, err, c.returns)
+		assert.Equal(t, c.incomplete, plan.Incomplete, "%s %s", c.details, c.returns)
+	}
+}
+
 func TestALongStatementIsRefused(t *testing.T) {
 	_, err := checkStatement("RETURN '" + strings.Repeat("a", maxStatement-9) + "'")
 	assert.NoError(t, err)

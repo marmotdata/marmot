@@ -43,6 +43,8 @@ type checked struct {
 	database string
 	// unplanned is set when the statement calls a function that may read what no plan names.
 	unplanned bool
+	// takesEnds is set when it calls a function that gives the nodes at the ends of a relationship.
+	takesEnds bool
 }
 
 // maxStatement is the longest statement in bytes, far more than people write.
@@ -71,7 +73,7 @@ func checkStatement(cypher string) (*checked, error) {
 	if err != nil {
 		return nil, err
 	}
-	out.database, out.unplanned = read.database, out.unplanned || read.unplanned
+	out.database, out.unplanned, out.takesEnds = read.database, out.unplanned || read.unplanned, out.takesEnds || read.takesEnds
 	return out, nil
 }
 
@@ -107,14 +109,16 @@ func checkText(cypher string) (*checked, error) {
 	}
 
 	unplanned := false
+	takesEnds := words.called(func(name string) bool { return name == "startnode" || name == "endnode" })
 	for _, function := range words.functions() {
 		if function.runs() {
 			return nil, fmt.Errorf("%w: the function %s is not allowed, it can run a statement of its own or reach outside the graph", errReadOnly, function.text())
 		}
 		unplanned = unplanned || !function.computes(cypher)
+		takesEnds = takesEnds || isOneOf(function.text(), givingEnds)
 	}
 
-	out := &checked{cypher: strings.TrimSpace(cypher[:end]), unplanned: unplanned}
+	out := &checked{cypher: strings.TrimSpace(cypher[:end]), unplanned: unplanned, takesEnds: takesEnds}
 	if uses > 0 {
 		if uses > 1 || !words.at(0).is("use") {
 			return nil, fmt.Errorf("%w: USE may only start the statement", errReadOnly)
@@ -144,6 +148,8 @@ apoc.path. apoc.rel. apoc.schema. apoc.scoring. apoc.temporal. apoc.text. apoc.u
 apoc.create.uuid apoc.create.uuidbase64 apoc.create.uuidbase64tohex apoc.create.uuidhextobase64 apoc.create.vnode apoc.create.vrelationship apoc.create.virtual.fromnode
 gds.similarity. gds.alpha.similarity. gds.util.nan gds.util.infinity gds.util.isfinite gds.util.isinfinite gds.version`)
 	readsMore = []string{"apoc.map.fromnodes", "apoc.hashing.fingerprintgraph"}
+	// givingEnds are those that, given a relationship, also give the nodes at its ends, beside every startNode and endNode.
+	givingEnds = []string{"apoc.agg.graph", "apoc.convert.tojson", "apoc.convert.tosortedjsonmap", "apoc.path.create", "apoc.text.tocypher"}
 )
 
 // running are the functions and namespaces that run a text, read files, addresses or the server's settings, or send data to somebody else.
@@ -292,7 +298,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, err
 	}
 	labels, types, complete := readsOf(ex.plan)
-	plan := &pluginsdk.QueryPlan{Incomplete: !complete || stmt.unplanned}
+	plan := &pluginsdk.QueryPlan{Incomplete: !complete || stmt.unplanned || stmt.takesEnds && hasNamelessEnd(ex.plan)}
 	for _, l := range labels {
 		plan.ReferencedMRNs = append(plan.ReferencedMRNs, config.assetMRN(typeLabel, stmt.database, l))
 	}
@@ -300,6 +306,13 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		plan.ReferencedMRNs = append(plan.ReferencedMRNs, config.assetMRN(typeRelationship, stmt.database, t))
 	}
 	return plan, nil
+}
+
+// namelessEnd is a node at the end of a relationship that the plan gives neither a name nor a label, because the pattern has none.
+var namelessEnd = regexp.MustCompile(`\(\)<?-\[|\]->?\(\)`)
+
+func hasNamelessEnd(n *planNode) bool {
+	return n != nil && (namelessEnd.MatchString(n.Details) || slices.ContainsFunc(n.Children, hasNamelessEnd))
 }
 
 // planOperators are the operators whose reads the plugin understands. Any other operator marks the plan incomplete, since it may read what the plan does not name.
