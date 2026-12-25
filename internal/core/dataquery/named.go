@@ -13,7 +13,7 @@ import (
 
 // A plugin says which tables a statement reads, but a database may leave out of its plan what it answers without reading rows. This file reads the statement on its own for the names that stand where a table does, so that a plan without one of them is not taken for complete. It is no parser: it knows the places a table can stand in, not what the statement means.
 //
-// Known to be missed, and left to the plugins: what a function reads outside a table's place, a function of somebody's own that has a name in fromValues or that of a planned table, a table's name after IN without brackets, what follows a quote beyond ASCII, which ClickHouse takes for a quote, a FROM right after the money $. of SQL Server, and one after a column called is that is given the name distinct, where DISTINCT ON or TOP stands before it.
+// Known to be missed, and left to the plugins: what a function reads outside a table's place, a function of somebody's own that has a name in fromValues or that of a planned table, a table's name after IN without brackets, what follows a quote beyond ASCII, which ClickHouse takes for a quote, a FROM right after the money $. of SQL Server, and one after a column called is that is given the name distinct, where DISTINCT ON or TOP stands before it, and a WITH ROLLUP after a column called all, minus, explain or analyze, where a later window has a table's name.
 
 type sqlKind int
 
