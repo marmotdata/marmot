@@ -19,6 +19,7 @@
 	import '@marmotdata/elements/popularity.js';
 	import AssetMark from '#components/asset/AssetMark.svelte';
 	import { flowNeighbourIds } from '#components/lineage/graph.ts';
+	import { hasPersonalColumns } from '#components/schema/columnFacts.ts';
 	import { shownTags } from '#lib/utils/tags.ts';
 
 	interface Owner {
@@ -344,7 +345,7 @@
 						{/if}
 					</mm-description>
 					<mm-description term={m.discover_blade_personal_data()}>
-						{#if asset.tags?.includes('pii')}
+						{#if asset.tags?.includes('pii') || hasPersonalColumns(asset)}
 							<mm-tag variant="pii"></mm-tag>
 						{:else}
 							{m.discover_blade_personal_data_none()}

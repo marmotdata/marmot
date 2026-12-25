@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Asset } from '#lib/assets/types.ts';
 import type { KnowledgeAboutItem } from '#lib/knowledge/api.ts';
 import {
+	hasPersonalColumns,
 	inRow,
 	isPlaced,
 	isShown,
@@ -225,4 +226,19 @@ test('a nested column that is left out is found under the name the server has fo
 		true,
 		'a table that is held whole has every row held'
 	);
+});
+
+test('an asset has personal data when a column is held or marked, and not for another marker', () => {
+	const mark = {
+		schema: 'columns',
+		path: 'kind',
+		certified: true,
+		glossary_terms: [],
+		updated_at: ''
+	};
+	assert.equal(hasPersonalColumns({}), false);
+	assert.equal(hasPersonalColumns({ field_annotations: [{ ...mark, pii: false }] }), false);
+	assert.equal(hasPersonalColumns({ field_annotations: [{ ...mark, pii: true }] }), true);
+	assert.equal(hasPersonalColumns({ personal_columns: [{ path: 'email', by: 'name' }] }), true);
+	assert.equal(hasPersonalColumns({ held_by: { by: 'tag', what: 'pii' } }), true);
 });

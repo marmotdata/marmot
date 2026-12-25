@@ -163,3 +163,11 @@ export function isShown(schemas: Record<string, unknown> | undefined, path: stri
 		});
 	return Object.values(schemas ?? {}).some((held) => shows(parseSchema(held).columns, ''));
 }
+
+/** Whether an asset has a column that its page shows as personal data: one that Marmot holds, alone or with the whole table, or that somebody marked. */
+export const hasPersonalColumns = (
+	asset: Pick<Asset, 'field_annotations' | 'held_by' | 'personal_columns'>
+): boolean =>
+	!!asset.held_by ||
+	!!asset.personal_columns?.length ||
+	!!asset.field_annotations?.some((a) => a.pii);
