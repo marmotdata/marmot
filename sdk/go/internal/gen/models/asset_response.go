@@ -127,6 +127,9 @@ type AssetResponse struct {
 	// an asset back from the database never fills this in.
 	Terms []string `json:"terms"`
 
+	// TestedKeys are the columns that tests showed to hold one row for each value, such as dbt's. One that the source enforces as the primary key is left out.
+	TestedKeys []*TestedKey `json:"tested_keys"`
+
 	// type
 	Type string `json:"type,omitempty"`
 
@@ -178,6 +181,10 @@ func (m *AssetResponse) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateTableFacts(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateTestedKeys(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -443,6 +450,36 @@ func (m *AssetResponse) validateTableFacts(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *AssetResponse) validateTestedKeys(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.TestedKeys) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.TestedKeys); i++ {
+		if m.TestedKeys[i] == nil {
+			return validate.Required("tested_keys"+"."+strconv.Itoa(i), "body", m.TestedKeys[i])
+		}
+
+		if m.TestedKeys[i] != nil {
+			if err := m.TestedKeys[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("tested_keys" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("tested_keys" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 // ContextValidate validate this asset response based on the context it is used
 func (m *AssetResponse) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
@@ -484,6 +521,10 @@ func (m *AssetResponse) ContextValidate(ctx context.Context, formats strfmt.Regi
 	}
 
 	if err := m.contextValidateTableFacts(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateTestedKeys(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -717,6 +758,35 @@ func (m *AssetResponse) contextValidateSources(ctx context.Context, formats strf
 }
 
 func (m *AssetResponse) contextValidateTableFacts(ctx context.Context, formats strfmt.Registry) error {
+
+	return nil
+}
+
+func (m *AssetResponse) contextValidateTestedKeys(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.TestedKeys); i++ {
+
+		if m.TestedKeys[i] != nil {
+
+			if typeutils.IsZero(m.TestedKeys[i]) { // not required
+				continue
+			}
+
+			if err := m.TestedKeys[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("tested_keys" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("tested_keys" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
 
 	return nil
 }

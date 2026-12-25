@@ -533,6 +533,7 @@ export type TeamSummary = S["TeamSummary"];
 export type TestConnectionRequest = S["TestConnectionRequest"];
 export type TestConnectionResponse = S["TestConnectionResponse"];
 export type TestModelRequest = S["TestModelRequest"];
+export type TestedKey = S["TestedKey"];
 export type TokenExchangeResponse = S["TokenExchangeResponse"];
 export type TokenResponse = S["TokenResponse"];
 export type ToolAction = S["ToolAction"];

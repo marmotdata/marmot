@@ -27,6 +27,9 @@ type TableFactsResponse struct {
 
 	// table facts
 	TableFacts *TableFacts `json:"table_facts,omitempty"`
+
+	// tested keys
+	TestedKeys []*TestedKey `json:"tested_keys"`
 }
 
 // Validate validates this table facts response
@@ -42,6 +45,10 @@ func (m *TableFactsResponse) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateTableFacts(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateTestedKeys(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -134,6 +141,36 @@ func (m *TableFactsResponse) validateTableFacts(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *TableFactsResponse) validateTestedKeys(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.TestedKeys) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.TestedKeys); i++ {
+		if m.TestedKeys[i] == nil {
+			return validate.Required("tested_keys"+"."+strconv.Itoa(i), "body", m.TestedKeys[i])
+		}
+
+		if m.TestedKeys[i] != nil {
+			if err := m.TestedKeys[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("tested_keys" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("tested_keys" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 // ContextValidate validate this table facts response based on the context it is used
 func (m *TableFactsResponse) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
@@ -147,6 +184,10 @@ func (m *TableFactsResponse) ContextValidate(ctx context.Context, formats strfmt
 	}
 
 	if err := m.contextValidateTableFacts(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateTestedKeys(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -234,6 +275,35 @@ func (m *TableFactsResponse) contextValidateTableFacts(ctx context.Context, form
 
 			return err
 		}
+	}
+
+	return nil
+}
+
+func (m *TableFactsResponse) contextValidateTestedKeys(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.TestedKeys); i++ {
+
+		if m.TestedKeys[i] != nil {
+
+			if typeutils.IsZero(m.TestedKeys[i]) { // not required
+				continue
+			}
+
+			if err := m.TestedKeys[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("tested_keys" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("tested_keys" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
 	}
 
 	return nil

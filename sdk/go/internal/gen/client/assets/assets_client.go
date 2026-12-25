@@ -532,7 +532,7 @@ func (a *Client) DeleteAssetsOwnersContext(ctx context.Context, params *DeleteAs
 
 // DeleteAssetsTableFactsIDLine turns off what marmot counted.
 //
-// Turns off one line that Marmot counted of a table: a column_facts or joins entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told..
+// Turns off one line that Marmot counted of a table or that a test showed: a column_facts, joins or tested_keys entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -551,7 +551,7 @@ func (a *Client) DeleteAssetsTableFactsIDLine(params *DeleteAssetsTableFactsIDLi
 
 // DeleteAssetsTableFactsIDLineContext turns off what marmot counted.
 //
-// Turns off one line that Marmot counted of a table: a column_facts or joins entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told..
+// Turns off one line that Marmot counted of a table or that a test showed: a column_facts, joins or tested_keys entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told..
 //
 // Do not use the deprecated [DeleteAssetsTableFactsIDLineParams.Context] with this method: it would be ignored.
 func (a *Client) DeleteAssetsTableFactsIDLineContext(ctx context.Context, params *DeleteAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTableFactsIDLineOK, error) {
