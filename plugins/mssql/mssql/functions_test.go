@@ -85,6 +85,8 @@ func TestOrdinaryCallsNeedNothingMore(t *testing.T) {
 		"SELECT * FROM (VALUES (1, 'a')) v (id, name) WHERE id IN (1, 2) AND (name LIKE ('a%') OR NOT (id = 1))",
 		"SELECT ROW_NUMBER() OVER (PARTITION BY a ORDER BY b), SUM(a) OVER (ORDER BY b ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY a) OVER (PARTITION BY b) FROM t",
 		"SELECT STUFF((SELECT ',' + name FROM t FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 1, '') FROM u",
+		"SELECT id, name FROM t FOR JSON PATH, ROOT('rows'), INCLUDE_NULL_VALUES",
+		"SELECT id, name FROM t FOR XML RAW('row'), ROOT('rows'), XMLSCHEMA('urn:rows'), ELEMENTS XSINIL",
 		"SELECT a.b.value('(/x)[1]', 'int'), n.c.query('.') FROM t a CROSS APPLY a.b.nodes('/x') AS n(c)",
 		"SELECT * FROM t PIVOT (SUM(amount) FOR month IN ([jan], [feb])) AS p",
 		"SELECT a, SUM(b) FROM t GROUP BY GROUPING SETS ((a), ()) OPTION (MAXDOP 1, RECOMPILE)",

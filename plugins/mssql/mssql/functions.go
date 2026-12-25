@@ -46,7 +46,7 @@ var beforeBrackets = toSet(
 	"select", "all", "distinct", "top", "from", "join", "apply", "where", "having", "by", "on", "as", "over", "values", "in", "and", "or", "not", "exists", "any", "some", "when", "then", "else", "case", "between", "like", "escape", "is", "union", "except", "intersect",
 	"with", "group", "within", "pivot", "unpivot", "sets", "rollup", "cube", "option", "offset", "next", "first", "for", "tablesample", "repeatable", "xmlnamespaces", "match", "zone", "percent", "ties", "using", "if", "end",
 	// what FOR XML and FOR JSON take
-	"path", "raw", "root",
+	"path", "raw", "root", "xmlschema",
 	// the hint that names an index
 	"index",
 	// types that take a length

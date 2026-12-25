@@ -98,8 +98,8 @@ type planSummary struct {
 	opaque bool
 }
 
-// readStatementTypes are the plan statement types of a plain read.
-var readStatementTypes = map[string]bool{"SELECT": true, "SELECT WITHOUT QUERY": true}
+// readStatementTypes are the plan statement types of a plain read, the last two for one that ends in FOR JSON or FOR XML.
+var readStatementTypes = map[string]bool{"SELECT": true, "SELECT WITHOUT QUERY": true, "JSON SELECT": true, "XML SELECT": true}
 
 // parseShowPlan checks a batch's plans are one read and returns what it reads. Every Object element names a table, view or index the plan touches, wherever it sits in the operator tree.
 func parseShowPlan(plans [][]byte) (*planSummary, error) {

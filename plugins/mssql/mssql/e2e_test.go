@@ -563,6 +563,11 @@ func TestE2E_PlanQueryKnowsTheFunctionsOfTheServer(t *testing.T) {
 		"SELECT customer_id, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY placed_at DESC), LAG(total) OVER (ORDER BY placed_at) FROM dbo.orders",
 		"WITH spend (id, amount) AS (SELECT customer_id, SUM(total) FROM dbo.orders GROUP BY customer_id) SELECT id, ISNULL(amount, 0), IIF(amount > 50, 'high', 'low') FROM spend",
 		"SELECT STUFF((SELECT ',' + region_name FROM sales.regions FOR XML PATH('')), 1, 1, '')",
+		"SELECT customer_id, email FROM dbo.customers FOR JSON PATH, ROOT('rows'), INCLUDE_NULL_VALUES",
+		"SELECT TOP (1) customer_id FROM dbo.customers FOR JSON AUTO, WITHOUT_ARRAY_WRAPPER",
+		"SELECT customer_id, email FROM dbo.customers FOR XML RAW, ELEMENTS",
+		"SELECT customer_id, email FROM dbo.customers FOR XML PATH('c'), ROOT('rows'), TYPE",
+		"SELECT customer_id, email FROM dbo.customers FOR XML AUTO, BINARY BASE64, XMLSCHEMA('urn:rows'), ELEMENTS XSINIL",
 		"SELECT v.name, DATEADD(day, v.days, SYSDATETIME()) FROM (VALUES ('week', 7), ('month', 30)) AS v (name, days)",
 		"SELECT order_id FROM dbo.orders_for_customer(1)",
 		// a seek, a sort, a hash join, a window sum and a query that calls itself
@@ -615,6 +620,8 @@ func TestE2E_PlanQueryKnowsTheFunctionsOfTheServer(t *testing.T) {
 		"SELECT * FROM master.[sys].[fn_get_audit_file]('/tmp/none', DEFAULT, DEFAULT)",
 		"SELECT * FROM sys.fn_xe_file_target_read_file('/tmp/none*.xel', NULL, NULL, NULL)",
 		"SELECT * FROM sys.dm_os_file_exists('/etc/passwd')",
+		"SELECT * FROM sys.dm_os_file_exists('/etc/passwd') FOR JSON PATH",
+		"SELECT customer_id FROM dbo.customers FOR JSON PATH SELECT 1 AS a FOR JSON PATH",
 	} {
 		_, err := query(statement)
 		assert.ErrorContains(t, err, "only a single SELECT statement can run", statement)

@@ -1,6 +1,7 @@
 package mssql
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -103,6 +104,19 @@ func TestParseShowPlanRefusesAnythingButOneSelect(t *testing.T) {
 
 	_, err = parseShowPlan(nil)
 	assert.ErrorIs(t, err, errReadOnly)
+}
+
+func TestParseShowPlanTakesOneReadAsJSONOrXML(t *testing.T) {
+	for _, kind := range []string{"JSON SELECT", "XML SELECT"} {
+		plan := strings.Replace(planSelect, `StatementType="SELECT"`, `StatementType="`+kind+`"`, 1)
+		summary, err := parseShowPlan([][]byte{[]byte(plan)})
+		require.NoError(t, err, kind)
+		assert.Len(t, summary.objects, 2, kind)
+
+		followed := strings.Replace(plan, "</Statements>", `<StmtSimple StatementType="DELETE"/></Statements>`, 1)
+		_, err = parseShowPlan([][]byte{[]byte(followed)})
+		assert.ErrorIs(t, err, errReadOnly, kind)
+	}
 }
 
 func TestParseShowPlanMarksWhatItCannotName(t *testing.T) {
