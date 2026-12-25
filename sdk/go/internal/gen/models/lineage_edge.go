@@ -34,6 +34,9 @@ type LineageEdge struct {
 	// last seen at
 	LastSeenAt string `json:"last_seen_at,omitempty"`
 
+	// LinkedPartitions is how many partitions that hold rows are linked, by any job, where the table itself is not: a partition that is partitioned again counts as those in it.
+	LinkedPartitions int64 `json:"linked_partitions,omitempty"`
+
 	// observation count
 	ObservationCount int64 `json:"observation_count,omitempty"`
 

@@ -103,20 +103,20 @@ func readLinks(resp *lineage.LineageResponse, root *asset.Asset) ([]lineageLink,
 		}
 		words := edgeSentence(e, names[e.Source], names[e.Target])
 		// Two jobs can each link a partition of their own, which are then two edges.
-		named, links := map[string]bool{}, 0
+		named := map[string]bool{}
 		for _, same := range outOf[e.Source] {
 			if same.Target != e.Target || edgeTypeOf(same) != edgeTypeOf(e) {
 				continue
 			}
-			if same.PartitionLinks == 0 {
+			if same.LinkedPartitions == 0 {
 				return words
 			}
-			named[same.Partition], links = true, max(links, same.PartitionLinks)
+			named[same.Partition] = true
 		}
 		if len(named) == 1 && e.Partition != "" {
 			return words + " (only its partition " + oneLine(e.Partition) + ")"
 		}
-		if n, of := max(links, len(named)), max(split[e.Source], split[e.Target]); n < of {
+		if n, of := e.LinkedPartitions, max(split[e.Source], split[e.Target]); n < of {
 			return fmt.Sprintf("%s (a link of %d of its %d partitions)", words, n, of)
 		}
 		return words
@@ -230,7 +230,7 @@ func lineageSection(resp *lineage.LineageResponse, limit int, root *asset.Asset,
 				fmt.Fprintf(&b, " [last run %s]", oneLine(l.node.LastRunStatus))
 			}
 			if l.node.Partitions > 0 {
-				fmt.Fprintf(&b, " [%s]", plural(l.node.Partitions, "partition"))
+				fmt.Fprintf(&b, " [%s]", plural(max(l.node.Partitions, l.node.LowestPartitions), "partition"))
 			}
 			if l.node.Asset.IsStub {
 				b.WriteString(" [placeholder]")

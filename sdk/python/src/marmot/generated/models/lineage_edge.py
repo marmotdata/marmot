@@ -36,6 +36,10 @@ class LineageEdge(BaseModel):
     id: StrictStr | None = None
     job_mrn: StrictStr | None = None
     last_seen_at: StrictStr | None = None
+    linked_partitions: StrictInt | None = Field(
+        default=None,
+        description="LinkedPartitions is how many partitions that hold rows are linked, by any job, where the table itself is not: a partition that is partitioned again counts as those in it.",
+    )
     observation_count: StrictInt | None = None
     origin: StrictStr | None = None
     partition: StrictStr | None = Field(
@@ -55,6 +59,7 @@ class LineageEdge(BaseModel):
         "id",
         "job_mrn",
         "last_seen_at",
+        "linked_partitions",
         "observation_count",
         "origin",
         "partition",
@@ -129,6 +134,7 @@ class LineageEdge(BaseModel):
                 "id": obj.get("id"),
                 "job_mrn": obj.get("job_mrn"),
                 "last_seen_at": obj.get("last_seen_at"),
+                "linked_partitions": obj.get("linked_partitions"),
                 "observation_count": obj.get("observation_count"),
                 "origin": obj.get("origin"),
                 "partition": obj.get("partition"),

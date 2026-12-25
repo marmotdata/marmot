@@ -34,6 +34,8 @@ export interface LineageEdge {
 	column_lineage?: ColumnEdge[];
 	/** How many links of partitions the edge stands for, where it is given for their table. */
 	partition_links?: number;
+	/** How many partitions that hold rows are linked, by any job; none when the table itself is. */
+	linked_partitions?: number;
 	/** The one partition whose link it is. */
 	partition?: string;
 }

@@ -76,6 +76,8 @@ type LineageEdge struct {
 	DeclaredBy string `json:"declared_by,omitempty"`
 	// PartitionLinks is how many links of partitions the edge stands for, where it is given for their table.
 	PartitionLinks int `json:"partition_links,omitempty"`
+	// LinkedPartitions is how many partitions that hold rows are linked, by any job, where the table itself is not: a partition that is partitioned again counts as those in it.
+	LinkedPartitions int `json:"linked_partitions,omitempty"`
 	// Partition is the MRN of the partition whose link it is, when it stands for one partition's and the table has none of its own.
 	Partition string `json:"partition,omitempty"`
 } // @name LineageEdge
@@ -556,7 +558,7 @@ func (r *PostgresRepository) getLineageEdges(ctx context.Context, tx pgx.Tx, nod
 		return nil, fmt.Errorf("iterating edges: %w", err)
 	}
 
-	return w.fold(edges, shown), nil
+	return w.fold(ctx, edges, shown)
 }
 
 func (r *PostgresRepository) scanLineageNodes(ctx context.Context, tx pgx.Tx, query string, args ...interface{}) ([]LineageNode, error) {

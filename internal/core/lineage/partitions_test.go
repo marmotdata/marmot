@@ -201,6 +201,7 @@ func TestALinkOfPartitionsSaysHowManyAndWhichWhenItIsOne(t *testing.T) {
 				found = true
 				assert.Equal(t, want.partition, e.Partition, near)
 				assert.Equal(t, want.links, e.PartitionLinks, near)
+				assert.Equal(t, want.links, e.LinkedPartitions, near)
 			}
 		}
 		for _, n := range resp.Nodes {
@@ -210,5 +211,35 @@ func TestALinkOfPartitionsSaysHowManyAndWhichWhenItIsOne(t *testing.T) {
 			}
 		}
 		assert.True(t, found, near)
+	}
+}
+
+func TestALinkOfAPartitionThatIsPartitionedAgainCountsWhatIsInIt(t *testing.T) {
+	s := newShop(t)
+	ctx := context.Background()
+	for report, from := range map[string][]string{"p3_and_p1": {"p3", "p1"}, "p3_alone": {"p3"}, "p3_and_in_it": {"p3", "p3a"}, "all": {"p1", "p2", "p3"}, "table_and_p1": {"payment", "p1"}} {
+		s.asset(report, "View", `{}`)
+		for _, p := range from {
+			s.link(p, report, "VIEW_OF")
+		}
+	}
+	s.asset("two_jobs", "View", `{}`)
+	for job, p := range map[string]string{"load": "p3", "load_b": "p1"} {
+		if job != "load" {
+			s.asset(job, "Job", `{}`)
+		}
+		_, err := s.svc.CreateDeclaredLineage(ctx, shopMRN(p), shopMRN("two_jobs"), "FEEDS", shopMRN(job), "etl", nil)
+		require.NoError(t, err)
+	}
+	for report, want := range map[string]int{"p3_and_p1": 3, "p3_alone": 2, "p3_and_in_it": 2, "all": 4, "table_and_p1": 0, "two_jobs": 3} {
+		_, _, resp := s.around(report, 1, "upstream")
+		found := 0
+		for _, e := range resp.Edges {
+			if e.Source == shopMRN("payment") && e.Target == shopMRN(report) {
+				found++
+				assert.Equal(t, want, e.LinkedPartitions, report)
+			}
+		}
+		assert.NotZero(t, found, report)
 	}
 }

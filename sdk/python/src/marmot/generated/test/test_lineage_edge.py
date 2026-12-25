@@ -46,6 +46,7 @@ class TestLineageEdge(unittest.TestCase):
                 id = '',
                 job_mrn = '',
                 last_seen_at = '',
+                linked_partitions = 56,
                 observation_count = 56,
                 origin = '',
                 partition = '',

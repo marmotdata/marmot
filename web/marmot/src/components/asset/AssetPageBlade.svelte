@@ -113,7 +113,8 @@
 				? `${type}, ${m.asset_page_last_run_failed_hint()}`
 				: type;
 		const part = partOfLink(lineage, asset.mrn, n.id);
-		let partitions = n.partitions ? containedName(n.partitions, PARTITION) : '';
+		const split = Math.max(n.partitions ?? 0, n.lowest_partitions ?? 0);
+		let partitions = split ? containedName(split, PARTITION) : '';
 		if (part && 'partition' in part)
 			partitions = m.asset_page_only_partition({ name: partitionName(part.partition) });
 		else if (part) partitions = m.asset_page_some_partitions(part);

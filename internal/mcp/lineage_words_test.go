@@ -115,13 +115,15 @@ func TestLineageNamesATableOnceForItsPartitions(t *testing.T) {
 
 	one, some := inside[2], inside[2]
 	other := inside[2]
-	other.Partition, other.PartitionLinks, other.JobMRN = *february.MRN, 1, "mrn://asset/job/airflow/b"
-	one.Partition, one.PartitionLinks, some.PartitionLinks = *january.MRN, 1, 1
+	other.Partition, other.LinkedPartitions, other.JobMRN = *february.MRN, 2, "mrn://asset/job/airflow/b"
+	one.Partition, one.LinkedPartitions, some.LinkedPartitions = *january.MRN, 1, 1
+	first := one
+	first.LinkedPartitions = 2
 	for _, c := range []struct {
 		edges []lineage.LineageEdge
 		split int
 		want  string
-	}{{[]lineage.LineageEdge{one}, 2, "payment has a foreign key to customer (only its partition " + *january.MRN + ")"}, {[]lineage.LineageEdge{one, other}, 6, "payment has a foreign key to customer (a link of 2 of its 6 partitions)"}, {[]lineage.LineageEdge{some}, 2, "payment has a foreign key to customer (a link of 1 of its 2 partitions)"}} {
+	}{{[]lineage.LineageEdge{one}, 2, "payment has a foreign key to customer (only its partition " + *january.MRN + ")"}, {[]lineage.LineageEdge{first, other}, 6, "payment has a foreign key to customer (a link of 2 of its 6 partitions)"}, {[]lineage.LineageEdge{some}, 2, "payment has a foreign key to customer (a link of 1 of its 2 partitions)"}} {
 		tc.lineageService = edgeLineage{
 			readLineage: readLineage{nodes: []lineage.LineageNode{{Asset: customer}, {Asset: payment, Depth: -1, Partitions: c.split}}},
 			edges:       c.edges,

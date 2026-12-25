@@ -1,6 +1,7 @@
 package lineage
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -119,10 +120,12 @@ type walk struct {
 	direct map[string][]string
 	// lowest is how many partitions hold the rows of each, at whatever level.
 	lowest map[string]int
+	// split are the partitions met that are partitioned again.
+	split map[string]bool
 }
 
 func newWalk(ctx context.Context, tx pgx.Tx, root string) (*walk, error) {
-	w := &walk{tx: tx, root: root, table: map[string]string{}, direct: map[string][]string{}, lowest: map[string]int{}}
+	w := &walk{tx: tx, root: root, table: map[string]string{}, direct: map[string][]string{}, lowest: map[string]int{}, split: map[string]bool{}}
 	at, err := members(ctx, tx, `SELECT $1::text AS mrn`, root)
 	if err != nil {
 		return nil, err
@@ -154,7 +157,9 @@ func (w *walk) open(ctx context.Context, assets []member) ([]string, error) {
 		if p.level == 1 && !opened[p.table] {
 			w.direct[p.table] = append(w.direct[p.table], p.mrn)
 		}
-		if !p.split && !opened[p.table] {
+		if p.split {
+			w.split[p.mrn] = true
+		} else if !opened[p.table] {
 			w.lowest[p.table]++
 		}
 		// The root is read first, so what is in it stays its own when a table around it is opened.
@@ -202,7 +207,11 @@ func (w *walk) follow(ctx context.Context, limit int, upstream bool) (map[string
 }
 
 // fold moves the links of partitions onto their tables. Links of the same kind and job are then one, the table's own where it has one, with the columns of all; those between a table and its own partitions go, but for the partitions shown.
-func (w *walk) fold(edges []LineageEdge, shown map[string]bool) []LineageEdge {
+func (w *walk) fold(ctx context.Context, edges []LineageEdge, shown map[string]bool) ([]LineageEdge, error) {
+	linked, err := w.linkedPartitions(ctx, edges)
+	if err != nil {
+		return nil, err
+	}
 	type link struct{ source, target, kind, job string }
 	at := map[link]int{}
 	columns := map[int]map[string]bool{}
@@ -255,7 +264,66 @@ func (w *walk) fold(edges []LineageEdge, shown map[string]bool) []LineageEdge {
 			}
 		}
 	}
-	return out
+	for i, e := range out {
+		if e.PartitionLinks > 0 {
+			out[i].LinkedPartitions = linked[ends{e.Source, e.Target, e.Type}]
+		}
+	}
+	return out, nil
+}
+
+// ends is what links of the same kind go between, whichever job made them.
+type ends struct{ source, target, kind string }
+
+// linkedPartitions counts the partitions holding rows that are linked between two assets, where the table itself is not. Between two partitioned tables they are those of the one with the most.
+func (w *walk) linkedPartitions(ctx context.Context, edges []LineageEdge) (map[ends]int, error) {
+	again := map[string]bool{}
+	for _, e := range edges {
+		for _, mrn := range []string{e.Source, e.Target} {
+			if w.split[mrn] && w.table[mrn] != "" {
+				again[mrn] = true
+			}
+		}
+	}
+	inside, err := partitionsIn(ctx, w.tx, slices.Collect(maps.Keys(again)))
+	if err != nil {
+		return nil, err
+	}
+	holds := map[string][]string{}
+	for _, p := range inside {
+		if !p.split {
+			holds[p.table] = append(holds[p.table], p.mrn)
+		}
+	}
+	linked, whole := map[ends]map[string]bool{}, map[ends]bool{}
+	for _, e := range edges {
+		source, target := cmp.Or(w.table[e.Source], e.Source), cmp.Or(w.table[e.Target], e.Target)
+		k := ends{source, target, e.Type}
+		end, table := e.Source, source
+		if w.lowest[target] > w.lowest[source] {
+			end, table = e.Target, target
+		}
+		if end == table {
+			whole[k] = true
+			continue
+		}
+		if linked[k] == nil {
+			linked[k] = map[string]bool{}
+		}
+		if !w.split[end] {
+			linked[k][end] = true
+		}
+		for _, p := range holds[end] {
+			linked[k][p] = true
+		}
+	}
+	counts := map[ends]int{}
+	for k, partitions := range linked {
+		if !whole[k] {
+			counts[k] = len(partitions)
+		}
+	}
+	return counts, nil
 }
 
 func columnKey(c ColumnEdge) string {

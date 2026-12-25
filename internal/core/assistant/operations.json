@@ -2392,6 +2392,10 @@
         "last_seen_at": {
           "type": "string"
         },
+        "linked_partitions": {
+          "description": "LinkedPartitions is how many partitions that hold rows are linked, by any job, where the table itself is not: a partition that is partitioned again counts as those in it.",
+          "type": "integer"
+        },
         "observation_count": {
           "type": "integer"
         },
