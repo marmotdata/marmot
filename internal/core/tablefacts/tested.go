@@ -76,7 +76,12 @@ func testedOf(schema map[string]string, metadata map[string]any) []Tested {
 			continue
 		}
 		k.Columns = names
-		k.ID = lineID(testedList, "", k.byName()...)
+		names = k.byName()
+		if len(columns) == 0 {
+			// Nothing says how the table writes them
+			names = slices.Sorted(slices.Values(strings.Split(strings.ToLower(strings.Join(names, "\x00")), "\x00")))
+		}
+		k.ID = lineID(testedList, "", names...)
 		for _, n := range k.byName() {
 			k.types = append(k.types, [2]string{typeOf[n]})
 		}

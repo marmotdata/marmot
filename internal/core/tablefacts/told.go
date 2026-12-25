@@ -114,7 +114,9 @@ func withoutTests(a *asset.Asset, off refusals, all bool) *asset.Asset {
 		}
 	}
 	leave(testedList, func(entry any) bool {
-		return slices.ContainsFunc(testedOf(a.Schema, map[string]any{testedList: []any{entry}}), func(k Tested) bool { return all || off.has(k.ID, k.types...) })
+		only := map[string]any{testedList: []any{entry}}
+		keys := testedOf(a.Schema, only)
+		return len(keys) == 0 && len(testedIn(only)) > 0 || slices.ContainsFunc(keys, func(k Tested) bool { return all || off.has(k.ID, k.types...) })
 	})
 	leave(foreignList, func(entry any) bool {
 		k, ok := asset.ReadForeignKey(entry)
