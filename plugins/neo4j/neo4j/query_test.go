@@ -2,7 +2,10 @@ package neo4j
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -166,6 +169,58 @@ func TestOnlyALabelThatIsDemandedCounts(t *testing.T) {
 			_, _, complete := readsOf(c.plan)
 			assert.Equal(t, c.complete, complete)
 		})
+	}
+}
+
+// The statements ran on Neo4j 2026.11.0 against nodes labelled Open and one labelled Secret, and gives_secret is set for those whose rows held what only the Secret node has.
+func TestPlansOfAServer(t *testing.T) {
+	file, err := os.ReadFile("testdata/plans_2026.11.jsonl")
+	require.NoError(t, err)
+	whole := map[string]bool{
+		"MATCH (a:Open)-[:KNOWS]->() RETURN count(*)":                                              true,
+		"MATCH p = shortestPath((a:Open {id: 1})-[:KNOWS*..5]->(b:Open {id: 4})) RETURN length(p)": true,
+		"MATCH p = (a:Open)-[:KNOWS*1..3]->(b:Open) RETURN length(p)":                              true,
+	}
+	secret, ordinary := 0, 0
+	for line := range strings.Lines(string(file)) {
+		var c struct {
+			Statement   string
+			Ordinary    bool
+			GivesSecret bool `json:"gives_secret"`
+			Plan        *planNode
+		}
+		require.NoError(t, json.Unmarshal([]byte(line), &c))
+		f := newFake()
+		f.plan = &explained{readOnly: true, plan: c.Plan}
+		plan, err := sourceWith(f).PlanQuery(context.Background(), baseConfig(), pluginsdk.QueryRequest{Statement: c.Statement})
+		require.NoError(t, err, c.Statement)
+		if c.GivesSecret {
+			secret++
+			assert.True(t, plan.Incomplete || slices.Contains(plan.ReferencedMRNs, "mrn://asset/node-label/neo4j@prod/neo4j.secret"), c.Statement)
+		}
+		if c.Ordinary {
+			ordinary++
+			assert.Equal(t, whole[c.Statement], plan.Incomplete, c.Statement)
+		}
+	}
+	assert.NotZero(t, secret)
+	assert.NotZero(t, ordinary)
+}
+
+func TestANameThatAPlanGivesToOthersLeavesItOpen(t *testing.T) {
+	for statement, open := range map[string]bool{
+		"MATCH (anon_0:Open)-[r:KNOWS]->() RETURN r":             true,
+		"MATCH (`anon_12`:Open)-[r:KNOWS]->() RETURN r":          true,
+		`MATCH (\u0061non_0:Open)-[r:KNOWS]->() RETURN r`:        true,
+		"MATCH (`  b@1`:Open)-[:KNOWS]->(b) RETURN b":            true,
+		"MATCH (`a  b@1`:Open)-[:KNOWS]->(ab) RETURN ab":         true,
+		"MATCH (`\\u0020 b@1`:Open)-[:KNOWS]->(b) RETURN b":      true,
+		"MATCH (anon:Open) RETURN anon.name AS `Name of anon_0`": false,
+		"MATCH (n:Open) WHERE n.name = '  b@1' RETURN n":         false,
+	} {
+		c, err := checkStatement(statement)
+		require.NoError(t, err, statement)
+		assert.Equal(t, open, c.unplanned, statement)
 	}
 }
 

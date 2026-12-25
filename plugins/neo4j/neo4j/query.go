@@ -41,7 +41,7 @@ type checked struct {
 	cypher string
 	// database is the one a leading USE clause names, or "".
 	database string
-	// unplanned is set when the statement calls a function that may read what no plan names.
+	// unplanned is set when the statement calls a function that may read what no plan names, or holds a name that a plan could give to something else too.
 	unplanned bool
 	// takesEnds is set when it calls a function that gives the nodes at the ends of a relationship.
 	takesEnds bool
@@ -80,6 +80,9 @@ func checkStatement(cypher string) (*checked, error) {
 // escaped is a character by its number, or a backslash with the character it escapes, which begins no number.
 var escaped = regexp.MustCompile(`(?s)\\(?:u+[0-9A-Fa-f]{4}|.)`)
 
+// madeUpName is a name as Neo4j makes them up: anon_0 for what has no name, and two blanks, the name and @1 to tell variables of one name apart, which plans show as the name alone.
+var madeUpName = regexp.MustCompile(`^anon_[0-9]+$|^\s|  `)
+
 func checkText(cypher string) (*checked, error) {
 	words, err := syntax.read(cypher)
 	if err != nil {
@@ -93,7 +96,9 @@ func checkText(cypher string) (*checked, error) {
 		return nil, fmt.Errorf("%w: the statement is empty", errReadOnly)
 	}
 	uses := 0
+	unplanned := false
 	for i, w := range words {
+		unplanned = unplanned || (w.kind == kindWord || w.kind == kindName) && madeUpName.MatchString(w.text)
 		switch {
 		case words.isProperty(i):
 		case w.is(clauses...):
@@ -108,7 +113,6 @@ func checkText(cypher string) (*checked, error) {
 		}
 	}
 
-	unplanned := false
 	takesEnds := words.called(func(name string) bool { return name == "startnode" || name == "endnode" })
 	for _, function := range words.functions() {
 		if function.runs() {
