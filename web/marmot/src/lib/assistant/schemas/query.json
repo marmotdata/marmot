@@ -64,6 +64,9 @@
 			"additionalProperties": false,
 			"required": ["kind", "x", "y", "rows"],
 			"properties": {
+				"cut": {
+					"type": "boolean"
+				},
 				"kind": {
 					"type": "string",
 					"enum": ["line", "bar", "stacked", "multiples", "heatmap"]

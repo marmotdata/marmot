@@ -70,6 +70,7 @@ func testerAnswered(t *testing.T, input map[string]any, columns []string, rows [
 	card := q.card("depots", "SELECT 1")
 	card.Format, card.Unit = cardFormat(raw)
 	card.Chart = cardChart(raw, q, at)
+	card.Chart.ofPart("SELECT 1", q.count, q.truncated)
 	return card
 }
 

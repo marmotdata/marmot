@@ -258,6 +258,10 @@ func PageCard(shown QueryCard, columns []string, rows [][]string, truncated bool
 	}
 	raw, _ := json.Marshal(in) //nolint:errchkjson // plain strings
 	card.Chart = cardChart(raw, q, at)
+	card.Chart.ofPart(shown.Statement, q.count, truncated)
+	if strings.HasPrefix(card.Basis, "Covers every row") && (truncated || cutsRows(shown.Statement, q.count)) {
+		card.Basis = ""
+	}
 	return card
 }
 
@@ -292,6 +296,13 @@ func SameAsCard(card, now *QueryCard) (same, whole bool) {
 		at, _ = chartTime(card.Chart.Partial)
 	}
 	again := PageCard(*card, now.Columns, rows, truncated, at)
+	if card.Chart != nil && again.Chart != nil {
+		// An older card doesn't say so, and may draw its rows as parts of a whole
+		if again.Chart.Cut && !card.Chart.Cut && card.Chart.Kind == ChartStacked && again.Chart.Kind == ChartBar {
+			again.Chart.Kind = ChartStacked
+		}
+		again.Chart.Cut = card.Chart.Cut
+	}
 	first := (&queryResult{columns: again.Columns, rows: again.Rows}).card("", "")
 	same = card.RowCount == again.RowCount && card.Truncated == truncated && slices.Equal(card.Columns, first.Columns) && slices.EqualFunc(card.Rows, first.Rows, slices.Equal[[]string]) && (card.Chart == nil || reflect.DeepEqual(card.Chart, again.Chart))
 	whole, longest := card.RowCount == len(card.Rows), cardCell

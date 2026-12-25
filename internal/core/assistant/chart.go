@@ -58,6 +58,8 @@ type Chart struct {
 	Other *ChartOther `json:"other,omitempty"`
 	// Partial is the period left off the end of a line because it is not over yet, such as today
 	Partial string `json:"partial,omitempty"`
+	// Cut is set when the query may have left out rows, as LIMIT 10 does, so that the values drawn add up to no total of all
+	Cut bool `json:"cut,omitempty"`
 } // @name AssistantChart
 
 // ChartOther is the bars a ranking, or the series small multiples, folded into one: how many, and their sum.
@@ -111,6 +113,121 @@ func cardChart(input json.RawMessage, q *queryResult, now time.Time) *Chart {
 		}
 	}
 	return c
+}
+
+// ofPart marks the chart of a result of n rows that may not be all. Its parts are then no shares of a whole, so they are drawn as a ranking.
+func (c *Chart) ofPart(statement string, n int, truncated bool) {
+	if c == nil || !truncated && !cutsRows(statement, n) {
+		return
+	}
+	c.Cut = true
+	if c.Kind == ChartStacked {
+		c.Kind = ChartBar
+	}
+}
+
+// lastBound and firstBound are the bounds that end a statement or begin it, whose number alone says whether they left out rows. noBound is one that never does, and anyBound any other.
+var (
+	lastBound  = regexp.MustCompile(`(?i)\b(?:limit|fetch\s+(?:first|next))\s+(\d+)(?:\s+rows?\s+only|\s+with\s+ties)?[\s;]*$`)
+	firstBound = regexp.MustCompile(`(?i)^\s*select\s+(?:distinct\s+)?top\s*\(?\s*(\d+)\b\s*\)?`)
+	noBound    = regexp.MustCompile(`(?i)\b(?:offset|skip)\s+0\b(?:\s+rows?\b)?`)
+	anyBound   = regexp.MustCompile(`(?i)\b(?:rownum|tablesample|percent|fetch\s+(?:first|next)|(?:limit|offset|skip|top)\s*[\d$:?@({']|(?:limit|skip)\s+\w+\()`)
+	// inCypher is an arrow or a line between two nodes, which SQL would read as a comment
+	inCypher = regexp.MustCompile(`--\s*[(>]`)
+)
+
+// cutsRows reports whether a statement may have left out rows of a result of n. Only a bound of more rows than came back, with nothing after it that could read the rows it kept, left out none. One in a value to compare with = left out none of these rows either. Losing a total that is right does less harm than one of the top ten told as the total of all.
+func cutsRows(statement string, n int) bool {
+	reached := func(number string) bool {
+		most, err := strconv.Atoi(number)
+		return err != nil || most <= n
+	}
+	tokens, ok := sqlTokens(statement)
+	if !ok || inCypher.MatchString(statement) {
+		rest := noBound.ReplaceAllString(statement, " ")
+		for _, bound := range []*regexp.Regexp{lastBound, firstBound} {
+			if m := bound.FindStringSubmatchIndex(rest); m != nil {
+				if reached(rest[m[2]:m[3]]) {
+					return true
+				}
+				rest = rest[:m[0]] + " " + rest[m[1]:]
+			}
+		}
+		return anyBound.MatchString(rest)
+	}
+	word := func(i int, words ...string) bool {
+		return i >= 0 && i < len(tokens) && tokens[i].kind == tokWord && tokens[i].is(words...)
+	}
+	symbol := func(i int, symbols ...string) bool {
+		return i >= 0 && i < len(tokens) && tokens[i].kind == tokSymbol && tokens[i].is(symbols...)
+	}
+	number := func(i int) bool { return i < len(tokens) && tokens[i].kind == tokNumber }
+	// ends reports whether nothing from i on reads the rows kept
+	ends := func(i int) bool {
+		for word(i, "row", "rows", "only", "with", "ties") && !word(i+1, "as") || word(i, "offset") && number(i+1) && tokens[i+1].text == "0" {
+			if word(i, "offset") {
+				i++
+			}
+			i++
+		}
+		return i >= len(tokens) || symbol(i, ";") || word(i, "format", "settings")
+	}
+	// picks says of each open bracket whether a bound in it leaves out none of the rows: after = one anywhere within only picks a value, and after EXISTS one directly in it
+	const all, own = "all", "own"
+	var picks []string
+	for i, t := range tokens {
+		switch {
+		case symbol(i, "("):
+			pick := ""
+			if len(picks) > 0 && picks[len(picks)-1] == all || symbol(i-1, "=") {
+				pick = all
+			} else if word(i-1, "exists") {
+				pick = own
+			}
+			picks = append(picks, pick)
+			continue
+		case symbol(i, ")"):
+			picks = picks[:max(0, len(picks)-1)]
+			continue
+		case t.kind != tokWord, len(picks) > 0 && picks[len(picks)-1] != "", i > 0 && tokens[i-1].is(".", "as", ",") && !t.is("rownum"):
+			// A value or a name
+			continue
+		}
+		at, front, below := i+1, false, false
+		switch {
+		case word(i, "tablesample"):
+			return true
+		case word(i, "rownum"):
+			if !symbol(at, "<", "<=") {
+				return true
+			}
+			below = symbol(at, "<")
+			at++
+		case word(i, "top") && (word(i-1, "select") || word(i-1, "distinct", "all") && word(i-2, "select")) && (number(at) || symbol(at, "(", "@", ":", "?")):
+			front = true
+			if symbol(at, "(") {
+				at++
+			}
+		case word(i, "fetch") && word(at, "first", "next"):
+			at++
+		case word(i, "limit", "offset", "skip") && (number(at) || symbol(at, ":", "?", "@", "(") || at < len(tokens) && tokens[at].kind == tokString || symbol(at+1, "(") && tokens[at].kind == tokWord && !word(at, "in", "and", "or", "not")):
+			if !word(i, "limit") {
+				if word(i-1, "with") || number(at) && tokens[at].text == "0" {
+					continue
+				}
+				return true
+			}
+			if number(at) && tokens[at].text == "0" && symbol(at+1, ",") {
+				at += 2
+			}
+		default:
+			continue
+		}
+		if len(picks) > 0 || !number(at) || reached(tokens[at].text) || below && tokens[at].text == strconv.Itoa(n+1) || front && (word(at+1, "percent") || word(at+2, "percent")) || !front && !ends(at+1) {
+			return true
+		}
+	}
+	return false
 }
 
 // zeroChart reports whether every value a chart draws reads as zero, as the card shows it.
@@ -643,13 +760,16 @@ func chartNote(c *Chart, d cardDisplay) string {
 	if totals := seriesTotals(c, d); len(totals) > 0 {
 		fmt.Fprintf(&b, ", such as the largest over the whole span by its total. Each %s's total over the span the chart draws, largest first: %s. Name the one or two that matter rather than every one", c.Series, strings.Join(totals, ", "))
 	}
+	if c.Cut {
+		b.WriteString(". The query may have left out rows, so never give the sum of these as the total of all")
+	}
 	b.WriteString(". Do not list the rows again.")
 	return b.String()
 }
 
-// seriesTotals is each series of small multiples with the sum of its values, as "EC2 256.65", in the order the panel draws them, largest first, each shown as the card shows the values; none when the values do not add up.
+// seriesTotals is each series of small multiples with the sum of its values, as "EC2 256.65", in the order the panel draws them, largest first, each shown as the card shows the values; none when the values do not add up or may not all be there.
 func seriesTotals(c *Chart, d cardDisplay) []string {
-	if c.Kind != ChartMultiples || d.format == "percent" || notAdditive.MatchString(c.Y) {
+	if c.Cut || c.Kind != ChartMultiples || d.format == "percent" || notAdditive.MatchString(c.Y) {
 		return nil
 	}
 	var order []string
@@ -677,9 +797,9 @@ func seriesTotals(c *Chart, d cardDisplay) []string {
 	return out
 }
 
-// chartTotal is the sum of a ranking's values, the folded bar's included, when they add up to something, as spend does and an average does not. The panel shows the same total over the chart (additive in web/marmot/src/lib/assistant/chart.ts).
+// chartTotal is the sum of a ranking's values, the folded bar's included, when they are all there and add up to something, as spend does and an average does not. The panel shows the same total over the chart (additive in web/marmot/src/lib/assistant/chart.ts).
 func chartTotal(c *Chart, format string) (float64, bool) {
-	if format == "percent" || notAdditive.MatchString(c.Y) {
+	if c.Cut || format == "percent" || notAdditive.MatchString(c.Y) {
 		return 0, false
 	}
 	total := 0.0

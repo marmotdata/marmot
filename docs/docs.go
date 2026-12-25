@@ -27284,6 +27284,10 @@ const docTemplate = `{
         "AssistantChart": {
             "type": "object",
             "properties": {
+                "cut": {
+                    "description": "Cut is set when the query may have left out rows, as LIMIT 10 does, so that the values drawn add up to no total of all",
+                    "type": "boolean"
+                },
                 "kind": {
                     "type": "string",
                     "enum": [

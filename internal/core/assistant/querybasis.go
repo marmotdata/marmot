@@ -41,7 +41,8 @@ func (c *QueryCard) basis() string {
 		return ""
 	case where != nil:
 		text = "Covers only " + rows + "."
-	case s.limited && !s.grouped:
+	case s.limited && !s.grouped, c.Truncated, c.Chart != nil && c.Chart.Cut, cutsRows(c.Statement, c.RowCount):
+		// True of what was added up, but beside the top ten it reads as if they were all
 		return ""
 	case slices.ContainsFunc(figures, func(f ownFigure) bool { return f.rows == nil }):
 		text = "Covers every row of " + s.tables[0].short()

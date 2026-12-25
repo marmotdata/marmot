@@ -118,9 +118,9 @@
 	);
 	const heat = $derived(chart.kind === 'heatmap' ? heatmapLayout(chart, w) : null);
 
-	// A total only where the values add up, such as spend, not an average
+	// A total only where every row is there and the values add up, such as spend, not an average
 	const total = $derived.by(() => {
-		if (!additive(chart.y, card.format)) return '';
+		if (chart.cut || !additive(chart.y, card.format)) return '';
 		if (bars) return fmt(String(bars.total));
 		if (stacked) return fmt(String(stacked.total));
 		return '';

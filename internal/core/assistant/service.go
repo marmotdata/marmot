@@ -2300,6 +2300,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 						card.Unit = ""
 					}
 					card.Chart = cardChart(call.Input, q, s.now())
+					card.Chart.ofPart(in.Statement, q.count, !q.whole)
 					notes = chartNote(card.Chart, card.display()) + currentPeriodNote(in.Statement, card) + cancelledNote(in.Statement, q.columns, q.rows, card.display())
 					rows.look = func(source, statement, column string) *queryResult {
 						values, look := s.columnValues(ctx, saveCtx, c, convID, sess, cat, source, statement, column, from)

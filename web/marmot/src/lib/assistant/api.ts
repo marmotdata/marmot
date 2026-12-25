@@ -77,6 +77,8 @@ export interface Chart {
 	other?: { count: number; value: string };
 	/** The period left off the end of a line because it is not over yet */
 	partial?: string;
+	/** The query may have left out rows, as LIMIT 10 does, so the values drawn add up to no total of all */
+	cut?: boolean;
 }
 
 /** What Marmot shows as a row: built on the server from what the person may read. */

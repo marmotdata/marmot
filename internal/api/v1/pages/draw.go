@@ -154,10 +154,6 @@ func cardOf(r datapage.Result, at time.Time) *assistant.QueryCard {
 	for _, c := range r.Columns {
 		columns = append(columns, c.Name)
 	}
-	if r.Truncated && strings.HasPrefix(shown.Basis, "Covers every row") {
-		// Read from the statement, which does not know that the page kept only the first rows
-		shown.Basis = ""
-	}
 	return assistant.PageCard(shown, columns, r.Rows, r.Truncated, at)
 }
 
