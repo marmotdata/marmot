@@ -1,6 +1,6 @@
 <script lang="ts">
 	import FoundSources from '#components/runs/FoundSources.svelte';
-	import type { SourceSuggestion } from '#lib/connect/suggestions.ts';
+	import { listSuggestions, type SourceSuggestion } from '#lib/connect/suggestions.ts';
 	import { pluginLogo } from '#lib/plugins/logo.ts';
 	import '@marmotdata/elements/stepper.js';
 	import '@marmotdata/elements/filter-pill.js';
@@ -317,7 +317,11 @@
 		const said = readLink(link, spec);
 		link = null;
 		// What was pasted to Marmot goes in whole, as its password belongs to its address
-		const pasted = assistant.pastedFor(selectedPluginId, said.config.host as string | undefined);
+		const pasted = assistant.pastedFor(
+			selectedPluginId,
+			said.config.host as string | undefined,
+			said.config.port === undefined ? undefined : String(said.config.port)
+		);
 		fromPaste = pasted !== null;
 		if (pasted) {
 			const secrets = assistant.pasted?.secrets ?? [];
@@ -327,6 +331,7 @@
 			const taken = spec.filter((f) => pasted[f.name] !== undefined && !inSight(f));
 			said.config = Object.fromEntries(taken.map((f) => [f.name, pasted[f.name]]));
 			said.filled = taken.map((f) => f.label);
+			if (assistant.pasted?.once) assistant.usedPaste();
 		}
 		if (said.name)
 			givenName = freeName(
@@ -381,8 +386,18 @@
 			await goto(kept, { replace: true, reset: false });
 		}
 		const pluginId = params.get('plugin');
-		if (!pluginId || !canManage) return;
+		const foundId = params.get('found');
+		if (!(pluginId || foundId) || !canManage) return;
 		const turn = ++opened;
+		if (foundId) {
+			const [listed] = await Promise.all([listSuggestions().catch(() => null), loaded]);
+			const picked = listed?.suggestions.find((s) => s.id === foundId);
+			const plugin = plugins.find((p) => p.id === picked?.plugin_id);
+			if (turn === opened && picked && plugin && (inside || isInstalled(plugin)))
+				await startFrom(picked);
+			return;
+		}
+		if (!pluginId) return;
 		await loaded;
 		if (turn !== opened) return;
 		startOver();
@@ -418,6 +433,8 @@
 	/** Empties the form for another link. */
 	function startOver() {
 		step = 'plugin';
+		// It may be a connection with its password
+		pluginSearch = '';
 		link = null;
 		selectedPluginId = '';
 		installError = '';

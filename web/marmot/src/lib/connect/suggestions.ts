@@ -32,6 +32,18 @@ export async function listSuggestions(
 	return { suggestions: data.suggestions ?? [], total: data.total ?? 0 };
 }
 
+/** The plugins whose runs show other sources, as in readers of internal/core/suggest. */
+const SHOW_OTHERS = ['docker', 'github'];
+
+/** The name of a pipeline that will show other sources once its first run ends, or nothing when none is on its way. */
+export async function readingFor(): Promise<string> {
+	const res = await fetchApi('/ingestion/schedules?status=running&limit=100');
+	if (!res.ok) return '';
+	const running: { name: string; plugin_id: string; asset_count?: number }[] =
+		(await res.json()).schedules ?? [];
+	return running.find((p) => SHOW_OTHERS.includes(p.plugin_id) && !p.asset_count)?.name ?? '';
+}
+
 /** Suggests an ignored source again, for everyone. */
 export async function restoreSuggestion(id: string): Promise<void> {
 	const res = await fetchApi(`/ingestion/suggestions/${encodeURIComponent(id)}/restore`, {

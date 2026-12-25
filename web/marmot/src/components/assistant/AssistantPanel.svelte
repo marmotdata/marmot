@@ -176,7 +176,8 @@
 		const url = new URL(path, window.location.origin);
 		if (url.pathname.replace(/\/$/, '') !== resolve('/pipelines/new')) return false;
 		const host = url.searchParams.get('set.host') ?? undefined;
-		return assistant.pastedFor(url.searchParams.get('plugin') ?? '', host) !== null;
+		const port = url.searchParams.get('set.port') ?? undefined;
+		return assistant.pastedFor(url.searchParams.get('plugin') ?? '', host, port) !== null;
 	}
 
 	// What a reply offers sits under it, whatever order the model offered it in: each answer's query cards, then its earlier queries on one line, then its rows, then its navigate buttons, move after its last reply. A last line that only repeats a button's label is dropped, and so is a paragraph that is only a link to a page a row or button already opens. While an answer is still streaming its cards, rows and buttons wait under the stream.

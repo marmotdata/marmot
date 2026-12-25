@@ -18,6 +18,7 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { userProfile } from '#lib/stores/user.ts';
 	import { setupHidden, setupRemoved, skippedSteps } from '#lib/stores/setup.svelte.ts';
+	import { listSuggestions, nameOf } from '#lib/connect/suggestions.ts';
 	import { listObservedAgents } from '#lib/agents/api.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { assetRouteParamsFor, mrnShortName } from '#lib/mrn.ts';
@@ -108,6 +109,7 @@
 	let recents = $state<RecentItem[]>([]);
 	let savedQueries = $state<SavedQuery[]>([]);
 	let agentSummaries = $state<AgentSummary[] | null>(null);
+	let found = $state<{ first: string; total: number } | null>(null);
 	let stale = $state<StaleAsset[]>([]);
 	let staleTotal = $state(0);
 
@@ -364,7 +366,28 @@
 		].filter((a) => a.count > 0)
 	);
 
-	let attention = $derived<Attention[]>([...countedAttention, ...staleAttention]);
+	let foundLine = $derived(
+		!found
+			? ''
+			: found.total > 1
+				? m.home_found_more({ name: found.first, count: formatNumber(found.total - 1) })
+				: m.home_found({ name: found.first })
+	);
+
+	let attention = $derived<Attention[]>([
+		...countedAttention,
+		...staleAttention,
+		...(foundLine
+			? [
+					{
+						key: 'found',
+						label: foundLine,
+						href: resolve('/pipelines/new'),
+						icon: 'database'
+					}
+				]
+			: [])
+	]);
 
 	// Each pipeline with its recent runs, oldest first, for the run strip
 	let pipelineRows = $derived(
@@ -443,6 +466,15 @@
 		}
 	}
 
+	async function loadFound() {
+		if (!canManageIngestion || !auth.hasPermission('assets', 'view')) return;
+		const { suggestions, total } = await listSuggestions(1).catch(() => ({
+			suggestions: [],
+			total: 0
+		}));
+		found = suggestions.length > 0 ? { first: nameOf(suggestions[0]), total } : null;
+	}
+
 	async function load() {
 		const now = new Date();
 		const monthAgo = new Date(now.getTime() - 30 * 86_400_000);
@@ -492,7 +524,8 @@
 			listRecent(10).catch(() => []),
 			canQuery ? listSavedQueries(20).catch(() => null) : Promise.resolve(null),
 			canQuery ? listAgentSummaries(4).catch(() => null) : Promise.resolve(null),
-			listStaleAssets(STALE_SHOWN).catch(() => null)
+			listStaleAssets(STALE_SHOWN).catch(() => null),
+			loadFound()
 		]);
 		// The asset summary backs every view, so without it the API is taken to be unreachable
 		unreachable = sum === null;
@@ -781,6 +814,7 @@
 		{/if}
 		<AskMarmot
 			gettingStarted={onboarding}
+			connected={!blank}
 			ownQuestions={canQuery && !blank}
 			failedRun={failedRun && { id: failedRun.id, pipeline: failedRun.pipeline_name ?? '' }}
 			settling={loading}
@@ -812,6 +846,7 @@
 				onHide={() => setupHidden.set(true)}
 				onRemove={() => (confirmRemove = true)}
 				{canManageIngestion}
+				found={foundLine}
 				{canQuery}
 				{isAdmin}
 				emphasiseNext={!assistant.ready}

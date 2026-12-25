@@ -133,8 +133,8 @@ class AssistantState {
 	/** The messages that a password was taken out of. */
 	masked = $state.raw<string[]>([]);
 
-	/** The settings pasted for a plugin, unless a link to its form names another host than they do. */
-	pastedFor(plugin: string, host?: string): ConfigObject | null {
+	/** The settings pasted for a plugin, unless a link to its form names another host or port than they do. */
+	pastedFor(plugin: string, host?: string, port?: string): ConfigObject | null {
 		const { pasted } = this;
 		if (pasted?.plugin !== plugin) return null;
 		const named = host?.toLowerCase();
@@ -144,7 +144,13 @@ class AssistantState {
 				.toLowerCase()
 				.split(', ')
 				.some((p) => p === named || p.startsWith(named + ':'));
-		return there ? pasted.config : null;
+		const samePort = !port || !pasted.config.port || String(pasted.config.port) === port;
+		return there && samePort ? pasted.config : null;
+	}
+
+	/** Lets go of the settings pasted, so that no other form gets them. Their password is still taken out of what is written in the chat. */
+	usedPaste(): void {
+		if (this.pasted) this.pasted = { ...this.pasted, plugin: '', config: {} };
 	}
 
 	/** Starts a new conversation; the next message opens it. */

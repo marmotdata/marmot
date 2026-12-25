@@ -11,6 +11,7 @@
 	import { fetchApi } from '#lib/api.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import FoundSources from '#components/runs/FoundSources.svelte';
 	import AgentClientSnippet from './AgentClientSnippet.svelte';
 
 	let { tab = 'agent', onClose }: { tab?: ConnectTab; onClose: () => void } = $props();
@@ -91,6 +92,7 @@
 		<mm-tab-panel value="source">
 			<div class="mm-stack py-mm-space-4" style="--mm-gap: var(--space-4)">
 				{#if canManageIngestion}
+					<FoundSources menu={false} allows={(id) => plugins.some((p) => p.id === id)} />
 					{#if featured.length > 0}
 						<mm-list aria-label={m.home_connect_tab_source()}>
 							{#each featured as p (p.id)}

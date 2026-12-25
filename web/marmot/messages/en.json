@@ -2888,6 +2888,7 @@
 		}
 	],
 	"found_sources_more": "Show {count} more",
+	"found_sources_reading": "Marmot is still reading {pipeline}. What it finds will show here.",
 	"found_sources_seen": "{name}, running in Docker on {host}",
 	"found_sources_seen_image": "{name} from {image}, running in Docker on {host}",
 	"found_sources_undo": "Undo",
@@ -3085,6 +3086,8 @@
 	"home_connect_title": "Connect to Marmot",
 	"home_connect_transport": "Transport",
 	"home_connect_transport_http": "Streamable HTTP",
+	"home_found": "Found, not connected: {name}",
+	"home_found_more": "Found, not connected: {name} and {count} more",
 	"home_greeting_afternoon": "Good afternoon, {name}",
 	"home_greeting_afternoon_anonymous": "Good afternoon",
 	"home_greeting_evening": "Good evening, {name}",

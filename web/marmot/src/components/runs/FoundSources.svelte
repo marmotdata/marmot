@@ -1,34 +1,53 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { auth } from '#lib/stores/auth.ts';
 	import { toast } from '@marmotdata/elements/toast.js';
 	import { toasts } from '#lib/stores/toast.ts';
 	import { pluginLogo } from '#lib/plugins/logo.ts';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { assistant } from '#lib/assistant/state.svelte.ts';
+	import { parse } from '#lib/connect/parse.ts';
 	import {
 		ignoreSuggestion,
 		listSuggestions,
 		nameOf,
+		readingFor,
 		restoreSuggestion,
 		type SourceSuggestion
 	} from '#lib/connect/suggestions.ts';
 
 	interface Props {
-		search: string;
+		search?: string;
 		// Which plugins can be picked now: none before they are loaded, as the form needs them
 		allows: (pluginId: string) => boolean;
-		onconnect: (found: SourceSuggestion) => void;
-		// How many the search leaves, so that the page does not say nothing matches
+		// Without it the form for a new pipeline opens on what was picked
+		onconnect?: (found: SourceSuggestion) => void;
+		// Off in a drawer, which would cover the way to undo what was ignored
+		menu?: boolean;
+		// How many the search leaves, a pasted connection among them, so that the page does not say nothing matches
 		count?: number;
 	}
 
-	let { search, allows, onconnect, count = $bindable(0) }: Props = $props();
+	let {
+		search = '',
+		allows,
+		onconnect = (s) =>
+			goto(resolve(`/pipelines/new?found=${encodeURIComponent(s.id)}` as '/pipelines/new')),
+		menu = true,
+		count = $bindable(0)
+	}: Props = $props();
 
 	const FEW = 3;
+	const LOOK_AGAIN_MS = 5000;
 
 	let found = $state<SourceSuggestion[]>([]);
 	let all = $state(false);
+	// The pipeline whose first run has still to say what there is
+	let reading = $state('');
+	let next: ReturnType<typeof setTimeout> | undefined;
 	let query = $derived(search.trim().toLowerCase());
 	let matching = $derived(
 		found.filter(
@@ -41,17 +60,37 @@
 	);
 	let shown = $derived(all || query ? matching : matching.slice(0, FEW));
 
+	// An address with its password, typed or pasted in the search, is read in the browser as Ask Marmot reads one
+	let pasted = $derived.by(() => {
+		const read = parse(search);
+		return read && allows(read.plugin) ? read : null;
+	});
+
 	$effect(() => {
-		count = matching.length;
+		count = matching.length + (pasted ? 1 : 0);
 	});
 
 	async function load() {
 		if (!auth.hasPermission('ingestion', 'manage') || !auth.hasPermission('assets', 'view')) return;
+		clearTimeout(next);
+		const waited = reading !== '';
 		try {
 			({ suggestions: found } = await listSuggestions());
+			reading = found.length > 0 ? '' : await readingFor();
 		} catch {
 			// The plugins are there to pick from without it
+			reading = '';
 		}
+		// Once more after the run has ended, as what it saw is saved a moment later
+		if (!gone && found.length === 0 && (reading || waited)) next = setTimeout(load, LOOK_AGAIN_MS);
+	}
+
+	/** Opens the form on what was pasted. The password goes along in memory, as from the chat, and never in the address. */
+	function connectPasted() {
+		if (!pasted) return;
+		assistant.pasted = { ...pasted, once: true };
+		const query = new URLSearchParams({ plugin: pasted.plugin, schedule: 'daily' });
+		goto(resolve(`/pipelines/new?${query}` as '/pipelines/new'));
 	}
 
 	function whereSeen({ address, seen }: SourceSuggestion): string {
@@ -97,9 +136,25 @@
 		}
 	}
 
-	onMount(load);
+	let gone = false;
+	onMount(() => {
+		void load();
+		return () => {
+			gone = true;
+			clearTimeout(next);
+		};
+	});
 </script>
 
+{#if pasted}
+	<div>
+		<mm-button variant="secondary" onclick={connectPasted}>
+			<mm-provider-logo slot="icon" provider={pluginLogo(pasted.plugin)} size="16" decorative
+			></mm-provider-logo>
+			{m.assistant_pasted_connect({ place: pasted.place })}
+		</mm-button>
+	</div>
+{/if}
 {#if shown.length > 0}
 	<div class="mm-stack" style="--mm-gap: var(--space-1)">
 		<mm-text variant="label" block>{m.found_sources_heading()}</mm-text>
@@ -113,24 +168,24 @@
 						decorative
 					></mm-provider-logo>
 					{s.name}
-					<mm-menu-button
-						slot="end"
-						variant="ghost"
-						size="sm"
-						icon="more-horiz"
-						icon-only
-						label={m.found_sources_actions({ name: nameOf(s) })}
-						placement="bottom-end"
-					>
-						<mm-menu
+					{#if menu}<mm-menu-button
+							slot="end"
+							variant="ghost"
+							size="sm"
+							icon="more-horiz"
+							icon-only
 							label={m.found_sources_actions({ name: nameOf(s) })}
-							onmm-select={() => ignore(s)}
+							placement="bottom-end"
 						>
-							<mm-menu-item value="ignore" icon="visibility-off">
-								{m.found_sources_ignore()}
-							</mm-menu-item>
-						</mm-menu>
-					</mm-menu-button>
+							<mm-menu
+								label={m.found_sources_actions({ name: nameOf(s) })}
+								onmm-select={() => ignore(s)}
+							>
+								<mm-menu-item value="ignore" icon="visibility-off">
+									{m.found_sources_ignore()}
+								</mm-menu-item>
+							</mm-menu>
+						</mm-menu-button>{/if}
 				</mm-list-item>
 			{/each}
 		</mm-list>
@@ -142,4 +197,8 @@
 			</div>
 		{/if}
 	</div>
+{:else if reading && !query}
+	<mm-text variant="dense" tone="secondary" block>
+		{m.found_sources_reading({ pipeline: reading })}
+	</mm-text>
 {/if}

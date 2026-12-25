@@ -6,6 +6,7 @@
 	import '@marmotdata/elements/tag.js';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
+	import FoundSources from './FoundSources.svelte';
 	import { isInstalled, type PluginInfo } from './pipeline';
 
 	interface Props {
@@ -74,6 +75,7 @@
 
 	let search = $state('');
 	let expanded = $state(false);
+	let foundCount = $state(0);
 
 	let queryCount = $derived(plugins.filter((p) => p.supports_query).length);
 	let matches = $derived.by(() => {
@@ -142,10 +144,20 @@
 			{/if}
 		</mm-toolbar>
 
+		{#if canAdd}
+			<FoundSources
+				{search}
+				allows={(id) => plugins.some((p) => p.id === id && (!queryOnly || p.supports_query))}
+				bind:count={foundCount}
+			/>
+		{/if}
+
 		{#if loading}
 			<div class="mm-columns" style="columns: 3 20rem">
 				<mm-skeleton loading shape="text" count={12}></mm-skeleton>
 			</div>
+		{:else if matches.length === 0 && foundCount > 0}
+			<!-- What was found is the answer -->
 		{:else if matches.length === 0}
 			<mm-empty-state
 				compact

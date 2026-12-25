@@ -14,6 +14,8 @@
 		onHide: () => void;
 		onRemove: () => void;
 		canManageIngestion: boolean;
+		// What Marmot found and nobody has connected, in one line
+		found?: string;
 		canQuery: boolean;
 		isAdmin: boolean;
 		// Off where something else on the page holds its one primary action, so the next step is not a second one
@@ -26,6 +28,7 @@
 		onHide,
 		onRemove,
 		canManageIngestion,
+		found = '',
 		canQuery,
 		isAdmin,
 		emphasiseNext = true
@@ -133,14 +136,16 @@
 		{#each steps as s (s.id)}
 			{@const isDone = done[s.id]}
 			{@const isSkipped = !isDone && skippedSteps.steps.includes(s.id)}
+			{@const more = s.id === 'source' && !isSkipped ? found : ''}
 			<mm-list-item
-				secondary={isDone
-					? s.done
-					: isSkipped
-						? m.home_setup_skipped()
-						: s.allowed
-							? s.todo
-							: m.common_no_access_body()}
+				secondary={more ||
+					(isDone
+						? s.done
+						: isSkipped
+							? m.home_setup_skipped()
+							: s.allowed
+								? s.todo
+								: m.common_no_access_body())}
 			>
 				<mm-icon
 					slot="start"
@@ -149,7 +154,9 @@
 					label={isDone ? m.home_setup_done() : m.home_setup_todo()}
 				></mm-icon>
 				{s.title}
-				{#if isDone}
+				{#if isDone && more}
+					<mm-button slot="end" size="sm" variant="secondary" href={s.href}>{s.action}</mm-button>
+				{:else if isDone}
 					<mm-text slot="end" variant="caption" tone="secondary">{m.home_setup_done()}</mm-text>
 				{:else}
 					<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-1); flex-wrap: nowrap">

@@ -22,6 +22,8 @@
 	interface Props {
 		/** While the catalog is still being set up, the usual ones are about getting started. */
 		gettingStarted?: boolean;
+		/** Whether a source is connected already. */
+		connected?: boolean;
 		/** Whether the person may query and there is something in the catalog. */
 		ownQuestions?: boolean;
 		/** The last run of a pipeline that failed this week. */
@@ -31,6 +33,7 @@
 	}
 	let {
 		gettingStarted = false,
+		connected = false,
 		ownQuestions = false,
 		failedRun,
 		settling = false
@@ -103,7 +106,7 @@
 			})),
 			...(gettingStarted
 				? [
-						{ text: m.assistant_suggest_warehouse(), icon: 'database' },
+						...(connected ? [] : [{ text: m.assistant_suggest_warehouse(), icon: 'database' }]),
 						{ text: m.assistant_suggest_agents(), icon: 'smart-toy' },
 						{ text: m.assistant_suggest_capabilities(), icon: 'info' }
 					]

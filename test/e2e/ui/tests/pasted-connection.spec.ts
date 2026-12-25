@@ -160,3 +160,49 @@ test('an ordinary question is sent as it was written', async ({ page }) => {
 	expect(requests.some((r) => r.includes('Who owns the orders table?'))).toBe(true);
 	await expect(page.getByText(/Sent without the password/)).toHaveCount(0);
 });
+
+for (const from of ['/runs', '/pipelines/new']) {
+	test(`a connection pasted in the search for a plugin opens the form as the chat does, from ${from}`, async ({ page }) => {
+		const { requests, holds } = await fake(page);
+		await newVisit(page);
+		await page.goto(from);
+		const box = page.getByRole('searchbox', { name: 'Search plugins' }).or(page.getByRole('textbox', { name: 'Search plugins' })).first();
+		await box.fill(PASTE);
+		await expect(page.getByText('No plugins match')).toHaveCount(0);
+		await page.getByRole('button', { name: 'Connect db.kelp.test:5433' }).click();
+		await expect(page.getByText('Filled in from what you pasted: Host, Port, User, Password and Database. Check it before you connect.')).toBeVisible();
+		await expect(page.locator('[data-field-path="password"] input')).toHaveValue(PASSWORD);
+		expect(await holds()).toEqual([]);
+		expect(requests.filter((r) => r.includes('/assistant/messages'))).toEqual([]);
+		// Back at the plugins the search no longer holds it
+		await page.getByRole('button', { name: 'Back' }).click();
+		await page.getByRole('button', { name: 'Back' }).click();
+		await expect(box).toHaveValue('');
+	});
+}
+
+test('another database on the same host, or the plugin picked by itself, gets nothing of what was pasted', async ({ page }) => {
+	const { holds } = await fake(page);
+	await page.route('**/api/v1/ingestion/suggestions*', (route) =>
+		route.fulfill({ json: { suggestions: [{ id: 'other', plugin_id: 'postgresql', name: 'PostgreSQL', address: 'db.kelp.test:6000', config: { host: 'db.kelp.test', port: 6000 }, seen: { kind: 'container', name: 'other-db', host: 'nas' } }], total: 1 } })
+	);
+	const password = page.locator('[data-field-path="password"] input');
+	const port = page.locator('[data-field-path="port"] input');
+	// Pasted in the chat, where the button to its form stays
+	await paste(page, PASTE);
+	await page.getByRole('link', { name: 'Plugins', exact: true }).click();
+	await page.locator('mm-list-item', { hasText: 'other-db' }).click();
+	await expect(port).toHaveValue('6000');
+	await expect(password).toHaveValue('');
+	// Pasted in the search, which fills one form
+	await page.getByRole('link', { name: 'Plugins', exact: true }).first().click();
+	await page.getByPlaceholder('Search plugins').fill(PASTE);
+	await page.getByRole('button', { name: 'Connect db.kelp.test:5433' }).click();
+	await expect(password).toHaveValue(PASSWORD);
+	await page.goBack();
+	await page.getByRole('link', { name: /^PostgreSQL/ }).first().click();
+	await expect(page.getByRole('textbox', { name: 'Pipeline name' })).toBeVisible();
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(password).toHaveValue('');
+	expect(await holds()).toEqual([]);
+});

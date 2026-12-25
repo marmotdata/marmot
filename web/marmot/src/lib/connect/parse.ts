@@ -12,6 +12,8 @@ export interface Pasted {
 	text: string;
 	/** The password, also as it was written there, to know it again. */
 	secrets: string[];
+	/** Pasted outside the chat, where no button leads to its form a second time. */
+	once?: boolean;
 }
 
 /** The longest text looked at. */
