@@ -5511,6 +5511,10 @@ MARMOT_AUTH_ANONYMOUS_ROLE=user
 
 The `user` role reads assets, the glossary, ingestion runs, teams and metrics. To show less, [create a role](access-control.md#roles) with only the permissions you want public, such as `assets:view` and `glossary:view`, and name it in `role`.
 
+### What visitors don't see
+
+People who browse without signing in don't see what Marmot [counted in a table's columns](../data-queries.md#tables-marmot-checks-by-itself), such as the values a status takes, how many rows have each and how often a column is empty, nor the joins it found. They do see the table's columns, the keys its source declares and its number of rows, as far as the role allows. Everyone with an account who can see the table sees the counts too.
+
 ### Next steps
 
 - [Users, roles and access](access-control.md): what each permission allows.
@@ -16096,24 +16100,32 @@ A source Marmot can't reach, such as a database on a private network, can still 
 
 ### Tables Marmot checks by itself
 
-Marmot can count what a source's tables hold after each successful pipeline run, so that Ask Marmot, agents and MCP clients know which values a status takes and which columns are often empty before they write a query. It's off until you turn it on for a pipeline, which needs `access:manage`. Read the pipeline, set `check_tables` and send it back:
+After each successful pipeline run, Marmot counts what a source's tables hold, so that Ask Marmot, agents and MCP clients know which values a status takes, which columns are often empty and which tables join before they write a query. It does so for every source that answers queries, with the pipeline's own connection, and never makes a source answer queries by itself. After an upgrade from a release without these counts, the pipelines whose sources already answer queries are counted from their next run on, and the others never.
+
+To keep Marmot from counting in a source, edit its pipeline and turn off **Let Marmot count what the tables hold** under **Answer queries**. What was counted there is then deleted. Anyone who may edit the pipeline can turn it off, and turning it on again needs `access:manage`. To do it with the API, read the pipeline, set `check_tables` and send it back:
 
 ```bash
 curl -s https://marmot.example.com/api/v1/ingestion/schedules/<pipeline-id> \
-  -H "X-API-Key: ${MARMOT_API_KEY}" | jq '.check_tables = true' |
+  -H "X-API-Key: ${MARMOT_API_KEY}" | jq '.check_tables = false' |
 curl -X PUT https://marmot.example.com/api/v1/ingestion/schedules/<pipeline-id> \
   -H "X-API-Key: ${MARMOT_API_KEY}" \
   -H "Content-Type: application/json" -d @-
 ```
 
-It works for PostgreSQL, TimescaleDB, CockroachDB, MySQL, MariaDB, ClickHouse, DuckDB, SQLite and Google BigQuery sources that answer queries. Trino sources aren't checked, since Marmot can't tell how much a Trino query will read. Marmot starts with the tables that were queried most in the last 30 days, then takes those that most foreign keys point to, that most views, models and dashboards are built from and that have the most rows. For each it counts:
+It works for PostgreSQL, TimescaleDB, CockroachDB, MySQL, MariaDB, ClickHouse, DuckDB, SQLite and Google BigQuery sources that answer queries. For BigQuery it reads at most 1 GB a day for each pipeline, so two pipelines of one Google Cloud project may read 1 GB each, and a pipeline that's deleted and made again starts anew. BigQuery itself refuses a statement that would read more than Marmot allowed for it, and a table with row-level access policies isn't counted, since BigQuery doesn't say beforehand what reading it costs. Trino sources aren't checked, since Marmot can't tell how much a Trino query will read, nor are those of Snowflake and other warehouses that bill by use. Marmot starts with the tables that were queried most in the last 30 days, then takes those that most foreign keys point to, that most views, models and dashboards are built from and that have the most rows. For each it counts:
 
 - how many rows have no value in each column;
 - the values of up to five columns whose name ends in a word for a category, such as `order_status` or `currency`, or whose type lists its values, when there are at most 50. A value is kept only if at least 10 rows share it. The values of a column whose name has letters other than A to Z, such as `état`, aren't listed.
 
 The values of a column whose source declares them aren't listed by a query: Marmot reads them from the catalog and says that they're declared, whether `check_tables` is on or off. That covers enums and `CHECK (status IN (...))` constraints of PostgreSQL and enums of MySQL, MariaDB, ClickHouse and DuckDB.
 
-A table or column that's marked or recognized as sensitive is never read. In a table about customers, users, members, contacts or employees by its name, such as `customer_orders`, or that holds people by its columns, such as a first name, a date of birth or the occupant of a bed, only columns that name a category, such as `status`, `type` or `plan`, are read, and a value is kept only if at least 50 rows share it and it's made of common words, so that `paid` is kept and `with Dave` isn't. A table whose name says that it's about health, pay, staff matters or other people, such as `patients`, isn't read at all. Values that speak of violence, addiction, disease, pregnancy, sexual matters, religion, origin, party or asylum are only counted among the others in every table. Marmot goes by names and by lists of words, which don't know every subject or language, so tag a table or a column as sensitive when its name doesn't say so. That matters most for a table with nothing but an ID, a status and a type, such as `cases`: its values are listed unless you tag it. What was counted is no longer shown once a column is marked, changes type or goes, and is deleted at the latest by the next run. Turning `check_tables` or `queryable` off, renaming the pipeline or deleting it deletes what was counted in its tables at once. A paused pipeline keeps it. Every count carries its source and the day it was made and is dropped after 60 days. Anyone who can see the table can see them.
+In PostgreSQL and TimescaleDB sources, Marmot also looks for joins that no foreign key declares. Where a column's name suggests that it refers to another table, such as `customer_id`, it counts how many of its values are found there. The values are compared inside the database, and only the numbers leave it and are kept. This covers tables about people too, but never a table or column that's marked as sensitive. A column that's only named like something sensitive, such as `email`, may be compared too, and still only numbers leave the database; mark it as sensitive to keep it out. A join is shown to Ask Marmot, agents and MCP clients only for people who can see both tables, and one that the source already declares isn't repeated. A run counts joins in the time left after the counts above, with at most 20 statements for one table and 400 for the source in a day, however often its pipeline runs. Joins counted 30 days ago or more go first, so that none is dropped for want of a turn, then columns it has never counted, then those counted longest ago. In a large source every column has its turn over several runs. A count that the database refuses is tried again a day later, and one that takes too long after 30 days. A column whose name doesn't say which table it refers to, such as `created_by`, is looked up by its values when it holds UUIDs, and such columns get at most a quarter of a run's statements while others wait. It's told only when no other table shares those UUIDs, so in a source with more than about 20 tables that each have UUIDs of their own, where Marmot can't ask them all, a column such as `created_by` isn't told. Up to 5,000 tables of a source with 500,000 columns in all are looked at.
+
+For the counts of empty values and categories, a table or column that's marked or recognized as sensitive is never read. In a table about customers, users, members, contacts or employees by its name, such as `customer_orders`, or that holds people by its columns, such as a first name, a date of birth or the occupant of a bed, only columns that name a category, such as `status`, `type` or `plan`, are read, and a value is kept only if at least 50 rows share it and it's made of common words, so that `paid` is kept and `with Dave` isn't. A table whose name says that it's about health, pay, staff matters or other people, such as `patients`, isn't read at all. Values that speak of violence, addiction, disease, pregnancy, sexual matters, religion, origin, party or asylum are only counted among the others in every table. Marmot goes by names and by lists of words, which don't know every subject or language, so tag a table or a column as sensitive when its name doesn't say so. That matters most for a table with nothing but an ID, a status and a type, such as `cases`: its values are listed unless you tag it. What was counted is no longer shown once a column is marked, changes type or goes, and is deleted at the latest by the next run. Turning `check_tables` or `queryable` off, renaming the pipeline or deleting it deletes what was counted in its tables at once. A paused pipeline keeps it. Every count carries its source and the day it was made and is dropped after 60 days. Anyone with an account who can see the table can see them; [people browsing without one](Configure/anonymous-access.md) can't.
+
+ClickHouse Cloud and CockroachDB Cloud can bill by use. Marmot counts there as in any other database, within the bounds below and without a limit on what it costs, so turn the counting off where you don't want to pay for it.
+
+Between counts, Marmot lets go of a DuckDB or SQLite file, so another program can write to it. When another program holds the file, the source isn't counted until the next pipeline run.
 
 A partitioned PostgreSQL table is checked as one table, and its partitions aren't checked on their own. ClickHouse tables that keep several versions of a row, such as those of ReplacingMergeTree, aren't checked.
 
@@ -16125,9 +16137,15 @@ A partitioned PostgreSQL table is checked as one table, and its partitions aren'
 | Statements at a time | One, stopped after 10 seconds |
 | Time for one run | 5 minutes |
 | Rows in a table | 5 million |
-| Read from BigQuery in one run | 1 GB |
+| Read from one BigQuery source in a day (UTC) | 1 GB |
 
-The statements are in the [query audit](query-audit.md) with `marmot` as the caller, and don't count towards a table's use.
+The statements are in the [query audit](query-audit.md) with `marmot` as the caller, and don't count towards a table's use. In the database they can be told apart too:
+
+| Source | How Marmot's own statements show |
+| --- | --- |
+| PostgreSQL, TimescaleDB, CockroachDB | `application_name` is `marmot-counting` |
+| MySQL, MariaDB, ClickHouse | They start with `/* Marmot: counting for the catalog */` |
+| BigQuery | The job has the label `marmot-identity` with the value `marmot` |
 
 ### Permissions
 
