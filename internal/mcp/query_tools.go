@@ -14,6 +14,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 )
 
@@ -114,6 +115,8 @@ func (tc *ToolContext) queryData(
 				err.Error()+"\n\nDon't rewrite the query to get round this. Tell the user which access is missing so an administrator can give your identity access to the data this statement reads.",
 				nil,
 			), nil, nil
+		case errors.Is(err, fault.Err):
+			return toolError(codeInternal, wentWrong), nil, nil
 		case errors.Is(err, dataquery.ErrSourceNotFound):
 			return tc.errorWithGuidance("Unknown source", "Call list_queryable_sources to see the sources you can query.", nil), nil, nil
 		default:

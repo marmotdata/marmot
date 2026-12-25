@@ -14,7 +14,9 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/safetext"
 	"github.com/marmotdata/plugin-sdk/mrn"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -106,6 +108,7 @@ const (
 	codePermission      = "permission_denied"
 	codeUnavailable     = "unavailable"
 	codeLimitExceeded   = "limit_exceeded"
+	codeInternal        = "internal"
 )
 
 // toolError is a failed call: a code, one line saying what went wrong and what to do, and real calls to try next.
@@ -199,6 +202,28 @@ func scrubAnswer(s string) string { return scrub(s, ' ') }
 
 // scrub is safetext.Scrub, which says what counts as invisible; the same pass cleans what a community plugin sends before it is stored.
 func scrub(s string, breakAs rune) string { return safetext.Scrub(s, breakAs) }
+
+// wentWrong is what a model reads when a call broke inside Marmot.
+const wentWrong = "Something went wrong inside Marmot, and this call was not finished. If it was to change something, check whether it did before you try again."
+
+// answerFaults gives a call that panics an answer: a tool's is an ordinary tool error, any other method's an error. The SDK runs calls on goroutines of its own, where nothing else would catch it.
+func answerFaults(principal auth.Principal) mcpsdk.Middleware {
+	return func(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+		return func(ctx context.Context, method string, req mcpsdk.Request) (res mcpsdk.Result, err error) {
+			about := fault.About{"method": method, "principal": principal.AuditSubject()}
+			call, isCall := req.(*mcpsdk.CallToolRequest)
+			if isCall {
+				about["tool"] = call.Params.Name
+			}
+			defer fault.Caught(about, "Answering an MCP call failed", func() {
+				if res, err = nil, fault.Err; isCall {
+					res, err = toolError(codeInternal, wentWrong), nil
+				}
+			})
+			return next(ctx, method, req)
+		}
+	}
+}
 
 // scrubToolResults runs scrubAnswer over every tool answer as it leaves the server, structured content included, so a tool that renders catalog text without the helpers above, such as one a build adds, still passes no invisible characters to the model.
 func scrubToolResults(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
