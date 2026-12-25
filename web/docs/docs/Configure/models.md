@@ -20,7 +20,7 @@ Add models in the console or with the CLI, or define them in the server's config
 - You can manage models in Marmot (`models:manage`). Admins hold it, and every member can see which models are connected (`models:view`).
 - `server.encryption_key` is set if the model's API needs a key, because Marmot stores the key encrypted. See the [configuration reference](./index.md). A local server that needs no key works without it, and so does a model defined in the configuration.
 - The model's API is reachable from the machine or container Marmot runs in. In a container, `localhost` is the container itself, so a model on the same machine needs [another address](#reach-ollama-from-a-container).
-- The model runs with a context window of at least 32,768 tokens. Below that, the assistant's instructions, tools and conversation no longer fit.
+- The model runs with a context window of at least 32,768 tokens. It holds the assistant's instructions and tools, the conversation and what the tools find.
 
 ## Connect a model
 
@@ -179,10 +179,14 @@ When you test the connection, Marmot asks Ollama which context window it runs th
 
 ### llama.cpp
 
-llama.cpp's `llama-server` serves models from your own machine. Start it with a model and a context window of at least 32,768 tokens:
+llama.cpp's `llama-server` serves models from your own machine.
+
+For a graphics card with 16 GB of memory, we recommend Qwen4 35B. We tested it at 3 bits (`UD-Q3_K_XL`), a download of 31 GB, on a machine with 32 GB of memory besides the card's, where part of the model runs. We haven't tested a model we would recommend for a smaller card.
+
+Start it with a context window of at least 32,768 tokens:
 
 ```shell
-llama-server -hf ggml-org/gpt-oss-20b-GGUF -c 32768 --jinja
+llama-server -hf unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL -c 32768 --jinja
 ```
 
 Marmot's tools need `--jinja`. Recent versions of llama.cpp have it on by default.
