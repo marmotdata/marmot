@@ -8,6 +8,8 @@ description: Use Elasticsearch for fuzzy search across every field of the catalo
 
 Marmot searches with PostgreSQL out of the box. Add Elasticsearch for fuzzy matching across every field of a record, including metadata, descriptions, documentation and schemas.
 
+Elasticsearch doesn't search the text of the READMEs, issues, pull requests and Markdown files that plugins bring in. Without it, [free text](../queries.md) finds those too.
+
 ## Connect Elasticsearch
 
 ```yaml
