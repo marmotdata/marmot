@@ -4,6 +4,12 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { linkIcon } from './assetFormat';
 
+	interface Contribution {
+		role: string;
+		writer_info?: { principal_name?: string };
+		fields?: { external_links?: ExternalLink[]; links_off?: ExternalLink[] };
+	}
+
 	// "Add link" in the page header's Links row: a popover with the manual links (each removable) and a short form to add one; links a rule added are managed by the rule.
 	let { links = $bindable(), assetId }: { links?: ExternalLink[]; assetId: string } = $props();
 
@@ -14,29 +20,45 @@
 	let urlError = $state('');
 	let saving = $state(false);
 	let saveError = $state('');
-	let off = $state<ExternalLink[]>([]);
+	let contributions = $state<Contribution[]>([]);
 
 	// What the asset's sources send and somebody took off here, which can be put back in the same place
-	let removed = $derived(off.filter((s) => !(links ?? []).some((l) => l.url === s.url)));
+	let removed = $derived.by(() => {
+		const byUrl = contributions
+			.filter((c) => c.role !== 'manual')
+			.flatMap((c) => c.fields?.links_off ?? [])
+			.filter((l) => !(links ?? []).some((shown) => shown.url === l.url))
+			.map((l) => [l.url, l] as const);
+		return [...new Map(byUrl).values()];
+	});
 
-	async function readOff() {
+	async function readContributions() {
 		try {
 			const response = await fetchApi(`/assets/identity/${encodeURIComponent(assetId)}`);
-			if (!response.ok) return;
-			const { contributions = [] } = (await response.json()) as {
-				contributions?: {
-					role: string;
-					fields?: { links_off?: ExternalLink[] };
-				}[];
-			};
-			const byUrl = contributions
-				.filter((c) => c.role !== 'manual')
-				.flatMap((c) => c.fields?.links_off ?? [])
-				.map((l) => [l.url, l] as const);
-			off = [...new Map(byUrl).values()];
+			if (response.ok) contributions = (await response.json()).contributions ?? [];
 		} catch {
 			// The links can still be edited without the ones to put back
 		}
+	}
+
+	// Who added the link that keeps the list from being empty: one that a person wrote and no source sends
+	function whoHolds(): string {
+		const sent = contributions
+			.filter((c) => c.role !== 'manual')
+			.flatMap((c) => [...(c.fields?.external_links ?? []), ...(c.fields?.links_off ?? [])]);
+		for (const c of contributions) {
+			const link =
+				c.role === 'manual' &&
+				c.fields?.external_links?.find(
+					(l) => !sent.some((s) => s.url === l.url && s.name === l.name)
+				);
+			if (!link) continue;
+			const who = c.writer_info?.principal_name;
+			return who
+				? m.asset_page_links_held({ who, link: link.name })
+				: m.asset_page_links_held_someone({ link: link.name });
+		}
+		return m.asset_page_links_save_error();
 	}
 
 	async function save(updated: ExternalLink[]): Promise<boolean> {
@@ -48,10 +70,12 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ external_links: updated })
 			});
-			if (!response.ok) throw new Error();
-			links = updated;
-			await readOff();
-			return true;
+			if (!response.ok && response.status !== 409) throw new Error();
+			if (response.ok) links = (await response.json()).external_links ?? [];
+			await readContributions();
+			// Links other people added stay when somebody empties the list
+			if (updated.length === 0 && links && links.length > 0) saveError = whoHolds();
+			return response.ok;
 		} catch {
 			saveError = m.asset_page_links_save_error();
 			return false;
@@ -87,7 +111,7 @@
 	{open}
 	onmm-toggle={(e: CustomEvent<{ open: boolean }>) => {
 		open = e.detail.open;
-		if (open) readOff();
+		if (open) readContributions();
 	}}
 	style="--mm-popover-max-width: 26rem"
 >
