@@ -58,6 +58,7 @@ func (r *eventRouter) start(ctx context.Context) {
 		return
 	}
 	r.svc.wg.Add(1)
+	// Unguarded: reload and record end their own panics
 	go func() {
 		defer r.svc.wg.Done()
 		ticker := time.NewTicker(eventRefresh)

@@ -89,6 +89,7 @@ func startEnrolServer(validate func(ctx context.Context, key string) (*serviceac
 	sum := sha256.Sum256(cert.Certificate[0])
 	s.certSum = sum[:]
 	tlsListener := tls.NewListener(listener, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{*cert}})
+	// Unguarded: net/http ends the panics of its requests
 	go func() { _ = s.server.Serve(tlsListener) }()
 	return s, nil
 }

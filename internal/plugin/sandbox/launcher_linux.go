@@ -644,6 +644,7 @@ func runCheck() {
 	// A plugin needs threads; starting some shows the process limit leaves room for them.
 	done := make(chan struct{})
 	for i := 0; i < 8; i++ {
+		// Unguarded: this is the launcher's own process
 		go func() {
 			runtime.LockOSThread()
 			done <- struct{}{}

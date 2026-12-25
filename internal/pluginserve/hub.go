@@ -176,6 +176,7 @@ func (h *Hub) Start() error {
 	pb.RegisterReplicaServer(h.replicaServer, &replicaService{hub: h})
 
 	h.wg.Add(3)
+	// Unguarded: requirePeer ends the panics of its calls
 	go func() { defer h.wg.Done(); _ = h.replicaServer.Serve(h.replicaConns) }()
 	go func() {
 		defer h.wg.Done()

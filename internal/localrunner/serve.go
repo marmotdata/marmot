@@ -51,6 +51,7 @@ func Serve(newHost func() (host ToolHost, querier pluginserve.Querier, stop func
 	if err != nil {
 		return err
 	}
+	// Unguarded: it ends this process, the local runner's own, either way
 	go func() {
 		// Marmot writes nothing after the frame, so whatever this returns means it is gone or is not Marmot.
 		var b [1]byte
@@ -244,6 +245,7 @@ type reporter struct {
 
 func newReporter(out io.Writer) *reporter {
 	r := &reporter{out: out, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	// Unguarded: this is the local runner's own process, which Marmot starts again
 	go func() {
 		defer close(r.done)
 		for range r.wake {

@@ -63,6 +63,7 @@ const (
 // serveUntil runs srv with listen until ctx ends, then lets requests finish, runs stop and returns. A server that fails to listen returns its error after stop, so nothing it started is left behind.
 func serveUntil(ctx context.Context, srv *http.Server, listen func() error, stop func()) error {
 	failed := make(chan error, 1)
+	// Unguarded: net/http ends the panics of its requests, and without the listener there is no server
 	go func() { failed <- listen() }()
 	var err error
 	select {
@@ -89,6 +90,7 @@ func serveUntil(ctx context.Context, srv *http.Server, listen func() error, stop
 // closeDatabase closes the pool, without waiting for ever for a connection something left in use.
 func closeDatabase(db *pgxpool.Pool) {
 	done := make(chan struct{})
+	// Unguarded: the server is ending and this is the last it does
 	go func() { defer close(done); db.Close() }()
 	select {
 	case <-done:
@@ -201,6 +203,7 @@ func runMarmot(_ *cobra.Command) error {
 		},
 	}
 	collector := telemetry.NewCollector(db, telemetryCfg, lookupsStore)
+	// Unguarded: Run ends its own panics
 	go collector.Run(ctx)
 	if lookupsFlusher != nil {
 		defer lookupsFlusher.Stop()
@@ -208,6 +211,7 @@ func runMarmot(_ *cobra.Command) error {
 
 	if cfg.Metrics.Enabled {
 		metricsMux := newMetricsMux(cfg)
+		// Unguarded: net/http ends the panics of its requests
 		go func() {
 			metricsAddr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Metrics.Port)
 			log.Info().Str("address", metricsAddr).Bool("pprof", cfg.Metrics.Pprof.Enabled).Msg("Metrics server started")
@@ -237,7 +241,9 @@ func runMarmot(_ *cobra.Command) error {
 	// Until here a signal ends the process as it always does. From here the first stops the server cleanly; the handler is then removed, so a second one ends the process at once.
 	stopCtx, stopSignals := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
+	// Unguarded: it only cancels a context
 	context.AfterFunc(stopCtx, stopSignals)
+	// Unguarded: the server is ending
 	context.AfterFunc(stopCtx, server.StopRuns)
 	server.StartAgents()
 	server.StartChat(chatBots)

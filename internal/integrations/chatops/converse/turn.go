@@ -70,6 +70,7 @@ func (t *turn) run(base context.Context, ask func(ctx context.Context, c assista
 	ctx, stop := context.WithCancel(base)
 	defer stop()
 	t.stop = stop
+	// Unguarded: hold ends the panics of the store, and stop only cancels a context
 	s.wg.Go(func() { t.hold(ctx) })
 
 	var err error

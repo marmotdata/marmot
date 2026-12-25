@@ -117,6 +117,7 @@ func (s *Syncer) Start(ctx context.Context) error {
 		return fmt.Errorf("adding event handler: %w", err)
 	}
 
+	// Unguarded: this is the operator's own process, and the handlers above end their panics
 	go informer.Run(s.stopCh)
 
 	if !cache.WaitForCacheSync(ctx.Done(), informer.HasSynced) {

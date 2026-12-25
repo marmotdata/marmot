@@ -198,6 +198,7 @@ func (l *listener) connect(parent context.Context) error {
 	var once sync.Once
 	closeConn := func(code int) { once.Do(func() { _ = conn.Close(code) }) } // the socket is going either way
 	defer closeConn(closeResume)
+	// Unguarded: it only closes the connection
 	go func() {
 		<-ctx.Done()
 		closeConn(closeDone) // only when the caller ends listening: otherwise it is closed by now

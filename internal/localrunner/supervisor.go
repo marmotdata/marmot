@@ -324,6 +324,7 @@ func (s *supervisor) lead(ctx context.Context, w *wanted) bool {
 	s.mu.Unlock()
 	s.retryAt, s.backoff, s.refused, s.changed = time.Time{}, 0, "", ""
 	s.backend.tookLock()
+	// Unguarded: it ends the panics of the check, and stopping the child calls only the system
 	go s.watch(watchCtx, h)
 	log.Info().Dur("starting_in", s.takeover).Msg("This Marmot runs the local runner")
 	return true
@@ -577,6 +578,7 @@ func (s *supervisor) stopChild(ctx context.Context, r *running) {
 	r.connected, r.message, r.changedAt = false, "finishing what it is running before it stops", time.Now()
 	s.mu.Unlock()
 	stopCtx, cut := context.WithCancel(ctx)
+	// Unguarded: it ends the panics of what it calls, and cut only cancels a context
 	go s.cutWhenHeld(stopCtx, cut)
 	r.child.Stop(stopCtx)
 	cut()

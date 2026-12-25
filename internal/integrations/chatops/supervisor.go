@@ -53,7 +53,9 @@ func newSupervisor(svc *Service) *supervisor {
 func (sv *supervisor) start(ctx context.Context) {
 	ctx, sv.cancel = context.WithCancel(ctx)
 	synced := make(chan struct{})
+	// Unguarded: sync ends the panics of what it calls, and tried only closes a channel
 	sv.wg.Go(func() { sv.sync(ctx, sync.OnceFunc(func() { close(synced) })) })
+	// Unguarded: taking and giving up the lease end their own panics, as do the goroutines that hold starts
 	sv.wg.Go(func() {
 		// Taking over with no tokens yet for the configuration's bots would give up their half written answers and leave them unheard until the next look
 		wait := time.NewTimer(sv.syncWait)
@@ -132,6 +134,7 @@ func (sv *supervisor) hold(ctx context.Context, until held) {
 	log.Info().Msg("This replica listens to chat")
 	wg.Go(func() { sv.listen(lctx) })
 	if sv.svc.agents != nil && sv.svc.changes != nil {
+		// Unguarded: run ends the panics of each look
 		wg.Go(func() { newNoticer(sv.svc).run(lctx, sv.noticesEvery) })
 	}
 

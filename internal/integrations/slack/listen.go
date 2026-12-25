@@ -167,6 +167,7 @@ func (l *listener) socket(ctx context.Context, id int) error {
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	closed := make(chan struct{})
+	// Unguarded: it only closes the connection
 	go func() {
 		defer close(closed)
 		<-ctx.Done()

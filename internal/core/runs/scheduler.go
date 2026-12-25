@@ -675,6 +675,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	}
 	ctx, stopReading := context.WithCancel(ctx)
 	defer stopReading()
+	// Unguarded: it only cancels a context
 	defer context.AfterFunc(work, stopReading)()
 	if w.renewInterval > 0 {
 		go w.renewRun(work, stop, run.ID)

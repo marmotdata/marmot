@@ -115,6 +115,7 @@ func startTriggers(ctx context.Context, opts ServeOptions, d *triggerDispatcher)
 				case <-ctx.Done():
 				}
 			}()
+			// Unguarded: run ends the panics of the watch, and this is the serving process
 			go w.run(ctx, early)
 		}
 	}

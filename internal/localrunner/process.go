@@ -137,6 +137,7 @@ func startProcess(command func() (*exec.Cmd, error)) starter {
 				p.Kill()
 			}
 		}()
+		// Unguarded: it only waits for the child and closes its files
 		go p.wait(&readers, outR, errR)
 		return p, nil
 	}

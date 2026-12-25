@@ -368,6 +368,7 @@ func (c *apiClient) keepRun(parent context.Context, runID string) (context.Conte
 			signal.Notify(signals, s)
 		}
 	}
+	// Unguarded: this is the command's own process
 	go func() {
 		defer close(unstopped)
 		s, ok := <-signals
@@ -400,6 +401,7 @@ func (c *apiClient) keepRun(parent context.Context, runID string) (context.Conte
 	}
 	// The first goes out before anything is sent, as it also tells Marmot that this run sends all it finds.
 	wait := say()
+	// Unguarded: this is the command's own process
 	go func() {
 		for {
 			select {

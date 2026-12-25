@@ -393,6 +393,7 @@ func (c *servingConn) close() {
 // drain takes no more requests and closes the connection once what is running on it is done, once its certificate runs out, when Marmot closes it anyway, or when cut is closed.
 func (c *servingConn) drain(cut <-chan struct{}) {
 	done := make(chan struct{})
+	// Unguarded: requirePeer ends the panics of its calls
 	go func() {
 		c.server.GracefulStop()
 		close(done)
@@ -567,6 +568,7 @@ func connect(ctx context.Context, opts ServeOptions, process *processState, pinn
 		approvedAfter: opts.ApprovedAfter,
 		registered:    sync.OnceFunc(func() { close(registered) }),
 	})
+	// Unguarded: requirePeer ends the panics of its calls
 	go func() { _ = server.Serve(newMuxListener(mux)) }()
 
 	return &servingConn{mux: mux, server: server, expiresAt: res.ExpiresAt, registered: registered}, nil

@@ -40,6 +40,7 @@ func Serve(ctx context.Context, cfg Config) error {
 		return err
 	}
 	server := newServer(cfg)
+	// Unguarded: it only closes the server
 	stop := context.AfterFunc(ctx, func() { _ = server.Close() })
 	defer stop()
 	cfg.Log.Info().Stringer("address", listener.Addr()).Str("level", string(cfg.Level)).Str("socket", cfg.Socket).Msg("Docker proxy is listening")

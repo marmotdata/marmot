@@ -12,6 +12,7 @@ reviewer catches it. `make verify-rule-ids` checks that every id cited in the re
 | R-GO-1 | Go comments are one long line in British English, with no Oxford comma and no em dash | The codebase reads as one voice, and wrapped comments churn diffs | review |
 | R-GO-2 | Asset types are plain strings sent as they are (`type: "agent"`), never pre-registered in a shared enum or registry; a private constant inside one plugin is fine | Types are dynamic and any producer may add one | review |
 | R-GO-3 | Every Go module (root, `plugins/*`, `sdk/go`) declares the root `go.mod`'s `go` version | Release builds use one toolchain for all of them | review |
+| R-GO-4 | A goroutine under `internal/` ends its own panics: begin it with `defer fault.Caught(…)`, or a loop's rounds with `fault.Try(…)`; one that can't break says why on the line above with `// Unguarded: …` | A panic in any goroutine ends the whole server and every request in it | `make verify-go` (`go test ./internal/fault`) |
 
 ## Plugins
 
