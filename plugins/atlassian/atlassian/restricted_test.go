@@ -2,6 +2,7 @@ package atlassian
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -223,4 +224,27 @@ func TestAPrivateProjectIsNamedWhenIssuesOfAnotherAreUnread(t *testing.T) {
 	described, named := sent(f.discoverUnread(t, map[string]any{"include_confluence": false}))
 	assert.Equal(t, []string{"ops"}, described)
 	assert.Equal(t, []string{"eng"}, named)
+}
+
+// Failures here and there are no outage, so the pages after them are still asked about.
+func TestFailuresSpreadOverARunDoNotEndTheReading(t *testing.T) {
+	f := newFake(t)
+	var pages []any
+	for i := range 200 {
+		pages = append(pages, map[string]any{"id": fmt.Sprintf("q%03d", i), "title": "Page", "parentType": ""})
+	}
+	f.answer(func(r *http.Request) bool { return r.URL.Path == "/wiki/api/v2/spaces/s1/pages" }, map[string]any{"results": pages, "_links": map[string]any{}})
+	f.states = map[string]string{"pages/q190": "VIEW_RESTRICTED"}
+	bad := []string{"/q010/", "/q030/", "/q050/", "/q070/", "/q090/", "/q110/"}
+	next := f.srv.Config.Handler
+	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if slices.ContainsFunc(bad, func(b string) bool { return strings.Contains(r.URL.Path, b) }) {
+			http.Error(w, "{}", http.StatusBadGateway)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+	described, named := sent(f.discoverUnread(t, map[string]any{"include_jira": false}))
+	assert.Equal(t, []string{"q190"}, named)
+	assert.Len(t, described, 1+200-1-len(bad), "the space and every page but the limited one and those that failed")
 }

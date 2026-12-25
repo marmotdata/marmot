@@ -22,7 +22,7 @@ const (
 
 const (
 	restrictionReaders = 8
-	// maxRestrictionFailures stops asking in an outage, since every page is a request of its own.
+	// maxRestrictionFailures is how many failures in a row stop the asking in an outage, since every page is a request of its own.
 	maxRestrictionFailures = 5
 )
 
@@ -145,6 +145,9 @@ func (r *restrictions) read(ctx context.Context, n treeNode, suffix string, out 
 	}
 	err := r.client.get(ctx, r.client.confluence, n.path()+suffix, nil, out)
 	if err == nil {
+		r.mu.Lock()
+		r.failures = 0
+		r.mu.Unlock()
 		return accessOpen
 	}
 	answer := accessUnread
