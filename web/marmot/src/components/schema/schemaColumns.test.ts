@@ -29,9 +29,9 @@ const kinds: [string, unknown, string[]][] = [
 			{ name: 'prefs.theme', type: 'keyword' },
 			{ name: 'site.theme', type: 'keyword' }
 		],
-		['prefs.theme', 'site.theme']
+		['prefs › theme = prefs.theme', 'site › theme = site.theme']
 	],
-	['a list of database columns', [{ column_name: 'n.a', data_type: 'Array(String)' }], ['n.a']],
+	['a list of database columns', [{ column_name: 'n.a', data_type: 'Array(String)' }], ['a = n.a']],
 	['nested properties', json({ prefs }), ['prefs', 'prefs.theme']],
 	['a list of objects', json({ prefs: { type: 'array', items: prefs } }), ['prefs', 'prefs.theme']],
 	[
@@ -45,17 +45,17 @@ const kinds: [string, unknown, string[]][] = [
 	[
 		'one of several options',
 		json({ prefs: { anyOf: [{ ...prefs, title: 'v1.2' }, { type: 'null' }] } }),
-		['prefs', 'prefs.v1.2 = prefs', 'prefs.v1.2.theme = prefs.theme', 'prefs.Option 2 = prefs']
+		['prefs', 'prefs.2 = prefs', 'prefs.2.theme = prefs.theme', 'prefs.Option 2 = prefs']
 	],
 	[
 		'a whole made of parts',
 		{ allOf: [json({ id: { type: 'string' } }), json({ prefs: { allOf: [prefs] } })] },
-		['id', 'prefs.theme']
+		['id', 'theme = prefs.theme']
 	],
 	[
 		'a property with a dot in its name',
 		json({ 'prefs.theme': { type: 'string' } }),
-		['prefs.theme']
+		['theme = prefs.theme']
 	],
 	['a property called root', json({ root: prefs }), ['root', 'root.theme']],
 	[
@@ -101,4 +101,26 @@ test('a marker is shown on every row of its field and on no other', () => {
 	assert.equal(marked.fields?.[0].fields?.[0].pii, true);
 	assert.equal(marked.fields?.[1].pii, undefined);
 	assert.equal(mark('$')[0].pii, true);
+});
+
+test('the outline can open every row, whose names it splits at dots', () => {
+	const open = (columns: FieldColumn[], key: string) => {
+		let found: FieldColumn | undefined;
+		for (const part of key.split('.')) {
+			found = columns.find((c) => c.name === part);
+			columns = found?.fields ?? [];
+		}
+		return found;
+	};
+	for (const [name, schema] of kinds) {
+		const { columns } = parseSchema(typeof schema === 'string' ? schema : JSON.stringify(schema));
+		const walk = (cols: FieldColumn[], above: string) => {
+			for (const c of cols) {
+				const key = above ? `${above}.${c.name}` : c.name;
+				assert.equal(open(columns, key), c, `${key} of ${name}`);
+				walk(c.fields ?? [], key);
+			}
+		};
+		walk(columns, '');
+	}
 });

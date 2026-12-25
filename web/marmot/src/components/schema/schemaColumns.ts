@@ -32,10 +32,10 @@ const FORMAT_TYPES: Record<string, string> = {
 	uuid: 'uuid'
 };
 
-function toColumn(f: Field, above?: string): FieldColumn {
+function toColumn(f: Field): FieldColumn {
 	const symbols = Array.isArray(f.enum) ? f.enum.map((v) => String(v)) : undefined;
 	const col: FieldColumn = {
-		name: ownName(f.name ?? '', above),
+		name: (f.name ?? '').split('.').pop() || f.name,
 		type: (f.format && FORMAT_TYPES[f.format]) || (symbols?.length ? 'enum' : f.type || 'unknown')
 	};
 	if (f.description) col.description = f.description;
@@ -49,33 +49,50 @@ function toColumn(f: Field, above?: string): FieldColumn {
 	return col;
 }
 
-/** A field's name in the row under the one it is in. Its own name may have dots in it. */
+/** A field's name without those of the row it is under. It may have dots in it. */
 function ownName(name: string, above?: string): string {
 	if (above && name.startsWith(above)) {
 		const rest = name.slice(above.length).replace(/^\[\]\./, '.');
 		if (rest.startsWith('.') && rest.length > 1) return rest.slice(1);
-		if (rest === '[]') return name.split('.').pop() || name;
 	}
 	return name;
 }
 
 /** Turns the flat, indent-levelled field list the schema parsers produce into the nested outline `mm-schema-table` reads. */
 export function fieldsToColumns(fields: Field[]): FieldColumn[] {
-	const roots: FieldColumn[] = [];
-	const stack: { level: number; col: FieldColumn; name: string; row: string }[] = [];
+	interface Row {
+		col: FieldColumn;
+		own: string;
+		path: string;
+		rows: Row[];
+	}
+	const roots: Row[] = [];
+	const stack: { level: number; name: string; row: Row }[] = [];
 	for (const f of fields) {
 		const level = f.indentLevel ?? 0;
 		while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
 		const parent = stack[stack.length - 1];
-		const col = toColumn(f, parent?.name);
-		const row = parent ? `${parent.row}.${col.name}` : col.name;
-		const path = f.path ?? f.name.replaceAll('[]', '');
-		if (path !== fieldPath(col, row)) col.path = path;
-		if (parent) (parent.col.fields ??= []).push(col);
-		else roots.push(col);
-		stack.push({ level, col, name: f.name, row });
+		const own = ownName(f.name ?? '', parent?.name);
+		const path = f.path ?? (f.name ?? '').replaceAll('[]', '');
+		const row = { col: toColumn(f), own, path, rows: [] };
+		(parent?.row.rows ?? roots).push(row);
+		stack.push({ level, name: f.name ?? '', row });
 	}
-	return roots;
+	const finish = (rows: Row[], above: string): FieldColumn[] => {
+		// The outline finds a row by its name and splits that at dots, so a row has the last part of its name, or all parts with another sign between them where rows beside each other end alike
+		const alike = (row: Row) => rows.some((r) => r.col.name === row.col.name && r.own !== row.own);
+		const names = rows.map((r) =>
+			alike(r) ? r.own.split('.').filter(Boolean).join(' › ') : r.col.name
+		);
+		return rows.map(({ col, path, rows }, i) => {
+			col.name = names[i];
+			const shown = above ? `${above}.${col.name}` : col.name;
+			if (path !== fieldPath(col, shown)) col.path = path;
+			if (rows.length) col.fields = finish(rows, shown);
+			return col;
+		});
+	};
+	return finish(roots, '');
 }
 
 /** Parses one stored schema (an object, a JSON string or other text) into outline columns plus what the views around it need. */
