@@ -285,7 +285,7 @@ func (h *Handler) enrichAssetResponse(r *http.Request, result *asset.Asset) *Ass
 		}
 	}
 	if h.details != nil {
-		annotations, err := h.details.ListFieldAnnotations(r.Context(), result.ID)
+		annotations, err := h.fieldAnnotations(r.Context(), result.ID)
 		if err != nil {
 			log.Warn().Err(err).Str("asset_id", result.ID).Msg("Failed to get field annotations")
 		} else {

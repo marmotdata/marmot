@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -120,7 +121,7 @@ func (h *Handler) listFieldAnnotations(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	annotations, err := h.details.ListFieldAnnotations(r.Context(), a.ID)
+	annotations, err := h.fieldAnnotations(r.Context(), a.ID)
 	if err != nil {
 		log.Error().Err(err).Str("asset_id", a.ID).Msg("Failed to list field annotations")
 		common.RespondError(w, http.StatusInternalServerError, "Internal server error")
@@ -299,4 +300,15 @@ func (h *Handler) changedFacts(w http.ResponseWriter, r *http.Request, a *asset.
 	default:
 		common.RespondJSON(w, http.StatusOK, resp)
 	}
+}
+
+// fieldAnnotations are the markers on an asset's fields. A visitor does not see who set them.
+func (h *Handler) fieldAnnotations(ctx context.Context, assetID string) ([]assetdetail.FieldAnnotation, error) {
+	annotations, err := h.details.ListFieldAnnotations(ctx, assetID)
+	if p, _ := common.PrincipalFromContext(ctx); common.IsVisitor(p) {
+		for i := range annotations {
+			annotations[i].UpdatedBy = ""
+		}
+	}
+	return annotations, err
 }
