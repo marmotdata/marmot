@@ -263,3 +263,20 @@ test('a change of tags or filters does not ask the same source again', async ({ 
 	await expect.poll(() => source.created).toHaveLength(1);
 	expect(source.tested).toHaveLength(1);
 });
+
+test('that the connection is checked is said beside the button pressed', async ({ page }) => {
+	for (const width of [1440, 390]) {
+		await page.setViewportSize({ width, height: 844 });
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+		await fakeSource(page);
+		await create(page, 'require');
+		await expect(page.getByText('This server answered without TLS.')).toBeVisible();
+		await page.route('**/api/v1/ingestion/test-connection', () => undefined);
+		const go = page.getByRole('button', { name: 'Turn off TLS and create pipeline' });
+		await go.click();
+		const words = page.getByText('Checking the connection…');
+		await expect(words).toBeInViewport();
+		const [button, text] = [await go.boundingBox(), await words.boundingBox()];
+		expect(Math.abs(button!.y - text!.y)).toBeLessThan(60);
+	}
+});

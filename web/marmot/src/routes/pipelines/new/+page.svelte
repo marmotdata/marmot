@@ -468,7 +468,7 @@
 		const creates = step === 'schedule';
 		const here = onStep.signal;
 		const asked = answer.ask();
-		checking = creates;
+		if (creates) checking = 'found';
 		// Trusting keeps the certificate on the page until its test answers, so the button pressed does not vanish
 		if (!trusting) answer.clear();
 		error = '';
@@ -514,7 +514,7 @@
 			else answer.give(asked, null, e instanceof Error ? e.message : m.pipelines_test_error());
 		} finally {
 			answer.end(asked);
-			if (!here.aborted) checking = false;
+			if (!here.aborted) checking = '';
 		}
 	}
 
@@ -568,7 +568,7 @@
 	let onStep = new AbortController();
 	function endVisit() {
 		onStep.abort();
-		checking = false;
+		checking = '';
 		onStep = new AbortController();
 	}
 	$effect(() => {
@@ -579,14 +579,15 @@
 
 	// How long creating a pipeline waits for a look at the connection. A server says at once what is certain
 	const LOOK_WAIT = 5_000;
-	let checking = $state(false);
+	// Where the words that the connection is checked stand: beside the button pressed, at the foot of the page or in what a test found
+	let checking = $state<'' | 'foot' | 'found'>('');
 
 	// Shows a certificate nobody vouches for, a server without the encryption asked for or a login turned down before the pipeline is saved, since a saved password would have to be entered again to change that later. It is shown once: creating again goes ahead without it, and so does a server that does not answer
 	async function stopsAtTest(cleaned: ConfigObject): Promise<boolean> {
 		const here = onStep.signal;
 		if (answer.seen) return false;
 		const asked = answer.ask();
-		checking = true;
+		checking = 'foot';
 		try {
 			const res = await testConnection(
 				selectedPluginId,
@@ -603,7 +604,7 @@
 		} finally {
 			answer.end(asked);
 			if (!here.aborted) {
-				checking = false;
+				checking = '';
 				answer.see(asked);
 			}
 		}
@@ -838,6 +839,7 @@
 		certificateField={certificateField(selectedPlugin?.config_spec, config)}
 		testing={testing || saving}
 		creates={step === 'schedule'}
+		checking={checking === 'found'}
 		ontrust={trustCertificate}
 		onlesssafe={acceptLessSafe}
 	/>
@@ -1116,7 +1118,7 @@
 					<mm-button variant="ghost" href={resolve('/runs')}>{m.common_cancel()}</mm-button>
 					<span class="mm-push"></span>
 					<span class="mm-caption" role="status">
-						{checking ? m.pipelines_checking_connection() : ''}
+						{checking === 'foot' ? m.pipelines_checking_connection() : ''}
 					</span>
 					{#if index > 0}
 						<mm-button variant="secondary" icon="arrow-back" onclick={back}>

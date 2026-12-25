@@ -17,6 +17,7 @@
 		ongoto,
 		certificateField,
 		testing = false,
+		checking = false,
 		creates = false,
 		ontrust,
 		onlesssafe
@@ -29,6 +30,8 @@
 		/** The setting that trusts a certificate, for a plugin that has one. */
 		certificateField?: ConfigField;
 		testing?: boolean;
+		/** Whether a button here started the look before a pipeline is created, which is said beside it. */
+		checking?: boolean;
 		/** Whether the pipeline can be created from here: after a failed test all the same, and by giving up some protection once its test passes. */
 		creates?: boolean;
 		/** Trusts the certificate with this fingerprint and tests again. */
@@ -55,6 +58,12 @@
 		return () => clearTimeout(drawn);
 	});
 </script>
+
+{#snippet status()}
+	<span slot="actions" class="mm-caption" style="align-self: center" role="status">
+		{checking ? m.pipelines_checking_connection() : ''}
+	</span>
+{/snippet}
 
 {#if error || result}
 	<div class="found" bind:this={found}>
@@ -163,6 +172,7 @@
 				>
 					{m.pipelines_certificate_trust()}
 				</mm-button>
+				{@render status()}
 			</mm-callout>
 		{:else if result?.less_safe && onlesssafe}
 			{@const change = result.less_safe}
@@ -196,6 +206,7 @@
 							? m.pipelines_test_certificate_unchecked_create()
 							: m.pipelines_test_certificate_unchecked_action()}
 				</mm-button>
+				{@render status()}
 			</mm-callout>
 		{:else if result}
 			<mm-callout tone="danger" heading={m.pipelines_test_failed()}>
