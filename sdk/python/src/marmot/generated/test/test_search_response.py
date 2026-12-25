@@ -69,6 +69,7 @@ class TestSearchResponse(unittest.TestCase):
                         id = '',
                         linked_asset_count = 56,
                         matched_column = '',
+                        matched_comment = '',
                         member_count = 56,
                         metadata = { },
                         name = '',

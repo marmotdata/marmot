@@ -47,6 +47,10 @@ class Result(BaseModel):
         default=None,
         description="MatchedColumn is the column an asset was found by, when nothing else shown of it has the word searched for.",
     )
+    matched_comment: StrictStr | None = Field(
+        default=None,
+        description="MatchedComment is what an asset's source says of it, when the word searched for is there and in nothing else shown of it.",
+    )
     member_count: StrictInt | None = Field(
         default=None, description="MemberCount is how many people are in a team."
     )
@@ -78,6 +82,7 @@ class Result(BaseModel):
         "id",
         "linked_asset_count",
         "matched_column",
+        "matched_comment",
         "member_count",
         "metadata",
         "name",
@@ -153,6 +158,7 @@ class Result(BaseModel):
                 "id": obj.get("id"),
                 "linked_asset_count": obj.get("linked_asset_count"),
                 "matched_column": obj.get("matched_column"),
+                "matched_comment": obj.get("matched_comment"),
                 "member_count": obj.get("member_count"),
                 "metadata": obj.get("metadata"),
                 "name": obj.get("name"),

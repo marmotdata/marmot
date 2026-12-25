@@ -37,6 +37,9 @@ type Result struct {
 	// MatchedColumn is the column an asset was found by, when nothing else shown of it has the word searched for.
 	MatchedColumn string `json:"matched_column,omitempty"`
 
+	// MatchedComment is what an asset's source says of it, when the word searched for is there and in nothing else shown of it.
+	MatchedComment string `json:"matched_comment,omitempty"`
+
 	// MemberCount is how many people are in a team.
 	MemberCount int64 `json:"member_count,omitempty"`
 
