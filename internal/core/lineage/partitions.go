@@ -266,7 +266,8 @@ func (w *walk) fold(ctx context.Context, edges []LineageEdge, shown map[string]b
 	}
 	for i, e := range out {
 		if e.PartitionLinks > 0 {
-			out[i].LinkedPartitions = linked[ends{e.Source, e.Target, e.Type}]
+			l := linked[ends{e.Source, e.Target, e.Type}]
+			out[i].LinkedPartitions, out[i].LinkedPartitionMRNs = l.count, l.named
 		}
 	}
 	return out, nil
@@ -275,8 +276,16 @@ func (w *walk) fold(ctx context.Context, edges []LineageEdge, shown map[string]b
 // ends is what links of the same kind go between, whichever job made them.
 type ends struct{ source, target, kind string }
 
+// maxPartitionsNamed is how many partitions a link names; of more only the count is told.
+const maxPartitionsNamed = 6
+
+type linkedPartitions struct {
+	count int
+	named []string
+}
+
 // linkedPartitions counts the partitions holding rows that are linked between two assets, where the table itself is not. Between two partitioned tables they are those of the one with the most.
-func (w *walk) linkedPartitions(ctx context.Context, edges []LineageEdge) (map[ends]int, error) {
+func (w *walk) linkedPartitions(ctx context.Context, edges []LineageEdge) (map[ends]linkedPartitions, error) {
 	again := map[string]bool{}
 	for _, e := range edges {
 		for _, mrn := range []string{e.Source, e.Target} {
@@ -295,7 +304,7 @@ func (w *walk) linkedPartitions(ctx context.Context, edges []LineageEdge) (map[e
 			holds[p.table] = append(holds[p.table], p.mrn)
 		}
 	}
-	linked, whole := map[ends]map[string]bool{}, map[ends]bool{}
+	linked, given, whole, most := map[ends]map[string]bool{}, map[ends]map[string]bool{}, map[ends]bool{}, map[ends]int{}
 	for _, e := range edges {
 		source, target := cmp.Or(w.table[e.Source], e.Source), cmp.Or(w.table[e.Target], e.Target)
 		k := ends{source, target, e.Type}
@@ -308,8 +317,9 @@ func (w *walk) linkedPartitions(ctx context.Context, edges []LineageEdge) (map[e
 			continue
 		}
 		if linked[k] == nil {
-			linked[k] = map[string]bool{}
+			linked[k], given[k] = map[string]bool{}, map[string]bool{}
 		}
+		given[k][end], most[k] = true, w.lowest[table]
 		if !w.split[end] {
 			linked[k][end] = true
 		}
@@ -317,13 +327,26 @@ func (w *walk) linkedPartitions(ctx context.Context, edges []LineageEdge) (map[e
 			linked[k][p] = true
 		}
 	}
-	counts := map[ends]int{}
+	out := map[ends]linkedPartitions{}
 	for k, partitions := range linked {
-		if !whole[k] {
-			counts[k] = len(partitions)
+		if whole[k] {
+			continue
 		}
+		l := linkedPartitions{count: len(partitions)}
+		if l.count < most[k] {
+			// A partition is named by the one it is in where that is linked too
+			for mrn := range given[k] {
+				for _, p := range holds[mrn] {
+					delete(given[k], p)
+				}
+			}
+			if len(given[k]) <= maxPartitionsNamed {
+				l.named = slices.Sorted(maps.Keys(given[k]))
+			}
+		}
+		out[k] = l
 	}
-	return counts, nil
+	return out, nil
 }
 
 func columnKey(c ColumnEdge) string {

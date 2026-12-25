@@ -73,6 +73,15 @@ type lineageLink struct {
 // maxPartitionsNamed is how many partitions of a table are named where its lineage is read.
 const maxPartitionsNamed = 20
 
+// partitionNames are the names of partitions without the database and schema, which are their table's.
+func partitionNames(mrns []string) []string {
+	names := make([]string, 0, len(mrns))
+	for _, m := range mrns {
+		names = append(names, oneLine(m[strings.LastIndexAny(m, "./")+1:]))
+	}
+	return names
+}
+
 // readLinks sorts out what a lineage read returned: which assets data moves to or from, and which are only linked by containment, a key or a reference. A node whose edges are missing counts as flow, as lineage without a type does. The root's own partitions are parts of it and come apart from its links.
 func readLinks(resp *lineage.LineageResponse, root *asset.Asset) ([]lineageLink, []*asset.Asset) {
 	rootID := idFor(root)
@@ -117,7 +126,11 @@ func readLinks(resp *lineage.LineageResponse, root *asset.Asset) ([]lineageLink,
 			return words + " (only its partition " + oneLine(e.Partition) + ")"
 		}
 		if n, of := e.LinkedPartitions, max(split[e.Source], split[e.Target]); n < of {
-			return fmt.Sprintf("%s (a link of %d of its %d partitions)", words, n, of)
+			which := ""
+			if names := partitionNames(e.LinkedPartitionMRNs); len(names) > 0 {
+				which = ": " + strings.Join(names, ", ")
+			}
+			return fmt.Sprintf("%s (a link of %d of its %d partitions%s)", words, n, of, which)
 		}
 		return words
 	}

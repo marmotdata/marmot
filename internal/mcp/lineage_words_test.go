@@ -119,11 +119,13 @@ func TestLineageNamesATableOnceForItsPartitions(t *testing.T) {
 	one.Partition, one.LinkedPartitions, some.LinkedPartitions = *january.MRN, 1, 1
 	first := one
 	first.LinkedPartitions = 2
+	named := first
+	named.LinkedPartitionMRNs = []string{*january.MRN, *february.MRN}
 	for _, c := range []struct {
 		edges []lineage.LineageEdge
 		split int
 		want  string
-	}{{[]lineage.LineageEdge{one}, 2, "payment has a foreign key to customer (only its partition " + *january.MRN + ")"}, {[]lineage.LineageEdge{first, other}, 6, "payment has a foreign key to customer (a link of 2 of its 6 partitions)"}, {[]lineage.LineageEdge{some}, 2, "payment has a foreign key to customer (a link of 1 of its 2 partitions)"}} {
+	}{{[]lineage.LineageEdge{one}, 2, "payment has a foreign key to customer (only its partition " + *january.MRN + ")"}, {[]lineage.LineageEdge{first, other}, 6, "payment has a foreign key to customer (a link of 2 of its 6 partitions)"}, {[]lineage.LineageEdge{named, other}, 6, "(a link of 2 of its 6 partitions: payment_01, payment_02)"}, {[]lineage.LineageEdge{some}, 2, "payment has a foreign key to customer (a link of 1 of its 2 partitions)"}} {
 		tc.lineageService = edgeLineage{
 			readLineage: readLineage{nodes: []lineage.LineageNode{{Asset: customer}, {Asset: payment, Depth: -1, Partitions: c.split}}},
 			edges:       c.edges,

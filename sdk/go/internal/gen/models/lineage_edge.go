@@ -34,6 +34,9 @@ type LineageEdge struct {
 	// last seen at
 	LastSeenAt string `json:"last_seen_at,omitempty"`
 
+	// LinkedPartitionMRNs names the partitions linked, where they are up to six and not the whole table.
+	LinkedPartitionMrns []string `json:"linked_partition_mrns"`
+
 	// LinkedPartitions is how many partitions that hold rows are linked, by any job, where the table itself is not: a partition that is partitioned again counts as those in it.
 	LinkedPartitions int64 `json:"linked_partitions,omitempty"`
 

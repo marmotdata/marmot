@@ -1,3 +1,4 @@
+import type { LinkPart } from '#lib/lineage/names.ts';
 import type {
 	LineageColumnMapping,
 	LineageEdgeKind,
@@ -105,7 +106,7 @@ export function partOfLink(
 	data: LineageResponse | null,
 	a: string,
 	b: string
-): { partition: string } | { count: number; of: number } | undefined {
+): LinkPart | undefined {
 	const edges = (data?.edges ?? []).filter(
 		(e) =>
 			isFlowEdge(e.type) &&
@@ -121,7 +122,11 @@ export function partOfLink(
 	);
 	const count = Math.max(0, ...edges.map((e) => e.linked_partitions ?? 0));
 	return edges.every((e) => e.linked_partitions) && count > 0 && count < of
-		? { count, of }
+		? {
+				count,
+				of,
+				mrns: edges.find((e) => e.linked_partitions === count)?.linked_partition_mrns ?? []
+			}
 		: undefined;
 }
 

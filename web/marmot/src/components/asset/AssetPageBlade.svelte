@@ -19,7 +19,7 @@
 		partOfLink,
 		tableOfPartition
 	} from '#components/lineage/graph.ts';
-	import { containedName, partitionName } from '#lib/lineage/names.ts';
+	import { containedName, linkPartName } from '#lib/lineage/names.ts';
 
 	// The asset page's blade: what decides whether the asset can be used, then what it means and where it flows; owners, tags and freshness live in the page header so they are not repeated here.
 	let {
@@ -121,9 +121,7 @@
 		const part = partOfLink(lineage, asset.mrn, n.id);
 		const split = Math.max(n.partitions ?? 0, n.lowest_partitions ?? 0);
 		let partitions = split ? containedName(split, PARTITION) : '';
-		if (part && 'partition' in part)
-			partitions = m.asset_page_only_partition({ name: partitionName(part.partition) });
-		else if (part) partitions = m.asset_page_some_partitions(part);
+		if (part) partitions = linkPartName(part);
 		return [dir, what, partitions, n.asset ? zoneOf(n.asset) : ''].filter(Boolean).join(' · ');
 	}
 

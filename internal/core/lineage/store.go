@@ -78,6 +78,8 @@ type LineageEdge struct {
 	PartitionLinks int `json:"partition_links,omitempty"`
 	// LinkedPartitions is how many partitions that hold rows are linked, by any job, where the table itself is not: a partition that is partitioned again counts as those in it.
 	LinkedPartitions int `json:"linked_partitions,omitempty"`
+	// LinkedPartitionMRNs names the partitions linked, where they are up to six and not the whole table.
+	LinkedPartitionMRNs []string `json:"linked_partition_mrns,omitempty"`
 	// Partition is the MRN of the partition whose link it is, when it stands for one partition's and the table has none of its own.
 	Partition string `json:"partition,omitempty"`
 } // @name LineageEdge

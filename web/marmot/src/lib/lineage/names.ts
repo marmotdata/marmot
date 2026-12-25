@@ -21,3 +21,17 @@ export function containedName(count: number, type: string): string {
 export function partitionName(mrn: string): string {
 	return mrnShortName(mrn).split('.').pop() ?? mrn;
 }
+
+/** The part of a partitioned table that a link joins. */
+export type LinkPart = { partition: string } | { count: number; of: number; mrns: string[] };
+
+/** Names the partitions a link joins, or counts them when they are many. */
+export function linkPartName(part: LinkPart): string {
+	if ('partition' in part)
+		return m.asset_page_only_partition({ name: partitionName(part.partition) });
+	const { count, of } = part;
+	const names = part.mrns.map(partitionName).join(', ');
+	return names
+		? m.asset_page_some_partitions_named({ count, of, names })
+		: m.asset_page_some_partitions({ count, of });
+}

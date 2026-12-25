@@ -36,6 +36,8 @@ export interface LineageEdge {
 	partition_links?: number;
 	/** How many partitions that hold rows are linked, by any job; none when the table itself is. */
 	linked_partitions?: number;
+	/** Which those are, where they are up to six and not the whole table. */
+	linked_partition_mrns?: string[];
 	/** The one partition whose link it is. */
 	partition?: string;
 }

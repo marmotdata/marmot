@@ -5,6 +5,7 @@
 	import { formatDateTime, formatNumber, formatRelativeTime } from '#lib/utils/format.ts';
 	import type { Asset } from '#lib/assets/types.ts';
 	import type { LineageEdge, LineageNode } from '#lib/lineage/types.ts';
+	import { linkPartName, type LinkPart } from '#lib/lineage/names.ts';
 	import { discoverPathname, type DiscoverPath } from '#lib/mrn.ts';
 	import { assetHref, edgeKind, providerOf } from './graph';
 	import { shownTags } from '#lib/utils/tags.ts';
@@ -20,6 +21,7 @@
 		node,
 		currentName,
 		edges,
+		part,
 		columnEdges = edges,
 		nameOf = (id: string) => id,
 		onClose
@@ -29,6 +31,8 @@
 		currentName: string;
 		/** Stored edges directly between this asset and the current one. */
 		edges: LineageEdge[];
+		/** Which partitions those edges join, when it is not the whole table. */
+		part?: LinkPart;
 		/** Edges whose column mappings to list: those between this asset and the current one, and for a job every edge that names it. */
 		columnEdges?: LineageEdge[];
 		/** Names an asset by its id, to label each mapping with the assets it joins. */
@@ -221,6 +225,9 @@
 			{/if}
 			{#if relationship}
 				<mm-description term={m.lineage_blade_relationship()}>{relationship}</mm-description>
+			{/if}
+			{#if part}
+				<mm-description term={m.lineage_blade_partitions()}>{linkPartName(part)}</mm-description>
 			{/if}
 			{#if recorded}
 				<mm-description term={m.lineage_blade_recorded()}>{recorded}</mm-description>

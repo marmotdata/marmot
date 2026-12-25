@@ -231,6 +231,9 @@ func TestALinkOfAPartitionThatIsPartitionedAgainCountsWhatIsInIt(t *testing.T) {
 		_, err := s.svc.CreateDeclaredLineage(ctx, shopMRN(p), shopMRN("two_jobs"), "FEEDS", shopMRN(job), "etl", nil)
 		require.NoError(t, err)
 	}
+	named := map[string][]string{
+		"p3_and_p1": {shopMRN("p1"), shopMRN("p3")}, "p3_alone": {shopMRN("p3")}, "p3_and_in_it": {shopMRN("p3")}, "two_jobs": {shopMRN("p1"), shopMRN("p3")},
+	}
 	for report, want := range map[string]int{"p3_and_p1": 3, "p3_alone": 2, "p3_and_in_it": 2, "all": 4, "table_and_p1": 0, "two_jobs": 3} {
 		_, _, resp := s.around(report, 1, "upstream")
 		found := 0
@@ -238,6 +241,7 @@ func TestALinkOfAPartitionThatIsPartitionedAgainCountsWhatIsInIt(t *testing.T) {
 			if e.Source == shopMRN("payment") && e.Target == shopMRN(report) {
 				found++
 				assert.Equal(t, want, e.LinkedPartitions, report)
+				assert.Equal(t, named[report], e.LinkedPartitionMRNs, report)
 			}
 		}
 		assert.NotZero(t, found, report)

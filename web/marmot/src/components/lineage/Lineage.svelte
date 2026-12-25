@@ -25,7 +25,7 @@
 	import type { Asset } from '#lib/assets/types.ts';
 	import type { LineageResponse } from '#lib/lineage/types.ts';
 	import { containedName } from '#lib/lineage/names.ts';
-	import { buildGraph, edgeKind, flowNeighbourCount, isGroupId } from './graph';
+	import { buildGraph, edgeKind, flowNeighbourCount, isGroupId, partOfLink } from './graph';
 	import LineageNodeBlade from './LineageNodeBlade.svelte';
 	import AddLineageDialog from './AddLineageDialog.svelte';
 
@@ -466,6 +466,7 @@
 				node={selectedNode}
 				currentName={currentAsset.name}
 				edges={selectedEdges}
+				part={partOfLink(lineageData, currentId, selectedNode.id)}
 				columnEdges={selectedColumnEdges}
 				{nameOf}
 				onClose={() => (selectedId = '')}
@@ -480,6 +481,7 @@
 			node={selectedNode}
 			currentName={currentAsset.name}
 			edges={selectedEdges}
+			part={partOfLink(lineageData, currentId, selectedNode.id)}
 			columnEdges={selectedColumnEdges}
 			{nameOf}
 			onClose={() => (selectedId = '')}

@@ -2398,6 +2398,13 @@
         "last_seen_at": {
           "type": "string"
         },
+        "linked_partition_mrns": {
+          "description": "LinkedPartitionMRNs names the partitions linked, where they are up to six and not the whole table.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "linked_partitions": {
           "description": "LinkedPartitions is how many partitions that hold rows are linked, by any job, where the table itself is not: a partition that is partitioned again counts as those in it.",
           "type": "integer"
