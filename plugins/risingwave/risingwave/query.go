@@ -162,6 +162,9 @@ func refuseWrite(statement string) error {
 	if !isReadStatement(statement) || callsSessionFunction(statement) {
 		return errReadOnly
 	}
+	if words, err := syntax.read(statement); err != nil || words.callsRefused() {
+		return errRefusedFunction
+	}
 	return nil
 }
 
@@ -175,6 +178,8 @@ type planNode struct {
 // planSummary is what a statement's plan says it reads.
 type planSummary struct {
 	names []string
+	// text is every expression in the plan, a line each.
+	text string
 	// opaque is set when the plan reads something it does not name as a user relation: RisingWave's own catalog, an external database through a table function, or files.
 	opaque bool
 }
@@ -189,12 +194,29 @@ func parsePlan(planJSON []byte) (*planSummary, error) {
 		return nil, fmt.Errorf("parsing plan: %w", err)
 	}
 	summary := &planSummary{}
+	var text strings.Builder
+	var write func(v any)
+	write = func(v any) {
+		switch v := v.(type) {
+		case string:
+			text.WriteString(v + "\n")
+		case []any:
+			for _, e := range v {
+				write(e)
+			}
+		case map[string]any:
+			for _, e := range v {
+				write(e)
+			}
+		}
+	}
 	seen := map[string]bool{}
 	var walk func(n planNode) error
 	walk = func(n planNode) error {
 		if writeNodes[n.Name] {
 			return errReadOnly
 		}
+		write(n.Fields)
 		named := false
 		for _, key := range []string{"table", "lookup table", "source"} {
 			if v, ok := n.Fields[key].(string); ok && v != "" {
@@ -219,6 +241,11 @@ func parsePlan(planJSON []byte) (*planSummary, error) {
 	}
 	if err := walk(root); err != nil {
 		return nil, err
+	}
+	summary.text = text.String()
+	// A query that stays inside an expression names its tables nowhere, as with a function in SQL that stands in FROM
+	if strings.Contains(summary.text, "Subquery { kind:") {
+		summary.opaque = true
 	}
 	return summary, nil
 }
@@ -273,6 +300,10 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, err
 	}
 
+	words, err := syntax.read(req.Statement)
+	if err != nil {
+		return nil, errReadOnly
+	}
 	plan := &pluginsdk.QueryPlan{}
 	err = readOnly(ctx, pool, func(tx pgx.Tx) error {
 		var lines []string
@@ -296,6 +327,11 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		summary, err := parsePlan([]byte(strings.Join(lines, "\n")))
 		if err != nil {
 			return err
+		}
+		// The plan doesn't tell what the functions in an expression do
+		if told, err := planTells(ctx, tx, words, strings.ToLower(summary.text)); err != nil || !told {
+			log.Debug().Err(err).Msg("Statement calls a function that is not known to be harmless")
+			plan.Incomplete = true
 		}
 		if summary.opaque {
 			plan.Incomplete = true

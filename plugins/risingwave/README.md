@@ -32,6 +32,6 @@ A query reads one database, while the pipeline catalogues every database the use
 
 ## Limits
 
-RisingWave keeps every connector setting, passwords included, in plain text in its catalog. The plugin records only settings that say where data goes, strips credentials from URLs and never stores the SQL of a source or sink. A data query that reads RisingWave's own catalog needs access to the whole source.
+RisingWave keeps every connector setting, passwords included, in plain text in its catalog. The plugin records only settings that say where data goes, strips credentials from URLs and never stores the SQL of a source or sink. A data query that reads RisingWave's own catalog needs access to the whole source. So does one that calls a function the plugin does not know, or one somebody made in a language other than SQL. Functions that wait, stop other sessions, read files or reach another server, such as `pg_sleep`, `file_scan` and `postgres_query`, are refused.
 
 The sink failure trigger reads RisingWave's event log, which keeps only recent events. RisingWave logs no event for a failing source, so sources are not watched.
