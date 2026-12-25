@@ -22,12 +22,19 @@ func (s *Source) databaseSize(ctx context.Context, name string) (*int64, bool, e
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, false, nil
-	case errors.As(err, &refused) && refused.Code == "3D000":
+	case errors.As(err, &refused) && s.isGone(ctx, name):
 		return nil, true, nil
 	case err != nil:
 		return nil, false, fmt.Errorf("reading the size of database %s: %w", name, err)
 	}
 	return size, false, nil
+}
+
+// isGone reports whether the server no longer lists a database. An error on its own doesn't say so: its code differs between PostgreSQL versions, and a connection pooler that refuses a new connection says the same.
+func (s *Source) isGone(ctx context.Context, name string) bool {
+	var listed bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1)`, name).Scan(&listed)
+	return err == nil && !listed
 }
 
 // droppedMeanwhile returns, by MRN, which of the databases that could not be read are gone. It asks the server for its list again rather than trusting the error, as a connection pooler also says a database doesn't exist when it only isn't set up for it. Where the list can't be read, nothing counts as gone.

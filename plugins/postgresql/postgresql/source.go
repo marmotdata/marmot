@@ -849,7 +849,7 @@ func (s *Source) collectTableStatistics(ctx context.Context, dbName string, asse
 		  AND n.nspname NOT LIKE 'pg_%'
 		  AND n.nspname != 'information_schema'`
 
-	partitioned, err := s.readPartitioned(ctx)
+	partitioned, err := readAgain(func() (map[string]*partitionedTable, error) { return s.readPartitioned(ctx) })
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to read partitions, so partitioned tables have no row count or size")
 	}

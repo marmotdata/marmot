@@ -97,7 +97,7 @@ func (p *testerProxy) serve(c net.Conn, upstream string) {
 			return
 		}
 	}
-	up, err := net.Dial("tcp", upstream)
+	up, err := net.Dial("tcp", upstream) //nolint:gosec // G704: the address of the test server itself
 	if err != nil {
 		return
 	}
@@ -160,6 +160,14 @@ func testerSetup(t *testing.T) *testerServer {
 	return &testerServer{admin: admin, dsn: cc, proxy: newTesterProxy(t, net.JoinHostPort(cc.Host, fmt.Sprint(cc.Port)))}
 }
 
+// strategy makes CREATE DATABASE quick where the server knows the option, which came with PostgreSQL 15.
+func (s *testerServer) strategy() string {
+	if major, _, _ := strings.Cut(s.admin.PgConn().ParameterStatus("server_version"), "."); len(major) == 2 && major < "15" {
+		return ""
+	}
+	return ` STRATEGY wal_log`
+}
+
 func (s *testerServer) exec(t *testing.T, sql string) {
 	t.Helper()
 	_, err := s.admin.Exec(context.Background(), sql)
@@ -200,7 +208,7 @@ func testerObjects(schema string) string {
 func (s *testerServer) fill(t *testing.T, database string, schemas ...string) {
 	t.Helper()
 	s.exec(t, `DROP DATABASE IF EXISTS `+database+` WITH (FORCE)`)
-	s.exec(t, `CREATE DATABASE `+database+` STRATEGY wal_log`)
+	s.exec(t, `CREATE DATABASE `+database+s.strategy())
 	c := s.in(t, database)
 	defer func() { _ = c.Close(context.Background()) }()
 	for _, schema := range schemas {
@@ -572,7 +580,7 @@ func TestDroppedTesterWholeRunsWhileThingsComeAndGo(t *testing.T) {
 	}
 	for _, db := range []string{"dropped_tester_churn_a", "dropped_tester_churn_b", "dropped_tester_churn_c"} {
 		loop("postgres", func(c *pgx.Conn) {
-			_, _ = c.Exec(context.Background(), `CREATE DATABASE `+db+` STRATEGY wal_log`)
+			_, _ = c.Exec(context.Background(), `CREATE DATABASE `+db+s.strategy())
 			_, _ = c.Exec(context.Background(), `DROP DATABASE IF EXISTS `+db+` WITH (FORCE)`)
 		})
 	}
@@ -651,7 +659,7 @@ func TestDroppedTesterPrintsWhatItSees(t *testing.T) {
 	got := look(s.raw(int(s.dsn.Port), more))
 	t.Logf("took %s", time.Since(started))
 	text := fmt.Sprintf("error %v\n%s\n%s\n%s\n%s\n", got.err, strings.Join(got.assets, "\n"), strings.Join(got.lineage, "\n"), strings.Join(got.stats, "\n"), strings.Join(got.notRead, "\n"))
-	require.NoError(t, os.WriteFile(out, []byte(text), 0o600))
+	require.NoError(t, os.WriteFile(out, []byte(text), 0o600)) //nolint:gosec // G703: whoever runs the test names the file
 }
 
 // A pool replaces a connection after two minutes. When reading the sizes takes that long and the new connection is answered with "database does not exist", as a pooler does for one it is no longer set up for, that says nothing of the database whose size was asked for.
@@ -702,9 +710,13 @@ func TestDroppedTesterWhatTheServerSaysOfTheSizeOfADroppedDatabase(t *testing.T)
 	})
 	s.fill(t, passing, "kept")
 	s.fill(t, stays, "kept")
-	var size int64
+	var size *int64
 	var said *pgconn.PgError
-	require.ErrorAs(t, s.admin.QueryRow(context.Background(), `SELECT pg_catalog.pg_database_size(4000000000::oid)`).Scan(&size), &said)
+	err := s.admin.QueryRow(context.Background(), `SELECT pg_catalog.pg_database_size(4000000000::oid)`).Scan(&size)
+	if err == nil && size == nil {
+		t.Skip("skipping: this PostgreSQL version gives no size and no error, so there is nothing to replay")
+	}
+	require.ErrorAs(t, err, &said)
 	t.Logf("the server says %s %s", said.Code, said.Message)
 	s.proxy.set(func(_, sql string) *pgproto3.ErrorResponse {
 		if !strings.Contains(sql, "pg_database_size") || !strings.Contains(sql, passing) {
