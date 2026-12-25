@@ -225,6 +225,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 		b.children(ctx, p, mrn)
 	}
+	if b.cut {
+		nameCutShort(ctx, b.result, "Not every project of some groups was read. Raise the pipeline's max_projects to read the rest, and set instance_url to GitLab's external URL.", []string{groupType}, projectType)
+	}
 
 	log.Info().
 		Int("assets", len(b.result.Assets)).
@@ -331,10 +334,11 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 			}
 			break
 		}
-		list, err := getPaged[project](ctx, b.client, "/groups/"+escapeID(fmt.Sprint(root.ID))+"/projects", q, remaining)
+		list, foreign, err := getPages[project](ctx, b.client, "/groups/"+escapeID(fmt.Sprint(root.ID))+"/projects", q, remaining)
 		if err != nil {
 			return nil, nil, fmt.Errorf("listing the projects of GitLab group %s: %w", root.FullPath, err)
 		}
+		b.cut = b.cut || foreign || len(list) >= remaining
 		for _, p := range list {
 			if seenProjects[p.ID] {
 				continue
@@ -351,6 +355,8 @@ func (b *builder) list(ctx context.Context) ([]group, []project, error) {
 
 // builder turns what was read into assets, edges and documentation.
 type builder struct {
+	// cut says that a listing of projects ended before its last page.
+	cut    bool
 	config *Config
 	client *client
 	// host is the instance's host, the first level of every MRN, so two

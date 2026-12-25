@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -42,4 +43,28 @@ func TestGroupsPastTheProjectLimitAreNamedAsUnread(t *testing.T) {
 	require.Len(t, result.NotRead, 1)
 	assert.True(t, strings.HasSuffix(result.NotRead[0].Under, "acme"))
 	assert.Equal(t, projectType, result.NotRead[0].Type)
+}
+
+func TestAGroupEmptiedByTheProjectLimitIsUnread(t *testing.T) {
+	f := newFake(t)
+	config := pluginsdk.RawConfig{"instance_url": f.srv.URL, "token": testToken, "groups": []string{"acme"}, "max_projects": 1}
+	result, err := (&Source{}).Discover(pluginsdk.AcceptNotRead(t.Context()), config)
+	require.NoError(t, err)
+	holds := map[string]bool{}
+	for _, e := range result.Lineage {
+		holds[e.Source] = true
+	}
+	var emptied []string
+	for _, a := range result.Assets {
+		if a.Type == groupType && !holds[*a.MRN] {
+			emptied = append(emptied, *a.MRN)
+		}
+	}
+	require.NotEmpty(t, emptied)
+	var named []string
+	for _, n := range result.NotRead {
+		assert.Equal(t, projectType, n.Type)
+		named = append(named, n.Under)
+	}
+	assert.ElementsMatch(t, emptied, named)
 }
