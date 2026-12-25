@@ -362,6 +362,27 @@ var (
 	ownMatch = regexp.MustCompile(`(?i)\bMATCH\b|shortestPaths?\(`)
 )
 
+var (
+	countedNode = regexp.MustCompile(`\((?:` + name + `)?:(` + name + `)\)`)
+	// countedNodes and countedRelationships are the counts that Neo4j keeps ready, such as count( (:Person) ) AS n and count( (:Person)-[:KNOWS|LIKES]->() ) AS n, where every label and type they rest on is written out.
+	countedNodes         = regexp.MustCompile(`^count\( (` + countedNode.String() + `(?:, ` + countedNode.String() + `)*) \)(?: AS ` + name + `)?$`)
+	countedRelationships = regexp.MustCompile(`^count\( \((?::(` + name + `))?\)<?-\[(?:` + name + `)?:(` + name + `(?:\|` + name + `)*)\]->?\((?::(` + name + `))?\) \)(?: AS ` + name + `)?$`)
+)
+
+// countReads gives the labels and types that an operator's ready count rests on, or false when it may rest on others. A count says nothing of the nodes at an end without a label.
+func countReads(op, details string) (labels, types []string, ok bool) {
+	if m := countedNodes.FindStringSubmatch(details); m != nil && op == "NodeCountFromCountStore" {
+		for _, m := range countedNode.FindAllStringSubmatch(m[1], -1) {
+			labels = append(labels, unquoteName(m[1]))
+		}
+		return labels, nil, true
+	}
+	if m := countedRelationships.FindStringSubmatch(details); m != nil && op == "RelationshipCountFromCountStore" {
+		return append(splitNames(m[1]), splitNames(m[3])...), splitNames(m[2]), true
+	}
+	return nil, nil, false
+}
+
 // planStep is an operator with the way up to the root of the plan.
 type planStep struct {
 	up       *planStep
@@ -400,6 +421,17 @@ func readsOf(root *planNode) (labels, types []string, complete bool) {
 		details := n.Details
 		if op == "ProcedureCall" {
 			// The gate lets only schema procedures through; their arguments name nothing.
+			details = ""
+		}
+		if strings.HasSuffix(op, "CountFromCountStore") {
+			counted, counts, ok := countReads(op, details)
+			for _, l := range counted {
+				labelSet[l] = true
+			}
+			for _, t := range counts {
+				typeSet[t] = true
+			}
+			complete = complete && ok
 			details = ""
 		}
 		both := strings.Contains(op, "Relationship") || op == "ProjectEndpoints"
@@ -471,8 +503,8 @@ func readsOf(root *planNode) (labels, types []string, complete bool) {
 				at.demands[unquoteName(m[1])] = true
 			}
 		}
-		// Scans, seeks and count lookups must name what they read.
-		leafReads := strings.Contains(op, "Scan") || strings.Contains(op, "Seek") || strings.Contains(op, "CountStore")
+		// Scans and seeks must name what they read.
+		leafReads := strings.Contains(op, "Scan") || strings.Contains(op, "Seek")
 		found := false
 		for _, m := range labelPredicate.FindAllStringSubmatch(rest.String(), -1) {
 			for _, l := range splitNames(m[2]) {
@@ -483,7 +515,7 @@ func readsOf(root *planNode) (labels, types []string, complete bool) {
 			}
 			found = true
 		}
-		if leafReads && !found && !typed || op == "NodeCountFromCountStore" && !found {
+		if leafReads && !found && !typed {
 			complete = false
 		}
 		for _, c := range n.Children {

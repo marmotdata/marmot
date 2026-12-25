@@ -98,6 +98,16 @@ func TestReadsOf(t *testing.T) {
 		{"untyped variable length", op("ProduceResults", "p",
 			op("ShortestPath", "p = (a)-[anon_0*]-(b)", op("NodeByLabelScan", "a:Person"), op("NodeByLabelScan", "b:Company"))),
 			[]string{"Company", "Person"}, nil, false},
+		{"count of a label", op("ProduceResults", "c", op("NodeCountFromCountStore", "count( (:Open) ) AS c")), []string{"Open"}, nil, true},
+		{"count of two labels, quoted", op("ProduceResults", "c", op("NodeCountFromCountStore", "count( (:Open), (:`Weird ) AS (:x)`) ) AS c")), []string{"Open", "Weird ) AS (:x)"}, nil, true},
+		{"count of a label beside every node", op("ProduceResults", "c", op("NodeCountFromCountStore", "count( (:Open), () ) AS c")), nil, nil, false},
+		{"count written in an unknown way", op("ProduceResults", "c", op("NodeCountFromCountStore", "count( (:!Open) ) AS c")), nil, nil, false},
+		{"count of a type from a label", op("ProduceResults", "c", op("RelationshipCountFromCountStore", "count( (:Open)-[:KNOWS|LIKES]->() ) AS `count(*)`")), []string{"Open"}, []string{"KNOWS", "LIKES"}, true},
+		{"count of a type to a label", op("ProduceResults", "c", op("RelationshipCountFromCountStore", "count( ()-[:KNOWS]->(:Open) ) AS c")), []string{"Open"}, []string{"KNOWS"}, true},
+		{"count of a type", op("ProduceResults", "c", op("RelationshipCountFromCountStore", "count( ()-[:KNOWS]->() ) AS c")), nil, []string{"KNOWS"}, true},
+		{"count of every type from a label", op("ProduceResults", "c", op("RelationshipCountFromCountStore", "count( (:Open)-[]->() ) AS c")), nil, nil, false},
+		{"count of every relationship", op("ProduceResults", "c", op("RelationshipCountFromCountStore", "count( ()-->() ) AS c")), nil, nil, false},
+		{"count of a label beside a scan of every node", op("CartesianProduct", "", op("NodeCountFromCountStore", "count( (:Open) ) AS c"), op("AllNodesScan", "n")), []string{"Open"}, nil, false},
 		{"node by id", op("ProduceResults", "n", op("NodeByIdSeek", "n WHERE id(n) = $autoint_0")), nil, nil, false},
 		{"schema procedure", op("ProduceResults", "label", op("ProcedureCall", "db.labels() :: (label :: STRING)")), nil, nil, true},
 		{"no plan", nil, nil, nil, false},
@@ -177,7 +187,6 @@ func TestPlansOfAServer(t *testing.T) {
 	file, err := os.ReadFile("testdata/plans_2026.11.jsonl")
 	require.NoError(t, err)
 	whole := map[string]bool{
-		"MATCH (a:Open)-[:KNOWS]->() RETURN count(*)":                                              true,
 		"MATCH p = shortestPath((a:Open {id: 1})-[:KNOWS*..5]->(b:Open {id: 4})) RETURN length(p)": true,
 		"MATCH p = (a:Open)-[:KNOWS*1..3]->(b:Open) RETURN length(p)":                              true,
 	}
