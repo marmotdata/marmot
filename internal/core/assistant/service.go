@@ -1018,7 +1018,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		toolCalls int
 		capped    bool
 		// rows is what the turn's list reads found, shown under the answer when the model does not show it
-		rows     = &turnRows{}
+		rows     = &turnRows{stays: moved != nil}
 		answered bool
 		// replied is set once the model has answered at all
 		replied bool
@@ -1271,6 +1271,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 				looked = looked || !r.IsError && wrote.Name != "search"
 				turn = modelconn.Turn{Text: say(ranWritten(wrote, r.Content), r.From)}
 				acted = acted || sess.extra[wrote.Name] && !readsOnly(wrote.Name)
+				rows.stays = rows.stays || acted
 				continue
 			}
 			if written && nudged {
@@ -1484,6 +1485,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			}
 			r, action := s.tool(ctx, saveCtx, c, convID, state.nonce, turnID, sess, call, rows, sink)
 			acted = acted || sess.extra[call.Name] && !readsOnly(call.Name)
+			rows.stays = rows.stays || acted
 			// Any read that answered counts as looking: a fetch, lineage, knowledge, the docs, a query or an API read. A catalogue search counts once it finds something
 			if action == nil && !r.IsError && call.Name != "search" && !presentational(call.Name) {
 				looked = true
@@ -2299,7 +2301,11 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 					rows.mayHave = func(other sensitivity.Origin) bool {
 						// The query is looked at again when an answer rests on it, after this call has ended
 						ctx := context.WithoutCancel(ctx)
-						return s.models.MayHave(ctx, sess.chat.Connection().ID, sess.chat.Holds().With(sess.chat.Classify(ctx, other)))
+						may := s.models.MayGoOn
+						if rows.stays {
+							may = s.models.MayHave
+						}
+						return may(ctx, sess.chat.Connection().ID, sess.chat.Holds().With(sess.chat.Classify(ctx, other)))
 					}
 					rows.from = from
 					// A note may repeat what any look of the turn showed, so it goes where all of them may, and is judged as all of them if the result is kept back and sent later

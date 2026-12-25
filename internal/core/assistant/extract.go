@@ -379,8 +379,10 @@ type turnRows struct {
 	// from is where the result being read came from, and drew is the origins of the earlier results that the note on it repeats something of (querychecks.go)
 	from sensitivity.Origin
 	drew []sensitivity.Origin
-	// mayHave reports whether the model may be given what another statement gives. It is nil when it may have anything
+	// mayHave reports whether the turn may go on with what another statement gives. It is nil when it may with anything
 	mayHave func(from sensitivity.Origin) bool
+	// stays is set once the turn can no longer begin again on another model
+	stays bool
 }
 
 const knownIDsHeading = "\n\nThe ids found so far, to copy whole:"

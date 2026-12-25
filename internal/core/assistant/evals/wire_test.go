@@ -139,6 +139,7 @@ func (m instance) ListFieldAnnotations(ctx context.Context, id string) ([]assetd
 }
 
 func (c connected) MayHave(context.Context, string, sensitivity.Held) bool { return true }
+func (c connected) MayGoOn(context.Context, string, sensitivity.Held) bool { return true }
 
 // newAssistant is the assistant on one model, answering about the Marmot at address through handler.
 func newAssistant(db *pgxpool.Pool, model llm.ChatModel, api modelAPI, address, token string, handler http.Handler) *assistant.Service {

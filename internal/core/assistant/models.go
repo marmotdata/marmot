@@ -21,6 +21,8 @@ type Models interface {
 	Resolve(ctx context.Context, purpose modelconn.Purpose, id string) (*modelconn.Resolved, error)
 	// MayHave says whether the connection id may be sent what holds h, to leave out what would only be refused.
 	MayHave(ctx context.Context, id string, h sensitivity.Held) bool
+	// MayGoOn says the same of a conversation on that connection, which may go on with another.
+	MayGoOn(ctx context.Context, id string, h sensitivity.Held) bool
 }
 
 // Why Status says the assistant cannot answer.

@@ -2,6 +2,8 @@ package assistant
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -11,6 +13,8 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
+	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
@@ -24,8 +28,12 @@ func (outside) MayHave(ctx context.Context, id string, h sensitivity.Held) bool 
 	return outsideOnly{}.MayHave(ctx, id, h)
 }
 
-// ranQueries is what the model reads of each statement of one reply, over customers with their names and towns, orders with their states and depots with their names, and how the gate judges it. answers has what a statement gives, and one that is not in it gives a count of 0.
-func ranQueries(t *testing.T, asks string, inside bool, answers map[string]string, statements ...string) (contents []string, classes []sensitivity.Class) {
+func (o outside) MayGoOn(ctx context.Context, id string, h sensitivity.Held) bool {
+	return o.MayHave(ctx, id, h)
+}
+
+// shopOf sets a harness up with customers with their names and towns, orders with their states and depots with their names, and gives what the gate knows of them. answers has what a statement gives, and one that is not in it gives a count of 0.
+func shopOf(t *testing.T, h *harness, answers map[string]string, statements ...string) shelf {
 	t.Helper()
 	const at = "mrn://asset/table/postgresql/shop.public."
 	tables := map[string][]string{"customers": {"full_name", "town"}, "orders": {"state"}, "depots": {"depot_name"}}
@@ -43,9 +51,7 @@ func ranQueries(t *testing.T, asks string, inside bool, answers map[string]strin
 	}
 	api["/api/v1/query/sources/tools/tables"] = "[" + strings.Join(listed, ",") + "]"
 	given := map[string]string{}
-	var asked []llm.ToolCall
-	for i, s := range statements {
-		asked = append(asked, call(fmt.Sprint("q", i), "query_data", queryIn{Source: "tools", Statement: s}))
+	for _, s := range statements {
 		q := &dataquery.Query{Statement: s}
 		for table := range tables {
 			if strings.Contains(s, " "+table) {
@@ -58,20 +64,31 @@ func ranQueries(t *testing.T, asks string, inside bool, answers map[string]strin
 			given[s] = resultOf("| n |", "| --- |", "| 0 |")
 		}
 	}
+	h.api.get = api
+	h.svc.SetQueryLog(queries)
+	var ran []string
+	h.api.mcp = statementServer(&ran, given)
+	return gate
+}
+
+// ranQueries is what the model reads of each statement of one reply over that shop, and how the gate judges it.
+func ranQueries(t *testing.T, asks string, inside bool, answers map[string]string, statements ...string) (contents []string, classes []sensitivity.Class) {
+	t.Helper()
+	var asked []llm.ToolCall
+	for i, s := range statements {
+		asked = append(asked, call(fmt.Sprint("q", i), "query_data", queryIn{Source: "tools", Statement: s}))
+	}
 	h := newHarness(t, PlanLimits{}, calls(asked...), func(turn llm.Turn) *llm.Reply {
 		for _, r := range turn.Results {
 			contents = append(contents, r.Content)
 		}
 		return answer("Nothing was found.")
 	}, answer("Nothing was found."), answer("Nothing was found."))
-	h.api.get = api
+	gate := shopOf(t, h, answers, statements...)
 	h.svc.models = judged{h.models, sensitivity.NewClassifier(gate)}
 	if !inside {
 		h.svc.models = outside{judged{h.models, sensitivity.NewClassifier(gate)}}
 	}
-	h.svc.SetQueryLog(queries)
-	var ran []string
-	h.api.mcp = statementServer(&ran, given)
 	ask(t, h, "", asks)
 	for _, r := range h.models.opened[0].Said[1].Results {
 		classes = append(classes, sensitivity.NewClassifier(gate).Classify(t.Context(), r.From).Class)
@@ -156,4 +173,66 @@ func TestANoteAdvisesNoQueryThatWouldBeHeldBack(t *testing.T) {
 	assert.Contains(t, contents[0], "Do not list the values of customers.full_name, which may be sensitive.")
 	contents, _ = ranQueries(t, plain, false, nil, "WITH o AS (SELECT * FROM orders) SELECT count(*) AS n FROM o WHERE state = 'late'")
 	assert.NotContains(t, contents[0], "sensitive")
+}
+
+// ruleOnly is the instance's settings with nothing in them but which model chats and where sensitive data may go.
+type ruleOnly map[string]string
+
+func (r ruleOnly) Get(_ context.Context, key string, dst any) (bool, error) {
+	raw, ok := r[key]
+	if !ok {
+		return false, nil
+	}
+	return true, json.Unmarshal([]byte(raw), dst)
+}
+
+func (ruleOnly) Set(context.Context, string, any, string) error { return errors.New("not used") }
+
+// Where the rule has a model to go on with that may have the names, a note says to read them, and that model answers with them. The one outside never has them, and without such a model it answers with what it may have.
+func TestANoteAdvisesNamesWhereAnotherModelGoesOnWithThem(t *testing.T) {
+	const (
+		byID   = "SELECT customer_id, count(*) AS n FROM orders GROUP BY customer_id"
+		byName = "SELECT c.full_name, count(*) AS n FROM orders o JOIN customers c ON c.id = o.customer_id GROUP BY c.full_name"
+	)
+	answers := map[string]string{
+		byID:   resultOf("| customer_id | n |", "| --- | --- |", "| 4 | 3 |", "| 7 | 2 |", "| 9 | 1 |"),
+		byName: resultOf("| full_name | n |", "| --- | --- |", "| Ana Quill | 3 |", "| Luis Marsh | 2 |", "| Eva Thorne | 1 |"),
+	}
+	query := func(s string) *llm.Reply {
+		return calls(call("q", "query_data", queryIn{Source: "tools", Statement: s}))
+	}
+	for behind, goesOn := range map[string]bool{"near": true, "far": false, "": false} {
+		t.Run("behind it "+behind, func(t *testing.T) {
+			h := newHarness(t, PlanLimits{})
+			gate := shopOf(t, h, answers, byID, byName)
+			advised := false
+			models := map[string]*llmtest.Recorder{
+				"first": {ModelName: "first", Answer: func(r llmtest.Request) (*llm.Reply, error) {
+					if len(r.Turn.Results) == 0 {
+						return query(byID), nil
+					}
+					if advised = advised || strings.Contains(r.Turn.Results[0].Content, "The table customers has full_name: join it"); advised {
+						return query(byName), nil
+					}
+					return answer("Customer 4 ordered most, 3 times."), nil
+				}},
+				"near": {ModelName: "near", Answer: llmtest.Script(query(byName), answer("Ana Quill ordered most, 3 times."))},
+				"far":  {ModelName: "far"},
+			}
+			svc := modelconn.NewService(h.svc.store.db, ruleOnly{modelconn.SettingsKey: `{"chat_model_id":"first"}`, modelconn.SensitiveDataKey: `{"continue_on":"` + behind + `"}`}, nil)
+			svc.SetClassifier(sensitivity.NewClassifier(gate))
+			for id, at := range map[string]modelconn.Location{"first": modelconn.LocationExternal, "far": modelconn.LocationExternal, "near": modelconn.LocationLocal} {
+				m := models[id]
+				require.NoError(t, svc.AddProvided(modelconn.Provided{Connection: modelconn.Connection{ID: id, Name: id, Location: at, ContextTokens: 200_000}, Build: func(modelconn.Purpose) (llm.ChatModel, error) { return m, nil }}))
+			}
+			h.svc.models = svc
+			e, _, replies := ask(t, h, "", "Which customers ordered most?")
+			assert.Empty(t, errorCodes(e))
+			assert.Equal(t, goesOn, advised)
+			assert.Empty(t, models["first"].Find("Ana Quill"))
+			assert.Empty(t, models["far"].Requests())
+			says := map[bool]string{true: "Ana Quill ordered most", false: "Customer 4 ordered most"}[goesOn]
+			assert.Contains(t, strings.Join(replies, "\n"), says)
+		})
+	}
 }

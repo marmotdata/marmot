@@ -286,6 +286,7 @@ type model struct {
 }
 
 func (m *model) MayHave(context.Context, string, sensitivity.Held) bool { return true }
+func (m *model) MayGoOn(context.Context, string, sensitivity.Held) bool { return true }
 
 func (m *model) Resolve(_ context.Context, _ modelconn.Purpose, id string) (*modelconn.Resolved, error) {
 	m.mu.Lock()

@@ -65,3 +65,20 @@ func TestWhetherAModelMayHaveSomething(t *testing.T) {
 	f.settings.err = errors.New("down")
 	assert.False(t, f.svc.MayHave(t.Context(), "inside", sensitive), "a rule that cannot be read")
 }
+
+func TestWhetherAChatMayGoOnWithSomething(t *testing.T) {
+	sensitive := sensitivity.Held{Class: sensitivity.Sensitive}
+	for name, c := range map[string]struct {
+		behind string
+		may    bool
+	}{"nothing": {"", false}, "a local model": {"inside", true}, "another that may not have it": {"far", false}, "itself": {"outside", false}, "one that is gone": {"gone", false}} {
+		t.Run(name, func(t *testing.T) {
+			f := newFleet(t, `{"continue_on":"`+c.behind+`"}`, member("outside", LocationExternal), member("far", LocationExternal), member("inside", LocationLocal))
+			assert.Equal(t, c.may, f.svc.MayGoOn(t.Context(), "outside", sensitive))
+			assert.True(t, f.svc.MayGoOn(t.Context(), "outside", sensitivity.Held{Class: sensitivity.Clean}))
+			assert.True(t, f.svc.MayGoOn(t.Context(), "inside", sensitive))
+			f.settings.err = errors.New("down")
+			assert.False(t, f.svc.MayGoOn(t.Context(), "outside", sensitive), "a rule that cannot be read")
+		})
+	}
+}

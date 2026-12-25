@@ -99,3 +99,12 @@ func (s *Service) MayHave(ctx context.Context, id string, h sensitivity.Held) bo
 	log.Warn().Err(err).Str("model", id).Msg("Could not read where sensitive data may go, so it counts as not allowed")
 	return false
 }
+
+// MayGoOn reports whether a chat on the connection id may go on with what holds h: there, or on the one the rule continues on when that one may have it. As MayHave it decides nothing.
+func (s *Service) MayGoOn(ctx context.Context, id string, h sensitivity.Held) bool {
+	if s.MayHave(ctx, id, h) {
+		return true
+	}
+	rule, err := s.sensitiveData(ctx)
+	return err == nil && rule.ContinueOn != "" && rule.ContinueOn != id && s.MayHave(ctx, rule.ContinueOn, h)
+}
