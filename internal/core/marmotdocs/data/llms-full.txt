@@ -10678,6 +10678,8 @@ The server gives an assistant these tools:
 
 Lists come back with each item's name linked to its page in Marmot, and a long list ends with a link to see it all in Discover. A `query_data` answer ends with a link that opens the statement in Query.
 
+Where a source declares a table's keys, the asset and a `query_data` answer that reads it say what one row is and what its columns point to. Where it declares every value a column may hold, in an enum or a constraint, they list those. They also carry the descriptions and glossary terms people gave its columns and, for a source whose [tables Marmot checks](../data-queries.md#tables-marmot-checks-by-itself), which values a category column had and how much of a column was empty, with the day that was counted.
+
 Text from the catalog, such as summaries, descriptions, documentation pages, definitions and knowledge write-ups, comes back as a Markdown quote, names and other single values stay on one line, and a name in a suggested next call is shown in quotes, so nothing written into the catalog can look like the server's own headings or suggested next calls. Characters nobody can see, such as zero-width, bidirectional and Unicode tag characters, are removed from every answer, except a zero-width joiner or non-joiner inside an emoji or a word in a script that uses them, such as Arabic or Devanagari.
 
 `search` and `fetch` also return structured results in the shape ChatGPT's company knowledge expects, so the same server works there.
@@ -16091,6 +16093,41 @@ A source answers queries when its plugin supports querying and its pipeline has 
 Turning querying on for a pipeline needs `access:manage`. Under the same section, **Refresh the catalog when queried** updates a table's details when a query reads it, at most hourly.
 
 A source Marmot can't reach, such as a database on a private network, can still answer queries: run its plugin inside that network and it [serves queries](Populating/serve-queries.md) over a connection it opens to Marmot.
+
+### Tables Marmot checks by itself
+
+Marmot can count what a source's tables hold after each successful pipeline run, so that Ask Marmot, agents and MCP clients know which values a status takes and which columns are often empty before they write a query. It's off until you turn it on for a pipeline, which needs `access:manage`. Read the pipeline, set `check_tables` and send it back:
+
+```bash
+curl -s https://marmot.example.com/api/v1/ingestion/schedules/<pipeline-id> \
+  -H "X-API-Key: ${MARMOT_API_KEY}" | jq '.check_tables = true' |
+curl -X PUT https://marmot.example.com/api/v1/ingestion/schedules/<pipeline-id> \
+  -H "X-API-Key: ${MARMOT_API_KEY}" \
+  -H "Content-Type: application/json" -d @-
+```
+
+It works for PostgreSQL, TimescaleDB, CockroachDB, MySQL, MariaDB, ClickHouse, DuckDB, SQLite and Google BigQuery sources that answer queries. Trino sources aren't checked, since Marmot can't tell how much a Trino query will read. Marmot starts with the tables that were queried most in the last 30 days, then takes those that most foreign keys point to, that most views, models and dashboards are built from and that have the most rows. For each it counts:
+
+- how many rows have no value in each column;
+- the values of up to five columns whose name ends in a word for a category, such as `order_status` or `currency`, or whose type lists its values, when there are at most 50. A value is kept only if at least 10 rows share it. The values of a column whose name has letters other than A to Z, such as `état`, aren't listed.
+
+The values of a column whose source declares them aren't listed by a query: Marmot reads them from the catalog and says that they're declared, whether `check_tables` is on or off. That covers enums and `CHECK (status IN (...))` constraints of PostgreSQL and enums of MySQL, MariaDB, ClickHouse and DuckDB.
+
+A table or column that's marked or recognized as sensitive is never read. In a table about customers, users, members, contacts or employees by its name, such as `customer_orders`, or that holds people by its columns, such as a first name, a date of birth or the occupant of a bed, only columns that name a category, such as `status`, `type` or `plan`, are read, and a value is kept only if at least 50 rows share it and it's made of common words, so that `paid` is kept and `with Dave` isn't. A table whose name says that it's about health, pay, staff matters or other people, such as `patients`, isn't read at all. Values that speak of violence, addiction, disease, pregnancy, sexual matters, religion, origin, party or asylum are only counted among the others in every table. Marmot goes by names and by lists of words, which don't know every subject or language, so tag a table or a column as sensitive when its name doesn't say so. That matters most for a table with nothing but an ID, a status and a type, such as `cases`: its values are listed unless you tag it. What was counted is no longer shown once a column is marked, changes type or goes, and is deleted at the latest by the next run. Turning `check_tables` or `queryable` off, renaming the pipeline or deleting it deletes what was counted in its tables at once. A paused pipeline keeps it. Every count carries its source and the day it was made and is dropped after 60 days. Anyone who can see the table can see them.
+
+A partitioned PostgreSQL table is checked as one table, and its partitions aren't checked on their own. ClickHouse tables that keep several versions of a row, such as those of ReplacingMergeTree, aren't checked.
+
+| Bound | Value |
+| --- | --- |
+| Tables in one run | 20; those never checked go first, then those not checked for longest |
+| Tables in one source | 200 |
+| How often a table is checked | At most once a day, or about once a month if nobody queries it |
+| Statements at a time | One, stopped after 10 seconds |
+| Time for one run | 5 minutes |
+| Rows in a table | 5 million |
+| Read from BigQuery in one run | 1 GB |
+
+The statements are in the [query audit](query-audit.md) with `marmot` as the caller, and don't count towards a table's use.
 
 ### Permissions
 
