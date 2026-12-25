@@ -1222,7 +1222,7 @@ func (s *service) withdrawLast(ctx context.Context, assetID, writer string) (Wit
 	}
 	// Who follows the asset goes with it, so they are told first.
 	if s.notificationObserver != nil {
-		s.notificationObserver.OnAssetDeleted(ctx, a)
+		telling(a.ID, func() { s.notificationObserver.OnAssetDeleted(ctx, a) })
 	}
 	left, err := s.repo.Withdraw(ctx, assetID, writer, true)
 	if errors.Is(err, ErrNotFound) {

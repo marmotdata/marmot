@@ -106,6 +106,27 @@ func TestAListenerThatPanicsOnAnAssetLeavesTheRunWhole(t *testing.T) {
 	assert.Equal(t, 3, ended[0].Summary.AssetsCreated)
 }
 
+// deafToDeletions breaks when it hears of an asset that goes.
+type deafToDeletions struct{ asset.NotificationObserver }
+
+func (deafToDeletions) OnAssetDeleted(context.Context, *asset.Asset) { panic("the row of Ada") }
+
+func TestAListenerThatPanicsOnAWithdrawnAssetLeavesTheRunWhole(t *testing.T) {
+	pool := pgtest.TempDB(t)
+	assets := asset.NewService(asset.NewPostgresRepository(pool, recorderStub{}))
+	assets.SetNotificationObserver(deafToDeletions{})
+	e := &docsTestEnv{pool: pool, service: NewService(NewPostgresRepository(pool), assets, lineage.NewService(lineage.NewPostgresRepository(pool), assets), nil, assetdocs.NewService(assetdocs.NewPostgresRepository(pool)), recorderStub{})}
+	table := func(name string) CreateAssetInput {
+		mrn := "mrn://asset/table/postgresql/" + name
+		return CreateAssetInput{Name: name, MRN: &mrn, Type: "Table", Providers: []string{"PostgreSQL"}}
+	}
+	e.run(t, "breaks", "schedule:1", []CreateAssetInput{table("orders"), table("customers")}, nil, nil)
+	e.run(t, "breaks", "schedule:1", []CreateAssetInput{table("orders")}, nil, nil)
+	var names []string
+	require.NoError(t, pool.QueryRow(t.Context(), `SELECT array_agg(name) FROM assets WHERE NOT is_stub`).Scan(&names))
+	assert.Equal(t, []string{"orders"}, names, "and the asset that is gone went")
+}
+
 // noRepository panics whatever it is asked.
 type noRepository struct{ ScheduleRepository }
 

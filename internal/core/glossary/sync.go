@@ -129,9 +129,7 @@ func (s *service) syncTerms(ctx context.Context, source string, inputs []TermInp
 			managed[name] = true
 			result.Created++
 
-			if s.searchObserver != nil {
-				s.searchObserver.OnEntityChanged(ctx, "glossary", term.ID)
-			}
+			s.reindex(ctx, term.ID)
 
 		case err != nil:
 			return nil, fmt.Errorf("looking up glossary term %q: %w", name, err)
@@ -163,9 +161,7 @@ func (s *service) syncTerms(ctx context.Context, source string, inputs []TermInp
 			}
 			result.Updated++
 
-			if s.searchObserver != nil {
-				s.searchObserver.OnEntityChanged(ctx, "glossary", existing.ID)
-			}
+			s.reindex(ctx, existing.ID)
 		}
 	}
 

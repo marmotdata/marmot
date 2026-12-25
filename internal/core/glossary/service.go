@@ -9,6 +9,7 @@ import (
 
 	validator "github.com/go-playground/validator/v10"
 	"github.com/marmotdata/marmot/internal/core/limits"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/taglist"
 )
 
@@ -200,6 +201,15 @@ func (s *service) SetSearchObserver(observer SearchObserver) {
 	s.searchObserver = observer
 }
 
+// reindex tells the search index of a changed term. The term is saved by then, so an observer that breaks takes nothing from it.
+func (s *service) reindex(ctx context.Context, termID string) {
+	if s.searchObserver == nil {
+		return
+	}
+	defer fault.Caught(fault.About{"term_id": termID}, "Telling of a changed glossary term failed")
+	s.searchObserver.OnEntityChanged(ctx, "glossary", termID)
+}
+
 func (s *service) Create(ctx context.Context, input CreateTermInput) (*GlossaryTerm, error) {
 	if err := s.validator.Struct(input); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
@@ -253,9 +263,7 @@ func (s *service) Create(ctx context.Context, input CreateTermInput) (*GlossaryT
 		return nil, err
 	}
 
-	if s.searchObserver != nil {
-		s.searchObserver.OnEntityChanged(ctx, "glossary", term.ID)
-	}
+	s.reindex(ctx, term.ID)
 
 	return s.Get(ctx, term.ID)
 }
@@ -397,9 +405,7 @@ func (s *service) Update(ctx context.Context, id string, input UpdateTermInput) 
 		return nil, err
 	}
 
-	if s.searchObserver != nil {
-		s.searchObserver.OnEntityChanged(ctx, "glossary", id)
-	}
+	s.reindex(ctx, id)
 
 	return s.Get(ctx, id)
 }
@@ -434,6 +440,7 @@ func (s *service) Delete(ctx context.Context, id string) error {
 	}
 
 	if s.searchObserver != nil {
+		defer fault.Caught(fault.About{"term_id": id}, "Telling of a deleted glossary term failed")
 		s.searchObserver.OnEntityDeleted(ctx, "glossary", id)
 	}
 
