@@ -37,10 +37,15 @@ type transport struct {
 
 // denied reports whether the API would refuse the person this call for lack of access. Only the route's own checks run, never the call itself. A refusal that depends on the record rather than the person comes when the call is made, as does every refusal when there is nothing to ask.
 func (t *transport) denied(ctx context.Context, p *preparedCall) bool {
+	return t.refuses(ctx, p.method, p.target, p.body)
+}
+
+// refuses is denied for any request.
+func (t *transport) refuses(ctx context.Context, method, target string, body []byte) bool {
 	if t.access == nil {
 		return false
 	}
-	res, err := (&transport{api: t.access, token: t.own}).do(ctx, p.method, p.target, p.body)
+	res, err := (&transport{api: t.access, token: t.own}).do(ctx, method, target, body)
 	return err == nil && res.Status == http.StatusForbidden
 }
 

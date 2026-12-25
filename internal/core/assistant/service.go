@@ -873,9 +873,9 @@ func (s *Service) execute(ctx context.Context, c Caller, a *Action, nonce string
 	return llm.WrapData(nonce, describeAnswer(ctx, tr, a.Path, res)), from, res.Status >= 400
 }
 
-// noAccess is what the model hears when it asks for a change the person's account may not make.
+// noAccess is what the model hears when it asks for a change the person's role does not allow.
 func noAccess(op *Operation) string {
-	return fmt.Sprintf("The person's account does not have access to do this (%s), so they were not asked and nothing changed. Tell them plainly that they do not have access to make this change and that an administrator can give it to them. Do not ask for it again.", op.Summary)
+	return fmt.Sprintf("The person's role does not allow them to do this (%s), so they were not asked and nothing changed. Tell them plainly that their role does not allow it and that an administrator can do it for them or give them the right. Do not ask for it again.", op.Summary)
 }
 
 // shownInPlace are the changes the app shows the moment they run (web/marmot/src/lib/assistant/applied.ts), with what the model is told so it never asks the person to reload.
@@ -929,6 +929,9 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		hints := hintText(matches, q.page) + sizeNote(q.text) + averageNote(q.text) + liveNote(q.text, sess.extra[toolFindActions]) + credentialNote(q.credential)
 		if s.docs != nil {
 			hints += howToNote(q.text, s.cfg.DocsEdition)
+		}
+		if takesQuery(q.text, q.page) && sess.mayNotQuery() {
+			hints += "\n\n(" + noQueryAccess + ")"
 		}
 		turn.Text = slices.Concat(turn.Text, note(hints))
 		check = newSelfCheck(q.text, matches, lexical)
@@ -1081,7 +1084,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read what the conversation has said")
 	}
 	rv.aboutData = rv.aboutData || q != nil && asksForData(q.text, matches)
-	rv.canQuery, rv.mayChange, rv.address = cat.has("query_data"), mayChange(matches, byName), s.address
+	rv.canQuery, rv.mayNotQuery, rv.mayChange, rv.address = cat.has("query_data"), sess.mayNotQuery, mayChange(matches, byName), s.address
 	rv.cards = func() []*QueryCard { return rows.cards }
 	rows.asked, rows.read, rows.now = rv.asked, rv.read, s.now()
 	rv.nonce, rv.unread = state.nonce, sync.OnceValue(func() string { return rows.everyTable(ctx, tr) })
@@ -2428,6 +2431,9 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			}
 			return fail(fmt.Sprintf("%s is an operation, not a tool: call call_api with operation %q and its parameters", call.Name, op.Name))
 		}
+	}
+	if (call.Name == "query_data" || call.Name == "list_queryable_sources") && sess.mayNotQuery() {
+		return fail(noQueryAccess)
 	}
 	return fail(fmt.Sprintf("there is no tool %q", call.Name))
 }

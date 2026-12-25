@@ -839,7 +839,7 @@ func TestATurnThatEndsWithoutAnAnswerIsAskedForOne(t *testing.T) {
 func TestAChangeThePersonMayNotMakeIsNotAskedFor(t *testing.T) {
 	h := newHarness(t, PlanLimits{},
 		calls(call("c1", toolCallAPI, map[string]any{"operation": "postAssetsTagsID", "path_params": map[string]string{"id": "a1"}, "body": map[string]string{"tag": "pii"}})),
-		answer("You do not have access to tag assets."),
+		answer("Your role does not allow you to tag assets. An administrator can do it."),
 	)
 	var asked []string
 	h.svc.SetAccess(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -856,7 +856,7 @@ func TestAChangeThePersonMayNotMakeIsNotAskedFor(t *testing.T) {
 	if e.last("action") != nil || len(h.api.writes()) != 0 {
 		t.Errorf("events = %v, writes = %+v", e.list, h.api.writes())
 	}
-	if r := h.model.Turns[1].Results; len(r) != 1 || !r[0].IsError || !strings.Contains(r[0].Content, "does not have access") {
+	if r := h.model.Turns[1].Results; len(r) != 1 || !r[0].IsError || !strings.Contains(r[0].Content, "their role does not allow it and that an administrator can do it for them or give them the right") || strings.Contains(r[0].Content, "assets:manage") {
 		t.Errorf("the model heard %+v", r)
 	}
 }

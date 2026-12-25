@@ -114,6 +114,7 @@ func TestNoFigure(t *testing.T) {
 		"Marmot could not get this figure because the query failed (dial tcp: connection refused), so check that the source is running and ask again.":                     {failure: "dial tcp: connection refused", canQuery: true},
 		"Marmot could not get this figure because the query failed (syntax error), so ask again in other words.":                                                           {failure: "syntax error.", canQuery: true},
 		"Marmot could not get this figure because none of your sources answers queries, so ask an administrator to turn that on for the pipeline that brings the data in.": {aboutData: true},
+		"Marmot could not get this figure because your role does not allow you to query data, so ask an administrator to get it for you or to give you the right.":         {aboutData: true, mayNotQuery: func() bool { return true }, failure: noQueryAccess},
 		"Marmot could not get this figure because the model ran no query for it, so ask again and name the table that holds it.":                                           {canQuery: true},
 	} {
 		if got := r.noFigure(); got != want {
