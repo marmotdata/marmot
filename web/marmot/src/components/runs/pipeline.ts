@@ -474,6 +474,9 @@ export interface EditedConfig {
 	shown: ConfigObject;
 }
 
+/** Whether Marmot looks for joins between the tables of a plugin's sources, as joinPlugins of the server has them. */
+export const findsJoins = (pluginId: string) => ['postgresql', 'timescale'].includes(pluginId);
+
 /** What to send of a switch: nothing unless somebody moved it, so that an old page never undoes what another person chose meanwhile. */
 export function changedSwitch(loaded: boolean | undefined, now: boolean | undefined) {
 	return now === loaded ? undefined : now;

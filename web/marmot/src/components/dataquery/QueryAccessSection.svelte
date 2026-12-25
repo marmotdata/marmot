@@ -13,6 +13,8 @@
 		counting?: boolean;
 		/** Whether the source bills by what is read. */
 		bills?: boolean;
+		/** Whether Marmot looks for joins between its tables too. */
+		joins?: boolean;
 	}
 
 	let {
@@ -21,7 +23,8 @@
 		checkTables = $bindable(),
 		checkable = false,
 		counting = true,
-		bills = false
+		bills = false,
+		joins = false
 	}: Props = $props();
 
 	const canManage = auth.hasPermission('access', 'manage');
@@ -58,7 +61,9 @@
 					label={m.pipelines_check_tables_label()}
 					description={bills
 						? m.pipelines_check_tables_hint_bills()
-						: m.pipelines_check_tables_hint()}
+						: joins
+							? m.pipelines_check_tables_hint_joins()
+							: m.pipelines_check_tables_hint()}
 					checked={checkTables ?? true}
 					disabled={!canManage && !counting}
 					onmm-change={(e: CustomEvent<{ checked: boolean }>) => (checkTables = e.detail.checked)}

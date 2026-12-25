@@ -39,6 +39,7 @@
 		withoutDetails,
 		unshownErrors,
 		detectSourceType,
+		findsJoins,
 		formatList,
 		holderOf,
 		initializeConfigDefaults,
@@ -1069,6 +1070,7 @@
 								bind:checkTables
 								checkable={selectedPlugin?.checks_tables}
 								bills={selectedPluginId === 'bigquery'}
+								joins={findsJoins(selectedPluginId)}
 							/>
 						{/if}
 						{@render fromLink()}

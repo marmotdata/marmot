@@ -27,6 +27,7 @@
 		certificateField,
 		TrustedHere,
 		changedSwitch,
+		findsJoins,
 		configToSave,
 		unshownErrors,
 		detectSourceType,
@@ -410,6 +411,7 @@
 							checkable={plugin?.checks_tables && !served}
 							counting={loadedCheckTables !== false}
 							bills={pluginId === 'bigquery'}
+							joins={findsJoins(pluginId)}
 						/>
 					{/if}
 
