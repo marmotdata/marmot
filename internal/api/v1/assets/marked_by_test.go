@@ -3,6 +3,7 @@ package assets
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,7 +35,7 @@ func TestAVisitorDoesNotSeeWhoMarkedAField(t *testing.T) {
 		w = m.as(visitor, http.MethodGet, nil, handle)
 		require.Equal(t, http.StatusOK, w.Code)
 		assert.Contains(t, w.Body.String(), `"pii":true`, name)
-		assert.NotContains(t, w.Body.String(), "ada", name)
+		assert.NotContains(t, strings.ReplaceAll(w.Body.String(), m.id, ""), "ada", name, "the id may have these letters")
 	}
 }
 
@@ -60,7 +61,7 @@ func TestAVisitorDoesNotSeeWhoCreatedAnAsset(t *testing.T) {
 		w = m.as(visitor, http.MethodPost, body, handle)
 		require.Equal(t, http.StatusOK, w.Code)
 		assert.Contains(t, w.Body.String(), m.id, name)
-		assert.NotContains(t, w.Body.String(), "ada", name)
+		assert.NotContains(t, strings.ReplaceAll(w.Body.String(), m.id, ""), "ada", name, "the id may have these letters")
 	}
 	ada := "ada"
 	w := m.as(visitor, http.MethodGet, nil, func(w http.ResponseWriter, r *http.Request) {
