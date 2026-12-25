@@ -461,14 +461,25 @@
 
 	async function runConnectionTest(trusting = false) {
 		if (!selectedPlugin) return;
+		// Where the pipeline is about to be created it is the same short look as before creating one
+		const creates = step === 'schedule';
+		const here = onStep.signal;
 		testing = true;
+		checking = creates;
 		// Trusting keeps the certificate on the page until its test answers, so the button pressed does not vanish
 		if (!trusting) connectionTest = null;
 		testError = '';
 		error = '';
 		try {
 			const tested = cleanConfigForSubmit(config, selectedPlugin.config_spec ?? []);
-			const res = await testConnection(selectedPluginId, tested);
+			const res = creates
+				? await testConnection(
+						selectedPluginId,
+						withoutDetails(selectedPlugin.config_spec, tested),
+						undefined,
+						AbortSignal.timeout(LOOK_WAIT)
+					)
+				: await testConnection(selectedPluginId, tested);
 			if (!res.valid && res.errors?.length) {
 				const errors: Record<string, string> = {};
 				for (const e of res.errors) errors[e.field] = e.message;
@@ -484,9 +495,19 @@
 			}
 			connectionTest = trustedHere.show(res.result, tested, selectedPluginId);
 		} catch (e) {
-			testError = e instanceof Error ? e.message : m.pipelines_test_error();
+			if (e instanceof DOMException && e.name === 'TimeoutError')
+				connectionTest = {
+					succeeded: false,
+					timed_out: true,
+					duration_ms: LOOK_WAIT,
+					assets: 0,
+					tables: 0,
+					lineage: 0
+				};
+			else testError = e instanceof Error ? e.message : m.pipelines_test_error();
 		} finally {
 			testing = false;
+			if (!here.aborted) checking = false;
 		}
 	}
 

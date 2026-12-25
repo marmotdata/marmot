@@ -177,3 +177,25 @@ test('the look leaves out the details of what the source holds, and the pipeline
 	await create(page, 'disable');
 	await expect.poll(() => sent).toEqual([false, true]);
 });
+
+test('going on without TLS says that the connection is checked, leaves out the details and waits for five seconds at most', async ({ page }) => {
+	await fakeSource(page);
+	await page.route('**/api/v1/plugins', async (route) => {
+		const res = await route.fetch();
+		const data = (await res.json()) as { plugins?: unknown[] };
+		const columns = { name: 'include_columns', type: 'bool', label: 'Include columns', description: 'Whether to read columns.', required: false, sensitive: false, default: true };
+		await route.fulfill({ response: res, json: { ...data, plugins: [...(data.plugins ?? []), { id: PLUGIN, name: 'Kelp', description: 'Catalogs a Kelp server.', config_spec: [...configSpec, columns] }] } });
+	});
+	const sent: unknown[] = [];
+	page.on('request', (r) => {
+		if (r.method() !== 'POST' || !/ingestion\/(test-connection|schedules)$/.test(r.url())) return;
+		const { config } = r.postDataJSON() as { config: { ssl_mode: string; include_columns: boolean } };
+		sent.push([config.ssl_mode, config.include_columns]);
+	});
+	// Without TLS the source never answers
+	await page.route('**/api/v1/ingestion/test-connection', (route) => (route.request().postData()?.includes('"disable"') ? undefined : route.fallback()));
+	await create(page, 'require');
+	await page.getByRole('button', { name: 'Turn off TLS and create pipeline' }).click();
+	await expect(page.getByText('Checking the connection…')).toBeVisible();
+	await expect.poll(() => sent, { timeout: 9000 }).toEqual([['require', false], ['disable', false], ['disable', true]]);
+});
