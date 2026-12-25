@@ -10,6 +10,7 @@ import (
 )
 
 func TestWhatNobodyShouldBeToldOfAnotherIsNoValue(t *testing.T) {
+	t.Parallel()
 	told := func(name, column string, values ...string) (left []string) {
 		var in []Value
 		for _, v := range values {
@@ -33,6 +34,7 @@ func TestWhatNobodyShouldBeToldOfAnotherIsNoValue(t *testing.T) {
 
 // A whistleblower's report and a bed in a hostel are about someone, whatever the tables are called.
 func TestATableWithARoleOrAnAgeTellsCommonWordsAlone(t *testing.T) {
+	t.Parallel()
 	for column, others := range map[string]string{"accused": "", "occupant": "", "offender_ref": "", "caller_age": "", "gestation_weeks": "", "partner_a": "", "iban": "name"} {
 		b := newBench(t)
 		a := b.named("records", append(strings.Fields(others), "status", column)...)

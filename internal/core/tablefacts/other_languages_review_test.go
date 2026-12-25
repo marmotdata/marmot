@@ -49,6 +49,7 @@ func (o oneOf) Asset(context.Context, string) (*sensitivity.Asset, error) { retu
 const listed = "áàâãçéèêëíîïñóôõúùûäöüß"
 
 func TestReviewTablesOfPeopleInOtherLanguages(t *testing.T) {
+	t.Parallel()
 	total, ascii, asciiRead, accented, read, stillRead := 0, 0, 0, 0, 0, 0
 	var left, plainLeft []string
 	seen := map[string]bool{}
@@ -99,6 +100,7 @@ func TestReviewTablesOfPeopleInOtherLanguages(t *testing.T) {
 
 // What a pipeline run then keeps and shows of such a table, with the real judge on a real table.
 func TestReviewValuesKeptOfATableOfPeopleInAnotherLanguage(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	made := func(name string) *asset.Asset {
 		path := `"shop"."` + name + `"`

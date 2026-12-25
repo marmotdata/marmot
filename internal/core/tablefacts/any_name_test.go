@@ -193,6 +193,7 @@ func (b *bench) tableNamed(schema, name string, statuses map[string]int) *asset.
 }
 
 func TestATableOfAnyNameIsMeasured(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	statuses := map[string]int{"paid": 40, "open": 20}
 	latin := b.tableNamed("shop", "Aufträge", statuses)

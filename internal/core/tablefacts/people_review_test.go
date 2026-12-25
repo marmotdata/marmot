@@ -8,6 +8,7 @@ import (
 
 // A first name among the columns makes the whole table one about people, of which only plain kinds are asked for.
 func TestReviewATableWithAFirstNameIsReadForItsKindsAlone(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	a := b.named("jobs", "status", "état", "prénom", "salário")
 	b.exec(`UPDATE shop.jobs SET status = 'open'`)
