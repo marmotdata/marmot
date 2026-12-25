@@ -63,6 +63,8 @@ export interface Asset {
 	field_annotations?: FieldAnnotation[];
 	/** The columns that Marmot treats as personal data by itself, whatever is marked. */
 	personal_columns?: PersonalColumn[];
+	/** What has Marmot treat every column of the table as personal data. */
+	held_by?: { by: 'tag' | 'term' | 'description'; what?: string };
 	/** What Marmot counted in the table's columns; absent for a source it does not count. */
 	column_facts?: ColumnFact[];
 	/** What the columns refer to by Marmot's own count, where the source declares nothing. */
@@ -136,6 +138,8 @@ export interface TableFacts {
 		pipeline: string;
 		pipeline_id: string;
 	};
+	/** What comes of Marmot taking the table to be about people, or who said that it isn't. */
+	people?: { columns?: string[]; not_by?: string; not_at?: string };
 }
 
 export interface FieldAnnotation {

@@ -2,7 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import { fetchApi } from '#lib/api.ts';
 	import { auth } from '#lib/stores/auth.ts';
-	import { formatNumber } from '#lib/utils/format.ts';
+	import { formatDate, formatNumber } from '#lib/utils/format.ts';
 	import { toasts } from '#lib/stores/toast.ts';
 	import type { Asset, FieldAnnotation } from '#lib/assets/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -77,6 +77,14 @@
 
 	let annotations = $derived((asset.field_annotations ?? []).filter((a) => a.schema === activeKey));
 	let keyColumns = $derived(asset.table_facts?.key ?? []);
+	const HELD_BY = {
+		tag: { column: m.schema_personal_by_table_tag, table: m.schema_uncounted_sensitive_tag },
+		term: { column: m.schema_personal_by_table_term, table: m.schema_uncounted_sensitive_term },
+		description: {
+			column: m.schema_personal_by_table_description,
+			table: m.schema_uncounted_sensitive_description
+		}
+	};
 	const PERSONAL_BY = {
 		name: m.schema_personal_by_name,
 		label: m.schema_personal_by_label,
@@ -106,7 +114,8 @@
 						applyAnnotations(parsed.columns, annotations, (id) =>
 							resolve('/glossary/[[id]]', { id })
 						),
-						personal
+						personal,
+						!!asset.held_by
 					),
 					keyColumns
 				)
@@ -147,10 +156,25 @@
 	let openPath = $derived(pathOfRow(parsed?.columns ?? [], openField));
 	let personalBy = $derived(personal.get(plainPath(openPath)));
 	let unplaced = $derived(!!openPath && !!parsed && !isPlaced(parsed.source, openPath));
+	let fixed = $derived(
+		personalBy
+			? PERSONAL_BY[personalBy]()
+			: asset.held_by
+				? HELD_BY[asset.held_by.by].column({ what: asset.held_by.what ?? '' })
+				: ''
+	);
+	// Whoever decides which models may get personal data also says which table has none: a press on the page, by an administrator
+	const canSayNotPeople = auth.hasPermission('models', 'manage');
+	let uncounted = $derived(asset.table_facts?.uncounted);
+	let people = $derived(asset.table_facts?.people);
+	let peopleNote = $state<HTMLElement>();
+	// Where nothing is counted the page says so once, above the columns
+	let leftOut = $derived(
+		!uncounted && !!openPath && !!people?.columns?.some((c) => plainPath(c) === plainPath(openPath))
+	);
 	let provider = $derived(asset.providers?.[0] ?? m.schema_known_source());
 	// What points at the table stands on the first column of its key
 	let isKey = $derived(!!openPath && keyColumns[0]?.toLowerCase() === openPath.toLowerCase());
-	let uncounted = $derived(asset.table_facts?.uncounted);
 	const canViewPipelines =
 		auth.hasPermission('ingestion', 'view') || auth.hasPermission('ingestion', 'manage');
 	const UNCOUNTED = {
@@ -174,14 +198,20 @@
 	});
 
 	// Turns off a line that Marmot counted or a test showed, or takes that back, and shows what is told since
-	async function changeFact(method: 'DELETE' | 'PUT', line: string) {
+	const changeFact = (method: 'DELETE' | 'PUT', line: string) =>
+		changeFacts(method, 'table-facts', line);
+
+	// Lifts what Marmot thinks of the table by its name and columns, or takes that back
+	const setNotPeople = (is: boolean) => changeFacts(is ? 'PUT' : 'DELETE', 'not-about-people');
+
+	async function changeFacts(method: 'DELETE' | 'PUT', what: string, line = '') {
 		// The page may be on another table by the time of the answer
 		const of = asset;
 		const turn = ++asked;
 		changingFact = true;
 		try {
 			const response = await fetchApi(
-				`/assets/table-facts/${encodeURIComponent(of.id)}/${encodeURIComponent(line)}`,
+				`/assets/${what}/${encodeURIComponent(of.id)}${line && `/${encodeURIComponent(line)}`}`,
 				{ method }
 			);
 			const data = await response.json().catch(() => ({}));
@@ -197,7 +227,9 @@
 		changingFact = false;
 		// The button that was pressed was off meanwhile or is gone, so it or the one that takes it back has the focus
 		await tick();
-		if (asset === of) factsPanel?.querySelector<HTMLElement>(`[data-line="${line}"]`)?.focus();
+		if (asset !== of) return;
+		if (line) factsPanel?.querySelector<HTMLElement>(`[data-line="${line}"]`)?.focus();
+		else peopleNote?.querySelector<HTMLElement>('mm-button')?.focus();
 	}
 	let termsFieldTerms = $derived(
 		termsField ? fieldTerms(termsField.schema, termsField.path) : ([] as FieldTerm[])
@@ -317,6 +349,7 @@
 		if (!isNewest(of, turn)) return;
 		of.field_annotations = data.annotations ?? [];
 		of.personal_columns = data.personal_columns;
+		of.held_by = data.held_by;
 		takeFacts(of, data);
 	}
 
@@ -429,6 +462,17 @@
 	}
 </script>
 
+{#snippet notPeople()}
+	{#if canSayNotPeople}
+		{m.schema_not_people_means()}
+		<mm-button size="sm" variant="ghost" disabled={changingFact} onclick={() => setNotPeople(true)}>
+			{m.schema_not_people()}
+		</mm-button>
+	{:else if canManageAssets}
+		{m.schema_not_people_admin()}
+	{/if}
+{/snippet}
+
 {#if mode !== 'view'}
 	<form class="mm-stack mm-measure" style="--mm-gap: var(--space-4)" onsubmit={submit} novalidate>
 		<mm-text-field
@@ -525,9 +569,35 @@
 				</mm-callout>
 			{/if}
 
+			{#if people?.not_at}
+				<p class="note" bind:this={peopleNote}>
+					{people.not_by
+						? m.schema_not_people_said_by({
+								name: people.not_by,
+								day: formatDate(people.not_at)
+							})
+						: m.schema_not_people_said({ day: formatDate(people.not_at) })}
+					{#if canSayNotPeople}
+						<mm-button
+							size="sm"
+							variant="ghost"
+							disabled={changingFact}
+							onclick={() => setNotPeople(false)}
+						>
+							{m.glossary_undo()}
+						</mm-button>
+					{/if}
+				</p>
+			{/if}
+
 			{#if uncounted}
 				<p class="note">
-					{UNCOUNTED[uncounted.why]({ pipeline: uncounted.pipeline })}
+					{uncounted.why === 'sensitive' && asset.held_by
+						? HELD_BY[asset.held_by.by].table({ what: asset.held_by.what ?? '' })
+						: UNCOUNTED[uncounted.why]({ pipeline: uncounted.pipeline })}
+					{#if people?.columns}
+						{@render notPeople()}
+					{/if}
 					{#if canViewPipelines}
 						<a class="mm-link" href={resolve('/runs/[id]', { id: uncounted.pipeline_id })}>
 							{m.schema_uncounted_pipeline()}
@@ -566,7 +636,7 @@
 					onmm-select-field={(e: CustomEvent<MmSelectFieldDetail>) => (openField = e.detail.path)}
 					known={knownPaths}
 					kept={keptPaths}
-					fixed={personalBy ? PERSONAL_BY[personalBy]() : ''}
+					{fixed}
 					unsure={unplaced ? m.schema_personal_unsure() : ''}
 					saving={savingMarks > 0}
 				>
@@ -575,8 +645,11 @@
 							<ColumnRowFacts column={path} known={k} {provider} />
 						</span>
 					{/each}
-					{#if openKnown || (isKey && pointedFrom.length)}
+					{#if openKnown || leftOut || (isKey && pointedFrom.length)}
 						<div slot="field" bind:this={factsPanel}>
+							{#if leftOut}
+								<p class="note">{m.schema_not_people_column()} {@render notPeople()}</p>
+							{/if}
 							{#key openField}
 								<ColumnFactsPanel
 									known={openKnown ?? NOTHING}

@@ -134,14 +134,15 @@ export const plainPath = (path: string): string => path.replaceAll('[]', '').toL
 /** Shows the columns that Marmot treats as personal data as such, which is no mark that anybody set. */
 export function withPersonal(
 	columns: SchemaColumn[],
-	personal: ReadonlyMap<string, string>
+	personal: ReadonlyMap<string, string>,
+	all = false
 ): SchemaColumn[] {
-	if (!personal.size) return columns;
+	if (!personal.size && !all) return columns;
 	const walk = (cols: SchemaColumn[], prefix: string): SchemaColumn[] =>
 		cols.map((c) => {
 			const path = prefix ? `${prefix}.${c.name}` : c.name;
 			const next = { ...c };
-			if (personal.has(plainPath(fieldPath(c, path)))) next.pii = true;
+			if (all || personal.has(plainPath(fieldPath(c, path)))) next.pii = true;
 			if (c.fields) next.fields = walk(c.fields, path);
 			return next;
 		});
