@@ -342,20 +342,38 @@ func Serve(ctx context.Context, opts ServeOptions) error {
 	}
 }
 
-// serveUntilDropped serves on conn, replacing it with a freshly enrolled connection at each half-life, until the connection drops or ctx ends. It returns errNotTaken when Marmot had not registered the connection that dropped. A failed renewal keeps the current connection and tries again at half the remaining lifetime.
+// serveUntilDropped serves on conn, replacing it with a freshly enrolled connection at each half-life, until the connection drops or ctx ends. It returns errNotTaken when Marmot had not registered the connection that dropped. A renewal that fails, or that Marmot does not take on, keeps the current connection and is tried again at half the remaining lifetime.
 func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processState, pinned **pins, conn *servingConn, replaced *replacedConns, connected func(bool)) error {
 	registered := conn.registered
+	// next is to replace conn once Marmot has registered it, so requests keep flowing.
+	var next *servingConn
 	for {
-		renewIn := max(time.Until(conn.expiresAt)/2, minRenewInterval)
+		wait := max(time.Until(conn.expiresAt)/2, minRenewInterval)
+		var taken <-chan struct{}
+		var refused <-chan struct{}
+		if next != nil {
+			wait, taken, refused = takeOverWait, next.registered, next.mux.CloseChan()
+		}
+		timer := time.NewTimer(wait)
+		takeOver := false
 		select {
 		case <-registered:
 			registered = nil
 			connected(true)
 		case <-ctx.Done():
-			replaced.add(conn, nil)
+			timer.Stop()
+			replaced.add(conn)
+			if next != nil {
+				replaced.add(next)
+			}
 			return nil
 		case <-conn.mux.CloseChan():
+			timer.Stop()
 			conn.close()
+			if next != nil {
+				conn, registered, next = next, next.registered, nil
+				continue
+			}
 			select {
 			case <-conn.registered:
 				log.Warn().Msg("Connection to Marmot closed, reconnecting")
@@ -363,15 +381,28 @@ func serveUntilDropped(ctx context.Context, opts ServeOptions, state *processSta
 			default:
 				return errNotTaken
 			}
-		case <-time.After(renewIn):
-			next, err := connect(ctx, opts, state, pinned)
-			if err != nil {
-				log.Warn().Err(err).Msg("Could not renew certificate, will retry")
-				continue
+		case <-refused:
+			next.close()
+			next = nil
+			log.Warn().Err(errNotTaken).Msg("Could not renew certificate, will retry")
+		case <-taken:
+			takeOver = true
+		case <-timer.C:
+			if next != nil {
+				takeOver = true
+				break
 			}
-			// The new connection is up before the old one stops taking requests, so they keep flowing; what is already running on the old one finishes there.
-			replaced.add(conn, next.registered)
-			conn, registered = next, next.registered
+			var err error
+			if next, err = connect(ctx, opts, state, pinned); err != nil {
+				next = nil
+				log.Warn().Err(err).Msg("Could not renew certificate, will retry")
+			}
+		}
+		timer.Stop()
+		if takeOver {
+			// What is already running on the old one finishes there.
+			replaced.add(conn)
+			conn, registered, next = next, next.registered, nil
 		}
 	}
 }
@@ -410,40 +441,25 @@ func (c *servingConn) drain(cut <-chan struct{}) {
 	<-done
 }
 
-// replacedConns are the connections that take no more requests, or soon will not, and stay open for what is running on them.
+// replacedConns are the connections that take no more requests and stay open for what is running on them.
 type replacedConns struct {
 	wg sync.WaitGroup
-	// stopping is closed when the process stops, and cut when whatever still runs then has had its time.
-	stopping, cut chan struct{}
+	// cut is closed when the process stops and whatever still runs then has had its time.
+	cut chan struct{}
 }
 
 func newReplacedConns() *replacedConns {
-	return &replacedConns{stopping: make(chan struct{}), cut: make(chan struct{})}
+	return &replacedConns{cut: make(chan struct{})}
 }
 
-// add drains conn once next is closed, which says Marmot knows the connection that replaces it and has no need of this one for anything new. A nil next is a connection that nothing replaces.
-func (r *replacedConns) add(conn *servingConn, next <-chan struct{}) {
-	r.wg.Add(1)
-	go func() {
-		defer r.wg.Done()
-		if next != nil {
-			wait := time.NewTimer(takeOverWait)
-			defer wait.Stop()
-			select {
-			case <-next:
-			case <-wait.C:
-			case <-conn.mux.CloseChan():
-			case <-r.stopping:
-			}
-		}
-		conn.drain(r.cut)
-	}()
+// add drains conn, which Marmot has no need of any more for anything new.
+func (r *replacedConns) add(conn *servingConn) {
+	r.wg.Go(func() { conn.drain(r.cut) })
 }
 
 // finish waits for every connection to close, giving what is running opts.Drain. The trigger stream is ended first, since it would otherwise stay open for ever.
 func (r *replacedConns) finish(opts ServeOptions, triggers *triggerDispatcher) {
 	triggers.end()
-	close(r.stopping)
 	done := make(chan struct{})
 	go func() {
 		r.wg.Wait()
