@@ -20,6 +20,7 @@ type team struct {
 	Key           string `json:"key"`
 	Name          string `json:"name"`
 	Description   string `json:"description"`
+	Visibility    string `json:"visibility"`
 	CyclesEnabled bool   `json:"cyclesEnabled"`
 	CreatedAt     string `json:"createdAt"`
 }
@@ -143,7 +144,7 @@ func top(name string) func(map[string]json.RawMessage) json.RawMessage {
 
 const teamsQuery = `query Teams($first: Int!, $after: String) {
   teams(first: $first, after: $after) {
-    nodes { id key name description cyclesEnabled createdAt }
+    nodes { id key name description visibility cyclesEnabled createdAt }
     pageInfo { hasNextPage endCursor }
   }
 }`

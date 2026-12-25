@@ -32,10 +32,12 @@ type fakeLinear struct {
 	queries []map[string]any
 	// limited answers the next n queries 429.
 	limited int
+	// opsVisibility is the visibility of the team Operations.
+	opsVisibility any
 }
 
 func newFake(t *testing.T) *fakeLinear {
-	f := &fakeLinear{t: t}
+	f := &fakeLinear{t: t, opsVisibility: "public"}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -113,8 +115,8 @@ func (f *fakeLinear) serve(w http.ResponseWriter, r *http.Request) {
 		write(200, map[string]any{"data": map[string]any{"organization": map[string]any{"name": "Acme", "urlKey": "acme"}}})
 	case strings.HasPrefix(q, "query Teams"):
 		write(200, map[string]any{"data": map[string]any{"teams": page([]map[string]any{
-			{"id": "t-eng", "key": "ENG", "name": "Engineering", "description": "Builds things", "cyclesEnabled": true, "createdAt": "2025-01-01T00:00:00.000Z"},
-			{"id": "t-ops", "key": "OPS", "name": "Operations", "cyclesEnabled": false},
+			{"id": "t-eng", "key": "ENG", "name": "Engineering", "description": "Builds things", "visibility": "public", "cyclesEnabled": true, "createdAt": "2025-01-01T00:00:00.000Z"},
+			{"id": "t-ops", "key": "OPS", "name": "Operations", "visibility": f.opsVisibility, "cyclesEnabled": false},
 		})}})
 	case strings.Contains(q, "projects(first"):
 		write(200, map[string]any{"data": map[string]any{"projects": page([]map[string]any{

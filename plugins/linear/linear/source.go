@@ -45,7 +45,7 @@ type Config struct {
 	// credential: Marmot trades it for an access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"Linear connection" description:"Set by Marmot when the pipeline is connected to Linear." hidden:"true" sensitive:"true"`
 
-	Teams []string `json:"teams,omitempty" label:"Teams" description:"Only catalogue these teams, by key such as ENG. Leave empty for every team you can see."`
+	Teams []string `json:"teams,omitempty" label:"Teams" description:"Only catalogue these teams, by key such as ENG. Leave empty for every public team. A private team is catalogued only when it is named here."`
 
 	IncludeProjects     bool `json:"include_projects" group:"What to include" label:"Projects" description:"Catalogue the projects of each team." default:"true"`
 	IncludeIssues       bool `json:"include_issues" group:"What to include" label:"Issues" description:"Catalogue open issues: those not completed or cancelled." default:"true"`
@@ -79,7 +79,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "linear",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		ConfigSpec:    pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(TeamFields{}, teamType, "Linear team metadata fields"),
@@ -185,11 +185,21 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 	var kept []team
+	private := 0
 	for _, t := range teams {
+		// Only its members see a private team, or a team inside one.
+		if len(config.Teams) == 0 && t.Visibility != "public" {
+			private++
+			continue
+		}
 		if len(config.Teams) == 0 || slices.ContainsFunc(config.Teams, func(k string) bool { return strings.EqualFold(t.Key, k) }) {
 			kept = append(kept, t)
 			b.addTeam(t)
 		}
+	}
+
+	if private > 0 {
+		log.Info().Int("teams", private).Msg("Left out private teams the pipeline does not name")
 	}
 
 	if config.IncludeProjects {
