@@ -434,8 +434,12 @@ func (c *client) networks(ctx context.Context) ([]networkInfo, error) {
 	return out, err
 }
 
-func (c *client) volumes(ctx context.Context) ([]volumeInfo, error) {
-	var out struct{ Volumes []volumeInfo }
-	err := c.get(ctx, "/volumes", nil, &out)
-	return out.Volumes, err
+// volumes also reports whether the list is complete: when a volume driver does not answer, Docker leaves out its volumes, warns and still says 200.
+func (c *client) volumes(ctx context.Context) (list []volumeInfo, complete bool, err error) {
+	var out struct {
+		Volumes  []volumeInfo
+		Warnings []string
+	}
+	err = c.get(ctx, "/volumes", nil, &out)
+	return out.Volumes, len(out.Warnings) == 0, err
 }

@@ -43,16 +43,17 @@ var allowed = []struct {
 // fakeDocker stands in for the Engine API. It never touches a real socket.
 type fakeDocker struct {
 	*httptest.Server
-	mu         sync.Mutex
-	calls      []string
-	version    obj
-	info       obj
-	containers []obj
-	images     []obj
-	networks   []obj
-	volumes    []obj
-	logs       []byte
-	stats      obj
+	mu             sync.Mutex
+	calls          []string
+	version        obj
+	info           obj
+	containers     []obj
+	images         []obj
+	networks       []obj
+	volumes        []obj
+	volumeWarnings []string
+	logs           []byte
+	stats          obj
 	// events is what the call for events answers at once, before it is held until the caller leaves or f.drop is closed.
 	events string
 	drop   chan struct{}
@@ -131,7 +132,7 @@ func (f *fakeDocker) serve(t *testing.T, w http.ResponseWriter, r *http.Request)
 	case "/networks":
 		answer(w, 200, f.networks)
 	case "/volumes":
-		answer(w, 200, obj{"Volumes": f.volumes})
+		answer(w, 200, obj{"Volumes": f.volumes, "Warnings": f.volumeWarnings})
 	case "/containers/json":
 		list := []obj{}
 		for _, c := range f.containers {

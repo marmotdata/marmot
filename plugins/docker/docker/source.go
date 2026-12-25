@@ -19,7 +19,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "docker",
 		Category:      "container",
 		Status:        "experimental",
-		// Any read that fails fails the run, so what a run does not send is really gone.
+		// A read that fails fails the run, and volumes Docker could not list are named, so what else a run does not send is really gone.
 		Features: []string{"Assets", "Lineage", "Unread Parts"},
 		ConfigSpec: pluginsdk.DeriveSpec(Config{},
 			pluginsdk.Override("host", pluginsdk.Placeholder("tcp://docker-proxy:2375")),
