@@ -35,8 +35,8 @@ const (
 	dialTimeout      = 15 * time.Second
 	maxBackoff       = 30 * time.Second
 	minRenewInterval = 5 * time.Second
-	// takeOverWait is how long a connection goes on taking requests while Marmot has not yet registered the one that replaces it. A Marmot that never says so only makes the change-over that much later.
-	takeOverWait = 10 * time.Second
+	// takeOverWait is how long a connection goes on taking requests while Marmot has not yet registered the one that replaces it. Marmot gives itself handshakeTimeout to check a connection and once more to record it, and must have refused it by then. A Marmot that never says so only makes the change-over that much later.
+	takeOverWait = 2*handshakeTimeout + 5*time.Second
 )
 
 // errNotTaken is why a connection that Marmot ended before it had registered it is tried again. TLS tells this side no more than that; what this side can mend, such as an API key without the right to serve, the next enrolment says in words.

@@ -75,38 +75,59 @@ func TestARefusedServingProcessComesBackCalmlyAndHealsSoon(t *testing.T) {
 	assert.Regexp(t, `"error":"principal may no longer serve".*"principal":"service_account:ci","message":"Refused serving plugin"`, said, "and Marmot's own log has the reason and whom it concerns")
 }
 
-// Marmot can turn a renewal down, for instance while its database is away. The connection it already has answers all along, until a renewal is taken on.
+// Marmot can turn a renewal down, or fail to record it while its database is held up. The connection it already has answers all along, until a renewal is taken on.
 func TestARefusedRenewalKeepsTheWorkingConnection(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	hub := h.startHub()
-	principal, source := servePrincipal(), newSourceName()
-	// Long enough for more than one renewal, and for a connection given up at the first to be gone
-	refuseUntil := time.Now().Add(18 * time.Second)
-	var enrolled, refused atomic.Int32
-	h.serveWith(h.enroller(hub), hub, principal, sessionCredential, source, &fakeQuerier{rows: 1}, func(o *ServeOptions) {
-		enrol := o.Enrol
-		o.Enrol = func(ctx context.Context, in EnrolInput) (*EnrolResult, error) {
-			res, err := enrol(ctx, in)
-			n := enrolled.Add(1)
-			if err == nil && n == 1 {
-				// The process renews every five seconds from now on, though Marmot would let the connection live longer
-				res.ExpiresAt = time.Now().Add(10 * time.Second)
+	for name, spoil := range map[string]func(h *harness, enrolment string, until time.Time) error{
+		"refused": func(h *harness, enrolment string, _ time.Time) error {
+			_, err := h.pool.Exec(h.ctx, `DELETE FROM plugin_serve_enrolments WHERE id = $1`, enrolment)
+			return err
+		},
+		"held up": func(h *harness, _ string, until time.Time) error {
+			tx, err := h.pool.Begin(h.ctx)
+			if err != nil {
+				return err
 			}
-			if err == nil && n > 1 && time.Now().Before(refuseUntil) {
-				refused.Add(1)
-				_, err = h.pool.Exec(ctx, `DELETE FROM plugin_serve_enrolments WHERE id = $1`, res.EnrolmentID)
+			// Reads go on and writes wait
+			_, err = tx.Exec(h.ctx, `LOCK TABLE plugin_serve_sessions IN SHARE MODE`)
+			time.AfterFunc(time.Until(until), func() { _ = tx.Rollback(context.Background()) })
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			hub := h.startHub()
+			principal, source := servePrincipal(), newSourceName()
+			// Long enough for a connection given up at the first renewal to be gone
+			until := time.Now().Add(22 * time.Second)
+			var enrolled, spoilt atomic.Int32
+			h.serveWith(h.enroller(hub), hub, principal, sessionCredential, source, &fakeQuerier{rows: 1}, func(o *ServeOptions) {
+				enrol := o.Enrol
+				o.Enrol = func(ctx context.Context, in EnrolInput) (*EnrolResult, error) {
+					res, err := enrol(ctx, in)
+					if err != nil {
+						return nil, err
+					}
+					if enrolled.Add(1) == 1 {
+						// The process renews every five seconds from now on, though Marmot would let the connection live longer
+						res.ExpiresAt = time.Now().Add(10 * time.Second)
+					} else if time.Now().Before(until) && (name == "refused" || spoilt.Load() == 0) {
+						spoilt.Add(1)
+						err = spoil(h, res.EnrolmentID, until)
+					}
+					return res, err
+				}
+			})
+			first := h.sessionFor(hub, principal, source)
+			require.Eventually(t, func() bool { return h.planWorks(hub, source) == nil }, 5*time.Second, 10*time.Millisecond)
+			for limit := time.Now().Add(60 * time.Second); h.sessionFor(hub, principal, source) == first; time.Sleep(20 * time.Millisecond) {
+				require.NoError(t, h.planWorks(hub, source), "after %d renewals", enrolled.Load()-1)
+				require.True(t, time.Now().Before(limit), "a renewal is taken on in the end")
 			}
-			return res, err
-		}
-	})
-	first := h.sessionFor(hub, principal, source)
-	require.Eventually(t, func() bool { return h.planWorks(hub, source) == nil }, 5*time.Second, 10*time.Millisecond)
-	for until := time.Now().Add(40 * time.Second); h.sessionFor(hub, principal, source) == first; time.Sleep(50 * time.Millisecond) {
-		require.NoError(t, h.planWorks(hub, source), "after %d refusals", refused.Load())
-		require.True(t, time.Now().Before(until), "a renewal is taken on in the end")
+			require.NoError(t, h.planWorks(hub, source))
+			assert.Positive(t, spoilt.Load())
+			assert.True(t, time.Now().After(until), "none was taken on before")
+		})
 	}
-	require.NoError(t, h.planWorks(hub, source))
-	assert.GreaterOrEqual(t, refused.Load(), int32(2))
-	assert.True(t, time.Now().After(refuseUntil))
 }

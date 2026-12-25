@@ -407,20 +407,21 @@ func (h *Hub) openSession(conn *tls.Conn, state tls.ConnectionState, enrolmentID
 	s.grpcConn, s.client = grpcConn, pb.NewPluginClient(grpcConn)
 
 	h.mu.Lock()
-	if old, ok := h.sessions[enrolment.ID]; ok {
-		h.mu.Unlock()
-		h.closeSession(old)
-		h.mu.Lock()
-	}
-	h.opened++
-	s.number = h.opened
-	h.sessions[enrolment.ID] = s
+	old := h.sessions[enrolment.ID]
 	h.mu.Unlock()
-
+	if old != nil {
+		h.closeSession(old)
+	}
+	// Recorded before anything can be sent there, so that a connection that is refused here never has a call to lose.
 	if err := h.store.upsertSession(ctx, enrolment.ID, h.replicaID, h.cfg.ReplicaAddress); err != nil {
 		h.closeSession(s)
 		return err
 	}
+	h.mu.Lock()
+	h.opened++
+	s.number = h.opened
+	h.sessions[enrolment.ID] = s
+	h.mu.Unlock()
 
 	expiry := leaf.NotAfter
 	if enrolment.ExpiresAt.Before(expiry) {
