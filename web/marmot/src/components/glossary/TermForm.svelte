@@ -256,14 +256,11 @@
 					tagQuery = '';
 				}}
 			>
-				{#if tagOptions.typed}
-					<mm-option
-						value={tagOptions.typed}
-						label={tagOptions.typed}
-						description={m.glossary_tag_create()}
-						icon="add"
+				<!-- A new option for every letter, since the field reads its options only when they come and go -->
+				{#each [tagOptions.typed].filter(Boolean) as tag (tag)}
+					<mm-option value={tag} label={tag} description={m.glossary_tag_create()} icon="add"
 					></mm-option>
-				{/if}
+				{/each}
 				{#each tagOptions.known as tag (tag)}
 					<mm-option value={tag} label={tag}></mm-option>
 				{/each}
