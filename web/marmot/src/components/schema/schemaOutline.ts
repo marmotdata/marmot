@@ -36,9 +36,9 @@ export class SchemaOutline extends MmSchemaTable {
 			:host([density='compact']) .row .known {
 				grid-row: 1;
 				grid-column: 3;
-				/* One line, where whatever has no room wraps out of sight */
-				max-block-size: 1lh;
 				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
 			}
 			:host([density='compact']) .row:has(.known) .line2 {
 				grid-row: 1;

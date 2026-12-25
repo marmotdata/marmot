@@ -112,6 +112,19 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	/* The compact outline gives one line, and what has no room on it ends in an ellipsis, which only running text gets */
+	:global([density='compact']) :is(.line, .values, .value, .what) {
+		display: inline;
+	}
+	:global([density='compact']) .what {
+		max-inline-size: none;
+	}
+	:global([density='compact']) :is(.line + .line, .said + .from, .value + .value, .value + .from) {
+		margin-inline-start: var(--space-3);
+	}
+	:global([density='compact']) .count {
+		margin-inline-start: var(--space-1);
+	}
 	.count,
 	.from {
 		color: var(--mm-text-2);
