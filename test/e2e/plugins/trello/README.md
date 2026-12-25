@@ -8,7 +8,7 @@ each query parameter the plugin sends.
 | Request | Fixture |
 |---|---|
 | `GET /members/me/organizations` | Data Platform (with a description) and Marketing (none) |
-| `GET /organizations/{id}/boards?filter=open` | Pipeline incidents (two-line description, `org`) and Datasets (`private`) in Data Platform; Campaign calendar (`public`) in Marketing |
+| `GET /organizations/{id}/boards?filter=open` | Pipeline incidents (two-line description, `org`) and Datasets (`org`) in Data Platform, with a private board that is left out and never read further; Campaign calendar (`public`) in Marketing |
 | `GET /boards/{id}/lists?filter=open` | lists out of position order, with a fractional position |
 | `GET /boards/{id}/labels` | two named labels and an unnamed one on Pipeline incidents; 52 labels on Campaign calendar |
 | `GET /boards/{id}/customFields` | Pipeline incidents in the form Trello's API sends (name, pos and options at the top level); Datasets in the form the OpenAPI document's `CustomField` schema gives (under `display`, with a string `pos`) |

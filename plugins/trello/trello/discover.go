@@ -68,6 +68,11 @@ type board struct {
 	members      []string
 }
 
+// shared reports whether everyone in the board's workspace may see it. Trello's documents disagree on what a private board is called, so it names the levels that are wider.
+func (b *board) shared() bool {
+	return b.Prefs != nil && slices.Contains([]string{"org", "enterprise", "public"}, b.Prefs.PermissionLevel)
+}
+
 type list struct {
 	ID     string  `json:"id"`
 	Name   string  `json:"name"`
@@ -258,6 +263,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	var boards []board
+	private := 0
 	seen := map[string]bool{}
 	for _, w := range workspaces {
 		bs, err := listBoards(ctx, c, w.ID, config.IncludeClosed)
@@ -269,6 +275,10 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 				continue
 			}
 			seen[b.ID] = true
+			if !b.shared() {
+				private++
+				continue
+			}
 			if b.IDOrganization == "" {
 				b.IDOrganization = w.ID
 			}
@@ -277,6 +287,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			}
 			boards = append(boards, b)
 		}
+	}
+	if private > 0 {
+		log.Info().Int("boards", private).Msg("Left out boards that Trello does not say their whole workspace may see")
 	}
 	b := newBuilder(config, workspaces)
 	for i := range boards {

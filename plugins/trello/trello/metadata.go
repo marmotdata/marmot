@@ -15,7 +15,7 @@ type BoardFields struct {
 	Workspace       string   `json:"workspace" metadata:"workspace" description:"Display name of the workspace the board is in"`
 	WorkspaceID     string   `json:"workspace_id" metadata:"workspace_id" description:"ID of the workspace the board is in"`
 	Closed          bool     `json:"closed" metadata:"closed" description:"Set when the board is closed, Trello's archived state"`
-	PermissionLevel string   `json:"permission_level" metadata:"permission_level" description:"Who can see the board: private, org, enterprise or public"`
+	PermissionLevel string   `json:"permission_level" metadata:"permission_level" description:"Who can see the board: org, enterprise or public. Private boards are left out"`
 	URL             string   `json:"url" metadata:"url" description:"Board URL in Trello"`
 	Lists           []string `json:"lists" metadata:"lists" description:"Names of the board's open lists, in board order"`
 	ListsTruncated  bool     `json:"lists_truncated" metadata:"lists_truncated" description:"Set when the board has more lists than the plugin keeps"`

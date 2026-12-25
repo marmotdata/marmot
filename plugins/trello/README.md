@@ -1,6 +1,6 @@
 The Trello plugin catalogues the structure of your Trello account: each workspace and the boards in it. Every custom field of a board becomes a column of its schema, with its type and, for a dropdown field, its options. A board's open lists, in board order, and its label names are kept as metadata. Each workspace contains its boards. Trello's API exposes no link between boards, so no lineage is drawn between them.
 
-Discovery asks Trello for structure only and never reads a card, a comment, an attachment, a checklist or an email address. Closed boards are skipped unless you include them. Board members appear by display name only, and only when you opt in. The card preview is off until you turn it on. When it is on, it shows the name, list, labels, due date and custom field values of ten open cards, and never a card's description or members.
+Discovery asks Trello for structure only and never reads a card, a comment, an attachment, a checklist or an email address. Private boards are left out, and closed boards are skipped unless you include them. Board members appear by display name only, and only when you opt in. The card preview is off until you turn it on. When it is on, it shows the name, list, labels, due date and custom field values of ten open cards, and never a card's description or members.
 
 ## Before you start
 

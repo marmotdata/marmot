@@ -7,6 +7,7 @@
     "discover.go listBoards: GET /organizations/{id}/boards filter=open fields=id,name,desc,closed,idOrganization,url,prefs per workspace; Data Platform: Pipeline incidents, Datasets; Marketing: Campaign calendar",
     "discover.go readStructure per board: GET /boards/{id}/lists filter=open fields=id,name,pos,closed; /labels fields=id,name,color limit=1000; /customFields; /members fields=fullName (include_members). No request names cards, actions, checklists or attachments, and the fixture maps none, so any such read hits the proxy's catch-all",
     "discover.go newBuilder: Workspace AssetMRN(Workspace, Trello, id); name displayName; description one line or null (Marketing's empty desc -> null); metadata workspace_id, workspace_name (short name), url",
+    "discover.go Discover: a private board (Reorganisation) is left out before its lists are read",
     "discover.go board: Board AssetMRN(Board, Trello, id); description one line (Pipeline incidents' two lines joined with a space; Datasets empty -> null); metadata board_id, closed (always), workspace (displayName), workspace_id, permission_level (prefs.permissionLevel), url",
     "discover.go listNames: open lists sorted by pos (Pipeline incidents: Triage 8192, Open 16384, Resolved 32768.5); labelNames: named labels sorted, unnamed green dropped, at most 50 then labels_truncated (Campaign calendar has Channel 01..52 -> Channel 01..50); members: fullName only, deduped, absent when none (Campaign calendar)",
     "discover.go columns: custom fields sorted by pos (Priority 16384 before Severity 32768); column_name = name (top-level, else display.name for Datasets' Tier), data_type = type, is_nullable true, field_id; list options sorted by pos (High before Low; Gold before Silver); show_on_card_front only when display.cardFront is true (omitempty); Campaign calendar has no custom fields, so no columns",
@@ -118,7 +119,7 @@
         "closed": false,
         "workspace": "Data Platform",
         "workspace_id": "5e2e00000000000000000001",
-        "permission_level": "private",
+        "permission_level": "org",
         "url": "https://trello.com/b/E2eDat02/datasets",
         "lists": [
           "Tables"
