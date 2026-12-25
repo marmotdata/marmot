@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
@@ -718,17 +719,22 @@ func (r *reading) unheld(s *sqlSelect, t columnTest) (doubt, bool) {
 // heldValuesAre opens the part of a note that names values, which the note then came from too.
 const heldValuesAre = "It holds"
 
-// heldBack reports whether the values of a table's column would be kept from the model, so that it is not told to read them.
+// heldBack reports whether the values of a table's column would be kept from the turn, so that the model is not told to read them.
 func (r *reading) heldBack(table tableRef, a *noteAsset, column string) bool {
+	return !r.mayRead(table, a, column, false)
+}
+
+// mayRead reports whether the turn may go on with the values of a table's column, or with here set without another model.
+func (r *reading) mayRead(table tableRef, a *noteAsset, column string, here bool) bool {
 	if r.turn.mayHave == nil {
-		return false
+		return true
 	}
 	read := r.from.MRNs
 	// A view the statement reads is not in the log, which has the tables under it
 	if a != nil && a.MRN != "" && (slices.Contains(read, a.MRN) || !r.reads(table)) {
 		read = []string{a.MRN}
 	}
-	return !r.turn.mayHave(sensitivity.Origin{Kind: sensitivity.Rows, Source: r.source, Statement: valuesOf(table, column), Columns: []string{column, "count"}, MRNs: read})
+	return r.turn.mayHave(sensitivity.Origin{Kind: sensitivity.Rows, Source: r.source, Statement: valuesOf(table, column), Columns: []string{column, "count"}, MRNs: read}, here)
 }
 
 // valuesOf is the statement that lists a column's values.
@@ -1199,7 +1205,8 @@ func (r *reading) narrowed() bool { return r.otherwise(nil) }
 // whereToLook names the text columns a missing condition may be on, those of the table it is about, or of every table the statement reads, or is empty when the catalogue has none.
 func (r *reading) whereToLook(of tableRef) string {
 	var columns, kept []string
-	example := ""
+	// A column the model in use may read comes first as the example, so that the turn moves to another model only for want of one
+	example, elsewhere := "", ""
 	for _, s := range r.selects {
 		for _, t := range s.tables {
 			if of.name != "" && t != of {
@@ -1208,10 +1215,13 @@ func (r *reading) whereToLook(of tableRef) string {
 			for _, c := range r.tables[strings.ToLower(t.name)].allColumns() {
 				if isText(c) && len(columns) < maxListedValues && !slices.Contains(columns, t.short()+"."+c.Name) {
 					columns = append(columns, t.short()+"."+c.Name)
-					if r.heldBack(t, r.asset(t), c.Name) {
+					switch {
+					case r.mayRead(t, r.asset(t), c.Name, true):
+						example = cmp.Or(example, valuesOf(t, c.Name))
+					case r.heldBack(t, r.asset(t), c.Name):
 						kept = append(kept, t.short()+"."+c.Name)
-					} else if example == "" {
-						example = fmt.Sprintf("SELECT %s, count(*) FROM %s GROUP BY %s", c.Name, t.name, c.Name)
+					default:
+						elsewhere = cmp.Or(elsewhere, valuesOf(t, c.Name))
 					}
 				}
 			}
@@ -1221,6 +1231,7 @@ func (r *reading) whereToLook(of tableRef) string {
 		return ""
 	}
 	names := strings.Join(columns, ", ")
+	example = cmp.Or(example, elsewhere)
 	if example == "" {
 		return fmt.Sprintf(" The text columns are %s. Their values may be sensitive, so do not list them: run the query again with a condition on the likeliest.", names)
 	}

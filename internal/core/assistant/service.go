@@ -1455,6 +1455,8 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 
 		var results []modelconn.Result
 		var asked []held
+		// A result goes back with those of the calls after it, so one that may make a change keeps the turn on this model from the first of them on
+		rows.stays = rows.stays || slices.ContainsFunc(reply.Calls, func(c llm.ToolCall) bool { return sess.extra[c.Name] && !readsOnly(c.Name) })
 		for _, call := range reply.Calls {
 			// Qwen sent some calls with no input at all: nothing runs, and the model hears what the call left out
 			if missing := missingInput(tools, call); len(missing) > 0 {
@@ -1485,7 +1487,6 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			}
 			r, action := s.tool(ctx, saveCtx, c, convID, state.nonce, turnID, sess, call, rows, sink)
 			acted = acted || sess.extra[call.Name] && !readsOnly(call.Name)
-			rows.stays = rows.stays || acted
 			// Any read that answered counts as looking: a fetch, lineage, knowledge, the docs, a query or an API read. A catalogue search counts once it finds something
 			if action == nil && !r.IsError && call.Name != "search" && !presentational(call.Name) {
 				looked = true
@@ -2298,11 +2299,11 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 						}
 						return values
 					}
-					rows.mayHave = func(other sensitivity.Origin) bool {
+					rows.mayHave = func(other sensitivity.Origin, here bool) bool {
 						// The query is looked at again when an answer rests on it, after this call has ended
 						ctx := context.WithoutCancel(ctx)
 						may := s.models.MayGoOn
-						if rows.stays {
+						if here || rows.stays {
 							may = s.models.MayHave
 						}
 						return may(ctx, sess.chat.Connection().ID, sess.chat.Holds().With(sess.chat.Classify(ctx, other)))

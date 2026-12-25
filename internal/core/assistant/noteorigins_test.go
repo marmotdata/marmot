@@ -175,6 +175,25 @@ func TestANoteAdvisesNoQueryThatWouldBeHeldBack(t *testing.T) {
 	assert.NotContains(t, contents[0], "sensitive")
 }
 
+// goesOnInside is a model that may have only what is clean, before one that may have everything.
+type goesOnInside struct{ outside }
+
+func (goesOnInside) MayGoOn(context.Context, string, sensitivity.Held) bool { return true }
+
+// The example of what to read is a column the model in use may read where there is one, though another could go on with the rest.
+func TestAnExampleStaysWithTheModelInUse(t *testing.T) {
+	const statement = "SELECT count(*) AS n FROM customers"
+	h := newHarness(t, PlanLimits{}, calls(call("q", "query_data", queryIn{Source: "tools", Statement: statement})), func(turn llm.Turn) *llm.Reply {
+		assert.Contains(t, turn.Results[0].Content, "as with SELECT town,")
+		assert.NotContains(t, turn.Results[0].Content, "Do not list")
+		return answer("There are 40.")
+	}, answer("There are 40."), answer("There are 40."))
+	gate := shopOf(t, h, map[string]string{statement: resultOf("| n |", "| --- |", "| 40 |")}, statement)
+	h.svc.models = goesOnInside{outside{judged{h.models, sensitivity.NewClassifier(gate)}}}
+	ask(t, h, "", "How many customers do we have in Hartle?")
+	assert.GreaterOrEqual(t, len(h.models.opened[0].Said), 2)
+}
+
 // ruleOnly is the instance's settings with nothing in them but which model chats and where sensitive data may go.
 type ruleOnly map[string]string
 
@@ -187,6 +206,13 @@ func (r ruleOnly) Get(_ context.Context, key string, dst any) (bool, error) {
 }
 
 func (ruleOnly) Set(context.Context, string, any, string) error { return errors.New("not used") }
+
+// changesAtOnce are tools whose change waits for nobody.
+type changesAtOnce struct{ *fakeTools }
+
+func (changesAtOnce) Call(context.Context, Caller, string, llm.ToolCall) (modelconn.Result, *Action) {
+	return modelconn.Result{ToolResult: llm.ToolResult{Content: "restarted"}, From: byMarmot}, nil
+}
 
 // Where the rule has a model to go on with that may have the names, a note says to read them, and that model answers with them. The one outside never has them, and without such a model it answers with what it may have.
 func TestANoteAdvisesNamesWhereAnotherModelGoesOnWithThem(t *testing.T) {
@@ -201,15 +227,23 @@ func TestANoteAdvisesNamesWhereAnotherModelGoesOnWithThem(t *testing.T) {
 	query := func(s string) *llm.Reply {
 		return calls(call("q", "query_data", queryIn{Source: "tools", Statement: s}))
 	}
-	for behind, goesOn := range map[string]bool{"near": true, "far": false, "": false} {
-		t.Run("behind it "+behind, func(t *testing.T) {
+	for name, c := range map[string]struct {
+		behind         string
+		change, goesOn bool
+	}{"one inside": {"near", false, true}, "one inside, and a change in the same reply": {"near", true, false}, "another outside": {"far", false, false}, "none": {"", false, false}} {
+		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, PlanLimits{})
+			h.svc.WithTools(changesAtOnce{&fakeTools{}})
 			gate := shopOf(t, h, answers, byID, byName)
 			advised := false
 			models := map[string]*llmtest.Recorder{
 				"first": {ModelName: "first", Answer: func(r llmtest.Request) (*llm.Reply, error) {
 					if len(r.Turn.Results) == 0 {
-						return query(byID), nil
+						q := query(byID)
+						if c.change {
+							q.Calls = append(q.Calls, call("c", "restart_container", map[string]any{"name": "web"}))
+						}
+						return q, nil
 					}
 					if advised = advised || strings.Contains(r.Turn.Results[0].Content, "The table customers has full_name: join it"); advised {
 						return query(byName), nil
@@ -219,7 +253,7 @@ func TestANoteAdvisesNamesWhereAnotherModelGoesOnWithThem(t *testing.T) {
 				"near": {ModelName: "near", Answer: llmtest.Script(query(byName), answer("Ana Quill ordered most, 3 times."))},
 				"far":  {ModelName: "far"},
 			}
-			svc := modelconn.NewService(h.svc.store.db, ruleOnly{modelconn.SettingsKey: `{"chat_model_id":"first"}`, modelconn.SensitiveDataKey: `{"continue_on":"` + behind + `"}`}, nil)
+			svc := modelconn.NewService(h.svc.store.db, ruleOnly{modelconn.SettingsKey: `{"chat_model_id":"first"}`, modelconn.SensitiveDataKey: `{"continue_on":"` + c.behind + `"}`}, nil)
 			svc.SetClassifier(sensitivity.NewClassifier(gate))
 			for id, at := range map[string]modelconn.Location{"first": modelconn.LocationExternal, "far": modelconn.LocationExternal, "near": modelconn.LocationLocal} {
 				m := models[id]
@@ -228,10 +262,10 @@ func TestANoteAdvisesNamesWhereAnotherModelGoesOnWithThem(t *testing.T) {
 			h.svc.models = svc
 			e, _, replies := ask(t, h, "", "Which customers ordered most?")
 			assert.Empty(t, errorCodes(e))
-			assert.Equal(t, goesOn, advised)
+			assert.Equal(t, c.goesOn, advised)
 			assert.Empty(t, models["first"].Find("Ana Quill"))
 			assert.Empty(t, models["far"].Requests())
-			says := map[bool]string{true: "Ana Quill ordered most", false: "Customer 4 ordered most"}[goesOn]
+			says := map[bool]string{true: "Ana Quill ordered most", false: "Customer 4 ordered most"}[c.goesOn]
 			assert.Contains(t, strings.Join(replies, "\n"), says)
 		})
 	}

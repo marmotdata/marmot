@@ -379,8 +379,8 @@ type turnRows struct {
 	// from is where the result being read came from, and drew is the origins of the earlier results that the note on it repeats something of (querychecks.go)
 	from sensitivity.Origin
 	drew []sensitivity.Origin
-	// mayHave reports whether the turn may go on with what another statement gives. It is nil when it may with anything
-	mayHave func(from sensitivity.Origin) bool
+	// mayHave reports whether the turn may go on with what another statement gives, or with here set whether the model in use may have it itself. It is nil when anything may be had
+	mayHave func(from sensitivity.Origin, here bool) bool
 	// stays is set once the turn can no longer begin again on another model
 	stays bool
 }
