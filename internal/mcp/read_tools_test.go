@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -292,6 +293,49 @@ func TestFilteredListIsAListNotCounts(t *testing.T) {
 	counts := must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{Limit: &zero}))
 	assert.Contains(t, counts, "The catalog holds 25 assets.")
 	assert.Contains(t, counts, "By type: Table 25")
+}
+
+func TestCountsOfASearchAreNotTheCatalogs(t *testing.T) {
+	orders := tableAsset(a1, "orders", "Table", "PostgreSQL", "pii")
+	orders.Metadata = map[string]interface{}{"partitions": 3}
+	tc := readContext(&readAssets{assets: []*asset.Asset{orders}})
+	zero := 0
+	for want, args := range map[string]DiscoverDataInput{
+		`1 assets match "orders".`:                      {Query: "orders"},
+		`1 assets match tags pii.`:                      {Tags: []string{"pii"}},
+		`1 assets match "orders", provider PostgreSQL.`: {Query: "orders", Providers: []string{"PostgreSQL"}},
+		`1 assets match 1 metadata filters.`:            {MetadataFilters: []MetadataFilterInput{{Key: "partitions", Operator: "=", Value: 3}}},
+	} {
+		args.Limit = &zero
+		out := must(t)(tc.discoverData(context.Background(), nil, args))
+		assert.Contains(t, out, want)
+		assert.NotContains(t, out, "The catalog holds")
+		if len(args.MetadataFilters) > 0 {
+			assert.NotContains(t, out, "By type", "the types are counted without the metadata filters")
+		} else if args.Query != "" {
+			assert.Contains(t, out, `"query":"orders"`, "the next step lists what was counted")
+		}
+	}
+}
+
+func TestCountsSayWhatTheyLeaveOut(t *testing.T) {
+	as := make([]*asset.Asset, metadataScanCap+1)
+	for i := range as {
+		as[i] = tableAsset(fmt.Sprint(i), fmt.Sprintf("t%d", i), "Table", "PostgreSQL")
+		as[i].Metadata = map[string]interface{}{"partitions": 3}
+	}
+	tc := readContext(&readAssets{assets: as})
+	zero := 0
+	filter := func(n int) DiscoverDataInput {
+		return DiscoverDataInput{Limit: &zero, MetadataFilters: []MetadataFilterInput{{Key: "partitions", Operator: "=", Value: n}}}
+	}
+	assert.Contains(t, must(t)(tc.discoverData(context.Background(), nil, filter(3))), "to the first 1000 assets only")
+	none := must(t)(tc.discoverData(context.Background(), nil, filter(4)))
+	assert.Contains(t, none, "0 assets match")
+	assert.NotContains(t, none, "list these assets")
+	listed := filter(4)
+	listed.Limit = nil
+	assert.Regexp(t, "No assets match .*to the first 1000 assets only", must(t)(tc.discoverData(context.Background(), nil, listed)))
 }
 
 func TestMetadataFiltersCountAcrossPages(t *testing.T) {

@@ -426,11 +426,13 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		}
 		assets = kept
 		read = len(kept)
+		// These count what matches without the metadata filters
+		facets = asset.AvailableFilters{}
 	}
 	total = max(0, total-held)
 
 	if countsOnly {
-		return textResult(tc.catalogCounts(total, facets, args, rewrites)), nil, nil
+		return textResult(tc.catalogCounts(total, capped, facets, query, args, rewrites)), nil, nil
 	}
 
 	var b strings.Builder
@@ -444,9 +446,9 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		fmt.Fprintf(&b, "%d assets match %s, but none are left after offset %d.", total, desc, offset)
 	default:
 		fmt.Fprintf(&b, "%d assets match %s; showing %d to %d.", total, desc, offset+1, offset+len(assets))
-		if capped {
-			fmt.Fprintf(&b, " Metadata filters were applied to the first %d assets only; narrow with types, providers or a query to see the rest.", metadataScanCap)
-		}
+	}
+	if capped {
+		b.WriteString(cappedNote)
 	}
 	if note := filterRewriteNote(rewrites); note != "" {
 		b.WriteString(" " + note)
@@ -573,13 +575,20 @@ func describeSearch(query string, args DiscoverDataInput) string {
 	return strings.Join(parts, ", ")
 }
 
-// catalogCounts answers "what is in the catalog" with totals by type, provider and tag, largest first.
-func (tc *ToolContext) catalogCounts(total int, f asset.AvailableFilters, args DiscoverDataInput, rewrites []string) string {
+// cappedNote says that a count or list with metadata filters is of the first assets alone.
+var cappedNote = fmt.Sprintf(" Metadata filters were applied to the first %d assets only; narrow with types, providers or a query to see the rest.", metadataScanCap)
+
+// catalogCounts answers "what is in the catalog", or what matches when something was asked for, with totals by type, provider and tag, largest first.
+func (tc *ToolContext) catalogCounts(total int, capped bool, f asset.AvailableFilters, query string, args DiscoverDataInput, rewrites []string) string {
 	var b strings.Builder
-	if len(args.Types)+len(args.Providers)+len(args.Tags) > 0 {
-		fmt.Fprintf(&b, "%d assets match %s.", total, describeSearch("", args))
+	narrowed := len(searchArgs(query, args)) > 0
+	if narrowed {
+		fmt.Fprintf(&b, "%d assets match %s.", total, describeSearch(query, args))
 	} else {
 		fmt.Fprintf(&b, "The catalog holds %d assets.", total)
+	}
+	if capped {
+		b.WriteString(cappedNote)
 	}
 	if note := filterRewriteNote(rewrites); note != "" {
 		b.WriteString(" " + note)
@@ -593,12 +602,17 @@ func (tc *ToolContext) catalogCounts(total int, f asset.AvailableFilters, args D
 	if len(f.Tags) > 0 {
 		b.WriteString("\nTop tags: " + facetLine(f.Tags, 15))
 	}
+	ofType := func(t string) map[string]any {
+		page := searchArgs(query, args)
+		page["types"] = []string{t}
+		return page
+	}
 	var next []step
 	if types := byCount(f.Types); len(types) > 0 && len(args.Types) == 0 {
-		next = append(next, step{"list the " + named(types[0]) + " assets", "discover_data", map[string]any{"types": []string{types[0]}}})
+		next = append(next, step{"list the " + named(types[0]) + " assets", "discover_data", ofType(types[0])})
 	}
-	if len(args.Types)+len(args.Providers)+len(args.Tags) > 0 {
-		page := searchArgs("", args)
+	if narrowed && total > 0 {
+		page := searchArgs(query, args)
 		page["limit"] = 20
 		next = append(next, step{"list these assets", "discover_data", page})
 	}
