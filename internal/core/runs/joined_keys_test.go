@@ -31,6 +31,7 @@ func (e *attachEnv) keys(t *testing.T) []string {
 }
 
 func TestForeignKeysOfTheWarehouseAndDbtStandTogether(t *testing.T) {
+	t.Parallel()
 	env, _ := newWrittenEnv(t)
 	warehouse := func(keys ...any) []CreateAssetInput {
 		in := warehouseTable("Closed each night")

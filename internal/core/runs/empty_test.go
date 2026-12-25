@@ -98,6 +98,7 @@ func TestAContainerFoundEmptyKeepsWhatItHeld(t *testing.T) {
 		"everything where it was":         {server(), nil, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			e := newNotReadEnv(t)
 			e.emptyRun(t, server())
 			ids := map[string]string{}

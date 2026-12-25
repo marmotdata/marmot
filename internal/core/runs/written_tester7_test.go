@@ -19,8 +19,10 @@ import (
 // The seventh round, by the tester of the sixth: what a person saves on the asset that goes in a merge is on the one that is kept, or the person is told it was not saved.
 
 func TestTester7_SavingOnTheAssetThatGoesInAMerge(t *testing.T) {
+	t.Parallel()
 	for _, w := range humanWords {
 		t.Run(w.name, func(t *testing.T) {
+			t.Parallel()
 			e := newWordsEnv(t)
 			e.run(wordsRun{}, whTable("old"), whTable("new"))
 			from, into := e.find(*whTable("old").MRN), e.find(*whTable("new").MRN).ID
@@ -51,6 +53,7 @@ func TestTester7_SavingOnTheAssetThatGoesInAMerge(t *testing.T) {
 }
 
 func TestTester7_ManySavesOnAssetsThatGo(t *testing.T) {
+	t.Parallel()
 	// Without the mend about one round in ten lost a save. For the full number: MARMOT_TEST_STRESS_ROUNDS=150 go test -run ManySavesOnAssetsThatGo ./internal/core/runs
 	rounds := stressRounds(t, 30)
 	e := newWordsEnv(t)
@@ -109,6 +112,7 @@ func TestTester7_ManySavesOnAssetsThatGo(t *testing.T) {
 
 // Tags people put on both assets are in one contribution, which the merge joins in one step and moves in a later one.
 func TestTester7_ATagOnTheKeptAssetBetweenTheStepsOfAMerge(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("new"))
 	from, into := e.find(*whTable("old").MRN).ID, e.find(*whTable("new").MRN).ID

@@ -146,6 +146,7 @@ func deadlocked(err error) bool {
 
 // Runs, contributions, people and merges meet on the same few assets, as when several pipelines finish at once.
 func TestTester2_EverythingAtOnce(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	const rounds, each = 40, 8
 	var mu sync.Mutex
@@ -237,6 +238,7 @@ func TestTester2_EverythingAtOnce(t *testing.T) {
 
 // The warning tells people to merge the old asset, which they may do while a run withdraws from it.
 func TestTester2_AMergeWhileARunWithdraws(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	const n = 150
 	failed := map[string]int{}
@@ -326,6 +328,7 @@ func TestTester2_DeletingAPipelineAnswersWithTheWarning(t *testing.T) {
 
 // A run rewrites the whole row from what it read a moment before, so a description saved within about 2 ms of that goes without an error, and with it the reason to keep the asset. Both start at the same moment here, which is the worst case.
 func TestTester2_ADescriptionSavedWhileARunWritesTheAsset(t *testing.T) {
+	t.Parallel()
 	for name, write := range map[string]func(e *wordsEnv, id string) error{
 		"one of two pipelines withdraws": func(e *wordsEnv, id string) error {
 			_, err := e.assets.Withdraw(context.Background(), id, WriterKey("p", "postgresql", ""))
@@ -337,6 +340,7 @@ func TestTester2_ADescriptionSavedWhileARunWritesTheAsset(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			e := newWordsEnv(t)
 			const n = 200
 			var all []CreateAssetInput

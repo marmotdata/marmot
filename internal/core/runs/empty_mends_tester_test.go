@@ -248,6 +248,7 @@ func TestModel_BadRunsLeaveNoTrace(t *testing.T) {
 		"a person, then zone": {"user:1", "user:1/work", "work"},
 	} {
 		t.Run(strings.ReplaceAll(name, " ", "_"), func(t *testing.T) {
+			t.Parallel()
 			bad, traces := 0, map[string]int{}
 			for seed := first; seed < first+seeds; seed++ {
 				history := plan(rand.New(rand.NewSource(int64(seed)+77)), o[0], o[1], o[2], 14) //nolint:gosec // G404: a history that can be told again

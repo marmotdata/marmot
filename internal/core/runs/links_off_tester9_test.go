@@ -12,6 +12,7 @@ import (
 
 // Links taken off stay off through a run that brings nothing new, one that brings news, a rename and a pipeline deleted and made anew.
 func TestLinksTakenOffStayOffThroughRuns(t *testing.T) {
+	t.Parallel()
 	e, db := newScheduledEnv(t)
 	in := func(text string, links ...string) CreateAssetInput {
 		out := says(text, nil)
@@ -56,6 +57,7 @@ func TestLinksTakenOffStayOffThroughRuns(t *testing.T) {
 
 // Taking links off is not news from the pipeline, so its next run, in which only a number differs, must not put its text before that of the other.
 func TestTakingLinksOffDoesNotChangeWhoseTextCounts(t *testing.T) {
+	t.Parallel()
 	e, _ := newScheduledEnv(t)
 	in := func(rows int) CreateAssetInput {
 		out := says("A", map[string]any{"row_count": rows})
@@ -72,6 +74,7 @@ func TestTakingLinksOffDoesNotChangeWhoseTextCounts(t *testing.T) {
 
 // Two sources of one rank do not take turns over their links, and the one whose text shows brings its own new links.
 func TestOnlyTheLinksOfOneOfTwoSourcesChange(t *testing.T) {
+	t.Parallel()
 	e, _ := newScheduledEnv(t)
 	send := func(id, name, text string, links ...string) string {
 		in := says(text, nil)

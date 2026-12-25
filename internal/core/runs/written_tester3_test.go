@@ -172,6 +172,7 @@ func (e *wordsEnv) tags(tag string) func(string) error {
 }
 
 func TestTester3_WritersAtOnceAreAllSeen(t *testing.T) {
+	t.Parallel()
 	const n = 60
 	t.Run("eight writers", func(t *testing.T) {
 		e := newWordsEnv(t)

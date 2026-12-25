@@ -49,6 +49,7 @@ func another() CreateAssetInput {
 
 // Kafka Connect and NiFi rank as high as Kafka and send a topic for as long as one of their flows uses it, so a flow that is gone says nothing about the topic, which the person who deleted the Kafka pipeline chose to keep.
 func TestATopicOfADeletedKafkaPipelineStaysWhenNoConnectorUsesItAnyMore(t *testing.T) {
+	t.Parallel()
 	for _, other := range []string{"kafkaconnect", "nifi"} {
 		t.Run(other, func(t *testing.T) {
 			e, db := newScheduledEnv(t)
@@ -69,6 +70,7 @@ func TestATopicOfADeletedKafkaPipelineStaysWhenNoConnectorUsesItAnyMore(t *testi
 
 // The living pipeline is told to leave the table out, by its filter, or to read another server, which says nothing about the table.
 func TestATableStaysWhenThePipelineIsToldToLeaveItOut(t *testing.T) {
+	t.Parallel()
 	for name, narrowed := range map[string]plugin.RawPluginConfig{
 		"a filter":     {"host": "db", "filter": map[string]any{"exclude": []any{"^orders$"}}},
 		"another host": {"host": "db2"},
@@ -86,6 +88,7 @@ func TestATableStaysWhenThePipelineIsToldToLeaveItOut(t *testing.T) {
 
 // Two clusters without a zone share the MRN of a topic they both have. One that no longer has it says nothing about the other's.
 func TestATopicOfAnotherClusterStays(t *testing.T) {
+	t.Parallel()
 	e, db := newScheduledEnv(t)
 	other := "mrn://asset/topic/kafka/other"
 	eu, us := plugin.RawPluginConfig{"bootstrap_servers": "eu:9092"}, plugin.RawPluginConfig{"bootstrap_servers": "us:9092"}
@@ -98,6 +101,7 @@ func TestATopicOfAnotherClusterStays(t *testing.T) {
 
 // The Temporal plugin sends a workflow type only while it ran within the lookback, 30 days by default, so one that runs each quarter is not found in between.
 func TestAWorkflowTypeThatDidNotRunLatelyStays(t *testing.T) {
+	t.Parallel()
 	e, db := newScheduledEnv(t)
 	quarter, daily := "mrn://asset/workflow/temporal/default.quarterclose", "mrn://asset/workflow/temporal/default.daily"
 	both := []CreateAssetInput{linkedAsset(quarter, "Workflow", "Temporal", nil), linkedAsset(daily, "Workflow", "Temporal", nil)}
@@ -110,6 +114,7 @@ func TestAWorkflowTypeThatDidNotRunLatelyStays(t *testing.T) {
 
 // A mention in an OpenLineage event keeps the asset, but the deleted pipeline's words are what it was kept for.
 func TestATableOnlyAnEventMentionsKeepsWhatADeletedPipelineSaid(t *testing.T) {
+	t.Parallel()
 	e, db := newScheduledEnv(t)
 	e.sends(t, living, "kept", says("A", nil))
 	e.sends(t, gone, "gone", says("B", nil))

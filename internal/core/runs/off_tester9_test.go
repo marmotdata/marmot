@@ -14,6 +14,7 @@ import (
 // These tests are by someone who did not build the change. They were written at 27186ec84.
 
 func TestATagTwoSourcesSendStaysOffBoth(t *testing.T) {
+	t.Parallel()
 	e, _ := newScheduledEnv(t)
 	with := func(text string, tags ...string) CreateAssetInput {
 		in := says(text, nil)

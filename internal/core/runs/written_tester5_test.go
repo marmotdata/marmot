@@ -72,6 +72,7 @@ func TestTester5_TakingATagOff(t *testing.T) {
 
 // Each tag is on several writers' contributions, so each removal locks several rows.
 func TestTester5_ManyTagsOffAtOnce(t *testing.T) {
+	t.Parallel()
 	const n = 100
 	e := newWordsEnv(t)
 	tags := []string{"a", "b", "c", "d", "e"}
@@ -108,6 +109,7 @@ func TestTester5_ManyTagsOffAtOnce(t *testing.T) {
 
 // A pipeline that writes while a tag comes off keeps what it sent, and so does the person.
 func TestTester5_ATagOffWhileThePipelineWrites(t *testing.T) {
+	t.Parallel()
 	const n = 100
 	e := newWordsEnv(t)
 	sent := asset.ContributionFields{Name: ptr("new name"), Type: "Table", Tags: []string{"staged"}, Metadata: map[string]any{"rows": "8"}}

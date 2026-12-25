@@ -122,6 +122,7 @@ func TestAPipelineRunsOnceAtATimeOnTwoServers(t *testing.T) {
 }
 
 func TestOnlyOneOfManyRunsAskedForAtOnceIsMade(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 	p, err := svc.CreateSchedule(ctx, "asked-at-once", "postgresql", map[string]any{}, "", true, false, false, nil)

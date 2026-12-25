@@ -146,6 +146,7 @@ func TestRunningJobStopsWhenCancelledOrItsPipelineIsDeleted(t *testing.T) {
 }
 
 func TestDeleteScheduleCancelsItsActiveRuns(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 	recorder := &cancelRecorder{}
@@ -181,6 +182,7 @@ func (c *cancelRecorder) BroadcastJobRunCancelled(run *JobRun) {
 }
 
 func TestCancelIsNeverOverwritten(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 	schedule, err := svc.CreateSchedule(ctx, "racy-"+uuid.NewString()[:8], "postgresql", map[string]interface{}{}, "", true, false, false, nil)

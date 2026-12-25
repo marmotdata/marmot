@@ -31,6 +31,7 @@ func (e *wordsEnv) ready(tags ...string) {
 }
 
 func TestTester4_TagsAddedAndRemovedAtOnce(t *testing.T) {
+	t.Parallel()
 	const n = 60
 	t.Run("one added and another removed", func(t *testing.T) {
 		e := newWordsEnv(t)

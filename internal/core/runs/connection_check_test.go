@@ -78,6 +78,7 @@ func TestConnectionTestShowsThePluginsWordsWithoutGRPCs(t *testing.T) {
 }
 
 func TestShortError(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "connection refused", ShortError("connection refused"))
 	got := ShortError("x" + strings.Repeat("é", 1<<20))
 	assert.LessOrEqual(t, len(got), maxErrorLength+len("…"))
@@ -110,6 +111,7 @@ func TestConnectionTestTimeout(t *testing.T) {
 }
 
 func TestConnectionTestSaysThatItFoundNothing(t *testing.T) {
+	t.Parallel()
 	source := fakeSource{discover: func(context.Context) (*plugin.DiscoveryResult, error) {
 		return &plugin.DiscoveryResult{Assets: []asset.Asset{named("orders", "Table")}}, nil
 	}}

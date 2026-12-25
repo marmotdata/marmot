@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -589,9 +590,13 @@ func size(name string, otherwise int) int {
 func TestModel_WhatMustBeInTheCatalog(t *testing.T) {
 	t.Parallel()
 	seeds, steps, first := size("NOTREAD_SEEDS", 4), size("NOTREAD_STEPS", 40), size("NOTREAD_FIRST", 1)
-	runs, unread, masked, longer := 0, 0, 0, 0
+	var runs, unread, masked, longer atomic.Int64
+	t.Cleanup(func() {
+		t.Logf("%d runs that held, %d with unread parts, %d links taken for moved, %d assets kept longer than needed", runs.Load(), unread.Load(), masked.Load(), longer.Load())
+	})
 	for seed := first; seed < first+seeds; seed++ {
 		t.Run(fmt.Sprintf("seed %d", seed), func(t *testing.T) {
+			t.Parallel()
 			//nolint:gosec // A seeded model has to repeat itself.
 			m := &model{t: t, e: newTrial(t), r: rand.New(rand.NewSource(int64(seed))), catalog: map[string]bool{}, edges: map[[2]string]bool{}, docs: map[[2]string]bool{}, mrns: map[string]string{}, next: 20}
 			home := newCluster("cluster/c", "storage/nas", 1)
@@ -626,8 +631,10 @@ func TestModel_WhatMustBeInTheCatalog(t *testing.T) {
 			var left int
 			require.NoError(t, m.e.pool.QueryRow(context.Background(), "SELECT count(*) FROM assets").Scan(&left))
 			require.Zero(t, left, "destroying the pipelines leaves nothing behind")
-			runs, unread, masked, longer = runs+m.runs, unread+m.unread, masked+m.masked, longer+m.longer
+			runs.Add(int64(m.runs))
+			unread.Add(int64(m.unread))
+			masked.Add(int64(m.masked))
+			longer.Add(int64(m.longer))
 		})
 	}
-	t.Logf("%d runs that held, %d with unread parts, %d links taken for moved, %d assets kept longer than needed", runs, unread, masked, longer)
 }

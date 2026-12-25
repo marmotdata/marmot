@@ -134,6 +134,7 @@ func TestTesterTheFilterDoesNotHideWhatWasKept(t *testing.T) {
 
 // What the test shows goes through no redaction, unlike a run's warnings.
 func TestTesterAConnectionTestNamesOnlyTheHolder(t *testing.T) {
+	t.Parallel()
 	source := fakeSource{discover: func(context.Context) (*plugin.DiscoveryResult, error) { return shopResult(false), nil }}
 	meta := pluginsdk.Meta{AssetSchemas: []pluginsdk.AssetSchema{{DisplayName: "Table"}}}
 	got := TestConnection(context.Background(), meta, source, plugin.RawPluginConfig{"password": "shop"}, 0)

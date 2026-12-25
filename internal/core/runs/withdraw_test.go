@@ -109,6 +109,7 @@ func TestProcessEntities_StoresTheDocumentationARunSends(t *testing.T) {
 }
 
 func TestProcessEntities_LeavesUnchangedDocumentationUntouched(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	source := documentationSource(e.pipeline, "postgresql", "readme")
 	docs := []DocumentationInput{{AssetMRN: "mrn://table/postgresql/orders", Type: "readme", Content: "# Orders"}}

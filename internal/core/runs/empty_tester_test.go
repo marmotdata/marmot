@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -612,9 +613,13 @@ func TestModel_NothingTheSourceStillHasIsLost(t *testing.T) {
 		seeds = n
 	}
 	first, _ := strconv.Atoi(os.Getenv("EMPTY_FIRST"))
-	runsDone, lostRuns, exempt, keptSeen := 0, 0, 0, 0
+	var runsDone, lostRuns, exempt, keptSeen atomic.Int64
+	t.Cleanup(func() {
+		t.Logf("%d runs, %d with something unread, %d with a warning; %d assets lost after they moved into a holder that was not read", runsDone.Load(), lostRuns.Load(), keptSeen.Load(), exempt.Load())
+	})
 	for seed := range seeds {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			t.Parallel()
 			r := rand.New(rand.NewSource(int64(seed) + int64(first) + 1)) //nolint:gosec // G404: a history that can be told again
 			e := newLossEnv(t)
 			w := &world{in: map[string]map[string]bool{}}
@@ -707,7 +712,7 @@ func TestModel_NothingTheSourceStillHasIsLost(t *testing.T) {
 				}
 				before := e.here(t, w.names()...)
 				resp := e.go_(t, lossRun{pipeline: rd.pipeline, status: status}, s)
-				runsDone++
+				runsDone.Add(1)
 				var failing []string
 				for h, f := range fails {
 					if f {
@@ -717,10 +722,10 @@ func TestModel_NothingTheSourceStillHasIsLost(t *testing.T) {
 				sort.Strings(failing)
 				note("%s reads, failing %q, status %s -> removed %d warnings %q", rd.pipeline, failing, status, len(resp.StaleEntitiesRemoved), resp.Warnings)
 				if len(failing) > 0 {
-					lostRuns++
+					lostRuns.Add(1)
 				}
 				if len(resp.Warnings) > 0 {
-					keptSeen++
+					keptSeen.Add(1)
 				}
 				for n := range found {
 					delete(said, n)
@@ -760,7 +765,7 @@ func TestModel_NothingTheSourceStillHasIsLost(t *testing.T) {
 						continue
 					}
 					if gapped(n) {
-						exempt++
+						exempt.Add(1)
 						continue
 					}
 					t.Fatalf("%s is lost\n%s", n, strings.Join(history, "\n"))
@@ -818,5 +823,4 @@ func TestModel_NothingTheSourceStillHasIsLost(t *testing.T) {
 			require.ElementsMatch(t, want, left, "rubbish or a loss\n%s", strings.Join(history, "\n"))
 		})
 	}
-	t.Logf("%d runs, %d with something unread, %d with a warning; %d assets lost after they moved into a holder that was not read", runsDone, lostRuns, keptSeen, exempt)
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -25,7 +26,10 @@ import (
 // This file uses nothing of the change itself, so it also compiles on the release before it: SQL_RELEASE_BINARY is a test binary built there, which TestSQLTester_Model runs for the runs made after going back.
 
 // sqlHeard notes which fields of which asset people and agents are told of.
-type sqlHeard struct{ people, agents []sqlToldOf }
+type sqlHeard struct {
+	mu             sync.Mutex
+	people, agents []sqlToldOf
+}
 
 type sqlToldOf struct {
 	Name   string
@@ -33,11 +37,15 @@ type sqlToldOf struct {
 }
 
 func (o *sqlHeard) OnAssetUpdated(_ context.Context, a *asset.Asset, _ string, fields []string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
 	o.people = append(o.people, sqlToldOf{*a.Name, fields})
 }
 func (o *sqlHeard) OnAssetDeleted(context.Context, *asset.Asset) {}
 func (o *sqlHeard) AssetCreated(context.Context, *asset.Asset)   {}
 func (o *sqlHeard) AssetUpdated(_ context.Context, a *asset.Asset, fields []string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
 	o.agents = append(o.agents, sqlToldOf{*a.Name, fields})
 }
 func (o *sqlHeard) AssetDeleted(context.Context, *asset.Asset) {}

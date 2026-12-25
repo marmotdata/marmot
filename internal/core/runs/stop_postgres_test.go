@@ -169,6 +169,7 @@ func TestAStoppedServerLetsAWriteFinishAndTheNextRunMendsOneItCuts(t *testing.T)
 }
 
 func TestWhatARunCutShortWroteIsPutBackByTheNext(t *testing.T) {
+	t.Parallel()
 	const mrn = "mrn://asset/table/postgresql/"
 	for _, tc := range []struct{ name, before, after string }{{"same name", "orders", "orders"}, {"renamed", "a-orders", "z-orders"}, {"renamed the other way", "z-orders", "a-orders"}} {
 		for _, status := range []plugin.RunStatus{plugin.StatusFailed, plugin.StatusCancelled} {
@@ -202,6 +203,7 @@ func (e *docsTestEnv) cutShort(t *testing.T, owner string, status plugin.RunStat
 }
 
 func TestARunNeverRemovesWhatAnotherOwnersFailedRunWrote(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	named := func(name string) []CreateAssetInput {
 		mrn := "mrn://asset/table/postgresql/" + name
@@ -214,6 +216,7 @@ func TestARunNeverRemovesWhatAnotherOwnersFailedRunWrote(t *testing.T) {
 }
 
 func TestTheTermsOfARunCutShortGoWithTheNext(t *testing.T) {
+	t.Parallel()
 	f := newGlossaryFixture(t)
 	f.mustRun(t, "glossary", "glossaryfile", batch{terms: terms("Revenue")})
 	ctx, cut := context.WithCancel(t.Context())
@@ -271,6 +274,7 @@ func (r cutAfter) AddCheckpoint(ctx context.Context, run string, c *plugin.RunCh
 }
 
 func TestAWriteThatIsCutStopsBetweenTwoEntitiesAndNeverCountsAsDone(t *testing.T) {
+	t.Parallel()
 	mrns := []string{"mrn://asset/table/postgresql/a", "mrn://asset/table/postgresql/b", "mrn://asset/table/postgresql/c"}
 	var assets []CreateAssetInput
 	for i := range mrns {
@@ -295,6 +299,7 @@ func TestAWriteThatIsCutStopsBetweenTwoEntitiesAndNeverCountsAsDone(t *testing.T
 }
 
 func TestWhatARunCutShortWroteIsRememberedWhileTheSourceIsAway(t *testing.T) {
+	t.Parallel()
 	e := newDocsTestEnv(t)
 	named := func(names ...string) (assets []CreateAssetInput) {
 		for _, name := range names {

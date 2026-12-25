@@ -46,6 +46,7 @@ func (e *attachEnv) sends(t *testing.T, owner, name string, in CreateAssetInput)
 }
 
 func TestTwoSourcesThatSayTheSameEveryDayDoNotTakeTurns(t *testing.T) {
+	t.Parallel()
 	for _, other := range []string{"schedule:" + gonePipeline, byHand} {
 		e, _ := newScheduledEnv(t)
 		e.sends(t, "schedule:"+keptPipeline, "kept", says("A", nil))
@@ -59,6 +60,7 @@ func TestTwoSourcesThatSayTheSameEveryDayDoNotTakeTurns(t *testing.T) {
 
 // A dbt project that installs another one as a package holds its models too, and says of them what the release it installed said. On Snowflake, BigQuery and Redshift the catalog of each holds a row count, which is new every day, so each run is a change and the page shows the other's words after every run.
 func TestARowCountIsNoNewWord(t *testing.T) {
+	t.Parallel()
 	e, _ := newScheduledEnv(t)
 	day := func(project string, rows int) CreateAssetInput {
 		return says(project, map[string]any{"stat_row_count": rows})
@@ -73,6 +75,7 @@ func TestARowCountIsNoNewWord(t *testing.T) {
 
 // Before facts had a day, a run that found nothing new left alone what people had changed. Now the day of a passing test writes the source's words again, and with them the tag somebody took off the table the day before.
 func TestATagSomebodyTookOffStaysOffOnTheNextDayATestPasses(t *testing.T) {
+	t.Parallel()
 	e, db := newScheduledEnv(t)
 	on := func(day string) CreateAssetInput {
 		in := says("A", map[string]any{"unique_keys": []any{map[string]any{"columns": []any{"id"}, "source": "dbt", "tested": day}}})
@@ -98,6 +101,7 @@ func TestATagSomebodyTookOffStaysOffOnTheNextDayATestPasses(t *testing.T) {
 }
 
 func TestRunsAtOnceWhileOneIsRenamedAndOneDeleted(t *testing.T) {
+	t.Parallel()
 	for range 5 {
 		e, db := newScheduledEnv(t)
 		e.sends(t, "schedule:"+keptPipeline, "kept", says("A", nil))

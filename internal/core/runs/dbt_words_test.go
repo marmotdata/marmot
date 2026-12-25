@@ -21,6 +21,7 @@ func warehouseTable(comment string) CreateAssetInput {
 }
 
 func TestWhatPeopleWroteShowsOnTheWarehousesTable(t *testing.T) {
+	t.Parallel()
 	env, _ := newWrittenEnv(t)
 	shown := func() string { return *env.find(t, warehouseOrders).Description }
 	env.run(t, "warehouse", []CreateAssetInput{warehouseTable("")}, nil)
@@ -32,6 +33,7 @@ func TestWhatPeopleWroteShowsOnTheWarehousesTable(t *testing.T) {
 }
 
 func TestACommentInTheDatabaseShowsOnItsTable(t *testing.T) {
+	t.Parallel()
 	env, _ := newWrittenEnv(t)
 	env.run(t, "warehouse", []CreateAssetInput{warehouseTable("Closed each night")}, nil)
 	assert.Equal(t, "Closed each night", *env.find(t, warehouseOrders).Description)
@@ -39,6 +41,7 @@ func TestACommentInTheDatabaseShowsOnItsTable(t *testing.T) {
 
 // Catalogs from before made-up descriptions were told apart hold them, and nothing about the sources need change for years.
 func TestAnUnchangedRunMendsADescriptionThatWasMadeUp(t *testing.T) {
+	t.Parallel()
 	env, _ := newWrittenEnv(t)
 	table := []CreateAssetInput{warehouseTable("Closed each night")}
 	env.run(t, "warehouse", table, nil)
@@ -51,6 +54,7 @@ func TestAnUnchangedRunMendsADescriptionThatWasMadeUp(t *testing.T) {
 }
 
 func TestANewDayIsKeptAndIsNoChange(t *testing.T) {
+	t.Parallel()
 	env, _ := newWrittenEnv(t)
 	env.run(t, "core", []CreateAssetInput{ordersOf("core", "2026-12-20")}, nil)
 	before := env.find(t, warehouseOrders)

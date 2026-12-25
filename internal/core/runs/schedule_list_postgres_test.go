@@ -9,6 +9,7 @@ import (
 )
 
 func TestSearchSchedulesFiltersAndCounts(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 

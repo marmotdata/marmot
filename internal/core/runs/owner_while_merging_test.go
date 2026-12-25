@@ -13,6 +13,7 @@ import (
 
 // A merge holds its assets and then moves their owners, so an owner that was written before it waited for the asset stood in the merge's way while it waited for the merge.
 func TestAnOwnerAddedWhileItsAssetIsHeld(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"))
 	id := e.find(*whTable("old").MRN).ID
@@ -32,6 +33,7 @@ func TestAnOwnerAddedWhileItsAssetIsHeld(t *testing.T) {
 }
 
 func TestAnOwnerOfAnAssetThatIsGoneIsRefused(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	assert.ErrorIs(t, e.teams.AddAssetOwner(t.Context(), "gone", team.OwnerTypeUser, anaID), team.ErrOwnerNotFound)
 }

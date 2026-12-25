@@ -33,6 +33,7 @@ func ordersOf(project, day string) CreateAssetInput {
 
 // Two dbt projects of one warehouse are ordinary: one builds a table, the other reads it as a source. Before facts a daily run changed nothing. Now the day of the last test is in what each says, so each run writes the asset anew and the last project to run takes the description, the columns, the owner and the keys from the other.
 func TestTwoDbtProjectsOfOneTableDoNotTakeItsWordsFromEachOtherEveryDay(t *testing.T) {
+	t.Parallel()
 	env, _ := newWrittenEnv(t)
 	env.run(t, "core", []CreateAssetInput{ordersOf("core", "2026-12-20")}, nil)
 	env.run(t, "bi", []CreateAssetInput{ordersOf("bi", "2026-12-20")}, nil)
@@ -63,6 +64,7 @@ func movedView(kind string) (old, now CreateAssetInput) {
 }
 
 func TestADuplicateOfTheWarehousesViewGoesWhenDbtFindsTheViewItself(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"table", "materialized-view"} {
 		t.Run(kind, func(t *testing.T) {
 			env, _ := newWrittenEnv(t)
@@ -82,6 +84,7 @@ func TestADuplicateOfTheWarehousesViewGoesWhenDbtFindsTheViewItself(t *testing.T
 }
 
 func TestAnAssetMovedToAnotherTypeIsOfThatType(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"table", "materialized-view"} {
 		t.Run(kind, func(t *testing.T) {
 			env, _ := newWrittenEnv(t)

@@ -39,6 +39,7 @@ func tableWith(comment, key string) CreateAssetInput {
 }
 
 func TestARenamedPipelineIsTheSameWriter(t *testing.T) {
+	t.Parallel()
 	env, _ := newScheduledEnv(t)
 	env.runOf(t, keptPipeline, "kept", tableWith("before", "dropped"))
 	env.runOf(t, keptPipeline, "renamed", tableWith("after", "added"))
@@ -50,6 +51,7 @@ func TestARenamedPipelineIsTheSameWriter(t *testing.T) {
 }
 
 func TestADeletedPipelineRanksLastFromTheNextRunOfAnother(t *testing.T) {
+	t.Parallel()
 	env, db := newScheduledEnv(t)
 	env.runOf(t, keptPipeline, "kept", tableWith("kept", "here"))
 	env.runOf(t, gonePipeline, "gone", tableWith("gone", "there"))
@@ -70,6 +72,7 @@ func TestADeletedPipelineRanksLastFromTheNextRunOfAnother(t *testing.T) {
 
 // Deleting a pipeline and keeping its assets must not empty them, even where the source that stays outranks it.
 func TestWhatADeletedPipelineSaidStaysUntilAnotherSaysIt(t *testing.T) {
+	t.Parallel()
 	env, db := newScheduledEnv(t)
 	comment := func(text string, tags ...string) CreateAssetInput {
 		in := warehouseTable(text)
@@ -103,6 +106,7 @@ func TestWhatADeletedPipelineSaidStaysUntilAnotherSaysIt(t *testing.T) {
 }
 
 func TestAPipelineMadeAnewUnderItsNameReplacesTheOldOne(t *testing.T) {
+	t.Parallel()
 	env, db := newScheduledEnv(t)
 	env.runOf(t, gonePipeline, "shop", tableWith("before", "dropped"))
 	_, err := db.Exec(t.Context(), `DELETE FROM ingestion_schedules WHERE id = $1`, gonePipeline)
@@ -116,6 +120,7 @@ func TestAPipelineMadeAnewUnderItsNameReplacesTheOldOne(t *testing.T) {
 
 // Metadata an ordinary run renews all the time takes nothing from another source, while a word does.
 func TestOnlyWordsTakeOver(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		key         string
 		before, now any
@@ -145,6 +150,7 @@ func TestOnlyWordsTakeOver(t *testing.T) {
 }
 
 func TestAnotherSourceTakesOverFromOneThatIsSilent(t *testing.T) {
+	t.Parallel()
 	env, db := newScheduledEnv(t)
 	env.runOf(t, keptPipeline, "kept", tableWith("kept", "here"))
 	env.runOf(t, gonePipeline, "gone", tableWith("silent", "there"))
@@ -167,6 +173,7 @@ func TestAnotherSourceTakesOverFromOneThatIsSilent(t *testing.T) {
 }
 
 func TestLineageSomebodyDrewComesAlong(t *testing.T) {
+	t.Parallel()
 	env, _ := newWrittenEnv(t)
 	old, now := movedView("table")
 	native := now

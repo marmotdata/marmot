@@ -20,6 +20,7 @@ func (e *attachEnv) untag(t *testing.T, tag string) {
 }
 
 func TestATagSomebodyTookOffStaysOffWhileTheSourceSendsIt(t *testing.T) {
+	t.Parallel()
 	env, _ := newScheduledEnv(t)
 	tags := func() []string { return env.find(t, warehouseOrders).Tags }
 	env.runOf(t, keptPipeline, "kept", tagged("one", "daily", "finance"))
@@ -42,6 +43,7 @@ func TestATagSomebodyTookOffStaysOffWhileTheSourceSendsIt(t *testing.T) {
 
 // Earlier releases took the tag out of the source's words without a note, so a run that says the same tells it from what is missing.
 func TestATagTakenOffBeforeItWasNotedStaysOff(t *testing.T) {
+	t.Parallel()
 	env, db := newScheduledEnv(t)
 	on := func(day, comment string) CreateAssetInput {
 		in := tagged(comment, "daily", "finance")
@@ -59,6 +61,7 @@ func TestATagTakenOffBeforeItWasNotedStaysOff(t *testing.T) {
 }
 
 func TestATagSomebodyTookOffStaysOffWhenTheAssetMoves(t *testing.T) {
+	t.Parallel()
 	env, _ := newWrittenEnv(t)
 	old, now := movedView("table")
 	old.Tags, now.Tags = []string{"daily", "finance"}, []string{"daily", "finance"}
@@ -77,6 +80,7 @@ func TestATagSomebodyTookOffStaysOffWhenTheAssetMoves(t *testing.T) {
 }
 
 func TestATermSomebodyTookOffStaysOffUntilSomebodyLinksItAgain(t *testing.T) {
+	t.Parallel()
 	env, db := newScheduledEnv(t)
 	const term, ana = "00000000-0000-0000-0000-0000000000dd", "00000000-0000-0000-0000-000000000001"
 	_, err := db.Exec(t.Context(), `INSERT INTO glossary_terms (id, name, definition) VALUES ($1, 'Order', 'An order')`, term)

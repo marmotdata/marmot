@@ -10,6 +10,7 @@ import (
 
 // A pipeline that is renamed, or deleted and made again under another name, writes as someone new, and what it wrote under the old name stays. It is the only one that still reads the table, so the page shows what it reads now and not what the old name last read.
 func TestARenamedPipelineShowsWhatItReadsNow(t *testing.T) {
+	t.Parallel()
 	env, _ := newWrittenEnv(t)
 	reads := func(comment, columns string) []CreateAssetInput {
 		in := warehouseTable(comment)

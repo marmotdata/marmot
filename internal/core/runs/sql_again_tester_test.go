@@ -72,6 +72,7 @@ func TestSQLTester_AnUnusualTextIsNotAChange(t *testing.T) {
 	for name, sql := range texts {
 		for _, language := range []*string{nil, new("sql"), new("")} {
 			t.Run(fmt.Sprintf("%s/%v", name, language), func(t *testing.T) {
+				t.Parallel()
 				e := newSQLTester(t)
 				r := twoDatabases().with("shop", "a", seen{sql, 1}).sent("")
 				for i := range r.Assets {
@@ -131,6 +132,7 @@ func TestSQLTester_AnUnreadRunDoesNotMakeItsOlderTextTheLatest(t *testing.T) {
 
 // Another writer is between reading what is on record and writing the asset while the SQL is taken off. What it writes was read before, and nobody has it on record any more.
 func TestSQLTester_SQLTakenOffBesideAnotherWriteStaysOff(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, off := range map[string]func(*testing.T, *sqlTester, string){
 		"by a run": func(t *testing.T, e *sqlTester, _ string) {
@@ -171,6 +173,7 @@ func TestSQLTester_SQLTakenOffBesideAnotherWriteStaysOff(t *testing.T) {
 
 // Every way of writing to one asset at once. No call may fail, and at rest the asset shows what is on record.
 func TestSQLTester_TakingSQLOffAtTheSameTime(t *testing.T) {
+	t.Parallel()
 	e := newSQLTester(t)
 	ctx := context.Background()
 	e.run(t, twoDatabases())
@@ -290,6 +293,7 @@ func TestSQLTester_AnUnreadRunBelowAnotherTextKeepsItsOwn(t *testing.T) {
 
 // One pipeline stores newer texts while the other can't read the views. No text may go, and the next run of the first leaves the newest everywhere.
 func TestSQLTester_AnUnreadRunBesideOneThatReads(t *testing.T) {
+	t.Parallel()
 	e := newSQLTester(t)
 	const count = 120
 	all := func(pipeline, sql string) oneRun {

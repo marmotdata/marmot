@@ -233,6 +233,7 @@ func TestTester_WordsOutliveEveryWayOfWithdrawing(t *testing.T) {
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			e := newWordsEnv(t)
 			route.first(e)
 			ids := map[string]string{}
@@ -419,6 +420,7 @@ func TestTester_WhatNobodyWroteOnGoes(t *testing.T) {
 }
 
 func TestTester_TwoPipelinesThatStopAtOnceLeaveNothing(t *testing.T) {
+	t.Parallel()
 	e := newWordsEnv(t)
 	const n = 200
 	var all []CreateAssetInput

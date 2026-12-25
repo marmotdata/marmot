@@ -75,6 +75,7 @@ func TestARunGoesOnWithTheAssetItsOwnWasMergedInto(t *testing.T) {
 
 // What a person is still writing over an earlier note, or over a rule's link, when the merge begins is on the asset that is kept too, or they are told it was not saved.
 func TestSavingOverAnEarlierWordAsAMergeBegins(t *testing.T) {
+	t.Parallel()
 	const late = "00000000-0000-0000-0000-00000000aaaa"
 	for name, c := range map[string]struct {
 		before, again func(e *wordsEnv, id string) error

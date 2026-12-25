@@ -315,6 +315,7 @@ func TestSQLTester_AnOwnersFirstRunIsSilentAboutSQL(t *testing.T) {
 					continue // known to known is told of
 				}
 				t.Run(name+"/"+what+"/"+upgrade, func(t *testing.T) {
+					t.Parallel()
 					e := newSQLTester(t)
 					zone := ""
 					first1 := twoDatabases().sent("")
@@ -372,6 +373,7 @@ func TestSQLTester_OthersSQLStays(t *testing.T) {
 	for name, w := range writers {
 		for how, upgraded := range map[string]bool{"first after the upgrade": true, "later": false} {
 			t.Run(name+"/"+how, func(t *testing.T) {
+				t.Parallel()
 				e := newSQLTester(t)
 				before := twoDatabases().with("shop", "a", seen{"", 1})
 				e.run(t, before)
@@ -522,10 +524,12 @@ func TestSQLTester_UnreadPartsAndEmptyRunsBetween(t *testing.T) {
 
 // A database that refuses a write must not make the run forget or lose anything, and the next run catches up.
 func TestSQLTester_AWriteThatFails(t *testing.T) {
+	t.Parallel()
 	for _, table := range []string{"assets", "asset_contributions"} {
 		for what, now := range map[string]seen{"changed": {"select 10", 1}, "gone": {"", 1}, "changed, more rows": {"select 10", 2}} {
 			for how, upgraded := range map[string]bool{"first after the upgrade": true, "later": false} {
 				t.Run(table+"/"+what+"/"+how, func(t *testing.T) {
+					t.Parallel()
 					e := newSQLTester(t)
 					e.run(t, twoDatabases())
 					if upgraded {
@@ -617,8 +621,10 @@ func TestSQLTester_AnotherWritersSourcesDoNotBringOldSQLBack(t *testing.T) {
 
 // The same with whole runs and no help: two pipelines read the same views while one stores new SQL.
 func TestSQLTester_RunsAtTheSameTime(t *testing.T) {
+	t.Parallel()
 	for name, sources := range map[string][]asset.AssetSource{"without sources": nil, "with sources": {{Name: "Proxmox"}}} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			e := newSQLTester(t)
 			ctx := context.Background()
 			big := func(sql string, rows int) source {
@@ -664,6 +670,7 @@ func TestSQLTester_RunsAtTheSameTime(t *testing.T) {
 
 // StoreSQL beside tags, OpenLineage and another pipeline on one asset: nothing on record is lost and the asset is the merge of it.
 func TestSQLTester_WritersOfOneAssetAtTheSameTime(t *testing.T) {
+	t.Parallel()
 	e := newSQLTester(t)
 	ctx := context.Background()
 	e.run(t, twoDatabases())
@@ -716,6 +723,7 @@ func TestSQLTester_WritersOfOneAssetAtTheSameTime(t *testing.T) {
 
 // Taking a pipeline's SQL off beside a person who writes some.
 func TestSQLTester_APersonWritesSQLWhileARunTakesItsOwnOff(t *testing.T) {
+	t.Parallel()
 	e := newSQLTester(t)
 	ctx := context.Background()
 	all := source{"shop": {"keeps": {"select 0", 1}}}

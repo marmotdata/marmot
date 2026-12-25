@@ -8,6 +8,7 @@ import (
 )
 
 func TestChecksTables(t *testing.T) {
+	t.Parallel()
 	on, off := true, false
 	assert.True(t, (&Schedule{Queryable: true}).ChecksTables(), "nobody chose")
 	assert.False(t, (&Schedule{}).ChecksTables(), "the default opens no source")
@@ -18,6 +19,7 @@ func TestChecksTables(t *testing.T) {
 
 // Two people save a pipeline at once: what one read before the other switched the counting off must not switch it on again.
 func TestSwitchedOffStaysOffWhenAnOlderCopyIsSaved(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 	config, off := map[string]any{}, false

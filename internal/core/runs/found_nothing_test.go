@@ -7,6 +7,7 @@ import (
 )
 
 func TestWithNothing(t *testing.T) {
+	t.Parallel()
 	const filter, zones = "The pipeline's filter leaves out every asset Marmot found (1): check its patterns.", "Runs of this pipeline in another zone still keep assets"
 	links, assets := emptiedWarning(0, nil), emptiedWarning(2, nil)
 	for name, c := range map[string]struct {

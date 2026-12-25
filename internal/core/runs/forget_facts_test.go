@@ -9,6 +9,7 @@ import (
 )
 
 func TestWhatWasCountedGoesWithTheSwitch(t *testing.T) {
+	t.Parallel()
 	repo, ctx := newPostgresRepo(t)
 	svc := NewScheduleService(repo)
 	on, off := true, false

@@ -10,6 +10,7 @@ import (
 
 // People's words, tags and follows on the asset a view was filed as before come along to the view.
 func TestWhatPeopleDidOnTheDuplicateComesAlong(t *testing.T) {
+	t.Parallel()
 	env, _ := newWrittenEnv(t)
 	old, now := movedView("table")
 	native := now
@@ -33,6 +34,7 @@ func TestWhatPeopleDidOnTheDuplicateComesAlong(t *testing.T) {
 
 // Whoever follows the old asset follows the view from then on, and a data product keeps it.
 func TestWhoFollowsTheDuplicateFollowsTheView(t *testing.T) {
+	t.Parallel()
 	for what, put := range map[string]string{
 		"a follower":     `WITH u AS (INSERT INTO users (id, name, username) VALUES (gen_random_uuid(), 'Ana', 'ana') RETURNING id) INSERT INTO asset_subscriptions (asset_id, user_id) SELECT $1, id FROM u`,
 		"a data product": `WITH p AS (INSERT INTO data_products (name) VALUES ('Sales') RETURNING id) INSERT INTO data_product_memberships (data_product_id, asset_id, source) SELECT id, $1, 'manual' FROM p`,
@@ -57,6 +59,7 @@ func TestWhoFollowsTheDuplicateFollowsTheView(t *testing.T) {
 
 // Another source that describes the old asset makes it something of its own, so it is neither merged nor warned of.
 func TestAnAssetAnotherSourceDescribesIsNotTakenIn(t *testing.T) {
+	t.Parallel()
 	env, _ := newWrittenEnv(t)
 	old, now := movedView("table")
 	native := now

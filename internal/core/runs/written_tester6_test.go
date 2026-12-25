@@ -35,6 +35,7 @@ func (e *wordsEnv) blocked(n int, within time.Duration) bool {
 
 // A person saves on the asset that is kept while the other is merged into it: both must go through, whatever the moment.
 func TestTester6_SavingOnTheKeptAssetDuringAMerge(t *testing.T) {
+	t.Parallel()
 	note := func(e *wordsEnv, id string, terms *[]string) error {
 		return e.columns.SetFieldAnnotation(context.Background(), id, assetdetail.FieldAnnotationInput{Path: "total", Description: ptr("In pence"), TermIDs: terms}, "ana")
 	}
@@ -151,6 +152,7 @@ func stressRounds(t *testing.T, usual int) int {
 
 // Everything that locks an asset meets on two assets that are merged both ways.
 func TestTester6_TwoAssetsMergedBothWaysWhileAllElseWrites(t *testing.T) {
+	t.Parallel()
 	// The lock this test was written for failed about one round in eight. For the full number: MARMOT_TEST_STRESS_ROUNDS=300 go test -run TwoAssetsMergedBothWays ./internal/core/runs
 	rounds := stressRounds(t, 40)
 	type op struct {
@@ -197,6 +199,7 @@ func TestTester6_TwoAssetsMergedBothWaysWhileAllElseWrites(t *testing.T) {
 		{"with merges and tags", append(slices.Clone(quiet), tag), true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			e := newWordsEnv(t)
 			x := &index{e: e, rows: map[string]string{}}
 			e.assets.SetSearchObserver(x)

@@ -156,6 +156,7 @@ func TestSQL_TheFirstRunAfterAnUpgradeSaysNothing(t *testing.T) {
 
 // A row count that changes with every run makes the asset updated, which must not carry the SQL along.
 func TestSQL_TheFirstRunAfterAnUpgradeSaysNothingBesideOtherChanges(t *testing.T) {
+	t.Parallel()
 	e := newSQLEnv(t)
 	counted := func(rows int, sql string) harvest {
 		h := sqlShop(map[string]string{"a": sql})
@@ -337,6 +338,7 @@ func TestSQL_AnUnreadPartRemembersIt(t *testing.T) {
 }
 
 func TestSQL_GoingBackARelease(t *testing.T) {
+	t.Parallel()
 	e := newSQLEnv(t)
 	e.run(t, sqlShop(map[string]string{"a": "select 1"}))
 	var fields []string
