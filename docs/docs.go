@@ -2656,7 +2656,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. The asset response carries the same list as field_annotations.",
+                "description": "Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. With them come the columns that Marmot treats as personal data and what it counted, both of which go by the markers. The asset response carries the same, the list as field_annotations.",
                 "produces": [
                     "application/json"
                 ],
@@ -3980,6 +3980,142 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/AssetSummaryResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/assets/table-facts/{id}/{line}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Takes back that a line of a table was turned off, by its id in table_facts.turned_off. Returns what is told now.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assets"
+                ],
+                "summary": "Turn on again what Marmot counted",
+                "operationId": "putAssetsTableFactsIDLine",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The id of the line",
+                        "name": "line",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TableFactsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Turns off one line that Marmot counted of a table: a column_facts or joins entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assets"
+                ],
+                "summary": "Turn off what Marmot counted",
+                "operationId": "deleteAssetsTableFactsIDLine",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The id of the line",
+                        "name": "line",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TableFactsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "500": {
@@ -17191,6 +17327,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Leave out what Marmot ran by itself, such as counting what a table holds",
+                        "name": "without_marmot",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Only queries started at or after this time (RFC 3339)",
                         "name": "from",
@@ -17305,6 +17447,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Comma-separated clients",
                         "name": "client",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Leave out what Marmot ran by itself",
+                        "name": "without_marmot",
                         "in": "query"
                     },
                     {
@@ -26245,6 +26393,13 @@ const docTemplate = `{
                 "parent_mrn": {
                     "type": "string"
                 },
+                "personal_columns": {
+                    "description": "PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PersonalColumn"
+                    }
+                },
                 "popularity": {
                     "description": "Popularity is a level from 0 to 4 from the asset's views over the last 30 days.",
                     "type": "integer"
@@ -26291,6 +26446,14 @@ const docTemplate = `{
                 "stale": {
                     "description": "Stale is true when the pipeline that refreshes the asset has missed more than two runs' worth of time.",
                     "type": "boolean"
+                },
+                "table_facts": {
+                    "description": "TableFacts is what else is known of a table: the keys its source declares, the lines people turned off and why nothing was counted.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/TableFacts"
+                        }
+                    ]
                 },
                 "tags": {
                     "type": "array",
@@ -28120,6 +28283,10 @@ const docTemplate = `{
                 },
                 "empty": {
                     "type": "integer"
+                },
+                "id": {
+                    "description": "ID names the line for turning it off.",
+                    "type": "string"
                 },
                 "other_values": {
                     "type": "integer"
@@ -30978,6 +31145,28 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/FieldAnnotation"
                     }
+                },
+                "column_facts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ColumnFact"
+                    }
+                },
+                "joins": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/KnownJoin"
+                    }
+                },
+                "personal_columns": {
+                    "description": "PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PersonalColumn"
+                    }
+                },
+                "table_facts": {
+                    "$ref": "#/definitions/TableFacts"
                 }
             }
         },
@@ -32556,8 +32745,15 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "id": {
+                    "description": "ID names the line for turning it off.",
+                    "type": "string"
+                },
                 "seen": {
                     "type": "boolean"
+                },
+                "seen_in": {
+                    "type": "string"
                 },
                 "source": {
                     "type": "string"
@@ -32574,6 +32770,13 @@ const docTemplate = `{
                 },
                 "to_mrn": {
                     "type": "string"
+                },
+                "values": {
+                    "description": "Values is how many different values the columns had, ValuesFound how many of them the other table has, and SeenIn where people's SQL has the join, for who may view that.",
+                    "type": "integer"
+                },
+                "values_found": {
+                    "type": "integer"
                 },
                 "why": {
                     "description": "Why says in a few words what it rests on.",
@@ -33973,6 +34176,25 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "resource_type": {
+                    "type": "string"
+                }
+            }
+        },
+        "PersonalColumn": {
+            "type": "object",
+            "properties": {
+                "by": {
+                    "description": "By is name, label for a tag or a glossary term, description, or field for one that is in or above it.",
+                    "type": "string",
+                    "enum": [
+                        "name",
+                        "label",
+                        "description",
+                        "field"
+                    ]
+                },
+                "path": {
+                    "description": "Path is the column's dotted path, such as customer.email.",
                     "type": "string"
                 }
             }
@@ -37065,6 +37287,121 @@ const docTemplate = `{
                 },
                 "size_bytes": {
                     "type": "integer"
+                }
+            }
+        },
+        "TableFactTurnedOff": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "type": "string"
+                },
+                "columns": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
+        "TableFacts": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "description": "Key is the columns of the primary key, and KeyEnforced whether the source keeps it from repeating and does not only write it down.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "key_enforced": {
+                    "type": "boolean"
+                },
+                "references": {
+                    "description": "References are the foreign keys the source declares.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TableReference"
+                    }
+                },
+                "turned_off": {
+                    "description": "TurnedOff are the lines somebody said are not right, which nobody is told any more.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TableFactTurnedOff"
+                    }
+                },
+                "uncounted": {
+                    "$ref": "#/definitions/TableUncounted"
+                }
+            }
+        },
+        "TableFactsResponse": {
+            "type": "object",
+            "properties": {
+                "column_facts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ColumnFact"
+                    }
+                },
+                "joins": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/KnownJoin"
+                    }
+                },
+                "table_facts": {
+                    "$ref": "#/definitions/TableFacts"
+                }
+            }
+        },
+        "TableReference": {
+            "type": "object",
+            "properties": {
+                "columns": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "to": {
+                    "type": "string"
+                },
+                "to_columns": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "TableUncounted": {
+            "type": "object",
+            "properties": {
+                "pipeline": {
+                    "description": "Pipeline is the one that would have it counted.",
+                    "type": "string"
+                },
+                "pipeline_id": {
+                    "type": "string"
+                },
+                "why": {
+                    "type": "string",
+                    "enum": [
+                        "off",
+                        "too_large",
+                        "too_slow",
+                        "sensitive",
+                        "failed",
+                        "waiting"
+                    ]
                 }
             }
         },

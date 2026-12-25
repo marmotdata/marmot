@@ -836,6 +836,12 @@
         "description": "Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
       },
       {
+        "name": "without_marmot",
+        "in": "query",
+        "type": "boolean",
+        "description": "Leave out what Marmot ran by itself, such as counting what a table holds"
+      },
+      {
         "name": "from",
         "in": "query",
         "type": "string",
@@ -1408,7 +1414,7 @@
     "path": "/api/v1/assets/field-annotations/{id}",
     "tag": "assets",
     "summary": "List field annotations",
-    "description": "Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. The asset response carries the same list as field_annotations.",
+    "description": "Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. With them come the columns that Marmot treats as personal data and what it counted, both of which go by the markers. The asset response carries the same, the list as field_annotations.",
     "effect": "read",
     "group": "Editing assets, docs, glossary and products",
     "use_when": "the markers on an asset's columns: personal data, certified, edited descriptions",
