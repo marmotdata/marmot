@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestIsReadStatement(t *testing.T) {
+func TestOnlyReadsAreAllowed(t *testing.T) {
 	reads := []string{
 		"SELECT 1",
 		"  select * from orders",
@@ -25,7 +25,7 @@ func TestIsReadStatement(t *testing.T) {
 		"FROM orders SELECT id",
 	}
 	for _, s := range reads {
-		assert.True(t, isReadStatement(s), s)
+		assert.NoError(t, allowed(s), s)
 	}
 
 	writes := []string{
@@ -47,11 +47,11 @@ func TestIsReadStatement(t *testing.T) {
 		"SELECTED",
 	}
 	for _, s := range writes {
-		assert.False(t, isReadStatement(s), s)
+		assert.ErrorIs(t, allowed(s), errReadOnly, s)
 	}
 }
 
-func TestSingleStatement(t *testing.T) {
+func TestOnlyOneStatementIsAllowed(t *testing.T) {
 	single := []string{
 		"SELECT 1",
 		"SELECT 1;",
@@ -69,7 +69,7 @@ func TestSingleStatement(t *testing.T) {
 		`SELECT note FROM orders WHERE name LIKE 'a\'`,
 	}
 	for _, s := range single {
-		assert.True(t, singleStatement(s), s)
+		assert.NoError(t, allowed(s), s)
 	}
 
 	multiple := []string{
@@ -86,7 +86,7 @@ func TestSingleStatement(t *testing.T) {
 		"SELECT 1 /* /* */ ;",
 	}
 	for _, s := range multiple {
-		assert.False(t, singleStatement(s), s)
+		assert.ErrorIs(t, allowed(s), errReadOnly, s)
 	}
 }
 
@@ -279,7 +279,7 @@ func TestWhereCommentsAndStringsEnd(t *testing.T) {
 		"SELECT $\u20ac$'$\u20ac$; SELECT 2 --'",
 		"SELECT $a\u20ac$'$a\u20ac$; SELECT 2 --'",
 	} {
-		assert.False(t, singleStatement(s) && isReadStatement(s), "%q", s)
+		assert.ErrorIs(t, allowed(s), errReadOnly, "%q", s)
 	}
 	for _, s := range []string{
 		"SELECT total // 2, 'it''s' FROM orders",
@@ -289,7 +289,7 @@ func TestWhereCommentsAndStringsEnd(t *testing.T) {
 		"SELECT 'http://example.com', 'C:\\' FROM orders",
 		"SELECT '10 \u20ac', gr\u00f6\u00dfe,\u00a01, 'a\u00a0b' FROM orders",
 	} {
-		assert.True(t, singleStatement(s) && isReadStatement(s), "%q", s)
+		assert.NoError(t, allowed(s), "%q", s)
 	}
 }
 
@@ -346,7 +346,7 @@ func TestOrdinaryStatementsAreOneStatement(t *testing.T) {
 		"SELECT 'a' 'b'",
 		"WITH a AS (SELECT 1) SELECT * FROM a -- end",
 	} {
-		assert.True(t, singleStatement(s) && isReadStatement(s), "%q", s)
+		assert.NoError(t, allowed(s), "%q", s)
 	}
 	for _, s := range []string{
 		"SELECT '\u20ac$',\u00a0$$'$$; SELECT 2 --'",
@@ -354,7 +354,17 @@ func TestOrdinaryStatementsAreOneStatement(t *testing.T) {
 		"SELECT '\u2026e',\u00a0e'\\''; SELECT 2 --'",
 		"SELECT $\u20ac5$'$\u20ac5$; SELECT 2 --'",
 	} {
-		assert.False(t, singleStatement(s), "%q", s)
+		assert.ErrorIs(t, allowed(s), errReadOnly, "%q", s)
 	}
-	assert.True(t, singleStatement("SELECT 1,\u00a0E'a' FROM t"))
+}
+
+func TestEveryVariationIsRefused(t *testing.T) {
+	refused := func(s string) bool { return allowed(s) != nil }
+	refusesEveryVariation(t, syntax, refused, "select # ; select #", "select 'it''s' ; drop table t", "insert into t values ( # )", "update t set a = #", "delete from t", "attach 'a' as b", "( select # ) ; pragma version", "set a = #", "copy t to 'a'")
+	refusesNothingEveryday(t, refused, "FROM orders SELECT id", "SELECT total // 2 FROM orders", "SELECT [1, 2][1], {'a': 1}, x -> x + 1 FROM t", "SELECT * EXCLUDE (id) FROM 'orders.csv'", "SELECT $$it's$$, E'it\\'s', $1")
+}
+
+// The reason says what to write instead.
+func TestAStringAfterOneWithEscapesSaysWhatToDo(t *testing.T) {
+	assert.ErrorContains(t, allowed("SELECT E'a\\n'\n'b'"), "join them with ||")
 }

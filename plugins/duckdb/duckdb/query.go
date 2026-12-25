@@ -9,12 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	duckdbdriver "github.com/duckdb/duckdb-go/v2"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -180,163 +177,25 @@ func allowed(statement string) error {
 	if len(statement) > maxStatement {
 		return fmt.Errorf("the statement is %d bytes long and Marmot runs none longer than %d", len(statement), maxStatement)
 	}
-	if !singleStatement(statement) || !isReadStatement(statement) {
+	words, err := syntax.read(statement)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errReadOnly, err)
+	}
+	// DuckDB's driver runs every statement of a text but the last while it prepares it, so a second one would run without having been planned or granted
+	if _, single := words.single(); !single {
+		return fmt.Errorf("%w: the text holds more than one statement", errReadOnly)
+	}
+	if first := words.first(); first.kind != kindWord || !readKeywords[first.text] {
 		return errReadOnly
 	}
 	return nil
 }
 
+// syntax is how DuckDB writes comments, strings and names.
+var syntax = sqlSyntax{lineComments: []string{"--"}, returnEnds: true, nests: true, names: "\"`", texts: `'`, escapesAfter: []string{"e"}, tags: true}
+
 // readKeywords are the statement forms DuckDB treats as reads with no side effects of their own. Anything else is refused before DuckDB ever sees it, because the read-only attachment only stops a statement from writing; it does not stop one from running at all.
 var readKeywords = map[string]bool{"select": true, "with": true, "values": true, "table": true, "from": true}
-
-// isReadStatement reports whether a statement's first keyword, after any comments and opening parentheses, is a read.
-func isReadStatement(statement string) bool {
-	rest := statement
-	for {
-		rest = strings.TrimLeft(rest, " \t\r\n(")
-		switch {
-		case strings.HasPrefix(rest, "--"):
-			end := strings.IndexAny(rest, "\r\n")
-			if end < 0 {
-				return false
-			}
-			rest = rest[end+1:]
-		case strings.HasPrefix(rest, "/*"):
-			end := commentEnd(rest)
-			if end < 0 {
-				return false
-			}
-			rest = rest[end:]
-		default:
-			end := strings.IndexFunc(rest, func(r rune) bool {
-				return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
-			})
-			if end < 0 {
-				end = len(rest)
-			}
-			return readKeywords[strings.ToLower(rest[:end])]
-		}
-	}
-}
-
-// singleStatement reports whether sql is exactly one statement. DuckDB's driver extracts every statement in a semicolon-separated batch and, while preparing it, executes every one but the last for real; a second statement hidden after the one Marmot planned would then run during ExecuteQuery without ever having been planned or granted. Marmot sends one statement per call, so anything else here is refused rather than analysed, including a statement left inside an unterminated comment or quote, since what follows it cannot be classified safely either.
-func singleStatement(sql string) bool {
-	redacted, ok := redactLiterals(sql)
-	if !ok {
-		return false
-	}
-	statements := 0
-	for _, part := range strings.Split(redacted, ";") {
-		if strings.TrimSpace(part) != "" {
-			statements++
-		}
-	}
-	return statements <= 1
-}
-
-// redactLiterals blanks out the contents of string and quoted identifier literals and strips comments, so that a semicolon or keyword inside one is never mistaken for a statement boundary or a keyword. It reports false when a quote or block comment is left open, because what follows cannot be classified safely.
-func redactLiterals(s string) (string, bool) {
-	var out strings.Builder
-	for i := 0; i < len(s); i++ {
-		switch {
-		case strings.HasPrefix(s[i:], "--"):
-			// A carriage return ends the comment too
-			end := strings.IndexAny(s[i:], "\r\n")
-			if end < 0 {
-				// The comment runs to the end of the string with no closing newline, which is ordinary SQL; nothing can follow it.
-				return out.String(), true
-			}
-			i += end
-			out.WriteByte(' ')
-		case strings.HasPrefix(s[i:], "/*"):
-			end := commentEnd(s[i:])
-			if end < 0 {
-				return out.String(), false
-			}
-			i += end - 1
-			out.WriteByte(' ')
-		case s[i] == '$' && (oddBefore(s, i) && looseTag.MatchString(s[i:]) || !inWord(s, i) && looseTag.MatchString(s[i:]) && !dollarTag.MatchString(s[i:])):
-			// It may open a string or belong to a name
-			return out.String(), false
-		case s[i] == '$' && !inWord(s, i) && dollarTag.MatchString(s[i:]):
-			tag := dollarTag.FindString(s[i:])
-			end := strings.Index(s[i+len(tag):], tag)
-			if end < 0 {
-				return out.String(), false
-			}
-			i += 2*len(tag) + end - 1
-			out.WriteByte('x')
-		case s[i] == '\'' || s[i] == '"' || s[i] == '`':
-			quote := s[i]
-			closed := false
-			// In a string like E'it\'s' a backslash escapes the quote
-			prefixed := quote == '\'' && i > 0 && (s[i-1] == 'e' || s[i-1] == 'E')
-			escapes := prefixed && !inWord(s, i-1)
-			from := i
-			for i++; i < len(s); i++ {
-				if escapes && s[i] == '\\' {
-					i++
-					continue
-				}
-				if s[i] == quote {
-					if i+1 < len(s) && s[i+1] == quote {
-						i++
-						continue
-					}
-					closed = true
-					break
-				}
-			}
-			if !closed || prefixed && oddBefore(s, from-1) && strings.Contains(s[from:i], `\`) {
-				return out.String(), false
-			}
-			out.WriteByte('x')
-		default:
-			out.WriteByte(s[i])
-		}
-	}
-	return out.String(), true
-}
-
-var (
-	// dollarTag opens a string that ends at the same tag, such as $$ or $body$.
-	dollarTag = regexp.MustCompile(`^\$(?:[\pL_][\pL\pM\pN_]*)?\$`)
-	// looseTag is what dollarTag takes and the same with blanks and signs outside ASCII. DuckDB takes some of them for blanks and some for a part of a word.
-	looseTag = regexp.MustCompile(`^\$(?:[\pL_\x{80}-\x{10FFFF}][\pL\pM\pN_\x{80}-\x{10FFFF}]*)?\$`)
-)
-
-// oddBefore reports whether a blank or sign outside ASCII is right before i.
-func oddBefore(s string, i int) bool {
-	c, _ := utf8.DecodeLastRuneInString(s[:i])
-	return c > unicode.MaxASCII && !unicode.In(c, unicode.L, unicode.M, unicode.N)
-}
-
-// inWord reports whether the character at i goes on a name or number begun before it.
-func inWord(s string, i int) bool {
-	if i == 0 {
-		return false
-	}
-	c := s[i-1]
-	return c == '_' || c == '$' || c >= 0x80 || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
-}
-
-// commentEnd is where the block comment that s begins with ends, or -1. Comments nest in DuckDB.
-func commentEnd(s string) int {
-	depth := 0
-	for i := 0; i+1 < len(s); i++ {
-		switch s[i : i+2] {
-		case "/*":
-			depth++
-			i++
-		case "*/":
-			i++
-			if depth--; depth == 0 {
-				return i + 1
-			}
-		}
-	}
-	return -1
-}
 
 // PlanQuery says which tables a statement reads, by the MRNs discovery gives them, so grants written against catalogued assets bind on the query path too. DuckDB parses the statement and runs no part of it, because this comes before anyone has decided whether it may run; see tableReader. A view stands for the tables under it.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
