@@ -1089,7 +1089,7 @@
 	"asset_page_link_term": "Link a glossary term",
 	"asset_page_link_url": "URL",
 	"asset_page_links_heading": "Links",
-	"asset_page_links_held": "{link} stays, because someone else saved it too.",
+	"asset_page_links_held": "{link} stays, because someone else saved it.",
 	"asset_page_links_put_back": "Put back {name}",
 	"asset_page_links_save_error": "The links could not be saved. Try again.",
 	"asset_page_load_error_heading": "This asset could not be loaded.",
