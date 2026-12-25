@@ -98,7 +98,7 @@ tags:
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "grafana",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		Name:          "Grafana",
 		Description:   "Discover dashboards, panels, alert rules and data sources from Grafana, query metrics, logs and alerts through its data sources, and silence alerts and annotate dashboards in allowed folders",
 		Icon:          "grafana",
@@ -232,9 +232,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	// records the data source it queries, and SQL lineage needs the
 	// source's type. A token that may not list them still yields
 	// dashboards and charts, just without those details.
+	var notRead []pluginsdk.NotRead
 	sources, err := d.client.datasources(ctx)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to list data sources")
+		if s.config.IncludeDatasources {
+			notRead = append(notRead, pluginsdk.NotRead{Type: "DataSource", Reason: "The data sources could not be listed. The token may lack the right to read them."})
+		}
 	}
 	d.index = indexDatasources(sources)
 
@@ -286,6 +290,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	return &pluginsdk.DiscoveryResult{
 		Assets:       d.assets,
 		Lineage:      d.lineage,
+		NotRead:      notRead,
 		ZoneBindings: zoneBindings(s.config),
 	}, nil
 }

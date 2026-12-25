@@ -514,6 +514,11 @@ func TestDiscover_SurvivesDataSourcesTheTokenMayNotList(t *testing.T) {
 
 	result := discover(t, f, nil)
 
+	require.Len(t, result.NotRead, 1, "data sources that could not be listed are not gone")
+	assert.Equal(t, "DataSource", result.NotRead[0].Type)
+	assert.Empty(t, discover(t, seeded().withoutDatasourceAccess(), pluginsdk.RawConfig{"include_datasources": false}).NotRead, "nobody asked for them")
+	assert.Empty(t, discover(t, seeded(), nil).NotRead)
+
 	assert.Nil(t, findAsset(result, "DataSource", "Shop"))
 	chart := findAsset(result, "Chart", "Sales/Orders overview/Revenue")
 	require.NotNil(t, chart)
