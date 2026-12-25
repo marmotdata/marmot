@@ -1445,6 +1445,9 @@ class QueryApi:
             StrictStr | None, Field(description="Only queries with this origin")
         ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
+        without_marmot: Annotated[
+            StrictBool | None, Field(description="Leave out what Marmot ran by itself")
+        ] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         q: Annotated[StrictStr | None, Field(description="Search")] = None,
@@ -1479,6 +1482,8 @@ class QueryApi:
         :type origin: str
         :param client: Comma-separated clients
         :type client: str
+        :param without_marmot: Leave out what Marmot ran by itself
+        :type without_marmot: bool
         :param var_from: RFC 3339
         :type var_from: str
         :param to: RFC 3339
@@ -1518,6 +1523,7 @@ class QueryApi:
             reason=reason,
             origin=origin,
             client=client,
+            without_marmot=without_marmot,
             var_from=var_from,
             to=to,
             q=q,
@@ -1557,6 +1563,9 @@ class QueryApi:
             StrictStr | None, Field(description="Only queries with this origin")
         ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
+        without_marmot: Annotated[
+            StrictBool | None, Field(description="Leave out what Marmot ran by itself")
+        ] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         q: Annotated[StrictStr | None, Field(description="Search")] = None,
@@ -1591,6 +1600,8 @@ class QueryApi:
         :type origin: str
         :param client: Comma-separated clients
         :type client: str
+        :param without_marmot: Leave out what Marmot ran by itself
+        :type without_marmot: bool
         :param var_from: RFC 3339
         :type var_from: str
         :param to: RFC 3339
@@ -1630,6 +1641,7 @@ class QueryApi:
             reason=reason,
             origin=origin,
             client=client,
+            without_marmot=without_marmot,
             var_from=var_from,
             to=to,
             q=q,
@@ -1669,6 +1681,9 @@ class QueryApi:
             StrictStr | None, Field(description="Only queries with this origin")
         ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
+        without_marmot: Annotated[
+            StrictBool | None, Field(description="Leave out what Marmot ran by itself")
+        ] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         q: Annotated[StrictStr | None, Field(description="Search")] = None,
@@ -1703,6 +1718,8 @@ class QueryApi:
         :type origin: str
         :param client: Comma-separated clients
         :type client: str
+        :param without_marmot: Leave out what Marmot ran by itself
+        :type without_marmot: bool
         :param var_from: RFC 3339
         :type var_from: str
         :param to: RFC 3339
@@ -1742,6 +1759,7 @@ class QueryApi:
             reason=reason,
             origin=origin,
             client=client,
+            without_marmot=without_marmot,
             var_from=var_from,
             to=to,
             q=q,
@@ -1777,6 +1795,9 @@ class QueryApi:
             StrictStr | None, Field(description="Only queries with this origin")
         ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
+        without_marmot: Annotated[
+            StrictBool | None, Field(description="Leave out what Marmot ran by itself")
+        ] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         q: Annotated[StrictStr | None, Field(description="Search")] = None,
@@ -1806,6 +1827,7 @@ class QueryApi:
                 reason=reason,
                 origin=origin,
                 client=client,
+                without_marmot=without_marmot,
                 var_from=var_from,
                 to=to,
                 q=q,
@@ -1836,6 +1858,9 @@ class QueryApi:
             StrictStr | None, Field(description="Only queries with this origin")
         ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
+        without_marmot: Annotated[
+            StrictBool | None, Field(description="Leave out what Marmot ran by itself")
+        ] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         q: Annotated[StrictStr | None, Field(description="Search")] = None,
@@ -1865,6 +1890,7 @@ class QueryApi:
                 reason=reason,
                 origin=origin,
                 client=client,
+                without_marmot=without_marmot,
                 var_from=var_from,
                 to=to,
                 q=q,
@@ -1895,6 +1921,9 @@ class QueryApi:
             StrictStr | None, Field(description="Only queries with this origin")
         ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
+        without_marmot: Annotated[
+            StrictBool | None, Field(description="Leave out what Marmot ran by itself")
+        ] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         q: Annotated[StrictStr | None, Field(description="Search")] = None,
@@ -1924,6 +1953,7 @@ class QueryApi:
                 reason=reason,
                 origin=origin,
                 client=client,
+                without_marmot=without_marmot,
                 var_from=var_from,
                 to=to,
                 q=q,
@@ -1946,6 +1976,7 @@ class QueryApi:
         reason,
         origin,
         client,
+        without_marmot,
         var_from,
         to,
         q,
@@ -1992,6 +2023,9 @@ class QueryApi:
 
         if client is not None:
             _query_params.append(("client", client))
+
+        if without_marmot is not None:
+            _query_params.append(("without_marmot", without_marmot))
 
         if var_from is not None:
             _query_params.append(("from", var_from))
@@ -2077,6 +2111,12 @@ class QueryApi:
                 description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
             ),
         ] = None,
+        without_marmot: Annotated[
+            StrictBool | None,
+            Field(
+                description="Leave out what Marmot ran by itself, such as counting what a table holds"
+            ),
+        ] = None,
         var_from: Annotated[
             StrictStr | None,
             Field(description="Only queries started at or after this time (RFC 3339)"),
@@ -2130,6 +2170,8 @@ class QueryApi:
         :type mine: bool
         :param client: Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)
         :type client: str
+        :param without_marmot: Leave out what Marmot ran by itself, such as counting what a table holds
+        :type without_marmot: bool
         :param var_from: Only queries started at or after this time (RFC 3339)
         :type var_from: str
         :param to: Only queries started before this time (RFC 3339)
@@ -2176,6 +2218,7 @@ class QueryApi:
             principal_id=principal_id,
             mine=mine,
             client=client,
+            without_marmot=without_marmot,
             var_from=var_from,
             to=to,
             q=q,
@@ -2244,6 +2287,12 @@ class QueryApi:
                 description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
             ),
         ] = None,
+        without_marmot: Annotated[
+            StrictBool | None,
+            Field(
+                description="Leave out what Marmot ran by itself, such as counting what a table holds"
+            ),
+        ] = None,
         var_from: Annotated[
             StrictStr | None,
             Field(description="Only queries started at or after this time (RFC 3339)"),
@@ -2297,6 +2346,8 @@ class QueryApi:
         :type mine: bool
         :param client: Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)
         :type client: str
+        :param without_marmot: Leave out what Marmot ran by itself, such as counting what a table holds
+        :type without_marmot: bool
         :param var_from: Only queries started at or after this time (RFC 3339)
         :type var_from: str
         :param to: Only queries started before this time (RFC 3339)
@@ -2343,6 +2394,7 @@ class QueryApi:
             principal_id=principal_id,
             mine=mine,
             client=client,
+            without_marmot=without_marmot,
             var_from=var_from,
             to=to,
             q=q,
@@ -2411,6 +2463,12 @@ class QueryApi:
                 description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
             ),
         ] = None,
+        without_marmot: Annotated[
+            StrictBool | None,
+            Field(
+                description="Leave out what Marmot ran by itself, such as counting what a table holds"
+            ),
+        ] = None,
         var_from: Annotated[
             StrictStr | None,
             Field(description="Only queries started at or after this time (RFC 3339)"),
@@ -2464,6 +2522,8 @@ class QueryApi:
         :type mine: bool
         :param client: Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)
         :type client: str
+        :param without_marmot: Leave out what Marmot ran by itself, such as counting what a table holds
+        :type without_marmot: bool
         :param var_from: Only queries started at or after this time (RFC 3339)
         :type var_from: str
         :param to: Only queries started before this time (RFC 3339)
@@ -2510,6 +2570,7 @@ class QueryApi:
             principal_id=principal_id,
             mine=mine,
             client=client,
+            without_marmot=without_marmot,
             var_from=var_from,
             to=to,
             q=q,
@@ -2574,6 +2635,12 @@ class QueryApi:
                 description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
             ),
         ] = None,
+        without_marmot: Annotated[
+            StrictBool | None,
+            Field(
+                description="Leave out what Marmot ran by itself, such as counting what a table holds"
+            ),
+        ] = None,
         var_from: Annotated[
             StrictStr | None,
             Field(description="Only queries started at or after this time (RFC 3339)"),
@@ -2617,6 +2684,7 @@ class QueryApi:
                 principal_id=principal_id,
                 mine=mine,
                 client=client,
+                without_marmot=without_marmot,
                 var_from=var_from,
                 to=to,
                 q=q,
@@ -2676,6 +2744,12 @@ class QueryApi:
                 description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
             ),
         ] = None,
+        without_marmot: Annotated[
+            StrictBool | None,
+            Field(
+                description="Leave out what Marmot ran by itself, such as counting what a table holds"
+            ),
+        ] = None,
         var_from: Annotated[
             StrictStr | None,
             Field(description="Only queries started at or after this time (RFC 3339)"),
@@ -2719,6 +2793,7 @@ class QueryApi:
                 principal_id=principal_id,
                 mine=mine,
                 client=client,
+                without_marmot=without_marmot,
                 var_from=var_from,
                 to=to,
                 q=q,
@@ -2778,6 +2853,12 @@ class QueryApi:
                 description="Comma-separated clients to include: api, mcp, cli, editor or assistant (Ask Marmot)"
             ),
         ] = None,
+        without_marmot: Annotated[
+            StrictBool | None,
+            Field(
+                description="Leave out what Marmot ran by itself, such as counting what a table holds"
+            ),
+        ] = None,
         var_from: Annotated[
             StrictStr | None,
             Field(description="Only queries started at or after this time (RFC 3339)"),
@@ -2821,6 +2902,7 @@ class QueryApi:
                 principal_id=principal_id,
                 mine=mine,
                 client=client,
+                without_marmot=without_marmot,
                 var_from=var_from,
                 to=to,
                 q=q,
@@ -2849,6 +2931,7 @@ class QueryApi:
         principal_id,
         mine,
         client,
+        without_marmot,
         var_from,
         to,
         q,
@@ -2911,6 +2994,9 @@ class QueryApi:
 
         if client is not None:
             _query_params.append(("client", client))
+
+        if without_marmot is not None:
+            _query_params.append(("without_marmot", without_marmot))
 
         if var_from is not None:
             _query_params.append(("from", var_from))

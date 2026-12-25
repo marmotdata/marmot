@@ -39,13 +39,17 @@ class TestKnownJoin(unittest.TestCase):
                 columns = [
                     ''
                     ],
+                id = '',
                 seen = True,
+                seen_in = '',
                 source = '',
                 to = '',
                 to_columns = [
                     ''
                     ],
                 to_mrn = '',
+                values = 56,
+                values_found = 56,
                 why = ''
             )
         else:

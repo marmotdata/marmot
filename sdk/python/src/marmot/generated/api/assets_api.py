@@ -52,6 +52,7 @@ from marmot.generated.models.remove_term_request import RemoveTermRequest
 from marmot.generated.models.resolve_mrn_response import ResolveMRNResponse
 from marmot.generated.models.run_history_response import RunHistoryResponse
 from marmot.generated.models.stale_asset_list import StaleAssetList
+from marmot.generated.models.table_facts_response import TableFactsResponse
 from marmot.generated.models.tag_request import TagRequest
 from marmot.generated.models.update_asset_request import UpdateAssetRequest
 from marmot.generated.models.upsert_asset_request import UpsertAssetRequest
@@ -1106,6 +1107,343 @@ class AssetsApi:
         return self.api_client.param_serialize(
             method="DELETE",
             resource_path="/api/v1/assets/owners/",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def delete_assets_table_facts_id_line(
+        self,
+        id: Annotated[StrictStr, Field(description="Asset ID")],
+        line: Annotated[StrictStr, Field(description="The id of the line")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> TableFactsResponse:
+        """Turn off what Marmot counted
+
+        Turns off one line that Marmot counted of a table: a column_facts or joins entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.
+
+        :param id: Asset ID (required)
+        :type id: str
+        :param line: The id of the line (required)
+        :type line: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._delete_assets_table_facts_id_line_serialize(
+            id=id,
+            line=line,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "TableFactsResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def delete_assets_table_facts_id_line_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Asset ID")],
+        line: Annotated[StrictStr, Field(description="The id of the line")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[TableFactsResponse]:
+        """Turn off what Marmot counted
+
+        Turns off one line that Marmot counted of a table: a column_facts or joins entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.
+
+        :param id: Asset ID (required)
+        :type id: str
+        :param line: The id of the line (required)
+        :type line: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._delete_assets_table_facts_id_line_serialize(
+            id=id,
+            line=line,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "TableFactsResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def delete_assets_table_facts_id_line_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Asset ID")],
+        line: Annotated[StrictStr, Field(description="The id of the line")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Turn off what Marmot counted
+
+        Turns off one line that Marmot counted of a table: a column_facts or joins entry of the asset response, by its id. Nobody is told it any more, neither people nor agents and MCP clients, and it is not offered again unless the type of its columns changes. table_facts.turned_off then names who turned it off. Returns what is still told.
+
+        :param id: Asset ID (required)
+        :type id: str
+        :param line: The id of the line (required)
+        :type line: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._delete_assets_table_facts_id_line_serialize(
+            id=id,
+            line=line,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "TableFactsResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def delete_assets_table_facts_id_line_sync(
+        self,
+        id: Annotated[StrictStr, Field(description="Asset ID")],
+        line: Annotated[StrictStr, Field(description="The id of the line")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> TableFactsResponse:
+        """Turn off what Marmot counted (synchronous)
+
+        Synchronous variant of :meth:`delete_assets_table_facts_id_line`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.delete_assets_table_facts_id_line(
+                id=id,
+                line=line,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def delete_assets_table_facts_id_line_sync_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Asset ID")],
+        line: Annotated[StrictStr, Field(description="The id of the line")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[TableFactsResponse]:
+        """Turn off what Marmot counted (synchronous)
+
+        Synchronous variant of :meth:`delete_assets_table_facts_id_line_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.delete_assets_table_facts_id_line_with_http_info(
+                id=id,
+                line=line,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def delete_assets_table_facts_id_line_sync_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Asset ID")],
+        line: Annotated[StrictStr, Field(description="The id of the line")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Turn off what Marmot counted (synchronous)
+
+        Synchronous variant of :meth:`delete_assets_table_facts_id_line_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.delete_assets_table_facts_id_line_without_preload_content(
+                id=id,
+                line=line,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _delete_assets_table_facts_id_line_serialize(
+        self,
+        id,
+        line,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        if id is not None:
+            _path_params["id"] = id
+        if line is not None:
+            _path_params["line"] = line
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="DELETE",
+            resource_path="/api/v1/assets/table-facts/{id}/{line}",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,
@@ -3492,7 +3830,7 @@ class AssetsApi:
     ) -> FieldAnnotationsResponse:
         """List field annotations
 
-        Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. The asset response carries the same list as field_annotations.
+        Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. With them come the columns that Marmot treats as personal data and what it counted, both of which go by the markers. The asset response carries the same, the list as field_annotations.
 
         :param id: Asset ID (required)
         :type id: str
@@ -3552,7 +3890,7 @@ class AssetsApi:
     ) -> ApiResponse[FieldAnnotationsResponse]:
         """List field annotations
 
-        Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. The asset response carries the same list as field_annotations.
+        Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. With them come the columns that Marmot treats as personal data and what it counted, both of which go by the markers. The asset response carries the same, the list as field_annotations.
 
         :param id: Asset ID (required)
         :type id: str
@@ -3612,7 +3950,7 @@ class AssetsApi:
     ) -> RESTResponseType:
         """List field annotations
 
-        Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. The asset response carries the same list as field_annotations.
+        Lists the markers people set on an asset's schema fields: personal data, certified, an edited description and glossary terms. With them come the columns that Marmot treats as personal data and what it counted, both of which go by the markers. The asset response carries the same, the list as field_annotations.
 
         :param id: Asset ID (required)
         :type id: str
@@ -13790,7 +14128,7 @@ class AssetsApi:
     ) -> Asset:
         """Update an asset
 
-        Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not.
+        Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not. Links are the exception: those a pipeline sends that external_links leaves out come off, and they stay off while it keeps sending them, until somebody adds them again.
 
         :param id: Asset ID (required)
         :type id: str
@@ -13858,7 +14196,7 @@ class AssetsApi:
     ) -> ApiResponse[Asset]:
         """Update an asset
 
-        Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not.
+        Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not. Links are the exception: those a pipeline sends that external_links leaves out come off, and they stay off while it keeps sending them, until somebody adds them again.
 
         :param id: Asset ID (required)
         :type id: str
@@ -13926,7 +14264,7 @@ class AssetsApi:
     ) -> RESTResponseType:
         """Update an asset
 
-        Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not.
+        Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not. Links are the exception: those a pipeline sends that external_links leaves out come off, and they stay off while it keeps sending them, until somebody adds them again.
 
         :param id: Asset ID (required)
         :type id: str
@@ -14118,6 +14456,343 @@ class AssetsApi:
         return self.api_client.param_serialize(
             method="PUT",
             resource_path="/api/v1/assets/{id}",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def put_assets_table_facts_id_line(
+        self,
+        id: Annotated[StrictStr, Field(description="Asset ID")],
+        line: Annotated[StrictStr, Field(description="The id of the line")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> TableFactsResponse:
+        """Turn on again what Marmot counted
+
+        Takes back that a line of a table was turned off, by its id in table_facts.turned_off. Returns what is told now.
+
+        :param id: Asset ID (required)
+        :type id: str
+        :param line: The id of the line (required)
+        :type line: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._put_assets_table_facts_id_line_serialize(
+            id=id,
+            line=line,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "TableFactsResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def put_assets_table_facts_id_line_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Asset ID")],
+        line: Annotated[StrictStr, Field(description="The id of the line")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[TableFactsResponse]:
+        """Turn on again what Marmot counted
+
+        Takes back that a line of a table was turned off, by its id in table_facts.turned_off. Returns what is told now.
+
+        :param id: Asset ID (required)
+        :type id: str
+        :param line: The id of the line (required)
+        :type line: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._put_assets_table_facts_id_line_serialize(
+            id=id,
+            line=line,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "TableFactsResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def put_assets_table_facts_id_line_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Asset ID")],
+        line: Annotated[StrictStr, Field(description="The id of the line")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Turn on again what Marmot counted
+
+        Takes back that a line of a table was turned off, by its id in table_facts.turned_off. Returns what is told now.
+
+        :param id: Asset ID (required)
+        :type id: str
+        :param line: The id of the line (required)
+        :type line: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._put_assets_table_facts_id_line_serialize(
+            id=id,
+            line=line,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "TableFactsResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "500": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def put_assets_table_facts_id_line_sync(
+        self,
+        id: Annotated[StrictStr, Field(description="Asset ID")],
+        line: Annotated[StrictStr, Field(description="The id of the line")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> TableFactsResponse:
+        """Turn on again what Marmot counted (synchronous)
+
+        Synchronous variant of :meth:`put_assets_table_facts_id_line`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.put_assets_table_facts_id_line(
+                id=id,
+                line=line,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def put_assets_table_facts_id_line_sync_with_http_info(
+        self,
+        id: Annotated[StrictStr, Field(description="Asset ID")],
+        line: Annotated[StrictStr, Field(description="The id of the line")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[TableFactsResponse]:
+        """Turn on again what Marmot counted (synchronous)
+
+        Synchronous variant of :meth:`put_assets_table_facts_id_line_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.put_assets_table_facts_id_line_with_http_info(
+                id=id,
+                line=line,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def put_assets_table_facts_id_line_sync_without_preload_content(
+        self,
+        id: Annotated[StrictStr, Field(description="Asset ID")],
+        line: Annotated[StrictStr, Field(description="The id of the line")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Turn on again what Marmot counted (synchronous)
+
+        Synchronous variant of :meth:`put_assets_table_facts_id_line_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.put_assets_table_facts_id_line_without_preload_content(
+                id=id,
+                line=line,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _put_assets_table_facts_id_line_serialize(
+        self,
+        id,
+        line,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        if id is not None:
+            _path_params["id"] = id
+        if line is not None:
+            _path_params["line"] = line
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if not any(key.lower() == "accept" for key in _header_params):
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="PUT",
+            resource_path="/api/v1/assets/table-facts/{id}/{line}",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,

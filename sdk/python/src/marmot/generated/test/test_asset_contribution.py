@@ -42,6 +42,12 @@ class TestAssetContribution(unittest.TestCase):
                             name = '',
                             url = '', )
                         ],
+                    links_off = [
+                        marmot.generated.models.asset_external_link.AssetExternalLink(
+                            icon = '',
+                            name = '',
+                            url = '', )
+                        ],
                     metadata = { },
                     name = '',
                     providers = [

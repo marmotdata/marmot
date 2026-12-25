@@ -376,6 +376,7 @@ __all__ = [
     "OwnerFacetValue",
     "OwnerRequest",
     "Permission",
+    "PersonalColumn",
     "PinPluginVersionRequest",
     "PipelineIdentity",
     "PipelineTool",
@@ -525,6 +526,11 @@ __all__ = [
     "SysinfoDatabase",
     "SystemResponse",
     "SystemSearchIndex",
+    "TableFactTurnedOff",
+    "TableFacts",
+    "TableFactsResponse",
+    "TableReference",
+    "TableUncounted",
     "TagRequest",
     "TaskActionBinding",
     "TaskActionParamNarrowing",
@@ -1045,6 +1051,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.owner_facet_value import OwnerFacetValue
     from marmot.generated.models.owner_request import OwnerRequest
     from marmot.generated.models.permission import Permission
+    from marmot.generated.models.personal_column import PersonalColumn
     from marmot.generated.models.pin_plugin_version_request import PinPluginVersionRequest
     from marmot.generated.models.pipeline_identity import PipelineIdentity
     from marmot.generated.models.pipeline_tool import PipelineTool
@@ -1200,6 +1207,11 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.sysinfo_database import SysinfoDatabase
     from marmot.generated.models.system_response import SystemResponse
     from marmot.generated.models.system_search_index import SystemSearchIndex
+    from marmot.generated.models.table_fact_turned_off import TableFactTurnedOff
+    from marmot.generated.models.table_facts import TableFacts
+    from marmot.generated.models.table_facts_response import TableFactsResponse
+    from marmot.generated.models.table_reference import TableReference
+    from marmot.generated.models.table_uncounted import TableUncounted
     from marmot.generated.models.tag_request import TagRequest
     from marmot.generated.models.task_action_binding import TaskActionBinding
     from marmot.generated.models.task_action_param_narrowing import TaskActionParamNarrowing
@@ -1703,6 +1715,7 @@ else:
         "OwnerFacetValue": ".owner_facet_value",
         "OwnerRequest": ".owner_request",
         "Permission": ".permission",
+        "PersonalColumn": ".personal_column",
         "PinPluginVersionRequest": ".pin_plugin_version_request",
         "PipelineIdentity": ".pipeline_identity",
         "PipelineTool": ".pipeline_tool",
@@ -1852,6 +1865,11 @@ else:
         "SysinfoDatabase": ".sysinfo_database",
         "SystemResponse": ".system_response",
         "SystemSearchIndex": ".system_search_index",
+        "TableFactTurnedOff": ".table_fact_turned_off",
+        "TableFacts": ".table_facts",
+        "TableFactsResponse": ".table_facts_response",
+        "TableReference": ".table_reference",
+        "TableUncounted": ".table_uncounted",
         "TagRequest": ".tag_request",
         "TaskActionBinding": ".task_action_binding",
         "TaskActionParamNarrowing": ".task_action_param_narrowing",

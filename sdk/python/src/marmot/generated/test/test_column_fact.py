@@ -36,6 +36,7 @@ class TestColumnFact(unittest.TestCase):
                 checked_at = '',
                 column = '',
                 empty = 56,
+                id = '',
                 other_values = 56,
                 rows = 56,
                 source = '',

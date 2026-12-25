@@ -59,6 +59,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         Remove an owner from an asset
         """
 
+    async def test_delete_assets_table_facts_id_line(self) -> None:
+        """Test case for delete_assets_table_facts_id_line
+
+        Turn off what Marmot counted
+        """
+
+    def test_delete_assets_table_facts_id_line_sync(self) -> None:
+        """Test case for delete_assets_table_facts_id_line (synchronous)
+
+        Turn off what Marmot counted
+        """
+
     async def test_delete_assets_tags_id(self) -> None:
         """Test case for delete_assets_tags_id
 
@@ -525,6 +537,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for put_assets_id (synchronous)
 
         Update an asset
+        """
+
+    async def test_put_assets_table_facts_id_line(self) -> None:
+        """Test case for put_assets_table_facts_id_line
+
+        Turn on again what Marmot counted
+        """
+
+    def test_put_assets_table_facts_id_line_sync(self) -> None:
+        """Test case for put_assets_table_facts_id_line (synchronous)
+
+        Turn on again what Marmot counted
         """
 
     async def test_put_zone_bindings(self) -> None:

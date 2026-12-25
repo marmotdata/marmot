@@ -47,7 +47,78 @@ class TestFieldAnnotationsResponse(unittest.TestCase):
                         schema = '',
                         updated_at = '',
                         updated_by = '', )
-                    ]
+                    ],
+                column_facts = [
+                    marmot.generated.models.column_fact.ColumnFact(
+                        checked_at = '',
+                        column = '',
+                        empty = 56,
+                        id = '',
+                        other_values = 56,
+                        rows = 56,
+                        source = '',
+                        statement = '',
+                        values = [
+                            marmot.generated.models.measured_value.MeasuredValue(
+                                number = True,
+                                rows = 56,
+                                value = '', )
+                            ], )
+                    ],
+                joins = [
+                    marmot.generated.models.known_join.KnownJoin(
+                        all = True,
+                        as_text = True,
+                        checked_at = '',
+                        columns = [
+                            ''
+                            ],
+                        id = '',
+                        seen = True,
+                        seen_in = '',
+                        source = '',
+                        to = '',
+                        to_columns = [
+                            ''
+                            ],
+                        to_mrn = '',
+                        values = 56,
+                        values_found = 56,
+                        why = '', )
+                    ],
+                personal_columns = [
+                    marmot.generated.models.personal_column.PersonalColumn(
+                        by = 'name',
+                        path = '', )
+                    ],
+                table_facts = marmot.generated.models.table_facts.TableFacts(
+                    key = [
+                        ''
+                        ],
+                    key_enforced = True,
+                    references = [
+                        marmot.generated.models.table_reference.TableReference(
+                            columns = [
+                                ''
+                                ],
+                            to = '',
+                            to_columns = [
+                                ''
+                                ], )
+                        ],
+                    turned_off = [
+                        marmot.generated.models.table_fact_turned_off.TableFactTurnedOff(
+                            at = '',
+                            by = '',
+                            columns = [
+                                ''
+                                ],
+                            id = '', )
+                        ],
+                    uncounted = marmot.generated.models.table_uncounted.TableUncounted(
+                        pipeline = '',
+                        pipeline_id = '',
+                        why = 'false', ), )
             )
         else:
             return FieldAnnotationsResponse(

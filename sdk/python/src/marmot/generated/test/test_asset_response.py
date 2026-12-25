@@ -40,6 +40,7 @@ class TestAssetResponse(unittest.TestCase):
                         checked_at = '',
                         column = '',
                         empty = 56,
+                        id = '',
                         other_values = 56,
                         rows = 56,
                         source = '',
@@ -101,13 +102,17 @@ class TestAssetResponse(unittest.TestCase):
                         columns = [
                             ''
                             ],
+                        id = '',
                         seen = True,
+                        seen_in = '',
                         source = '',
                         to = '',
                         to_columns = [
                             ''
                             ],
                         to_mrn = '',
+                        values = 56,
+                        values_found = 56,
                         why = '', )
                     ],
                 last_sync_at = '',
@@ -124,6 +129,11 @@ class TestAssetResponse(unittest.TestCase):
                     zone = '', ),
                 name = '',
                 parent_mrn = '',
+                personal_columns = [
+                    marmot.generated.models.personal_column.PersonalColumn(
+                        by = 'name',
+                        path = '', )
+                    ],
                 popularity = 56,
                 previous_mrns = [
                     ''
@@ -146,6 +156,34 @@ class TestAssetResponse(unittest.TestCase):
                         properties = { }, )
                     ],
                 stale = True,
+                table_facts = marmot.generated.models.table_facts.TableFacts(
+                    key = [
+                        ''
+                        ],
+                    key_enforced = True,
+                    references = [
+                        marmot.generated.models.table_reference.TableReference(
+                            columns = [
+                                ''
+                                ],
+                            to = '',
+                            to_columns = [
+                                ''
+                                ], )
+                        ],
+                    turned_off = [
+                        marmot.generated.models.table_fact_turned_off.TableFactTurnedOff(
+                            at = '',
+                            by = '',
+                            columns = [
+                                ''
+                                ],
+                            id = '', )
+                        ],
+                    uncounted = marmot.generated.models.table_uncounted.TableUncounted(
+                        pipeline = '',
+                        pipeline_id = '',
+                        why = 'false', ), ),
                 tags = [
                     ''
                     ],

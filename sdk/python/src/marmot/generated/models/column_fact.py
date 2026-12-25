@@ -31,6 +31,7 @@ class ColumnFact(BaseModel):
     checked_at: StrictStr | None = None
     column: StrictStr | None = None
     empty: StrictInt | None = None
+    id: StrictStr | None = Field(default=None, description="ID names the line for turning it off.")
     other_values: StrictInt | None = None
     rows: StrictInt | None = Field(
         default=None,
@@ -48,6 +49,7 @@ class ColumnFact(BaseModel):
         "checked_at",
         "column",
         "empty",
+        "id",
         "other_values",
         "rows",
         "source",
@@ -114,6 +116,7 @@ class ColumnFact(BaseModel):
                 "checked_at": obj.get("checked_at"),
                 "column": obj.get("column"),
                 "empty": obj.get("empty"),
+                "id": obj.get("id"),
                 "other_values": obj.get("other_values"),
                 "rows": obj.get("rows"),
                 "source": obj.get("source"),

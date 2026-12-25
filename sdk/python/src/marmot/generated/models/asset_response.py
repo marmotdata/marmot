@@ -28,6 +28,8 @@ from marmot.generated.models.environment import Environment
 from marmot.generated.models.field_annotation import FieldAnnotation
 from marmot.generated.models.known_join import KnownJoin
 from marmot.generated.models.mrn_parts import MRNParts
+from marmot.generated.models.personal_column import PersonalColumn
+from marmot.generated.models.table_facts import TableFacts
 
 
 class AssetResponse(BaseModel):
@@ -70,6 +72,10 @@ class AssetResponse(BaseModel):
     )
     name: StrictStr | None = None
     parent_mrn: StrictStr | None = None
+    personal_columns: list[PersonalColumn] | None = Field(
+        default=None,
+        description="PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.",
+    )
     popularity: StrictInt | None = Field(
         default=None,
         description="Popularity is a level from 0 to 4 from the asset's views over the last 30 days.",
@@ -94,6 +100,10 @@ class AssetResponse(BaseModel):
     stale: StrictBool | None = Field(
         default=None,
         description="Stale is true when the pipeline that refreshes the asset has missed more than two runs' worth of time.",
+    )
+    table_facts: TableFacts | None = Field(
+        default=None,
+        description="TableFacts is what else is known of a table: the keys its source declares, the lines people turned off and why nothing was counted.",
     )
     tags: list[StrictStr] | None = None
     terms: list[StrictStr] | None = Field(
@@ -124,6 +134,7 @@ class AssetResponse(BaseModel):
         "mrn_parts",
         "name",
         "parent_mrn",
+        "personal_columns",
         "popularity",
         "previous_mrns",
         "providers",
@@ -134,6 +145,7 @@ class AssetResponse(BaseModel):
         "size_bytes",
         "sources",
         "stale",
+        "table_facts",
         "tags",
         "terms",
         "type",
@@ -233,12 +245,23 @@ class AssetResponse(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of mrn_parts
         if self.mrn_parts:
             _dict["mrn_parts"] = self.mrn_parts.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of each item in personal_columns (list)
+        _items = []
+        if self.personal_columns:
+            for _item_personal_columns in self.personal_columns:
+                _items.append(
+                    _item_personal_columns.to_dict() if _item_personal_columns is not None else None
+                )
+            _dict["personal_columns"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in sources (list)
         _items = []
         if self.sources:
             for _item_sources in self.sources:
                 _items.append(_item_sources.to_dict() if _item_sources is not None else None)
             _dict["sources"] = _items
+        # override the default output from pydantic by calling `to_dict()` of table_facts
+        if self.table_facts:
+            _dict["table_facts"] = self.table_facts.to_dict()
         return _dict
 
     @classmethod
@@ -295,6 +318,11 @@ class AssetResponse(BaseModel):
                 else None,
                 "name": obj.get("name"),
                 "parent_mrn": obj.get("parent_mrn"),
+                "personal_columns": [
+                    PersonalColumn.from_dict(_item) for _item in obj["personal_columns"]
+                ]
+                if obj.get("personal_columns") is not None
+                else None,
                 "popularity": obj.get("popularity"),
                 "previous_mrns": obj.get("previous_mrns"),
                 "providers": obj.get("providers"),
@@ -307,6 +335,9 @@ class AssetResponse(BaseModel):
                 if obj.get("sources") is not None
                 else None,
                 "stale": obj.get("stale"),
+                "table_facts": TableFacts.from_dict(obj["table_facts"])
+                if obj.get("table_facts") is not None
+                else None,
                 "tags": obj.get("tags"),
                 "terms": obj.get("terms"),
                 "type": obj.get("type"),

@@ -16,11 +16,15 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.column_fact import ColumnFact
 from marmot.generated.models.field_annotation import FieldAnnotation
+from marmot.generated.models.known_join import KnownJoin
+from marmot.generated.models.personal_column import PersonalColumn
+from marmot.generated.models.table_facts import TableFacts
 
 
 class FieldAnnotationsResponse(BaseModel):
@@ -29,7 +33,20 @@ class FieldAnnotationsResponse(BaseModel):
     """
 
     annotations: list[FieldAnnotation] | None = None
-    __properties: ClassVar[list[str]] = ["annotations"]
+    column_facts: list[ColumnFact] | None = None
+    joins: list[KnownJoin] | None = None
+    personal_columns: list[PersonalColumn] | None = Field(
+        default=None,
+        description="PersonalColumns are the columns that Marmot treats as personal data by itself, whatever is marked.",
+    )
+    table_facts: TableFacts | None = None
+    __properties: ClassVar[list[str]] = [
+        "annotations",
+        "column_facts",
+        "joins",
+        "personal_columns",
+        "table_facts",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -76,6 +93,31 @@ class FieldAnnotationsResponse(BaseModel):
                     _item_annotations.to_dict() if _item_annotations is not None else None
                 )
             _dict["annotations"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in column_facts (list)
+        _items = []
+        if self.column_facts:
+            for _item_column_facts in self.column_facts:
+                _items.append(
+                    _item_column_facts.to_dict() if _item_column_facts is not None else None
+                )
+            _dict["column_facts"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in joins (list)
+        _items = []
+        if self.joins:
+            for _item_joins in self.joins:
+                _items.append(_item_joins.to_dict() if _item_joins is not None else None)
+            _dict["joins"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in personal_columns (list)
+        _items = []
+        if self.personal_columns:
+            for _item_personal_columns in self.personal_columns:
+                _items.append(
+                    _item_personal_columns.to_dict() if _item_personal_columns is not None else None
+                )
+            _dict["personal_columns"] = _items
+        # override the default output from pydantic by calling `to_dict()` of table_facts
+        if self.table_facts:
+            _dict["table_facts"] = self.table_facts.to_dict()
         return _dict
 
     @classmethod
@@ -91,6 +133,20 @@ class FieldAnnotationsResponse(BaseModel):
             {
                 "annotations": [FieldAnnotation.from_dict(_item) for _item in obj["annotations"]]
                 if obj.get("annotations") is not None
-                else None
+                else None,
+                "column_facts": [ColumnFact.from_dict(_item) for _item in obj["column_facts"]]
+                if obj.get("column_facts") is not None
+                else None,
+                "joins": [KnownJoin.from_dict(_item) for _item in obj["joins"]]
+                if obj.get("joins") is not None
+                else None,
+                "personal_columns": [
+                    PersonalColumn.from_dict(_item) for _item in obj["personal_columns"]
+                ]
+                if obj.get("personal_columns") is not None
+                else None,
+                "table_facts": TableFacts.from_dict(obj["table_facts"])
+                if obj.get("table_facts") is not None
+                else None,
             }
         )

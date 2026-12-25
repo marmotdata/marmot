@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -36,13 +36,20 @@ class KnownJoin(BaseModel):
     )
     checked_at: StrictStr | None = None
     columns: list[StrictStr] | None = None
+    id: StrictStr | None = Field(default=None, description="ID names the line for turning it off.")
     seen: StrictBool | None = None
+    seen_in: StrictStr | None = None
     source: StrictStr | None = None
     to: StrictStr | None = Field(
         default=None, description="Table is To with its schema, as SQL names it."
     )
     to_columns: list[StrictStr] | None = None
     to_mrn: StrictStr | None = None
+    values: StrictInt | None = Field(
+        default=None,
+        description="Values is how many different values the columns had, ValuesFound how many of them the other table has, and SeenIn where people's SQL has the join, for who may view that.",
+    )
+    values_found: StrictInt | None = None
     why: StrictStr | None = Field(
         default=None, description="Why says in a few words what it rests on."
     )
@@ -51,11 +58,15 @@ class KnownJoin(BaseModel):
         "as_text",
         "checked_at",
         "columns",
+        "id",
         "seen",
+        "seen_in",
         "source",
         "to",
         "to_columns",
         "to_mrn",
+        "values",
+        "values_found",
         "why",
     ]
 
@@ -112,11 +123,15 @@ class KnownJoin(BaseModel):
                 "as_text": obj.get("as_text"),
                 "checked_at": obj.get("checked_at"),
                 "columns": obj.get("columns"),
+                "id": obj.get("id"),
                 "seen": obj.get("seen"),
+                "seen_in": obj.get("seen_in"),
                 "source": obj.get("source"),
                 "to": obj.get("to"),
                 "to_columns": obj.get("to_columns"),
                 "to_mrn": obj.get("to_mrn"),
+                "values": obj.get("values"),
+                "values_found": obj.get("values_found"),
                 "why": obj.get("why"),
             }
         )

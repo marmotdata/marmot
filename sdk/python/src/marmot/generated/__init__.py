@@ -423,6 +423,7 @@ __all__ = [
     "OwnerFacetValue",
     "OwnerRequest",
     "Permission",
+    "PersonalColumn",
     "PinPluginVersionRequest",
     "PipelineIdentity",
     "PipelineTool",
@@ -572,6 +573,11 @@ __all__ = [
     "SysinfoDatabase",
     "SystemResponse",
     "SystemSearchIndex",
+    "TableFactTurnedOff",
+    "TableFacts",
+    "TableFactsResponse",
+    "TableReference",
+    "TableUncounted",
     "TagRequest",
     "TaskActionBinding",
     "TaskActionParamNarrowing",
@@ -1479,6 +1485,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.owner_facet_value import OwnerFacetValue as OwnerFacetValue
     from marmot.generated.models.owner_request import OwnerRequest as OwnerRequest
     from marmot.generated.models.permission import Permission as Permission
+    from marmot.generated.models.personal_column import PersonalColumn as PersonalColumn
     from marmot.generated.models.pin_plugin_version_request import (
         PinPluginVersionRequest as PinPluginVersionRequest,
     )
@@ -1770,6 +1777,15 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.sysinfo_database import SysinfoDatabase as SysinfoDatabase
     from marmot.generated.models.system_response import SystemResponse as SystemResponse
     from marmot.generated.models.system_search_index import SystemSearchIndex as SystemSearchIndex
+    from marmot.generated.models.table_fact_turned_off import (
+        TableFactTurnedOff as TableFactTurnedOff,
+    )
+    from marmot.generated.models.table_facts import TableFacts as TableFacts
+    from marmot.generated.models.table_facts_response import (
+        TableFactsResponse as TableFactsResponse,
+    )
+    from marmot.generated.models.table_reference import TableReference as TableReference
+    from marmot.generated.models.table_uncounted import TableUncounted as TableUncounted
     from marmot.generated.models.tag_request import TagRequest as TagRequest
     from marmot.generated.models.task_action_binding import TaskActionBinding as TaskActionBinding
     from marmot.generated.models.task_action_param_narrowing import (
@@ -2416,6 +2432,7 @@ else:
         "OwnerFacetValue": ".models.owner_facet_value",
         "OwnerRequest": ".models.owner_request",
         "Permission": ".models.permission",
+        "PersonalColumn": ".models.personal_column",
         "PinPluginVersionRequest": ".models.pin_plugin_version_request",
         "PipelineIdentity": ".models.pipeline_identity",
         "PipelineTool": ".models.pipeline_tool",
@@ -2565,6 +2582,11 @@ else:
         "SysinfoDatabase": ".models.sysinfo_database",
         "SystemResponse": ".models.system_response",
         "SystemSearchIndex": ".models.system_search_index",
+        "TableFactTurnedOff": ".models.table_fact_turned_off",
+        "TableFacts": ".models.table_facts",
+        "TableFactsResponse": ".models.table_facts_response",
+        "TableReference": ".models.table_reference",
+        "TableUncounted": ".models.table_uncounted",
         "TagRequest": ".models.tag_request",
         "TaskActionBinding": ".models.task_action_binding",
         "TaskActionParamNarrowing": ".models.task_action_param_narrowing",
