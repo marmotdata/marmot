@@ -374,7 +374,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 		case err == nil:
 			l.answered = true
 			return res, true, nil
-		case errors.Is(err, dataquery.ErrCheckOff), ctx.Err() != nil:
+		case errors.Is(err, dataquery.ErrCheckOff), errors.Is(err, dataquery.ErrCheckBusy), ctx.Err() != nil:
 			// Nothing of this table is kept, so what was there stays and it has its turn first the next time
 			l.untouched, l.stop = true, true
 			return nil, false, nil

@@ -17,6 +17,8 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/filesource"
 	"github.com/rs/zerolog/log"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // Marmot keeps this plugin's process long-running and may call it concurrently, once for each source that uses the plugin, so the query path never reads the Source's config (which the SDK rewrites on every call) and instead keeps one connection per config, keyed by a hash of it.
@@ -30,6 +32,9 @@ var errReadOnly = errors.New("only read queries can run through Marmot")
 // connIdleTTL is how long a connection can go unused before it is closed.
 const connIdleTTL = 10 * time.Minute
 
+// marmotIdentity is who runs the statements Marmot starts by itself.
+const marmotIdentity = "marmot"
+
 // queryConns holds one connection per source config. Several sources served by the same plugin process are queried at once, so each keeps its own connection rather than closing another source's.
 type queryConns struct {
 	mu    sync.Mutex
@@ -41,13 +46,16 @@ type cachedConn struct {
 	db       *sql.DB
 	cleanup  func()
 	lastUsed time.Time
+	// users counts the calls that use it now. local says that it reads the configured file itself, which others may want to write, and letGo that Marmot read it by itself meanwhile, so that whoever uses it last closes it.
+	users        int
+	local, letGo bool
 }
 
-// connect returns a live connection for the config, reusing the cached one when it still answers a ping.
-func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB, error) {
+// connect returns a live connection for the config, reusing the cached one when it still answers a ping, and what ends its use.
+func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig, identity string) (*sql.DB, func(), error) {
 	config, err := parseQueryConfig(raw)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	hash := configHash(config)
 
@@ -56,7 +64,7 @@ func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB,
 		err := c.db.PingContext(pingCtx)
 		cancel()
 		if err == nil {
-			return c.db, nil
+			return c.db, func() { s.query.release(hash, c, identity) }, nil
 		}
 		log.Warn().Err(err).Msg("Cached DuckDB connection failed ping, reconnecting")
 		s.query.drop(hash, c)
@@ -65,17 +73,17 @@ func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB,
 	// Resolving a remote path and opening the file can take time, so both happen outside the lock and never hold up queries against other sources.
 	localPath, cleanup, err := filesource.ResolveFilePath(ctx, config.FileSourceConfig, config.Path)
 	if err != nil {
-		return nil, fmt.Errorf("resolving file path: %w", err)
+		return nil, nil, fmt.Errorf("resolving file path: %w", err)
 	}
 
 	db, err := openQueryDB(ctx, localPath)
 	if err != nil {
 		cleanup()
-		return nil, fmt.Errorf("opening database: %w", err)
+		return nil, nil, sayBusy(fmt.Errorf("opening database: %w", err))
 	}
 
-	c := s.query.put(hash, &cachedConn{db: db, cleanup: cleanup})
-	return c.db, nil
+	c := s.query.put(hash, &cachedConn{db: db, cleanup: cleanup, local: localPath == config.Path})
+	return c.db, func() { s.query.release(hash, c, identity) }, nil
 }
 
 // parseQueryConfig unmarshals and validates raw the same way Validate does, independent of whatever the Source's own config currently holds.
@@ -114,6 +122,7 @@ func (q *queryConns) get(hash string) *cachedConn {
 	q.closeIdle(now)
 	if c, ok := q.conns[hash]; ok {
 		c.lastUsed = now
+		c.users++
 		return c
 	}
 	return nil
@@ -126,14 +135,31 @@ func (q *queryConns) put(hash string, fresh *cachedConn) *cachedConn {
 	if c, ok := q.conns[hash]; ok {
 		go fresh.close()
 		c.lastUsed = time.Now()
+		c.users++
 		return c
 	}
 	if q.conns == nil {
 		q.conns = make(map[string]*cachedConn)
 	}
 	fresh.lastUsed = time.Now()
+	fresh.users = 1
 	q.conns[hash] = fresh
 	return fresh
+}
+
+// release ends a call's use of a connection. One that Marmot used by itself closes as soon as nobody uses it, so that counting never keeps a file from whoever writes it.
+func (q *queryConns) release(hash string, c *cachedConn, identity string) {
+	q.mu.Lock()
+	c.users--
+	c.letGo = c.letGo || c.local && identity == marmotIdentity
+	last := c.letGo && c.users == 0 && q.conns[hash] == c
+	if last {
+		delete(q.conns, hash)
+	}
+	q.mu.Unlock()
+	if last {
+		c.close()
+	}
 }
 
 // drop removes a connection that failed its ping, unless it has already been replaced.
@@ -159,6 +185,16 @@ func (q *queryConns) closeIdle(now time.Time) {
 func (c *cachedConn) close() {
 	_ = c.db.Close()
 	c.cleanup()
+}
+
+// sayBusy marks the error of a file that another program holds, which Marmot tries again after the next run.
+func sayBusy(err error) error {
+	for _, said := range []string{"Could not set lock on file", "being used by another process", "File is already open in"} {
+		if strings.Contains(err.Error(), said) {
+			return status.Error(codes.Aborted, err.Error())
+		}
+	}
+	return err
 }
 
 func configHash(c *Config) string {
@@ -203,10 +239,11 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, err
 	}
 
-	db, err := s.connect(ctx, raw)
+	db, release, err := s.connect(ctx, raw, req.Identity)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	config, err := parseQueryConfig(raw)
 	if err != nil {
 		return nil, err
@@ -230,10 +267,11 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 		return err
 	}
 
-	db, err := s.connect(ctx, raw)
+	db, release, err := s.connect(ctx, raw, req.Identity)
 	if err != nil {
 		return err
 	}
+	defer release()
 
 	rows, err := db.QueryContext(ctx, req.Statement)
 	if err != nil {

@@ -17,6 +17,8 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/filesource"
 	"github.com/rs/zerolog/log"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // Marmot keeps this plugin's process long-running and may call it concurrently, once for each source that uses the plugin, so the query path never reads the Source's config (which the SDK rewrites on every call) and instead keeps one read-only connection per config, keyed by a hash of it.
@@ -33,6 +35,9 @@ var (
 // connIdleTTL is how long a connection can go unused before it is closed.
 const connIdleTTL = 10 * time.Minute
 
+// marmotIdentity is who runs the statements Marmot starts by itself.
+const marmotIdentity = "marmot"
+
 // queryConns holds one connection per source config. Several sources served by the same plugin process are queried at once, so each keeps its own connection rather than closing another source's.
 type queryConns struct {
 	mu    sync.Mutex
@@ -43,6 +48,9 @@ type cachedConn struct {
 	db       *sql.DB
 	cleanup  func() // removes the local copy filesource may have downloaded
 	lastUsed time.Time
+	// users counts the calls that use it now. local says that it reads the configured file itself, which others may want to write, and letGo that Marmot read it by itself meanwhile, so that whoever uses it last closes it.
+	users        int
+	local, letGo bool
 }
 
 func (c *cachedConn) close() {
@@ -50,11 +58,11 @@ func (c *cachedConn) close() {
 	c.cleanup()
 }
 
-// connect returns a live read-only connection for the config, reusing the cached one when it still answers a ping.
-func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB, error) {
+// connect returns a live read-only connection for the config, reusing the cached one when it still answers a ping, and what ends its use.
+func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig, identity string) (*sql.DB, func(), error) {
 	config, err := parseConfig(raw)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	hash := configHash(config)
 
@@ -63,7 +71,7 @@ func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB,
 		err := c.db.PingContext(pingCtx)
 		cancel()
 		if err == nil {
-			return c.db, nil
+			return c.db, func() { s.query.release(hash, c, identity) }, nil
 		}
 		log.Warn().Err(err).Msg("Cached SQLite query connection failed ping, reconnecting")
 		s.query.drop(hash, c)
@@ -72,27 +80,28 @@ func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB,
 	// Resolving an S3 or git path can take seconds, so it happens outside the lock and never holds up queries to other sources. The local copy is kept, not cleaned up here, because the connection reads from it for as long as it stays cached.
 	localPath, cleanup, err := filesource.ResolveFilePath(ctx, config.FileSourceConfig, config.Path)
 	if err != nil {
-		return nil, fmt.Errorf("resolving file path: %w", err)
+		return nil, nil, fmt.Errorf("resolving file path: %w", err)
 	}
 
 	db, err := sql.Open("sqlite", queryDSN(localPath))
 	if err != nil {
 		cleanup()
-		return nil, fmt.Errorf("opening database: %w", err)
+		return nil, nil, fmt.Errorf("opening database: %w", err)
 	}
 	db.SetMaxOpenConns(5)
 	db.SetConnMaxIdleTime(5 * time.Minute)
 
-	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	// Longer than the busy_timeout, so that a file somebody writes to is said to be locked
+	pingCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	if err := db.PingContext(pingCtx); err != nil {
 		db.Close()
 		cleanup()
-		return nil, fmt.Errorf("connecting to SQLite: %w", err)
+		return nil, nil, fmt.Errorf("connecting to SQLite: %w", err)
 	}
 
-	c := s.query.put(hash, &cachedConn{db: db, cleanup: cleanup})
-	return c.db, nil
+	c := s.query.put(hash, &cachedConn{db: db, cleanup: cleanup, local: localPath == config.Path})
+	return c.db, func() { s.query.release(hash, c, identity) }, nil
 }
 
 // queryDSN builds a read-only connection string for the data query path. mode=ro is SQLite's own URI option and is validated by SQLite itself against the open flags, not by modernc.org/sqlite's DSN parsing; _query_only is that driver's shorthand for PRAGMA query_only, applied to every connection this DSN opens, including ones the pool opens later to replace one that failed its ping.
@@ -109,6 +118,7 @@ func (q *queryConns) get(hash string) *cachedConn {
 	q.closeIdle(now)
 	if c, ok := q.conns[hash]; ok {
 		c.lastUsed = now
+		c.users++
 		return c
 	}
 	return nil
@@ -121,14 +131,31 @@ func (q *queryConns) put(hash string, fresh *cachedConn) *cachedConn {
 	if c, ok := q.conns[hash]; ok {
 		go fresh.close()
 		c.lastUsed = time.Now()
+		c.users++
 		return c
 	}
 	if q.conns == nil {
 		q.conns = make(map[string]*cachedConn)
 	}
 	fresh.lastUsed = time.Now()
+	fresh.users = 1
 	q.conns[hash] = fresh
 	return fresh
+}
+
+// release ends a call's use of a connection. One that Marmot used by itself closes as soon as nobody uses it, so that counting never keeps a file from whoever writes it.
+func (q *queryConns) release(hash string, c *cachedConn, identity string) {
+	q.mu.Lock()
+	c.users--
+	c.letGo = c.letGo || c.local && identity == marmotIdentity
+	last := c.letGo && c.users == 0 && q.conns[hash] == c
+	if last {
+		delete(q.conns, hash)
+	}
+	q.mu.Unlock()
+	if last {
+		c.close()
+	}
 }
 
 // drop removes a connection that failed its ping, unless it has already been replaced.
@@ -149,6 +176,14 @@ func (q *queryConns) closeIdle(now time.Time) {
 			go c.close()
 		}
 	}
+}
+
+// sayBusy marks the error of a file that another program holds, which Marmot tries again after the next run.
+func sayBusy(err error) error {
+	if err != nil && strings.Contains(err.Error(), "(SQLITE_BUSY") {
+		return status.Error(codes.Aborted, err.Error())
+	}
+	return err
 }
 
 func configHash(c *Config) string {
@@ -283,14 +318,16 @@ func schemaObjectAt(ctx context.Context, db *sql.DB, rootPage int64) (table stri
 }
 
 // PlanQuery asks SQLite what a statement's compiled bytecode would touch, via EXPLAIN, which returns that bytecode as rows rather than running it, so planning stays free of side effects as long as the statement reached EXPLAIN in the first place: checkStatement refuses anything that could still act on preparation alone before that happens. Each table the bytecode opens for reading is mapped to the MRN discovery would give it, so grants written against catalogued assets bind on the query path too. Because SQLite always reads a view by reading its base tables, a statement over a view is reported against those tables rather than the view, which matches how the PostgreSQL and Trino plugins report a view's query-time reads too.
-func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
+func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (_ *pluginsdk.QueryPlan, err error) {
+	defer func() { err = sayBusy(err) }()
 	if err := checkStatement(req.Statement); err != nil {
 		return nil, err
 	}
-	db, err := s.connect(ctx, raw)
+	db, release, err := s.connect(ctx, raw, req.Identity)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	config, err := parseConfig(raw)
 	if err != nil {
 		return nil, err
@@ -335,14 +372,16 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 }
 
 // ExecuteQuery runs the statement against the same read-only connection PlanQuery would use and streams rows back in chunks, the first carrying the column schema. Marmot always plans a statement before executing it, so a write or a hidden second statement has already been refused by PlanQuery; checkStatement still runs again here rather than trusting that call order, because the connection's mode=ro and query_only, not Marmot's sequencing, are what actually keep a statement from changing the database.
-func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest, emit func(pluginsdk.QueryResultChunk) error) error {
+func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest, emit func(pluginsdk.QueryResultChunk) error) (err error) {
+	defer func() { err = sayBusy(err) }()
 	if err := checkStatement(req.Statement); err != nil {
 		return err
 	}
-	db, err := s.connect(ctx, raw)
+	db, release, err := s.connect(ctx, raw, req.Identity)
 	if err != nil {
 		return err
 	}
+	defer release()
 
 	rows, err := db.QueryContext(ctx, req.Statement)
 	if err != nil {

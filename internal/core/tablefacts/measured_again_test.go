@@ -92,3 +92,16 @@ func TestOrdinaryKindsAreListed(t *testing.T) {
 		assert.True(t, read, column)
 	}
 }
+
+func TestAFileSomebodyWritesToIsCountedAfterTheNextRun(t *testing.T) {
+	b := newBench(t)
+	a := b.paid("orders")[0]
+	b.source.answer = func(string) error { return dataquery.ErrCheckBusy }
+	b.check()
+	assert.Zero(t, b.stored(a))
+	assert.Len(t, b.source.asked, 1, "the rest waits as well")
+	b.source.answer = nil
+	b.now = b.now.Add(time.Minute)
+	b.check()
+	assert.NotEmpty(t, b.facts(a)["status"].Values)
+}

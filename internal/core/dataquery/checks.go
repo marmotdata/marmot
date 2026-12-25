@@ -11,6 +11,8 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/sqlguard"
 )
@@ -76,6 +78,8 @@ var (
 	// ErrCheckTimeout means the table was too slow to read, and ErrCheckUnplanned that the source did not say in time what it would read.
 	ErrCheckTimeout   = errors.New("the statement took too long")
 	ErrCheckUnplanned = errors.New("the source did not answer in time")
+	// ErrCheckBusy means that another program holds the source's file, so that nothing of it can be read until it is done.
+	ErrCheckBusy = errors.New("another program holds the source's file")
 	// ErrCheckFailed means the source reported an error.
 	ErrCheckFailed = errors.New("the source reported an error")
 )
@@ -175,6 +179,8 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	switch {
 	case err != nil && ctx.Err() != nil:
 		return nil, ctx.Err()
+	case status.Code(err) == codes.Aborted:
+		return nil, ErrCheckBusy
 	case err != nil && failureReason(err) == ReasonSourceError:
 		return nil, fmt.Errorf("%w: %s", ErrCheckFailed, pluginMessage(err))
 	case err != nil:
@@ -248,6 +254,9 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 		s.complete(ctx, record.ID, QueryOutcome{Status: StatusFailed, Reason: reason, Error: &msg})
 		if timedOut {
 			return nil, ErrCheckTimeout
+		}
+		if status.Code(err) == codes.Aborted {
+			return nil, ErrCheckBusy
 		}
 		return nil, fmt.Errorf("%w: %s", ErrCheckFailed, msg)
 	}

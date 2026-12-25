@@ -854,7 +854,7 @@ func (c *joinCounter) ask(ctx context.Context, statement string, n int, tables .
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		// The time of the run is over, which another run at once would only use up again
 		c.stopped = true
-	case ctx.Err() != nil, errors.Is(err, dataquery.ErrCheckUnplanned):
+	case ctx.Err() != nil, errors.Is(err, dataquery.ErrCheckUnplanned), errors.Is(err, dataquery.ErrCheckBusy):
 		c.stopped, c.broken = true, true
 	case errors.Is(err, dataquery.ErrCheckOff):
 		c.stopped, c.off = true, true

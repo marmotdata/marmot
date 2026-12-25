@@ -7,6 +7,8 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
@@ -224,4 +226,17 @@ func TestWhatChecksReadTodayIsKnownAfterARestart(t *testing.T) {
 	read, err := repo.ChecksReadToday(ctx, ids[0])
 	require.NoError(t, err)
 	assert.Equal(t, int64(12), read)
+}
+
+func TestACheckOfAFileAnotherProgramHoldsWaits(t *testing.T) {
+	f, checks := checking(t)
+	busy := status.Error(codes.Aborted, "Could not set lock on file")
+	run := func() error {
+		_, err := checks.RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders", 5, new(int64(CheckBudget)), checkedOrders)
+		return err
+	}
+	f.runner.execErr = busy
+	require.ErrorIs(t, run(), ErrCheckBusy, "taken between the plan and the statement")
+	f.runner.planErr = busy
+	require.ErrorIs(t, run(), ErrCheckBusy)
 }

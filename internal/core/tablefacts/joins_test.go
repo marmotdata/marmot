@@ -245,7 +245,7 @@ func TestACountThatFailsLeavesWhatIsKnown(t *testing.T) {
 	b.check()
 	require.Contains(t, b.told(), "customer_id")
 	first := b.told()["customer_id"].CheckedAt
-	for _, failure := range []error{dataquery.ErrCheckFailed, dataquery.ErrCheckRefused, dataquery.ErrCheckUnplanned, dataquery.ErrCheckTimeout} {
+	for _, failure := range []error{dataquery.ErrCheckFailed, dataquery.ErrCheckRefused, dataquery.ErrCheckUnplanned, dataquery.ErrCheckBusy, dataquery.ErrCheckTimeout} {
 		b.source.answer = func(statement string) error {
 			if strings.HasPrefix(statement, "WITH") {
 				return failure
