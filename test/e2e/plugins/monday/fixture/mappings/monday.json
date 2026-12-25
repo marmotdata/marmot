@@ -55,7 +55,7 @@
               {
                 "id": "1002",
                 "name": "Marketing",
-                "kind": "closed",
+                "kind": "open",
                 "description": null,
                 "created_at": "2025-04-15"
               }
@@ -275,7 +275,7 @@
                 "id": "2002",
                 "name": "Datasets",
                 "description": "",
-                "board_kind": "private",
+                "board_kind": "public",
                 "state": "active",
                 "type": "board",
                 "workspace_id": "1001",
@@ -351,7 +351,7 @@
                 "id": "2003",
                 "name": "Campaign calendar",
                 "description": "Launch dates for campaigns",
-                "board_kind": "share",
+                "board_kind": "public",
                 "state": "active",
                 "type": "board",
                 "workspace_id": "1002",
@@ -695,6 +695,22 @@
                     "settings": {}
                   }
                 ]
+              },
+              {
+                "id": "2006",
+                "name": "Reorganisation",
+                "description": "Only its subscribers see this board",
+                "board_kind": "private",
+                "state": "active",
+                "type": "board",
+                "workspace_id": "1001",
+                "board_folder_id": null,
+                "item_terminology": null,
+                "url": "https://e2e.monday.com/boards/2006",
+                "folder": null,
+                "owners": [],
+                "groups": [],
+                "columns": []
               },
               {
                 "id": "2005",

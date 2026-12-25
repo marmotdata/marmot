@@ -7,8 +7,8 @@ name at the start of `$.query` and the exact `$.variables`.
 
 | Operation | Fixture |
 |---|---|
-| `MarmotWorkspaces` `{page: 1}` | Data Platform (open, with a description) and Marketing (closed) |
-| `MarmotBoards` `{page: 1}` | Pipeline incidents (folder, two owners, groups out of position order and one archived, a status column with a deactivated label, people, email, text, a connect boards column to Datasets, a mirror of Datasets' Tier and an archived column); Datasets (private, a dropdown and a connect boards column back to Pipeline incidents); Campaign calendar (share, a dropdown with 52 labels and a connect boards column to board 9999, which nothing catalogues); a subitems board and a document, which the plugin skips |
+| `MarmotWorkspaces` `{page: 1}` | Data Platform (with a description) and Marketing (both open) |
+| `MarmotBoards` `{page: 1}` | Pipeline incidents (folder, two owners, groups out of position order and one archived, a status column with a deactivated label, people, email, text, a connect boards column to Datasets, a mirror of Datasets' Tier and an archived column); Datasets (a dropdown and a connect boards column back to Pipeline incidents); Campaign calendar (a dropdown with 52 labels and a connect boards column to board 9999, which nothing catalogues); a private board, a subitems board and a document, which the plugin skips |
 | `MarmotPreviewColumns`, `MarmotPreviewItems` (`fixture/preview`) | two items of Pipeline incidents, loaded only for the preview call |
 | `MarmotToolItem`, `MarmotToolStatus`, `mutation MarmotChangeStatus` (`fixture/tools`) | item 5001 with status Working on it; the mutation's variables must set it to Done |
 

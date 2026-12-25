@@ -194,10 +194,11 @@ func (s columnSettings) displayed() []linked {
 	return out
 }
 
-func boardIDs(ids []flexID) []string {
+// boardIDs returns the boards a column names, without those the run leaves out.
+func (b *builder) boardIDs(ids []flexID) []string {
 	var out []string
 	for _, id := range ids {
-		if s := string(id); idPattern.MatchString(s) && !slices.Contains(out, s) {
+		if s := string(id); idPattern.MatchString(s) && !b.private[s] && !slices.Contains(out, s) {
 			out = append(out, s)
 		}
 	}
@@ -295,6 +296,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	b := newBuilder(config, workspaces, boards)
+	if n := len(workspaces) - len(b.workspaces); n+len(b.private) > 0 {
+		log.Info().Int("workspaces", n).Int("boards", len(b.private)).Msg("Left out workspaces and boards that monday.com does not say the whole account may see")
+	}
 	if err := b.build(); err != nil {
 		return nil, err
 	}
@@ -313,8 +317,10 @@ type builder struct {
 	wsByID     map[string]*workspace
 	boards     []board
 	byID       map[string]*board
-	result     *pluginsdk.DiscoveryResult
-	seen       map[string]bool
+	// private holds the boards left out because only some of the account may see them.
+	private map[string]bool
+	result  *pluginsdk.DiscoveryResult
+	seen    map[string]bool
 	// edges maps each edge's key to its index in result.Lineage.
 	edges map[string]int
 }
@@ -322,13 +328,21 @@ type builder struct {
 func newBuilder(config *Config, workspaces []workspace, boards []board) *builder {
 	b := &builder{
 		config: config, workspaces: workspaces, wsByID: map[string]*workspace{},
-		result: &pluginsdk.DiscoveryResult{}, seen: map[string]bool{}, edges: map[string]int{}, byID: map[string]*board{},
+		result: &pluginsdk.DiscoveryResult{}, seen: map[string]bool{}, edges: map[string]int{}, byID: map[string]*board{}, private: map[string]bool{},
 	}
-	for i := range workspaces {
-		b.wsByID[workspaces[i].ID] = &workspaces[i]
+	// A workspace that isn't open to the account is catalogued only when the pipeline names it.
+	named := len(config.Workspaces) > 0
+	b.workspaces = slices.DeleteFunc(b.workspaces, func(w workspace) bool { return !named && w.Kind != "open" })
+	for i := range b.workspaces {
+		b.wsByID[b.workspaces[i].ID] = &b.workspaces[i]
 	}
 	for _, bd := range boards {
 		if bd.Type != "" && bd.Type != boardObjectBoard {
+			continue
+		}
+		// Only its subscribers see a private or a shareable board. The main workspace has no ID.
+		if bd.BoardKind != "public" || bd.WorkspaceID != "" && b.wsByID[bd.WorkspaceID] == nil {
+			b.private[bd.ID] = true
 			continue
 		}
 		b.boards = append(b.boards, bd)
@@ -434,7 +448,7 @@ func (b *builder) board(bd *board) error {
 		set := col.settings()
 		switch col.Type {
 		case colBoardRelation:
-			for _, id := range boardIDs(set.BoardIDs) {
+			for _, id := range b.boardIDs(set.BoardIDs) {
 				if _, ok := b.byID[id]; ok {
 					b.edge(mrn, b.boardMRN(id), referencesEdge, nil)
 				}
@@ -467,7 +481,7 @@ func (b *builder) mirrorSources(bd *board, set columnSettings) []linked {
 	if d := set.displayed(); len(d) > 0 {
 		var out []linked
 		for _, l := range d {
-			if idPattern.MatchString(l.BoardID) {
+			if idPattern.MatchString(l.BoardID) && !b.private[l.BoardID] {
 				out = append(out, l)
 			}
 		}
@@ -479,7 +493,7 @@ func (b *builder) mirrorSources(bd *board, set columnSettings) []linked {
 		if rel == nil || rel.Type != colBoardRelation {
 			continue
 		}
-		for _, id := range boardIDs(rel.settings().BoardIDs) {
+		for _, id := range b.boardIDs(rel.settings().BoardIDs) {
 			out = append(out, linked{BoardID: id})
 		}
 	}
@@ -597,7 +611,7 @@ func (b *builder) columns(bd *board) ([]boardColumn, []string, []string) {
 				col.Labels = append(col.Labels, n)
 			}
 		case colBoardRelation:
-			col.ConnectedBoards = boardIDs(set.BoardIDs)
+			col.ConnectedBoards = b.boardIDs(set.BoardIDs)
 			for _, id := range col.ConnectedBoards {
 				if !slices.Contains(connected, id) {
 					connected = append(connected, id)

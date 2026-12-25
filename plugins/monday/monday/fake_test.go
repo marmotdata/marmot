@@ -70,7 +70,7 @@ func newFake(t *testing.T) *fake {
 	f := &fake{t: t, failOp: map[string]string{}, meID: "7001", nextID: 9000, activity: map[string][]map[string]any{}}
 	f.workspaces = []map[string]any{
 		{"id": "1001", "name": "Data Platform", "kind": "open", "description": "Pipelines and datasets.", "created_at": "2025-03-01"},
-		{"id": "1002", "name": "Marketing", "kind": "closed", "description": nil, "created_at": "2025-04-01"},
+		{"id": "1002", "name": "Marketing", "kind": "open", "description": nil, "created_at": "2025-04-01"},
 	}
 	statusSettings := labels("Working on it", "Done", "Stuck")
 	statusSettings["labels"] = append(statusSettings["labels"].([]any), map[string]any{"id": 5, "label": "Old", "is_deactivated": true})
@@ -95,7 +95,7 @@ func newFake(t *testing.T) *fake {
 		},
 	}
 	datasets := map[string]any{
-		"id": "2002", "name": "Datasets", "description": "", "board_kind": "private", "state": "active", "type": "board",
+		"id": "2002", "name": "Datasets", "description": "", "board_kind": "public", "state": "active", "type": "board",
 		"workspace_id": "1001", "board_folder_id": nil, "item_terminology": "Item", "url": "https://example.monday.com/boards/2002",
 		"folder": nil, "owners": []any{map[string]any{"name": "Grace Hopper"}},
 		"groups": []any{map[string]any{"id": "topics", "title": "Tables", "position": "1", "archived": false, "deleted": false}},
@@ -110,7 +110,7 @@ func newFake(t *testing.T) *fake {
 		manyLabels = append(manyLabels, "Channel "+strconv.Itoa(i+1))
 	}
 	calendar := map[string]any{
-		"id": "2003", "name": "Campaign calendar", "description": "Launch dates", "board_kind": "share", "state": "active", "type": "board",
+		"id": "2003", "name": "Campaign calendar", "description": "Launch dates", "board_kind": "public", "state": "active", "type": "board",
 		"workspace_id": "1002", "board_folder_id": nil, "item_terminology": nil, "url": "https://example.monday.com/boards/2003",
 		"folder": nil, "owners": []any{},
 		"groups": []any{},
