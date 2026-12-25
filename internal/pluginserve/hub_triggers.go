@@ -128,6 +128,10 @@ func (h *Hub) watchTriggers(s *session) {
 			return
 		}
 		last = ev.Sequence
+		// It may have arrived just before the session was closed, which can be for a right that was taken away
+		if ctx.Err() != nil || s.mux.IsClosed() {
+			return
+		}
 		h.publishTrigger(*ev)
 	}
 }

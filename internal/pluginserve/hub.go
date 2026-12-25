@@ -406,22 +406,24 @@ func (h *Hub) openSession(conn *tls.Conn, state tls.ConnectionState, enrolmentID
 
 	s.grpcConn, s.client = grpcConn, pb.NewPluginClient(grpcConn)
 
-	h.mu.Lock()
-	old := h.sessions[enrolment.ID]
-	h.mu.Unlock()
-	if old != nil {
-		h.closeSession(old)
-	}
 	// Recorded before anything can be sent there, so that a connection that is refused here never has a call to lose.
 	if err := h.store.upsertSession(ctx, enrolment.ID, h.replicaID, h.cfg.ReplicaAddress); err != nil {
 		h.closeSession(s)
 		return err
 	}
 	h.mu.Lock()
+	old := h.sessions[enrolment.ID]
 	h.opened++
 	s.number = h.opened
 	h.sessions[enrolment.ID] = s
 	h.mu.Unlock()
+	if old != nil {
+		// Only what is listed is looked after, so one that is listed no more may not stay open. Closing it deletes the record that both share; if that can't be put back here, the next heartbeat does.
+		h.closeSession(old)
+		if err := h.store.upsertSession(ctx, enrolment.ID, h.replicaID, h.cfg.ReplicaAddress); err != nil {
+			log.Warn().Err(err).Str("enrolment", enrolment.ID).Msg("Failed to record a serve session again")
+		}
+	}
 
 	expiry := leaf.NotAfter
 	if enrolment.ExpiresAt.Before(expiry) {
