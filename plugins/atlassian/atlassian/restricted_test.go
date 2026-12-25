@@ -248,3 +248,34 @@ func TestFailuresSpreadOverARunDoNotEndTheReading(t *testing.T) {
 	assert.Equal(t, []string{"q190"}, named)
 	assert.Len(t, described, 1+200-1-len(bad), "the space and every page but the limited one and those that failed")
 }
+
+func TestTheKeyOfAParentThatIsLeftOutIsNotShown(t *testing.T) {
+	for name, tc := range map[string]struct {
+		parent string
+		shown  bool
+	}{"limited": {"OPS-7", false}, "in a private project": {"HR-1", false}, "open": {"OPS-8", true}, "not read": {"OPS-9", true}} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.answer(func(r *http.Request) bool { return r.URL.Path == "/rest/api/3/project/search" }, map[string]any{"isLast": true, "values": []any{
+				map[string]any{"id": "1", "key": "ENG", "name": "Engineering"}, map[string]any{"id": "2", "key": "OPS", "name": "Operations"}, map[string]any{"id": "3", "key": "HR", "name": "People", "isPrivate": true},
+			}})
+			issues := func(project string, list ...any) {
+				f.answer(func(r *http.Request) bool {
+					return r.URL.Path == "/rest/api/3/search/jql" && strings.Contains(r.URL.Query().Get("jql"), `"`+project+`"`)
+				}, map[string]any{"isLast": true, "issues": list})
+			}
+			// The parent's project is read after the issue's.
+			issues("ENG", map[string]any{"key": "ENG-8", "fields": map[string]any{"summary": "Child", "parent": map[string]any{"key": tc.parent}}})
+			issues("OPS", map[string]any{"key": "OPS-7", "fields": map[string]any{"security": map[string]any{"id": "1"}}}, map[string]any{"key": "OPS-8", "fields": map[string]any{"summary": "Open"}})
+			result := f.discoverUnread(t, map[string]any{"include_confluence": false})
+			seen := false
+			for _, a := range result.Assets {
+				if a.Metadata["key"] == "ENG-8" {
+					seen = true
+					assert.Equal(t, tc.shown, a.Metadata["parent"] == tc.parent)
+				}
+			}
+			assert.True(t, seen)
+		})
+	}
+}

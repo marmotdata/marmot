@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -107,6 +108,14 @@ func (b *builder) jira(ctx context.Context) error {
 			b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Under: b.config.AssetMRN(projectType, jiraProvider, b.host, k), Type: projectType, Reason: "Some Jira projects the pipeline names are not on the site, or the login may not browse them. Take those that are gone out of the pipeline."})
 		}
 	}
+	// Issues are added once all are read, as an issue's parent may be in another project.
+	type readProject struct {
+		project *jiraProject
+		mrn     string
+		issues  []jiraIssue
+	}
+	var read []readProject
+	private, limitedIssues := map[string]bool{}, map[string]bool{}
 	limited := 0
 	for i := range projects {
 		p := &projects[i]
@@ -115,6 +124,7 @@ func (b *builder) jira(ctx context.Context) error {
 		}
 		if p.IsPrivate && !slices.Contains(b.config.Projects, p.Key) {
 			limited++
+			private[p.Key] = true
 			b.left = append(b.left, leftOut{b.config.AssetMRN(projectType, jiraProvider, b.host, p.Key), projectType, jiraProvider})
 			continue
 		}
@@ -130,16 +140,33 @@ func (b *builder) jira(ctx context.Context) error {
 		for j := range issues {
 			if issues[j].limited() {
 				limited++
+				limitedIssues[issues[j].Key] = true
 				b.left = append(b.left, leftOut{b.config.AssetMRN(issueType, jiraProvider, b.host, p.Key, issues[j].Key), issueType, jiraProvider})
+			}
+		}
+		read = append(read, readProject{p, mrn, issues})
+	}
+	for _, r := range read {
+		for i := range r.issues {
+			is := &r.issues[i]
+			if limitedIssues[is.Key] {
 				continue
 			}
-			b.addIssue(p, mrn, &issues[j])
+			if parent := is.Fields.Parent; parent != nil && (limitedIssues[parent.Key] || private[projectOf(parent.Key)]) {
+				is.Fields.Parent = nil
+			}
+			b.addIssue(r.project, r.mrn, is)
 		}
 	}
 	if limited > 0 {
 		log.Info().Int("items", limited).Msg("Left out Jira projects and issues that only some people may see")
 	}
 	return nil
+}
+
+// projectOf is the key of the project an issue key names.
+func projectOf(issueKey string) string {
+	return issueKey[:max(strings.LastIndex(issueKey, "-"), 0)]
 }
 
 // listProjects pages through every project the credential can browse.
