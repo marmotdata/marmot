@@ -451,12 +451,15 @@ func writeWarnings(ctx context.Context, b *strings.Builder, id string, e *knowle
 			w = append(w, "Do not rely on this: it rests on something that is no longer so: "+oneLine(c.Statement))
 		}
 	}
-	if len(e.SupersededBy) > 0 {
-		caution.Add(ctx, caution.Replaced, id)
-		names := make([]string, 0, len(e.SupersededBy))
-		for _, r := range e.SupersededBy {
+	names := []string{}
+	for _, r := range e.SupersededBy {
+		// A draft or a rejected entry may name this one too, and replaces nothing
+		if kind, _ := knowledge.KindOfType(r.Type); kind.StateOf(r.Status) == knowledge.StateCurrent || r.Status == "superseded" {
 			names = append(names, fmt.Sprintf("%s (id %s)", oneLine(r.Name), r.ID))
 		}
+	}
+	if e.State == knowledge.StateHistorical && len(names) > 0 {
+		caution.Add(ctx, caution.Replaced, id)
 		w = append(w, "Replaced by "+strings.Join(names, ", ")+". Read that instead; this entry is kept for history.")
 	} else if e.State == knowledge.StateHistorical {
 		caution.Add(ctx, caution.History, id)

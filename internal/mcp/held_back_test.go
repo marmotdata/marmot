@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -137,4 +139,36 @@ func TestTheAssistantIsWarnedBesideTheAnswer(t *testing.T) {
 	require.Len(t, all, 1, "said once, however often it was found")
 	assert.Equal(t, caution.Held, all[0].Kind)
 	assert.NotEmpty(t, all[0].ID)
+}
+
+// Anyone who may write entries can name one in force as the one theirs replaces, and until theirs is agreed it replaces nothing.
+func TestOnlyAnAgreedEntryReplacesAnother(t *testing.T) {
+	const id = "6f1c1b7e-0f3c-4c55-9d0c-0d7a5b0f7a11"
+	by := func(status string) []knowledge.AssetRef {
+		return []knowledge.AssetRef{{ID: "newer", Name: "Newer", Type: "Decision", Status: status}}
+	}
+	for name, tc := range map[string]struct {
+		state knowledge.State
+		by    []knowledge.AssetRef
+		want  []caution.Kind
+	}{
+		"in force, a draft names it":           {knowledge.StateCurrent, by("proposed"), nil},
+		"in force, a rejected one names it":    {knowledge.StateCurrent, by("rejected"), nil},
+		"in force, an agreed one names it":     {knowledge.StateCurrent, by("accepted"), nil},
+		"replaced":                             {knowledge.StateHistorical, by("accepted"), []caution.Kind{caution.Replaced}},
+		"replaced by one replaced in turn":     {knowledge.StateHistorical, by("superseded"), []caution.Kind{caution.Replaced}},
+		"no longer in force, a draft names it": {knowledge.StateHistorical, by("proposed"), []caution.Kind{caution.History}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := caution.Collect(t.Context())
+			var b strings.Builder
+			writeWarnings(ctx, &b, id, &knowledge.Entry{State: tc.state, SupersededBy: tc.by})
+			var got []caution.Kind
+			for _, c := range caution.Of(ctx) {
+				got = append(got, c.Kind)
+			}
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, slices.Contains(tc.want, caution.Replaced), strings.Contains(b.String(), "Replaced by Newer (id newer)"))
+		})
+	}
 }
