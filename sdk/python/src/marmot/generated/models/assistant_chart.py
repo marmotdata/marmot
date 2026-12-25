@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,6 +28,10 @@ class AssistantChart(BaseModel):
     AssistantChart
     """
 
+    cut: StrictBool | None = Field(
+        default=None,
+        description="Cut is set when the query may have left out rows, as LIMIT 10 does, so that the values drawn add up to no total of all",
+    )
     kind: StrictStr | None = None
     other: AssistantChartOther | None = Field(
         default=None,
@@ -41,7 +45,16 @@ class AssistantChart(BaseModel):
     series: StrictStr | None = None
     x: StrictStr | None = None
     y: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["kind", "other", "partial", "rows", "series", "x", "y"]
+    __properties: ClassVar[list[str]] = [
+        "cut",
+        "kind",
+        "other",
+        "partial",
+        "rows",
+        "series",
+        "x",
+        "y",
+    ]
 
     @field_validator("kind")
     def kind_validate_enum(cls, value):
@@ -108,6 +121,7 @@ class AssistantChart(BaseModel):
 
         return cls.model_validate(
             {
+                "cut": obj.get("cut"),
                 "kind": obj.get("kind"),
                 "other": AssistantChartOther.from_dict(obj["other"])
                 if obj.get("other") is not None

@@ -18,6 +18,9 @@ import (
 // swagger:model AssistantChart
 type AssistantChart struct {
 
+	// Cut is set when the query may have left out rows, as LIMIT 10 does, so that the values drawn add up to no total of all
+	Cut bool `json:"cut,omitempty"`
+
 	// kind
 	// Enum: ["line","bar","stacked","multiples","heatmap"]
 	Kind string `json:"kind,omitempty"`

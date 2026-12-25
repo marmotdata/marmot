@@ -35,6 +35,7 @@ class TestAssistantQueryCard(unittest.TestCase):
             return AssistantQueryCard(
                 basis = '',
                 chart = marmot.generated.models.assistant_chart.AssistantChart(
+                    cut = True,
                     kind = 'line',
                     other = null,
                     partial = '',

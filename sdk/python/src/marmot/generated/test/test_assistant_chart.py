@@ -33,6 +33,7 @@ class TestAssistantChart(unittest.TestCase):
         model = AssistantChart()
         if include_optional:
             return AssistantChart(
+                cut = True,
                 kind = 'line',
                 other = marmot.generated.models.assistant_chart_other.AssistantChartOther(
                     count = 56,
