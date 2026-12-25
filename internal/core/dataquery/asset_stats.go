@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/marmotdata/marmot/internal/core/lineage"
 )
 
 // DefaultAssetStatsWindow is the window an asset's Queries tab summarises.
 const DefaultAssetStatsWindow = 14 * 24 * time.Hour
 
-// AssetStats summarises the queries through Marmot that read one asset. People counts distinct users and Agents every other kind of caller, such as service accounts. MedianDurationMs is over queries that ran to an end, and is nil when none did.
+// AssetStats summarises the queries through Marmot that read one asset or a partition of it. People counts distinct users and Agents every other kind of caller, such as service accounts. MedianDurationMs is over queries that ran to an end, and is nil when none did.
 type AssetStats struct {
 	MRN              string    `json:"mrn"`
 	From             time.Time `json:"from"`
@@ -58,6 +60,13 @@ func (s *service) AssetStats(ctx context.Context, mrn string, filter StatsFilter
 
 func (r *PostgresRepository) AssetStats(ctx context.Context, mrn string, f StatsFilter) (*AssetStats, error) {
 	stats := &AssetStats{MRN: mrn, From: f.From, To: f.To}
+	read, err := r.readAs(ctx, mrn)
+	if err != nil {
+		return nil, err
+	}
+	if len(read) > 1 {
+		return stats, r.partitionedStats(ctx, read, f, stats)
+	}
 
 	args := []any{mrn}
 	where := f.scope(&args, "")
@@ -117,6 +126,42 @@ func (r *PostgresRepository) AssetStats(ctx context.Context, mrn string, f Stats
 		stats.MedianDurationMs = &ms
 	}
 	return stats, nil
+}
+
+// partitionedStats fills the stats of a table with partitions from the log, where a query is one row, as the rollups count it once for each partition it read. It takes the same hours and leaves out the queries still running, as the rollups do.
+func (r *PostgresRepository) partitionedStats(ctx context.Context, read []string, f StatsFilter, stats *AssetStats) error {
+	args := []any{read, f.From}
+	where := f.scope(&args, "")
+	var median *float64
+	var days []time.Time
+	var perDay []int64
+	if err := r.db.QueryRow(ctx, `
+		WITH q AS MATERIALIZED (
+			SELECT * FROM (
+				SELECT date_trunc('hour', started_at, 'UTC') AS bucket, principal_type, principal_id, decision, completed_at - started_at AS took
+				FROM data_queries WHERE started_at >= $2 AND status <> 'running' AND `+lineage.ReadAny("referenced_mrns", "$1", len(read))+`
+			) l WHERE `+where+`
+		), d AS (SELECT date_trunc('day', bucket, 'UTC') AS day, count(*) AS n FROM q GROUP BY 1)
+		SELECT count(*),
+		       count(DISTINCT principal_id) FILTER (WHERE principal_type = 'user'),
+		       count(DISTINCT (principal_type, principal_id)) FILTER (WHERE principal_type <> 'user'),
+		       count(*) FILTER (WHERE decision = 'denied'),
+		       percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM took) * 1000) FILTER (WHERE decision = 'allowed'),
+		       (SELECT array_agg(day ORDER BY day) FROM d), (SELECT array_agg(n ORDER BY day) FROM d)
+		FROM q`, readArgs(read, args)...,
+	).Scan(&stats.Queries, &stats.People, &stats.Agents, &stats.Denied, &median, &days, &perDay); err != nil {
+		return fmt.Errorf("loading the query stats of a table with partitions: %w", err)
+	}
+	found := map[int64]int64{}
+	for i, day := range days {
+		found[day.Unix()] = perDay[i]
+	}
+	stats.PerDay = fillDays(found, f.From, f.To)
+	if median != nil {
+		ms := int64(*median + 0.5)
+		stats.MedianDurationMs = &ms
+	}
+	return nil
 }
 
 // fillDays lays per-day counts onto every UTC day the window touches, oldest first.

@@ -501,8 +501,8 @@ definitions:
           downstream.
         type: integer
       queries:
-        description: Queries counts queries through Marmot that read the asset in
-          the last 14 days.
+        description: Queries counts queries through Marmot that read the asset, or
+          a partition of it, in the last 14 days.
         type: integer
       runs:
         description: Runs counts the distinct pipeline runs recorded against the asset.
@@ -23390,10 +23390,11 @@ paths:
       - query
   /api/v1/query/asset-stats:
     get:
-      description: 'Summarises the queries through Marmot that read an asset over
-        a window, the last 14 days by default: how many, how many distinct people
-        and agents asked, the median run time, how many policy denied and a count
-        per day. Callers without access:view see only their own queries.'
+      description: 'Summarises the queries through Marmot that read an asset, or a
+        partition of it, over a window, the last 14 days by default: how many, how
+        many distinct people and agents asked, the median run time, how many policy
+        denied and a count per day. Callers without access:view see only their own
+        queries.'
       parameters:
       - description: Asset MRN
         in: query
@@ -23498,7 +23499,8 @@ paths:
         in: query
         name: status
         type: string
-      - description: Only queries that referenced this MRN
+      - description: Only queries that referenced this MRN or, for a partitioned table,
+          one of its partitions
         in: query
         name: mrn
         type: string

@@ -264,7 +264,7 @@ func (h *Handler) query(w http.ResponseWriter, r *http.Request) {
 // @Param    reason query string false "Outcome reason: role, permission, policy, source_error, timeout, unreachable or cancelled"
 // @Param    decision query string false "allowed or denied"
 // @Param    status query string false "running, completed, failed, cancelled or denied"
-// @Param    mrn query string false "Only queries that referenced this MRN"
+// @Param    mrn query string false "Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
 // @Param    origin query string false "Only queries with this origin, such as task_run:<id>"
 // @Param    principal_type query string false "Principal type"
 // @Param    principal_id query string false "Principal ID"

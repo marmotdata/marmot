@@ -102,7 +102,7 @@ type GetAPIV1QueryHistoryParams struct {
 
 	// Mrn.
 	//
-	// Only queries that referenced this MRN
+	// Only queries that referenced this MRN or, for a partitioned table, one of its partitions
 	Mrn *string
 
 	// Offset.

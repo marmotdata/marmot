@@ -8,7 +8,7 @@ import (
 )
 
 // @Summary  Query stats for one asset
-// @Description Summarises the queries through Marmot that read an asset over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
+// @Description Summarises the queries through Marmot that read an asset, or a partition of it, over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
 // @Tags     query
 // @Produce  json
 // @Param    mrn query string true "Asset MRN"

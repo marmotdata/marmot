@@ -134,7 +134,8 @@ type QueryFilter struct {
 	SourceName    string
 	Decision      string
 	Status        string
-	MRN           string
+	// MRN keeps the queries that read an asset, or a partition of it.
+	MRN string
 	// Caller matches a principal as principal_type:principal_id or as its audit subject, such as user:alice.
 	Caller string
 	// Origin keeps the queries one cause ran, such as task_run:<id>.
@@ -285,8 +286,24 @@ func (r *PostgresRepository) GetQuery(ctx context.Context, id string) (*Query, e
 	return scanQuery(r.db.QueryRow(ctx, `SELECT `+queryColumns+` FROM data_queries WHERE id = $1`, id))
 }
 
+// readAs returns the MRNs a query of an asset can have read: its own and its partitions', since a source's plan names the partitions and not the table.
+func (r *PostgresRepository) readAs(ctx context.Context, mrn string) ([]string, error) {
+	if mrn == "" {
+		return nil, nil
+	}
+	return lineage.WithPartitions(ctx, r.db, mrn)
+}
+
+// readArgs returns the arguments of a query over the log, with the mode lineage.ReadAny needs when it looks for several MRNs.
+func readArgs(read []string, args []any) []any {
+	if len(read) > 1 {
+		return append([]any{pgx.QueryExecModeCacheDescribe}, args...)
+	}
+	return args
+}
+
 // queryWhere turns a filter into a WHERE clause and its arguments, shared by the listing and the export so both read the same rows.
-func queryWhere(filter QueryFilter) (string, []any) {
+func queryWhere(filter QueryFilter, read []string) (string, []any) {
 	where := ` WHERE 1=1`
 	var args []any
 	arg := func(v any) string {
@@ -334,8 +351,10 @@ func queryWhere(filter QueryFilter) (string, []any) {
 	if filter.Reason != "" {
 		where += ` AND ` + reasonExpr + ` = ` + arg(filter.Reason)
 	}
-	if filter.MRN != "" {
-		where += ` AND referenced_mrns @> ARRAY[` + arg(filter.MRN) + `]::text[]`
+	if len(read) == 1 {
+		where += ` AND referenced_mrns @> ` + arg(read) + `::text[]`
+	} else if len(read) > 1 {
+		where += ` AND ` + lineage.ReadAny("referenced_mrns", arg(read), len(read))
 	}
 	if !filter.From.IsZero() {
 		where += ` AND started_at >= ` + arg(filter.From)
@@ -353,17 +372,21 @@ func queryWhere(filter QueryFilter) (string, []any) {
 }
 
 func (r *PostgresRepository) ListQueries(ctx context.Context, filter QueryFilter) ([]*Query, int, error) {
-	where, args := queryWhere(filter)
+	read, err := r.readAs(ctx, filter.MRN)
+	if err != nil {
+		return nil, 0, err
+	}
+	where, args := queryWhere(filter, read)
 
 	var total int
-	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM data_queries`+where, args...).Scan(&total); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM data_queries`+where, readArgs(read, args)...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("counting queries: %w", err)
 	}
 
 	args = append(args, filter.Limit, filter.Offset)
 	listQuery := `SELECT ` + queryColumns + ` FROM data_queries` + where +
 		fmt.Sprintf(` ORDER BY started_at DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args))
-	rows, err := r.db.Query(ctx, listQuery, args...)
+	rows, err := r.db.Query(ctx, listQuery, readArgs(read, args)...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("listing queries: %w", err)
 	}
@@ -381,8 +404,12 @@ func (r *PostgresRepository) ListQueries(ctx context.Context, filter QueryFilter
 }
 
 func (r *PostgresRepository) EachQuery(ctx context.Context, filter QueryFilter, fn func(*Query) error) error {
-	where, args := queryWhere(filter)
-	rows, err := r.db.Query(ctx, `SELECT `+queryColumns+` FROM data_queries`+where+` ORDER BY started_at DESC`, args...)
+	read, err := r.readAs(ctx, filter.MRN)
+	if err != nil {
+		return err
+	}
+	where, args := queryWhere(filter, read)
+	rows, err := r.db.Query(ctx, `SELECT `+queryColumns+` FROM data_queries`+where+` ORDER BY started_at DESC`, readArgs(read, args)...)
 	if err != nil {
 		return fmt.Errorf("exporting queries: %w", err)
 	}

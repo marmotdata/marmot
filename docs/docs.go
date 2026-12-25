@@ -16994,7 +16994,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Summarises the queries through Marmot that read an asset over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.",
+                "description": "Summarises the queries through Marmot that read an asset, or a partition of it, over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.",
                 "produces": [
                     "application/json"
                 ],
@@ -17156,7 +17156,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Only queries that referenced this MRN",
+                        "description": "Only queries that referenced this MRN or, for a partitioned table, one of its partitions",
                         "name": "mrn",
                         "in": "query"
                     },
@@ -26375,7 +26375,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "queries": {
-                    "description": "Queries counts queries through Marmot that read the asset in the last 14 days.",
+                    "description": "Queries counts queries through Marmot that read the asset, or a partition of it, in the last 14 days.",
                     "type": "integer"
                 },
                 "runs": {

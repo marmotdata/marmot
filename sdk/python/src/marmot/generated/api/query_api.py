@@ -734,7 +734,7 @@ class QueryApi:
     ) -> QueryAssetStats:
         """Query stats for one asset
 
-        Summarises the queries through Marmot that read an asset over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
+        Summarises the queries through Marmot that read an asset, or a partition of it, over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
 
         :param mrn: Asset MRN (required)
         :type mrn: str
@@ -808,7 +808,7 @@ class QueryApi:
     ) -> ApiResponse[QueryAssetStats]:
         """Query stats for one asset
 
-        Summarises the queries through Marmot that read an asset over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
+        Summarises the queries through Marmot that read an asset, or a partition of it, over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
 
         :param mrn: Asset MRN (required)
         :type mrn: str
@@ -882,7 +882,7 @@ class QueryApi:
     ) -> RESTResponseType:
         """Query stats for one asset
 
-        Summarises the queries through Marmot that read an asset over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
+        Summarises the queries through Marmot that read an asset, or a partition of it, over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries.
 
         :param mrn: Asset MRN (required)
         :type mrn: str
@@ -2057,7 +2057,10 @@ class QueryApi:
             StrictStr | None, Field(description="running, completed, failed, cancelled or denied")
         ] = None,
         mrn: Annotated[
-            StrictStr | None, Field(description="Only queries that referenced this MRN")
+            StrictStr | None,
+            Field(
+                description="Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
+            ),
         ] = None,
         origin: Annotated[
             StrictStr | None,
@@ -2115,7 +2118,7 @@ class QueryApi:
         :type decision: str
         :param status: running, completed, failed, cancelled or denied
         :type status: str
-        :param mrn: Only queries that referenced this MRN
+        :param mrn: Only queries that referenced this MRN or, for a partitioned table, one of its partitions
         :type mrn: str
         :param origin: Only queries with this origin, such as task_run:<id>
         :type origin: str
@@ -2221,7 +2224,10 @@ class QueryApi:
             StrictStr | None, Field(description="running, completed, failed, cancelled or denied")
         ] = None,
         mrn: Annotated[
-            StrictStr | None, Field(description="Only queries that referenced this MRN")
+            StrictStr | None,
+            Field(
+                description="Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
+            ),
         ] = None,
         origin: Annotated[
             StrictStr | None,
@@ -2279,7 +2285,7 @@ class QueryApi:
         :type decision: str
         :param status: running, completed, failed, cancelled or denied
         :type status: str
-        :param mrn: Only queries that referenced this MRN
+        :param mrn: Only queries that referenced this MRN or, for a partitioned table, one of its partitions
         :type mrn: str
         :param origin: Only queries with this origin, such as task_run:<id>
         :type origin: str
@@ -2385,7 +2391,10 @@ class QueryApi:
             StrictStr | None, Field(description="running, completed, failed, cancelled or denied")
         ] = None,
         mrn: Annotated[
-            StrictStr | None, Field(description="Only queries that referenced this MRN")
+            StrictStr | None,
+            Field(
+                description="Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
+            ),
         ] = None,
         origin: Annotated[
             StrictStr | None,
@@ -2443,7 +2452,7 @@ class QueryApi:
         :type decision: str
         :param status: running, completed, failed, cancelled or denied
         :type status: str
-        :param mrn: Only queries that referenced this MRN
+        :param mrn: Only queries that referenced this MRN or, for a partitioned table, one of its partitions
         :type mrn: str
         :param origin: Only queries with this origin, such as task_run:<id>
         :type origin: str
@@ -2545,7 +2554,10 @@ class QueryApi:
             StrictStr | None, Field(description="running, completed, failed, cancelled or denied")
         ] = None,
         mrn: Annotated[
-            StrictStr | None, Field(description="Only queries that referenced this MRN")
+            StrictStr | None,
+            Field(
+                description="Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
+            ),
         ] = None,
         origin: Annotated[
             StrictStr | None,
@@ -2644,7 +2656,10 @@ class QueryApi:
             StrictStr | None, Field(description="running, completed, failed, cancelled or denied")
         ] = None,
         mrn: Annotated[
-            StrictStr | None, Field(description="Only queries that referenced this MRN")
+            StrictStr | None,
+            Field(
+                description="Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
+            ),
         ] = None,
         origin: Annotated[
             StrictStr | None,
@@ -2743,7 +2758,10 @@ class QueryApi:
             StrictStr | None, Field(description="running, completed, failed, cancelled or denied")
         ] = None,
         mrn: Annotated[
-            StrictStr | None, Field(description="Only queries that referenced this MRN")
+            StrictStr | None,
+            Field(
+                description="Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
+            ),
         ] = None,
         origin: Annotated[
             StrictStr | None,

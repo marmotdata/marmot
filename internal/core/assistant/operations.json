@@ -803,7 +803,7 @@
         "name": "mrn",
         "in": "query",
         "type": "string",
-        "description": "Only queries that referenced this MRN"
+        "description": "Only queries that referenced this MRN or, for a partitioned table, one of its partitions"
       },
       {
         "name": "origin",

@@ -390,3 +390,27 @@ func TablesOfPartitions(ctx context.Context, q querier, mrns []string) ([]Partit
 	}
 	return out, nil
 }
+
+// WithPartitions returns an asset's MRN and those of its partitions at every level, which is where a source reads a partitioned table.
+func WithPartitions(ctx context.Context, q querier, mrn string) ([]string, error) {
+	parts, err := partitionsIn(ctx, q, []string{mrn})
+	if err != nil {
+		return nil, err
+	}
+	out := []string{mrn}
+	for _, p := range parts {
+		out = append(out, p.mrn)
+	}
+	return out, nil
+}
+
+// manyRead is how many MRNs an index on the assets a query read can still look up at once: measured on a million queries, 500 took 60 ms and 1,000 took seconds.
+const manyRead = 500
+
+// ReadAny is the SQL for whether a query's list of the assets it read, by its column, has any of the n MRNs in a parameter. The index compares every pair, so past manyRead each query is read instead and its assets looked up in a hash. Both need a plan made for the values at hand, so run it with pgx.QueryExecModeCacheDescribe.
+func ReadAny(column, param string, n int) string {
+	if n <= manyRead {
+		return column + ` && ` + param + `::text[]`
+	}
+	return `EXISTS (SELECT 1 FROM unnest(` + column + `) AS read_mrn WHERE read_mrn = ANY(` + param + `::text[]))`
+}

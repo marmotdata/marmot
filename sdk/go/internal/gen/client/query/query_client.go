@@ -363,7 +363,7 @@ func (a *Client) GetAPIV1QueryAgentsContext(ctx context.Context, params *GetAPIV
 
 // GetAPIV1QueryAssetStats queries stats for one asset.
 //
-// Summarises the queries through Marmot that read an asset over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries..
+// Summarises the queries through Marmot that read an asset, or a partition of it, over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -382,7 +382,7 @@ func (a *Client) GetAPIV1QueryAssetStats(params *GetAPIV1QueryAssetStatsParams, 
 
 // GetAPIV1QueryAssetStatsContext queries stats for one asset.
 //
-// Summarises the queries through Marmot that read an asset over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries..
+// Summarises the queries through Marmot that read an asset, or a partition of it, over a window, the last 14 days by default: how many, how many distinct people and agents asked, the median run time, how many policy denied and a count per day. Callers without access:view see only their own queries..
 //
 // Do not use the deprecated [GetAPIV1QueryAssetStatsParams.Context] with this method: it would be ignored.
 func (a *Client) GetAPIV1QueryAssetStatsContext(ctx context.Context, params *GetAPIV1QueryAssetStatsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAPIV1QueryAssetStatsOK, error) {
