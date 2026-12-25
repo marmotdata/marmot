@@ -44,6 +44,9 @@ var (
 
 // aboutPeople reports whether a table is about customers, users, members, contacts or employees, of which only kinds are counted, and whether nothing of it may be read. Names decide, so one that is only taken for such a table loses some of its columns.
 func aboutPeople(about *table) (people, closed bool) {
+	if about.IsNotPeople() {
+		return false, false
+	}
 	names := slices.Concat([]string{about.Name}, about.parts)
 	for _, name := range slices.Concat(names, []string{about.Schema, about.Database}) {
 		words := sensitivity.Words(name)

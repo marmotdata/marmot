@@ -284,6 +284,8 @@ type table struct {
 	*sensitivity.Asset
 	// parts are the names of its partitions.
 	parts []string
+	// not is who said that it isn't about people, when that holds.
+	not assetdetail.NotPeople
 }
 
 // describe reads that of a table. What is said of a partition counts for the table it is of, whose rows it holds, and is taken once, since a table may have thousands that all say the same.
@@ -305,9 +307,17 @@ func (r *Reader) describeAll(ctx context.Context, list []*asset.Asset) (map[stri
 	if err != nil {
 		return nil, err
 	}
+	not, err := sensitivity.SaidNotPeople(ctx, r.marks, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]*table{}
 	for _, a := range list {
-		out[a.ID] = &table{Asset: sensitivity.Describe(a, terms[a.ID], marks[a.ID])}
+		t := &table{Asset: sensitivity.Describe(a, terms[a.ID], marks[a.ID])}
+		if t.Heed(not[a.ID]) {
+			t.not = not[a.ID]
+		}
+		out[a.ID] = t
 	}
 	if len(partitioned) == 0 {
 		return out, nil

@@ -29,7 +29,17 @@ type Known struct {
 	// TurnedOff are the lines somebody said are not right, which nobody is told any more.
 	TurnedOff []TurnedOff `json:"turned_off,omitempty"`
 	Uncounted *Uncounted  `json:"uncounted,omitempty"`
+	People    *People     `json:"people,omitempty"`
 } // @name TableFacts
+
+// People is what comes of Marmot taking the table to be about people by its name or its columns, or who said that it isn't.
+type People struct {
+	// Columns are those that aren't counted for no other reason, of the first that would be.
+	Columns []string `json:"columns,omitempty"`
+	// NotBy said that the table isn't about people, on NotAt.
+	NotBy string     `json:"not_by,omitempty"`
+	NotAt *time.Time `json:"not_at,omitempty"`
+} // @name TablePeople
 
 // Reference is a foreign key a source declares or a test showed. ToColumns pair with Columns by position, and are none when the source does not name them.
 type Reference struct {
@@ -108,14 +118,15 @@ func (r *Reader) Page(ctx context.Context, a *asset.Asset, counted bool) (*Known
 	}
 	var err error
 	if r != nil {
-		var off, why error
+		var off, why, who error
 		k.TurnedOff, off = r.turnedOff(ctx, a)
 		if !counted && !r.countsOff {
 			k.Uncounted, why = r.uncounted(ctx, a)
 		}
-		err = errors.Join(off, why)
+		k.People, who = r.people(ctx, a, counted || k.Uncounted != nil && k.Uncounted.Why == whySensitive)
+		err = errors.Join(off, why, who)
 	}
-	if len(k.Key) == 0 && len(k.References) == 0 && len(k.TurnedOff) == 0 && k.Uncounted == nil {
+	if len(k.Key) == 0 && len(k.References) == 0 && len(k.TurnedOff) == 0 && k.Uncounted == nil && k.People == nil {
 		return nil, err
 	}
 	return k, err
@@ -161,7 +172,7 @@ func (list refusals) has(id string, types ...[2]string) bool {
 }
 
 func (s store) refused(ctx context.Context, assetID string) (refusals, error) {
-	rows, err := s.db.Query(ctx, `SELECT source, field_path, fact, measured_at FROM asset_facts WHERE asset_id = $1 AND kind = '`+kindRefused+`' ORDER BY measured_at, source`, assetID)
+	rows, err := s.db.Query(ctx, `SELECT source, field_path, fact, measured_at FROM asset_facts WHERE asset_id = $1 AND field_path <> '' AND kind = '`+kindRefused+`' ORDER BY measured_at, source`, assetID)
 	if err != nil {
 		return nil, fmt.Errorf("reading what was turned off of a table: %w", err)
 	}
@@ -241,7 +252,7 @@ func (r *Reader) TurnOn(ctx context.Context, a *asset.Asset, sees Sees, id strin
 	if r == nil {
 		return ErrNoLine
 	}
-	done, err := r.store.db.Exec(ctx, `DELETE FROM asset_facts WHERE asset_id = $1 AND kind = '`+kindRefused+`' AND source = $2`, a.ID, id)
+	done, err := r.store.db.Exec(ctx, `DELETE FROM asset_facts WHERE asset_id = $1 AND field_path <> '' AND kind = '`+kindRefused+`' AND source = $2`, a.ID, id)
 	if err != nil {
 		return fmt.Errorf("turning a line of a table on again: %w", err)
 	}
@@ -281,6 +292,53 @@ func (r *Reader) turnedOff(ctx context.Context, a *asset.Asset) ([]TurnedOff, er
 		}
 	}
 	return out, nil
+}
+
+// people says what comes of a table being taken to be about people. Which columns that leaves out is worked out only where some would be counted.
+func (r *Reader) people(ctx context.Context, a *asset.Asset, counts bool) (*People, error) {
+	about, err := r.describe(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	if about.IsNotPeople() {
+		if about.not.OfTable {
+			return nil, nil
+		}
+		return &People{NotBy: about.not.By, NotAt: &about.not.At}, nil
+	}
+	if people, closed := aboutPeople(about); !counts || !people && !closed {
+		return nil, nil
+	}
+	columns := asset.Columns(a.Schema)
+	may := mayRead(a, about, columns)
+	lifted := *about
+	is := *about.Asset
+	is.Heed(assetdetail.NotPeople{Name: is.Name, Signs: is.SignsOfPeople()})
+	lifted.Asset = &is
+	could := mayRead(a, &lifted, columns)
+	var out []string
+	for _, c := range columns[:min(len(columns), maxCounted)] {
+		if !may(c) && could(c) {
+			out = append(out, c.Name)
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return &People{Columns: out}, nil
+}
+
+// NotPeople is what to keep when by says that a table isn't about people, and whether Marmot takes it to be at all.
+func (r *Reader) NotPeople(ctx context.Context, a *asset.Asset, by string) (assetdetail.NotPeople, bool, error) {
+	if r == nil {
+		return assetdetail.NotPeople{}, false, nil
+	}
+	about, err := r.describe(ctx, a)
+	if err != nil {
+		return assetdetail.NotPeople{}, false, err
+	}
+	people, closed := aboutPeople(about)
+	return assetdetail.NotPeople{Name: about.Name, Signs: about.SignsOfPeople(), By: by, At: r.now()}, people || closed, nil
 }
 
 // uncounted says why a table was never counted, or nothing when it was or is none that could be.
