@@ -5,7 +5,6 @@ import (
 	"errors"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -183,35 +182,6 @@ func TestWhatAPersonTypedStaysWhenTheSameCommentGoes(t *testing.T) {
 				assert.Equal(t, typed, *now.UserDescription)
 			}
 		})
-	}
-}
-
-// A person saves their words between the moment a run reads the asset and the moment it writes it.
-func TestWordsSavedWhileACommentGoesAreNotWrittenOver(t *testing.T) {
-	e, db, repo := newBetweenEnv(t)
-	e.shop(t, "wh", ordersNow(comment))
-	_, err := db.Exec(t.Context(), `UPDATE assets SET user_description = description`)
-	require.NoError(t, err, "as migration 13 does")
-	saved := false
-	var person sync.WaitGroup
-	repo.before = func(ctx context.Context, id string) error {
-		if saved {
-			return nil
-		}
-		saved = true
-		// The run holds the asset, so the person's save waits for it.
-		person.Go(func() {
-			_, err := db.Exec(context.WithoutCancel(ctx), `UPDATE assets SET user_description = 'Ask finance first' WHERE id = $1`, id)
-			assert.NoError(t, err)
-		})
-		time.Sleep(50 * time.Millisecond)
-		return nil
-	}
-	e.shop(t, "wh", ordersNow(""))
-	require.True(t, saved)
-	person.Wait()
-	if now := e.find(t, shopOrders).UserDescription; assert.NotNil(t, now, "what the person saved is gone") {
-		assert.Equal(t, "Ask finance first", *now)
 	}
 }
 

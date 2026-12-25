@@ -860,8 +860,12 @@ var errOnlyLooked = errors.New("only looked")
 func (r *PostgresRepository) Withdraw(ctx context.Context, assetID, writer string, remove bool) (Withdrawal, error) {
 	var w Withdrawal
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		// Writers that withdraw at once see each other, and a person who writes meanwhile is either seen or told that the asset is gone.
-		locked, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 FOR UPDATE`, assetID)
+		// Writers that withdraw at once see each other, and a person who writes while the asset goes is either seen or told that it is gone.
+		lock := "FOR NO KEY UPDATE"
+		if remove {
+			lock = "FOR UPDATE"
+		}
+		locked, err := tx.Exec(ctx, `SELECT 1 FROM assets WHERE id = $1 `+lock, assetID)
 		if err != nil {
 			return fmt.Errorf("locking asset: %w", err)
 		}
@@ -1240,27 +1244,58 @@ func (s *service) SQLOnRecord(ctx context.Context, assetIDs []string, writer str
 
 // Withdraw removes a writer's contribution. An asset nobody contributes to any more is deleted, unless people wrote on it: then it stays as its last writer left it. Otherwise it is rewritten from what is left.
 func (s *service) Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error) {
-	before, err := s.repo.ListContributions(ctx, assetID)
-	if err != nil {
-		return Withdrawal{}, err
+	var left Withdrawal
+	_, err := s.recomputeAfter(ctx, assetID, true, func(repo Repository) (*string, error) {
+		before, err := repo.ListContributions(ctx, assetID)
+		if err != nil {
+			return nil, err
+		}
+		if left, err = repo.Withdraw(ctx, assetID, writer, false); err != nil {
+			return nil, err
+		}
+		if left.Alone {
+			return nil, errOnlyLooked
+		}
+		if handsOver(before, writer) && !leavesOutOnlyWhatIsGone(writer) {
+			return nil, nil
+		}
+		return MergeContributions(before).Description, nil
+	})
+	switch {
+	case errors.Is(err, ErrAssetNotFound):
+		return Withdrawal{Alone: true}, nil
+	case err != nil && !errors.Is(err, errOnlyLooked):
+		// The source is gone all the same, or one that never comes back would hold the asset for good. The next change to the asset shows it.
+		if _, withdrawErr := s.repo.Withdraw(ctx, assetID, writer, false); withdrawErr != nil {
+			return left, errors.Join(err, withdrawErr)
+		}
+		return left, err
+	case err == nil:
+		return left, nil
+	case left.Deleted():
+		left, err = s.withdrawLast(ctx, assetID, writer)
+	default:
+		// People wrote on it, so it stays as this writer leaves it.
+		left, err = s.repo.Withdraw(ctx, assetID, writer, false)
 	}
-	left, err := s.repo.Withdraw(ctx, assetID, writer, false)
 	if errors.Is(err, ErrNotFound) {
 		return Withdrawal{Alone: true}, nil
 	}
-	if err != nil {
+	if err != nil || left.Alone {
 		return left, err
 	}
-	if left.Deleted() {
-		if left, err = s.withdrawLast(ctx, assetID, writer); err != nil {
-			return left, err
-		}
-	}
-	if left.Alone {
-		return left, nil
-	}
-	_, err = s.recomputeAfter(ctx, assetID, true, func(Repository) (*string, error) { return MergeContributions(before).Description, nil })
+	// Somebody else wrote to it meanwhile.
+	_, err = s.recompute(ctx, assetID, true)
 	return left, err
+}
+
+// handsOver reports whether the same source writes to the asset for another owner as well, who takes over from the writer.
+func handsOver(contribs []Contribution, writer string) bool {
+	is := ParseWriter(writer)
+	return is.Kind == "pipeline" && slices.ContainsFunc(contribs, func(c Contribution) bool {
+		other := ParseWriter(c.Writer)
+		return c.Writer != writer && other.Kind == is.Kind && other.Pipeline == is.Pipeline && other.Source == is.Source
+	})
 }
 
 // withdrawLast deletes an asset with its last writer's contribution, unless someone has written on it since that was found.

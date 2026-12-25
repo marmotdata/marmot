@@ -1524,8 +1524,11 @@ func (s *service) ListRunEntities(ctx context.Context, runID, entityType, status
 // daysAfter parts an asset's hash from that of the days its tests last passed, which are stored but say of no change to it.
 const daysAfter = ":"
 
-// sentenceLeft reports whether an asset still shows a sentence its plugin made up though no source sends it any more, as when the plugin was updated before Marmot.
+// sentenceLeft reports whether an asset still shows a sentence its plugin made up though no source sends it any more, as when the plugin was updated before Marmot, or a copy of one.
 func (s *service) sentenceLeft(ctx context.Context, a *asset.Asset, sent asset.ContributionFields) bool {
+	if asset.HoldsCopy(a) {
+		return true
+	}
 	if sent.Description != nil || !asset.ShowsMadeUp(a) {
 		return false
 	}

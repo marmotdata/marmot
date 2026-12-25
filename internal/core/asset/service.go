@@ -906,15 +906,12 @@ func droppedDescription(a *Asset, input *UpdateInput) (fillerGone, copyGone bool
 	if !input.contributed {
 		return false, false
 	}
-	isFiller := func(said *string) bool {
-		return said != nil && *said != "" && isMadeUp(ContributionFields{Name: a.Name, Description: said, Metadata: a.Metadata})
-	}
-	if copyGone = isFiller(a.UserDescription); copyGone {
+	if copyGone = HoldsCopy(a); copyGone {
 		a.UserDescription = nil
 	}
 	switch shown := a.Description; {
 	case input.Description != nil || shown == nil || *shown == "":
-	case isFiller(shown):
+	case ShowsMadeUp(a):
 		a.Description, fillerGone = nil, true
 	case input.described != nil && *input.described == *shown:
 		input.Description = new("")

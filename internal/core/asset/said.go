@@ -144,9 +144,17 @@ var blank = regexp.MustCompile(`\{(\w+)\}`)
 var ownName = []string{"name", "table_name", "table_id", "collection", "index_name", "data_stream_name", "alias_name"}
 
 // isMadeUp reports whether a description is the sentence a plugin writes for this very asset when the source has no description, as old versions of them will go on to. Anything else is somebody's word.
-func isMadeUp(f ContributionFields) bool {
+func isMadeUp(f ContributionFields) bool { return isSentenceOf(f, false) }
+
+// isCopyOfMadeUp is isMadeUp for the place of people's words, where an old release put a copy. A person may have typed the like of another plugin's sentence there, so the asset has to say everything the sentence does, and be of the system it names when that is all there is to tell.
+func isCopyOfMadeUp(f ContributionFields) bool { return isSentenceOf(f, true) }
+
+func isSentenceOf(f ContributionFields, certain bool) bool {
 	said := *f.Description
 	return slices.ContainsFunc(madeUpSentences, func(sentence string) bool {
+		if certain && strings.Count(sentence, "{") == strings.Count(sentence, "{name}") && !slices.ContainsFunc(f.Providers, func(p string) bool { return p != "" && strings.HasPrefix(sentence, p+" ") }) {
+			return false
+		}
 		if start, _, _ := strings.Cut(sentence, "{"); !strings.HasPrefix(said, start) {
 			return false
 		}
@@ -159,8 +167,11 @@ func isMadeUp(f ContributionFields) bool {
 			}
 			// A plugin that doesn't tell the place in the metadata still names it in the sentence.
 			fill := `[^,;:\n]+`
-			if known {
+			switch {
+			case known:
 				fill = regexp.QuoteMeta(value)
+			case certain:
+				return false
 			}
 			pattern += regexp.QuoteMeta(sentence[last:at[0]]) + fill
 			last = at[1]
@@ -195,6 +206,11 @@ func describes(role string, f ContributionFields) (said, madeUp *string) {
 // ShowsMadeUp reports whether an asset shows a description made up by a source.
 func ShowsMadeUp(a *Asset) bool {
 	return a != nil && a.Description != nil && *a.Description != "" && isMadeUp(ContributionFields{Name: a.Name, Type: a.Type, Providers: a.Providers, Description: a.Description, Metadata: a.Metadata})
+}
+
+// HoldsCopy reports whether a sentence a source made up stands in the place of people's words.
+func HoldsCopy(a *Asset) bool {
+	return a != nil && a.UserDescription != nil && *a.UserDescription != "" && isCopyOfMadeUp(ContributionFields{Name: a.Name, Providers: a.Providers, Description: a.UserDescription, Metadata: a.Metadata})
 }
 
 // SaysMore reports whether an asset shows a description made up by a source while a source with these fields has a real one, as on assets last written before the two were told apart.
