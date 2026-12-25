@@ -14,6 +14,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/workloadidentity"
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/sandbox"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -334,47 +335,59 @@ func (s *Scheduler) processSchedules(ctx context.Context) error {
 	}
 
 	for _, schedule := range schedules {
-		run, err := s.service.CreateJobRun(ctx, &schedule.ID, "scheduler")
-		going := errors.Is(err, ErrJobRunGoing)
-		if err != nil && !going {
-			log.Error().
-				Err(err).
-				Str("schedule_id", schedule.ID).
-				Str("schedule_name", schedule.Name).
-				Msg("Failed to create job run")
-			continue
-		}
-
-		if !going {
-			log.Info().
-				Str("schedule_id", schedule.ID).
-				Str("schedule_name", schedule.Name).
-				Str("run_id", run.ID).
-				Msg("Created job run for schedule")
-		}
-
-		nextRun, err := s.service.CalculateNextRun(schedule.CronExpression, time.Now())
-		if err != nil {
-			log.Error().
-				Err(err).
-				Str("schedule_id", schedule.ID).
-				Msg("Failed to calculate next run time")
-			continue
-		}
-
-		if err := s.service.UpdateScheduleNextRun(ctx, schedule.ID, nextRun); err != nil {
-			log.Error().
-				Err(err).
-				Str("schedule_id", schedule.ID).
-				Msg("Failed to update next run time")
-			continue
-		}
-		if going {
-			log.Info().Str("schedule_name", schedule.Name).Time("next_run", nextRun).Msg("Skipped a scheduled run because the one before is still going. The pipeline runs again at its next time")
-		}
+		s.runDue(ctx, schedule)
 	}
 
 	return nil
+}
+
+// runDue starts the run of a schedule that is due and sets its next time.
+func (s *Scheduler) runDue(ctx context.Context, schedule *Schedule) {
+	var nextRun time.Time
+	defer fault.Caught(fault.About{"schedule_id": schedule.ID, "schedule_name": schedule.Name}, "Starting a scheduled run failed", func() {
+		if !nextRun.IsZero() {
+			_ = s.service.UpdateScheduleNextRun(ctx, schedule.ID, nextRun)
+		}
+	})
+	// Before the run, since a schedule without a next time would start another at every look
+	nextRun, err := s.service.CalculateNextRun(schedule.CronExpression, time.Now())
+	if err != nil {
+		log.Error().
+			Err(err).
+			Str("schedule_id", schedule.ID).
+			Msg("Failed to calculate next run time")
+		return
+	}
+
+	run, err := s.service.CreateJobRun(ctx, &schedule.ID, "scheduler")
+	going := errors.Is(err, ErrJobRunGoing)
+	if err != nil && !going {
+		log.Error().
+			Err(err).
+			Str("schedule_id", schedule.ID).
+			Str("schedule_name", schedule.Name).
+			Msg("Failed to create job run")
+		return
+	}
+
+	if !going {
+		log.Info().
+			Str("schedule_id", schedule.ID).
+			Str("schedule_name", schedule.Name).
+			Str("run_id", run.ID).
+			Msg("Created job run for schedule")
+	}
+
+	if err := s.service.UpdateScheduleNextRun(ctx, schedule.ID, nextRun); err != nil {
+		log.Error().
+			Err(err).
+			Str("schedule_id", schedule.ID).
+			Msg("Failed to update next run time")
+		return
+	}
+	if going {
+		log.Info().Str("schedule_name", schedule.Name).Time("next_run", nextRun).Msg("Skipped a scheduled run because the one before is still going. The pipeline runs again at its next time")
+	}
 }
 
 func (s *Scheduler) pendingJobsPoller() {

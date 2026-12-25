@@ -7,17 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/robfig/cron/v3"
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
-
-// parseCronExpression parses a cron expression and returns the schedule
-func parseCronExpression(cronExpr string) (cron.Schedule, error) {
-	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
-	return parser.Parse(cronExpr)
-}
 
 type ScheduleService struct {
 	repo        ScheduleRepository
@@ -290,7 +284,7 @@ func (s *ScheduleService) ListQueryableSchedules(ctx context.Context, search str
 
 // CalculateNextRun calculates the next run time for a schedule
 func (s *ScheduleService) CalculateNextRun(cronExpression string, fromTime time.Time) (time.Time, error) {
-	cronSchedule, err := parseCronExpression(cronExpression)
+	cronSchedule, err := assetsignal.ParseCron(cronExpression)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("invalid cron expression: %w", err)
 	}

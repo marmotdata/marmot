@@ -13,9 +13,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/plugin"
-	"github.com/robfig/cron/v3"
 )
 
 // Job run status constants
@@ -264,8 +264,7 @@ func NewSchedulePostgresRepository(db *pgxpool.Pool) ScheduleRepository {
 
 // validateCronExpression validates a cron expression and returns the next run time
 func validateCronExpression(cronExpr string) (time.Time, error) {
-	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
-	schedule, err := parser.Parse(cronExpr)
+	schedule, err := assetsignal.ParseCron(cronExpr)
 	if err != nil {
 		return time.Time{}, err
 	}
