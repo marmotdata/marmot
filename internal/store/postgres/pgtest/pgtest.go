@@ -4,7 +4,8 @@
 // MARMOT_TEST_POSTGRES_DSN, applies every migration to it, and drops it when
 // the test ends. A test therefore starts from exactly the schema the server
 // would, never sees another test's rows, and packages can run in parallel
-// against one server. Without MARMOT_TEST_POSTGRES_DSN the test is skipped.
+// against one server. Databases that a killed test run left are dropped by a
+// later one. Without MARMOT_TEST_POSTGRES_DSN the test is skipped.
 package pgtest
 
 import (
@@ -178,6 +179,8 @@ func newDB(t *testing.T, from string) *pgxpool.Pool {
 	if err != nil {
 		t.Fatalf("connecting to MARMOT_TEST_POSTGRES_DSN: %v", err)
 	}
+
+	clearLeft()
 
 	name := "marmot_test_" + randomHex(4)
 	ident := pgx.Identifier{name}.Sanitize()
