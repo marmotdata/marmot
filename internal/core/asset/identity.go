@@ -129,7 +129,7 @@ type Contribution struct {
 	LastSeenAt time.Time          `json:"last_seen_at"`
 	// ChangedAt is when the writer last said something else than before.
 	ChangedAt time.Time `json:"-"`
-	// Past is set on a pipeline that was deleted while its assets were kept. It only counts where no other source says anything.
+	// Past is set on a pipeline that was deleted while its assets were kept. It counts after every other source of its rank.
 	Past bool `json:"-"`
 	// WriterInfo is Writer split into what a person reading it needs, filled in by the API so clients never parse writer keys.
 	WriterInfo *WriterInfo `json:"writer_info,omitempty"`
@@ -191,17 +191,17 @@ type ZoneBinding struct {
 // silentAfter is how long a source has to leave an asset alone before another of its rank that still finds the asset takes over.
 const silentAfter = `30 days`
 
-// inOrder ranks what writers say. Of people the latest to write comes first. Of sources with the same rank it is the one whose words changed last, so that two that describe one asset don't take them from each other at every run.
+// inOrder ranks what writers say. Of people the latest to write comes first. Of sources with the same rank it is the one whose words changed last, so that two that describe one asset don't take them from each other at every run, and a deleted one comes after them.
 func inOrder(contribs []Contribution) []Contribution {
 	return slices.SortedStableFunc(slices.Values(contribs), func(a, b Contribution) int {
+		if a.Role != b.Role {
+			return cmp.Compare(roleRank[a.Role], roleRank[b.Role])
+		}
 		if a.Past != b.Past {
 			if a.Past {
 				return 1
 			}
 			return -1
-		}
-		if a.Role != b.Role {
-			return cmp.Compare(roleRank[a.Role], roleRank[b.Role])
 		}
 		if a.Role == RoleManual {
 			return b.LastSeenAt.Compare(a.LastSeenAt)
@@ -210,7 +210,7 @@ func inOrder(contribs []Contribution) []Contribution {
 	})
 }
 
-// MergeContributions works out an asset's fields from every contribution: a single-valued field comes from the best-ranked writer that set it, metadata is overlaid so the best-ranked writer wins each key, and tags are the union, without those of a deleted pipeline once another source has any. A description a source made up itself only counts where nobody wrote one.
+// MergeContributions works out an asset's fields from every contribution: a single-valued field comes from the best-ranked writer that set it, metadata is overlaid so the best-ranked writer wins each key, and tags are the union, without those of a deleted pipeline once another source of its rank or a better one has any. A description a source made up itself only counts where nobody wrote one.
 func MergeContributions(contribs []Contribution) ContributionFields {
 	sorted := inOrder(contribs)
 
@@ -255,11 +255,12 @@ func MergeContributions(contribs []Contribution) ContributionFields {
 
 	seen := map[string]bool{}
 	out.Tags = []string{}
-	tagged := slices.ContainsFunc(sorted, func(c Contribution) bool { return !c.Past && !c.Edited() && len(c.Fields.Tags) > 0 })
+	tagged := false
 	for _, c := range sorted {
 		if c.Past && tagged {
 			continue
 		}
+		tagged = tagged || !c.Past && !c.Edited() && len(c.Fields.Tags) > 0
 		for _, t := range c.Fields.Tags {
 			if t != "" && !seen[t] {
 				seen[t] = true
@@ -468,7 +469,7 @@ const (
 	sameName  = `regexp_replace(o.writer, '#[^#]*$', '') = regexp_replace(me.writer, '#[^#]*$', '')`
 	// isReplaced is the same pipeline as me, under a name it had before or as it was before it was deleted and made anew. What it said goes.
 	isReplaced = scheduled + ` AND (regexp_replace(o.writer, '^.*#schedule:', '') = regexp_replace(me.writer, '^.*#schedule:', '') OR ` + sameName + ` AND ` + deleted + `)`
-	// isGone is another pipeline that was deleted while its assets were kept. It ranks last from now on.
+	// isGone is another pipeline that was deleted while its assets were kept. It comes after every other source of its rank from now on.
 	isGone = scheduled + ` AND NOT o.past AND NOT ` + sameName + ` AND ` + deleted
 	// isSilent is a source of the same rank that has not looked for the asset for long, though its words changed last.
 	isSilent = `o.writer <> me.writer AND NOT o.past AND o.role = me.role AND o.role <> 'manual' AND o.last_seen_at < NOW() - INTERVAL '` + silentAfter + `' AND COALESCE(o.changed_at, o.first_seen_at) > COALESCE(me.changed_at, me.first_seen_at)`

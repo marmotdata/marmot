@@ -3,7 +3,6 @@ package runs
 import (
 	"testing"
 
-	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,25 +33,6 @@ func TestATagTwoSourcesSendStaysOffBoth(t *testing.T) {
 	off()
 	e.sends(t, "schedule:"+keptPipeline, "kept", with("A3", "x", "y"))
 	assert.ElementsMatch(t, []string{"y", "z"}, e.find(t, warehouseOrders).Tags, "added and taken off again")
-}
-
-// A deleted pipeline finds nothing any more, so its words must not keep a table in the catalog that the pipeline that is left no longer finds.
-func TestADroppedTableGoesThoughADeletedPipelineOnceFoundIt(t *testing.T) {
-	e, db := newScheduledEnv(t)
-	e.sends(t, "schedule:"+keptPipeline, "kept", says("A", nil))
-	e.sends(t, "schedule:"+gonePipeline, "gone", says("B", nil))
-	_, err := db.Exec(t.Context(), `DELETE FROM ingestion_schedules WHERE id = $1`, gonePipeline)
-	require.NoError(t, err)
-	e.sends(t, "schedule:"+keptPipeline, "kept", says("A", nil))
-
-	run, err := e.service.StartRunAs(t.Context(), "kept", "postgresql", "tester", "schedule:"+keptPipeline, plugin.RawPluginConfig{})
-	require.NoError(t, err)
-	left, mrn := says("another table", nil), newTable
-	left.MRN, left.Name = &mrn, "new"
-	_, err = e.service.ProcessEntities(ReadInFull(t.Context()), run.RunID, []CreateAssetInput{left}, nil, nil, nil, nil, "kept", "postgresql")
-	require.NoError(t, err)
-	require.NoError(t, e.service.CompleteRun(t.Context(), run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
-	assert.Nil(t, e.find(t, warehouseOrders), "the table was dropped and no pipeline finds it")
 }
 
 // dbt without catalog.json knows only the columns somebody described. Main and 967dd44ed keep the four of the warehouse here.

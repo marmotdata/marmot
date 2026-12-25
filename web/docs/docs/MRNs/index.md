@@ -159,10 +159,10 @@ A PostgreSQL pipeline, a Trino pipeline, a dbt project and an OpenLineage produc
 
 The asset's fields come from the contributions like this:
 
-- **Single-valued fields**, such as the description, type and schema, come from the best-ranked writer that set them. Of two sources with the same rank, such as two dbt projects, the one whose fields changed last is shown, so an unchanged run takes nothing over. Once that source hasn't seen the asset for 30 days, the other takes over at its next run. A renamed pipeline stays the same writer, and so does one you delete and create again under its old name. When you delete any other pipeline and keep its assets, what it said only counts where no other source says anything, from the next time another pipeline finds the asset. Of two people, the latest edit is shown.
+- **Single-valued fields**, such as the description, type and schema, come from the best-ranked writer that set them. Of two sources with the same rank, such as two dbt projects, the one whose fields changed last is shown, so an unchanged run takes nothing over. Once that source hasn't seen the asset for 30 days, the other takes over at its next run. A renamed pipeline stays the same writer, and so does one you delete and create again under its old name. When you delete any other pipeline and keep its assets, it comes after every other source with the same rank, from the next time another pipeline finds the asset. Of two people, the latest edit is shown.
 - **A description a plugin made up**, such as "PostgreSQL table marts.orders in database shop", is only shown when nobody wrote one. dbt's description or a comment in the database is shown instead.
 - **Metadata** combines every writer's keys. Where two writers set the same key, the best-ranked one wins.
-- **Tags** are every tag any writer set. A tag or glossary term that somebody takes off stays off while the same pipelines keep sending it or a rule keeps matching, until somebody adds it again. After a pipeline you deleted, its tags only count where no other source sets any.
+- **Tags** are every tag any writer set. A tag or glossary term that somebody takes off stays off while the same pipelines keep sending it or a rule keeps matching, until somebody adds it again. After a pipeline you deleted, its tags only count where no source with the same or a better rank sets any.
 
 The **Identity** section on the asset's **Metadata** tab lists each writer with its role and when it last saw the asset:
 
