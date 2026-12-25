@@ -2,7 +2,7 @@ The Zendesk plugin catalogues a Zendesk account: each brand's help center with i
 
 ## Customer and people data
 
-Tickets are never catalogued. Of people, the plugin keeps only the display name of each article's author; it never reads email addresses, phone numbers or other user details. Macros, triggers, automations and views are catalogued by name and description, without their conditions or actions, since a macro's actions can hold the text of a reply to a customer. Macros and views limited to one agent or some groups are left out, and so are articles limited to a user segment. Draft articles are left out until they are published.
+Tickets are never catalogued. Of people, the plugin keeps only the display name of each article's author; it never reads email addresses, phone numbers or other user details. Macros, triggers, automations and views are catalogued by name and description, without their conditions or actions, since a macro's actions can hold the text of a reply to a customer. Macros and views limited to one agent or some groups are left out, and so are articles limited to a user segment. Something that somebody wrote on in Marmot before it was limited stays, with its last name, description and metadata, until somebody deletes it. Draft articles are left out until they are published.
 
 Ticket content is read only by the ticket tool, and only when `tools.read_tickets` is on, for tickets in the groups or brands listed in `tools.groups` and `tools.brands`. That tool returns people by display name only and leaves out attachments and the address and location Zendesk records with each comment.
 

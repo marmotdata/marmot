@@ -2,7 +2,7 @@ The Guru plugin catalogues a Guru workspace: the collections your token can read
 
 ## People data
 
-The plugin keeps only display names: each card's owner, its verifiers (people or groups) and the person who last verified it, and you can turn those off. Guru sends email addresses with every person, and the plugin drops them before anything leaves it. Comments, analytics, card collaborators, user lists and collection tokens are never read. Archived cards and private cards are left out, and drafts are never listed.
+The plugin keeps only display names: each card's owner, its verifiers (people or groups) and the person who last verified it, and you can turn those off. Guru sends email addresses with every person, and the plugin drops them before anything leaves it. Comments, analytics, card collaborators, user lists and collection tokens are never read. Archived cards and private cards are left out, and drafts are never listed. Something that somebody wrote on in Marmot before it was limited stays, with its last name, description and metadata, until somebody deletes it.
 
 ## Before you start
 

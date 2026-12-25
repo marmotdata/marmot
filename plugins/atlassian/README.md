@@ -10,7 +10,7 @@ Everyone who can view assets in Marmot sees what the plugin catalogues, so what 
 - a Jira issue with a security level or restricted to some roles.
 - a private Jira project, unless `projects` names it.
 
-Something given such a limit later leaves the catalog with the next run. A page whose limits cannot be told is left out too, as is one under a Smart Link in the page tree, for which Confluence gives none. The permissions of a whole space or a company-managed project are not looked at, so use an account that sees only the spaces and projects everyone may see, or name the ones to catalogue.
+Something given such a limit later leaves the catalog with the next run. One that somebody wrote on in Marmot before it was limited stays, with its last name, description and metadata, until somebody deletes it. A page whose limits cannot be told is left out too, as is one under a Smart Link in the page tree, for which Confluence gives none. The permissions of a whole space or a company-managed project are not looked at, so use an account that sees only the spaces and projects everyone may see, or name the ones to catalogue.
 
 Confluence gives each page's limits separately, so a run makes one more request for each page and for each folder, whiteboard or database that holds pages.
 
