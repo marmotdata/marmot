@@ -44,10 +44,13 @@ var sideEffectCalls = map[string]bool{
 	"PG_STAT_STATEMENTS_RESET": true, "PG_IMPORT_SYSTEM_COLLATIONS": true, "PG_NEXTOID": true,
 	"PG_STOP_MAKING_PINNED_OBJECTS": true, "PG_EXTENSION_CONFIG_DUMP": true,
 	"GIN_CLEAN_PENDING_LIST": true, "LOWRITE": true, "PG_LOCK_STATUS": true,
+	"PG_STAT_GET_ACTIVITY": true, "PG_STAT_GET_BACKEND_ACTIVITY": true,
+	"PG_PREWARM": true, "PG_TRUNCATE_VISIBILITY_MAP": true, "PG_SET_STASHED_ADVICE": true,
+	"PG_START_STASH_ADVICE_WORKER": true, "QUERY_EXPORT_TO_S3": true, "TABLE_IMPORT_FROM_S3": true,
 	"PG_ROTATE_LOGFILE": true, "SET_CONFIG": true, "PG_NOTIFY": true,
 	"TXID_CURRENT": true, "PG_CURRENT_XACT_ID": true, "PG_SLEEP": true,
-	"PG_SLEEP_FOR": true, "PG_SLEEP_UNTIL": true, "DBLINK": true, "DBLINK_EXEC": true,
-	"DBLINK_CONNECT": true, "SLEEP": true, "BENCHMARK": true, "GET_LOCK": true,
+	"PG_SLEEP_FOR": true, "PG_SLEEP_UNTIL": true, "DBLINK": true,
+	"SLEEP": true, "BENCHMARK": true, "GET_LOCK": true,
 	"RELEASE_LOCK": true, "LOAD_FILE": true, "NEXTVAL": true, "SETVAL": true,
 	// Reaching other hosts or the server's files: the Postgres http
 	// extension, ClickHouse's table functions and DuckDB's readers, which
@@ -68,10 +71,18 @@ var sideEffectPrefixes = []string{"PG_ADVISORY", "PG_TRY_ADVISORY", "LO_", "PG_R
 	// PostgreSQL's replication, backups, log, statistics and upkeep. The logical ones also hand out the rows of any table
 	"PG_CREATE_", "PG_COPY_", "PG_DROP_", "PG_LOGICAL_", "PG_REPLICATION_SLOT_", "PG_REPLICATION_ORIGIN_", "PG_BACKUP_", "PG_SWITCH_", "PG_WAL_REPLAY_",
 	"PG_LOG_", "PG_RESTORE_", "PG_CLEAR_", "BINARY_UPGRADE_", "BRIN_SUMMARIZE_", "BRIN_DESUMMARIZE_",
+	// Those that come with its extensions
+	"DBLINK_", "HEAP_FORCE_", "PG_BUFFERCACHE_EVICT", "PG_BUFFERCACHE_MARK_DIRTY", "AUTOPREWARM_", "PG_FILE_",
 }
 
-// textCalls are the beginnings of functions in PostgreSQL and its extensions that run SQL handed over as text, where no check of the statement sees it.
-var textCalls = []string{"QUERY_TO_XML", "TS_STAT", "CROSSTAB", "CONNECTBY", "XPATH_TABLE"}
+// refusedSchemas hold only functions that act, of pg_cron and of Amazon's extensions. Their names alone, such as schedule and invoke, can be anybody's.
+var refusedSchemas = map[string]bool{"CRON": true, "AWS_S3": true, "AWS_LAMBDA": true}
+
+// textCalls are functions in PostgreSQL and its extensions that run SQL handed over as text, where no check of the statement sees it.
+var textCalls = map[string]bool{"TS_STAT": true, "CONNECTBY": true, "XPATH_TABLE": true}
+
+// textPrefixes are families of such functions.
+var textPrefixes = []string{"QUERY_TO_XML", "CROSSTAB"}
 
 // rewriteCall runs its second argument when it has only two. With three it runs nothing.
 const rewriteCall = "TS_REWRITE"
@@ -80,8 +91,12 @@ func errTextCall(word string) error {
 	return fmt.Errorf("%s is not allowed: it runs SQL given to it as text, so write that query itself instead", strings.ToLower(word))
 }
 
+func errSchema(schema string) error {
+	return fmt.Errorf("the functions of %s are not allowed: they act beyond reading the source's data", strings.ToLower(schema))
+}
+
 func isTextCall(word string) bool {
-	return slices.ContainsFunc(textCalls, func(p string) bool { return strings.HasPrefix(word, p) })
+	return textCalls[word] || slices.ContainsFunc(textPrefixes, func(p string) bool { return strings.HasPrefix(word, p) })
 }
 
 // sideEffectRelations are views that show other sessions' statements.
@@ -238,6 +253,9 @@ func check(statement string, r reading) error {
 		pendingReplace bool // the last token was the word REPLACE
 		rewrite        bool // the next bracket holds the arguments of rewriteCall
 		open           []arguments
+		name           string // the last token when it was a name
+		before         string // the name before the last token, a dot
+		schema         string // the name and the dot before the token at hand
 	)
 	// live is called for every token that is not whitespace or a comment.
 	live := func(c byte) error {
@@ -248,6 +266,16 @@ func check(statement string, r reading) error {
 			return errReplace
 		}
 		pendingReplace = false
+		if c < ' ' || c == 0x7f {
+			// A blank to some dialects, such as a form feed to PostgreSQL
+			return nil
+		}
+		if c == '.' {
+			before = name
+		} else {
+			schema, before = before, ""
+		}
+		name = ""
 		return nil
 	}
 
@@ -317,11 +345,17 @@ func check(statement string, r reading) error {
 				return errors.New("a function that acts beyond reading the source's data is not allowed, nor a backslash in the name of one")
 			}
 			if c != '\'' && isCall(s, end) {
-				name := upper(s[i+1 : end-1])
-				if isTextCall(name) {
-					return errTextCall(name)
+				called := upper(s[i+1 : end-1])
+				if isTextCall(called) {
+					return errTextCall(called)
 				}
-				rewrite = rewrite || name == rewriteCall
+				if refusedSchemas[schema] {
+					return errSchema(schema)
+				}
+				rewrite = rewrite || called == rewriteCall
+			}
+			if c != '\'' {
+				name = upper(s[i+1 : end-1])
 			}
 			i = end
 		case c == '#':
@@ -380,6 +414,9 @@ func check(statement string, r reading) error {
 				if last && call && isTextCall(part) {
 					return errTextCall(part)
 				}
+				if last && call && refusedSchemas[schema] {
+					return errSchema(schema)
+				}
 				rewrite = rewrite || last && call && part == rewriteCall
 				return nil
 			}
@@ -410,6 +447,9 @@ func check(statement string, r reading) error {
 				if err := refuse(part, true); err != nil {
 					return err
 				}
+			}
+			if len(parts) > 0 {
+				name = parts[len(parts)-1]
 			}
 			pendingReplace = len(parts) > 0 && parts[len(parts)-1] == "REPLACE"
 		default:
