@@ -120,6 +120,7 @@ func (b *builder) jira(ctx context.Context) error {
 	for i := range projects {
 		p := &projects[i]
 		if len(b.config.Projects) > 0 && !slices.Contains(b.config.Projects, p.Key) {
+			private[p.Key] = p.IsPrivate
 			continue
 		}
 		if p.IsPrivate && !slices.Contains(b.config.Projects, p.Key) {

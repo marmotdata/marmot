@@ -251,9 +251,13 @@ func TestFailuresSpreadOverARunDoNotEndTheReading(t *testing.T) {
 
 func TestTheKeyOfAParentThatIsLeftOutIsNotShown(t *testing.T) {
 	for name, tc := range map[string]struct {
-		parent string
-		shown  bool
-	}{"limited": {"OPS-7", false}, "in a private project": {"HR-1", false}, "open": {"OPS-8", true}, "not read": {"OPS-9", true}} {
+		parent   string
+		projects []any
+		shown    bool
+	}{
+		"limited": {"OPS-7", nil, false}, "in a private project": {"HR-1", nil, false}, "open": {"OPS-8", nil, true}, "not read": {"OPS-9", nil, true},
+		"in a private project not named": {"HR-1", []any{"ENG"}, false}, "in a private project that is named": {"HR-1", []any{"ENG", "HR"}, true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
 			f.answer(func(r *http.Request) bool { return r.URL.Path == "/rest/api/3/project/search" }, map[string]any{"isLast": true, "values": []any{
@@ -267,7 +271,8 @@ func TestTheKeyOfAParentThatIsLeftOutIsNotShown(t *testing.T) {
 			// The parent's project is read after the issue's.
 			issues("ENG", map[string]any{"key": "ENG-8", "fields": map[string]any{"summary": "Child", "parent": map[string]any{"key": tc.parent}}})
 			issues("OPS", map[string]any{"key": "OPS-7", "fields": map[string]any{"security": map[string]any{"id": "1"}}}, map[string]any{"key": "OPS-8", "fields": map[string]any{"summary": "Open"}})
-			result := f.discoverUnread(t, map[string]any{"include_confluence": false})
+			issues("HR")
+			result := f.discoverUnread(t, map[string]any{"include_confluence": false, "projects": tc.projects})
 			seen := false
 			for _, a := range result.Assets {
 				if a.Metadata["key"] == "ENG-8" {
