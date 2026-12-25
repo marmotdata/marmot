@@ -3,7 +3,6 @@ package assistant
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -399,17 +398,17 @@ func getJSON(ctx context.Context, tr *transport, target string, dst any) bool {
 }
 
 // itemsResult is what the model hears after show_items.
-func itemsResult(shown, dropped int) string {
+func itemsResult(shown, dropped int) spoken {
 	if shown == 0 {
-		return "Nothing was shown: none of those could be found, or the person may not see them. Answer in words, without ids."
+		return told("Nothing was shown: none of those could be found, or the person may not see them. Answer in words, without ids.")
 	}
-	rows := "rows are"
+	var rows fixedWords = "rows are"
 	if shown == 1 {
 		rows = "row is"
 	}
-	msg := fmt.Sprintf("%d %s shown to the person under your answer, each with its name, status, time and a link.", shown, rows)
+	msg := told("%s %s shown to the person under your answer, each with its name, status, time and a link.", shown, rows)
 	if dropped > 0 {
-		msg += fmt.Sprintf(" %d were left out: not found, repeated, past the limit of %d, or not the person's to see.", dropped, maxItems)
+		msg = msg.and(told(" %s were left out: not found, repeated, past the limit of %s, or not the person's to see.", dropped, maxItems))
 	}
-	return msg + " Do not list them again in words. Finish, or add one short sentence if something needs saying."
+	return msg.and(told(" Do not list them again in words. Finish, or add one short sentence if something needs saying."))
 }

@@ -872,7 +872,7 @@ func TestAChangeThatWasNeverAskedForIsNotClaimed(t *testing.T) {
 	if err := h.svc.Send(t.Context(), h.alice, "", `Set the description of the orders table to "Every order."`, nil, e); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.model.Turns) != 3 || h.model.Turns[2].Text != notChanged+afresh || e.last("retract") == nil {
+	if len(h.model.Turns) != 3 || h.model.Turns[2].Text != string(notChanged+afresh) || e.last("retract") == nil {
 		t.Fatalf("turns = %+v, events = %v", h.model.Turns, e.list)
 	}
 	d, err := h.svc.Conversation(t.Context(), h.alice.UserID, conversationID(t, e))
@@ -1082,7 +1082,7 @@ func TestACallThatDoesNotFitItsSchemaDoesNotRun(t *testing.T) {
 	if len(results) != 2 || !results[0].IsError || !results[1].IsError {
 		t.Fatalf("results = %+v", results)
 	}
-	if !strings.Contains(results[0].Content, "Your call to navigate did not fit its input schema, so nothing ran: /path:") {
+	if !strings.Contains(results[0].Content, "Your call to \"navigate\" did not fit its input schema, so nothing ran.") || !strings.Contains(results[0].Content, ">\n/path:") {
 		t.Errorf("navigate = %q", results[0].Content)
 	}
 	if !strings.Contains(results[1].Content, "exact name, getUsersMe") {
@@ -1199,7 +1199,7 @@ func TestACallWithoutItsRequiredInputDoesNotRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	results := h.model.Turns[1].Results
-	if len(results) != 2 || !strings.Contains(results[0].Content, "Your call to navigate had no path") || !strings.Contains(results[1].Content, "had no operation") {
+	if len(results) != 2 || !strings.Contains(results[0].Content, "Your call to \"navigate\" left out \"path\"") || !strings.Contains(results[1].Content, "left out \"operation\"") {
 		t.Fatalf("results = %+v", results)
 	}
 	for i, name := range e.list {

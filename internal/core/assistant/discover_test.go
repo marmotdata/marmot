@@ -51,9 +51,10 @@ func TestDiscoverLinksTakeDiscoversOwnParameters(t *testing.T) {
 			total: 843,
 		},
 	} {
-		path, total, note, err := discoverLink(t.Context(), tr, "me-id", c.in)
-		if err != nil {
-			t.Errorf("%s: %v", name, err)
+		path, total, said, problem := discoverLink(t.Context(), tr, "me-id", c.in)
+		note := said.under("")
+		if problem != "" {
+			t.Errorf("%s: %v", name, problem)
 			continue
 		}
 		rest, ok := strings.CutPrefix(path, "/discover?")
@@ -69,10 +70,10 @@ func TestDiscoverLinksTakeDiscoversOwnParameters(t *testing.T) {
 			t.Errorf("%s: %s is not a page", name, path)
 		}
 	}
-	if _, _, _, err := discoverLink(t.Context(), tr, "me-id", discoverInput{}); err == nil {
+	if _, _, _, problem := discoverLink(t.Context(), tr, "me-id", discoverInput{}); problem == "" {
 		t.Error("no filters made a link")
 	}
-	if _, _, _, err := discoverLink(t.Context(), tr, "me-id", discoverInput{Kind: "pipeline"}); err == nil {
+	if _, _, _, problem := discoverLink(t.Context(), tr, "me-id", discoverInput{Kind: "pipeline"}); problem == "" {
 		t.Error("an unknown kind made a link")
 	}
 	// The count reads search as the person, with Discover's own kinds and filters

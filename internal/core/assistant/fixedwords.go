@@ -2,7 +2,6 @@ package assistant
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
@@ -48,20 +47,20 @@ const (
 )
 
 // besideTag is what follows a result's data tag, each once.
-func besideTag(said ...fixedWords) string {
-	var b strings.Builder
+func besideTag(said ...fixedWords) spoken {
+	var out spoken
 	for i, s := range said {
 		if s != "" && !slices.Contains(said[:i], s) {
-			b.WriteString("\n\n" + string(s))
+			out = append(out, told("\n\n%s", s)...)
 		}
 	}
-	return b.String()
+	return out
 }
 
 // besidePage is what follows a page of the documentation that was read. It is added after what was read is noted, or the address in it would count as one the model was given.
-func besidePage(call llm.ToolCall, r llm.ToolResult) string {
+func besidePage(call llm.ToolCall, r llm.ToolResult) spoken {
 	if call.Name != toolDocsPage || r.IsError {
-		return ""
+		return nil
 	}
 	return besideTag(linkPage)
 }
@@ -78,10 +77,10 @@ func asksOf(doubts []doubt) []fixedWords {
 }
 
 // listed is several fixed words as a list.
-func listed(asks []fixedWords) string {
-	var b strings.Builder
+func listed(asks []fixedWords) spoken {
+	var out spoken
 	for _, a := range asks {
-		b.WriteString("\n- " + string(a))
+		out = append(out, told("\n- %s", a)...)
 	}
-	return b.String()
+	return out
 }

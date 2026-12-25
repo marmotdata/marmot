@@ -37,7 +37,7 @@ func say(text string, from sensitivity.Origin) []modelconn.Piece {
 	return []modelconn.Piece{{Text: text, From: from}}
 }
 
-func note(text string) []modelconn.Piece { return say(text, byMarmot) }
+func note(text fixedWords) []modelconn.Piece { return say(string(text), byMarmot) }
 
 func joined(pieces []modelconn.Piece) string {
 	var b strings.Builder
@@ -47,8 +47,8 @@ func joined(pieces []modelconn.Piece) string {
 	return b.String()
 }
 
-func toolResult(call llm.ToolCall, content string, isErr bool, from sensitivity.Origin) modelconn.Result {
-	return modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, Content: content, IsError: isErr}, From: from}
+func toolResult(call llm.ToolCall, nonce string, content spoken, isErr bool, from sensitivity.Origin) modelconn.Result {
+	return modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, Content: content.under(nonce), IsError: isErr}, From: from}
 }
 
 // withoutLookup judges the origins that need nothing from the catalogue.

@@ -290,7 +290,7 @@ func TestANoteOnTheFiguresOfAnAnswerIsRecorded(t *testing.T) {
 		queriesOf(map[string]string{"states": statesSQL}), answer("There were 9.05 sent orders."), answer("There were 9 sent orders."), answer("Fine."))}
 	h, gate, id := readDepots(t, m)
 	sent := m.Requests()
-	require.Contains(t, sent[len(sent)-1].Turn.Text, "(the nearest a result gives is 9)")
+	require.Contains(t, sent[len(sent)-1].Turn.Text, `(the nearest a result gives is "9")`)
 
 	const orders = "mrn://asset/table/postgresql/shop.public.orders"
 	marked := *gate[orders]

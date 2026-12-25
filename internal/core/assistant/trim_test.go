@@ -276,7 +276,7 @@ func TestTheUserTurnDropsHiddenCharactersFromTheCallersName(t *testing.T) {
 			t.Errorf("the user turn carries U+%04X", r)
 		}
 	}
-	if !strings.Contains(got, "From Jo Smith, username jo,") {
+	if !strings.Contains(got, `From "Jo Smith", username "jo",`) {
 		t.Errorf("the name lost its visible text: %q", got)
 	}
 }

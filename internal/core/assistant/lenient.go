@@ -16,15 +16,15 @@ import (
 // Small models get a call's shape wrong in ways that leave no doubt what they meant: gpt-oss sent chart as "bar" beside a statement that was right, and was refused until it gave up and made the answer up. A lookup is therefore run without an optional field that does not fit, and told so. A field it needs is never guessed at, and nor is anything about a call that may change something.
 
 // fitted is a call to a lookup with what it got slightly wrong put right: a value in the wrong wrapping is unwrapped, and an optional field that still does not fit is left out. note says what was left out, for the model.
-func (c *callChecker) fitted(call llm.ToolCall) (fit llm.ToolCall, note string) {
+func (c *callChecker) fitted(call llm.ToolCall) (fit llm.ToolCall, note spoken) {
 	i := slices.IndexFunc(c.tools, func(d llm.ToolDef) bool { return d.Name == call.Name })
 	if i < 0 || !isLookup(call.Name) {
-		return call, ""
+		return call, nil
 	}
 	def := c.tools[i]
 	var in map[string]json.RawMessage
 	if json.Unmarshal(call.Input, &in) != nil || len(in) == 0 {
-		return call, ""
+		return call, nil
 	}
 	fit = call
 	changed := false
@@ -57,7 +57,7 @@ func (c *callChecker) fitted(call llm.ToolCall) (fit llm.ToolCall, note string) 
 		set()
 	}
 	if len(left) > 0 {
-		note = fmt.Sprintf("\n\n[%s ran without %s, which it does not need.]", call.Name, strings.Join(left, " and "))
+		note = told("\n\n[%s ran without %s, which it does not need.]", call.Name, left)
 	}
 	return fit, note
 }
@@ -65,7 +65,7 @@ func (c *callChecker) fitted(call llm.ToolCall) (fit llm.ToolCall, note string) 
 // fieldName is what the name of a field looks like.
 var fieldName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)
 
-// plainField names a field the model made up. The note on a call stands outside the data tag, so anything that is not a name is not repeated there.
+// plainField names a field the model made up, when it is a name.
 func plainField(name string) string {
 	if fieldName.MatchString(name) {
 		return name

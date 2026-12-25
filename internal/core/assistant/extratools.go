@@ -106,7 +106,7 @@ func (s *Service) extraCard(ctx, saveCtx context.Context, c Caller, convID, nonc
 		r.Content = llm.WrapData(nonce, truncate(r.Content, maxResultRunes))
 		return r, nil, false
 	}
-	notHeld := toolResult(call, "the change could not be held for approval", true, byMarmot)
+	notHeld := toolResult(call, nonce, told("the change could not be held for approval"), true, byMarmot)
 	if asked.Ref == "" {
 		log.Error().Str("tool", call.Name).Msg("A tool asked for approval without a reference")
 		return notHeld, nil, false

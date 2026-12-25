@@ -506,20 +506,19 @@ func newSelfCheck(text string, matches []*candidate, lexical bool) *selfCheck {
 }
 
 // nudge asks the model to look before it answers, once.
-func (c *selfCheck) nudge(leaked bool) string {
-	var b strings.Builder
+func (c *selfCheck) nudge(leaked bool) spoken {
+	var said spoken
 	if leaked {
-		b.WriteString("Your reply wrote a tool call out as text, so nothing ran and the person saw nothing. Make the call with the tool itself.")
+		said = told("Your reply wrote a tool call out as text, so nothing ran and the person saw nothing. Make the call with the tool itself.")
 	} else {
-		b.WriteString("Before you answer: this is about Marmot and you have not looked anything up since the person wrote it. Do not say you cannot until you have looked.")
+		said = told("Before you answer: this is about Marmot and you have not looked anything up since the person wrote it. Do not say you cannot until you have looked.")
 	}
 	if len(c.matches) > 0 {
-		b.WriteString(" Call one of these, or repeat your answer if none fits:\n")
-		b.WriteString(strings.TrimRight(hintLines(c.matches), "\n"))
+		said = said.and(told(" Call one of these, or repeat your answer if none fits:\n%s", ownWords(strings.TrimRight(hintLines(c.matches), "\n"))))
 	} else {
-		b.WriteString(" Call a tool, or repeat your answer if none fits.")
+		said = said.and(told(" Call a tool, or repeat your answer if none fits."))
 	}
-	return b.String() + afresh
+	return said.and(told(afresh))
 }
 
 // assistantTools are the names of every tool the assistant offers, as a regexp alternation.

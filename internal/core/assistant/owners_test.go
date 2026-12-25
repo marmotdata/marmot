@@ -47,7 +47,7 @@ func TestAnOwnerIsFoundByWhatTheyAreCalled(t *testing.T) {
 		"a team by id":                {call: addOwner("team", support), owner: "Support", id: support, kind: "team"},
 		"an owner it has, by id":      {call: addOwner("user", marek), owner: "Marek Nowak", id: marek, kind: "user"},
 		"an id nothing names":         {call: addOwner("user", unknown), problem: "no name was found"},
-		"part of a name":              {call: addOwner("user", "Mar"), problem: "nobody is called exactly \"Mar\"; there is user Marek Nowak (marek), team Marketing"},
+		"part of a name":              {call: addOwner("user", "Mar"), problem: "nobody is called exactly \"Mar\"; there is\n<data-ab12>\nuser Marek Nowak (marek), team Marketing\n</data-ab12>\n"},
 		"a name two people have":      {call: addOwner("user", "Kim"), problem: "user Kim (kim.a), user Kim (kim.b)"},
 		"a name nobody has":           {call: addOwner("team", "Nobody At All"), problem: "there is no person or team called"},
 		"no owner":                    {call: addOwner("user", ""), problem: "owner_id is required"},
@@ -58,8 +58,8 @@ func TestAnOwnerIsFoundByWhatTheyAreCalled(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c := tc.call
 			owner, problem := nameOwner(t.Context(), tr, &c)
-			if owner != tc.owner || (tc.problem == "") != (problem == "") || !strings.Contains(problem, tc.problem) {
-				t.Fatalf("owner = %q, problem = %q", owner, problem)
+			if owner != tc.owner || (tc.problem == "") != (problem == nil) || !strings.Contains(problem.under("ab12"), tc.problem) {
+				t.Fatalf("owner = %q, problem = %q", owner, problem.under("ab12"))
 			}
 			if tc.id == "" {
 				return
@@ -91,7 +91,7 @@ func TestOwnerCards(t *testing.T) {
 			c := tc.call
 			owner, problem := nameOwner(t.Context(), tr, &c)
 			p, err := prepare(c)
-			if err != nil || problem != "" {
+			if err != nil || problem != nil {
 				t.Fatal(err, problem)
 			}
 			p.owner = owner

@@ -55,7 +55,7 @@ func TestAnAnswerFromADoubtfulQueryIsPutRightBeforeItIsRead(t *testing.T) {
 	if !slices.Equal(replies, []string{"The deposits come to **870.5**."}) {
 		t.Fatalf("replies = %q", replies)
 	}
-	if back := h.model.Turns[2].Text; !strings.HasSuffix(back, afresh) || !strings.Contains(back, valuesQuery) {
+	if back := h.model.Turns[2].Text; !strings.HasSuffix(back, string(afresh)) || !strings.Contains(back, valuesQuery) {
 		t.Errorf("sent back with %q", back)
 	}
 	if note := h.model.Turns[3].Results[0].Content; !strings.Contains(note, "never holds 'written-off'") {

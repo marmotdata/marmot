@@ -18,7 +18,7 @@ import (
 )
 
 // whole is a note as the model reads it: what goes inside the data tag and Marmot's own words after it.
-func whole(facts string, asks []fixedWords) string { return facts + besideTag(asks...) }
+func whole(facts string, asks []fixedWords) string { return facts + besideTag(asks...).under("") }
 
 // Marmot's words beside a result are constants, so nothing from the data can be among them: no code turns other text into them.
 func TestFixedWordsAreNeverPutTogether(t *testing.T) {
@@ -332,7 +332,7 @@ func TestTheRealTagInAStatementClosesNothing(t *testing.T) {
 	}
 	_, outside = besideData(t, h.model.Turns[3].Text)
 	left := outside
-	for _, fixed := range []string{"Marmot checked the query behind your answer, and it may not ask what the person asked:", "Put it right with query_data and answer from the new result. If the query was right as it is, keep its figures.", afresh} {
+	for _, fixed := range []string{"Marmot checked the query behind your answer, and it may not ask what the person asked:", "Put it right with query_data and answer from the new result. If the query was right as it is, keep its figures.", string(afresh)} {
 		if !strings.Contains(left, fixed) {
 			t.Errorf("the message that sends the answer back lacks %q:\n%s", fixed, outside)
 		}
@@ -357,7 +357,7 @@ func TestAFieldTheModelMadeUpIsNotNamedOutsideTheTag(t *testing.T) {
 // When a result is cut to make room, what was said of the query goes with its end, and the words that point at it stay.
 func TestWhatIsSaidOfAQueryOutlivesACutWithTheWordsThatPointAtIt(t *testing.T) {
 	long := resultOf("| n |", "| --- |", strings.Repeat("| 12345678 |\n", 3000))
-	content := llm.WrapData("abc", long+"\n\n## About this query\n- a doubt") + besideTag(checkQuery) + listed([]fixedWords{askRange})
+	content := llm.WrapData("abc", long+"\n\n## About this query\n- a doubt") + besideTag(checkQuery).and(listed([]fixedWords{askRange})).under("abc")
 	short, ok := shortenResult(llm.PastResult{CallID: "q1", Tool: "query_data", Content: content}, "abc")
 	if !ok {
 		t.Fatal("not cut")

@@ -204,9 +204,9 @@ func (h *harness) nonce(t *testing.T, id string) string {
 
 func TestWhatAModelCanDoWithoutIsLeftOutOfAResult(t *testing.T) {
 	turn := modelconn.Turn{Results: []modelconn.Result{
-		toolResult(llm.ToolCall{ID: "1"}, "orders, owned by Ann (user, ann@example.com)", false, withAddresses(t.Context(), ofCatalog, "ann@example.com")),
-		toolResult(llm.ToolCall{ID: "2"}, "Error: Query failed: canary", true, leavable(unplanned)),
-		toolResult(llm.ToolCall{ID: "3"}, "kept", false, ofCatalog),
+		toolResult(llm.ToolCall{ID: "1"}, "", ownWords("orders, owned by Ann (user, ann@example.com)"), false, withAddresses(t.Context(), ofCatalog, "ann@example.com")),
+		toolResult(llm.ToolCall{ID: "2"}, "", ownWords("Error: Query failed: canary"), true, leavable(unplanned)),
+		toolResult(llm.ToolCall{ID: "3"}, "", ownWords("kept"), false, ofCatalog),
 	}}
 	// The label is read back from a stored result too
 	for i, h := range heldFrom(turn.Results) {

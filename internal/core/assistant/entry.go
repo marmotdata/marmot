@@ -57,23 +57,22 @@ func idOf(ctx context.Context, tr *transport, id string) string {
 }
 
 // readyEntry puts a new knowledge entry's request in the form its card describes. problem is what the model hears when Marmot would refuse it or the card could not say what it holds.
-func readyEntry(ctx context.Context, tr *transport, c *apiCall) (problem string) {
+func readyEntry(ctx context.Context, tr *transport, c *apiCall) (problem spoken) {
 	ops, list, err := Operations()
 	if err != nil {
-		return ""
+		return nil
 	}
 	if op := lookupOperation(ops, list, c.Operation); op == nil || op.Name != opCreateEntry {
-		return ""
+		return nil
 	}
-	const nobody = "The person was not asked and nothing changed: "
 	var in notes.CreateInput
 	dec := json.NewDecoder(bytes.NewReader(c.Body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&in); err != nil {
-		return nobody + "the body cannot be read as an entry: " + err.Error()
+		return told(notAsked+"the body cannot be read as an entry:\n%s", inTag(err.Error()))
 	}
 	if in.Owners != nil && len(*in.Owners) > 0 {
-		return nobody + "leave owners out. The person asking owns the entry, and others are added with " + opAddOwner + " once it exists."
+		return told(notAsked + "leave owners out. The person asking owns the entry, and others are added with " + opAddOwner + " once it exists.")
 	}
 	in.Owners = nil
 	for _, date := range []**string{&in.EffectiveFrom, &in.ReviewBy, &in.Supersedes} {
@@ -88,16 +87,16 @@ func readyEntry(ctx context.Context, tr *transport, c *apiCall) (problem string)
 	}
 	kind, err := in.Prepare()
 	if err != nil {
-		return nobody + strings.TrimPrefix(err.Error(), knowledge.ErrInvalid.Error()+": ") + ". getKnowledgeKinds lists each kind's fields and statuses."
+		return told(notAsked+"the entry is not whole or not valid:\n%s\ngetKnowledgeKinds lists each kind's fields and statuses.", inTag(strings.TrimPrefix(err.Error(), knowledge.ErrInvalid.Error()+": ")))
 	}
 	if in.Fields, err = knowledge.CheckFields(kind, in.Status, in.Fields); err != nil {
-		return nobody + err.Error()
+		return told(notAsked+"a field of the entry is not right:\n%s\ngetKnowledgeKinds lists each kind's fields and statuses.", inTag(err.Error()))
 	}
 	if slices.ContainsFunc(entryTexts(kind, in), func(text string) bool { return llm.CheckNoSureSecrets(text) != nil }) {
-		return nobody + "the entry holds a password or key, which the whole company could read. Leave it out and say where it is kept instead."
+		return told(notAsked + "the entry holds a password or key, which the whole company could read. Leave it out and say where it is kept instead.")
 	}
 	if len(in.Links) > maxEntryLinks {
-		return nobody + fmt.Sprintf("link at most %d assets, or use a rule to cover every asset with a tag, of a type or from a provider.", maxEntryLinks)
+		return told(notAsked+"link at most %s assets, or use a rule to cover every asset with a tag, of a type or from a provider.", maxEntryLinks)
 	}
 	seen := map[knowledge.LinkInput]bool{}
 	links := make([]knowledge.LinkInput, 0, len(in.Links))
@@ -107,7 +106,7 @@ func readyEntry(ctx context.Context, tr *transport, c *apiCall) (problem string)
 			l.Relation = knowledge.RelationAppliesTo
 		}
 		if _, ok := readTarget(ctx, tr, l.TargetID); !ok {
-			return nobody + fmt.Sprintf("there is no asset %q to link to. Find it with search and use its id, or leave the link out.", l.TargetID)
+			return told(notAsked+"there is no asset %s to link to. Find it with search and use its id, or leave the link out.", l.TargetID)
 		}
 		if !seen[l] {
 			seen[l] = true
@@ -119,7 +118,7 @@ func readyEntry(ctx context.Context, tr *transport, c *apiCall) (problem string)
 		id := idOf(ctx, tr, *in.Supersedes)
 		old, ok := readTarget(ctx, tr, id)
 		if other, _ := knowledge.KindOfType(old.Type); !ok || other.ID != kind.ID {
-			return nobody + fmt.Sprintf("there is no %s %q for this one to replace. Find it with search_knowledge and use its id, or leave supersedes out.", strings.ToLower(kind.Label), id)
+			return told(notAsked+"there is no %s with the id %s for this one to replace. Find it with search_knowledge and use its id, or leave supersedes out.", ownWords(strings.ToLower(kind.Label)), id)
 		}
 		in.Supersedes = &id
 	}
@@ -127,10 +126,10 @@ func readyEntry(ctx context.Context, tr *transport, c *apiCall) (problem string)
 		ID string `json:"id"`
 	}
 	if getJSON(ctx, tr, "/api/v1/mrn/resolve?mrn="+url.QueryEscape(notes.MRN(kind, in.Title)), &same) && same.ID != "" {
-		return nobody + fmt.Sprintf("a %s called %q already exists, with the id %s. Read it, and either change that one or give this one a title that says how it differs.", strings.ToLower(kind.Label), in.Title, same.ID)
+		return told(notAsked+"a %s called %s already exists, with the id %s. Read it, and either change that one or give this one a title that says how it differs.", ownWords(strings.ToLower(kind.Label)), in.Title, same.ID)
 	}
 	c.Body = mustJSON(in)
-	return ""
+	return nil
 }
 
 // entryTexts is every text an entry holds that someone wrote.

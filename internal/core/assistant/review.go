@@ -158,16 +158,16 @@ func (r *review) wantsFigure() bool {
 }
 
 // tablesInstead is every table with its columns, for beside the first search of a data question that found nothing: gpt-oss searched eleven times for "did not attend" and "medicine sales" before it read the table that has them.
-func (r *review) tablesInstead(call llm.ToolCall, result llm.ToolResult) string {
+func (r *review) tablesInstead(call llm.ToolCall, result llm.ToolResult) spoken {
 	if r.listed || call.Name != "search" || !r.wantsFigure() || !r.canQuery || r.queried || r.unread == nil || !strings.Contains(result.Content, "Nothing in Marmot matches") {
-		return ""
+		return nil
 	}
 	r.listed = true
 	tables := r.unread()
 	if tables == "" {
-		return ""
+		return nil
 	}
-	return "\n\nThese are all the tables you can query, with their columns. Read the one that may hold it with fetch instead of searching again:\n" + llm.WrapData(r.nonce, tables)
+	return told("\n\nThese are all the tables you can query, with their columns. Read the one that may hold it with fetch instead of searching again:\n%s", inTag(tables))
 }
 
 // strict reports whether every figure is held to what was read, rather than only the large and exact ones.
@@ -189,72 +189,71 @@ func (r *review) currencies() []string {
 }
 
 // afresh ends every note that sends an answer back. The person reads the next answer alone, and one that opened with "You are right that 51.3% came from my own sum" answered Marmot and not them. It asks for the call first: told only to write for the person, Haiku made fewer of the queries a note asks for.
-const afresh = " Marmot checks each answer before the person sees it, and this note is that check. Make the call it asks for first, if there is one. The person reads only the answer you write after it, so write that to them, whole and as if for the first time: it answers their question, not this note, and has no need to speak of the answer this note is about or of whether the query was right."
+const afresh fixedWords = " Marmot checks each answer before the person sees it, and this note is that check. Make the call it asks for first, if there is one. The person reads only the answer you write after it, so write that to them, whole and as if for the first time: it answers their question, not this note, and has no need to speak of the answer this note is about or of whether the query was right."
 
 // fault is the first thing wrong with an answer, and what the model is told of it.
-func (r *review) fault(answer string) (fault, string) {
+func (r *review) fault(answer string) (fault, spoken) {
 	f, note := r.wrong(answer)
 	if f == noFault {
-		return f, ""
+		return f, nil
 	}
-	return f, note + afresh
+	return f, note.and(told(afresh))
 }
 
 // besideMarkup is fault for an answer that also holds markup. It is sent back only for a figure nothing holds, since what it offers beside its words would be lost.
-func (r *review) besideMarkup(answer string) (fault, string) {
-	if note := r.wrongFigures(answer); note != "" {
-		return faultFigures, note + afresh
+func (r *review) besideMarkup(answer string) (fault, spoken) {
+	if note := r.wrongFigures(answer); note != nil {
+		return faultFigures, note.and(told(afresh))
 	}
-	return noFault, ""
+	return noFault, nil
 }
 
 // wrongFigures is what the model is told of an answer's figures that nothing read holds, or empty when there are none or it was told already.
-func (r *review) wrongFigures(answer string) string {
+func (r *review) wrongFigures(answer string) spoken {
 	if r.told[faultFigures] && !r.nothingBehind() {
-		return ""
+		return nil
 	}
 	if figures := r.invented(answer); len(figures) > 0 {
 		return r.figuresAgain(figures)
 	}
-	return ""
+	return nil
 }
 
 // wrong is fault without the words that every note ends with.
-func (r *review) wrong(answer string) (fault, string) {
+func (r *review) wrong(answer string) (fault, spoken) {
 	if r.claims(answer) {
-		return faultClaim, notChanged
+		return faultClaim, told(notChanged)
 	}
-	if note := r.wrongFigures(answer); note != "" {
+	if note := r.wrongFigures(answer); note != nil {
 		return faultFigures, note
 	}
 	if addresses := r.read.unknownAddresses(answer, r.address); len(addresses) > 0 {
-		return faultAddress, fmt.Sprintf("Your answer gives the address %s, which nothing you read holds, so leave it out. Never make up an address. Say where to find the page if you know.", strings.Join(addresses, " and "))
+		return faultAddress, told("Your answer gives the address %s, which nothing you read holds, so leave it out. Never make up an address. Say where to find the page if you know.", addresses)
 	}
 	if _, doubts := r.doubts(answer); len(doubts) > 0 {
 		notes := make([]string, 0, len(doubts))
 		for _, d := range doubts {
 			notes = append(notes, "- "+d.note)
 		}
-		return faultQuery, "Marmot checked the query behind your answer, and it may not ask what the person asked:\n" + llm.WrapData(r.nonce, strings.Join(notes, "\n")) + listed(asksOf(doubts)) + "\nPut it right with query_data and answer from the new result. If the query was right as it is, keep its figures."
+		return faultQuery, told("Marmot checked the query behind your answer, and it may not ask what the person asked:\n%s%s\nPut it right with query_data and answer from the new result. If the query was right as it is, keep its figures.", inTag(strings.Join(notes, "\n")), listed(asksOf(doubts)))
 	}
-	return noFault, ""
+	return noFault, nil
 }
 
 // figuresAgain is what the model hears of figures nothing read holds: with a result to read, to use its figures, and without one, to get one or to say it could not.
-func (r *review) figuresAgain(figures []string) string {
+func (r *review) figuresAgain(figures []string) spoken {
 	if len(r.cards()) > 0 {
 		return figuresAgain(figures, r.read.numbers)
 	}
-	list := strings.Join(figures, " and ")
 	switch {
 	case r.mayNotQuery:
-		return fmt.Sprintf("Your answer gives %s, which nothing you read holds. %s", list, noQueryAccess)
+		return told("Your answer gives %s, which nothing you read holds. "+noQueryAccess, figures)
 	case r.failure != "":
-		return fmt.Sprintf("Your answer gives %s, but no query succeeded, so nothing holds that. The last query failed: %s. Put the statement right, with the table and column names fetch gives, and call query_data again. If it cannot be answered, say so and why in one or two sentences, with no figure.", list, r.failure)
+		return told("Your answer gives %s, but no query succeeded, so nothing holds that. This is why the last one failed:\n%s\nPut the statement right, with the table and column names fetch gives, and call query_data again. If it cannot be answered, say so and why in one or two sentences, with no figure.", figures, inTag(r.failure))
 	case r.canQuery && r.strict():
-		return fmt.Sprintf("Your answer gives %s, which nothing you read holds. Get the figure with query_data, after finding the table with search and reading its columns with fetch. If it cannot be answered, say so and why in one or two sentences, with no figure.", list)
+		return told("Your answer gives %s, which nothing you read holds. Get the figure with query_data, after finding the table with search and reading its columns with fetch. If it cannot be answered, say so and why in one or two sentences, with no figure.", figures)
 	}
-	return fmt.Sprintf("Your answer gives %s, which nothing you read holds. Give only what you read, or look it up first.", list)
+	return told("Your answer gives %s, which nothing you read holds. Give only what you read, or look it up first.", figures)
 }
 
 // claims reports whether an answer says a change was made that nobody asked for on a card. It goes by a few plain words, so it only ever costs the model another reply, unseen: which of two answers is true cannot be told from their words.
@@ -391,7 +390,7 @@ func (r *review) ran(call llm.ToolCall, result llm.ToolResult) {
 	switch {
 	case call.Name == "query_data" && result.IsError:
 		// Its error may quote the statement, whose numbers are the model's own
-		r.queried, r.failure = true, shortReason(result.Content)
+		r.queried, r.failure = true, shortReason(insideTag(result.Content))
 		own := numbersIn(string(call.Input))
 		r.read.numbers = append(r.read.numbers, slices.DeleteFunc(numbersIn(r.failure), func(n float64) bool { return slices.Contains(own, n) })...)
 	case call.Name == "query_data":

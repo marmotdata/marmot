@@ -1,7 +1,6 @@
 package assistant
 
 import (
-	"fmt"
 	"math"
 	"regexp"
 	"strconv"
@@ -214,10 +213,13 @@ func (f proseFigure) source(read []float64) (float64, bool) {
 }
 
 // figuresAgain is what the model hears when its answer gave figures no result holds, with the number read nearest each, when one is within 2% of it: gpt-oss asked again about $338.30, the sum of its rows to the cent, gave it again over the total of 338.31 its notes gave.
-func figuresAgain(figures []string, read []float64) string {
-	var named []string
-	for _, text := range figures {
-		named = append(named, text)
+func figuresAgain(figures []string, read []float64) spoken {
+	var named spoken
+	for i, text := range figures {
+		if i > 0 {
+			named = named.and(told(" and "))
+		}
+		named = named.and(told("%s", text))
 		f := proseFigures(text)
 		if len(f) == 0 {
 			continue
@@ -229,8 +231,8 @@ func figuresAgain(figures []string, read []float64) string {
 			}
 		}
 		if found {
-			named[len(named)-1] += fmt.Sprintf(" (the nearest a result gives is %s)", strconv.FormatFloat(best, 'f', -1, 64))
+			named = named.and(told(" (the nearest a result gives is %s)", strconv.FormatFloat(best, 'f', -1, 64)))
 		}
 	}
-	return fmt.Sprintf("Your answer gives %s, which no result you read shows. Give each figure as a result or its notes give it, in plain digits to the cent, with no k or M after it, and money in the card's currency; for a total or a share of the rest, use the one the notes give rather than adding up. A figure that has to be worked out, such as an average or a rate, takes a query that returns it: run that with query_data. Keep the answer as short as before and in sentences.", strings.Join(named, " and "))
+	return told("Your answer gives %s, which no result you read shows. Give each figure as a result or its notes give it, in plain digits to the cent, with no k or M after it, and money in the card's currency; for a total or a share of the rest, use the one the notes give rather than adding up. A figure that has to be worked out, such as an average or a rate, takes a query that returns it: run that with query_data. Keep the answer as short as before and in sentences.", named)
 }

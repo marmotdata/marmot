@@ -103,8 +103,8 @@ func TestAnyCurrencyStandsWhenTheCardsNameNone(t *testing.T) {
 
 // The model is told the figure a result gives nearest one it got wrong, as the total it summed rows for
 func TestAskedAgainWithTheNearestFigure(t *testing.T) {
-	got := figuresAgain([]string{"$338.30 USD", "$8.59 K"}, []float64{338.31, 152.71, 8.59})
-	if !strings.Contains(got, "$338.30 USD (the nearest a result gives is 338.31)") || strings.Contains(got, "K (the nearest") {
+	got := figuresAgain([]string{"$338.30 USD", "$8.59 K"}, []float64{338.31, 152.71, 8.59}).under("")
+	if !strings.Contains(got, `"$338.30 USD" (the nearest a result gives is "338.31")`) || strings.Contains(got, `K" (the nearest`) {
 		t.Errorf("figuresAgain = %q", got)
 	}
 }

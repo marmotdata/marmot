@@ -67,7 +67,8 @@ func TestTesterNoPasswordComesBackWhateverTheShape(t *testing.T) {
 					{Source: address, Host: host},
 				} {
 					n++
-					pages, say := h.svc.prepare(t.Context(), tr, in, words)
+					pages, fixed := h.svc.prepare(t.Context(), tr, in, words)
+					say := string(fixed)
 					out := say
 					for _, p := range pages {
 						offered++
@@ -93,7 +94,8 @@ func TestTesterWhatAnotherPipelineSharesIsClaimedOnlyWhereThePageTakesIt(t *test
 	h.svc.WithSources(coreSources(t))
 	h.api.get = map[string]string{"/api/v1/ingestion/suggestions": `{"suggestions":[]}`,
 		"/api/v1/ingestion/schedules": `{"schedules":[{"name":"bi-main","plugin_id":"metabase","config":{"host":"https://old.internal","username":"marmot"}}]}`}
-	pages, say := h.svc.prepare(t.Context(), &transport{token: "t", api: h.api}, prepareInput{Source: "metabase", Host: "https://bi.internal", Like: "bi-main"}, "connect metabase at https://bi.internal like bi-main")
+	pages, fixed := h.svc.prepare(t.Context(), &transport{token: "t", api: h.api}, prepareInput{Source: "metabase", Host: "https://bi.internal", Like: "bi-main"}, "connect metabase at https://bi.internal like bi-main")
+	say := string(fixed)
 	if len(pages) != 1 {
 		t.Fatalf("%v %s", pages, say)
 	}
@@ -126,7 +128,8 @@ func TestTesterMendedPoints(t *testing.T) {
 		{"metabase at https://bi.internal:8443/mb\nno, https://bi.internal:3001/mb", prepareInput{Source: "metabase", Host: "bi.internal", Port: 3001}, `host "https://bi.internal:3001/mb"`},
 		{"atlas, account acme-purview", prepareInput{Source: "atlas", Account: "acme-purview"}, "nothing"},
 	} {
-		pages, say := h.svc.prepare(t.Context(), tr, tc.in, tc.words)
+		pages, fixed := h.svc.prepare(t.Context(), tr, tc.in, tc.words)
+		say := string(fixed)
 		got := say
 		if len(pages) > 0 {
 			got = filledIn(pages[0].path)

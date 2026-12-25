@@ -100,7 +100,7 @@ type prepared struct{ path, label string }
 const maxPrepared = 3
 
 // prepare works out the pages to offer for a call. A host has to stand in words, which is what the person wrote in the conversation, or be one that Marmot found. Without any page, say is what the model hears instead.
-func (s *Service) prepare(ctx context.Context, tr *transport, in prepareInput, words string) (pages []prepared, say string) {
+func (s *Service) prepare(ctx context.Context, tr *transport, in prepareInput, words string) (pages []prepared, say fixedWords) {
 	// What they ask for may stand behind the password, which takes the rest of its line with it. Nothing of this is on a page, only which of a plugin's own values it means
 	asked := words
 	words = withoutPasswords(words)
@@ -444,14 +444,15 @@ func (s *Sources) keptFor(pasted, path string) bool {
 var clientOf = regexp.MustCompile(`(?i)\b(mysql|mariadb|psql|mongo|redis|clickhouse|elastic|sqlcmd)`)
 
 // offerSources runs a call of prepare_connection: the buttons are shown, and the model hears what they are.
-func (s *Service) offerSources(ctx, saveCtx context.Context, convID, nonce string, tr *transport, in prepareInput, rows *turnRows, sink Sink) string {
+func (s *Service) offerSources(ctx, saveCtx context.Context, convID string, tr *transport, in prepareInput, rows *turnRows, sink Sink) spoken {
 	words, last := s.personWrote(ctx, convID)
 	pages, note := s.prepare(ctx, tr, in, words)
 	if len(pages) == 0 {
-		return note
+		return told(note)
 	}
 	labels := make([]string, 0, len(pages))
-	left, kept := "", true
+	var left fixedWords
+	kept := true
 	for _, p := range pages {
 		if slices.Contains(rows.navigated, p.path) {
 			continue
@@ -467,19 +468,19 @@ func (s *Service) offerSources(ctx, saveCtx context.Context, convID, nonce strin
 	}
 	if len(labels) == 0 {
 		if left != "" {
-			return "Not shown." + left
+			return told("Not shown.%s", left)
 		}
-		return "No other button was shown: the person has the ones above."
+		return told("No other button was shown: the person has the ones above.")
 	}
 	if note != "" {
 		note = " " + note
 	}
-	theyDo := "they enter the rest and the password or key there"
+	var theyDo fixedWords = "they enter the rest and the password or key there"
 	if kept {
 		theyDo = "the password they pasted stayed in their browser and is on the page already, so they only check it"
 	}
 	// The name of a container is whatever its owner called it
-	return "Shown to the person:\n" + llm.WrapData(nonce, strings.Join(labels, "\n")) + "\nNothing else of what you gave is on the page, as the person did not write it so or the page has no place for it: if something is missing or different, tell them. Nothing is connected yet. Say in one or two short sentences what the page has filled in, that " + theyDo + ", and that it then runs at once and every day unless they change that. Do not repeat the address of the page." + note + left
+	return told("Shown to the person:\n%s\nNothing else of what you gave is on the page, as the person did not write it so or the page has no place for it: if something is missing or different, tell them. Nothing is connected yet. Say in one or two short sentences what the page has filled in, that %s, and that it then runs at once and every day unless they change that. Do not repeat the address of the page.%s%s", inTag(strings.Join(labels, "\n")), theyDo, note, left)
 }
 
 // foundSources are the sources Marmot has seen that nobody connected, as far as the person may see them.

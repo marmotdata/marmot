@@ -2,7 +2,6 @@ package assistant
 
 import (
 	"encoding/json"
-	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
@@ -70,6 +69,6 @@ func holdsWord(text, word string) bool {
 }
 
 // madeUpNote is what the model hears instead of that query's result. It leaves the value out, which would otherwise count as read from then on.
-func madeUpNote(column string) string {
-	return fmt.Sprintf("This query was not run. It looks for one value of %s that nobody gave: it is not in what the person wrote and nothing you read holds it. Never make one up. If the person named the thing another way, find its id with a query first. If the value is to come later, such as in a request a webhook gets, there is nothing to look up now: say so.", column)
+func madeUpNote(column string) spoken {
+	return told("This query was not run. It looks for one value of %s that nobody gave: it is not in what the person wrote and nothing you read holds it. Never make one up. If the person named the thing another way, find its id with a query first. If the value is to come later, such as in a request a webhook gets, there is nothing to look up now: say so.", column)
 }

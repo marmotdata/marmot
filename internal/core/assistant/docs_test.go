@@ -122,11 +122,11 @@ func TestThePipelinesPageTheDocsNoteNamesExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	for edition, want := range map[string]string{DocsSelfHosted: "/docs/Populating/Pipelines", DocsCloud: "/docs/Cloud/pipelines"} {
-		page := docsPipelinesPage(edition)
-		if _, ok := docs.Page(page); !ok || !strings.HasSuffix(page, want) {
-			t.Errorf("edition %q: %s is not a bundled page, or not %s", edition, page, want)
+		page := marmotdocs.Site + want
+		if _, ok := docs.Page(page); !ok {
+			t.Errorf("edition %q: %s is not a bundled page", edition, page)
 		}
-		if note := docsHits([]marmotdocs.Hit{{Title: "Pipelines", URL: page}}, edition); !strings.Contains(note, docsNoPluginPages(edition)) || !strings.Contains(note, page) {
+		if note := docsFound([]marmotdocs.Hit{{Title: "Pipelines", URL: page}}, edition, "").under("ab12"); !strings.HasSuffix(note, "</data-ab12>\n\n"+string(docsNoPluginPages(edition))) || !strings.Contains(string(docsNoPluginPages(edition)), page+" covers") {
 			t.Errorf("edition %q: the note does not follow the hits: %s", edition, note)
 		}
 	}

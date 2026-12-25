@@ -294,14 +294,12 @@ func (p *PageContext) from() sensitivity.Origin {
 // userTurn is what the person said with who they are and where they are, the page part marked as data. What someone else said beside it is data too, and comes before the person's own words.
 func userTurn(ctx context.Context, nonce string, caller Caller, said []modelconn.Piece, page *PageContext, today string) []modelconn.Piece {
 	var out []modelconn.Piece
-	var b strings.Builder
-	// A display name can come from an identity provider, so hidden characters are dropped before the model reads it.
-	fmt.Fprintf(&b, "(From %s, username %s, on %s", oneLine(llm.Scrub(caller.Name)), oneLine(llm.Scrub(caller.Username)), today)
+	// A display name can come from an identity provider
+	from := told("(From %s, username %s, on %s", caller.Name, caller.Username, ownWords(today))
 	if caller.Locale != "" {
-		fmt.Fprintf(&b, ", who reads %s", oneLine(caller.Locale))
+		from = from.and(told(", who reads %s", caller.Locale))
 	}
-	b.WriteString(".)\n")
-	out = append(out, modelconn.Piece{Text: b.String(), From: byPerson})
+	out = append(out, modelconn.Piece{Text: from.and(told(".)\n")).under(nonce), From: byPerson})
 	if page != nil && page.shows() {
 		var p strings.Builder
 		fmt.Fprintf(&p, "The page they have open: %s", page.Path)

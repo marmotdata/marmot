@@ -3,7 +3,6 @@ package assistant
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -18,6 +17,9 @@ const (
 	opAddOwner    = "postAssetsOwners"
 	opRemoveOwner = "deleteAssetsOwners"
 )
+
+// notAsked begins what the model hears of a change that was not put to the person.
+const notAsked fixedWords = "The person was not asked and nothing changed: "
 
 // owner is a person or a team that may own an asset.
 type owner struct {
@@ -60,14 +62,14 @@ func ownerOf(c *apiCall) (kind, id string, set func(owner), ok bool) {
 }
 
 // nameOwner puts the id of the person or team a call means in it, and gives their name for its card. problem is what the model hears when it cannot tell whom that is.
-func nameOwner(ctx context.Context, tr *transport, c *apiCall) (name, problem string) {
+func nameOwner(ctx context.Context, tr *transport, c *apiCall) (name string, problem spoken) {
 	kind, id, set, ok := ownerOf(c)
 	id = strings.TrimSpace(id)
 	if !ok {
-		return "", ""
+		return "", nil
 	}
 	if id == "" {
-		return "", "owner_id is required: me for the person asking, a username, a team's name or an id."
+		return "", told("owner_id is required: me for the person asking, a username, a team's name or an id.")
 	}
 	var me struct {
 		ID       string `json:"id"`
@@ -76,7 +78,6 @@ func nameOwner(ctx context.Context, tr *transport, c *apiCall) (name, problem st
 	}
 	known := getJSON(ctx, tr, "/api/v1/users/me", &me) && me.ID != ""
 	self := owner{ID: me.ID, Type: "user", Name: me.Name, Username: me.Username}
-	const nobody = "The person was not asked and nothing changed: "
 	if uuid.Validate(id) == nil {
 		found := owner{}
 		switch {
@@ -95,23 +96,23 @@ func nameOwner(ctx context.Context, tr *transport, c *apiCall) (name, problem st
 			found = currentOwner(ctx, tr, assetOwned(c), id)
 		}
 		if found.label() == "" {
-			return "", nobody + "no name was found for that owner_id, so they could not be told whom it is. Give the person's username or the team's name as owner_id instead, or me for the person asking."
+			return "", told(notAsked + "no name was found for that owner_id, so they could not be told whom it is. Give the person's username or the team's name as owner_id instead, or me for the person asking.")
 		}
 		set(found)
-		return found.label(), ""
+		return found.label(), nil
 	}
 	if strings.EqualFold(id, "me") {
 		if !known {
-			return "", nobody + "their own account could not be read."
+			return "", told(notAsked + "their own account could not be read.")
 		}
 		set(self)
-		return self.label(), ""
+		return self.label(), nil
 	}
 	var list struct {
 		Owners []owner `json:"owners"`
 	}
 	if !getJSON(ctx, tr, "/api/v1/owners/search?limit=50&q="+url.QueryEscape(id), &list) {
-		return "", nobody + fmt.Sprintf("people and teams could not be searched for %q.", id)
+		return "", told(notAsked+"people and teams could not be searched for %s.", id)
 	}
 	// The name is what the person knows someone by, so the type only settles which of two is meant
 	exact := slices.DeleteFunc(slices.Clone(list.Owners), func(o owner) bool {
@@ -125,13 +126,13 @@ func nameOwner(ctx context.Context, tr *transport, c *apiCall) (name, problem st
 	switch {
 	case len(exact) == 1:
 		set(exact[0])
-		return exact[0].label(), ""
+		return exact[0].label(), nil
 	case len(exact) > 1:
-		return "", nobody + fmt.Sprintf("more than one is called %q: %s. Ask which is meant, and give their username.", id, ownerList(exact))
+		return "", told(notAsked+"more than one is called %s:\n%s\nAsk which is meant, and give their username.", id, inTag(ownerList(exact)))
 	case len(list.Owners) > 0:
-		return "", nobody + fmt.Sprintf("nobody is called exactly %q; there is %s. Ask which is meant unless it is plain.", id, ownerList(list.Owners))
+		return "", told(notAsked+"nobody is called exactly %s; there is\n%s\nAsk which is meant unless it is plain.", id, inTag(ownerList(list.Owners)))
 	}
-	return "", nobody + fmt.Sprintf("there is no person or team called %q.", id)
+	return "", told(notAsked+"there is no person or team called %s.", id)
 }
 
 // ownerList is a few people and teams as the model may name them.

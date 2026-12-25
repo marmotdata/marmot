@@ -58,7 +58,7 @@ func TestAFigureNoQueryGaveIsNotShown(t *testing.T) {
 	if strings.Contains(streamed, "12,340") || strings.Contains(streamed, "8,720") || !strings.HasSuffix(streamed, want) {
 		t.Errorf("streamed %q", streamed)
 	}
-	if told := h.model.Turns[2].Text; !strings.Contains(told, "£12,340 and £8,720") || !strings.Contains(told, `relation "sales" does not exist`) {
+	if told := h.model.Turns[2].Text; !strings.Contains(told, `"£12,340", "£8,720"`) || !strings.Contains(told, `relation "sales" does not exist`) {
 		t.Errorf("the model was told %q", told)
 	}
 	// The step that failed says why
@@ -135,7 +135,7 @@ func TestAnUntracedFigureIsStillUntracedInTheNextTurn(t *testing.T) {
 	)
 	e, _, _ := ask(t, h, "", "What is our total revenue?")
 	next, _, _ := ask(t, h, conversationID(t, e), "Is that right?")
-	if told := h.model.Turns[len(h.model.Turns)-1].Text; !strings.Contains(told, "Your answer gives 12,340") {
+	if told := h.model.Turns[len(h.model.Turns)-1].Text; !strings.Contains(told, `Your answer gives "12,340"`) {
 		t.Errorf("the model was told %q", told)
 	}
 	if last := messagesOf(t, next, "assistant"); len(last) != 1 || last[0]["text"] != "I was wrong to give 12,340, as no result holds it." {
@@ -204,7 +204,7 @@ func TestAClaimedChangeIsSentBackOnceAndNeverHeld(t *testing.T) {
 	}
 	asked := 0
 	for _, turn := range h.model.Turns {
-		if turn.Text == notChanged+afresh {
+		if turn.Text == string(notChanged+afresh) {
 			asked++
 		}
 	}
@@ -256,7 +256,7 @@ func TestAStatementForThePersonToRunIsRun(t *testing.T) {
 		calls(call("q1", "query_data", queryIn{Source: "ch", Statement: "SELECT running_percent FROM instances"})),
 		answer("**75** in all."),
 	)
-	if _, _, replies := ask(t, h, "", "How many orders were placed in total?"); !slices.Equal(replies, []string{"**75** in all."}) || h.model.Turns[2].Text != runIt {
+	if _, _, replies := ask(t, h, "", "How many orders were placed in total?"); !slices.Equal(replies, []string{"**75** in all."}) || h.model.Turns[2].Text != string(runIt) {
 		t.Errorf("replies = %q", replies)
 	}
 	if asksForSQL.MatchString("How many orders do we have?") || !asksForSQL.MatchString("Write the SQL for daily orders") {
@@ -310,14 +310,15 @@ func TestEveryNoteThatSendsAnAnswerBackSaysWhoReadsTheNext(t *testing.T) {
 		if name == "a figure" {
 			c.review.cards = func() []*QueryCard { return []*QueryCard{card} }
 		}
-		f, note := c.review.fault(c.answer)
+		f, said := c.review.fault(c.answer)
+		note, afresh := said.under(""), string(afresh)
 		if f != c.want || !strings.HasSuffix(note, afresh) || strings.Contains(strings.ToLower(strings.TrimSuffix(note, afresh)), "answer again") {
 			t.Errorf("%s: %v %q", name, f, note)
 		}
 	}
-	for _, note := range []string{(&selfCheck{}).nudge(false), (&selfCheck{}).nudge(true), groundAgain([]string{"Settings"}), runIt} {
-		if !strings.HasSuffix(note, afresh) {
-			t.Errorf("%q", note)
+	for _, note := range []spoken{(&selfCheck{}).nudge(false), (&selfCheck{}).nudge(true), groundAgain([]string{"Settings"}), told(runIt)} {
+		if !strings.HasSuffix(note.under(""), string(afresh)) {
+			t.Errorf("%q", note.under(""))
 		}
 	}
 }

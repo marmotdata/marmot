@@ -255,7 +255,7 @@ func TestATrueNoneIsStillAnswered(t *testing.T) {
 	if !slices.Equal(replies, []string{"There is no Ludlow branch."}) {
 		t.Fatalf("replies = %q after %d turns", replies, len(h.model.Turns))
 	}
-	if back := h.model.Turns[2].Text; !strings.HasSuffix(back, afresh) || !strings.Contains(back, "GROUP BY branch_name") {
+	if back := h.model.Turns[2].Text; !strings.HasSuffix(back, string(afresh)) || !strings.Contains(back, "GROUP BY branch_name") {
 		t.Errorf("sent back with %q", back)
 	}
 }

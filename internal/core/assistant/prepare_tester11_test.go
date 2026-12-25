@@ -22,7 +22,8 @@ func TestTesterAPasswordWithAnAtIsNoHost(t *testing.T) {
 				{Source: "postgres", Host: part}, {Source: "postgres", Host: part, Port: 5433}, {Source: "postgres", Host: "db.internal", User: part},
 				{Source: "postgres", Host: "db.internal", Database: part}, {Source: "snowflake", Account: part}, {Source: "metabase", Host: "https://" + part},
 			} {
-				pages, say := h.svc.prepare(t.Context(), tr, in, words)
+				pages, fixed := h.svc.prepare(t.Context(), tr, in, words)
+				say := string(fixed)
 				for _, p := range pages {
 					if strings.Contains(p.path+p.label, part) {
 						t.Errorf("%q, given %+v: %q, %s", words, in, p.label, p.path)

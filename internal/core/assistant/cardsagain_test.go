@@ -199,7 +199,7 @@ func TestACardWithAnAddressWaitsWhole(t *testing.T) {
 	s.SetCatalog(gate)
 	const card = "Owners: ann@example.com\ncounted: Canary Wharf 40%"
 	from := s.withCards(t.Context(), withAddresses(t.Context(), ofCatalog, card), depotsAt)
-	waits := []modelconn.Result{toolResult(llm.ToolCall{ID: "d"}, card, false, from)}
+	waits := []modelconn.Result{toolResult(llm.ToolCall{ID: "d"}, "", ownWords(card), false, from)}
 	chat, err := s.models.Open(t.Context(), modelconn.Opening{})
 	require.NoError(t, err)
 

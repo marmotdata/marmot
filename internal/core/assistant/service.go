@@ -787,7 +787,7 @@ func (s *Service) undoneNote(ctx context.Context, convID string, state *claimed)
 		log.Warn().Err(err).Str("conversation", convID).Msg("Could not read the assistant's undone changes")
 		return nil, nil
 	}
-	tell := func(why string, changes []*Action) {
+	tell := func(why fixedWords, changes []*Action) {
 		if len(changes) == 0 {
 			return
 		}
@@ -878,8 +878,8 @@ func (s *Service) execute(ctx context.Context, c Caller, a *Action, nonce string
 }
 
 // noAccess is what the model hears when it asks for a change the person's role does not allow.
-func noAccess(op *Operation) string {
-	return fmt.Sprintf("The person's role does not allow them to do this (%s), so they were not asked and nothing changed. Tell them plainly that their role does not allow it and that an administrator can do it for them or give them the right. Do not ask for it again.", op.Summary)
+func noAccess(op *Operation) spoken {
+	return told("The person's role does not allow them to do this (%s), so they were not asked and nothing changed. Tell them plainly that their role does not allow it and that an administrator can do it for them or give them the right. Do not ask for it again.", op.Summary)
 }
 
 // shownInPlace are the changes the app shows the moment they run (web/marmot/src/lib/assistant/applied.ts), with what the model is told so it never asks the person to reload.
@@ -934,7 +934,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		if s.docs != nil {
 			hints += howToNote(q.text, s.cfg.DocsEdition)
 		}
-		turn.Text = slices.Concat(turn.Text, note(hints))
+		turn.Text = slices.Concat(turn.Text, say(hints, byMarmot))
 		check = newSelfCheck(q.text, matches, lexical)
 	}
 	// A question that asks for a figure from the data is answered by a query: a model that gives up after finding nothing is asked once to look again
@@ -949,7 +949,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 	decided := &decisions{svc: s, caller: c, convID: convID}
 	opening := modelconn.Opening{
 		Use: modelconn.UseChat, Run: sess.res.Connection.ID, Subject: modelconn.Subject{UserID: c.UserID, ConversationID: convID, TurnID: turnID},
-		System: note(sess.system), Tools: tools, Scope: cacheScope(state.nonce), History: state.history, Holds: state.holds, Log: decided,
+		System: say(sess.system, byMarmot), Tools: tools, Scope: cacheScope(state.nonce), History: state.history, Holds: state.holds, Log: decided,
 	}
 	// giveUp leaves the conversation as it was for the next message
 	giveUp := func(err error) error {
@@ -998,17 +998,17 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 	decided.settle(saveCtx)
 	sess.chat = chat
 	model, conn := sess.model(), sess.conn()
-	told, err := s.store.movedConnection(saveCtx, convID, conn)
+	elsewhere, err := s.store.movedConnection(saveCtx, convID, conn)
 	if err != nil {
 		// Without knowing where the conversation ran last, it is not sent anywhere
 		return giveUp(err)
 	}
 	turn.Results = s.owed(saveCtx, chat, turn.Results, state.decided)
-	if told {
+	if elsewhere {
 		s.notice(saveCtx, convID, movedNotice(conn.Name, foreign, s.hasGaps(saveCtx, convID, chat, turn.Results))+decided.moved(moved), sink)
 	}
 	if foreign {
-		if turn, before, err = s.carryOver(saveCtx, convID, state, turn, q, told || judgedOut, sink); err != nil {
+		if turn, before, err = s.carryOver(saveCtx, convID, state, turn, q, elsewhere || judgedOut, sink); err != nil {
 			return giveUp(err)
 		}
 	}
@@ -1073,7 +1073,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		// first is the answer that was sent back for the query behind it
 		first stoodBy
 		// again is what is wrong with an answer that came beside a call, which the model hears with the call's result
-		again string
+		again spoken
 		// draws is set while what the model hears next says something of the results it read
 		draws bool
 		// sent is how many of the turn's queries the model has the result of, and asked for a change once a tool that may make one was called
@@ -1102,7 +1102,9 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		return body
 	}
 	// ours is what Marmot says to the model of its own reply or of what the conversation holds, so it adds nothing to that
-	ours := func(text string) modelconn.Turn { return modelconn.Turn{Text: say(text, derived(chat.Holds()))} }
+	ours := func(text spoken) modelconn.Turn {
+		return modelconn.Turn{Text: say(strings.TrimSpace(text.under(state.nonce)), derived(chat.Holds()))}
+	}
 	// overhead is what every call sends and leaves room for beside the conversation
 	overhead := llm.EstimateTokens(sess.system, tools) + modelconn.ReplyTokens(conn)
 	for step := 0; ; step++ {
@@ -1209,7 +1211,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 				}
 				defer next.Close(saveCtx)
 				chat, sess.chat, carried, read, rv.nonce = next, next, true, nil, state.nonce
-				if turn, before, cerr = s.carryOver(saveCtx, convID, state, first, q, told, sink); cerr == nil {
+				if turn, before, cerr = s.carryOver(saveCtx, convID, state, first, q, elsewhere, sink); cerr == nil {
 					rv.read.answered(before.text)
 					continue
 				}
@@ -1311,7 +1313,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 				called, last = true, wrote.Name
 				r, _ := s.tool(ctx, saveCtx, c, convID, state.nonce, turnID, sess, wrote, rows, sink)
 				rv.ran(wrote, r.ToolResult)
-				r.Content += besidePage(wrote, r.ToolResult)
+				r.Content += besidePage(wrote, r.ToolResult).under(state.nonce)
 				looked = looked || !r.IsError && wrote.Name != "search"
 				turn = modelconn.Turn{Text: say(ranWritten(wrote, r.Content), r.From)}
 				acted = acted || sess.extra[wrote.Name] && !readsOnly(wrote.Name)
@@ -1375,7 +1377,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			if !hold {
 				sink.Event("retract", map[string]string{})
 			}
-			turn = ours(runIt)
+			turn = ours(told(runIt))
 			continue
 		}
 		// An answer nothing read holds up is asked for again once (review.go)
@@ -1468,13 +1470,13 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			// A model can end a turn it spent looking things up with nothing for the person, its reasoning alone, as gpt-oss does; it is asked once for the answer. Claude writes its answer beside show_items and then ends with nothing to add, which is a finished answer
 			if reply.Stop == llm.StopEnd && text == "" && !leaked && called && !pressed && len(answer) == 0 {
 				pressed = true
-				turn = ours(answerNow)
+				turn = ours(told(answerNow))
 				continue
 			}
 			// Both models gave up on a figure after searches that found nothing, though a table held it. Their reply stays shown; a reply that asks the person something is left alone
 			if dataTurn && !dataAsked && reply.Stop == llm.StopEnd && text != "" && !leaked && rows.searches > 0 && !rows.found && !looked && !asksBack(text) {
 				dataAsked = true
-				turn = ours(queryFirst)
+				turn = ours(told(queryFirst))
 				continue
 			}
 			if reply.Stop == llm.StopMaxTokens {
@@ -1504,27 +1506,27 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		for _, call := range reply.Calls {
 			// Qwen sent some calls with no input at all: nothing runs, and the model hears what the call left out
 			if missing := missingInput(tools, call); len(missing) > 0 {
-				results = append(results, toolResult(call, fmt.Sprintf("Your call to %s had no %s, which it needs, so nothing ran. Make the call again with them.", call.Name, strings.Join(missing, " or "))+checker.shapes(call), true, byMarmot))
+				results = append(results, toolResult(call, state.nonce, lacking(call.Name, missing, checker.shapes(call)), true, byMarmot))
 				continue
 			}
 			call, note := checker.fitted(call)
 			if problems := checker.problems(call); len(problems) > 0 {
-				results = append(results, toolResult(call, misfit(call.Name, problems)+checker.shapes(call), true, byMarmot))
+				results = append(results, toolResult(call, state.nonce, misfit(call.Name, problems, checker.shapes(call)), true, byMarmot))
 				continue
 			}
 			if repeatsLeftOut(call) {
-				results = append(results, toolResult(call, realNeeded, true, byMarmot))
+				results = append(results, toolResult(call, state.nonce, told(realNeeded), true, byMarmot))
 				continue
 			}
 			if key := rv.read.madeUpKey(call); key != "" {
-				results = append(results, toolResult(call, madeUpNote(key), true, byMarmot))
+				results = append(results, toolResult(call, state.nonce, madeUpNote(key), true, byMarmot))
 				continue
 			}
 			last = call.Name
 			// Past the cap, a lookup is not run and the model is told to answer with what it has; offering a page or showing rows still works
 			if !presentational(call.Name) {
 				if toolCalls >= s.cfg.MaxToolCalls {
-					results = append(results, toolResult(call, capReached(s.cfg.MaxToolCalls), true, byMarmot))
+					results = append(results, toolResult(call, state.nonce, capReached(s.cfg.MaxToolCalls), true, byMarmot))
 					continue
 				}
 				toolCalls++
@@ -1541,7 +1543,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			}
 			rv.ran(call, r.ToolResult)
 			tried = tried || call.Name == "query_data"
-			r.Content += note + rv.tablesInstead(call, r.ToolResult) + besidePage(call, r.ToolResult)
+			r.Content += note.and(rv.tablesInstead(call, r.ToolResult), besidePage(call, r.ToolResult)).under(state.nonce)
 			rv.changed = rv.changed || sess.extra[call.Name] && !r.IsError && !readsOnly(call.Name)
 			results = append(results, r)
 		}
@@ -1560,13 +1562,13 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			}
 			break
 		}
-		turn = ours(again)
-		turn.Results = results
-		again = ""
 		if toolCalls >= s.cfg.MaxToolCalls && !capped {
 			capped = true
-			turn.Text = ours(strings.TrimSpace(joined(turn.Text) + "\n\n" + capReached(s.cfg.MaxToolCalls))).Text
+			again = again.and(told("\n\n"), capReached(s.cfg.MaxToolCalls))
 		}
+		turn = ours(again)
+		turn.Results = results
+		again = nil
 	}
 
 	// A query's card comes after the answer that reads it, before any rows, however early the query ran
@@ -1593,7 +1595,7 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 			}
 			// A search with more than the rows show offers the rest on Discover, with the same filters, unless the answer was about only some of them
 			if more := rows.more; more != nil && len(rows.navigated) == 0 && !rows.narrowed {
-				if path, total, _, err := discoverLink(ctx, tr, c.UserID, *more); err == nil && total != len(items) {
+				if path, total, _, problem := discoverLink(ctx, tr, c.UserID, *more); problem == "" && total != len(items) {
 					s.offerPage(ctx, saveCtx, convID, tr, path, discoverLabel(total), sink)
 				}
 			}
@@ -1872,7 +1874,7 @@ const shorter = "Your last reply reached the most you may write at once and was 
 func notRun(calls []llm.ToolCall) []modelconn.Result {
 	out := make([]modelconn.Result, 0, len(calls))
 	for _, call := range calls {
-		out = append(out, toolResult(call, "Nothing ran: the reply was cut off.", true, byMarmot))
+		out = append(out, toolResult(call, "", told("Nothing ran: the reply was cut off."), true, byMarmot))
 	}
 	return out
 }
@@ -1881,8 +1883,8 @@ func notRun(calls []llm.ToolCall) []modelconn.Result {
 const runIt = "Your answer gives the person a SQL statement to run, and they asked for what it returns. Run it yourself with query_data, with names from list_queryable_sources and fetch, and answer with the result. If you cannot, say why in one sentence." + afresh
 
 // capReached is what the model hears once an answer has made all the calls it may.
-func capReached(limit int) string {
-	return fmt.Sprintf("That was the last of the %d lookups for this answer, so no more will run. Answer now with what you found. If something is left unchecked, name it and say that it was not checked, not how you looked or that lookups ran out. Offering a page and show_items still work.", limit)
+func capReached(limit int) spoken {
+	return told("That was the last of the %s lookups for this answer, so no more will run. Answer now with what you found. If something is left unchecked, name it and say that it was not checked, not how you looked or that lookups ran out. Offering a page and show_items still work.", limit)
 }
 
 // newSecret is a conversation's secret: 128 random bits, kept on the server and never shown to anything the conversation reads.
@@ -2058,10 +2060,8 @@ func catalogDefs(cat *catalog) []llm.ToolDef {
 // tool runs one tool call. A change is not run: it becomes an action for the person to decide, returned instead of a result.
 func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, turnID string, sess *session, call llm.ToolCall, rows *turnRows, sink Sink) (modelconn.Result, *Action) {
 	cat, tr := sess.cat, sess.tr
-	fail := func(msg string) (modelconn.Result, *Action) {
-		// It can quote the call or the server, and may not pass for the tag round data
-		return toolResult(call, llm.PlainTags(msg, llm.DataTag(nonce)), true, byMarmot), nil
-	}
+	failed := func(why spoken) (modelconn.Result, *Action) { return toolResult(call, nonce, why, true, byMarmot), nil }
+	fail := func(why fixedWords, values ...any) (modelconn.Result, *Action) { return failed(told(why, values...)) }
 	// failure is why the call did not do what it was made for, for the person to read on its step
 	failure := ""
 	step := func(label, status string, ref ...string) {
@@ -2090,7 +2090,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if strings.TrimSpace(q) == "" {
 			return fail("query is required: what you want to do, or an operation's name")
 		}
-		return toolResult(call, findOperations(q), false, byMarmot), nil
+		return toolResult(call, nonce, ownWords(findOperations(q)), false, byMarmot), nil
 
 	case call.Name == toolNavigate:
 		var in struct {
@@ -2110,34 +2110,31 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		}
 		rows.navigated = append(rows.navigated, path)
 		s.offerPage(ctx, saveCtx, convID, tr, path, label, sink)
-		return toolResult(call, "The link is shown to the person.", false, byMarmot), nil
+		return toolResult(call, nonce, told("The link is shown to the person."), false, byMarmot), nil
 
 	case call.Name == toolPrepare && sess.prepares:
 		var in prepareInput
 		if err := json.Unmarshal(call.Input, &in); err != nil {
 			return fail("input is not a JSON object")
 		}
-		return toolResult(call, s.offerSources(ctx, saveCtx, convID, nonce, tr, in, rows, sink), false, byMarmot), nil
+		return toolResult(call, nonce, s.offerSources(ctx, saveCtx, convID, tr, in, rows, sink), false, byMarmot), nil
 
 	case call.Name == toolDiscover:
 		var in discoverInput
 		if err := json.Unmarshal(call.Input, &in); err != nil {
 			return fail("input is not a JSON object")
 		}
-		path, total, note, err := discoverLink(ctx, tr, c.UserID, in)
-		if err != nil {
-			return fail(err.Error())
+		path, total, note, problem := discoverLink(ctx, tr, c.UserID, in)
+		if problem != "" {
+			return fail(problem)
 		}
 		rows.navigated = append(rows.navigated, path)
 		s.offerPage(ctx, saveCtx, convID, tr, path, discoverLabel(total), sink)
-		msg := "A button to Discover is shown to the person under your answer."
+		msg := told("A button to Discover is shown to the person under your answer.")
 		if total > 0 {
-			msg = fmt.Sprintf("A button to Discover listing all %d is shown to the person under your answer.", total)
+			msg = told("A button to Discover listing all %s is shown to the person under your answer.", total)
 		}
-		if note != "" {
-			msg += " " + note
-		}
-		return toolResult(call, msg, false, byMarmot), nil
+		return toolResult(call, nonce, msg.and(note), false, byMarmot), nil
 
 	case call.Name == toolDocs || call.Name == toolDocsPage:
 		if s.docs == nil {
@@ -2155,7 +2152,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 				return fail("query is required: what the person wants to know, in a few words")
 			}
 			step(call.Name, "ok")
-			return toolResult(call, llm.WrapData(nonce, withAddress(docsHits(s.docs.Search(in.Query, maxDocsHits), s.cfg.DocsEdition), s.address)), false, byMarmot), nil
+			return toolResult(call, nonce, docsFound(s.docs.Search(in.Query, maxDocsHits), s.cfg.DocsEdition, s.address), false, byMarmot), nil
 		}
 		// Only a bundled page is found, so this reads nothing from the network whatever address it is given
 		page, ok := s.docs.Page(in.URL)
@@ -2166,7 +2163,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		}
 		step(call.Name, "ok")
 		rows.docsRead = append(rows.docsRead, page.URL)
-		return toolResult(call, llm.WrapData(nonce, withAddress(docsPage(page, s.cfg.DocsEdition), s.address)), false, byMarmot), nil
+		return toolResult(call, nonce, told("%s", inTag(withAddress(docsPage(page, s.cfg.DocsEdition), s.address))), false, byMarmot), nil
 
 	case call.Name == toolShowItems:
 		var in struct {
@@ -2184,7 +2181,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			rows.shown = true
 			rows.held = append(rows.held, shown)
 		}
-		return toolResult(call, itemsResult(len(shown), dropped), false, byMarmot), nil
+		return toolResult(call, nonce, itemsResult(len(shown), dropped), false, byMarmot), nil
 
 	case call.Name == toolCallAPI:
 		var in apiCall
@@ -2194,32 +2191,32 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		in = bareTag(in, rows.asked)
 		assetIDs(ctx, tr, &in)
 		ownerName, problem := nameOwner(ctx, tr, &in)
-		if problem == "" {
+		if problem == nil {
 			problem = readyEntry(ctx, tr, &in)
 		}
-		if problem == "" {
+		if problem == nil {
 			problem = readyColumn(ctx, tr, &in)
 		}
 		p, err := prepare(in)
 		if err != nil {
-			return fail(err.Error())
+			return fail("The call does not fit its operation, so nothing ran:\n%s\nPut right what is named there and make the call again. An id is the one fetch gives, never an MRN, and find_operation shows what an operation takes.", inTag(err.Error()))
 		}
 		p.owner = ownerName
 		if p.op.Effect != EffectRead {
 			if tr.denied(ctx, p) {
-				return fail(noAccess(p.op))
+				return failed(noAccess(p.op))
 			}
 			if tr.missing(ctx, p, in.PathParams) {
 				return fail("There is nothing with that id, so the person was not asked and nothing changed. Find it with search and fetch, use the id fetch gives, and make the call again.")
 			}
-			if problem != "" {
-				return fail(problem)
+			if problem != nil {
+				return failed(problem)
 			}
 			if s.repeatsSecret(ctx, convID, in.Body) {
 				return fail("The person was not asked and nothing changed: this holds the password or key from their message, and others could read it. Leave it out and say where it is kept instead.")
 			}
-			if problem := lostDescription(ctx, tr, p, in.PathParams); problem != "" {
-				return fail(problem)
+			if problem := lostDescription(ctx, tr, p, in.PathParams); problem != nil {
+				return failed(problem)
 			}
 			// The card's words come from the request and what the person may read now, never from the model
 			display, undo := describeChange(ctx, tr, p, in.PathParams)
@@ -2249,7 +2246,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			if label, _, hidden := apiStep(ctx, tr, p.op, nil); !hidden {
 				step(label, "error")
 			}
-			return fail("the call failed: " + err.Error())
+			return fail("The call failed:\n%s", inTag(err.Error()))
 		}
 		s.audit(saveCtx, c.UserID, convID, "", "call", map[string]any{"operation": p.op.Name, "method": p.method, "path": p.target, "status": res.Status})
 		status := "ok"
@@ -2263,7 +2260,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			rows.add(extractRefs(p.op.Name, res.Body))
 		}
 		text, from := s.record(ctx, sess.res.Connection, tr, p.op, p.target, res)
-		return toolResult(call, llm.WrapData(nonce, text), res.Status >= 400, from), nil
+		return toolResult(call, nonce, told("%s", inTag(text)), res.Status >= 400, from), nil
 
 	case cat.has(call.Name):
 		if call.Name == "query_data" {
@@ -2276,7 +2273,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 				s.audit(saveCtx, c.UserID, convID, "", "catalog", map[string]any{"tool": call.Name, "refused": err.Error()})
 				failure = err.Error()
 				step(call.Name, "error")
-				return fail("refused: " + err.Error())
+				return fail("The statement was refused, so nothing ran:\n%s", inTag(err.Error()))
 			}
 		}
 		input := call.Input
@@ -2286,7 +2283,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if call.Name == "search" {
 			input = canonicalFilters(func() *catalogueNames { return rows.names(ctx, tr) }, input)
 		}
-		text, structured, isErr, err := cat.callFull(ctx, call.Name, input)
+		text, structured, cautions, isErr, err := cat.callFull(ctx, call.Name, input)
 		from := s.catalogOrigin(ctx, call.Name, text, structured, isErr)
 		if isErr && (call.Name == "fetch" || call.Name == "get_lineage") {
 			text += rows.knownIDs()
@@ -2308,7 +2305,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if err != nil {
 			failure = err.Error()
 			step(call.Name, "error")
-			return fail(err.Error())
+			return fail("The call failed:\n%s", inTag(err.Error()))
 		}
 		status := "ok"
 		if isErr {
@@ -2332,7 +2329,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			rows.add(fetchRefs(text))
 		}
 		// after is what Marmot says itself beside a query's result, in fixed words outside the data tag
-		var after string
+		after := cautions
 		if call.Name == "query_data" {
 			var in struct {
 				Source    string `json:"source"`
@@ -2358,7 +2355,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 					card.Chart.ofPart(in.Statement, q.count, !q.whole)
 					var chart []fixedWords
 					notes, chart = chartNote(card.Chart, card.display())
-					after = besideTag(append(chart, currentPeriodNote(in.Statement, card), cancelledNote(in.Statement, q.columns, q.rows, card.display()))...)
+					after = after.and(besideTag(append(chart, currentPeriodNote(in.Statement, card), cancelledNote(in.Statement, q.columns, q.rows, card.display()))...))
 					rows.look = func(source, statement, column string) *queryResult {
 						values, look := s.columnValues(ctx, saveCtx, c, convID, sess, cat, source, statement, column, from)
 						if values != nil {
@@ -2388,10 +2385,10 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 					if note != "" {
 						// What it repeats of an earlier result the model was given already, so it goes with it, and is judged as that result is
 						from, notes = withLooks(all, rows.drew...), notes+note
-						after += besideTag(checkQuery) + listed(asks)
+						after = after.and(besideTag(checkQuery), listed(asks))
 					}
 					if money && card.currency() == "" {
-						after += besideTag(noCurrency)
+						after = after.and(besideTag(noCurrency))
 					}
 					text = q.text(card.display())
 					rows.cards = append(rows.cards, card)
@@ -2401,7 +2398,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			from = both
 			if about = withoutAddresses(about); about != "" {
 				notes += about
-				after += besideTag(checkTables)
+				after = after.and(besideTag(checkTables))
 			}
 			// from is where the rows came from and says nothing of what the catalogue adds to them, so that goes without the addresses in it
 			if i := strings.LastIndex(text, tablesReadHeading); i >= 0 && !isErr {
@@ -2410,12 +2407,12 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 			if card != nil {
 				card.read = numbersIn(text + notes)
 			}
-			if room := max(maxResultRunes-utf8.RuneCountInString(notes+after), maxResultRunes/2); utf8.RuneCountInString(text) > room {
+			if room := max(maxResultRunes-utf8.RuneCountInString(notes+after.under(nonce)), maxResultRunes/2); utf8.RuneCountInString(text) > room {
 				text = truncate(text, room-utf8.RuneCountInString(resultCut)-1) + resultCut
 			}
 			text += notes
 		}
-		return toolResult(call, llm.WrapData(nonce, truncate(text, maxResultRunes))+after, isErr, from), nil
+		return toolResult(call, nonce, told("%s", inTag(text)).and(after), isErr, from), nil
 	}
 	if s.extras != nil && sess.extra[call.Name] {
 		s.audit(saveCtx, c.UserID, convID, "", "tool", map[string]any{"tool": call.Name})
@@ -2439,13 +2436,13 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 					return s.tool(ctx, saveCtx, c, convID, nonce, turnID, sess, llm.ToolCall{ID: call.ID, Name: toolCallAPI, Input: raw}, rows, sink)
 				}
 			}
-			return fail(fmt.Sprintf("%s is an operation, not a tool: call call_api with operation %q and its parameters", call.Name, op.Name))
+			return fail("%s is an operation, not a tool: call call_api with operation %s and its parameters", call.Name, op.Name)
 		}
 	}
 	if (call.Name == "query_data" || call.Name == "list_queryable_sources") && sess.mayNotQuery {
 		return fail(noQueryAccess)
 	}
-	return fail(fmt.Sprintf("there is no tool %q", call.Name))
+	return fail("there is no tool %s", call.Name)
 }
 
 // withLooks is the origin of what a query gave and what looks at columns or earlier results showed, as one text.
@@ -2467,7 +2464,7 @@ func (s *Service) columnValues(ctx, saveCtx context.Context, c Caller, convID st
 	if err != nil {
 		return nil, look
 	}
-	text, _, isErr, err := cat.callFull(ctx, "query_data", input)
+	text, _, _, isErr, err := cat.callFull(ctx, "query_data", input)
 	s.audit(saveCtx, c.UserID, convID, "", "catalog", map[string]any{"tool": "query_data", "error": err != nil || isErr})
 	if err != nil || isErr || hasAddresses(text) {
 		return nil, look
@@ -2583,9 +2580,6 @@ func asAPICall(op *Operation, input json.RawMessage) (apiCall, bool) {
 
 // docsHits is search_docs's answer: each page's title, address and snippet.
 func docsHits(hits []marmotdocs.Hit, edition string) string {
-	if len(hits) == 0 {
-		return "No page of Marmot's documentation matches. Try other words, or say the documentation does not cover it."
-	}
 	var b strings.Builder
 	if edition != DocsCloud {
 		// The self-hosted pages come first, in the order they were found, since a model answers from the first it reads
@@ -2597,22 +2591,28 @@ func docsHits(hits []marmotdocs.Hit, edition string) string {
 	for _, h := range hits {
 		fmt.Fprintf(&b, "%s%s\n%s\n%s\n\n", h.Title, cloudOnly(h.URL, edition), h.URL, h.Snippet)
 	}
-	// gpt-oss searched fifteen times for a Snowflake page that does not exist
-	b.WriteString(docsNoPluginPages(edition))
 	return strings.TrimSpace(b.String())
 }
 
-// docsNoPluginPages follows every search_docs answer: the documentation has no page per plugin, which models otherwise go on searching for.
-func docsNoPluginPages(edition string) string {
-	return "The documentation has no page per plugin or source. Connecting any source, such as Snowflake or Kafka, is a pipeline with that plugin, which " + docsPipelinesPage(edition) + " covers: read it rather than search again."
+// The documentation has no page per plugin, which models otherwise go on searching for: gpt-oss searched fifteen times for a Snowflake page.
+const (
+	noPluginPages      fixedWords = "The documentation has no page per plugin or source. Connecting any source, such as Snowflake or Kafka, is a pipeline with that plugin, which " + marmotdocs.Site + "/docs/Populating/Pipelines covers: read it rather than search again."
+	noPluginPagesCloud fixedWords = "The documentation has no page per plugin or source. Connecting any source, such as Snowflake or Kafka, is a pipeline with that plugin, which " + marmotdocs.Site + "/docs/Cloud/pipelines covers: read it rather than search again."
+)
+
+func docsNoPluginPages(edition string) fixedWords {
+	if edition == DocsCloud {
+		return noPluginPagesCloud
+	}
+	return noPluginPages
 }
 
-// docsPipelinesPage is the page on connecting a source in an edition of Marmot.
-func docsPipelinesPage(edition string) string {
-	if edition == DocsCloud {
-		return marmotdocs.Site + "/docs/Cloud/pipelines"
+// docsFound is the answer of search_docs.
+func docsFound(hits []marmotdocs.Hit, edition, address string) spoken {
+	if len(hits) == 0 {
+		return told("No page of Marmot's documentation matches. Try other words, or say the documentation does not cover it.")
 	}
-	return marmotdocs.Site + "/docs/Populating/Pipelines"
+	return told("%s", inTag(withAddress(docsHits(hits, edition), address))).and(besideTag(docsNoPluginPages(edition)))
 }
 
 // cloudOnly follows the title of a page about Marmot Cloud on a Marmot the company runs itself, and is empty for any other page.

@@ -928,22 +928,22 @@ func undoStrings(op string, params map[string]string, body, before map[string]an
 }
 
 // lostDescription is what is wrong with an update that writes an asset's description where it would not last or show: a source writes that field again on its next run, and what people wrote in user_description is shown over it.
-func lostDescription(ctx context.Context, tr *transport, p *preparedCall, params map[string]string) string {
+func lostDescription(ctx context.Context, tr *transport, p *preparedCall, params map[string]string) spoken {
 	if p.op.Name != "putAssetsID" {
-		return ""
+		return nil
 	}
 	var body struct {
 		Description string `json:"description"`
 	}
 	if json.Unmarshal(p.body, &body) != nil || body.Description == "" {
-		return ""
+		return nil
 	}
 	d := &describer{ctx: ctx, tr: tr}
 	before := d.record("/api/v1/assets/" + url.PathEscape(params["id"]))
 	if emptyValue(before["sources"]) && emptyValue(before["user_description"]) {
-		return ""
+		return nil
 	}
-	return "The person was not asked and nothing changed: description is what the asset's source says about it, which the source writes again on its next run. Make the call again with the text in user_description instead."
+	return told(notAsked + "description is what the asset's source says about it, which the source writes again on its next run. Make the call again with the text in user_description instead.")
 }
 
 // emptyValue reports whether a JSON value holds nothing: null, or an empty text, list or object.

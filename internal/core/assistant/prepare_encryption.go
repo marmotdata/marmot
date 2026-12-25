@@ -143,8 +143,8 @@ func webEncrypted(words string, port int) bool {
 }
 
 // stricterFor is the value that gives a plugin's connection the encryption asked for, empty when its page opens with as much, and what the model hears when the page cannot give it.
-func stricterFor(e *install.Encryption, level int, value string) (stricter, note string) {
-	const tell = "The person asked for an encrypted connection, and "
+func stricterFor(e *install.Encryption, level int, value string) (stricter string, note fixedWords) {
+	const tell fixedWords = "The person asked for an encrypted connection, and "
 	if e == nil {
 		if level < encryptionOn {
 			return "", ""

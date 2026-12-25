@@ -113,7 +113,7 @@ func TestTheModelHearsWhatIsWrongWithAnEntry(t *testing.T) {
 		body map[string]any
 		says string
 	}{
-		"a title taken":       {good(map[string]any{"title": "Read refunds from refunds"}), "already exists, with the id d1"},
+		"a title taken":       {good(map[string]any{"title": "Read refunds from refunds"}), `already exists, with the id "d1"`},
 		"an asset made up":    {good(map[string]any{"links": []any{map[string]string{"target_id": "nobody"}}}), `no asset "nobody"`},
 		"a field made up":     {good(map[string]any{"fields": map[string]string{"decided": "today"}}), "getKnowledgeKinds"},
 		"a nested one":        {good(map[string]any{"links": []any{map[string]string{"target_id": "t1", "note": "hidden"}}}), "unknown field"},

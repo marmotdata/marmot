@@ -236,7 +236,7 @@ func anyWord(ctx context.Context, cat *catalog, input json.RawMessage, text stri
 			return text, false
 		}
 		*budget--
-		found, structured, isErr, err := cat.callFull(ctx, "search", raw)
+		found, structured, _, isErr, err := cat.callFull(ctx, "search", raw)
 		total, wordMore, ok := searchTotal(structured)
 		if err != nil || isErr || !ok || total == 0 {
 			continue

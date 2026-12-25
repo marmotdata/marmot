@@ -110,13 +110,22 @@ func (c *callChecker) schema(name string) *jsonschema.Schema {
 }
 
 // misfit is what the model hears for a call whose input did not fit its tool: nothing ran, what was wrong, and that it may make the call again.
-func misfit(name string, problems []string) string {
-	return fmt.Sprintf("Your call to %s did not fit its input schema, so nothing ran: %s. Make the call again with input that fits it.", name, strings.Join(problems, "; "))
+func misfit(name string, problems []string, shapes string) spoken {
+	return told("Your call to %s did not fit its input schema, so nothing ran. This is what did not fit:\n%s\nMake the call again with input that fits it.", name, inTag(strings.Join(problems, "; ")+"."+shapes))
+}
+
+// lacking is what the model hears for a call without something its tool needs.
+func lacking(name string, missing []string, shapes string) spoken {
+	said := told("Your call to %s left out %s, which it needs, so nothing ran. Make the call again with them.", name, missing)
+	if shapes != "" {
+		said = said.and(told(" This is what they take:\n%s", inTag(strings.TrimSpace(shapes))))
+	}
+	return said
 }
 
 // notAllowed says a value is not one its field allows, naming the values when they are few. call_api's operation allows every operation, too many to list, so it names the operation meant, or the nearest.
 func notAllowed(tool, at string, e *kind.Enum) string {
-	// What the model hears of a call stands outside the data tag, so only a value that is a name is repeated there
+	// Only a value that is a name is worth repeating
 	msg := "it is not one of the values it allows"
 	if got, ok := e.Got.(string); ok && fieldName.MatchString(got) {
 		msg = fmt.Sprintf("%q is not one of the values it allows", got)

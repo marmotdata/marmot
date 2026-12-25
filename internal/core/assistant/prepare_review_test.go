@@ -75,7 +75,8 @@ func TestReviewAModelAloneTakesNoEncryptionAway(t *testing.T) {
 	h.svc.WithSources(sources)
 	tr := &transport{token: "t", api: h.api}
 	for _, host := range []string{"gf.internal/gf", "https://gf.internal/gf", "http://gf.internal/gf"} {
-		pages, say := h.svc.prepare(t.Context(), tr, prepareInput{Source: "grafana", Host: host}, "grafana at gf.internal/gf")
+		pages, fixed := h.svc.prepare(t.Context(), tr, prepareInput{Source: "grafana", Host: host}, "grafana at gf.internal/gf")
+		say := string(fixed)
 		if len(pages) != 1 {
 			t.Logf("%s: %v %q", host, pages, say)
 			continue

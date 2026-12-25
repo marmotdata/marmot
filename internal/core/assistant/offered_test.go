@@ -80,7 +80,7 @@ func TestWhyThereIsNoQueryIsSaid(t *testing.T) {
 			}
 		}
 		for _, turn := range h.model.Turns {
-			if strings.Contains(turn.Text, "username alice") {
+			if strings.Contains(turn.Text, `username "alice"`) {
 				// Each conversation has a data tag of its own
 				said = append(said, dataTags.ReplaceAllString(turn.Text, "data-n"))
 			}

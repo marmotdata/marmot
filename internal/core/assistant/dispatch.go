@@ -15,6 +15,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/marmotdata/marmot/internal/core/assistant/caution"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	faults "github.com/marmotdata/marmot/internal/fault"
 )
@@ -473,21 +474,21 @@ func (c *catalog) has(name string) bool {
 
 // call runs a catalog tool and returns its text.
 func (c *catalog) call(ctx context.Context, name string, input json.RawMessage) (string, bool, error) {
-	text, _, isErr, err := c.callFull(ctx, name, input)
+	text, _, _, isErr, err := c.callFull(ctx, name, input)
 	return text, isErr, err
 }
 
-// callFull runs a catalog tool and returns its text and, where the tool gives one, its structured result, which says what the text says in words a check can rely on.
-func (c *catalog) callFull(ctx context.Context, name string, input json.RawMessage) (string, any, bool, error) {
+// callFull runs a catalog tool and returns its text and, where the tool gives one, its structured result, which says what the text says in words a check can rely on, and what Marmot says beside it of what was read.
+func (c *catalog) callFull(ctx context.Context, name string, input json.RawMessage) (string, any, spoken, bool, error) {
 	var args map[string]any
 	if len(bytes.TrimSpace(input)) > 0 {
 		if err := json.Unmarshal(input, &args); err != nil {
-			return "", nil, true, fmt.Errorf("input is not a JSON object: %w", err)
+			return "", nil, nil, true, fmt.Errorf("input is not a JSON object: %w", err)
 		}
 	}
 	res, err := c.session.CallTool(ctx, &mcpsdk.CallToolParams{Name: name, Arguments: args})
 	if err != nil {
-		return "", nil, true, fmt.Errorf("calling %s: %w", name, err)
+		return "", nil, nil, true, fmt.Errorf("calling %s: %w", name, err)
 	}
 	var b strings.Builder
 	for _, content := range res.Content {
@@ -498,7 +499,7 @@ func (c *catalog) callFull(ctx context.Context, name string, input json.RawMessa
 			b.WriteString(text.Text)
 		}
 	}
-	return b.String(), res.StructuredContent, res.IsError, nil
+	return b.String(), res.StructuredContent, besideCautions(res.Meta[caution.Key]), res.IsError, nil
 }
 
 func (c *catalog) close() {

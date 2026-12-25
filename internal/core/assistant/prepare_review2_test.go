@@ -83,7 +83,8 @@ func TestReview2EncryptionAskedForInOtherWords(t *testing.T) {
 		{"postgres", "db.internal", "postgres://marmot@db.internal/shop?sslmode=verify-full"},
 	} {
 		for from, build := range builds {
-			pages, note := build.svc.prepare(t.Context(), build.tr, prepareInput{Source: tc.source, Host: tc.host}, tc.words)
+			pages, fixed := build.svc.prepare(t.Context(), build.tr, prepareInput{Source: tc.source, Host: tc.host}, tc.words)
+			note := string(fixed)
 			if len(pages) != 1 {
 				t.Errorf("%s, %q: %v %q", from, tc.words, pages, note)
 				continue
@@ -104,7 +105,8 @@ func TestReview2EncryptionAskedForStaysWhenAnotherPartIsCorrected(t *testing.T) 
 		{"postgres", "db2.internal", "connect postgres://marmot@db1.internal/shop?sslmode=verify-full\nsorry, the host is db2.internal", "ssl_mode"},
 		{"mysql", "db2.internal", "connect mysql://marmot@db1.internal/shop?ssl-mode=VERIFY_IDENTITY\nno, db2.internal", "tls"},
 	} {
-		pages, note := svc.prepare(t.Context(), tr, prepareInput{Source: tc.source, Host: tc.host}, tc.words)
+		pages, fixed := svc.prepare(t.Context(), tr, prepareInput{Source: tc.source, Host: tc.host}, tc.words)
+		note := string(fixed)
 		if len(pages) != 1 {
 			t.Fatalf("%q: %v %q", tc.words, pages, note)
 		}
@@ -121,7 +123,8 @@ func TestReview2NoEncryptionAskedFor(t *testing.T) {
 		"connect postgres on db.internal without TLS", "connect postgres on db.internal, no ssl", "connect postgres on db.internal, sslmode=disable",
 		"connect postgres on db.internal, ssl: false", "connect postgres on db.internal",
 	} {
-		pages, note := svc.prepare(t.Context(), tr, prepareInput{Source: "postgres", Host: "db.internal"}, words)
+		pages, fixed := svc.prepare(t.Context(), tr, prepareInput{Source: "postgres", Host: "db.internal"}, words)
+		note := string(fixed)
 		if len(pages) != 1 || filled(t, pages[0].path, "ssl_mode") != "" || note != "" {
 			t.Errorf("%q: %v %q", words, pages, note)
 		}
@@ -134,7 +137,8 @@ func TestReview2AnHTTPSAddressIsOneForPluginsWithAHostAndAPort(t *testing.T) {
 	for _, in := range []prepareInput{
 		{Source: "clickhouse", Host: "ch.internal", Port: 8443}, {Source: "clickhouse", Host: "ch.internal"}, {Source: "clickhouse", Host: "https://ch.internal:8443"},
 	} {
-		pages, note := svc.prepare(t.Context(), tr, in, "connect clickhouse at https://ch.internal:8443")
+		pages, fixed := svc.prepare(t.Context(), tr, in, "connect clickhouse at https://ch.internal:8443")
+		note := string(fixed)
 		t.Logf("%+v: %v %q", in, pages, note)
 	}
 }
@@ -149,7 +153,8 @@ func TestReview2HTTPSInWordsGoesBeforeHTTP(t *testing.T) {
 		for _, in := range []prepareInput{
 			{Source: "metabase", Host: "bi.internal"}, {Source: "metabase", Host: "http://bi.internal"}, {Source: "metabase", Host: "http://bi.internal:80"}, {Source: "metabase", Host: "http://bi.internal:3000"}, {Source: "metabase", Host: "bi.internal", Port: 80}, {Source: "metabase", Host: "bi.internal", Port: 443}, {Source: "metabase", Host: "bi.internal", Port: 8443},
 		} {
-			pages, note := svc.prepare(t.Context(), tr, in, words)
+			pages, fixed := svc.prepare(t.Context(), tr, in, words)
+			note := string(fixed)
 			for _, p := range pages {
 				if got := filled(t, p.path, "host"); !strings.HasPrefix(got, "https://") {
 					t.Errorf("%q, a model that gave %s %v: %q, button %q, note %q", words, in.Host, in.Port, got, p.label, note)

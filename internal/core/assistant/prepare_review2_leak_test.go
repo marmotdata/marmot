@@ -139,7 +139,8 @@ func TestReview2AnyPartOfAPasswordTakenForSomethingElse(t *testing.T) {
 				} {
 					calls++
 					start := time.Now()
-					pages, say := svc.prepare(t.Context(), tr, in, words)
+					pages, fixed := svc.prepare(t.Context(), tr, in, words)
+					say := string(fixed)
 					slowest = max(slowest, time.Since(start))
 					out := say
 					for _, p := range pages {
@@ -177,7 +178,8 @@ func TestReview2AnAddressTakenApartInTheUsualWays(t *testing.T) {
 		login, _, _ := strings.Cut(rest, "@")
 		slash, _, _ := strings.Cut(rest, "/")
 		for how, host := range map[string]string{"behind the first @": first, "before the first @": login, "before the first slash": slash, "all of it": address, "without a scheme": rest} {
-			pages, say := svc.prepare(t.Context(), tr, prepareInput{Source: "postgres", Host: host}, "connect "+address)
+			pages, fixed := svc.prepare(t.Context(), tr, prepareInput{Source: "postgres", Host: host}, "connect "+address)
+			say := string(fixed)
 			out := say
 			for _, p := range pages {
 				q, _ := url.QueryUnescape(p.path)

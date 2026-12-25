@@ -51,7 +51,7 @@ func repeatsNote(t *testing.T, statement string, counts ...string) (note, counte
 	if !strings.Contains(note, "The join gives") {
 		return "", counted
 	}
-	return note + "\n" + listed(asks), counted
+	return note + "\n" + listed(asks).under(""), counted
 }
 
 func TestAJoinThatRepeatsTheRowsAddedUpIsSaid(t *testing.T) {

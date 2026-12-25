@@ -387,7 +387,8 @@ func TestPrepareTakesTheAddressThePersonMeans(t *testing.T) {
 		{"connect confluence on db.internal", prepareInput{Source: "confluence", Host: "db.internal"}, "No plugin"},
 		{"jdbc:postgresql://db.internal:5433/shop", pg("jdbc:postgresql://db.internal:5433/shop", nil), "host=db.internal port=5433"},
 	} {
-		pages, say := h.svc.prepare(t.Context(), tr, tc.in, tc.words)
+		pages, fixed := h.svc.prepare(t.Context(), tr, tc.in, tc.words)
+		say := string(fixed)
 		var got []string
 		for _, p := range pages {
 			u, err := url.Parse(p.path)
@@ -480,7 +481,8 @@ func TestPreparePasswordsThatLookLikeNames(t *testing.T) {
 	} {
 		for _, pw := range []string{"kestrelblue", "815993", "4711"} {
 			words := "connect our " + tc.source + ": " + strings.ReplaceAll(tc.words, "PW", pw) + "\nthanks"
-			pages, say := h.svc.prepare(t.Context(), tr, prepareInput{Source: tc.source, Host: "db.internal", Port: pw, User: pw, Database: pw, Name: pw, Like: pw}, words)
+			pages, fixed := h.svc.prepare(t.Context(), tr, prepareInput{Source: tc.source, Host: "db.internal", Port: pw, User: pw, Database: pw, Name: pw, Like: pw}, words)
+			say := string(fixed)
 			if len(pages) == 0 {
 				t.Errorf("%s: nothing was offered, %s", words, say)
 			}
@@ -493,7 +495,8 @@ func TestPreparePasswordsThatLookLikeNames(t *testing.T) {
 	}
 	// A name in a name's place stays one
 	for _, words := range []string{"postgres://marmot@db.internal/shop", "psql -h db.internal -p 5433 -U marmot shop", "postgres on db.internal:5433, user marmot, database shop", "marmot@db.internal, database shop", "postgres on db.internal, not fd00:1:2:3:4:5:6:7, user marmot, database shop"} {
-		pages, say := h.svc.prepare(t.Context(), tr, prepareInput{Source: "postgres", Host: "db.internal", User: "marmot", Database: "shop"}, words)
+		pages, fixed := h.svc.prepare(t.Context(), tr, prepareInput{Source: "postgres", Host: "db.internal", User: "marmot", Database: "shop"}, words)
+		say := string(fixed)
 		if len(pages) != 1 || !strings.Contains(pages[0].path, "set.user=marmot") || !strings.Contains(pages[0].path, "set.query_database=shop") {
 			t.Errorf("%s: %v %s", words, pages, say)
 		}

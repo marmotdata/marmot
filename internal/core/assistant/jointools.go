@@ -54,7 +54,7 @@ func (j joinedTools) Call(ctx context.Context, c Caller, turnID string, call llm
 			return r, set.own(a)
 		}
 	}
-	return toolResult(call, "this tool is not available to you now", true, byMarmot), nil
+	return toolResult(call, "", told("this tool is not available to you now"), true, byMarmot), nil
 }
 
 // Meant is the call the first set that knows one for the message would have made.

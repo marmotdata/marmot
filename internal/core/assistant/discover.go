@@ -32,14 +32,14 @@ var discoverKinds = map[string]string{
 }
 
 // discoverLink is a link to Discover with these filters, in the form Discover reads its own URL (see readParams in routes/discover/+page.svelte), and how many things it lists when that can be counted. A query the query language cannot parse is left out, so the link never opens on an error; note says what was left out.
-func discoverLink(ctx context.Context, tr *transport, me string, in discoverInput) (path string, total int, note string, err error) {
+func discoverLink(ctx context.Context, tr *transport, me string, in discoverInput) (path string, total int, note spoken, problem fixedWords) {
 	params := url.Values{}
 	kind := strings.ToLower(strings.TrimSpace(in.Kind))
 	types := cleanList(in.Types)
 	if kind != "" {
 		k, ok := discoverKinds[kind]
 		if !ok {
-			return "", 0, "", fmt.Errorf("kind must be one of asset, knowledge, glossary_term, data_product or team")
+			return "", 0, nil, "kind must be one of asset, knowledge, glossary_term, data_product or team"
 		}
 		params.Set("kind", k)
 		if kind == "knowledge" && len(types) == 0 {
@@ -60,7 +60,7 @@ func discoverLink(ctx context.Context, tr *transport, me string, in discoverInpu
 	if o := strings.TrimSpace(in.Owner); o != "" {
 		id, ok := ownerID(ctx, tr, me, o)
 		if !ok {
-			note = fmt.Sprintf("No team or person %q was found, so the link is not limited to an owner.", o)
+			note = told(" No team or person %s was found, so the link is not limited to an owner.", o)
 		} else {
 			params.Set("owner", id)
 		}
@@ -72,24 +72,24 @@ func discoverLink(ctx context.Context, tr *transport, me string, in discoverInpu
 		switch {
 		case perr != nil || len(q) > 300 || !readable(q, parsed):
 			// A broken query would open Discover on nothing, so the plain filters stand alone
-			note = strings.TrimSpace(note + " The query could not be read, so the link uses only the other filters.")
+			note = note.and(told(" The query could not be read, so the link uses only the other filters."))
 		default:
 			params.Set("q", q)
 			countable = parsed.GetFreeText() == ""
 		}
 	}
 	if len(params) == 0 {
-		return "", 0, "", fmt.Errorf("give at least one filter or a query")
+		return "", 0, nil, "give at least one filter or a query"
 	}
 	path = "/discover?" + params.Encode()
 	if _, ok := cleanPath(path); !ok {
-		return "", 0, "", fmt.Errorf("the filters make too long a link: use fewer")
+		return "", 0, nil, "the filters make too long a link: use fewer"
 	}
 	// Word searches are not counted, so only a filtered listing gives a number
 	if countable {
 		total = discoverTotal(ctx, tr, params)
 	}
-	return path, total, note, nil
+	return path, total, note, ""
 }
 
 // unknownField is an @field the query language does not have, which the parser would otherwise take as words to look for.
