@@ -76,6 +76,16 @@ func TestUpdateClearsWhatTheCallerWrote(t *testing.T) {
 		assert.Equal(t, want.Schema, a.Schema)
 		assert.Equal(t, want.ExternalLinks, a.ExternalLinks)
 	}
+	// Decided on 2026-12-25: a person may take off the links a pipeline sends, and they stay off.
+	requireSaysWithoutLinks := func(t *testing.T, id, text string) {
+		t.Helper()
+		a, err := svc.Get(ctx, id)
+		require.NoError(t, err)
+		want := fields(text)
+		assert.Equal(t, want.Description, a.Description)
+		assert.Equal(t, want.Schema, a.Schema)
+		assert.Empty(t, a.ExternalLinks)
+	}
 	written := func(text string) map[string]any {
 		f := fields(text)
 		return map[string]any{"description": f.Description, "schema": f.Schema, "external_links": f.ExternalLinks}
@@ -112,11 +122,11 @@ func TestUpdateClearsWhatTheCallerWrote(t *testing.T) {
 
 		code, body = send(t, "ana", a.ID, empty)
 		require.Equal(t, http.StatusOK, code, body)
-		requireSays(t, a.ID, "Pipeline")
+		requireSaysWithoutLinks(t, a.ID, "Pipeline")
 
 		code, body = send(t, "ana", a.ID, map[string]any{"description": "", "tags": []string{"finance"}})
 		assert.Equal(t, http.StatusConflict, code, body)
-		requireSays(t, a.ID, "Pipeline")
+		requireSaysWithoutLinks(t, a.ID, "Pipeline")
 		got, err := svc.Get(ctx, a.ID)
 		require.NoError(t, err)
 		assert.Empty(t, got.Tags, "a refused request changes nothing")
@@ -175,7 +185,7 @@ func TestUpdateClearsWhatTheCallerWrote(t *testing.T) {
 		requireSays(t, covered.ID, "Legacy")
 		code, body := send(t, "ana", covered.ID, empty)
 		require.Equal(t, http.StatusOK, code, "a pipeline's value underneath does not keep it: "+body)
-		requireSays(t, covered.ID, "Pipeline")
+		requireSaysWithoutLinks(t, covered.ID, "Pipeline")
 		code, body = send(t, "ana", covered.ID, map[string]any{"description": ""})
 		require.Equal(t, http.StatusConflict, code, "only the pipeline's is left: "+body)
 
@@ -197,6 +207,49 @@ func TestUpdateClearsWhatTheCallerWrote(t *testing.T) {
 
 		contribute(t, legacy.ID, pipeline, asset.RoleNative, "Pipeline")
 		requireSays(t, legacy.ID, "Pipeline")
+	})
+
+	t.Run("links a pipeline sends", func(t *testing.T) {
+		a := create(t, "links")
+		link := func(name string) asset.ExternalLink {
+			return asset.ExternalLink{Name: name, URL: "https://docs.example.com/" + name}
+		}
+		guide, runbook, added := link("guide"), link("runbook"), link("added")
+		run := func(description string, links ...asset.ExternalLink) {
+			t.Helper()
+			_, err := svc.Contribute(ctx, a.ID, pipeline, asset.RoleNative, asset.ContributionFields{Description: &description, ExternalLinks: links}, true)
+			require.NoError(t, err)
+		}
+		save := func(caller string, links ...asset.ExternalLink) {
+			t.Helper()
+			code, body := send(t, caller, a.ID, map[string]any{"external_links": append([]asset.ExternalLink{}, links...)})
+			require.Equal(t, http.StatusOK, code, body)
+		}
+		shows := func(why string, links ...asset.ExternalLink) {
+			t.Helper()
+			got, err := svc.Get(ctx, a.ID)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, links, got.ExternalLinks, why)
+		}
+		run("one", guide, runbook)
+		save("ana", runbook)
+		shows("one of two is off", runbook)
+		save("ana")
+		shows("both are off")
+		run("two", guide, runbook)
+		shows("the pipeline says something else and sends the same links")
+		run("three", guide, runbook, added)
+		shows("a link the pipeline did not send before", added)
+
+		save("ben", added, guide, runbook)
+		shows("somebody else puts them back", added, guide, runbook)
+		run("four", guide)
+		shows("nobody has a list of their own, so the pipeline's counts", guide)
+
+		save("ana")
+		run("five")
+		run("six", guide)
+		shows("the pipeline had stopped sending it, so it is new", guide)
 	})
 
 	t.Run("by MRN", func(t *testing.T) {

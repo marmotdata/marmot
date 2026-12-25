@@ -87,7 +87,10 @@
 	// Only the fields a writer actually set are worth naming
 	function fieldNames(c: Contribution): string {
 		return Object.entries(c.fields ?? {})
-			.filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && v.length === 0))
+			.filter(
+				([k, v]) =>
+					k !== 'links_off' && v != null && v !== '' && !(Array.isArray(v) && v.length === 0)
+			)
 			.map(([k]) => k)
 			.join(', ');
 	}

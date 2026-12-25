@@ -79,6 +79,8 @@ type Repository interface {
 	ListContributions(ctx context.Context, assetID string) ([]Contribution, error)
 	UnownedWriters(ctx context.Context, assetID string) ([]string, error)
 	DropContributedFields(ctx context.Context, assetID string, writers, fields []string) error
+	TakeLinksOff(ctx context.Context, assetID string) error
+	PutLinksBack(ctx context.Context, assetID string, urls []string) error
 	UpsertContribution(ctx context.Context, c Contribution) error
 	ContributeTag(ctx context.Context, assetID, tag string) error
 	WithdrawTag(ctx context.Context, assetID, tag string) error

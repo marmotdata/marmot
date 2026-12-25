@@ -131,8 +131,8 @@ func (c clearing) keys() []string {
 	return keys
 }
 
-// heldBy lists the fields to clear that others wrote and where there is nothing the caller may remove.
-func (c clearing) heldBy(removable, others asset.ContributionFields) heldByOthersError {
+// heldBy lists the fields to clear that others wrote and where there is nothing the caller may remove. Links that only sources send are not held, as anyone who may edit the asset takes those off.
+func (c clearing) heldBy(removable, others asset.ContributionFields, peoplesLinks bool) heldByOthersError {
 	var held heldByOthersError
 	if c.description && others.Description != nil && removable.Description == nil {
 		held = append(held, "description")
@@ -140,7 +140,7 @@ func (c clearing) heldBy(removable, others asset.ContributionFields) heldByOther
 	if c.schema && others.Schema != nil && removable.Schema == nil {
 		held = append(held, "schema")
 	}
-	if c.links && others.ExternalLinks != nil && removable.ExternalLinks == nil {
+	if c.links && peoplesLinks && removable.ExternalLinks == nil {
 		held = append(held, "external links")
 	}
 	return held
@@ -197,7 +197,10 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 			others = append(others, c)
 		}
 	}
-	if names := clears.heldBy(asset.MergeContributions(removable), asset.MergeContributions(others)); held == refuseHeld && len(names) > 0 {
+	peoplesLinks := slices.ContainsFunc(others, func(c asset.Contribution) bool {
+		return c.Role == asset.RoleManual && len(c.Fields.ExternalLinks) > 0
+	})
+	if names := clears.heldBy(asset.MergeContributions(removable), asset.MergeContributions(others), peoplesLinks); held == refuseHeld && len(names) > 0 {
 		return nil, names
 	}
 	// Nobody sends an asset any more that only people's edits are left of, so the tags its last source gave it come off here. A tag someone else put on it stays.
@@ -238,6 +241,11 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 			return nil, err
 		}
 		fields.ExternalLinks, touched = req.ExternalLinks, true
+		if held == refuseHeld {
+			if fields.ExternalLinks, err = h.ownLinks(ctx, id, writer, req.ExternalLinks, peoplesLinks); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	if len(unowned) > 0 {
@@ -275,6 +283,32 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 		return h.assetService.Get(ctx, id)
 	}
 	return updated, nil
+}
+
+// ownLinks takes the links sources send off an asset when a person leaves none, puts back those a person sends again, and returns what is left as the person's own: nothing when the list is the one the asset has without them, so that it keeps following its source.
+func (h *Handler) ownLinks(ctx context.Context, id, writer string, sent []asset.ExternalLink, peoplesLinks bool) ([]asset.ExternalLink, error) {
+	if len(sent) == 0 {
+		if peoplesLinks {
+			return sent, nil
+		}
+		return sent, h.assetService.TakeLinksOff(ctx, id)
+	}
+	urls := make([]string, len(sent))
+	for i, l := range sent {
+		urls[i] = l.URL
+	}
+	if err := h.assetService.PutLinksBack(ctx, id, urls); err != nil {
+		return nil, err
+	}
+	contribs, err := h.assetService.Contributions(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	others := asset.MergeContributions(slices.DeleteFunc(contribs, func(c asset.Contribution) bool { return c.Writer == writer })).ExternalLinks
+	if len(others) == len(sent) && !slices.ContainsFunc(sent, func(l asset.ExternalLink) bool { return !slices.Contains(others, l) }) {
+		return nil, nil
+	}
+	return sent, nil
 }
 
 // @Summary Create or update an asset by MRN

@@ -115,6 +115,8 @@ type ContributionFields struct {
 	ExternalLinks []ExternalLink         `json:"external_links,omitempty"`
 	Query         *string                `json:"query,omitempty"`
 	QueryLanguage *string                `json:"query_language,omitempty"`
+	// LinksOff are the links a source sends that somebody took off the asset. They stay off for as long as the source sends them, unless somebody adds them again.
+	LinksOff []ExternalLink `json:"links_off,omitempty"`
 	// SaidBefore is set when the writer says the same as the last time, apart from days and numbers, so that a tag missing since is one that people took off, also where an earlier release did not note it.
 	SaidBefore bool `json:"-"`
 }
@@ -406,7 +408,7 @@ func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID 
 	return nil
 }
 
-// moveWritten carries over what marmot_merge_assets does not: the description people wrote and their notes on columns, below the winner's own where both have one, the other markers on columns, what one person changed on both apart from the name, the tags and terms people took off, and that a person linked a term a rule or a pipeline had linked too.
+// moveWritten carries over what marmot_merge_assets does not: the description people wrote and their notes on columns, below the winner's own where both have one, the other markers on columns, what one person changed on both apart from the name, the tags, links and terms people took off, and that a person linked a term a rule or a pipeline had linked too.
 var moveWritten = []string{
 	`UPDATE assets w SET user_description = CASE WHEN btrim(COALESCE(w.user_description, '')) = '' THEN l.user_description ELSE w.user_description || E'\n\n' || l.user_description END
 		FROM assets l WHERE l.id = $1 AND w.id = $2 AND btrim(COALESCE(l.user_description, '')) <> '' AND l.user_description IS DISTINCT FROM l.description AND l.user_description IS DISTINCT FROM w.user_description`,
@@ -425,7 +427,7 @@ var moveWritten = []string{
 			'external_links', (SELECT COALESCE(jsonb_agg(DISTINCT v), '[]') FROM jsonb_path_query(jsonb_build_array(w.fields, l.fields), '$[*].external_links[*]') v))
 		FROM asset_contributions l WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.writer = w.writer AND (l.writer = '` + uiWriter + `' OR starts_with(l.writer, 'api:user:'))`,
 	`UPDATE asset_contributions w SET fields = ` + withoutTakenOff("w.fields", "l.fields", "false") + ` FROM asset_contributions l
-		WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.writer = w.writer AND (l.fields ? 'tags_off' OR l.fields ? 'terms_off')`,
+		WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.writer = w.writer AND (l.fields ?| ARRAY['tags_off', 'links_off', 'terms_off'])`,
 	`DELETE FROM asset_field_annotations WHERE asset_id = $1 AND EXISTS (SELECT 1 FROM assets WHERE id = $2)`,
 }
 
@@ -477,18 +479,24 @@ const (
 
 // words is a contribution's fields as text without what a source measures: the days its facts were tested, numbers such as a row count, dates and the statistics dbt copies from the warehouse, and without what is noted there about people.
 func words(fields string) string {
-	days := `regexp_replace((` + fields + ` - 'tags_off' - 'terms_off')::text, ', "` + testDay + `": "[^"]*"|"` + testDay + `": "[^"]*"(, )?', '', 'g')`
+	days := `regexp_replace((` + fields + ` - 'tags_off' - 'links_off' - 'terms_off')::text, ', "` + testDay + `": "[^"]*"|"` + testDay + `": "[^"]*"(, )?', '', 'g')`
 	return `regexp_replace(` + days + `, '([^\\]": )(-?[0-9][0-9.eE+-]*|"[0-9]{4}-[0-9]{2}-[0-9]{2}[0-9T:.,+ UTCZ-]*")|("stat_[^"]*": )"[^"]*"', '\1\3_', 'g')`
 }
 
-// withoutTakenOff is, in SQL, what a source sends, without the tags people took off the asset. Those stay noted in its stored words, was, under tags_off for as long as it sends them, and the glossary terms under terms_off until a person links them again. saidBefore is whether it sends the same as the last time.
+// withoutTakenOff is, in SQL, what a source sends, without the tags and links people took off the asset. Those stay noted in its stored words, was, under tags_off and links_off for as long as it sends them, and the glossary terms under terms_off until a person links them again. saidBefore is whether it sends the same as the last time.
 func withoutTakenOff(sent, was, saidBefore string) string {
 	list := func(fields, key string) string {
 		return `COALESCE(NULLIF(` + fields + `->'` + key + `', 'null'), '[]')`
 	}
+	links := func(not string) string {
+		return `(SELECT COALESCE(jsonb_agg(l ORDER BY i), '[]') FROM jsonb_array_elements(` + list(sent, "external_links") + `) WITH ORDINALITY x(l, i)
+				WHERE ` + not + ` ` + list(was, "links_off") + ` @> jsonb_build_array(jsonb_build_object('url', l->'url')))`
+	}
 	return `(SELECT ` + sent + ` || jsonb_strip_nulls(jsonb_build_object(
 			'tags', CASE WHEN cardinality(off.tags) > 0 THEN ` + list(sent, "tags") + ` - off.tags END,
 			'tags_off', CASE WHEN cardinality(off.tags) > 0 THEN ` + list(sent, "tags_off") + ` || to_jsonb(off.tags) END,
+			'external_links', CASE WHEN ` + was + ` ? 'links_off' THEN ` + links("NOT") + ` END,
+			'links_off', CASE WHEN ` + was + ` ? 'links_off' THEN ` + list(sent, "links_off") + ` || ` + links("") + ` END,
 			'terms_off', CASE WHEN ` + was + ` ? 'terms_off' THEN ` + list(sent, "terms_off") + ` || (` + was + `->'terms_off') END))
 		FROM (SELECT ARRAY(SELECT DISTINCT t FROM jsonb_array_elements_text(` + list(sent, "tags") + `) t
 			WHERE ` + list(was, "tags_off") + ` ? t OR ` + saidBefore + ` AND ` + was + ` ? 'tags' AND NOT ` + list(was, "tags") + ` ? t) AS tags) off)`
@@ -548,6 +556,29 @@ func (r *PostgresRepository) WithdrawTag(ctx context.Context, assetID, tag strin
 		WHERE asset_id = $1 AND fields->'tags' @> jsonb_build_array($2::text)`, assetID, tag)
 	if err != nil {
 		return fmt.Errorf("writing contribution: %w", err)
+	}
+	return nil
+}
+
+// TakeLinksOff takes the links that sources send off an asset and notes them in the sources' words, so that a run doesn't bring them back.
+func (r *PostgresRepository) TakeLinksOff(ctx context.Context, assetID string) error {
+	if err := r.changeWriters(ctx, assetID, `
+		UPDATE asset_contributions SET fields = (fields - 'external_links') || jsonb_build_object('links_off', COALESCE(fields->'links_off', '[]') || (fields->'external_links'))
+		WHERE asset_id = $1 AND role <> 'manual' AND fields->'external_links' NOT IN ('null', '[]')`, assetID); err != nil {
+		return fmt.Errorf("taking links off: %w", err)
+	}
+	return nil
+}
+
+// PutLinksBack gives sources back the links with these addresses that somebody had taken off an asset.
+func (r *PostgresRepository) PutLinksBack(ctx context.Context, assetID string, urls []string) error {
+	if err := r.changeWriters(ctx, assetID, `
+		UPDATE asset_contributions c SET fields = fields || (
+			SELECT jsonb_build_object('external_links', COALESCE(NULLIF(c.fields->'external_links', 'null'), '[]') || COALESCE(jsonb_agg(l ORDER BY i) FILTER (WHERE l->>'url' = ANY($2)), '[]'),
+				'links_off', COALESCE(jsonb_agg(l ORDER BY i) FILTER (WHERE l->>'url' <> ALL($2)), '[]'))
+			FROM jsonb_array_elements(c.fields->'links_off') WITH ORDINALITY x(l, i))
+		WHERE asset_id = $1 AND EXISTS (SELECT 1 FROM jsonb_array_elements(c.fields->'links_off') l WHERE l->>'url' = ANY($2))`, assetID, urls); err != nil {
+		return fmt.Errorf("putting links back: %w", err)
 	}
 	return nil
 }
@@ -702,14 +733,14 @@ func (r *PostgresRepository) WrittenByPeople(ctx context.Context, assetID string
 	return written, nil
 }
 
-// KeptByPeople reports whether people wrote on an asset, took a tag or term off it, follow it, drew lineage to or from it or put it in a data product themselves.
+// KeptByPeople reports whether people wrote on an asset, took a tag, link or term off it, follow it, drew lineage to or from it or put it in a data product themselves.
 func (r *PostgresRepository) KeptByPeople(ctx context.Context, assetID string) (bool, error) {
 	kept, err := r.WrittenByPeople(ctx, assetID)
 	if err != nil || kept {
 		return kept, err
 	}
 	err = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM asset_subscriptions WHERE asset_id = $1) OR EXISTS (SELECT 1 FROM data_product_memberships WHERE asset_id = $1 AND source = 'manual')
-		OR EXISTS (SELECT 1 FROM asset_contributions WHERE asset_id = $1 AND (fields->'tags_off' <> '[]' OR fields->'terms_off' <> '[]'))
+		OR EXISTS (SELECT 1 FROM asset_contributions WHERE asset_id = $1 AND (fields->'tags_off' <> '[]' OR fields->'links_off' <> '[]' OR fields->'terms_off' <> '[]'))
 		OR EXISTS (SELECT 1 FROM lineage_edges e JOIN assets a ON a.mrn IN (e.source_mrn, e.target_mrn) WHERE a.id = $1 AND e.origin = 'declared'
 			AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.pipeline_name = e.declared_by))`, assetID).Scan(&kept)
 	if err != nil {
@@ -941,6 +972,16 @@ func (s *service) DropContributedFields(ctx context.Context, assetID string, wri
 	return s.repo.DropContributedFields(ctx, assetID, writers, fields)
 }
 
+// TakeLinksOff takes the links that sources send off an asset for as long as they send the same; the asset itself follows at the next Contribute.
+func (s *service) TakeLinksOff(ctx context.Context, assetID string) error {
+	return s.repo.TakeLinksOff(ctx, assetID)
+}
+
+// PutLinksBack undoes TakeLinksOff for the links with these addresses.
+func (s *service) PutLinksBack(ctx context.Context, assetID string, urls []string) error {
+	return s.repo.PutLinksBack(ctx, assetID, urls)
+}
+
 // Contribute records a writer's word on an asset and rewrites the asset from every contribution it has.
 func (s *service) Contribute(ctx context.Context, assetID, writer, role string, fields ContributionFields, skipNotification bool) (*Asset, error) {
 	if _, ok := roleRank[role]; !ok {
@@ -1041,7 +1082,7 @@ func (s *service) WrittenByPeople(ctx context.Context, assetID string) (bool, er
 	return s.repo.WrittenByPeople(ctx, assetID)
 }
 
-// KeptByPeople reports whether people wrote on an asset, took a tag or term off it, follow it, drew lineage to or from it or put it in a data product themselves.
+// KeptByPeople reports whether people wrote on an asset, took a tag, link or term off it, follow it, drew lineage to or from it or put it in a data product themselves.
 func (s *service) KeptByPeople(ctx context.Context, assetID string) (bool, error) {
 	return s.repo.KeptByPeople(ctx, assetID)
 }

@@ -11440,6 +11440,13 @@ definitions:
         items:
           $ref: '#/definitions/AssetExternalLink'
         type: array
+      links_off:
+        description: LinksOff are the links a source sends that somebody took off
+          the asset. They stay off for as long as the source sends them, unless somebody
+          adds them again.
+        items:
+          $ref: '#/definitions/AssetExternalLink'
+        type: array
       metadata:
         additionalProperties: true
         type: object
@@ -13947,7 +13954,9 @@ paths:
         caller wrote there, and what was written by an account that no longer exists
         or before Marmot kept track of writers: what a pipeline or someone else wrote
         shows again, and the request is refused with 409 when they wrote it and the
-        caller did not.'
+        caller did not. Links are the exception: an empty external_links also takes
+        off those a pipeline sends, and they stay off while it keeps sending them,
+        until somebody adds them again.'
       operationId: putAssetsID
       parameters:
       - description: Asset ID

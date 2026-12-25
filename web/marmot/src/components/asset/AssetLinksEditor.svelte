@@ -14,6 +14,30 @@
 	let urlError = $state('');
 	let saving = $state(false);
 	let saveError = $state('');
+	let sent = $state<ExternalLink[]>([]);
+
+	// What the asset's sources send and somebody took off here, which can be put back in the same place
+	let removed = $derived(sent.filter((s) => !(links ?? []).some((l) => l.url === s.url)));
+
+	async function readSent() {
+		try {
+			const response = await fetchApi(`/assets/identity/${encodeURIComponent(assetId)}`);
+			if (!response.ok) return;
+			const { contributions = [] } = (await response.json()) as {
+				contributions?: {
+					role: string;
+					fields?: { external_links?: ExternalLink[]; links_off?: ExternalLink[] };
+				}[];
+			};
+			const byUrl = contributions
+				.filter((c) => c.role !== 'manual')
+				.flatMap((c) => [...(c.fields?.external_links ?? []), ...(c.fields?.links_off ?? [])])
+				.map((l) => [l.url, l] as const);
+			sent = [...new Map(byUrl).values()];
+		} catch {
+			// The links can still be edited without the ones to put back
+		}
+	}
 
 	async function save(updated: ExternalLink[]): Promise<boolean> {
 		saving = true;
@@ -60,7 +84,10 @@
 <mm-popover
 	label={m.asset_page_links_heading()}
 	{open}
-	onmm-toggle={(e: CustomEvent<{ open: boolean }>) => (open = e.detail.open)}
+	onmm-toggle={(e: CustomEvent<{ open: boolean }>) => {
+		open = e.detail.open;
+		if (open) readSent();
+	}}
 	style="--mm-popover-max-width: 26rem"
 >
 	<mm-button slot="trigger" variant="ghost" size="sm" icon="add">
@@ -85,6 +112,20 @@
 					</mm-list-item>
 				{/each}
 			</mm-list>
+		{/if}
+		{#if removed.length > 0}
+			<div class="mm-cluster">
+				{#each removed as link (link.url)}
+					<mm-button
+						variant="ghost"
+						size="sm"
+						disabled={saving}
+						onclick={() => save([...(links ?? []), link])}
+					>
+						{m.asset_page_links_put_back({ name: link.name })}
+					</mm-button>
+				{/each}
+			</div>
 		{/if}
 		<form class="mm-stack" style="--mm-gap: var(--space-3)" onsubmit={add} novalidate>
 			<mm-text-field

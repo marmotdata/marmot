@@ -253,6 +253,8 @@ type Service interface {
 	Contributions(ctx context.Context, assetID string) ([]Contribution, error)
 	UnownedWriters(ctx context.Context, assetID string) ([]string, error)
 	DropContributedFields(ctx context.Context, assetID string, writers, fields []string) error
+	TakeLinksOff(ctx context.Context, assetID string) error
+	PutLinksBack(ctx context.Context, assetID string, urls []string) error
 	Contribute(ctx context.Context, assetID, writer, role string, fields ContributionFields, skipNotification bool) (*Asset, error)
 	TouchContribution(ctx context.Context, assetID, writer string) (bool, error)
 	Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error)

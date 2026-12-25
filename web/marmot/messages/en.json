@@ -1089,6 +1089,7 @@
 	"asset_page_link_term": "Link a glossary term",
 	"asset_page_link_url": "URL",
 	"asset_page_links_heading": "Links",
+	"asset_page_links_put_back": "Put back {name}",
 	"asset_page_links_save_error": "The links could not be saved. Try again.",
 	"asset_page_load_error_heading": "This asset could not be loaded.",
 	"asset_page_metadata_empty": "No metadata has been recorded for this asset.",

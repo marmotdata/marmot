@@ -338,7 +338,7 @@ func (h *Handler) getAsset(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Update an asset
-// @Description Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not.
+// @Description Update an existing asset's information. A field left out stays as it is. An empty description, schema or external_links removes what the caller wrote there, and what was written by an account that no longer exists or before Marmot kept track of writers: what a pipeline or someone else wrote shows again, and the request is refused with 409 when they wrote it and the caller did not. Links are the exception: an empty external_links also takes off those a pipeline sends, and they stay off while it keeps sending them, until somebody adds them again.
 // @Tags assets
 // @Accept json
 // @Produce json
