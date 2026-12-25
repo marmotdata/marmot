@@ -73,7 +73,7 @@
 			secondary: table.row_count != null ? formatRowCount(table.row_count) : undefined,
 			secondaryMono: false,
 			hasChildren: !!table.asset_id,
-			badges: pii ? [{ label: 'PII', variant: 'pii' }] : undefined,
+			badges: pii ? [{ label: m.discover_blade_personal_data(), variant: 'pii' }] : undefined,
 			data: { kind: 'table', source, table } satisfies Entry
 		};
 	}
