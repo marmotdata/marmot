@@ -139,7 +139,7 @@ func (r *PostgresRepository) partitionedStats(ctx context.Context, read []string
 		WITH q AS MATERIALIZED (
 			SELECT * FROM (
 				SELECT date_trunc('hour', started_at, 'UTC') AS bucket, principal_type, principal_id, decision, completed_at - started_at AS took
-				FROM data_queries WHERE started_at >= $2 AND status <> 'running' AND `+lineage.ReadAny("referenced_mrns", "$1", len(read))+`
+				FROM data_queries WHERE started_at >= $2 AND status <> 'running' AND principal_type <> '`+PrincipalMarmot+`' AND `+lineage.ReadAny("referenced_mrns", "$1", len(read))+`
 			) l WHERE `+where+`
 		), d AS (SELECT date_trunc('day', bucket, 'UTC') AS day, count(*) AS n FROM q GROUP BY 1)
 		SELECT count(*),

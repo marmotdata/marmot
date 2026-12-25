@@ -46,7 +46,7 @@ func (s *Store) TabCounts(ctx context.Context, assetID, mrn string, countQueries
 	if len(read) > 1 {
 		args = append([]any{pgx.QueryExecModeCacheDescribe}, args...)
 	}
-	// The rollups count a query once for each table it read, so for a table with partitions the log is read, where it is one row.
+	// The rollups count a query once for each table it read, so for a table with partitions the log is read, where it is one row. Neither counts Marmot's own checks.
 	if err := s.db.QueryRow(ctx, `
 		SELECT
 			(SELECT count(DISTINCT CASE WHEN source_mrn = $2 THEN target_mrn ELSE source_mrn END)
@@ -56,7 +56,7 @@ func (s *Store) TabCounts(ctx context.Context, assetID, mrn string, countQueries
 			CASE WHEN NOT $3 THEN 0
 			WHEN cardinality($7::text[]) > 1 THEN (
 				SELECT count(*) FROM data_queries
-				WHERE started_at >= $4 AND status <> 'running' AND `+lineage.ReadAny("referenced_mrns", "$7", len(read))+`
+				WHERE started_at >= $4 AND status <> 'running' AND principal_type <> 'marmot' AND `+lineage.ReadAny("referenced_mrns", "$7", len(read))+`
 				  AND ($5 = '' OR (principal_type = $5 AND principal_id = $6))
 			) ELSE (
 				SELECT COALESCE(sum(queries), 0)::bigint FROM data_query_table_stats_hourly
