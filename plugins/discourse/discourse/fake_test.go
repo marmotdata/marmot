@@ -47,17 +47,18 @@ type fake struct {
 	t   *testing.T
 	srv *httptest.Server
 
-	mu         sync.Mutex
-	calls      []string
-	categories []map[string]any
-	topics     []*fakeTopic
-	banner     int64
-	rateLimit  int
-	posts      []map[string]any
-	statuses   []string
-	tagSets    map[int64][]string
-	nextID     int64
-	noTagGroup bool
+	mu          sync.Mutex
+	calls       []string
+	categories  []map[string]any
+	topics      []*fakeTopic
+	banner      int64
+	rateLimit   int
+	posts       []map[string]any
+	statuses    []string
+	tagSets     map[int64][]string
+	nextID      int64
+	tagsByGroup bool
+	noTagGroup  bool
 }
 
 func newFake(t *testing.T) *fake {
@@ -177,6 +178,10 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && p == "/site.json":
 		f.write(w, map[string]any{"categories": f.categories, "users_count": 9, "notification_types": map[string]any{"mentioned": 1}})
 	case r.Method == http.MethodGet && p == "/tags.json":
+		if f.tagsByGroup {
+			f.write(w, map[string]any{"tags": []any{}, "extras": map[string]any{"tag_groups": []any{map[string]any{"id": 6, "name": "Staff labels", "tags": []any{map[string]any{"id": 4, "name": "layoffs"}}}}}})
+			return
+		}
 		f.write(w, map[string]any{"tags": []any{
 			map[string]any{"id": 1, "text": "orders", "name": "orders", "description": "Things about orders", "count": 2, "pm_only": false},
 			map[string]any{"id": 2, "text": "deploy", "name": "deploy", "count": 1, "pm_only": false},

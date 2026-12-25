@@ -176,10 +176,15 @@ func (f *forum) readTags(ctx context.Context) error {
 			}
 		}
 	}
-	for _, t := range list.Tags {
-		if name := strings.ToLower(t.name()); hidden[name] && !shown[name] {
+	// The list of tags may leave out those in groups, while topics still carry them.
+	for name := range hidden {
+		if !shown[name] {
 			f.leaveOut(tagType, name)
 			f.hiddenTags[name] = true
+		}
+	}
+	for _, t := range list.Tags {
+		if f.hiddenTags[strings.ToLower(t.name())] {
 			continue
 		}
 		// A tag used only on private messages would say what those messages are about.

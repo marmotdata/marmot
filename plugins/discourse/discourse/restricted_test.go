@@ -1,6 +1,7 @@
 package discourse
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -47,4 +48,14 @@ func TestWhoMaySeeGroupsAndTagGroups(t *testing.T) {
 	assert.True(t, tagGroup{Permissions: map[string]int{"everyone": 1}}.open())
 	assert.False(t, tagGroup{Permissions: map[string]int{"3": 1}}.open())
 	assert.False(t, tagGroup{}.open())
+}
+
+// With tags_listed_by_group, Discourse lists grouped tags under extras and not among the tags.
+func TestAHiddenTagLeavesTopicsWhenTagsAreListedByGroup(t *testing.T) {
+	f := newFake(t)
+	f.tagsByGroup = true
+	raw, err := json.Marshal(discover(t, f, nil))
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), `"layoffs"`)
+	assert.Contains(t, string(raw), "orders")
 }
