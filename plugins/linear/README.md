@@ -8,4 +8,4 @@ Tools change issues only in the teams named in `tools.teams`, and need an API ke
 
 ## Limits
 
-Linear allows 2,500 requests an hour for an API key and 5,000 for an OAuth app, and caps the complexity of each query, so issues are read 50 at a time. A rate-limited query is retried after Linear's `Retry-After`, up to a minute; a longer wait fails the run.
+Linear allows 2,500 requests an hour for an API key and 5,000 for an OAuth app, and caps the complexity of each query, so issues are read 50 at a time. Issues past `max_issues_per_team` leave the catalog. A rate-limited query is retried after Linear's `Retry-After`, up to a minute; a longer wait fails the run.
