@@ -9,6 +9,8 @@ import (
 
 	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/fault"
 )
 
 // A plugin says which tables a statement reads, but a database may leave out of its plan what it answers without reading rows. This file reads the statement on its own for the names that stand where a table does, so that a plan without one of them is not taken for complete. It is no parser: it knows the places a table can stand in, not what the statement means.
@@ -707,12 +709,7 @@ func (n *nameScan) fold(t sqlToken) string {
 
 // notNamed gives the tables a statement names that are not among the planned MRNs, each as the MRNs it would have if it were a view beside one of them. sure is false when the statement has something in a table's place that is no name, is too much to read or was not read to its end.
 func notNamed(ctx context.Context, dialect, statement string, planned []string) (missing [][]string, sure bool) {
-	defer func() {
-		if problem := recover(); problem != nil {
-			log.Error().Interface("problem", problem).Msg("Could not read a statement for its names; it needs access to the whole source")
-			missing, sure = nil, false
-		}
-	}()
+	defer fault.Caught(nil, "Could not read a statement for its names; it needs access to the whole source", func() { missing, sure = nil, false })
 	if len(statement) > maxRead {
 		return nil, false
 	}
