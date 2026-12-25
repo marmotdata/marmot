@@ -507,7 +507,8 @@ func (n *nameScan) clause(i int) bool {
 		n.forget(f)
 		f.query, f.from, f.table, f.with, f.rows = true, false, false, false, false
 	case "with":
-		if f.from && (!first || after.symbol("(")) {
+		// Inside a query it says something else, as in WITH ROLLUP and WITH TIES
+		if !first && (f.query || f.from) || f.from && after.symbol("(") {
 			return false
 		}
 		f.query, f.from, f.table, f.rows = true, false, false, false

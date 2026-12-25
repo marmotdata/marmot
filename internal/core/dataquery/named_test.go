@@ -236,6 +236,34 @@ func TestLeavesOutATable(t *testing.T) {
 	assert.True(t, s.leavesOut(t.Context(), "postgresql", "SELECT v FROM recent", planned(openAndOrders)))
 }
 
+// Only WITH gives a name to a query, and only where it reaches.
+func TestAWindowHidesNoTable(t *testing.T) {
+	s := &service{assets: catalogued{}}
+	for _, open := range []string{
+		"postgresql/shop.public.open", "cockroachdb/shop.public.open", "redshift/shop.public.open", "snowflake/shop.public.open", "duckdb/shop.main.open", "mysql/shop.open", "mariadb/shop.open", "sqlite/shop.open",
+		"oracle/shop.open", "clickhouse/shop.open", "sql-server/shop.dbo.open", "databricks/main.shop.open", "trino/hive.shop.open", "bigquery/acme.shop.open",
+	} {
+		for _, statement := range []string{
+			"SELECT v FROM shut WINDOW shut AS (ORDER BY id)",
+			"SELECT sum(id) OVER shut FROM shut WINDOW shut AS (ORDER BY id)",
+			"SELECT v FROM open WHERE id IN (SELECT id FROM shut WINDOW shut AS (ORDER BY id))",
+			"SELECT v FROM open WINDOW w AS (ORDER BY id), shut AS (w) UNION ALL SELECT v FROM shut",
+			"SELECT v FROM open GROUP BY v WITH ROLLUP WINDOW w AS (ORDER BY v), shut AS (w) UNION ALL SELECT v FROM shut",
+			"SELECT v FROM open WHERE at::timestamp with time zone < now() WINDOW w AS (ORDER BY id), shut AS (w) UNION ALL SELECT v FROM shut",
+			"SELECT (WITH shut AS (SELECT 1 AS id) SELECT max(id) FROM shut), v FROM open, shut",
+			"SELECT v FROM (WITH shut AS (SELECT 1 AS v) SELECT v FROM shut) x UNION ALL SELECT v FROM open JOIN shut ON 1 = 1",
+		} {
+			assert.True(t, s.leavesOut(t.Context(), dialectIn(open), statement, planned(open)), "%s: %s", open, statement)
+		}
+		for _, statement := range []string{
+			"SELECT v FROM open WINDOW open AS (ORDER BY id)",
+			"SELECT (WITH shut AS (SELECT 1 AS id) SELECT max(id) FROM shut), v FROM open",
+		} {
+			assert.False(t, s.leavesOut(t.Context(), dialectIn(open), statement, planned(open)), "%s: %s", open, statement)
+		}
+	}
+}
+
 // The default permission covers every source, so a plan that leaves out a table changes nothing that anyone sees. Only an authorizer that decides by table hears of it.
 func TestAPlanThatLeavesOutATableOnlyMattersToAccess(t *testing.T) {
 	const incomplete = "SELECT * FROM a_view_nobody_catalogued JOIN orders USING (id)"
