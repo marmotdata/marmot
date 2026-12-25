@@ -37631,6 +37631,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/ColumnFact"
                     }
                 },
+                "held_by": {
+                    "$ref": "#/definitions/AssetHeldBy"
+                },
                 "joins": {
                     "type": "array",
                     "items": {

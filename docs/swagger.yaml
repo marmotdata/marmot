@@ -8391,6 +8391,8 @@ definitions:
         items:
           $ref: '#/definitions/ColumnFact'
         type: array
+      held_by:
+        $ref: '#/definitions/AssetHeldBy'
       joins:
         items:
           $ref: '#/definitions/KnownJoin'
