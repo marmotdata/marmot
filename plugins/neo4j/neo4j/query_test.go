@@ -109,6 +109,66 @@ func TestReadsOf(t *testing.T) {
 	}
 }
 
+// A node that a relationship brings in counts as labelled only when no row gets into the result without the label.
+func TestOnlyALabelThatIsDemandedCounts(t *testing.T) {
+	scan := op("DirectedRelationshipTypeScan", "(a)-[:KNOWS]->(b)")
+	filtered := func(predicate string) *planNode {
+		return op("ProduceResults", "b", op("Filter", predicate, scan))
+	}
+	open := op("Filter", "a:Open", scan)
+	expand := op("Expand(All)", "(a)-[:KNOWS]->(b)", op("Argument", "a"))
+	cases := []struct {
+		name     string
+		plan     *planNode
+		complete bool
+	}{
+		{"alone", filtered("a:Open AND b:Open"), true},
+		{"in brackets with other parts", filtered("a.id > $autoint_0 AND (a:Open AND (b:Open AND b.id = $autoint_1))"), true},
+		{"beside an OR in brackets", filtered("(a.id = $a OR a.id = $b) AND b:Open|Secret AND a:Open"), true},
+		{"quoted label", filtered("a:Open AND b:`An AND label`"), true},
+		{"negated", filtered("NOT b:Open AND a:Open"), false},
+		{"negated in brackets", filtered("NOT (a.x AND b:Open) AND a:Open"), false},
+		{"one side of an OR", filtered("a:Open AND (b:Open OR b.word IS NOT NULL)"), false},
+		{"OR without brackets", filtered("a:Open AND a.x OR a.y AND b:Open"), false},
+		{"XOR", filtered("a:Open AND b:Open AND a.x XOR a.y"), false},
+		{"compared", filtered("b:Open = false AND a:Open"), false},
+		{"tested for null", filtered("(b:Open) IS NOT NULL AND a:Open"), false},
+		{"within a CASE", filtered("a:Open AND CASE WHEN a.x AND b:Open AND a.y THEN a.z ELSE a.w END"), false},
+		{"within a text", filtered(`a:Open AND a.x = "\" AND b:Open AND \""`), false},
+		{"within a quoted name", filtered("a:Open AND a.` AND b:Open AND `"), false},
+		{"any label", filtered("a:Open AND b:%"), false},
+		{"another node", filtered("a:Open AND bb:Open"), false},
+		{"projected", op("ProduceResults", "b, o", op("Projection", "b:Open AS o", open)), false},
+		{"aggregated", op("ProduceResults", "o, w", op("EagerAggregation", "b:Open AS o, collect(b.word) AS w", open)), false},
+		{"in another branch", op("SemiApply", "", open, op("Filter", "b:Open", op("Argument", "b"))), false},
+		{"in its own branch", op("SemiApply", "", op("NodeByLabelScan", "a:Open"), op("Filter", "b:Open", expand)), true},
+		{"above a join", op("Filter", "b:Open", op("Apply", "", op("NodeByLabelScan", "a:Open"), expand)), true},
+		{"of a node scanned under the same name", op("Apply", "", op("EagerAggregation", "collect(b.word) AS w", open), op("NodeByLabelScan", "b:Open")), false},
+		{"of another node under the same name", op("Filter", "b:Open", op("Projection", "a AS b, b.word AS w", open)), false},
+		{"of another node brought in later", op("Filter", "b:Open", op("Expand(All)", "(a)-[:KNOWS]->(b)", op("Projection", "b.word AS w", open))), false},
+		{"of another node in another branch", op("Filter", "c:Open AND b:Open", op("Apply", "",
+			op("Projection", "b.word AS w", open), op("DirectedRelationshipTypeScan", "(c)-[:KNOWS]->(b)"))), false},
+		{"in an optional expand", op("OptionalExpand(All)", "(a)-[:KNOWS]->(b) WHERE b:Open", op("NodeByLabelScan", "a:Open")), true},
+		{"in the name of a node", op("OptionalExpand(All)", "(`x WHERE b:Open AND c`)-[:`K`]->(b) WHERE b.id = $autoint_0", op("NodeByLabelScan", "`x WHERE b:Open AND c`:Open")), false},
+		{"nodes with other letters", op("Filter", "a:Open", op("DirectedRelationshipTypeScan", "(a)-[:KNOWS]->(é)")), false},
+		{"nodes with quoted names", op("Filter", "a:Open", op("DirectedRelationshipTypeScan", "(a)-[:KNOWS]->(`b:Open`)")), false},
+		{"both sides of an undirected scan", op("Filter", "b:Open", op("UndirectedRelationshipTypeScan", "(a)-[:KNOWS]-(b)")), false},
+		{"many steps without a name", op("Filter", "a:Open", op("VarLengthExpand(All)", "(b)<-[:KNOWS*..3]-(a)", op("NodeByLabelScan", "b:Open"))), true},
+		{"many steps, pruned", op("Filter", "a:Open", op("VarLengthExpand(Pruning,BFS,All)", "(b)<-[:KNOWS*..3]-(a) ", op("NodeByLabelScan", "b:Open"))), true},
+		{"many steps with a name", op("Filter", "a:Open", op("VarLengthExpand(All)", "(b)<-[r:KNOWS*..3]-(a)", op("NodeByLabelScan", "b:Open"))), false},
+		{"shortest path in an expression", op("Projection", "nodes(shortestPath((a)-[:KNOWS*..5]->(b))) AS w", op("NodeByLabelScan", "a:Open")), false},
+		{"path of two relationships", op("Projection", "(a)-[r]->(b)-[s]->(c) AS p", op("Filter", "a:Open AND c:Open",
+			op("Expand(All)", "(b)-[s:KNOWS]->(c)", op("Filter", "b:Open", op("DirectedRelationshipTypeScan", "(a)-[r:KNOWS]->(b)"))))), true},
+		{"scan that names nothing beside one that does", op("CartesianProduct", "", op("NodeByLabelScan", "a:Open"), op("NodeByLabelScan", "b")), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, _, complete := readsOf(c.plan)
+			assert.Equal(t, c.complete, complete)
+		})
+	}
+}
+
 func TestPlanQueryNamesWhatThePlanReads(t *testing.T) {
 	f := newFake()
 	f.plan = &explained{readOnly: true, plan: op("ProduceResults", "a",
