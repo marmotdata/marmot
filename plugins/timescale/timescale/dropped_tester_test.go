@@ -731,3 +731,56 @@ func TestDroppedTesterWhatTheServerSaysOfTheSizeOfADroppedDatabase(t *testing.T)
 	assert.Empty(t, only(got.assets, passing))
 	assert.NotEmpty(t, only(got.assets, stays))
 }
+
+// Whatever the server says of a size, a database is left out only once the server also says that it no longer lists it.
+func TestDroppedTesterOnlyAClearNoLeavesADatabaseOut(t *testing.T) {
+	s := testerSetup(t)
+	const passing, stays = "dropped_tester_passing", "dropped_tester_stays"
+	t.Cleanup(func() {
+		for _, d := range []string{passing, stays} {
+			_, _ = s.admin.Exec(context.Background(), `DROP DATABASE IF EXISTS `+d+` WITH (FORCE)`)
+		}
+	})
+	s.fill(t, stays, "kept")
+	refusal := func(code string) *pgproto3.ErrorResponse {
+		return &pgproto3.ErrorResponse{Severity: "ERROR", SeverityUnlocalized: "ERROR", Code: code, Message: "refused"}
+	}
+	for _, code := range []string{"3D000", "42704", "42501", "57014", "XX000"} {
+		for _, tc := range []struct {
+			name           string
+			dropped, asked bool
+			leftOut        bool
+		}{
+			{"still there", false, true, false},
+			{"dropped", true, true, true},
+			{"dropped, and the question is refused", true, false, false},
+			{"still there, and the question is refused", false, false, false},
+		} {
+			t.Run(code+" "+tc.name, func(t *testing.T) {
+				s.fill(t, passing, "kept")
+				s.proxy.set(func(_, sql string) *pgproto3.ErrorResponse {
+					switch {
+					case strings.Contains(sql, "pg_database_size") && strings.Contains(sql, passing):
+						if tc.dropped {
+							_, err := s.admin.Exec(context.Background(), `DROP DATABASE `+passing+` WITH (FORCE)`)
+							assert.NoError(t, err)
+						}
+						return refusal(code)
+					case strings.Contains(sql, "EXISTS (SELECT 1 FROM pg_catalog.pg_database") && !tc.asked:
+						return refusal("57014")
+					}
+					return nil
+				}, nil)
+				got := look(s.raw(s.proxy.port, nil))
+				s.proxy.set(nil, nil)
+				if !tc.leftOut {
+					require.Error(t, got.err)
+					return
+				}
+				require.NoError(t, got.err)
+				assert.Empty(t, only(got.assets, passing))
+				assert.NotEmpty(t, only(got.assets, stays))
+			})
+		}
+	}
+}
