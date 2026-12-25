@@ -141,8 +141,8 @@ func (k storedKey) read() (ForeignKey, bool) {
 	return read, true
 }
 
-// readForeignKey reads one entry of the list.
-func readForeignKey(entry any) (ForeignKey, bool) {
+// ReadForeignKey reads one entry of the list.
+func ReadForeignKey(entry any) (ForeignKey, bool) {
 	raw, err := json.Marshal(entry)
 	var k storedKey
 	if err != nil || json.Unmarshal(raw, &k) != nil {

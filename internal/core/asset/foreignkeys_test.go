@@ -316,3 +316,21 @@ func TestWhoSaysWhatAColumnPointsTo(t *testing.T) {
 	assert.Equal(t, map[string]string{"customer_id": both, "CUSTOMER_ID": both}, refs(declared, pointing("CUSTOMER_ID -> marts.clients(id)@2026-12-03")), "each source writes names in its own case")
 	assert.Equal(t, map[string]string{"a": "t.id", "A": "u.id"}, refs(pointing("a -> t(id)"), pointing("A -> u(id)")), "one source means two columns")
 }
+
+func TestAKeyThatNamesNoReferencedColumnsIsTheOnlyOneThatDoes(t *testing.T) {
+	t.Parallel()
+	pg := func(keys ...any) Contribution {
+		return lists(t, "run:pg/postgresql", RoleNative, "PostgreSQL", 1, keys...)
+	}
+	dbt := func(keys ...any) Contribution {
+		return lists(t, "run:dbt/dbt", RoleFederated, "PostgreSQL", 1, keys...)
+	}
+	assert.Equal(t, []string{"a -> t(id) declared in PostgreSQL"}, joined(t, pg(pointing("a -> t")), dbt(pointing("a -> t(id)@2026-12-03"))))
+	assert.Equal(t, []string{"a -> t(id) declared in PostgreSQL"}, joined(t, pg(pointing("a -> t(id)")), dbt(pointing("a -> t@2026-12-03"))))
+	assert.Equal(t, []string{"b,a -> t(y,x) declared in PostgreSQL"}, joined(t, pg(pointing("b,a -> t")), dbt(pointing("a,b -> t(x,y)@2026-12-03"))))
+	assert.Equal(t, []string{"a -> t declared in PostgreSQL", "a -> t(id) tested by dbt 2026-12-03", "a -> t(no) tested by dbt 2026-12-03"},
+		joined(t, pg(pointing("a -> t")), dbt(pointing("a -> t(id)@2026-12-03"), pointing("a -> t(no)@2026-12-03"))), "it may be either")
+	assert.Equal(t, []string{"a -> t declared in PostgreSQL", "a -> u(id) tested by dbt 2026-12-03"}, joined(t, pg(pointing("a -> t")), dbt(pointing("a -> u(id)@2026-12-03"))))
+	parent := map[string]any{"columns": []any{"a"}, "parent_table": "t"}
+	assert.Equal(t, []string{"a -> t(id) declared in PostgreSQL"}, joined(t, pg(parent), dbt(pointing("a -> t(id)@2026-12-03"))))
+}

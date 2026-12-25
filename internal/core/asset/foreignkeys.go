@@ -20,6 +20,8 @@ type heldKey struct {
 	raw interface{}
 	// is stands for the columns, the table and its columns.
 	is string
+	// named is set when its referenced columns are from another source.
+	named bool
 }
 
 // joinForeignKeys puts the foreign keys of every source into metadata in place of the best-ranked one's alone. Its keys come first, and what two say alike is there once. Where two disagree both stay, each with who says so. A person's list is the only one, so that they can take a wrong key away, and one that nobody can read is left as it is.
@@ -78,7 +80,7 @@ func joinForeignKeys(sorted []Contribution, metadata map[string]interface{}) {
 		}
 		for _, raw := range list[:min(len(list), maxReferenceKeys)] {
 			k := heldKey{raw: raw}
-			if read, ok := readForeignKey(raw); ok {
+			if read, ok := ReadForeignKey(raw); ok {
 				k.ForeignKey = read
 				if k.DeclaredIn == "" && k.TestedBy == "" {
 					k.DeclaredIn = strings.Join(c.Fields.Providers[:min(len(c.Fields.Providers), 1)], "")
@@ -129,15 +131,57 @@ func (k heldKey) standsBetter(o heldKey) bool {
 	return k.TestedBy == "" || k.Tested > o.Tested
 }
 
-// stored is the key as its writer sent it, with where it is declared.
+// stored is the key as its writer sent it, with where it is declared and the columns that only another names.
 func (k heldKey) stored() interface{} {
 	entry, ok := k.raw.(map[string]interface{})
-	if !ok || k.DeclaredIn == "" || entry[declaredIn] != nil {
+	if !ok || !k.named && (k.DeclaredIn == "" || entry[declaredIn] != nil) {
 		return k.raw
 	}
 	entry = maps.Clone(entry)
-	entry[declaredIn] = k.DeclaredIn
+	if k.DeclaredIn != "" && entry[declaredIn] == nil {
+		entry[declaredIn] = k.DeclaredIn
+	}
+	if k.named {
+		columns := make([]interface{}, len(k.ReferencedColumns))
+		for i, c := range k.ReferencedColumns {
+			columns[i] = c
+		}
+		list := "referenced_columns"
+		if table, _ := entry["referenced_table"].(string); table == "" {
+			list = "parent_columns"
+		}
+		entry[list] = columns
+	}
 	return entry
+}
+
+// nameColumns gives a key that does not say its referenced columns those of the only other one from the same columns to the same table that does, so that both are one.
+func nameColumns(keys []heldKey) {
+	columns := func(k heldKey) string {
+		names := strings.Split(strings.ToLower(strings.Join(k.Columns, "\x00")), "\x00")
+		slices.Sort(names)
+		return strings.Join(names, "\x00") + k.is[strings.LastIndex(k.is, "\x02"):]
+	}
+	full := map[string][]heldKey{}
+	for _, k := range keys {
+		if len(k.ReferencedColumns) > 0 && !slices.ContainsFunc(full[columns(k)], func(o heldKey) bool { return o.is == k.is }) {
+			full[columns(k)] = append(full[columns(k)], k)
+		}
+	}
+	for i, k := range keys {
+		if k.is == "" || len(k.ReferencedColumns) > 0 || len(full[columns(k)]) != 1 {
+			continue
+		}
+		o := full[columns(k)][0]
+		to := map[string]string{}
+		for j, c := range o.Columns {
+			to[strings.ToLower(c)] = o.ReferencedColumns[j]
+		}
+		keys[i].is, keys[i].named = o.is, true
+		for _, c := range k.Columns {
+			keys[i].ReferencedColumns = append(keys[i].ReferencedColumns, to[strings.ToLower(c)])
+		}
+	}
 }
 
 // nameKeys works out which keys are the same, whatever the case of their names and the order of their columns. A name that leaves out its schema or database is that of the one longer name it fits.
@@ -167,6 +211,7 @@ func nameKeys(keys []heldKey, metadata map[string]interface{}) {
 		}
 		keys[i].is = strings.Join(slices.Sorted(slices.Values(pairs)), "\x01") + "\x02" + called[strings.ToLower(k.ReferencedTable)]
 	}
+	nameColumns(keys)
 }
 
 // fullNames gives each name of a table the longest of them that is of the same table: the only one that ends in it. own is where the table that has the keys is, which is where a table is that a name says nothing of.
