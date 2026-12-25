@@ -227,10 +227,9 @@
 			if (!response.ok) throw new Error(data.error || m.schema_error_unknown());
 			if (isNewest(of, turn)) takeFacts(of, data);
 		} catch (err) {
+			const error = err instanceof Error ? err.message : m.schema_error_unknown();
 			toasts.error(
-				m.schema_field_saved_error({
-					error: err instanceof Error ? err.message : m.schema_error_unknown()
-				})
+				line ? m.schema_field_saved_error({ error }) : m.schema_not_people_error({ error })
 			);
 		}
 		changingFact = false;
@@ -476,7 +475,7 @@
 		{people?.rows_held ? m.schema_not_people_means() : ''}
 		<mm-button
 			size="sm"
-			variant="ghost"
+			variant="secondary"
 			data-not-people
 			disabled={changingFact}
 			onclick={() => setNotPeople(true)}
