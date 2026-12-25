@@ -70,12 +70,30 @@ type jiraIssue struct {
 		Parent   *struct {
 			Key string `json:"key"`
 		} `json:"parent"`
+		// Security is the issue's security level, in a company-managed project.
+		Security json.RawMessage `json:"security"`
+		// Restriction holds the roles an issue is restricted to, in a team-managed project.
+		Restriction json.RawMessage `json:"issuerestriction"`
 	} `json:"fields"`
+}
+
+// limited reports whether only some of the people in the project may view the issue. Jira leaves both fields out, or empty, on an issue without a limit.
+func (is *jiraIssue) limited() bool {
+	if s := string(is.Fields.Security); s != "" && s != "null" {
+		return true
+	}
+	if r := string(is.Fields.Restriction); r == "" || r == "null" {
+		return false
+	}
+	var restriction struct {
+		Roles *map[string]json.RawMessage `json:"issuerestrictions"`
+	}
+	return json.Unmarshal(is.Fields.Restriction, &restriction) != nil || restriction.Roles == nil || len(*restriction.Roles) > 0
 }
 
 // issueFields are the fields asked of each issue: enough for the asset,
 // and nothing more, which keeps pages large.
-const issueFields = "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent"
+const issueFields = "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent,security,issuerestriction"
 
 func (b *builder) jira(ctx context.Context) error {
 	projects, err := b.listProjects(ctx)
@@ -89,9 +107,14 @@ func (b *builder) jira(ctx context.Context) error {
 			b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Under: b.config.AssetMRN(projectType, jiraProvider, b.host, k), Type: projectType, Reason: "Some Jira projects the pipeline names are not on the site, or the login may not browse them. Take those that are gone out of the pipeline."})
 		}
 	}
+	leftOut := 0
 	for i := range projects {
 		p := &projects[i]
 		if len(b.config.Projects) > 0 && !slices.Contains(b.config.Projects, p.Key) {
+			continue
+		}
+		if p.IsPrivate && !slices.Contains(b.config.Projects, p.Key) {
+			leftOut++
 			continue
 		}
 		mrn := b.addProject(p)
@@ -104,8 +127,18 @@ func (b *builder) jira(ctx context.Context) error {
 			b.result.NotRead = append(b.result.NotRead, notListed(mrn, issueType, "issues of some Jira projects"))
 		}
 		for j := range issues {
+			if issues[j].limited() {
+				leftOut++
+				if err != nil {
+					b.leaveOut(ctx, jiraProvider, issueType, b.config.AssetMRN(issueType, jiraProvider, b.host, p.Key, issues[j].Key))
+				}
+				continue
+			}
 			b.addIssue(p, mrn, &issues[j])
 		}
+	}
+	if leftOut > 0 {
+		log.Info().Int("items", leftOut).Msg("Left out Jira projects and issues that only some people may see")
 	}
 	return nil
 }

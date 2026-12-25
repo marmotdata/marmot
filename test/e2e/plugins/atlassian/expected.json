@@ -2,10 +2,10 @@
   "plugin": "atlassian",
   "trace": [
     "plugins/atlassian/atlassian/source.go newSiteClient: an email and API token call the site_url directly with Basic auth (no gateway); client.go parseSiteURL requires https; the test's site is https://e2e-test.atlassian.net, reached through the stack's HTTPS proxy with its test CA",
-    "jira.go listProjects: GET /rest/api/3/project/search startAt/maxResults=100/expand=description,lead,url until isLast; listIssues: GET /rest/api/3/search/jql with jql 'project = \"KEY\" AND statusCategory != Done ORDER BY updated DESC', maxResults 100, the issueFields list, nextPageToken until isLast",
+    "jira.go listProjects: GET /rest/api/3/project/search startAt/maxResults=100/expand=description,lead,url until isLast; listIssues: GET /rest/api/3/search/jql with jql 'project = \"KEY\" AND statusCategory != Done ORDER BY updated DESC', maxResults 100, the issueFields list (with security and issuerestriction, which leave an issue out), nextPageToken until isLast",
     "jira.go addProject: Project (provider Jira) named name, description description, metadata site, project_id, key, project_type, style, private, url <site>/browse/<key>, category, lead/owner/owners; MRN AssetMRN(Project, Jira, host, key), the host quoted because it has dots",
     "jira.go addIssue: Issue named key, description summary, metadata site, key, project, summary, url, created_at, updated_at (as Jira writes them), status, status_category, issue_type, priority, assignee/owner/owners, reporter, parent, labels de-duplicated; tags add labels; CONTAINS from the project (a subtask too)",
-    "confluence.go confluence: GET /wiki/api/v2/spaces limit=250 status=current description-format=plain; personal spaces skipped without include_personal_spaces; pages per space with status=current, body-format=atlas_doc_format and limit=50 (include_content defaults to true), following the cursor in _links.next; POST /wiki/api/v2/users-bulk with the sorted owner or author account ids; displayName, else publicName",
+    "confluence.go confluence: GET /wiki/api/v2/spaces limit=250 status=current description-format=plain; personal spaces skipped without include_personal_spaces; pages per space with status=current, body-format=atlas_doc_format and limit=50 (include_content defaults to true), following the cursor in _links.next; restrictions.go reads GET /wiki/api/v2/pages/<id>/restriction-state for each page, and the folder with its own restriction-state, and leaves out Board notes, which is VIEW_RESTRICTED, before owners are looked up; POST /wiki/api/v2/users-bulk with the sorted owner or author account ids; displayName, else publicName",
     "confluence.go addSpace/addPage: Space named name with site, space_id, key, space_type, url <site>/wiki<webui>, created_at, owner/owners, description the plain description; Page named title with site, page_id, space, created_at, url, parent_id/parent_type, version, updated_at, owner/owners, homepage; CONTAINS from the parent page when it is a page, otherwise from the space (a page in a folder hangs under the space)",
     "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
   ],
@@ -54,7 +54,7 @@
         "key": "OPS",
         "project_type": "service_desk",
         "style": "next-gen",
-        "private": true,
+        "private": false,
         "url": "https://e2e-test.atlassian.net/browse/OPS"
       }
     },

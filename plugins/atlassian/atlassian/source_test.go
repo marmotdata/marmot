@@ -34,6 +34,8 @@ type fakeAtlassian struct {
 	extraSites []map[string]any
 	noUsers    bool
 	limited    int
+	// states holds the restriction states other than OPEN, by kind and id, such as pages/p-run.
+	states map[string]string
 }
 
 func newFake(t *testing.T) *fakeAtlassian {
@@ -86,7 +88,18 @@ func (f *fakeAtlassian) serve(w http.ResponseWriter, r *http.Request) {
 	path = strings.TrimPrefix(path, "/ex/confluence/"+testCloudID)
 	q := r.URL.Query()
 
+	if content, ok := strings.CutSuffix(path, "/restriction-state"); ok {
+		state := f.states[strings.TrimPrefix(content, "/wiki/api/v2/")]
+		if state == "" {
+			state = "OPEN"
+		}
+		write(map[string]any{"state": state})
+		return
+	}
+
 	switch path {
+	case "/wiki/api/v2/folders/f-1":
+		write(map[string]any{"id": "f-1", "type": "folder", "title": "Drafts", "parentId": "p-home", "parentType": "page"})
 	case "/oauth/token/accessible-resources":
 		write(append([]map[string]any{{"id": testCloudID, "name": "acme", "url": f.srv.URL, "scopes": []string{"read:jira-work"}}}, f.extraSites...))
 	case "/rest/api/3/project/search":

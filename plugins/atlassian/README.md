@@ -2,6 +2,18 @@ The Atlassian plugin catalogues an Atlassian Cloud site: Jira projects and their
 
 Each project contains its issues. A page hangs under its parent page, and a top-level page, or one inside a folder or whiteboard, under its space. Project leads, issue assignees and page and space owners become owners, and issue labels become tags. Issue descriptions and page content are converted from Atlassian's ADF to markdown and attached as documentation, up to 128 KiB each.
 
+## Pages, issues and projects only some may see
+
+Everyone who can view assets in Marmot sees what the plugin catalogues, so what is narrower than the space or project around it is left out:
+
+- a Confluence page that only some may view, and every page below it. A folder, whiteboard or database that only some may view takes its pages with it. A page with limits on editing alone is catalogued.
+- a Jira issue with a security level or restricted to some roles.
+- a private Jira project, unless `projects` names it.
+
+Something given such a limit later leaves the catalog with the next run. A page whose limits the login may not read is left out too. The permissions of a whole space or a company-managed project are not looked at, so use an account that sees only the spaces and projects everyone may see, or name the ones to catalogue.
+
+Confluence gives each page's limits separately, so a run makes one more request for each page and for each folder, whiteboard or database that holds pages.
+
 ## Connected (OAuth)
 
 On a Marmot with an Atlassian connection, select **Connect to Atlassian** and choose the site. Marmot sets `token` to an OAuth access token before each run. If the token reaches more than one site, set `site_url` to the one to catalogue. The scopes Marmot asks for, all read-only:
@@ -11,6 +23,7 @@ On a Marmot with an Atlassian connection, select **Connect to Atlassian** and ch
 | `read:jira-work` | Jira projects and issue search |
 | `read:space:confluence` | Confluence spaces |
 | `read:page:confluence` | Confluence pages and their content |
+| `read:folder:confluence`, `read:whiteboard:confluence`, `read:database:confluence` | Whether a folder, whiteboard or database is for some people only. Without them the pages in one are left out |
 | `read:user:confluence` | Page and space owners, by name. Without it owners are left out |
 | `offline_access` | Marmot refreshing the token; the plugin never sees the refresh token |
 

@@ -22,7 +22,7 @@
             "equalTo": "100"
           },
           "fields": {
-            "equalTo": "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent"
+            "equalTo": "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent,security,issuerestriction"
           }
         }
       },

@@ -56,7 +56,7 @@ type Config struct {
 	// Email and Token are asked for only without a connection: connected,
 	// Marmot sets Token to an OAuth access token before every run.
 	Email string `json:"email,omitempty" label:"Email" description:"The email address of the Atlassian account the API token belongs to." show_when:"connection:unset"`
-	Token string `json:"token,omitempty" label:"API token" description:"An API token for that account, created in your Atlassian account's security settings." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"API token" description:"An API token for that account, created in your Atlassian account's security settings. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to Atlassian" stores. It is not a
 	// credential: Marmot trades it for an access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"Atlassian connection" description:"Set by Marmot when the pipeline is connected to Atlassian." hidden:"true" sensitive:"true"`

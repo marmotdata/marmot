@@ -7,10 +7,11 @@ gateway path (`api.atlassian.com`, for connected pipelines) is not exercised.
 
 | Endpoint | Fixture |
 |---|---|
-| `GET /rest/api/3/project/search?maxResults=100&expand=description,lead,url` with startAt 0, then 1 | ENG (with lead and category), then OPS (private, next-gen) |
+| `GET /rest/api/3/project/search?maxResults=100&expand=description,lead,url` with startAt 0, then 1 | ENG (with lead and category), then OPS (next-gen) |
 | `GET /rest/api/3/search/jql` with the plugin's JQL per project and its `fields` list | ENG-1 (story, ADF description, labels) and ENG-2 (subtask); OPS has none |
 | `GET /wiki/api/v2/spaces?limit=250&status=current&description-format=plain` | DOCS (global) and ~ada (personal, skipped) |
-| `GET /wiki/api/v2/spaces/98301/pages?status=current&limit=50&body-format=atlas_doc_format`, two pages by `cursor` | homepage, a child page, and a page inside a folder |
+| `GET /wiki/api/v2/spaces/98301/pages?status=current&limit=50&body-format=atlas_doc_format`, two pages by `cursor` | homepage, a child page, a page only some may view that is left out, and a page inside a folder |
+| `GET /wiki/api/v2/pages/<id>/restriction-state`, `GET /wiki/api/v2/folders/300` and its `restriction-state` | `OPEN`, and `VIEW_RESTRICTED` for the page that is left out |
 | `POST /wiki/api/v2/users-bulk` | names for the owner and author account ids; an unknown id gets none |
 
 `fixture/tools` is loaded only by the `Tools` subtest, which builds the plugin and drives it over the plugin protocol
@@ -31,7 +32,7 @@ calls must make no request, which the test checks against the proxy's journal.
 Sources: the Jira Cloud platform REST API v3 OpenAPI description,
 https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json, for `project/search` and the enhanced JQL
 `search/jql`. The Confluence Cloud REST API v2 OpenAPI description,
-https://developer.atlassian.com/cloud/confluence/openapi-v2.v3.json, for spaces, pages and users-bulk. The tools'
+https://developer.atlassian.com/cloud/confluence/openapi-v2.v3.json, for spaces, pages, folders, `restriction-state` and users-bulk. The tools'
 issue, comment, createmeta, transition, assignee, issue link and issue property shapes are from the same Jira
 description, and Confluence search from the Confluence Cloud REST API v1 OpenAPI description,
 https://developer.atlassian.com/cloud/confluence/swagger.v3.json (`/wiki/rest/api/search`). Check these when updating
