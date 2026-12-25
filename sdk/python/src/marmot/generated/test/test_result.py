@@ -40,6 +40,10 @@ class TestResult(unittest.TestCase):
                 linked_asset_count = 56,
                 matched_column = '',
                 matched_comment = '',
+                matched_passage = marmot.generated.models.search_matched_passage.SearchMatchedPassage(
+                    source = '',
+                    text = '',
+                    updated_at = '', ),
                 member_count = 56,
                 metadata = { },
                 name = '',

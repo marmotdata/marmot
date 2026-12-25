@@ -40,6 +40,11 @@ type Result struct {
 	// MatchedComment is what an asset's source says of it, when the word searched for is there and in nothing else shown of it.
 	MatchedComment string `json:"matched_comment,omitempty"`
 
+	// MatchedPassage is where the text of an asset's document has the word searched for, when nothing else shown of the asset has it.
+	MatchedPassage struct {
+		SearchMatchedPassage
+	} `json:"matched_passage,omitempty"`
+
 	// MemberCount is how many people are in a team.
 	MemberCount int64 `json:"member_count,omitempty"`
 
@@ -81,6 +86,10 @@ type Result struct {
 func (m *Result) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateMatchedPassage(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateOwners(formats); err != nil {
 		res = append(res, err)
 	}
@@ -92,6 +101,14 @@ func (m *Result) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *Result) validateMatchedPassage(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.MatchedPassage) { // not required
+		return nil
+	}
+
 	return nil
 }
 
@@ -150,6 +167,10 @@ func (m *Result) validateType(formats strfmt.Registry) error {
 func (m *Result) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateMatchedPassage(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateOwners(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -161,6 +182,11 @@ func (m *Result) ContextValidate(ctx context.Context, formats strfmt.Registry) e
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *Result) contextValidateMatchedPassage(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

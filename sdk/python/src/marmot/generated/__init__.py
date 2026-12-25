@@ -546,6 +546,7 @@ __all__ = [
     "SavedQuery",
     "SavedQueryInput",
     "Schedule",
+    "SearchMatchedPassage",
     "SearchOwnersResponse",
     "SearchResponse",
     "SearchResultOwner",
@@ -1729,6 +1730,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.saved_query import SavedQuery as SavedQuery
     from marmot.generated.models.saved_query_input import SavedQueryInput as SavedQueryInput
     from marmot.generated.models.schedule import Schedule as Schedule
+    from marmot.generated.models.search_matched_passage import (
+        SearchMatchedPassage as SearchMatchedPassage,
+    )
     from marmot.generated.models.search_owners_response import (
         SearchOwnersResponse as SearchOwnersResponse,
     )
@@ -2569,6 +2573,7 @@ else:
         "SavedQuery": ".models.saved_query",
         "SavedQueryInput": ".models.saved_query_input",
         "Schedule": ".models.schedule",
+        "SearchMatchedPassage": ".models.search_matched_passage",
         "SearchOwnersResponse": ".models.search_owners_response",
         "SearchResponse": ".models.search_response",
         "SearchResultOwner": ".models.search_result_owner",

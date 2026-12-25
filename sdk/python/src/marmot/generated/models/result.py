@@ -21,6 +21,7 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.result_type import ResultType
+from marmot.generated.models.search_matched_passage import SearchMatchedPassage
 from marmot.generated.models.search_result_owner import SearchResultOwner
 
 
@@ -50,6 +51,10 @@ class Result(BaseModel):
     matched_comment: StrictStr | None = Field(
         default=None,
         description="MatchedComment is what an asset's source says of it, when the word searched for is there and in nothing else shown of it.",
+    )
+    matched_passage: SearchMatchedPassage | None = Field(
+        default=None,
+        description="MatchedPassage is where the text of an asset's document has the word searched for, when nothing else shown of the asset has it.",
     )
     member_count: StrictInt | None = Field(
         default=None, description="MemberCount is how many people are in a team."
@@ -87,6 +92,7 @@ class Result(BaseModel):
         "linked_asset_count",
         "matched_column",
         "matched_comment",
+        "matched_passage",
         "member_count",
         "metadata",
         "name",
@@ -138,6 +144,9 @@ class Result(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of matched_passage
+        if self.matched_passage:
+            _dict["matched_passage"] = self.matched_passage.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in owners (list)
         _items = []
         if self.owners:
@@ -164,6 +173,9 @@ class Result(BaseModel):
                 "linked_asset_count": obj.get("linked_asset_count"),
                 "matched_column": obj.get("matched_column"),
                 "matched_comment": obj.get("matched_comment"),
+                "matched_passage": SearchMatchedPassage.from_dict(obj["matched_passage"])
+                if obj.get("matched_passage") is not None
+                else None,
                 "member_count": obj.get("member_count"),
                 "metadata": obj.get("metadata"),
                 "name": obj.get("name"),
