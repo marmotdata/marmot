@@ -364,8 +364,14 @@
 		await fetchPipeline();
 		loading = false;
 		if (AWS_PLUGINS.includes(pluginId)) fetchAwsStatus();
-		// A run that stopped at a certificate links here to have it checked
-		if (page.url.searchParams.get('test') === '1') runConnectionTest();
+	});
+
+	// A run that stopped at a certificate links here to have it checked. That waits for the plugin's defaults, as they are settings the answer belongs to
+	let testWanted = page.url.searchParams.get('test') === '1';
+	$effect(() => {
+		if (loading || !knowsDefaults || !testWanted) return;
+		testWanted = false;
+		untrack(() => runConnectionTest());
 	});
 
 	onDestroy(() => {

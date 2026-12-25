@@ -261,6 +261,21 @@ test('a pipeline that worked without trusting a certificate gets a warning and n
 	await expect(trust(page)).toHaveCount(0);
 });
 
+test('the check a run links to is answered although this Marmot loads the plugin only then', async ({ page }) => {
+	const source = await fakeSource(page);
+	const plugin = { id: PLUGIN, name: 'Kelp', description: 'Catalogs a Kelp server.' };
+	await page.route('**/api/v1/plugins', (route) => route.fulfill({ json: { plugins: [plugin] } }));
+	await page.route(`**/api/v1/plugins/installs/${PLUGIN}`, async (route) => {
+		await new Promise((r) => setTimeout(r, 1000));
+		const columns = { name: 'include_columns', type: 'bool', label: 'Include columns', description: 'Whether to read columns.', required: false, sensitive: false, default: true };
+		await route.fulfill({ json: { ...plugin, config_spec: [...configSpec, columns] } });
+	});
+	const id = await savedPipeline(page, 200, '');
+	await page.goto(`/pipelines/${id}/edit?test=1`);
+	await expect(page.getByText('Is this your Kelp?')).toBeVisible();
+	expect(source.tested).toHaveLength(1);
+});
+
 test('saving over a certificate someone else just changed says so and keeps the form', async ({ page }) => {
 	await fakeSource(page);
 	const sentence = 'Someone else changed the certificate this pipeline trusts while it was being saved.';
