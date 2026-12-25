@@ -210,3 +210,12 @@ func TestAnOlderMarkUnderAnOptionWithADotInItsTitle(t *testing.T) {
 		assert.False(t, m.held("site.theme"), "a field beside it, of %q", title)
 	}
 }
+
+func TestAnOlderMarkInAListAtTheTop(t *testing.T) {
+	m := newMarked(t)
+	m.with(map[string]string{"json_schema": `{"type":"array","items":{"$ref":"#/$defs/X"},"$defs":{"X":` + shadesObject + `}}}`})
+	m.before("json_schema", "root.root[].theme")
+	assert.Equal(t, []string{"theme"}, m.paths("json_schema"))
+	assert.True(t, m.held("theme"))
+	assert.False(t, m.held("lang"))
+}

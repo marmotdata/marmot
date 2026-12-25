@@ -332,7 +332,11 @@ func (f Fields) Meant(path string, old bool) []string {
 			if FieldPath(under) == top {
 				found[WholeSchema] = true
 			}
-			if under, ok = strings.CutPrefix(under, top+"."); ok {
+			before := under
+			if under, ok = strings.CutPrefix(before, top+"."); !ok {
+				under, ok = strings.CutPrefix(before, top+"[].")
+			}
+			if ok {
 				call(FieldPath(under))
 				rest = append(rest, under)
 			}
