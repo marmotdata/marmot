@@ -1,6 +1,6 @@
 ---- tern: disable-tx ----
 
--- The comments and paths of what is in the catalog already, 250 assets at a time with a commit after each, so that a save waits no longer than one batch. An asset that is being saved is passed over and looked at again at the end: waiting for it while holding the others could deadlock with that save. Run again, it writes only what is still missing.
+-- The words of the assets in the catalog already, 250 at a time with a commit after each, so that a save waits no longer than one batch. An asset that is being saved is passed over and looked at again at the end: waiting for it while holding the others could deadlock with that save. Run again, it writes only what is still missing.
 DO $$
 DECLARE
     last_id text := '';
@@ -28,17 +28,24 @@ BEGIN
         SELECT array_agg(entity_id) INTO free FROM (
             SELECT entity_id FROM search_index WHERE type = 'asset' AND entity_id = ANY(batch) FOR NO KEY UPDATE SKIP LOCKED
         ) locked;
-        UPDATE search_words w SET words = fresh.words
-        FROM (SELECT id, search_words_of('asset', id) AS words FROM unnest(free) id OFFSET 0) fresh
-        WHERE w.of_type = 'asset' AND w.of_id = fresh.id AND w.words IS DISTINCT FROM fresh.words;
+        INSERT INTO search_words (of_type, of_id, words)
+        SELECT 'asset', id, search_words_of('asset', id) FROM unnest(free) id
+        ON CONFLICT (of_type, of_id) DO UPDATE SET words = EXCLUDED.words WHERE search_words.words IS DISTINCT FROM EXCLUDED.words;
         held := held || ARRAY(SELECT entity_id FROM search_index WHERE type = 'asset' AND entity_id = ANY(batch) AND NOT entity_id = ANY(COALESCE(free, '{}')));
         COMMIT;
     END LOOP;
+    IF EXISTS (SELECT 1 FROM search_words) THEN
+        RAISE INFO 'Preparing search: building its index, which waits for transactions that are open now to end';
+    END IF;
 END
 $$;
+
+-- After the words, as an index is built much faster than it is kept
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_search_words ON search_words USING gin (words);
 
 ANALYZE search_words;
 
 ---- create above / drop below ----
 
+-- The backfill of search_words drops the index, which the words without comments use as well
 SELECT 1;

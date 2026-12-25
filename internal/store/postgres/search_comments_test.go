@@ -9,10 +9,17 @@ import (
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
+// From the release before, whose assets have no words at all, and from a server that kept them without the comments.
 func TestCommentsStoredBeforeAreFound(t *testing.T) {
+	for _, before := range []string{"_search_words.sql", "_search_comments.sql"} {
+		t.Run(before, func(t *testing.T) { commentsStoredBefore(t, before) })
+	}
+}
+
+func commentsStoredBefore(t *testing.T, before string) {
 	pool := pgtest.TempDB(t)
 	for _, m := range migrateTo(t, pool, 0) {
-		if strings.HasSuffix(m.Name, "search_comments.sql") {
+		if strings.HasSuffix("_"+m.Name, before) {
 			migrateTo(t, pool, m.Sequence-1)
 		}
 	}
@@ -25,4 +32,7 @@ func TestCommentsStoredBeforeAreFound(t *testing.T) {
 	var found int
 	require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM search_words WHERE words @@ to_tsquery('english', 'overdue & depot')`).Scan(&found))
 	require.Equal(t, 600, found)
+	var valid bool
+	require.NoError(t, pool.QueryRow(t.Context(), `SELECT indisvalid FROM pg_index WHERE indexrelid = 'idx_search_words'::regclass`).Scan(&valid))
+	require.True(t, valid)
 }
