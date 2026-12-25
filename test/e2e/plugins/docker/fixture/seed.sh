@@ -65,6 +65,8 @@ docker compose -f /srv/media/compose.yaml up -d --wait
 docker compose -f /srv/media/compose.yaml run -d --no-deps db
 docker compose -p paper -f /data/compose/7/docker-compose.yml up -d
 
+# Nobody named it and nothing uses it, so it stays out of the catalog.
+docker volume create
 docker volume create --opt type=tmpfs --opt device=tmpfs --opt o=size=1m --label note=MARMOT_CANARY_e2e scratch
 docker run -d --name Tunnel_1.home --restart on-failure:3 -p 127.0.0.1:9000:9000/udp --label com.centurylinklabs.watchtower.enable=false home/db:1
 docker run -d --name torrent --network container:Tunnel_1.home -v scratch:/downloads --privileged --label com.centurylinklabs.watchtower.enable=false home/web:1

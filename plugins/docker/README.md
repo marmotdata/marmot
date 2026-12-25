@@ -2,6 +2,8 @@ The Docker plugin catalogues what runs on a Docker host: compose projects, conta
 
 Stopped containers are included. Images and Docker's built-in networks are included only when a container uses them. If a newer image took the tag of the one a container runs, Docker may no longer list the older one, and the container then has no link to an image. One-off containers from `docker compose run` are left out.
 
+A volume that nobody named, which Docker calls by 64 random characters, is included only while a container uses it, running or stopped. Those left behind by removed containers are left out, and Marmot's log says how many. If an earlier version cataloged them, the next run removes them, except those someone added something to in Marmot.
+
 ## Before you start
 
 Whoever can reach the Docker socket controls the whole machine, and mounting it read-only doesn't change that. Don't give the socket to Marmot. Run `marmot docker-proxy` next to it instead, a small filter in the same image that mounts the socket and passes on a short, fixed list of calls. [Catalog a Docker host](https://marmotdata.io/docs/Populating/docker) has the lines to add. The Docker endpoint is then `tcp://docker-proxy:2375`.

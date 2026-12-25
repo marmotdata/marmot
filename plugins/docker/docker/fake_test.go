@@ -136,7 +136,7 @@ func (f *fakeDocker) serve(t *testing.T, w http.ResponseWriter, r *http.Request)
 		list := []obj{}
 		for _, c := range f.containers {
 			config, state := c["Config"].(obj), c["State"].(obj)
-			list = append(list, obj{"Id": c["Id"], "Names": []any{c["Name"]}, "Image": config["Image"], "ImageID": c["Image"], "Labels": config["Labels"], "State": state["Status"], "Command": "from the list " + canary})
+			list = append(list, obj{"Id": c["Id"], "Names": []any{c["Name"]}, "Image": config["Image"], "ImageID": c["Image"], "Labels": config["Labels"], "State": state["Status"], "Mounts": c["Mounts"], "Command": "from the list " + canary})
 		}
 		answer(w, 200, list)
 	default:

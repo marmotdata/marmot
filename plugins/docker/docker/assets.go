@@ -6,11 +6,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/hashicorp/go-hclog"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
 )
 
 const (
@@ -90,7 +95,11 @@ func discover(ctx context.Context, c *client, config *Config) (*pluginsdk.Discov
 	d.addProjects(containers)
 	imageMRNs := d.addImages(images, containers)
 	d.addNetworks(networks, containers)
-	d.addVolumes(volumes)
+	kept := withoutLeftovers(volumes, volumesInUse(items, containers))
+	if n := len(volumes) - len(kept); n > 0 {
+		logger.Warn(leftOut(n))
+	}
+	d.addVolumes(kept)
 	d.addContainers(containers, watchtowerRuns(items), imageMRNs)
 	return &d.result, nil
 }
@@ -267,6 +276,46 @@ func (d *discovery) addNetworks(networks []networkInfo, containers []*containerI
 		d.add(typeNetwork, n.Name, mrn, f)
 		d.link(d.mrn(typeHost, ""), mrn, edgeContains)
 	}
+}
+
+// logger writes to where Marmot reads its plugins' lines from, which shows only warnings. It is made here because os.Stderr is another one once the plugin serves.
+var logger = hclog.New(&hclog.LoggerOptions{Output: os.Stderr, JSONFormat: true})
+
+// anonymous is the name Docker makes up for a volume that got none.
+var anonymous = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// nameless tells a volume that nobody named. Newer engines label them, and the form of the name tells the others.
+func nameless(v volumeInfo) bool {
+	_, labelled := v.Labels[labelAnonymous]
+	return labelled || anonymous.MatchString(v.Name)
+}
+
+// volumesInUse holds the volumes of all containers, stopped ones and one-off runs too. The list is asked first because a container can go before it is inspected, and the containers as well because Podman may list no mounts.
+func volumesInUse(items []containerItem, containers []*containerInfo) map[string]bool {
+	used := map[string]bool{}
+	for _, c := range items {
+		for _, m := range c.Mounts {
+			used[m.Name] = true
+		}
+	}
+	for _, c := range containers {
+		for _, m := range c.Mounts {
+			used[m.Name] = true
+		}
+	}
+	return used
+}
+
+// withoutLeftovers leaves out the volumes without a name that no container uses, which are what removed containers left behind.
+func withoutLeftovers(volumes []volumeInfo, used map[string]bool) []volumeInfo {
+	return slices.DeleteFunc(slices.Clone(volumes), func(v volumeInfo) bool { return nameless(v) && !used[v.Name] })
+}
+
+func leftOut(n int) string {
+	if n == 1 {
+		return "1 unused volume without a name was left out"
+	}
+	return message.NewPrinter(language.English).Sprintf("%d unused volumes without a name were left out", n)
 }
 
 func (d *discovery) addVolumes(volumes []volumeInfo) {

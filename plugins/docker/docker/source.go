@@ -19,7 +19,8 @@ func Meta() pluginsdk.Meta {
 		Icon:          "docker",
 		Category:      "container",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		// Any read that fails fails the run, so what a run does not send is really gone.
+		Features: []string{"Assets", "Lineage", "Unread Parts"},
 		ConfigSpec: pluginsdk.DeriveSpec(Config{},
 			pluginsdk.Override("host", pluginsdk.Placeholder("tcp://docker-proxy:2375")),
 		),

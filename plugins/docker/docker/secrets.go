@@ -36,6 +36,7 @@ const (
 	labelWatchtower  = "com.centurylinklabs.watchtower"
 	labelWatched     = "com.centurylinklabs.watchtower.enable"
 	labelUnraid      = "net.unraid.docker.managed"
+	labelAnonymous   = "com.docker.volume.anonymous"
 )
 
 // shownLabels are the labels whose values are stored without being asked for: each has a fixed meaning that is not a secret.

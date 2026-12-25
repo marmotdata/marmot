@@ -260,6 +260,7 @@ type containerItem struct {
 	Image  string
 	State  string
 	Labels map[string]string
+	Mounts []struct{ Name string }
 }
 
 // containerInfo is what inspect says about a container, with only what the plugin uses. What can hold a secret and is not needed, such as commands, what a health check printed and log driver options, is not decoded at all.
