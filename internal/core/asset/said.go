@@ -79,6 +79,7 @@ func isNowOfType(a *Asset, said string) bool {
 
 // madeUpSentences are what plugins write as the description of what has none. {name} is the asset's name and the others are keys of its metadata.
 var madeUpSentences = []string{
+	"PostgreSQL database {name}",
 	"PostgreSQL table {schema}.{table_name} in database {database}",
 	"PostgreSQL view {schema}.{table_name} in database {database}",
 	"PostgreSQL materialized view {schema}.{table_name} in database {database}",
@@ -93,9 +94,11 @@ var madeUpSentences = []string{
 	"RisingWave sink {schema}.{table_name} in database {database}",
 	"RisingWave index {schema}.{table_name} in database {database}",
 	"RisingWave function {schema}.{name} in database {database}",
+	"BigQuery dataset {name} in project {project_id}",
 	"BigQuery table {dataset_id}.{table_id} in project {project_id}",
 	"BigQuery view {dataset_id}.{table_id} in project {project_id}",
 	"BigQuery external table {dataset_id}.{table_id} in project {project_id}",
+	"MongoDB database {name}",
 	"MongoDB collection {database}.{collection}",
 	"MongoDB view {database}.{collection}",
 	"Couchbase bucket {name}",
@@ -167,6 +170,14 @@ func isMadeUp(f ContributionFields) bool {
 	})
 }
 
+// madeUpBy are the plugins that sent these sentences.
+var madeUpBy = []string{"asyncapi", "bigquery", "couchbase", "elasticsearch", "firebase", "mongodb", "mysql", "openapi", "opensearch", "postgresql", "risingwave", "timescale", "weaviate"}
+
+// leavesOutOnlyWhatIsGone reports whether an asset a writer sends without a description has none in the source. The plugins that put a sentence in its place say so, while others also leave out a comment they could not read.
+func leavesOutOnlyWhatIsGone(writer string) bool {
+	return slices.Contains(madeUpBy, strings.ToLower(ParseWriter(writer).Source))
+}
+
 // describes is the description a writer gives, and the one it made up when there is no other.
 func describes(role string, f ContributionFields) (said, madeUp *string) {
 	switch {
@@ -181,13 +192,15 @@ func describes(role string, f ContributionFields) (said, madeUp *string) {
 	return nil, f.Description
 }
 
+// ShowsMadeUp reports whether an asset shows a description made up by a source.
+func ShowsMadeUp(a *Asset) bool {
+	return a != nil && a.Description != nil && *a.Description != "" && isMadeUp(ContributionFields{Name: a.Name, Type: a.Type, Providers: a.Providers, Description: a.Description, Metadata: a.Metadata})
+}
+
 // SaysMore reports whether an asset shows a description made up by a source while a source with these fields has a real one, as on assets last written before the two were told apart.
 func SaysMore(a *Asset, role string, f ContributionFields) bool {
-	if a == nil || a.Description == nil || *a.Description == "" || !isMadeUp(ContributionFields{Name: a.Name, Type: a.Type, Providers: a.Providers, Description: a.Description, Metadata: a.Metadata}) {
-		return false
-	}
 	said, _ := describes(role, f)
-	return said != nil && *said != *a.Description
+	return said != nil && ShowsMadeUp(a) && *said != *a.Description
 }
 
 // saidByServer reports whether MySQL or MariaDB itself put the comment there: a view can have none, so every one says "VIEW", or what is wrong with it.

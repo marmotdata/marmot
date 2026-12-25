@@ -114,6 +114,8 @@ type UpdateInput struct {
 	SkipNotification bool                   `json:"-"`
 	// contributed marks an update worked out from the asset's contributions, which ChangeObserver hears of even when nobody is notified.
 	contributed bool
+	// described is the description the asset's writers gave before the change this update comes from.
+	described *string
 }
 
 type Filter struct {
@@ -787,18 +789,12 @@ func (s *service) update(ctx context.Context, repo Repository, asset *Asset, inp
 	}
 	input.Tags = taglist.Clean(input.Tags)
 
-	// Detect which fields are being changed before updating
 	oldAsset := *asset
+	fillerGone, copyGone := droppedDescription(asset, &input)
+	// Detect which fields are being changed before updating
 	changedFields := detectChangedFields(&oldAsset, &input)
 
-	updated := false
-	// A sentence a plugin made up goes once no source sends it. Nobody is told, as nothing about the asset changed.
-	fillerGone := input.contributed && input.Description == nil && asset.Description != nil && *asset.Description != "" &&
-		isMadeUp(ContributionFields{Name: asset.Name, Description: asset.Description, Metadata: asset.Metadata})
-	if fillerGone {
-		asset.Description = nil
-		updated = true
-	}
+	updated := fillerGone || copyGone
 	schemaUpdated := false
 
 	if input.Name != nil {
@@ -879,7 +875,7 @@ func (s *service) update(ctx context.Context, repo Repository, asset *Asset, inp
 
 	write := repo.Update
 	switch {
-	case input.UserDescription == nil:
+	case input.UserDescription == nil && !copyGone:
 		write = func(ctx context.Context, asset *Asset) error {
 			return repo.UpdateKeepingWords(ctx, asset, input.Query != nil || input.QueryLanguage != nil)
 		}
@@ -903,6 +899,27 @@ func (s *service) update(ctx context.Context, repo Repository, asset *Asset, inp
 			s.searchChanged(ctx, asset.ID)
 		}
 	}, nil
+}
+
+// droppedDescription takes the description off an asset when none of its writers gives one any more: the one they gave until now, or a sentence a plugin made up. Of such a sentence nobody is told, as nothing about the asset changed, which fillerGone says. copyGone says that a copy of one that an old release put in the place of people's words goes. Other words there stay also when they are the same as the source's, as a person may have typed them.
+func droppedDescription(a *Asset, input *UpdateInput) (fillerGone, copyGone bool) {
+	if !input.contributed {
+		return false, false
+	}
+	isFiller := func(said *string) bool {
+		return said != nil && *said != "" && isMadeUp(ContributionFields{Name: a.Name, Description: said, Metadata: a.Metadata})
+	}
+	if copyGone = isFiller(a.UserDescription); copyGone {
+		a.UserDescription = nil
+	}
+	switch shown := a.Description; {
+	case input.Description != nil || shown == nil || *shown == "":
+	case isFiller(shown):
+		a.Description, fillerGone = nil, true
+	case input.described != nil && *input.described == *shown:
+		input.Description = new("")
+	}
+	return fillerGone, copyGone
 }
 
 // onlyWords reports whether an update sets the description people wrote and nothing else.
@@ -1157,7 +1174,7 @@ func (s *service) AddTag(ctx context.Context, id string, tag string) (*Asset, er
 		return asset, nil
 	}
 
-	updated, err := s.recomputeAfter(ctx, id, true, func(repo Repository) error { return repo.ContributeTag(ctx, id, tag) })
+	updated, err := s.recomputeAfter(ctx, id, true, func(repo Repository) (*string, error) { return nil, repo.ContributeTag(ctx, id, tag) })
 	if errors.Is(err, ErrAssetNotFound) {
 		return nil, err
 	}
@@ -1185,7 +1202,7 @@ func (s *service) RemoveTag(ctx context.Context, assetId string, tag string) (*A
 		return asset, nil
 	}
 
-	updated, err := s.recomputeAfter(ctx, assetId, true, func(repo Repository) error { return repo.WithdrawTag(ctx, assetId, tag) }, tag)
+	updated, err := s.recomputeAfter(ctx, assetId, true, func(repo Repository) (*string, error) { return nil, repo.WithdrawTag(ctx, assetId, tag) }, tag)
 	if err != nil {
 		return nil, fmt.Errorf("failed to remove tag from asset: %w", err)
 	}

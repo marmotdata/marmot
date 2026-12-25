@@ -537,7 +537,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		case StatusUnchanged:
 			// Nothing new to say, but a writer that has never contributed to this asset, such as an owner inheriting the baseline from before owners existed, still has to be recorded as one.
 			touched, err := s.assetService.TouchContribution(ctx, assetID, writer)
-			if err == nil && (!touched || newDays || asset.SaysMore(existingAsset, role, fields)) {
+			if err == nil && (!touched || newDays || asset.SaysMore(existingAsset, role, fields) || s.sentenceLeft(ctx, existingAsset, fields)) {
 				fields.SaidBefore = true
 				assetID, err = s.contribute(ctx, community, assetID, assetMRN, writer, role, fields)
 			}
@@ -1523,6 +1523,15 @@ func (s *service) ListRunEntities(ctx context.Context, runID, entityType, status
 
 // daysAfter parts an asset's hash from that of the days its tests last passed, which are stored but say of no change to it.
 const daysAfter = ":"
+
+// sentenceLeft reports whether an asset still shows a sentence its plugin made up though no source sends it any more, as when the plugin was updated before Marmot.
+func (s *service) sentenceLeft(ctx context.Context, a *asset.Asset, sent asset.ContributionFields) bool {
+	if sent.Description != nil || !asset.ShowsMadeUp(a) {
+		return false
+	}
+	contribs, err := s.assetService.Contributions(ctx, a.ID)
+	return err == nil && asset.MergeContributions(contribs).Description == nil
+}
 
 func (s *service) hashAsset(ast CreateAssetInput) string {
 	metadata, dated := asset.WithoutTestDays(ast.Metadata)

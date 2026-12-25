@@ -236,7 +236,10 @@ func MergeContributions(contribs []Contribution) ContributionFields {
 		if out.Description == nil {
 			var filler *string
 			out.Description, filler = describes(c.Role, f)
-			madeUp = cmp.Or(madeUp, filler)
+			// The sentence of a deleted pipeline is nobody's word, and no run would take it away.
+			if !c.Past {
+				madeUp = cmp.Or(madeUp, filler)
+			}
 		}
 		if out.Schema == nil && len(f.Schema) > 0 {
 			out.Schema = f.Schema
@@ -1173,7 +1176,19 @@ func (s *service) Contribute(ctx context.Context, assetID, writer, role string, 
 		}
 	}
 	said := Contribution{AssetID: assetID, Writer: writer, Role: role, Fields: fields}
-	a, err := s.recomputeAfter(ctx, assetID, skipNotification, func(repo Repository) error { return repo.UpsertContribution(ctx, said) }, gone...)
+	a, err := s.recomputeAfter(ctx, assetID, skipNotification, func(repo Repository) (*string, error) {
+		before, err := repo.ListContributions(ctx, assetID)
+		if err != nil {
+			return nil, err
+		}
+		if err := repo.UpsertContribution(ctx, said); err != nil {
+			return nil, err
+		}
+		if !leavesOutOnlyWhatIsGone(writer) {
+			return nil, nil
+		}
+		return MergeContributions(before).Description, nil
+	}, gone...)
 	if err != nil && !errors.Is(err, ErrAssetNotFound) && !isEdit(writer, fields) {
 		// A source that is new to the asset goes on record all the same, or the asset could be taken for one that no source knows. One that is on record says it again with its next run, which has to see what it said before.
 		contribs, recordErr := s.repo.ListContributions(ctx, assetID)
@@ -1225,6 +1240,10 @@ func (s *service) SQLOnRecord(ctx context.Context, assetIDs []string, writer str
 
 // Withdraw removes a writer's contribution. An asset nobody contributes to any more is deleted, unless people wrote on it: then it stays as its last writer left it. Otherwise it is rewritten from what is left.
 func (s *service) Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error) {
+	before, err := s.repo.ListContributions(ctx, assetID)
+	if err != nil {
+		return Withdrawal{}, err
+	}
 	left, err := s.repo.Withdraw(ctx, assetID, writer, false)
 	if errors.Is(err, ErrNotFound) {
 		return Withdrawal{Alone: true}, nil
@@ -1240,7 +1259,7 @@ func (s *service) Withdraw(ctx context.Context, assetID, writer string) (Withdra
 	if left.Alone {
 		return left, nil
 	}
-	_, err = s.recompute(ctx, assetID, true)
+	_, err = s.recomputeAfter(ctx, assetID, true, func(Repository) (*string, error) { return MergeContributions(before).Description, nil })
 	return left, err
 }
 
@@ -1318,13 +1337,14 @@ func (s *service) DeleteZoneBinding(ctx context.Context, provider, host string) 
 
 // recompute rewrites an asset's writer-owned fields from its contributions. Fields people edit in Marmot itself, such as the user description, are not writer-owned and are left alone. The contributions are read and the asset written while it is held, so whoever writes last has seen what everyone said.
 func (s *service) recompute(ctx context.Context, assetID string, skipNotification bool, gone ...string) (*Asset, error) {
-	return s.recomputeAfter(ctx, assetID, skipNotification, func(Repository) error { return nil }, gone...)
+	return s.recomputeAfter(ctx, assetID, skipNotification, func(Repository) (*string, error) { return nil, nil }, gone...)
 }
 
-// recomputeAfter changes what a writer says about an asset and rewrites the asset from it in one step. Were the asset let go in between, another writer would store the change as its own and nobody would be told of this one.
-func (s *service) recomputeAfter(ctx context.Context, assetID string, skipNotification bool, change func(Repository) error, gone ...string) (*Asset, error) {
+// recomputeAfter changes what a writer says about an asset and rewrites the asset from it in one step. Were the asset let go in between, another writer would store the change as its own and nobody would be told of this one. change returns the description that goes when no writer gives one any more.
+func (s *service) recomputeAfter(ctx context.Context, assetID string, skipNotification bool, change func(Repository) (*string, error), gone ...string) (*Asset, error) {
 	return s.updateHeld(ctx, assetID, func(repo Repository, now *Asset) (UpdateInput, error) {
-		if err := change(repo); err != nil {
+		described, err := change(repo)
+		if err != nil {
 			return UpdateInput{}, err
 		}
 		// The change may have taken SQL off the asset itself, which is no news here.
@@ -1339,6 +1359,9 @@ func (s *service) recomputeAfter(ctx context.Context, assetID string, skipNotifi
 		}
 		input, err := fromContributions(ctx, repo, now, contribs, gone)
 		input.SkipNotification, input.contributed = skipNotification, true
+		if slices.ContainsFunc(contribs, func(c Contribution) bool { return !c.Edited() }) {
+			input.described = described
+		}
 		return input, err
 	})
 }
