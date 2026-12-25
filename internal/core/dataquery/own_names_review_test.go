@@ -109,7 +109,7 @@ func TestReviewTablesToMake(t *testing.T) {
 	letters := []rune("ʼˮʹʺʽʾʿˈˊˋˌՙߴߵꞌꞋǃǀǁǂʻ་ᱸᱹ")
 	random := rand.New(rand.NewPCG(7, 8)) //nolint:gosec // G404: the same ones every time
 	for len(letters) < 700 {
-		if r := rune(128 + random.IntN(0xFFFF-128)); unicode.IsLetter(r) {
+		if r := rune(128 + random.IntN(0xFFFF-128)); unicode.IsLetter(r) { //nolint:gosec // at most 0xFFFF
 			letters = append(letters, r)
 		}
 	}
@@ -124,7 +124,7 @@ func TestReviewTablesToMake(t *testing.T) {
 		}
 		raw, err := json.Marshal(list)
 		require.NoError(t, err)
-		require.NoError(t, os.WriteFile(filepath.Join(out, plugin+".json"), raw, 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(out, plugin+".json"), raw, 0o600)) //nolint:gosec // the folder comes from whoever runs the test
 		t.Logf("%s: %d of %d", plugin, len(list), len(letters))
 	}
 }
