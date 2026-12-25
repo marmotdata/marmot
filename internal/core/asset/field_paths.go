@@ -31,10 +31,11 @@ type Fields struct {
 	List []Field
 	// tops are what the schema tab called the whole of it, such as an Avro record's name, and options what it called each of several options.
 	tops, options []string
-	// records are the names of the fields in each of several Avro records that one schema lists.
+	// records are the names of the fields in each of several Avro records that one schema lists, and the messages of a Protobuf one, whose fields are not read.
 	records map[string][]string
-	// has are the names there are, those that only hold others included, and called the fields by each name they went by.
+	// has are the names there are, those that only hold others included, and called the fields by each name they went by, which starts with those in starts.
 	has    map[string]bool
+	starts map[string]bool
 	called map[string][]string
 }
 
@@ -58,6 +59,10 @@ func FieldsOf(key, raw string) Fields {
 	case notJSON != nil:
 		out.tops = []string{"root"}
 		doc = nil
+		out.records = map[string][]string{}
+		for _, m := range message.FindAllStringSubmatch(raw, -1) {
+			out.records[m[1]] = nil
+		}
 		if yaml.Unmarshal([]byte(raw), &doc) != nil {
 			break
 		}
@@ -79,9 +84,12 @@ func (f *Fields) read(doc any) {
 	r := newFieldReader(doc)
 	r.define(doc)
 	r.document(doc)
-	f.List, f.records = r.fields, r.records
+	f.List = r.fields
+	if r.records != nil {
+		f.records = r.records
+	}
 	f.options = r.options(doc)
-	if !r.full() {
+	if !r.full() && !r.cut {
 		return
 	}
 	known := map[string]bool{}
@@ -102,12 +110,19 @@ func (f *Fields) read(doc any) {
 }
 
 func (f *Fields) index() {
-	f.has, f.called = map[string]bool{WholeSchema: true}, map[string][]string{}
+	f.has, f.starts, f.called = map[string]bool{WholeSchema: true}, map[string]bool{}, map[string][]string{}
 	call := func(name string, as ...string) {
 		for _, a := range as {
 			for _, a := range []string{a, strings.TrimSpace(a)} {
-				if !slices.Contains(f.called[a], name) {
-					f.called[a] = append(f.called[a], name)
+				if slices.Contains(f.called[a], name) {
+					continue
+				}
+				f.called[a] = append(f.called[a], name)
+				f.starts[a] = true
+				for i := range a {
+					if a[i] == '.' {
+						f.starts[a[:i]] = true
+					}
 				}
 			}
 		}
@@ -127,7 +142,7 @@ func (f *Fields) index() {
 	}
 }
 
-// Whole are the names of all the fields in what name stands for when that is the whole schema or one of the records it lists.
+// Whole are the names of all the fields in what name stands for when that is the whole schema or one of its records.
 func (f Fields) Whole(name string) (in []string, ok bool) {
 	if name != WholeSchema {
 		in, ok = f.records[name]
@@ -182,23 +197,24 @@ func (r *fieldReader) document(doc any) {
 
 // topsOf are the names of the rows that stood for a whole document in the schema tab.
 func topsOf(doc any) []string {
+	d, ok := doc.(map[string]any)
+	if !ok {
+		return nil
+	}
+	if name := firstText(d, "name"); name != "" && d["fields"] != nil {
+		return []string{lastPart(name)}
+	}
+	for _, key := range []string{"anyOf", "oneOf", "allOf", "not"} {
+		if d[key] != nil {
+			return []string{"root"}
+		}
+	}
 	var out []string
-	switch d := doc.(type) {
-	case map[string]any:
-		if name := firstText(d, "name"); name != "" && d["fields"] != nil {
-			return []string{lastPart(name)}
-		}
-		for _, key := range []string{"anyOf", "oneOf", "allOf", "not"} {
-			if d[key] != nil {
-				return []string{"root"}
-			}
-		}
-		if d["properties"] == nil && d["columns"] == nil {
-			out = append(out, "root")
-		}
-		if inner, ok := d["schema"].(map[string]any); ok && firstText(d, "schemaFormat") != "" {
-			out = append(out, topsOf(inner)...)
-		}
+	if d["properties"] == nil && d["columns"] == nil {
+		out = append(out, "root")
+	}
+	if inner, ok := d["schema"].(map[string]any); ok && firstText(d, "schemaFormat") != "" {
+		out = append(out, topsOf(inner)...)
 	}
 	return out
 }
@@ -271,12 +287,8 @@ func (r *fieldReader) saying(node map[string]any) []map[string]any {
 
 func last(list []map[string]any) map[string]any { return list[len(list)-1] }
 
+// message is one of a Protobuf schema, whose fields are not read here.
 var message = regexp.MustCompile(`\bmessage\s+(\w+)\s*\{`)
-
-// IsMessage reports whether name is that of a message in a Protobuf schema, whose fields are not read here.
-func IsMessage(raw, name string) bool {
-	return slices.ContainsFunc(message.FindAllStringSubmatch(raw, -1), func(m []string) bool { return m[1] == name })
-}
 
 // unnamed is how the schema tab called one of several options that has no title.
 var unnamed = regexp.MustCompile(`^Option \d+$`)
@@ -311,11 +323,14 @@ func (f Fields) Meant(path string, old bool) []string {
 			rest = append(rest, under)
 		}
 	}
-	if len(found) > 0 {
+	if len(found) > 0 && !old {
 		return slices.Sorted(maps.Keys(found))
 	}
 	// A list of what a reference leads to had a row of its own, called after the list, and so had each option
 	for _, twice := range []bool{false, true} {
+		if twice && len(found) > 0 {
+			break
+		}
 		longest := 0
 		for i, path := range rest {
 			for _, kept := range f.without(path, twice) {
@@ -332,9 +347,6 @@ func (f Fields) Meant(path string, old bool) []string {
 				}
 				take(names)
 			}
-		}
-		if len(found) > 0 {
-			break
 		}
 	}
 	return slices.Sorted(maps.Keys(found))
@@ -356,7 +368,9 @@ func (f Fields) without(path string, twice bool) [][]string {
 		}
 		part, after, _ := strings.Cut(rest, ".")
 		name := FieldPath(part)
-		look(after, append(slices.Clip(kept), name))
+		if more := append(slices.Clip(kept), name); f.starts[strings.Join(more, ".")] {
+			look(after, more)
+		}
 		if unnamed.MatchString(name) || len(kept) > 0 && kept[len(kept)-1] == name && (twice || name != part) {
 			look(after, kept)
 		}

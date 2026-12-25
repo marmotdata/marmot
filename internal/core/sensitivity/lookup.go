@@ -88,6 +88,7 @@ func Describe(a *asset.Asset, terms []asset.AssetTerm, marks []assetdetail.Field
 	for _, t := range terms {
 		out.Terms = append(out.Terms, t.TermName)
 	}
+	reach := &reaching{asset: out, schema: a.Schema, fields: map[string]asset.Fields{}}
 	for _, m := range marks {
 		c := Column{Name: m.Path}
 		if m.PII {
@@ -101,31 +102,55 @@ func Describe(a *asset.Asset, terms []asset.AssetTerm, marks []assetdetail.Field
 		}
 		out.Marked = append(out.Marked, c)
 		if markedSo(c) {
-			out.alsoMark(a.Schema, m)
+			reach.mark(m)
 		}
 	}
 	return &judged([]Asset{*out})[0]
 }
 
-// alsoMark marks what else a sensitive mark may be on: every field of a schema that is marked as a whole, or the whole asset when its fields cannot be read, and every field of the same last name when the asset has none of the mark's own.
-func (a *Asset) alsoMark(schema map[string]string, m assetdetail.FieldAnnotation) {
-	mark := func(name string) { a.Marked = append(a.Marked, Column{Name: name, Labels: []string{"pii"}}) }
-	in, whole := asset.FieldsOf(m.Schema, schema[m.Schema]).Whole(m.Path)
-	if whole || asset.IsMessage(schema[m.Schema], m.Path) {
+// reaching finds what else the sensitive marks on an asset may be on, with each schema and the names of the columns read once.
+type reaching struct {
+	asset  *Asset
+	schema map[string]string
+	fields map[string]asset.Fields
+	// listed are the names of the columns and ending those with the same last part, both without case.
+	listed map[string]bool
+	ending map[string][]string
+}
+
+// mark marks what else a sensitive mark may be on: every field of a schema that is marked as a whole, or the whole asset when its fields cannot be read, and every field of the same last name when the asset has none of the mark's own.
+func (r *reaching) mark(m assetdetail.FieldAnnotation) {
+	mark := func(name string) {
+		r.asset.Marked = append(r.asset.Marked, Column{Name: name, Labels: []string{"pii"}})
+	}
+	fields, read := r.fields[m.Schema]
+	if !read {
+		fields = asset.FieldsOf(m.Schema, r.schema[m.Schema])
+		r.fields[m.Schema] = fields
+	}
+	if in, whole := fields.Whole(m.Path); whole {
 		for _, name := range in {
 			mark(name)
 		}
 		if len(in) == 0 {
-			a.Tags = append(slices.Clone(a.Tags), "pii")
+			r.asset.Tags = append(slices.Clone(r.asset.Tags), "pii")
 		}
 		return
 	}
-	name := asset.FieldPath(m.Path)
-	if slices.ContainsFunc(a.Columns, func(c Column) bool { return strings.EqualFold(asset.FieldPath(c.Name), name) }) || a.insideOpaque(name) {
-		return
+	if r.listed == nil {
+		r.listed, r.ending = map[string]bool{}, map[string][]string{}
+		for _, c := range r.asset.Columns {
+			name := asset.FieldPath(c.Name)
+			if low := strings.ToLower(name); !r.listed[low] {
+				r.listed[low] = true
+				r.ending[lastPart(low)] = append(r.ending[lastPart(low)], name)
+			}
+		}
 	}
-	for _, c := range a.Columns {
-		if other := asset.FieldPath(c.Name); strings.EqualFold(lastPart(other), lastPart(name)) {
+	name := asset.FieldPath(m.Path)
+	low := strings.ToLower(name)
+	if same := r.ending[lastPart(low)]; !r.listed[low] && len(same) > 0 && !r.asset.insideOpaque(name) {
+		for _, other := range same {
 			mark(other)
 		}
 	}

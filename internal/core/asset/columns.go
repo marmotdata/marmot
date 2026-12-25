@@ -189,6 +189,8 @@ type fieldReader struct {
 	was    map[string]string
 	// records are the names of the fields in each record of a document that lists several.
 	records map[string][]string
+	// cut is whether something was too deep to be read.
+	cut bool
 }
 
 type visit struct {
@@ -232,7 +234,11 @@ func (r *fieldReader) full() bool {
 }
 
 // tooDeep reports whether a type may be one that refers to itself. What is read as written ends by itself.
-func (r *fieldReader) tooDeep(depth int) bool { return !r.plain && depth > maxSchemaDepth }
+func (r *fieldReader) tooDeep(depth int) bool {
+	deep := !r.plain && depth > maxSchemaDepth
+	r.cut = r.cut || deep
+	return deep
+}
 
 // add keeps a column whose own name is the last part of its name after above. said are the parts of the document that describe it.
 func (r *fieldReader) add(c SchemaColumn, above string, inside any, depth int, said ...map[string]any) {

@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 func (m *marked) paths(key string) (out []string) {
@@ -149,4 +151,48 @@ func TestMarksOfMergedAssets(t *testing.T) {
 	assert.Contains(t, *l[1].Description, "new words")
 	assert.True(t, m.held("theme"))
 	assert.False(t, m.held("lang"))
+}
+
+func TestManySensitiveMarksAreJudgedFast(t *testing.T) {
+	var cols []string
+	var marks []assetdetail.FieldAnnotation
+	for i := range 1000 {
+		cols = append(cols, fmt.Sprintf(`{"column_name":"col_%04d","data_type":"text"}`, i))
+		marks = append(marks, assetdetail.FieldAnnotation{Schema: "columns", Path: fmt.Sprintf("col_%04d", i), PII: true})
+	}
+	start := time.Now()
+	sensitivity.Describe(&asset.Asset{Schema: map[string]string{"columns": "[" + strings.Join(cols, ",") + "]"}}, nil, marks)
+	assert.Less(t, time.Since(start), time.Second)
+}
+
+func TestAnOlderMarkFarDownInOptionalObjects(t *testing.T) {
+	m := newMarked(t)
+	s, name, old := `{"type":"object","properties":{"theme":{"type":"string"}}}`, "theme", "theme"
+	for i := range 10 {
+		s = fmt.Sprintf(`{"type":"object","properties":{"f%d":{"anyOf":[%s,{"type":"null"}]}}}`, i, s)
+		name, old = fmt.Sprintf("f%d.", i)+name, fmt.Sprintf("f%d.Option 1.", i)+old
+	}
+	m.with(map[string]string{"json_schema": s})
+	m.before("json_schema", old)
+	assert.True(t, m.held(name))
+	assert.Equal(t, []string{name}, m.paths("json_schema"))
+}
+
+func TestAnOlderMarkUnderAnOptionNamedAsAField(t *testing.T) {
+	m := newMarked(t)
+	m.with(map[string]string{"json_schema": `{"type":"object","properties":{"prefs":{"anyOf":[` + shadesObject + `,"title":"tier"},{"type":"object","properties":{"tier":` + shadesObject + `}}}]}}}`})
+	m.before("json_schema", "prefs.tier.theme")
+	assert.True(t, m.held("prefs.tier.theme"))
+	assert.True(t, m.held("prefs.theme"), "of the option called tier")
+	assert.False(t, m.held("prefs.lang"))
+}
+
+func TestAMarkOnARecordWithANamespace(t *testing.T) {
+	m := newMarked(t)
+	m.with(map[string]string{"value": `[{"type":"record","name":"A","namespace":"com.x","fields":[{"name":"theme","type":"string"}]},{"type":"record","name":"com.y.B","fields":[{"name":"lang","type":"string"}]}]`})
+	code, stored := m.set("value", "com.y.B", true)
+	require.Equal(t, 200, code)
+	assert.Equal(t, []string{"com.y.B"}, stored)
+	assert.True(t, m.held("lang"))
+	assert.False(t, m.held("theme"))
 }
