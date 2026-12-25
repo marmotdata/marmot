@@ -111,3 +111,20 @@ func TestPersonalColumnsWhoseNamesDifferInCaseAlone(t *testing.T) {
 	t.Log(time.Since(start))
 	assert.Less(t, time.Since(start), 3*time.Second)
 }
+
+func TestAHeldColumnWithAnotherMarkerIsStillToldToBeHeld(t *testing.T) {
+	a := &asset.Asset{Schema: map[string]string{"columns": `[{"column_name":"settings.theme"},{"column_name":"lang"}]`}}
+	certified := assetdetail.FieldAnnotation{Schema: "columns", Path: "settings.theme", Certified: true}
+	for name, mark := range map[string]assetdetail.FieldAnnotation{
+		"a mark on a field that is gone": {Schema: "columns", Path: "old.theme", PII: true},
+		"a mark on the whole schema":     {Schema: "columns", Path: asset.WholeSchema, PII: true},
+	} {
+		got := said(personalColumns(a, []assetdetail.FieldAnnotation{mark, certified}))
+		assert.Equal(t, "field", got["settings.theme"], name)
+		assert.True(t, sensitivity.Describe(a, nil, []assetdetail.FieldAnnotation{mark, certified}).ColumnHeld("settings.theme"), name)
+		certified.PII = true
+		assert.NotContains(t, said(personalColumns(a, []assetdetail.FieldAnnotation{mark, certified})), "settings.theme", "its own mark is somebody's to take back")
+		certified.PII = false
+	}
+	assert.Empty(t, personalColumns(a, []assetdetail.FieldAnnotation{certified}))
+}

@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -72,10 +73,9 @@ func personalColumns(a *asset.Asset, marks []assetdetail.FieldAnnotation) []Pers
 	// A mark on the whole schema, or on a field that is gone, holds others beside those that somebody marked
 	reached := map[string]bool{}
 	for _, c := range about.Marked {
-		reached[strings.ToLower(clean(c.Name))] = true
-	}
-	for _, m := range marks {
-		delete(reached, strings.ToLower(clean(m.Path)))
+		if key := strings.ToLower(clean(c.Name)); slices.Contains(c.Labels, "pii") && !marked[key] {
+			reached[key] = true
+		}
 	}
 
 	around := map[string]bool{}
