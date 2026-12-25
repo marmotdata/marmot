@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
@@ -41,25 +42,38 @@ type checked struct {
 	database string
 }
 
-// checkStatement runs the lexical gate and returns the statement without a trailing semicolon. A character may be written as \u0027 anywhere in a statement, so one that stands for a character the gate looks at must pass that way too, unless it then leaves something open.
+// maxStatement is the longest statement in bytes, far more than people write.
+const maxStatement = 100_000
+
+// checkStatement runs the lexical gate and returns the statement without the semicolons after it. Neo4j first replaces every character written by its number, as in \u0027, anywhere in a statement, so the text with those replaced must pass as well, and it is the one that names the database.
 func checkStatement(cypher string) (*checked, error) {
+	if len(cypher) > maxStatement {
+		return nil, fmt.Errorf("the statement is %d bytes long and Marmot runs none longer than %d", len(cypher), maxStatement)
+	}
 	out, err := checkText(cypher)
 	if err != nil {
 		return nil, err
 	}
-	if plain := escaped.ReplaceAllStringFunc(cypher, func(m string) string {
+	plain := escaped.ReplaceAllStringFunc(cypher, func(m string) string {
+		if len(m) < len(`\u0027`) {
+			return m
+		}
 		n, _ := strconv.ParseUint(m[len(m)-4:], 16, 16)
 		return string(rune(n))
-	}); plain != cypher {
-		if _, err := checkText(plain); err != nil && !errors.Is(err, errOpen) {
-			return nil, err
-		}
+	})
+	if plain == cypher {
+		return out, nil
 	}
+	read, err := checkText(plain)
+	if err != nil {
+		return nil, err
+	}
+	out.database = read.database
 	return out, nil
 }
 
-// escaped is a character by its number.
-var escaped = regexp.MustCompile(`\\u+[0-9A-Fa-f]{4}`)
+// escaped is a character by its number, or a backslash with the character it escapes, which begins no number.
+var escaped = regexp.MustCompile(`(?s)\\(?:u+[0-9A-Fa-f]{4}|.)`)
 
 func checkText(cypher string) (*checked, error) {
 	words, err := syntax.read(cypher)
@@ -89,6 +103,10 @@ func checkText(cypher string) (*checked, error) {
 		}
 	}
 
+	if function := words.refusedFunction(cypher); function != "" {
+		return nil, fmt.Errorf("%w: the function %s is not allowed, only Neo4j's own and those of APOC that just compute are", errReadOnly, function)
+	}
+
 	out := &checked{cypher: strings.TrimSpace(cypher[:end])}
 	if uses > 0 {
 		if uses > 1 || !words.at(0).is("use") {
@@ -108,6 +126,71 @@ func (words sqlWords) isProperty(i int) bool {
 		return false
 	}
 	return before.sign("$") || before.sign(".") && (number.to != before.from || number.kind != kindNumber && !number.glued)
+}
+
+// ownNamespaces are those of Neo4j's own functions. Those of genai are not among them, because they send text to a provider outside.
+var ownNamespaces = setOf("coll date datetime db duration graph localdatetime localtime point string time uuid vector")
+
+// apocNamespaces are those whose functions only work with what they are given.
+var apocNamespaces = setOf("agg any bitwise coll convert data date diff hashing json label map math node nodes number path rel schema scoring temporal text util")
+
+// apocFunctions are functions of APOC that are allowed though the rest of their namespace is not, or the other way round: the refused ones run a text or read nodes that no plan names.
+var apocFunctions = map[string]bool{
+	"version": true, "create.uuid": true, "create.uuidbase64": true, "create.uuidbase64tohex": true, "create.uuidhextobase64": true,
+	"create.vnode": true, "create.vrelationship": true, "create.virtual.fromnode": true,
+	"meta.cypher.type": true, "meta.cypher.types": true, "meta.cypher.istype": true,
+	"agg.row": false, "map.fromnodes": false, "hashing.fingerprintgraph": false,
+}
+
+func setOf(names string) map[string]bool {
+	out := map[string]bool{}
+	for _, n := range strings.Fields(names) {
+		out[n] = true
+	}
+	return out
+}
+
+// refusedFunction is the first function called that may do more than compute, or empty. One without a namespace is Neo4j's own, as nobody else can add one there.
+func (words sqlWords) refusedFunction(cypher string) string {
+	named := func(w sqlWord) bool { return w.kind == kindWord || w.kind == kindName }
+	for i := range words {
+		if !words[i].sign("(") || !named(words.at(i-1)) {
+			continue
+		}
+		from := i - 1
+		for words.at(from-1).sign(".") && named(words.at(from-2)) {
+			from -= 2
+		}
+		// The procedures have a check of their own
+		if words.at(from - 1).is("call") {
+			continue
+		}
+		name, glued := "", false
+		for at := from; at < i; at += 2 {
+			name += "." + strings.Trim(cypher[words[at].from:words[at].to], "`")
+			glued = glued || words[at].glued
+		}
+		if name = name[1:]; strings.Contains(name, ".") && (glued || !computes(name)) {
+			return name
+		}
+	}
+	return ""
+}
+
+// computes reports whether a function with a namespace only works with what it is given. A name with other letters than ASCII ones is none of those that do.
+func computes(function string) bool {
+	if strings.ContainsFunc(function, func(r rune) bool { return r >= utf8.RuneSelf }) {
+		return false
+	}
+	namespace, name, _ := strings.Cut(strings.ToLower(function), ".")
+	if namespace != "apoc" {
+		return ownNamespaces[namespace]
+	}
+	if allowed, known := apocFunctions[name]; known {
+		return allowed
+	}
+	namespace, _, deeper := strings.Cut(name, ".")
+	return deeper && apocNamespaces[namespace]
 }
 
 // procedure is the name of the procedure that begins at i, in small letters, or empty where that is not certain.

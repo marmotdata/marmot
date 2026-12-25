@@ -214,6 +214,8 @@ func TestWhereCommentsAndStringsEnd(t *testing.T) {
 		"MATCH (n) // a\rDELETE n",
 		`MATCH (n) WHERE n.a = '\u0027 DELETE n //' RETURN n`,
 		`MATCH (n) \u0044ELETE n`,
+		// For Neo4j the string ends at the \u0027
+		`MATCH (n) WHERE n.a = 'it\u0027s' RETURN n`,
 		`MATCH (n) F\u0131NISH`,
 		"MATCH (n) WHERE n.a = 1.5e3DELETE n",
 		"MATCH (n) WHERE n.a = 0x1DELETE n",
@@ -230,7 +232,6 @@ func TestWhereCommentsAndStringsEnd(t *testing.T) {
 		assert.Error(t, err, s)
 	}
 	for _, s := range []string{
-		`MATCH (n) WHERE n.a = 'it\u0027s' RETURN n`,
 		`MATCH (n) WHERE n.a CONTAINS '\u00B0' RETURN n`,
 		"MATCH (n) // delete\r\nRETURN n",
 		"MATCH (n) WHERE n.a1.set > 1.5e3 AND n.delete = $remove RETURN n.create_date, n.settings",
@@ -247,7 +248,7 @@ func TestEveryVariationIsRefused(t *testing.T) {
 		_, err := checkStatement(s)
 		return err != nil
 	}
-	refusesEveryVariation(t, syntax, refused, "create ( n )", "match ( n ) detach delete n", "match ( n ) where n . a = # delete n", "match ( n ) set n . a = #", "match ( n ) where n . a = 'it\\'s' remove n . b", "match ( n ) return n ; match ( m ) return m", "call {apoc} . {create} . {node} ( # )", "call db . {createLabel} ( 'a' )", "match ( n ) use other return n", "show users", "load csv from 'a' as b return b")
+	refusesEveryVariation(t, syntax, refused, "create ( n )", "match ( n ) detach delete n", "match ( n ) where n . a = # delete n", "match ( n ) set n . a = #", "match ( n ) where n . a = 'it\\'s' remove n . b", "match ( n ) return n ; match ( m ) return m", "call {apoc} . {create} . {node} ( # )", "call db . {createLabel} ( 'a' )", "match ( n ) use other return n", "return {apoc} . {cypher} . {runFirstColumnSingle} ( 'a' )", "show users", "load csv from 'a' as b return b")
 	// Cypher has other comments than SQL
 	refusesNothingEveryday(t, func(s string) bool { return refused(strings.ReplaceAll(s, "--", "//")) }, "MATCH (a)-[:KNOWS*1..3]->(b) RETURN a.name, b {.name, .age}", "MATCH (n) RETURN [x IN range(1, 10) WHERE x % 2 = 0 | x ^ 2]")
 }
@@ -263,4 +264,44 @@ func TestDatabaseThatUseNames(t *testing.T) {
 		_, err := checkStatement(statement)
 		assert.ErrorIs(t, err, errReadOnly, statement)
 	}
+}
+
+func TestOnlyFunctionsThatComputeAreAllowed(t *testing.T) {
+	for _, call := range []string{
+		"count(n)", "date.truncate('month', n.at)", "datetime.fromEpochMillis(1)", "Point.Distance(a, b)", "duration.between(a, b)", "vector.similarity.cosine(a, b)", "coll.sort(a)", "string.join(a, ',')",
+		"apoc.text.join(a, ',')", "apoc.coll.toSet(a)", "apoc.map.merge(a, b)", "apoc.date.format(1)", "apoc.convert.toJson(n)", "apoc.number.exact.add('1', '2')", "apoc.meta.cypher.type(a)", "apoc.version()", "apoc.create.uuid()", "apoc . text . join(a, ',')",
+		"\u00a0apoc.text.join(a, ',')", "[1, 2][0..size(a)]", "a[b..size(a)]", "n.kind IN (['a'])", "n.a1.b + (1)",
+	} {
+		_, err := checkStatement("MATCH (n) RETURN " + call)
+		assert.NoError(t, err, call)
+	}
+	for call, named := range map[string]string{
+		"apoc.cypher.runFirstColumnSingle('LOAD CSV FROM \"file:///a\" AS l RETURN l', {})": "apoc.cypher.runFirstColumnSingle",
+		"apoc.cypher.runFirstColumnMany('RETURN 1', {})":                                    "apoc.cypher.runFirstColumnMany",
+		"APOC . `cypher` /* a */ . runFirstColumnSingle ('RETURN 1', {})":                   "APOC.cypher.runFirstColumnSingle",
+		"`apoc.cypher`.runFirstColumnSingle('RETURN 1', {})":                                "apoc.cypher.runFirstColumnSingle",
+		"`apoc.cypher.runFirstColumnSingle`('RETURN 1', {})":                                "apoc.cypher.runFirstColumnSingle",
+		"[1..apoc.cypher.runFirstColumnSingle('RETURN 1', {})]":                             "apoc.cypher.runFirstColumnSingle",
+		"apoc.agg.row(a, 'b')":              "apoc.agg.row",
+		"apoc.map.fromNodes('A', 'b')":      "apoc.map.fromNodes",
+		"apoc.hashing.fingerprintGraph()":   "apoc.hashing.fingerprintGraph",
+		"apoc.static.get('a')":              "apoc.static.get",
+		"apoc.custom('a')":                  "apoc.custom",
+		"genai.vector.encode('a', 'b', {})": "genai.vector.encode",
+		"custom.mine('a')":                  "custom.mine",
+		"date.truncate(shop.other(1))":      "shop.other",
+	} {
+		_, err := checkStatement("MATCH (n) RETURN " + call)
+		assert.ErrorIs(t, err, errReadOnly, call)
+		assert.ErrorContains(t, err, "the function "+named+" is not allowed", call)
+	}
+	_, err := checkStatement(`RETURN apoc.\u0063ypher.runFirstColumnSingle('RETURN 1', {})`)
+	assert.ErrorIs(t, err, errReadOnly)
+}
+
+func TestALongStatementIsRefused(t *testing.T) {
+	_, err := checkStatement("RETURN '" + strings.Repeat("a", maxStatement-9) + "'")
+	assert.NoError(t, err)
+	_, err = checkStatement("RETURN '" + strings.Repeat("a", maxStatement) + "'")
+	assert.ErrorContains(t, err, "none longer than")
 }

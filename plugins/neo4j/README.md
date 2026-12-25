@@ -26,7 +26,7 @@ On Community, which has no roles, use a user that can read the databases you cat
 
 ## Data queries
 
-Queries run in a read transaction on a read session, so the server refuses any write. Before that, statements that create, merge, set, remove or delete, load CSV, or call procedures other than the schema procedures (`db.labels`, `db.relationshipTypes`, `db.propertyKeys` and `db.schema.*`) are refused, and Neo4j's own plan must call the statement read-only. A leading `USE` picks the database; otherwise queries run on `query_database`, or the user's home database. Each transaction's metadata names the Marmot user who ran it, as shown by `SHOW TRANSACTIONS`.
+Queries run in a read transaction on a read session, so the server refuses any write. Before that, statements that create, merge, set, remove or delete, load CSV, or call procedures other than the schema procedures (`db.labels`, `db.relationshipTypes`, `db.propertyKeys` and `db.schema.*`) are refused, and Neo4j's own plan must call the statement read-only. Neo4j's own functions can be used, and those of APOC that only compute, such as `apoc.text.*`, `apoc.coll.*` and `apoc.date.*`. Other APOC functions, `genai.*` and functions from other plugins or of your own are refused, because they can run a statement of their own. A leading `USE` picks the database; otherwise queries run on `query_database`, or the user's home database. Each transaction's metadata names the Marmot user who ran it, as shown by `SHOW TRANSACTIONS`.
 
 ## Naming
 
