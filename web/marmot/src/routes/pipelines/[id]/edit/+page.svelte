@@ -20,6 +20,7 @@
 	import ScheduleFields from '#components/runs/ScheduleFields.svelte';
 	import AllowanceConfirm from '#components/runs/AllowanceConfirm.svelte';
 	import { AllowanceGate } from '#components/runs/allowanceGate.svelte.ts';
+	import { ConnectionAnswer } from '#components/runs/connectionAnswer.svelte.ts';
 	import { installPlugin } from '#lib/plugins/api.ts';
 	import {
 		AWS_PLUGINS,
@@ -36,7 +37,6 @@
 		openConfig,
 		testConnection,
 		type ConfigObject,
-		type ConnectionTestResult,
 		type EditedConfig,
 		type Pipeline,
 		type PluginInfo
@@ -62,10 +62,12 @@
 	let nameError = $state('');
 	let description = $state('');
 	let owner = $state<Owner | null>(null);
-	let connectionTest = $state<ConnectionTestResult | null>(null);
-	let testError = $state('');
-	let testing = $state(false);
 	let config = $state<EditConfig>({});
+	const answer = new ConnectionAnswer(
+		() => pluginId,
+		() => config
+	);
+	let testing = $derived(answer.running);
 	// The settings as they were saved and first shown, and the fields edited since: what nobody touched is not sent as a choice
 	let opened = $state.raw<EditedConfig>({ saved: {}, shown: {} });
 	let touched = $state<string[]>([]);
@@ -203,22 +205,20 @@
 			delete next[path];
 			fieldErrors = next;
 		}
-		connectionTest = null;
-		testError = '';
 		detectSourceType(plugin?.config_spec, config);
 	}
 
 	// The pipeline's id goes with the test so secrets shown masked are tried with their stored values
 	async function runConnectionTest(trusting = false) {
 		if (!plugin) return;
-		testing = true;
+		const asked = answer.ask();
 		// Trusting keeps the certificate on the page until its test answers, so the button pressed does not vanish
-		if (!trusting) connectionTest = null;
-		testError = '';
+		if (!trusting) answer.clear();
 		error = '';
 		try {
 			const tested = toSend();
-			const res = await testConnection(pluginId, tested, pipelineId);
+			const res = await testConnection(pluginId, tested, pipelineId, asked.signal);
+			if (!answer.belongs(asked)) return;
 			if (!res.valid && res.errors?.length) {
 				const errors: Record<string, string> = {};
 				for (const e of res.errors) errors[e.field] = e.message;
@@ -226,17 +226,21 @@
 				focusField(res.errors[0].field);
 				await tick();
 				const unshown = unshownErrors(res.errors, plugin?.config_spec);
-				connectionTest = null;
-				testError = unshown.length
-					? m.pipelines_test_invalid_unshown({ details: unshown.join(' ') })
-					: m.pipelines_test_invalid();
+				answer.give(
+					asked,
+					null,
+					unshown.length
+						? m.pipelines_test_invalid_unshown({ details: unshown.join(' ') })
+						: m.pipelines_test_invalid()
+				);
 				return;
 			}
-			connectionTest = trustedHere.show(res.result, tested, pluginId);
+			answer.give(asked, trustedHere.show(res.result, tested, pluginId));
 		} catch (e) {
-			testError = e instanceof Error ? e.message : m.pipelines_test_error();
+			if (!answer.belongs(asked)) return;
+			answer.give(asked, null, e instanceof Error ? e.message : m.pipelines_test_error());
 		} finally {
-			testing = false;
+			answer.end(asked);
 		}
 	}
 
@@ -245,11 +249,11 @@
 	// One press trusts a certificate nobody vouched for before. The test that follows must meet the same one, and nothing is kept until the pipeline is saved
 	function trustCertificate(fingerprint: string) {
 		if (testing) return;
-		const shown = connectionTest;
+		const { shown } = answer;
 		trustedHere.trust(fingerprint, pluginId);
 		config[CERTIFICATE_FIELD] = fingerprint;
 		onConfigEdit(CERTIFICATE_FIELD);
-		connectionTest = shown;
+		answer.keep(shown);
 		runConnectionTest(true);
 	}
 
@@ -442,8 +446,8 @@
 						<mm-section heading={m.pipelines_step_configure()}>
 							<div class="mm-stack" style="--mm-gap: var(--space-6)">
 								<ConnectionTestCallout
-									result={connectionTest}
-									error={testError}
+									result={answer.result}
+									error={answer.error}
 									spec={plugin?.config_spec}
 									ongoto={focusField}
 									certificateField={certificateField(plugin?.config_spec, config)}

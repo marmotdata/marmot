@@ -25,6 +25,7 @@
 	import ScheduleFields from '#components/runs/ScheduleFields.svelte';
 	import AllowanceConfirm from '#components/runs/AllowanceConfirm.svelte';
 	import { AllowanceGate } from '#components/runs/allowanceGate.svelte.ts';
+	import { ConnectionAnswer } from '#components/runs/connectionAnswer.svelte.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import TierBadge from '#components/settings/plugins/TierBadge.svelte';
 	import { communityOwner, isCommunityId, listCommunity } from '#lib/plugins/community.ts';
@@ -47,7 +48,6 @@
 		testConnection,
 		type ConfigField,
 		type ConfigObject,
-		type ConnectionTestResult,
 		type LessSafeSetting,
 		type Pipeline,
 		type PluginInfo
@@ -156,10 +156,6 @@
 	let link: URLSearchParams | null = null;
 	// Set when the plugin would query a database it presets, which a link's source may not have
 	let databaseWanted = $state(false);
-	// The last connection test, cleared whenever the settings change so it never describes other settings
-	let connectionTest = $state<ConnectionTestResult | null>(null);
-	let testError = $state('');
-	let testing = $state(false);
 
 	// A community plugin's private endpoints and local paths are allowed once, when the pipeline is created
 	const gate = new AllowanceGate();
@@ -289,8 +285,7 @@
 		};
 		fieldErrors = {};
 		configValidated = false;
-		connectionTest = null;
-		testError = '';
+		answer.clear();
 		awsStatus = null;
 		error = '';
 
@@ -448,6 +443,12 @@
 		lessSafe = null;
 	}
 
+	const answer = new ConnectionAnswer(
+		() => selectedPluginId,
+		() => config
+	);
+	let testing = $derived(answer.running);
+
 	function onConfigEdit(path: string) {
 		if (lessSafe?.setting === path) lessSafe = null;
 		else if (lessSafe && lessSafe.at !== whereTo()) takeBackLessSafe();
@@ -457,8 +458,6 @@
 			fieldErrors = next;
 		}
 		configValidated = false;
-		connectionTest = null;
-		testError = '';
 		gate.reset();
 		detectSourceType(selectedPlugin?.config_spec, config);
 	}
@@ -468,11 +467,10 @@
 		// Where the pipeline is about to be created it is the same short look as before creating one
 		const creates = step === 'schedule';
 		const here = onStep.signal;
-		testing = true;
+		const asked = answer.ask();
 		checking = creates;
 		// Trusting keeps the certificate on the page until its test answers, so the button pressed does not vanish
-		if (!trusting) connectionTest = null;
-		testError = '';
+		if (!trusting) answer.clear();
 		error = '';
 		try {
 			const tested = cleanConfigForSubmit(config, selectedPlugin.config_spec ?? []);
@@ -481,9 +479,10 @@
 						selectedPluginId,
 						withoutDetails(selectedPlugin.config_spec, tested),
 						undefined,
-						AbortSignal.timeout(LOOK_WAIT)
+						AbortSignal.any([AbortSignal.timeout(LOOK_WAIT), asked.signal])
 					)
-				: await testConnection(selectedPluginId, tested);
+				: await testConnection(selectedPluginId, tested, undefined, asked.signal);
+			if (!answer.belongs(asked)) return;
 			if (!res.valid && res.errors?.length) {
 				const errors: Record<string, string> = {};
 				for (const e of res.errors) errors[e.field] = e.message;
@@ -491,26 +490,30 @@
 				focusField(res.errors[0].field);
 				await tick();
 				const unshown = unshownErrors(res.errors, selectedPlugin?.config_spec);
-				connectionTest = null;
-				testError = unshown.length
-					? m.pipelines_test_invalid_unshown({ details: unshown.join(' ') })
-					: m.pipelines_test_invalid();
+				answer.give(
+					asked,
+					null,
+					unshown.length
+						? m.pipelines_test_invalid_unshown({ details: unshown.join(' ') })
+						: m.pipelines_test_invalid()
+				);
 				return;
 			}
-			connectionTest = trustedHere.show(res.result, tested, selectedPluginId);
+			answer.give(asked, trustedHere.show(res.result, tested, selectedPluginId));
 		} catch (e) {
+			if (!answer.belongs(asked)) return;
 			if (e instanceof DOMException && e.name === 'TimeoutError')
-				connectionTest = {
+				answer.give(asked, {
 					succeeded: false,
 					timed_out: true,
 					duration_ms: LOOK_WAIT,
 					assets: 0,
 					tables: 0,
 					lineage: 0
-				};
-			else testError = e instanceof Error ? e.message : m.pipelines_test_error();
+				});
+			else answer.give(asked, null, e instanceof Error ? e.message : m.pipelines_test_error());
 		} finally {
-			testing = false;
+			answer.end(asked);
 			if (!here.aborted) checking = false;
 		}
 	}
@@ -520,18 +523,18 @@
 	// One press trusts a certificate nobody vouched for before. The test that follows must meet the same one, and nothing is kept until the pipeline is saved
 	async function trustCertificate(fingerprint: string) {
 		if (testing || saving) return;
-		const shown = connectionTest;
+		const { shown } = answer;
 		trustedHere.trust(fingerprint, selectedPluginId);
 		config[CERTIFICATE_FIELD] = fingerprint;
 		onConfigEdit(CERTIFICATE_FIELD);
-		connectionTest = shown;
+		answer.keep(shown);
 		const here = onStep.signal;
 		await runConnectionTest(true);
 		// Creating the pipeline was waiting for this
 		if (
 			step === 'schedule' &&
 			!here.aborted &&
-			(connectionTest?.succeeded || connectionTest?.timed_out)
+			(answer.result?.succeeded || answer.result?.timed_out)
 		)
 			create();
 	}
@@ -539,23 +542,24 @@
 	// One press gives up the protection the server lacks, for this source only, and tests again
 	async function acceptLessSafe(change: LessSafeSetting) {
 		if (testing || saving) return;
-		const shown = connectionTest;
+		const { shown } = answer;
 		const [holder, name] = holderOf(config, change.setting);
 		const before = holder[name];
 		holder[name] = change.value;
 		onConfigEdit(change.setting);
 		lessSafe = { setting: change.setting, before, at: whereTo() };
-		connectionTest = shown;
+		answer.keep(shown);
 		const here = onStep.signal;
 		await runConnectionTest(true);
 		// It was not that setting, so giving the protection up brought nothing
-		if (connectionTest?.succeeded === false && connectionTest.error === shown?.error) {
+		if (answer.result?.succeeded === false && answer.result.error === shown?.result?.error) {
 			takeBackLessSafe();
+			answer.keep();
 		}
 		if (
 			step === 'schedule' &&
 			!here.aborted &&
-			(connectionTest?.succeeded || connectionTest?.timed_out)
+			(answer.result?.succeeded || answer.result?.timed_out)
 		)
 			create();
 	}
@@ -575,33 +579,32 @@
 
 	// How long creating a pipeline waits for a look at the connection. A server says at once what is certain
 	const LOOK_WAIT = 5_000;
-	// The plugin and settings looked at last, so that creating again does not wait again
-	let lookedAt = '';
 	let checking = $state(false);
 
 	// Shows a certificate nobody vouches for, a server without the encryption asked for or a login turned down before the pipeline is saved, since a saved password would have to be entered again to change that later. It is shown once: creating again goes ahead without it, and so does a server that does not answer
 	async function stopsAtTest(cleaned: ConfigObject): Promise<boolean> {
 		const here = onStep.signal;
-		const looking = JSON.stringify([selectedPluginId, cleaned]);
-		if (connectionTest || testError || looking === lookedAt) return false;
+		if (answer.seen) return false;
+		const asked = answer.ask();
 		checking = true;
 		try {
 			const res = await testConnection(
 				selectedPluginId,
 				withoutDetails(selectedPlugin?.config_spec, cleaned),
 				undefined,
-				AbortSignal.any([AbortSignal.timeout(LOOK_WAIT), here])
+				AbortSignal.any([AbortSignal.timeout(LOOK_WAIT), here, asked.signal])
 			);
 			const result = res.result;
 			if (!result?.certificate && !result?.less_safe && !refusedLogin(result)) return false;
-			connectionTest = trustedHere.show(result, cleaned, selectedPluginId);
+			answer.give(asked, trustedHere.show(result, cleaned, selectedPluginId));
 			return true;
 		} catch {
 			return false;
 		} finally {
+			answer.end(asked);
 			if (!here.aborted) {
 				checking = false;
-				lookedAt = looking;
+				answer.see(asked);
 			}
 		}
 	}
@@ -828,8 +831,8 @@
 
 {#snippet tested()}
 	<ConnectionTestCallout
-		result={connectionTest}
-		error={testError}
+		result={answer.result}
+		error={answer.error}
 		spec={selectedPlugin?.config_spec}
 		ongoto={goToSetting}
 		certificateField={certificateField(selectedPlugin?.config_spec, config)}
@@ -870,16 +873,16 @@
 				value="configure"
 				label={stepLabels.configure}
 				description={index > 2 && configValidated
-					? connectionTest?.succeeded
+					? answer.result?.succeeded
 						? m.pipelines_step_connection_tested()
 						: m.pipelines_step_settings_checked()
 					: ''}
 				error={step === 'configure' &&
 					(Object.keys(fieldErrors).length > 0 ||
-						(connectionTest !== null &&
-							!connectionTest.succeeded &&
-							!connectionTest.timed_out &&
-							(!connectionTest.certificate || connectionTest.certificate.changed)))}
+						(answer.result !== null &&
+							!answer.result.succeeded &&
+							!answer.result.timed_out &&
+							(!answer.result.certificate || answer.result.certificate.changed)))}
 			></mm-step>
 			<mm-step value="schedule" label={stepLabels.schedule}></mm-step>
 		</mm-stepper>
@@ -1092,7 +1095,7 @@
 						{/if}
 					</div>
 				{:else}
-					{#if testError || (connectionTest && !connectionTest.succeeded && !connectionTest.timed_out)}
+					{#if answer.error || (answer.result && !answer.result.succeeded && !answer.result.timed_out)}
 						{@render tested()}
 					{/if}
 					<ScheduleFields
@@ -1152,9 +1155,9 @@
 						<mm-description term={m.pipelines_first_run()}>
 							{m.pipelines_first_run_now()}
 						</mm-description>
-						{#if connectionTest?.succeeded}
+						{#if answer.result?.succeeded}
 							<mm-description term={m.pipelines_tables_visible()}>
-								{formatNumber(connectionTest.tables)}
+								{formatNumber(answer.result.tables)}
 							</mm-description>
 						{/if}
 						{#if queryCapable}

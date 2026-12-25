@@ -1,0 +1,105 @@
+import type { ConfigObject, ConnectionTestResult } from './pipeline.ts';
+
+interface Settings {
+	/** What the source is reached with. */
+	connection: string;
+	/** What is left out of it, which the numbers found depend on. */
+	filter: string;
+}
+
+interface Question {
+	settings: Settings;
+	/** Ends once the settings are no longer those asked about. */
+	signal: AbortSignal;
+}
+
+/** What a connection test said. It belongs to the settings it was asked for, so it is there only while the form holds exactly those. */
+export class ConnectionAnswer {
+	#now: () => Settings;
+	#given = $state.raw<{
+		settings: Settings;
+		result: ConnectionTestResult | null;
+		error: string;
+	} | null>(null);
+	#running = $state.raw<{ question: Question; stop: AbortController } | null>(null);
+	#seen = '';
+
+	/** To be made as a component starts, as it watches the settings from then on. */
+	constructor(pluginId: () => string, config: () => ConfigObject) {
+		const now = $derived.by(() => {
+			const { filter, tags: _tags, external_links: _links, ...connection } = config();
+			return {
+				connection: JSON.stringify([pluginId(), connection]),
+				filter: JSON.stringify(filter ?? null)
+			};
+		});
+		this.#now = () => now;
+		$effect(() => {
+			if (this.#running && !this.belongs(this.#running.question)) this.#running.stop.abort();
+		});
+	}
+
+	get result(): ConnectionTestResult | null {
+		const given = this.#given;
+		if (!given || given.settings.connection !== this.#now().connection) return null;
+		return given.result?.succeeded && given.settings.filter !== this.#now().filter
+			? null
+			: given.result;
+	}
+
+	get error(): string {
+		return this.#given?.settings.connection === this.#now().connection ? this.#given.error : '';
+	}
+
+	get running(): boolean {
+		return this.#running !== null;
+	}
+
+	/** Whether a source was already asked with these settings, so that creating a pipeline does not wait again. */
+	get seen(): boolean {
+		return this.#seen === this.#now().connection;
+	}
+
+	/** Starts a question about the settings as they are now. */
+	ask(): Question {
+		const stop = new AbortController();
+		const question = { settings: this.#now(), signal: stop.signal };
+		this.#running = { question, stop };
+		return question;
+	}
+
+	/** Whether the form still holds what was asked about. */
+	belongs(question: Question): boolean {
+		return !question.signal.aborted && question.settings.connection === this.#now().connection;
+	}
+
+	give(question: Question, result: ConnectionTestResult | null, error = '') {
+		this.#given = { settings: question.settings, result, error };
+		this.#seen = question.settings.connection;
+	}
+
+	end(question: Question) {
+		if (this.#running?.question === question) this.#running = null;
+	}
+
+	/** Notes that a source was asked and brought nothing to show. */
+	see(question: Question) {
+		this.#seen = question.settings.connection;
+	}
+
+	clear() {
+		this.#given = null;
+	}
+
+	/** What is shown now, to be kept across a change that a button in it makes. */
+	get shown() {
+		return this.result || this.error ? this.#given : null;
+	}
+
+	/** Goes on showing it for the settings as they are after that change. */
+	keep(shown = this.#given) {
+		if (!shown) return;
+		this.#given = { ...shown, settings: this.#now() };
+		this.#seen = this.#now().connection;
+	}
+}

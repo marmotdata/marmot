@@ -199,3 +199,67 @@ test('going on without TLS says that the connection is checked, leaves out the d
 	await expect(page.getByText('Checking the connection…')).toBeVisible();
 	await expect.poll(() => sent, { timeout: 9000 }).toEqual([['require', false], ['disable', false], ['disable', true]]);
 });
+
+for (const [what, slow, step] of [['Test connection', 1500, 'configure'], ['Create pipeline', 1500, 'schedule']] as const) {
+	test(`an answer for other settings is never shown, ${what}`, async ({ page }) => {
+		const source = await fakeSource(page);
+		await page.route('**/api/v1/ingestion/test-connection', async (route) => {
+			await new Promise((r) => setTimeout(r, slow));
+			await route.fallback();
+		});
+		const asked: string[] = [];
+		page.on('request', (r) => {
+			if (r.method() === 'POST' && r.url().endsWith('/test-connection')) asked.push((r.postDataJSON() as { config: { host: string } }).config.host);
+		});
+		await page.goto(`/pipelines/new?plugin=${PLUGIN}&set.host=kelp.example.test`);
+		const address = page.getByRole('textbox', { name: 'Address' });
+		if (step === 'configure') {
+			await page.getByRole('button', { name: 'Test connection' }).click();
+		} else {
+			await page.getByRole('button', { name: 'Check and continue' }).click();
+			await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
+		}
+		await expect.poll(() => asked).toEqual(['kelp.example.test']);
+		if (step === 'schedule') await page.getByRole('button', { name: 'Back', exact: true }).click();
+		await address.fill('other.example.test');
+		await page.waitForTimeout(slow + 1000);
+		await expect(page.getByText('Marmot connected with these settings.')).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Test connection' })).toBeEnabled();
+		// The new address is looked at in its own right
+		await page.getByRole('button', { name: 'Check and continue' }).click();
+		await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
+		await expect.poll(() => source.created).toHaveLength(1);
+		expect(asked).toEqual(['kelp.example.test', 'other.example.test']);
+	});
+}
+
+test('going back while going on without TLS and changing the address shows no answer for the old one', async ({ page }) => {
+	const source = await fakeSource(page);
+	await create(page, 'require');
+	await expect(page.getByText('This server answered without TLS.')).toBeVisible();
+	await page.route('**/api/v1/ingestion/test-connection', async (route) => {
+		await new Promise((r) => setTimeout(r, 1500));
+		await route.fallback();
+	});
+	await page.getByRole('button', { name: 'Turn off TLS and create pipeline' }).click();
+	await page.getByRole('button', { name: 'Back', exact: true }).click();
+	await page.getByRole('textbox', { name: 'Address' }).fill('other.example.test');
+	await page.waitForTimeout(2500);
+	await expect(page.getByText(/Marmot connected with these settings|answered without TLS/)).toHaveCount(0);
+	// The protection was given up for the first address only
+	await expect(page.getByRole('combobox', { name: 'SSL Mode' })).toContainText('require');
+	expect(source.created).toHaveLength(0);
+});
+
+test('a change of tags or filters does not ask the same source again', async ({ page }) => {
+	const source = await fakeSource(page, 'password authentication failed');
+	await create(page, 'require');
+	await expect(page.getByText('press Create pipeline to create it anyway')).toBeVisible();
+	const include = page.getByRole('textbox', { name: 'Include' });
+	await include.fill('^shop_');
+	await include.press('Enter');
+	await expect(page.getByText('press Create pipeline to create it anyway')).toBeVisible();
+	await page.getByRole('button', { name: 'Create pipeline', exact: true }).click();
+	await expect.poll(() => source.created).toHaveLength(1);
+	expect(source.tested).toHaveLength(1);
+});
