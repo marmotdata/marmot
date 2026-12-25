@@ -1169,9 +1169,15 @@ func (s *service) Contribute(ctx context.Context, assetID, writer, role string, 
 			return nil, err
 		}
 	}
-	return s.recomputeAfter(ctx, assetID, skipNotification, func(repo Repository) error {
-		return repo.UpsertContribution(ctx, Contribution{AssetID: assetID, Writer: writer, Role: role, Fields: fields})
-	}, gone...)
+	said := Contribution{AssetID: assetID, Writer: writer, Role: role, Fields: fields}
+	a, err := s.recomputeAfter(ctx, assetID, skipNotification, func(repo Repository) error { return repo.UpsertContribution(ctx, said) }, gone...)
+	if err != nil && !errors.Is(err, ErrAssetNotFound) && !isEdit(writer, fields) {
+		// What a source says goes on record all the same, or its asset could be taken for one that no source knows. The next change to the asset shows it.
+		if recordErr := s.repo.UpsertContribution(ctx, said); recordErr != nil {
+			return nil, errors.Join(err, recordErr)
+		}
+	}
+	return a, err
 }
 
 // ownTags tells the tags a person put on an asset from those it had already, which the asset page sends along, and says which of their own they took off.
