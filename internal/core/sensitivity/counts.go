@@ -376,7 +376,12 @@ func (r *countReader) statement(results int) bool {
 
 // grouping is what the rows are grouped by: columns, and those of which it is a period of the date.
 type grouping struct {
-	columns, periods []*Column
+	columns, periods []groupedBy
+}
+
+type groupedBy struct {
+	column *Column
+	of     *Asset
 }
 
 // group reads one thing of GROUP BY: a column, a period of one, the alias of a period, or the place in the result of either where the result has a period.
@@ -405,14 +410,14 @@ func (r *countReader) group(groups *grouping, out []resultColumn, aliases map[st
 			path, period = out[at].column, true
 		}
 	}
-	c, _ := r.resolve(path)
+	c, of := r.resolve(path)
 	if c == nil {
 		return false
 	}
 	if period {
-		groups.periods = append(groups.periods, c)
+		groups.periods = append(groups.periods, groupedBy{c, of})
 	} else {
-		groups.columns = append(groups.columns, c)
+		groups.columns = append(groups.columns, groupedBy{c, of})
 	}
 	return true
 }
@@ -421,6 +426,12 @@ func (r *countReader) group(groups *grouping, out []resultColumn, aliases map[st
 func (r *countReader) allowed(out []resultColumn, hasGroups bool, groups grouping) bool {
 	marked := slices.ContainsFunc(r.assets, markedWhole)
 	if marked && hasGroups {
+		return false
+	}
+	// A group is a row whether or not the result shows what it is of, and says nothing where that is only counts
+	if slices.ContainsFunc(out, func(c resultColumn) bool { return c.function != "count" }) &&
+		(slices.ContainsFunc(groups.columns, func(g groupedBy) bool { return !harmless(*g.of, g.column.Name) || g.of.tellsOnePerson(*g.column) }) ||
+			slices.ContainsFunc(groups.periods, func(g groupedBy) bool { return !hasPeriods(*g.of, *g.column) })) {
 		return false
 	}
 	aggregates := 0
@@ -439,12 +450,12 @@ func (r *countReader) allowed(out []resultColumn, hasGroups bool, groups groupin
 			return false
 		}
 		if c.period {
-			if !slices.Contains(groups.periods, col) || !hasPeriods(*of, *col) {
+			if !slices.Contains(groups.periods, groupedBy{col, of}) {
 				return false
 			}
 			continue
 		}
-		if c.function == "" && (!slices.Contains(groups.columns, col) || of.tellsOnePerson(*col)) {
+		if c.function == "" && !slices.Contains(groups.columns, groupedBy{col, of}) {
 			return false
 		}
 	}
@@ -727,9 +738,9 @@ func (r *countReader) order(aliases map[string]int, groups grouping) bool {
 			if !ok {
 				return false
 			}
-			c, _ := r.resolve(path)
+			c, of := r.resolve(path)
 			_, given := aliases[path[0]]
-			if !(len(path) == 1 && given) && (c == nil || !slices.Contains(from, c)) {
+			if !(len(path) == 1 && given) && (c == nil || !slices.Contains(from, groupedBy{c, of})) {
 				return false
 			}
 		}

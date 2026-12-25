@@ -93,12 +93,14 @@ func TestCustomersAreGroupedByWhatManyShare(t *testing.T) {
 func TestPeopleAreCountedByMonthInEverySpelling(t *testing.T) {
 	for provider, spellings := range map[string][]string{
 		"postgresql": {"date_trunc('month', at)", "date_trunc('week', c.at)::date", "extract(year FROM at)", "to_char(at, 'YYYY-MM')", "to_char(date_trunc('quarter', at), 'YYYY-MM-DD')", "date_part('year', at)", "to_char(at::date, 'IYYY-IW')", "date_trunc('month', at AT TIME ZONE 'UTC')", "cast(date_trunc('month', at) AS date)"},
-		"mysql":      {"DATE_FORMAT(at, '%Y-%m')", "YEAR(at)", "month(at)", "YEARWEEK(at, 1)", "quarter(at)", "monthname(at)"},
-		"sql-server": {"datepart(quarter, at)", "FORMAT(at, 'yyyy-MM')", "datetrunc(month, at)", "year(at)", "datename(month, at)"},
+		"mysql":      {"DATE_FORMAT(at, '%Y-%m')", "YEAR(at)", "month(at)", "YEARWEEK(at, 1)", "quarter(at)", "monthname(at)", "last_day(at)"},
+		"sql-server": {"datepart(quarter, at)", "FORMAT(at, 'yyyy-MM')", "datetrunc(month, at)", "year(at)", "datename(month, at)", "dateadd(month, datediff(month, 0, at), 0)", "dateadd(mm, datediff(m, 0, at), 0)", "dateadd(week, datediff(week, '19000101', at), '19000101')", "format(at, 'MM')"},
 		"bigquery":   {"DATE_TRUNC(DATE(at), MONTH)", "TIMESTAMP_TRUNC(at, WEEK(MONDAY))", "FORMAT_DATE('%Y-%m', at)", "EXTRACT(ISOWEEK FROM at)"},
 		"clickhouse": {"toStartOfMonth(at)", "toYYYYMM(at)", "toMonday(at)"},
 		"duckdb":     {"strftime(at, '%Y-%m')"},
 		"sqlite":     {"strftime('%Y-%m', at)"},
+		"oracle":     {"trunc(at, 'MM')", "TRUNC(at, 'Q')", "trunc(at, 'IW')", "to_char(at, 'YYYY-MM')"},
+		"databricks": {"date_format(at, 'yyyy-MM')", "trunc(at, 'MM')"},
 		"snowflake":  {"date_trunc('MONTH', at)", "to_char(at, 'YYYY-MM')"},
 	} {
 		kind := map[bool]string{true: "text", false: "timestamp"}[provider == "sqlite"]
@@ -118,7 +120,7 @@ func TestPeopleAreCountedByMonthInEverySpelling(t *testing.T) {
 		}
 	}
 	a := typed("postgresql", "customers", "id integer, at timestamp, email text, status text")
-	for _, cut := range []string{"date_trunc('day', at)", "date_trunc('minute', at)", "extract(epoch FROM at)", "to_char(at, 'YYYY-MM-DD')", "to_char(at, 'MI')", "to_char(at, 'YYYY-MM HH24')", "date_part('second', at)", "format(at, 'yyyy')", "to_char(email, 'YYYY')", "date_trunc('month', email)", "date_trunc('m', at)", "year(at) + second(at)"} {
+	for _, cut := range []string{"date_trunc('day', at)", "date_trunc('minute', at)", "extract(epoch FROM at)", "to_char(at, 'YYYY-MM-DD')", "to_char(at, 'MI')", "to_char(at, 'YYYY-MM HH24')", "date_part('second', at)", "format(at, 'yyyy')", "to_char(email, 'YYYY')", "date_trunc('month', email)", "date_trunc('m', at)", "trunc(at)", "trunc(at, 'DD')", "date_trunc('w', at) || id", "dateadd(month, 1, at)", "dateadd(day, datediff(day, 0, at), 0)", "datediff(m, 0, at)", "last_day(at, 'day')", "to_char(at, 'TM')", "date_format(at, 'yyyy-MM-dd')", "year(at) + second(at)"} {
 		s := "SELECT " + cut + " AS period, count(*) AS n FROM customers GROUP BY 1"
 		assert.NotEqual(t, Clean, judge(t, s, "period,n", a).Class, s)
 	}
@@ -126,10 +128,15 @@ func TestPeopleAreCountedByMonthInEverySpelling(t *testing.T) {
 		"SELECT date_trunc('month', at) AS period, count(*) AS n FROM customers GROUP BY at",
 		"SELECT at AS period, count(*) AS n FROM customers GROUP BY date_trunc('month', at)",
 		"SELECT email AS period, count(*) AS n FROM customers GROUP BY 1",
+		"SELECT status AS period, count(*) AS n FROM customers GROUP BY status, id",
+		"SELECT date_trunc('month', at) AS period, count(*) AS n FROM customers GROUP BY 1, id",
 		"SELECT status AS period, count(*) AS n FROM customers GROUP BY 2",
 		"SELECT status AS period, count(*) AS n FROM customers GROUP BY 3",
 	} {
 		assert.NotEqual(t, Clean, judge(t, s, "period,n", a).Class, s)
+	}
+	for _, by := range []string{"status, id", "date_trunc('month', at), id"} {
+		assert.NotEmpty(t, PickedBy("SELECT count(*) FROM customers GROUP BY "+by, []Asset{a}), by)
 	}
 }
 

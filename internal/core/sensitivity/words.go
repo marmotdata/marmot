@@ -156,8 +156,8 @@ func sensitiveText(text string) bool {
 // sensitiveLabel reports whether a tag or a glossary term marks data as sensitive.
 func sensitiveLabel(label string) bool { return saysSensitive(label) }
 
-// notToBeShared finds the instruction. Two rows that do not share a number are something else.
-var notToBeShared = regexp.MustCompile(`(?i)(?:^|[.!?:;\n(])[\s"'*_-]*do[\s_-]*not[\s_-]*share\b`)
+// notToBeShared finds the instruction, at the start of what is said or after a sign or a please. Two rows that do not share a number are something else.
+var notToBeShared = regexp.MustCompile(`(?i)(?:^|please|[-–—.,!?:;\n(])[\s"'*_-]*do[\s_-]*not[\s_-]*share\b`)
 
 // saysSensitive reports whether text has one of sensitiveLabels, but for the sentences that say the data is not so and nothing else, such as "Non-PII." or "No HIPAA data". No PII may leave this table is not one of them.
 func saysSensitive(text string) bool {
