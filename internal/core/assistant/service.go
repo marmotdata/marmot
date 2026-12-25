@@ -2567,9 +2567,9 @@ func docsPage(p *marmotdocs.Page, edition string) string {
 	return p.Title + cloudOnly(p.URL, edition) + "\n" + p.URL + "\n\n" + text
 }
 
-// describeResult is a response as the model reads it: the status, and the body cut to a size it can use.
+// describeResult is a response as the model reads it: the status, and the body without the values a schema lists, cut to a size it can use.
 func describeResult(res *apiResult) string {
-	body := strings.TrimSpace(string(res.Body))
+	body := strings.TrimSpace(string(withoutListedValues(res.Body)))
 	if body == "" {
 		body = "(no body)"
 	}

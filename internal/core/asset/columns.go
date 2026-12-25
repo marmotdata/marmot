@@ -43,14 +43,25 @@ var (
 	quotedInType = regexp.MustCompile(`(?:,\s*)?'(?:[^'\\]|\\.|'')*(?:'|\\?$)(?:\s*=\s*-?\d+)?`)
 	// barelyListed is a list of values that stand without quotes or in double ones.
 	barelyListed = regexp.MustCompile(`(?i)\b(enum(?:8|16)?|set)\s*\((?:"(?:[^"\\]|\\.|"")*(?:"|\\?$)|[^()"])*(?:\)|$)`)
+	// oddlyListed is a list that is still there after both, which is cut with all that follows.
+	oddlyListed = regexp.MustCompile(`(?i)\b(enum(?:8|16)?|set)\s*[(<\[]`)
 )
 
 // TypeAlone is a column's type without the values it lists, for a reader who may not have what the column holds: Enum8('open' = 1) is Enum8. Any other quoted part goes with them, such as a time zone.
 func TypeAlone(kind string) string {
-	if !strings.ContainsAny(kind, `'(`) {
+	if !strings.ContainsAny(kind, `'(<[`) {
 		return kind
 	}
+	if strings.Contains(kind, `\`) {
+		// Sources differ on whether a backslash hides the quote after it, so the list and all that follows goes
+		if i := strings.IndexByte(kind, '\''); i >= 0 {
+			kind = strings.TrimRight(kind[:i], " (")
+		}
+	}
 	kind = barelyListed.ReplaceAllString(quotedInType.ReplaceAllString(kind, ""), "$1")
+	if cut := oddlyListed.FindStringSubmatchIndex(kind); cut != nil {
+		kind = kind[:cut[3]]
+	}
 	return strings.TrimSpace(strings.ReplaceAll(kind, "()", ""))
 }
 

@@ -24,6 +24,11 @@ func TestTypeAlone(t *testing.T) {
 		"DateTime('UTC')":                                 "DateTime",
 		"DateTime64(3, 'UTC')":                            "DateTime64(3)",
 		"enum('a','bcd":                                   "enum",
+		`ENUM('a\\', 'secret (x)')`:                       "ENUM",
+		"enum(a (b), c)":                                  "enum",
+		"enum<a, b>":                                      "enum",
+		"array<string>":                                   "array<string>",
+		"integer[]":                                       "integer[]",
 		"enum('a',":                                       "enum",
 	} {
 		assert.Equal(t, want, TypeAlone(kind), kind)
