@@ -2,6 +2,7 @@ package clickhouse
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -118,6 +119,9 @@ func TestCallsExternalTableFunction(t *testing.T) {
 		"SELECT $$ file('/x') $$, a$b FROM `it's` WHERE \"file\" = 1":                            false,
 		`SELECT profile(1), numbers(3) FROM orders /* a /* nested */ file( */`:                   false,
 		`SELECT * FROM orders /* unterminated`:                                                   true,
+		"SELECT aiGenerate(note) FROM orders":                                                    true,
+		"SELECT * FROM orders WHERE aiFilter(note, 'a')":                                         true,
+		"SELECT ai, aiGenerated FROM orders WHERE lower(aiGenerate) = 'a'":                       false,
 	} {
 		assert.Equal(t, want, callsExternalTableFunction(statement), statement)
 	}
@@ -176,4 +180,13 @@ func (oddType) ScanType() reflect.Type   { return reflect.TypeFor[string]() }
 func TestARowTheDriverPanicsForIsAnError(t *testing.T) {
 	err := streamRows(panickingRows{}, 0, func(pluginsdk.QueryResultChunk) error { return nil })
 	assert.EqualError(t, err, "scanning row: the ClickHouse driver cannot read a row of Map(UInt8, Int256), wrap the maps in it in toString()")
+}
+
+// Every table function of ClickHouse 26.12 that reads from outside it, as system.table_functions lists them.
+func TestTableFunctionsThatReadOutside(t *testing.T) {
+	for _, name := range strings.Fields(`arrowFlight arrowflight azureBlobStorage azureBlobStorageCluster bigquery cluster clusterAllReplicas cosn deltaLake deltaLakeAzure deltaLakeAzureCluster deltaLakeCluster deltaLakeLocal deltaLakeS3 deltaLakeS3Cluster
+		elasticsearch eval executable file fileCluster filesystem gcs hdfs hdfsCluster hive hudi hudiCluster iceberg icebergAzure icebergAzureCluster icebergCluster icebergHDFS icebergHDFSCluster icebergLocal icebergLocalCluster icebergS3 icebergS3Cluster input jdbc
+		mongodb mssql mysql odbc oracle oss paimon paimonAzure paimonAzureCluster paimonCluster paimonHDFS paimonHDFSCluster paimonLocal paimonS3 paimonS3Cluster postgresql prometheusQuery prometheusQueryRange redis remote remoteSecure s3 s3Cluster sqlite url urlCluster ytsaurus`) {
+		assert.True(t, callsExternalTableFunction("SELECT * FROM "+name+"('a', 'b')"), name)
+	}
 }

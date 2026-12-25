@@ -184,10 +184,15 @@ func (words sqlWords) taggedAnyhow(statement string) bool {
 	return false
 }
 
-// externalTableFunction matches the names of ClickHouse table functions that read data from outside ClickHouse itself, such as an arbitrary URL, a file on disk, or another database entirely. ClickHouse function names are case sensitive, but the match is case insensitive anyway so a miscased call is refused rather than let through on a technicality.
-var externalTableFunction = regexp.MustCompile(`(?i)^(?:(?:url|s3|gcs|cosn|oss|file|hdfs|azureBlobStorage)(?:Cluster)?|(?:deltaLake|hudi|iceberg|paimon)(?:S3|Azure|HDFS|Local)?(?:Cluster)?|remote|remoteSecure|cluster|clusterAllReplicas|mysql|postgresql|mongodb|redis|sqlite|mssql|oracle|hive|bigquery|elasticsearch|ytsaurus|arrowFlight|prometheusQuery|prometheusQueryRange|odbc|jdbc|filesystem|executable|eval|input)$`)
+// externalFunctions are those that are no table function alone, so that ClickHouse also takes them by name in APPLY and arrayMap.
+const externalFunctions = `file|ai(?:Classify|Embed|Extract|Filter|Generate|Redact|Similarity|Translate)`
 
-// callsExternalTableFunction reports whether a statement calls a table function that reads outside ClickHouse, or hands file, the one of them that is no table function alone, to APPLY or a function such as arrayMap by its name. These are refused outright rather than merely marked incomplete.
+var externalFunction = regexp.MustCompile(`(?i)^(?:` + externalFunctions + `)$`)
+
+// externalTableFunction matches the names of ClickHouse table functions that read data from outside ClickHouse itself, such as an arbitrary URL, a file on disk, or another database entirely, and of the functions that send data to a language model's provider. ClickHouse function names are case sensitive, but the match is case insensitive anyway so a miscased call is refused rather than let through on a technicality.
+var externalTableFunction = regexp.MustCompile(`(?i)^(?:(?:url|s3|gcs|cosn|oss|file|hdfs|azureBlobStorage)(?:Cluster)?|(?:deltaLake|hudi|iceberg|paimon)(?:S3|Azure|HDFS|Local)?(?:Cluster)?|remote|remoteSecure|cluster|clusterAllReplicas|mysql|postgresql|mongodb|redis|sqlite|mssql|oracle|hive|bigquery|elasticsearch|ytsaurus|arrowFlight|prometheusQuery|prometheusQueryRange|odbc|jdbc|filesystem|executable|eval|input|` + externalFunctions + `)$`)
+
+// callsExternalTableFunction reports whether a statement calls a table function that reads outside ClickHouse, or hands one of externalFunctions to APPLY or a function such as arrayMap by its name. These are refused outright rather than merely marked incomplete.
 func callsExternalTableFunction(statement string) bool {
 	words, err := syntax.read(statement)
 	if err != nil {
@@ -198,32 +203,32 @@ func callsExternalTableFunction(statement string) bool {
 		return true
 	}
 	for i := range words {
-		if words[i].is("apply") && words.appliesFile(i) {
+		if words[i].is("apply") && words.appliesExternal(i) {
 			return true
 		}
 		if words[i].sign("(") && words.at(i-1).can(func(name string) bool {
 			return len(name) > 5 && (strings.HasPrefix(name, "array") || strings.HasPrefix(name, "map"))
-		}) && words.takesFile(i) {
+		}) && words.takesExternal(i) {
 			return true
 		}
 	}
 	return false
 }
 
-// appliesFile reports whether the APPLY at i is given the name file, in brackets or without.
-func (words sqlWords) appliesFile(i int) bool {
+// appliesExternal reports whether the APPLY at i is given the name of one of externalFunctions, in brackets or without.
+func (words sqlWords) appliesExternal(i int) bool {
 	for i++; words.at(i).sign("("); i++ {
 	}
-	return words.at(i).text == "file"
+	return externalFunction.MatchString(words.at(i).text)
 }
 
-// takesFile reports whether the first argument in the brackets that open at i is the name file. It may have brackets of its own or be given another name. With neither it is a function only when another argument follows.
-func (words sqlWords) takesFile(i int) bool {
+// takesExternal reports whether the first argument in the brackets that open at i is the name of one of externalFunctions. It may have brackets of its own or be given another name. With neither it is a function only when another argument follows.
+func (words sqlWords) takesExternal(i int) bool {
 	inner := 0
 	for i++; words.at(i).sign("("); i++ {
 		inner++
 	}
-	if words.at(i).text != "file" {
+	if !externalFunction.MatchString(words.at(i).text) {
 		return false
 	}
 	i++
