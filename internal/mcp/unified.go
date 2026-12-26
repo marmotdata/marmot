@@ -450,8 +450,7 @@ func normaliseSearchKinds(in []string) ([]string, []string) {
 	return out, bad
 }
 
-// hit turns a search result into what search returns, with the id fetch takes: the MRN for an asset, the ID for anything else.
-// quote is the passage of a document that a result was found by, with where it comes from and since when Marmot has it. One of an asset that is marked as sensitive, or that cannot be checked, is left out, and the asset is still found.
+// quote is the passage of a document that a result was found by, with where it comes from and since when Marmot has it. The name of the source is quoted too, as whoever writes a document through the API chooses it. One of an asset that is marked as sensitive, or that cannot be checked, is left out, and the asset is still found.
 func (tc *ToolContext) quote(ctx context.Context, r *search.Result) string {
 	p := r.MatchedPassage
 	mrn, _ := r.Metadata["mrn"].(string)
@@ -462,7 +461,7 @@ func (tc *ToolContext) quote(ctx context.Context, r *search.Result) string {
 	if err == nil {
 		var terms []asset.AssetTerm
 		if terms, err = tc.assetService.GetTerms(ctx, a.ID); err == nil && !sensitivity.Describe(a, terms, nil).TextHeld() {
-			return fmt.Sprintf("%s, %s: %s", oneLine(p.Source), p.UpdatedAt.UTC().Format(time.DateOnly), named(p.Text))
+			return fmt.Sprintf("%s, %s: %s", named(p.Source), p.UpdatedAt.UTC().Format(time.DateOnly), named(p.Text))
 		}
 	}
 	if err != nil {
@@ -471,6 +470,7 @@ func (tc *ToolContext) quote(ctx context.Context, r *search.Result) string {
 	return ""
 }
 
+// hit turns a search result into what search returns, with the id fetch takes: the MRN for an asset, the ID for anything else.
 func (tc *ToolContext) hit(r *search.Result) SearchHit {
 	h := SearchHit{Title: oneLine(r.Name), Owners: []string{}}
 	switch r.Type {
