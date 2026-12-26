@@ -14,11 +14,12 @@ CREATE TABLE IF NOT EXISTS document_words (
 );
 -- As for search_words: every page of a common word's results must be cut from the same rows
 ALTER TABLE document_words SET (parallel_workers = 0);
-CREATE INDEX IF NOT EXISTS idx_document_words ON document_words USING gin (words);
+-- Without fastupdate, as Postgres takes a list of rows still to be sorted in for so dear that after a run it reads every document rather than the index
+CREATE INDEX IF NOT EXISTS idx_document_words ON document_words USING gin (words) WITH (fastupdate = off);
 
--- The plugin in the source of a document, which for a run is run:<pipeline>/<plugin>|<type>, empty for one that somebody wrote through the API, which refuses such a source, and ? for a run whose plugin cannot be told. A community plugin stands there as <owner>:<name>, so it never reads as a core plugin, and the first match is taken because the type is whatever a plugin sent.
+-- The plugin in the source of a document, which for a run is run:<pipeline>/<plugin>|<type>, empty for one that somebody wrote through the API, which refuses such a source, and ? for a run whose plugin cannot be told. A community plugin stands there as <owner>:<name>, so it never reads as a core plugin. The name of a pipeline and the type can be any text, so a source with another | in it counts as one that cannot be told, or a pipeline's name could pass for a plugin.
 CREATE OR REPLACE FUNCTION document_plugin(source TEXT) RETURNS TEXT
-LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT CASE WHEN source LIKE 'run:%' THEN COALESCE(lower(substring(source FROM '^run:.*?/([^/|]+)\|')), '?') ELSE '' END $$;
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT CASE WHEN source LIKE 'run:%' THEN COALESCE(lower(substring(source FROM '^run:[^|]*/([^/|]+)\|[^|]*$')), '?') ELSE '' END $$;
 
 -- The row of the search index is locked before the documents are read, so that of two saves at once the later one reads what the earlier wrote. The name goes in too, as a search often holds a word of the title and one of the text. Postgres holds no more than 1 MB of words for one row, and saving a document must not fail for that: what no longer fits is left out.
 CREATE OR REPLACE FUNCTION document_words_keep(for_id TEXT) RETURNS void
