@@ -31,6 +31,10 @@ type foundTexts struct {
 	ranks []float32
 	// searched says how much was looked at to find them.
 	searched DocumentsSearched
+	// places are where the best of them go.
+	places []int
+	// limit is the time that listing them among the others may take, 0 for any.
+	limit time.Duration
 }
 
 // phraseWindow is how many documents with the words of a phrase are read to see whether they have the phrase. The index knows which words a document has and not where, and reading one takes a small part of what ranking it does.
@@ -107,18 +111,32 @@ func (r *PostgresRepository) readTexts(ctx context.Context, limit time.Duration,
 }
 
 // passagePlaces are the places among the results, the first being 1, that the best matches in the text of documents take when better kinds of matches would push them further down. Without any they come after everything else.
-var passagePlaces = []int{}
+var passagePlaces = []int{9, 10}
 
-// placed orders results by relevance with the best matches in documents, whose rank is below 0, at the given places at the latest.
-func placed(matches string, places []int) (from, order string) {
+// wholeWord is a word long enough to look for in documents before all names are listed. With one or two letters somebody is still typing a name.
+var wholeWord = regexp.MustCompile(`[\p{L}\p{N}]{3}`)
+
+// placesFor are the places that documents have in the results a filter asks for, none when this page ends before the first of them.
+func (r *PostgresRepository) placesFor(searchQuery string, filter Filter) []int {
+	if len(r.passagePlaces) == 0 || filter.Offset+filter.Limit < r.passagePlaces[0] || filter.Sort != "" && filter.Sort != SortRelevance || !wholeWord.MatchString(searchQuery) {
+		return nil
+	}
+	return r.passagePlaces
+}
+
+// placed orders results by relevance with the best of texts, the matches in documents, at the given places at the latest. others all rank above them, and no more than the first upTo of either can be on the page.
+func placed(others, texts, upTo string, places []int) (from, order string) {
 	const best = "rank DESC, updated_at DESC, entity_id ASC"
 	moved := "CASE"
 	for i, place := range places {
 		// Half a place before the one that stands there without it, and each that moved before it takes one place itself
-		moved += fmt.Sprintf(" WHEN rank < 0 AND of_kind = %d THEN LEAST(nth, %d - 0.5)", i+1, place-i)
+		moved += fmt.Sprintf(" WHEN of_kind = %d THEN LEAST(nth, %d - 0.5)", i+1, place-i)
 	}
-	from = fmt.Sprintf("(SELECT *, row_number() OVER (ORDER BY %[1]s) AS nth, row_number() OVER (PARTITION BY rank < 0 ORDER BY %[1]s) AS of_kind FROM (%[2]s) found) matches", best, matches)
-	return from, moved + " ELSE nth END, entity_id ASC"
+	from = fmt.Sprintf(`(SELECT *, row_number() OVER (ORDER BY %[1]s) AS nth FROM (
+		(SELECT *, NULL::bigint AS of_kind FROM (%[2]s) others ORDER BY %[1]s LIMIT %[4]s)
+		UNION ALL
+		(SELECT *, row_number() OVER (ORDER BY %[1]s) FROM (%[3]s) texts ORDER BY %[1]s LIMIT %[4]s)) found) matches`, best, others, texts, upTo)
+	return from, moved + " ELSE nth END, " + best
 }
 
 const (

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -124,6 +125,104 @@ func TestATableGoesBeforeThePagesThatMentionIt(t *testing.T) {
 	}
 	assert.Len(t, placedNames, 34)
 	assert.Equal(t, one[:4], namesOf(t, svc, Filter{Query: "orders", Limit: 4, Sort: SortRelevance, AssetTypes: []string{"table"}})[:4], "a filter that no page fits")
+}
+
+// lateToPlace holds the table of results while a search moves documents up among them.
+type lateToPlace struct {
+	db   *pgxpool.Pool
+	tx   pgx.Tx
+	held bool
+}
+
+func (l *lateToPlace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return ctx
+}
+
+func (l *lateToPlace) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func (l *lateToPlace) TraceBatchStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceBatchStartData) context.Context {
+	for _, q := range data.Batch.QueuedQueries {
+		if strings.Contains(q.SQL, "of_kind") && l.tx == nil {
+			tx, err := l.db.Begin(context.Background())
+			if err != nil {
+				continue
+			}
+			_, err = tx.Exec(context.Background(), `LOCK TABLE search_index`)
+			l.tx, l.held = tx, err == nil
+		}
+	}
+	return ctx
+}
+
+func (l *lateToPlace) TraceBatchQuery(context.Context, *pgx.Conn, pgx.TraceBatchQueryData) {}
+
+func (l *lateToPlace) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {
+	if l.tx != nil {
+		_ = l.tx.Rollback(context.Background())
+		l.tx = nil
+	}
+}
+
+func TestTheBestDocumentsComeNinthAndTenth(t *testing.T) {
+	t.Parallel()
+	db := pgtest.TempDB(t)
+	var tables []string
+	for i := range 15 {
+		tables = append(tables, fmt.Sprintf("orders_%c", 'a'+i))
+		addAsset(t, db, tables[i], tables[i], "", columnsOf("id"))
+	}
+	documented(t, db, "a1", "Third", "github", strings.Repeat("The shop was closed. ", 20)+"No orders came.")
+	documented(t, db, "a2", "Second", "github", "orders and orders")
+	documented(t, db, "a3", "Best", "github", strings.Repeat("orders ", 9))
+	repo := NewPostgresRepository(db, quietRecorder{})
+	svc := NewService(repo)
+	list := func(query string, limit int) []string {
+		var all []string
+		for offset := 0; offset < 20; offset += limit {
+			resp, err := svc.Search(t.Context(), Filter{Query: query, Limit: limit, Offset: offset})
+			require.NoError(t, err)
+			assert.Equal(t, 18, resp.Total)
+			all = append(all, names(resp.Results)...)
+		}
+		return all
+	}
+	repo.textLimit, repo.passagePlaces = time.Minute, nil
+	last := list("orders", 20)
+	assert.Equal(t, []string{"Best", "Second", "Third"}, last[15:])
+
+	repo.passagePlaces = passagePlaces
+	want := append(append(append([]string{}, last[:8]...), "Best", "Second"), append(append([]string{}, last[8:15]...), "Third")...)
+	for _, limit := range []int{20, 10, 5, 4} {
+		assert.Equal(t, want, list("orders", limit), "pages of %d", limit)
+	}
+	assert.Equal(t, []string{"Best", "Second", "Third"}, list("or", 20)[15:], "two letters are the start of a name")
+
+	resp, err := svc.Search(t.Context(), Filter{Query: "orders", Sort: SortName})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Best", "orders_a"}, names(resp.Results)[:2])
+
+	config := db.Config()
+	config.ConnConfig.Tracer = &lateToPlace{db: db}
+	slow, err := pgxpool.NewWithConfig(t.Context(), config)
+	require.NoError(t, err)
+	defer slow.Close()
+	late := NewPostgresRepository(slow, quietRecorder{})
+	late.textLimit = time.Second
+	resp, err = NewService(late).Search(t.Context(), Filter{Query: "orders", Limit: 10})
+	require.NoError(t, err)
+	assert.True(t, config.ConnConfig.Tracer.(*lateToPlace).held, "nothing was slow")
+	assert.Equal(t, last[:10], names(resp.Results), "names do not wait for documents to be moved up")
+	assert.Equal(t, 18, resp.Total)
+
+	tx, err := db.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	_, err = tx.Exec(t.Context(), `LOCK TABLE document_words`)
+	require.NoError(t, err)
+	repo.textLimit = textLimit
+	resp, err = svc.Search(t.Context(), Filter{Query: "orders"})
+	require.NoError(t, err)
+	assert.Equal(t, last[:15], names(resp.Results), "names do not wait for documents")
 }
 
 func TestASearchDoesNotWaitForDocuments(t *testing.T) {

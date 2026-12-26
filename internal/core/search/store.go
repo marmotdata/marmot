@@ -78,12 +78,18 @@ func popularJoin(sort Sort) string {
 // steady makes Postgres read a table in the same way each time, for one transaction. Of a word that matches much of a catalog a search looks at the first structuredResultWindow rows only, and every page of its results must be cut from the same ones. Sorting all that match would do as well but takes a hundred milliseconds and more.
 const steady = `SELECT set_config('plan_cache_mode', 'force_custom_plan', true), set_config('max_parallel_workers_per_gather', '0', true), set_config('synchronize_seqscans', 'off', true)`
 
-// sendSteady sends a query along with steady, in one round trip. The query's rows are the next result of the batch.
-func (r *PostgresRepository) sendSteady(ctx context.Context, sql string, params []any) pgx.BatchResults {
+// sendSteady sends a query along with steady, in one round trip. The query's rows are the next result of the batch. A limit of 0 is none but the server's own.
+func (r *PostgresRepository) sendSteady(ctx context.Context, sql string, params []any, limit time.Duration) pgx.BatchResults {
 	batch := &pgx.Batch{}
+	if limit > 0 {
+		batch.Queue(`SELECT set_config('statement_timeout', $1, true)`, fmt.Sprint(max(1, limit.Milliseconds())))
+	}
 	batch.Queue(steady)
 	batch.Queue(sql, params...)
 	results := r.db.SendBatch(ctx, batch)
+	if limit > 0 {
+		_, _ = results.Exec()
+	}
 	_, _ = results.Exec() // an error here comes back from the query too
 	return results
 }
@@ -131,9 +137,21 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 	results, err := r.page(ctx, filter, parsedQuery)
 	if err == nil && slices.Contains(filter.Types, ResultTypeAsset) {
 		// A page that is full without documents only needs their number, which is not worth waiting for
-		full := len(results) >= filter.Limit && (filter.Sort == "" || filter.Sort == SortRelevance) && len(r.passagePlaces) == 0
+		places := r.placesFor(parsedQuery.GetFreeText(), filter)
+		began := time.Now()
+		full := len(results) >= filter.Limit && (filter.Sort == "" || filter.Sort == SortRelevance) && len(places) == 0
 		filter.texts = r.findTexts(ctx, parsedQuery.GetFreeText(), filter, parsedQuery, full)
-		if !full && len(filter.texts.ids) > 0 {
+		filter.texts.places = places
+		switch {
+		case full || len(filter.texts.ids) == 0:
+		case len(places) > 0 && len(results) >= filter.Limit:
+			// A full page of names can do without the documents, so moving them up gets what finding them left of their time
+			if placed, late := r.pageWithin(ctx, r.textLimit-time.Since(began), filter, parsedQuery); late == nil {
+				results = placed
+			} else {
+				log.Debug().Err(late).Msg("A search lists documents after everything else, as they could not be moved up in time")
+			}
+		default:
 			results, err = r.page(ctx, filter, parsedQuery)
 		}
 	}
@@ -154,10 +172,19 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 	return results, total, facets, filter.texts.searched, nil
 }
 
+// pageWithin is page with a limit on its time.
+func (r *PostgresRepository) pageWithin(ctx context.Context, limit time.Duration, filter Filter, parsedQuery *query.Query) ([]*Result, error) {
+	// As in readTexts, Postgres itself keeps to the limit and the context is for what comes before it
+	ctx, cancel := context.WithTimeout(ctx, limit+r.textLimit)
+	defer cancel()
+	filter.texts.limit = max(limit, time.Millisecond)
+	return r.page(ctx, filter, parsedQuery)
+}
+
 // page reads the results that a filter asks for.
 func (r *PostgresRepository) page(ctx context.Context, filter Filter, parsedQuery *query.Query) ([]*Result, error) {
 	sqlQuery, params := r.buildOptimizedSearchQuery(parsedQuery.GetFreeText(), filter, parsedQuery)
-	batch := r.sendSteady(ctx, sqlQuery, params)
+	batch := r.sendSteady(ctx, sqlQuery, params, filter.texts.limit)
 	defer func() { _ = batch.Close() }()
 	rows, err := batch.Query()
 	if err != nil {
@@ -467,8 +494,8 @@ func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Fil
 	params = append(params, filter.Limit, filter.Offset)
 
 	byRelevance := filter.Sort == "" || filter.Sort == SortRelevance
-	places := r.passagePlaces
-	if !byRelevance {
+	places := filter.texts.places
+	if len(filter.texts.ids) == 0 {
 		places = nil
 	}
 	var ctes, all []string
@@ -491,7 +518,7 @@ func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Fil
 	}
 	from, order := "("+strings.Join(all, " UNION ALL ")+") matches", orderBy(filter.Sort, "rank DESC, updated_at DESC")
 	if len(places) > 0 {
-		from, order = placed(strings.Join(all, " UNION ALL "), places)
+		from, order = placed(strings.Join(all[:len(all)-1], " UNION ALL "), all[len(all)-1], fmt.Sprintf("$%d::int + $%d::int", limitParam, offsetParam), places)
 	}
 	return fmt.Sprintf(`
 		WITH %s
@@ -827,7 +854,7 @@ func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery 
 		SELECT 'owner', o.owner_id, COUNT(*), o.owner_kind, MAX(o.owner_name)
 		FROM matches JOIN (%s) o ON o.entity_type = matches.type AND o.entity_id = matches.entity_id
 		GROUP BY o.owner_id, o.owner_kind
-		ORDER BY 3 DESC, 5 ASC, 2 ASC`, matches, entityOwnersSQL("ARRAY(SELECT entity_id FROM matches)")), params)
+		ORDER BY 3 DESC, 5 ASC, 2 ASC`, matches, entityOwnersSQL("ARRAY(SELECT entity_id FROM matches)")), params, 0)
 	defer func() { _ = batch.Close() }()
 	rows, err := batch.Query()
 	if err != nil {
