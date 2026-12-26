@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -253,6 +254,56 @@ func TestASearchDoesNotWaitForDocuments(t *testing.T) {
 	require.NoError(t, tx.Rollback(t.Context()))
 	repo.textLimit = time.Minute
 	assert.Equal(t, []string{"orders", "Note"}, namesOf(t, svc, Filter{Query: "orders"}))
+}
+
+// A run leaves a list of rows that the index has yet to sort in, and Postgres then took reading every document for the cheaper way. A shorter limit stands for a larger catalogue: 10,000 documents in 100 ms.
+func TestARareWordIsFoundRightAfterARun(t *testing.T) {
+	t.Parallel()
+	db := pgtest.TempDB(t)
+	for _, sql := range []string{
+		`INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by, updated_at)
+			SELECT 'n' || i, 'Issue ' || i, 'mrn://asset/issue/github/n' || i, 'Issue', '{GitHub}', '{}', '{}', '{}', 'test', now() FROM generate_series(1, 10000) i`,
+		`INSERT INTO documentation (mrn, source, content)
+			SELECT 'mrn://asset/issue/github/n' || i, 'run:nightly/github|github', (SELECT string_agg(w, ' ') FROM (SELECT 'w' || left(md5((power(random(), 3) * 4999)::int::text), 7) AS w FROM generate_series(1, 500) WHERE i > 0) words) || CASE i WHEN 9000 THEN ' zebrafish' ELSE '' END
+			FROM generate_series(1, 10000) i`,
+		`VACUUM ANALYZE document_words`,
+		`UPDATE documentation SET content = content || ' again' WHERE mrn IN (SELECT 'mrn://asset/issue/github/n' || i FROM generate_series(1, 200) i)`,
+	} {
+		_, err := db.Exec(t.Context(), sql)
+		require.NoError(t, err)
+	}
+	repo := NewPostgresRepository(db, quietRecorder{})
+	repo.textLimit = 100 * time.Millisecond
+	// One in five is enough, as other tests take the machine's time too
+	assert.True(t, slices.ContainsFunc([]int{1, 2, 3, 4, 5}, func(int) bool {
+		resp, err := NewService(repo).Search(t.Context(), Filter{Query: "zebrafish"})
+		require.NoError(t, err)
+		return len(resp.Results) == 1
+	}))
+}
+
+func TestALongDocumentDoesNotTakeThePassagesOfOthers(t *testing.T) {
+	t.Parallel()
+	db := pgtest.TempDB(t)
+	documented(t, db, "short", "Issue 1", "github", "We paused the loyalty scheme.")
+	results := []*Result{{Type: ResultTypeAsset, ID: "short"}}
+	unseen := map[string][]string{"short": {"loyalty"}}
+	for i := range 60 {
+		id := fmt.Sprint("long", i)
+		documented(t, db, id, id, "github", strings.Repeat("The loyalty scheme of a shop. ", 7000))
+		results, unseen[id] = append(results, &Result{Type: ResultTypeAsset, ID: id}), []string{"loyalty"}
+	}
+	repo := NewPostgresRepository(db, quietRecorder{})
+	repo.textLimit = time.Second
+	require.NoError(t, repo.quotePassages(t.Context(), results, unseen, []string{"loyalty"}))
+	quoted := 0
+	for _, r := range results {
+		if r.MatchedPassage != nil {
+			quoted++
+		}
+	}
+	assert.Positive(t, quoted)
+	assert.Less(t, quoted, len(results), "all were read in time, so this shows nothing")
 }
 
 func TestACommonWordIsRankedInAWindowOnly(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// searchedPlugins are the plugins whose documents a search reads. A plugin belongs here once it is known to store only items that everybody who may view assets here may see at the source too: any other, a community plugin included, counts as one that may bring restricted pages. Its documents are found from the moment its name is added, as the words of all are kept. The empty name stands for what somebody wrote through the API, which was put here for everybody to read.
+// searchedPlugins are the plugins whose documents a search reads. A plugin belongs here once it is known to store no page that its source shows only to some of those who may open the space or repository it is in: any other, a community plugin included, counts as one that may bring restricted pages. Private repositories are in, as whoever set up the pipeline chose to bring them here for everybody who may view assets. Its documents are found from the moment its name is added, as the words of all are kept. The empty name stands for what somebody wrote through the API, which was put here for everybody to read.
 var searchedPlugins = []string{"", "gitea", "github", "markdown"}
 
 // searchedSQL holds for a row of document_words when every document of the asset may be searched.
@@ -209,7 +209,8 @@ func (r *PostgresRepository) quotePassages(ctx context.Context, results []*Resul
 		}
 		return nil
 	})
-	if err != nil {
+	// Past the limit those that were read stand, so that one long document does not take the passages of all
+	if err != nil && len(found) == 0 {
 		return fmt.Errorf("reading passages: %w", err)
 	}
 	for _, res := range results {
