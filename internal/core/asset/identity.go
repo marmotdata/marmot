@@ -336,6 +336,10 @@ func (r *PostgresRepository) MoveMRN(ctx context.Context, assetID, newMRN, reaso
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM lineage_edges WHERE source_mrn = $1 OR target_mrn = $1 ORDER BY id FOR UPDATE`, oldMRN); err != nil {
 		return fmt.Errorf("locking the links: %w", err)
 	}
+	// Saving a document locks it and then its asset in the search index, so the documents are locked before the asset changes there.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM documentation WHERE mrn = $1 ORDER BY id FOR UPDATE`, oldMRN); err != nil {
+		return fmt.Errorf("locking the documents: %w", err)
+	}
 	if _, err := tx.Exec(ctx, `UPDATE assets SET mrn = $2, updated_at = NOW() WHERE id = $1`, assetID, newMRN); err != nil {
 		if isUniqueViolation(err) {
 			return ErrConflict
@@ -418,6 +422,10 @@ func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID 
 		if _, err := tx.Exec(ctx, order, loserID); err != nil {
 			return fmt.Errorf("locking the links: %w", err)
 		}
+	}
+	// Saving a document locks it and then its asset in the search index, so the documents are locked before an asset changes there.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM documentation WHERE mrn IN (SELECT mrn FROM assets WHERE id IN ($1, $2)) ORDER BY id FOR UPDATE`, loserID, winnerID); err != nil {
+		return fmt.Errorf("locking the documents: %w", err)
 	}
 	for _, move := range moveWritten {
 		if _, err := tx.Exec(ctx, move, loserID, winnerID); err != nil {
