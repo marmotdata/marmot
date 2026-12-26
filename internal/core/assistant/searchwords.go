@@ -197,7 +197,8 @@ func hitBlocks(text string) []searchHitBlock {
 			out = append(out, searchHitBlock{text: line})
 			cur = &out[len(out)-1]
 		case cur != nil && strings.HasPrefix(line, "  "):
-			if id, ok := strings.CutPrefix(line, "  id: "); ok {
+			// The first is Marmot's own, and a later one can only be text that somebody wrote
+			if id, ok := strings.CutPrefix(line, "  id: "); ok && cur.id == "" {
 				id, _, _ = strings.Cut(id, "; ")
 				cur.id = strings.TrimSpace(id)
 			}

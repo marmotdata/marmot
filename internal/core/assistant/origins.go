@@ -408,7 +408,7 @@ func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, p
 	case strings.HasPrefix(op.Path, "/api/v1/assets/run-history/"):
 	case op.Path == "/api/v1/teams", op.Path == "/api/v1/teams/{id}", slices.Contains(catalogRoutes, parts[0]):
 		if parts[0] == "search" {
-			return withAddresses(ctx, together(ctx, append(passagesIn(body), ofCatalog)...), text)
+			return withAddresses(ctx, together(ctx, append(s.passagesIn(ctx, body), ofCatalog)...), text)
 		}
 		from := withAddresses(ctx, ofCatalog, text)
 		if parts[0] != "assets" {
@@ -435,8 +435,11 @@ func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, p
 	return withAddresses(ctx, together(ctx, origins...), text)
 }
 
-// passagesIn is where the documents quoted in the results of a search came from: each is judged by the marks on its asset, as a knowledge entry is.
-func passagesIn(body any) []sensitivity.Origin {
+// passagesIn is where the documents quoted in the results of a search came from: each is judged by the marks on its asset, as a knowledge entry is, and by whether its description says that it is sensitive, as the search tool does before it quotes one.
+func (s *Service) passagesIn(ctx context.Context, body any) []sensitivity.Origin {
+	s.mu.RLock()
+	catalogue := s.catalogue
+	s.mu.RUnlock()
 	var from []sensitivity.Origin
 	eachObject(body, func(o map[string]any) bool {
 		if o["matched_passage"] != nil {
@@ -444,6 +447,11 @@ func passagesIn(body any) []sensitivity.Origin {
 			about, _ := o["metadata"].(map[string]any)
 			if mrn, _ := about["mrn"].(string); mrn != "" {
 				entry.MRNs = []string{mrn}
+				if catalogue != nil {
+					if a, err := catalogue.Asset(ctx, mrn); err == nil && a != nil && a.TextHeld() {
+						entry = derived(sensitivity.Held{Class: sensitivity.Sensitive, Why: "Read a document of " + a.Name + ", which is marked as sensitive"})
+					}
+				}
 			}
 			from = append(from, entry)
 		}

@@ -150,6 +150,18 @@ func TestADocumentQuotedInASearchIsJudgedByItsAsset(t *testing.T) {
 	assert.Equal(t, sensitivity.UntracedText, sensitivity.NewClassifier(nil).Classify(t.Context(), origin(`{"matched_passage":{"text":"canary"}}`)).Class)
 }
 
+// The search tool leaves out the passage of an asset whose description says that it is confidential. Over the API the assistant gets it, so what it read counts as sensitive.
+func TestADocumentOfWhatIsDescribedAsConfidentialIsSensitive(t *testing.T) {
+	const secret, open, gone = "mrn://asset/issue/github/7", "mrn://asset/issue/github/8", "mrn://asset/issue/github/9"
+	catalogue := shelf{secret: {MRN: secret, Name: "Issue 7", Description: "Confidential, not to be shared."}, open: {MRN: open, Name: "Issue 8", Description: "Open to all"}}
+	s := &Service{}
+	s.SetCatalog(catalogue)
+	for mrn, want := range map[string]sensitivity.Class{secret: sensitivity.Sensitive, open: sensitivity.Clean, gone: sensitivity.NewClassifier(catalogue).Classify(t.Context(), sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{gone}}).Class} {
+		from := s.apiOrigin(t.Context(), nil, &Operation{Path: "/api/v1/search"}, "/api/v1/search?q=loyalty", &apiResult{Status: 200, Body: []byte(`{"results":[{"name":"Issue","metadata":{"mrn":"` + mrn + `"},"matched_passage":{"text":"canary"}}]}`)})
+		assert.Equal(t, want, sensitivity.NewClassifier(catalogue).Classify(t.Context(), from).Class, mrn)
+	}
+}
+
 func TestATitleAModelMayNotHaveIsLeftOutOfItsRecapOnly(t *testing.T) {
 	waiting := recap{text: "- Post canary", from: untracedOrigin, plain: "- " + unnamed}
 	turn := modelconn.Turn{Text: []modelconn.Piece{{Text: "still waits: ", From: byMarmot}, {Text: waiting.text, From: waiting.from}, {Text: "and now?", From: byPerson}}}
