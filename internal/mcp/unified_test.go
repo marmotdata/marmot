@@ -254,3 +254,10 @@ func TestEmptyWordSearchSuggestsAMatchingTag(t *testing.T) {
 	text, _ = must2[SearchOutput](t)(tc.search(context.Background(), nil, SearchInput{Tags: []string{"pii"}}))
 	assert.Contains(t, text, "tagged pii")
 }
+
+func TestSearchSaysItMatchesAnyOfTheTags(t *testing.T) {
+	tc := readContext(&readAssets{})
+	tc.searchService = &fakeSearch{}
+	text, _ := must2[SearchOutput](t)(tc.search(context.Background(), nil, SearchInput{Tags: []string{"finance", "pii"}}))
+	assert.Contains(t, text, "tagged finance or pii", "the search service matches assets with any of the tags")
+}

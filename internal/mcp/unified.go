@@ -42,7 +42,7 @@ type SearchInput struct {
 	Kinds     []string `json:"kinds,omitempty" jsonschema:"Only these kinds: asset, knowledge, term, data_product or team. Default all"`
 	Types     []string `json:"types,omitempty" jsonschema:"Only assets of these types, such as Table, Topic, Dashboard, Policy or Runbook"`
 	Providers []string `json:"providers,omitempty" jsonschema:"Only assets from these providers, such as PostgreSQL, Kafka or BigQuery"`
-	Tags      []string `json:"tags,omitempty" jsonschema:"Only assets carrying these tags, such as pii"`
+	Tags      []string `json:"tags,omitempty" jsonschema:"Only assets carrying any of these tags, such as pii"`
 	Owner     string   `json:"owner,omitempty" jsonschema:"Only what this team or person owns: a team name, username, email, ID, or me"`
 	Limit     *int     `json:"limit,omitempty" jsonschema:"Results to return, 1 to 50. Default 10. Send 0 for counts only"`
 	Cursor    string   `json:"cursor,omitempty" jsonschema:"The next_cursor from a previous search, to get the next page with the same filters"`
@@ -480,7 +480,7 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 		parts = append(parts, "provider "+strings.Join(in.Providers, " or "))
 	}
 	if len(in.Tags) > 0 {
-		parts = append(parts, "tagged "+strings.Join(in.Tags, " and "))
+		parts = append(parts, "tagged "+strings.Join(in.Tags, " or "))
 	}
 	what := "everything"
 	if len(parts) > 0 {
