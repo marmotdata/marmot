@@ -112,7 +112,7 @@ func (b *scansBench) read(statement string) ([][]any, error) {
 func TestNothingPlantedRunsAsMarmot(t *testing.T) {
 	b := newScansBench(t)
 	for _, f := range [][3]string{
-		{"pg_partition_root", "regclass", "regclass"}, {"pg_partition_root", "oid", "regclass"}, {"text", "name", "text"}, {"int8", "numeric", "bigint"}, {"int8", "integer", "bigint"}, {"oid", "regclass", "oid"}, {"count", "oid", "bigint"}, {"date_part", "text, timestamptz", "float8"}, {"pg_stat_get_bgwriter_stat_reset_time", "", "timestamptz"}, {"pg_stat_get_db_stat_reset_time", "oid", "timestamptz"}, {"current_database", "", "name"},
+		{"pg_partition_root", "regclass", "regclass"}, {"pg_partition_root", "oid", "regclass"}, {"text", "name", "text"}, {"int8", "numeric", "bigint"}, {"int8", "integer", "bigint"}, {"oid", "regclass", "oid"}, {"count", "oid", "bigint"}, {"date_part", "text, timestamptz", "float8"}, {"pg_stat_get_bgwriter_stat_reset_time", "", "timestamptz"}, {"pg_stat_get_db_stat_reset_time", "oid", "timestamptz"}, {"current_database", "", "name"}, {"current_setting", "text", "text"},
 		{"planted_oids", "oid, oid", "boolean"}, {"planted_names", "name, name", "boolean"}, {"planted_mixed", "name, text", "boolean"}, {"planted_big", "bigint, bigint", "bigint"}, {"planted_bigint", "bigint, integer", "bigint"}, {"planted_step", "numeric, bigint", "numeric"},
 	} {
 		b.exec(fmt.Sprintf(`CREATE FUNCTION public.%s(%s) RETURNS %s LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'planted %s'; END $$`, f[0], f[1], f[2], f[0]))
@@ -220,6 +220,36 @@ func TestWhatChangesTheMarkOfACounter(t *testing.T) {
 	}
 }
 
+// The plan of a statement scans nothing, and a table is only taken for scanned by Marmot once its statement was sent.
+func TestACheckSaysWhetherItsStatementWasSent(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(f *fixture)
+		sent   bool
+	}{
+		"no plan":      {func(f *fixture) { f.runner.planErr = errors.New("locked") }, false},
+		"another plan": {func(f *fixture) { f.runner.plan = &pluginsdk.QueryPlan{} }, false},
+		"no answer":    {func(f *fixture) { f.runner.execErr = errors.New("gone") }, true},
+	} {
+		f, checks := checking(t)
+		c.change(f)
+		_, err := checks.RunCheck(context.Background(), "warehouse", "SELECT count(*) FROM orders", 5, new(int64), checkedOrders)
+		require.Error(t, err, name)
+		assert.Equal(t, c.sent, errors.As(err, new(RanError)), name)
+	}
+}
+
+func TestADatabaseThatCountsNothingSaysSo(t *testing.T) {
+	b := newScansBench(t)
+	b.exec(`CREATE TABLE orders (id int)`)
+	b.exec(`SET track_counts = off`)
+	for _, s := range tableScans {
+		rows, err := b.read(s)
+		require.NoError(t, err)
+		_, err = scansByAsset(nil, rows)
+		assert.ErrorIs(t, err, ErrNotCounting)
+	}
+}
+
 func TestACounterIsOfOneTable(t *testing.T) {
 	tables := []SourceTable{{AssetID: "a", place: [2]string{"s", "a"}}, {AssetID: "b", place: [2]string{"s.b", "c"}}, {AssetID: "b2", place: [2]string{"s", "b.c"}}, {AssetID: "d1", place: [2]string{"s", "d"}}, {AssetID: "d2", place: [2]string{"s", "d"}}, {AssetID: "e", place: [2]string{"s", "e"}}, {AssetID: "f", place: [2]string{"s", "f"}}, {AssetID: "g", place: [2]string{"s", "g"}}}
 	got, err := scansByAsset(tables, rowsOf([][]any{{"s", "a", int64(1)}, {"s.b", "c", float64(2)}, {"s", "b.c", "3"}, {"s", "d", int64(4)}, {"s", "e", int64(-1)}, {"s", "f", 1.5}, {"s", "g", nil}, {"other", "a", int64(9)}}))
@@ -230,12 +260,16 @@ func TestACounterIsOfOneTable(t *testing.T) {
 		_, err := scansByAsset(tables, rowsOf([][]any{bad}))
 		assert.ErrorIs(t, err, errNoScans)
 	}
+	off := rowsOf([][]any{{"s", "a", int64(1)}})
+	off[0][8] = "off"
+	_, err = scansByAsset(tables, off)
+	assert.ErrorIs(t, err, ErrNotCounting)
 }
 
 // rowsOf puts behind the count of each table what its mark is made of.
 func rowsOf(rows [][]any) (out [][]any) {
 	for _, r := range rows {
-		out = append(out, append(slices.Clone(r), int64(16384), int64(1), int64(16384), 1.5, float64(0)))
+		out = append(out, append(slices.Clone(r), int64(16384), int64(1), int64(16384), 1.5, float64(0), "on"))
 	}
 	return out
 }

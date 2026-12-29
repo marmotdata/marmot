@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS asset_use (
     since       TIMESTAMPTZ      NOT NULL,
     seen        BIGINT           NOT NULL DEFAULT 0,
     last_read   DATE,
+    -- clean_at is when the counter was last read after a run in which Marmot did not scan the table itself. A watch without that for long says nothing.
+    clean_at    TIMESTAMPTZ      NOT NULL,
     mark        TEXT             NOT NULL,
     PRIMARY KEY (schedule_id, asset_id)
 );

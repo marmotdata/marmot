@@ -20,7 +20,8 @@ const (
 	scansOf = `SELECT n.nspname::pg_catalog.text, c.relname::pg_catalog.text, pg_catalog.sum(t.scans)::pg_catalog.int8,
 	c.oid::pg_catalog.int8, pg_catalog.count(t.part), pg_catalog.sum(t.part::pg_catalog.int8)::pg_catalog.int8,
 	coalesce(pg_catalog.date_part('epoch'::pg_catalog.text, pg_catalog.pg_stat_get_bgwriter_stat_reset_time()), 0::pg_catalog.float8),
-	coalesce(pg_catalog.date_part('epoch'::pg_catalog.text, pg_catalog.pg_stat_get_db_stat_reset_time((SELECT d.oid FROM pg_catalog.pg_database d WHERE d.datname OPERATOR(pg_catalog.=) pg_catalog.current_database()))), 0::pg_catalog.float8)
+	coalesce(pg_catalog.date_part('epoch'::pg_catalog.text, pg_catalog.pg_stat_get_db_stat_reset_time((SELECT d.oid FROM pg_catalog.pg_database d WHERE d.datname OPERATOR(pg_catalog.=) pg_catalog.current_database()))), 0::pg_catalog.float8),
+	pg_catalog.current_setting('track_counts'::pg_catalog.text)
 	FROM (
 	SELECT s.relid AS part, `
 	scansFrom = ` AS rel, coalesce(s.seq_scan, 0::pg_catalog.int8) OPERATOR(pg_catalog.+) coalesce(s.idx_scan, 0::pg_catalog.int8) AS scans
@@ -49,7 +50,7 @@ func CountsScans(pluginID string) bool { return tableScans[pluginID] != "" }
 
 // Scans is what tells how much the tables of a source are used.
 type Scans interface {
-	// TableScans gives how often each catalogued table of a source was scanned, by asset, since the source began to count, whoever did it. It gives ErrCheckOff for a source whose tables are not to be checked. A table the source does not name, or that two assets could be, is left out.
+	// TableScans gives how often each catalogued table of a source was scanned, by asset, since the source began to count, whoever did it. It gives ErrCheckOff for a source whose tables are not to be checked and ErrNotCounting for one that counts nothing now. A table the source does not name, or that two assets could be, is left out.
 	TableScans(ctx context.Context, source string) (map[string]Scanned, error)
 }
 
@@ -100,8 +101,12 @@ func scansByAsset(tables []SourceTable, rows [][]any) (map[string]Scanned, error
 	}
 	out := map[string]Scanned{}
 	for _, row := range rows {
-		if len(row) != 8 {
+		if len(row) != 9 {
 			return nil, errNoScans
+		}
+		if row[8] != "on" {
+			// What it still says is of before
+			return nil, ErrNotCounting
 		}
 		schema, isText := row[0].(string)
 		name, isName := row[1].(string)
@@ -109,7 +114,7 @@ func scansByAsset(tables []SourceTable, rows [][]any) (map[string]Scanned, error
 			return nil, errNoScans
 		}
 		if n, ok := wholeNumber(row[2]); ok && n >= 0 && len(assets[[2]string{schema, name}]) == 1 {
-			out[assets[[2]string{schema, name}][0]] = Scanned{Count: n, Mark: fmt.Sprintf("%v", row[3:])}
+			out[assets[[2]string{schema, name}][0]] = Scanned{Count: n, Mark: fmt.Sprintf("%v", row[3:8])}
 		}
 	}
 	return out, nil

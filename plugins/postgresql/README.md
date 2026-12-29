@@ -6,7 +6,7 @@ A column with an enum type, or with a validated constraint such as `CHECK (statu
 
 A partitioned table is a table with its columns, its keys and what it is partitioned by in `partition_key`. Its row count and size are those of all its partitions together. Each partition is a table of its own as well, which the partitioned table contains.
 
-With `check_tables` on, Marmot reads how often PostgreSQL scanned each table from `pg_stat_user_tables` and counts the most used ones first. It needs no extension and no further privilege.
+With `check_tables` on, Marmot reads how often PostgreSQL scanned each table from `pg_stat_user_tables` and counts the most used ones first. It needs no extension and no further privilege. Where `track_counts` is off, it counts the tables in the order it does for other sources.
 
 A view or materialized view has its SQL, as PostgreSQL words it. SQL that shows a password, a token or a decryption key in one of the usual forms, as a view over `dblink` can, is left out. Keep secrets out of views all the same, since PostgreSQL shows their SQL to every login.
 

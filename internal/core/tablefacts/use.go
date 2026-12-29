@@ -28,6 +28,8 @@ const (
 	usedAge = 7 * 24 * time.Hour
 	// halfLife is how long it takes for what a table was used to count half beside what it is used now.
 	halfLife = 7 * 24 * time.Hour
+	// cleanAge is how long a watch goes on in which Marmot scanned the table in every run. What others read in those minutes is lost, so a job at the hour of the pipeline would never be seen.
+	cleanAge = 7 * 24 * time.Hour
 	// maxLag is how long a source takes to count a scan at most. It keeps those of the last seconds back.
 	maxLag = 12 * time.Second
 )
@@ -41,6 +43,8 @@ type use struct {
 	since    time.Time
 	seen     int64
 	lastRead *time.Time
+	// clean is when the counter was last read without Marmot's own scans in between, and wasClean when it was before this run, for a table that the run scans after all.
+	clean, wasClean time.Time
 	// mark is what the counter is of.
 	mark string
 }
@@ -69,14 +73,17 @@ func (u uses) advanced(tables []string, counters map[string]dataquery.Scanned, o
 			continue
 		}
 		before, known := u.of[id]
-		next := use{counter: is.Count, perDay: before.perDay, since: now, mark: is.Mark}
+		next := use{counter: is.Count, perDay: before.perDay, since: now, clean: now, wasClean: now, mark: is.Mark}
 		if !known || u.unsure {
 			out.of[id] = next
 			continue
 		}
 		rose := is.Count - before.counter
-		if rose >= 0 && is.Mark == before.mark {
-			next.since, next.seen, next.lastRead = before.since, before.seen, before.lastRead
+		if rose >= 0 && is.Mark == before.mark && now.Sub(before.clean) <= cleanAge {
+			next.since, next.seen, next.lastRead, next.wasClean = before.since, before.seen, before.lastRead, before.clean
+			if own[id] {
+				next.clean = before.wasClean
+			}
 			if rose > 0 && !own[id] {
 				month := time.Date(now.UTC().Year(), now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
 				next.seen, next.lastRead = before.seen+rose, &month
@@ -130,10 +137,13 @@ func (s *scanned) RunCheck(ctx context.Context, source, statement string, maxRow
 	if err := s.begin(ctx); err != nil {
 		return nil, err
 	}
-	for _, t := range tables {
-		s.own[t.AssetID] = true
+	res, err := s.Checks.RunCheck(ctx, source, statement, maxRows, budget, tables...)
+	if err == nil || errors.As(err, new(dataquery.RanError)) {
+		for _, t := range tables {
+			s.own[t.AssetID] = true
+		}
 	}
-	return s.Checks.RunCheck(ctx, source, statement, maxRows, budget, tables...)
+	return res, err
 }
 
 // open reads the counters before Marmot asks for anything, and reports whether that went well.
@@ -153,6 +163,10 @@ func (s *scanned) open(ctx context.Context) bool {
 			return err
 		}
 		counters, err := s.scans.TableScans(ctx, s.source)
+		if errors.Is(err, dataquery.ErrNotCounting) {
+			// Reads are lost from now on, so whatever was watched begins anew once it counts again
+			return errors.Join(err, s.checker.store.onlyUses(ctx, s.source, nil))
+		}
 		if err != nil {
 			return err
 		}
@@ -188,6 +202,20 @@ func (s *scanned) close(ctx context.Context) {
 		}
 		counters, err := s.scans.TableScans(ctx, s.source)
 		if err != nil {
+			return err
+		}
+		// Another pipeline of the same database may have scanned tables meanwhile and said so
+		stored, err := s.checker.store.uses(ctx, s.source)
+		if err != nil {
+			return err
+		}
+		for id, is := range s.uses.of {
+			if is.mark == stored.of[id].mark {
+				is.counter = stored.of[id].counter
+				s.uses.of[id] = is
+			}
+		}
+		if err := s.checker.store.tellOthers(ctx, s.source, s.uses, counters, s.own); err != nil {
 			return err
 		}
 		return s.checker.store.saveUses(ctx, s.source, s.uses.advanced(slices.Collect(maps.Keys(s.uses.of)), counters, s.own, s.checker.now()))
@@ -390,13 +418,13 @@ func (s store) catalogued(ctx context.Context, assetIDs []string) (map[string]ti
 // uses is what was last read of a source.
 func (s store) uses(ctx context.Context, source string) (uses, error) {
 	out := uses{of: map[string]use{}}
-	rows, err := s.db.Query(ctx, `SELECT u.asset_id, u.counter, u.per_day, u.last_read, u.read_at, u.unsure, u.since, u.seen, u.mark FROM asset_use u JOIN ingestion_schedules s ON s.id = u.schedule_id WHERE s.name = $1`, source)
+	rows, err := s.db.Query(ctx, `SELECT u.asset_id, u.counter, u.per_day, u.last_read, u.read_at, u.unsure, u.since, u.seen, u.mark, u.clean_at FROM asset_use u JOIN ingestion_schedules s ON s.id = u.schedule_id WHERE s.name = $1`, source)
 	if err != nil {
 		return out, fmt.Errorf("reading how much tables are used: %w", err)
 	}
 	var id string
 	var u use
-	_, err = pgx.ForEachRow(rows, []any{&id, &u.counter, &u.perDay, &u.lastRead, &out.at, &out.unsure, &u.since, &u.seen, &u.mark}, func() error { out.of[id] = u; return nil })
+	_, err = pgx.ForEachRow(rows, []any{&id, &u.counter, &u.perDay, &u.lastRead, &out.at, &out.unsure, &u.since, &u.seen, &u.mark, &u.clean}, func() error { out.of[id] = u; return nil })
 	return out, err
 }
 
@@ -406,22 +434,23 @@ func (s store) saveUses(ctx context.Context, source string, u uses) error {
 	var counters []int64
 	var perDay []float64
 	var months []*time.Time
-	var since []time.Time
+	var since, clean []time.Time
 	var seen []int64
 	var marks []string
 	for id, is := range u.of {
 		ids, counters, perDay, months = append(ids, id), append(counters, is.counter), append(perDay, is.perDay), append(months, is.lastRead)
 		since, seen, marks = append(since, is.since), append(seen, is.seen), append(marks, is.mark)
+		clean = append(clean, is.clean)
 	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM asset_use u USING ingestion_schedules s WHERE s.id = u.schedule_id AND s.name = $1`, source); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `
-			INSERT INTO asset_use (schedule_id, asset_id, counter, per_day, last_read, read_at, since, seen, mark)
-			SELECT s.id, a.id, n.counter, n.per_day, n.last_read, $6, n.since, n.seen, n.mark
-			FROM unnest($2::text[], $3::bigint[], $4::float8[], $5::date[], $7::timestamptz[], $8::bigint[], $9::text[]) n(id, counter, per_day, last_read, since, seen, mark) JOIN assets a ON a.id = n.id JOIN ingestion_schedules s ON s.name = $1`,
-			source, ids, counters, perDay, months, u.at, since, seen, marks)
+			INSERT INTO asset_use (schedule_id, asset_id, counter, per_day, last_read, read_at, since, seen, mark, clean_at)
+			SELECT s.id, a.id, n.counter, n.per_day, n.last_read, $6, n.since, n.seen, n.mark, n.clean_at
+			FROM unnest($2::text[], $3::bigint[], $4::float8[], $5::date[], $7::timestamptz[], $8::bigint[], $9::text[], $10::timestamptz[]) n(id, counter, per_day, last_read, since, seen, mark, clean_at) JOIN assets a ON a.id = n.id JOIN ingestion_schedules s ON s.name = $1`,
+			source, ids, counters, perDay, months, u.at, since, seen, marks, clean)
 		return err
 	})
 }
@@ -431,6 +460,25 @@ func (s store) onlyUses(ctx context.Context, source string, open []string) error
 	_, err := s.db.Exec(ctx, `DELETE FROM asset_use u USING ingestion_schedules s WHERE s.id = u.schedule_id AND s.name = $1 AND u.asset_id <> ALL(coalesce($2::text[], '{}'))`, source, open)
 	if err != nil {
 		return fmt.Errorf("deleting how much tables were used: %w", err)
+	}
+	return nil
+}
+
+// tellOthers moves the counters that other pipelines of the same database last read past what this run scanned, so that Marmot is nobody's use there either. The mark says that it is the same counter.
+func (s store) tellOthers(ctx context.Context, source string, u uses, counters map[string]dataquery.Scanned, own map[string]bool) error {
+	var ids, marks []string
+	var rose []int64
+	for id := range own {
+		if is, n := u.of[id], counters[id]; is.mark == n.Mark && n.Count > is.counter {
+			ids, marks, rose = append(ids, id), append(marks, n.Mark), append(rose, n.Count-is.counter)
+		}
+	}
+	_, err := s.db.Exec(ctx, `
+		UPDATE asset_use u SET counter = u.counter + n.rose
+		FROM unnest($2::text[], $3::text[], $4::bigint[]) n(id, mark, rose), ingestion_schedules s
+		WHERE u.asset_id = n.id AND u.mark = n.mark AND s.id = u.schedule_id AND s.name <> $1`, source, ids, marks, rose)
+	if err != nil {
+		return fmt.Errorf("telling other pipelines what Marmot read: %w", err)
 	}
 	return nil
 }

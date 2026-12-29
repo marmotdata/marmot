@@ -624,16 +624,13 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 		return err
 	}
 
-	j := &joinCounter{checker: c, run: run, tables: ts, list: map[string]dataquery.CheckTable{}, asked: map[string]asked{}, busy: map[string]int{}, before: last.Tried, tried: map[string]joinTry{}, counted: map[string]time.Time{}, now: now, again: unusedAge}
+	j := &joinCounter{checker: c, run: run, tables: ts, list: map[string]dataquery.CheckTable{}, asked: map[string]asked{}, busy: map[string]int{}, before: last.Tried, tried: map[string]joinTry{}, counted: map[string]time.Time{}, now: now, again: unusedAge, daily: map[string]bool{}}
 	var found []*joinfinder.Table
 	var named []sqlwitness.Table
 	for _, t := range list {
 		a := ts.read[t.AssetID]
 		if a == nil || a.Name == nil || a.MRN == nil {
 			continue
-		}
-		if t.Queries > 0 {
-			j.again = minAge
 		}
 		j.list[t.AssetID] = t
 		table := joinTable(a)
@@ -655,6 +652,7 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 	}
 	for _, r := range kept {
 		j.counted[r.key()] = r.at
+		j.daily[r.key()] = slices.ContainsFunc(r.joins, func(f joinFact) bool { return j.list[f.To].Queries > 0 })
 	}
 	if print := ts.print(found); print != last.Tables {
 		last.Tables, last.Changed = print, now
@@ -908,7 +906,9 @@ type joinCounter struct {
 	// counted is when what is kept of columns was counted.
 	counted      map[string]time.Time
 	now, changed time.Time
-	again        time.Duration
+	// again is how long a count stands, and daily are the columns that lead to a table people query, whose counts stand for a day like those of its own columns.
+	again time.Duration
+	daily map[string]bool
 	// count is how many statements were asked.
 	count int
 	// late is how many counts in a row took too long.
@@ -931,8 +931,12 @@ func (c *joinCounter) Turn(from *joinfinder.Table, columns []string) (time.Time,
 	if c.tried[key] = last; !was {
 		return time.Time{}, joinfinder.IsDue
 	}
+	again := c.again
+	if c.daily[key] || c.list[from.ID].Queries > 0 {
+		again = minAge
+	}
 	switch at, kept := c.counted[key]; {
-	case !last.due(c.now, c.changed, c.again):
+	case !last.due(c.now, c.changed, again):
 		return last.At, joinfinder.NotDue
 	case kept && c.now.Sub(at) >= lapsingAge && c.now.Sub(last.At) >= triedAge:
 		return last.At, joinfinder.Lapses

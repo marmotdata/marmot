@@ -95,6 +95,8 @@ var (
 	ErrCheckBusy = errors.New("another program holds the source's file")
 	// ErrCheckTableBusy means that somebody is changing the table, or one of them, which says nothing of the source's others.
 	ErrCheckTableBusy = errors.New("somebody is changing the table")
+	// ErrNotCounting means that the source was told not to count how often its tables are scanned.
+	ErrNotCounting = errors.New("the source does not count scans")
 	// ErrCheckFailed means the source reported an error.
 	ErrCheckFailed = errors.New("the source reported an error")
 )
@@ -194,6 +196,7 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	logged := ""
 	defer fault.Caught(fault.About{"source": sourceName}, "A check of a table failed", func() {
 		if result, err = nil, fault.Err; logged != "" {
+			err = RanError{fault.Err}
 			msg := fault.Err.Error()
 			s.complete(ctx, logged, QueryOutcome{Status: StatusFailed, Error: &msg})
 		}
@@ -256,8 +259,18 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 		}
 	}
 
-	return s.runOwn(ctx, source, runner, req, maxRows, ownRun{mrns: plan.ReferencedMRNs, bills: dialect.bills, cost: cost, budget: budget, say: func(err error) string { return checkMessage(err, runStates) }}, &logged)
+	result, err = s.runOwn(ctx, source, runner, req, maxRows, ownRun{mrns: plan.ReferencedMRNs, bills: dialect.bills, cost: cost, budget: budget, say: func(err error) string { return checkMessage(err, runStates) }}, &logged)
+	if err != nil && logged != "" {
+		err = RanError{err}
+	}
+	return result, err
 }
+
+// RanError is what went wrong with a check whose statement was sent to its source, which may have read some of the table. An error without it came before that.
+type RanError struct{ Err error }
+
+func (e RanError) Error() string { return e.Err.Error() }
+func (e RanError) Unwrap() error { return e.Err }
 
 // ownRun is what is known of a statement Marmot wrote before it runs.
 type ownRun struct {

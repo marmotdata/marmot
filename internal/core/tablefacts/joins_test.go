@@ -848,3 +848,34 @@ func TestACountThatBrokeInMarmotHoldsUpNoOther(t *testing.T) {
 	b.check()
 	assert.Contains(t, b.told(), "customer_id")
 }
+
+// A question about one table is no reason to count the joins of all others again every day.
+func TestOnlyJoinsOfAQueriedTableAreCountedDaily(t *testing.T) {
+	t.Parallel()
+	b := newJoinBench(t)
+	b.joinTable("parcels", "id integer!", "carrier_id integer")
+	b.joinTable("carriers", "id integer!")
+	b.exec(`INSERT INTO shop.carriers SELECT n * n + 11 FROM generate_series(1, 80) n`)
+	b.exec(`INSERT INTO shop.parcels SELECT n, (n % 70 + 1) * (n % 70 + 1) + 11 FROM generate_series(1, 500) n`)
+	for i := range b.source.tables {
+		b.source.tables[i].Queries = 0
+	}
+	b.check()
+	b.now = b.now.Add(24 * time.Hour)
+	b.check()
+	require.Empty(t, b.source.asked)
+	for _, asked := range []*asset.Asset{b.customers, b.orders} {
+		for i := range b.source.tables {
+			b.source.tables[i].Queries = 0
+			if b.source.tables[i].AssetID == asked.ID {
+				b.source.tables[i].Queries = 1
+			}
+		}
+		b.now = b.now.Add(24 * time.Hour)
+		b.check()
+		assert.Positive(t, b.counts(), "its own and those that point to it")
+		for _, other := range []string{"shop.parcels", "shop.carriers"} {
+			assert.NotContains(t, strings.Join(b.source.asked, ";"), other)
+		}
+	}
+}

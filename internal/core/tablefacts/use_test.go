@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +34,13 @@ type counting struct {
 	unplanned bool
 	// changing are tables somebody is changing whenever Marmot asks.
 	changing map[string]bool
+	// late is how long Marmot's own scans take to be in the counters.
+	late    time.Duration
+	pending []lateScan
+	// beside happens once while a statement of Marmot's is under way.
+	beside func()
+	// unrun is what goes wrong with statements before they run.
+	unrun error
 	// looked are the tables Marmot asked about, in order.
 	looked []string
 }
@@ -45,6 +53,13 @@ func (c *counting) TableScans(context.Context, string) (map[string]dataquery.Sca
 	if c.unread != nil {
 		return nil, c.unread
 	}
+	c.pending = slices.DeleteFunc(c.pending, func(l lateScan) bool {
+		if time.Since(l.at) < c.late {
+			return false
+		}
+		c.counters[l.table] += c.own
+		return true
+	})
 	out := map[string]dataquery.Scanned{}
 	for id, n := range c.counters {
 		out[id] = dataquery.Scanned{Count: n, Mark: c.marks[id]}
@@ -53,9 +68,20 @@ func (c *counting) TableScans(context.Context, string) (map[string]dataquery.Sca
 }
 
 func (c *counting) RunCheck(ctx context.Context, source, statement string, most int64, budget *int64, tables ...dataquery.CheckTable) (*dataquery.QueryResult, error) {
+	if beside := c.beside; beside != nil {
+		c.beside = nil
+		beside()
+	}
 	for _, t := range tables {
-		c.counters[t.AssetID] += c.own
 		c.looked = append(c.looked, t.AssetID)
+		if c.unrun != nil {
+			continue
+		}
+		if c.late > 0 {
+			c.pending = append(c.pending, lateScan{t.AssetID, time.Now()})
+		} else {
+			c.counters[t.AssetID] += c.own
+		}
 		if c.changing[t.AssetID] {
 			return nil, dataquery.ErrCheckTableBusy
 		}
@@ -64,10 +90,18 @@ func (c *counting) RunCheck(ctx context.Context, source, statement string, most 
 			if c.unplanned {
 				return nil, dataquery.ErrCheckUnplanned
 			}
-			return nil, dataquery.ErrCheckTimeout
+			return nil, dataquery.RanError{Err: dataquery.ErrCheckTimeout}
 		}
 	}
+	if c.unrun != nil {
+		return nil, c.unrun
+	}
 	return c.database.RunCheck(ctx, source, statement, most, budget, tables...)
+}
+
+type lateScan struct {
+	table string
+	at    time.Time
 }
 
 func newCounting(t *testing.T) (*bench, *counting) {
@@ -591,4 +625,168 @@ func TestAnOldUseIsDeleted(t *testing.T) {
 	b.now = b.now.Add(2 * time.Hour)
 	check()
 	assert.Empty(t, b.uses())
+}
+
+// A source of many used tables that are given up on every day leaves half the time to the others.
+func TestTheLongestWaitingHaveTimeOfTheirOwn(t *testing.T) {
+	t.Parallel()
+	_, c := newCounting(t)
+	c.lots(140)
+	c.unplanned = true
+	used := func(id string) bool { return len(id) < 4 }
+	for n := range 140 {
+		id := fmt.Sprintf("t%d", n+1)
+		if c.counters[id] = 1; used(id) {
+			c.counters[id], c.slow[id] = 1000, 10*time.Second
+		}
+	}
+	others := map[string]bool{}
+	for range 6 {
+		for id := range c.run(day) {
+			if !used(id) {
+				others[id] = true
+			}
+		}
+		for id := range c.counters {
+			if used(id) {
+				c.counters[id] += 1000
+			}
+		}
+	}
+	// The 99 used ones take 990 seconds a day and a run has 240, so without it they are never through
+	assert.Len(t, others, 41)
+}
+
+func TestTheRunsOfADayShareItsTables(t *testing.T) {
+	t.Parallel()
+	_, c := newCounting(t)
+	c.lots(300)
+	for n := range 300 {
+		c.counters[fmt.Sprintf("t%d", n+1)] = 1
+	}
+	assert.Len(t, c.run(0), maxTables)
+	assert.Empty(t, c.run(time.Hour))
+	assert.Len(t, c.run(day), 100)
+}
+
+func TestTheCountersAreReadOnceMarmotsScansAreInThem(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	a := c.counted("orders", 0)
+	c.late, b.checker.lag = 400*time.Millisecond, 800*time.Millisecond
+	c.run(0)
+	c.run(day)
+	u := b.uses()[a.ID]
+	assert.Positive(t, u.counter)
+	assert.Zero(t, u.seen)
+	assert.Zero(t, u.perDay)
+}
+
+// Nothing can be said of a table that Marmot itself scans in every run, since a job may read it in the same minutes.
+func TestAWatchWithoutAReadingOfItsOwnBeginsAnew(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	queried, idle := c.counted("orders", 0), c.counted("parcels", 0)
+	c.tables[0].Queries = 1
+	c.run(0)
+	began := b.uses()[idle.ID].since
+	for range 40 {
+		c.run(day)
+		assert.LessOrEqual(t, b.now.Sub(b.uses()[queried.ID].since), cleanAge+day)
+	}
+	assert.Equal(t, began, b.uses()[idle.ID].since, "one that is scanned once a month keeps its watch")
+
+	// Nobody asks for it through Marmot any more
+	c.tables[0].Queries = 0
+	for range 20 {
+		c.run(day)
+	}
+	assert.Greater(t, b.now.Sub(b.uses()[queried.ID].since), cleanAge+10*day)
+
+	// The pipeline runs once a month
+	c.run(31 * day)
+	assert.WithinDuration(t, b.now, b.uses()[idle.ID].since, time.Second)
+}
+
+func TestATableIsMarmotsOnlyOnceAStatementRan(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	a, first := c.counted("orders", 0), c.counted("parcels", 0)
+	c.tables[0].Queries, c.tables[1].Queries = 1, 1
+	c.run(0)
+	c.unrun = dataquery.ErrCheckUnplanned
+	c.run(day)
+	require.Contains(t, c.looked, a.ID)
+	c.answer = nil
+	c.beside = func() { c.counters[a.ID] += 3 }
+	c.run(day)
+	assert.Equal(t, int64(3), b.uses()[a.ID].seen)
+	assert.Zero(t, b.uses()[first.ID].seen)
+
+	// One that ran and gave nothing may have scanned it
+	c.unrun = dataquery.RanError{Err: dataquery.ErrCheckFailed}
+	c.beside = func() { c.counters[a.ID] += 3 }
+	c.run(day)
+	assert.Equal(t, int64(3), b.uses()[a.ID].seen)
+}
+
+func TestASourceThatDoesNotCountIsNotWatched(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	a := c.counted("orders", 0)
+	c.run(0)
+	require.Len(t, b.uses(), 1)
+	c.unread = dataquery.ErrNotCounting
+	c.run(day)
+	assert.Empty(t, b.uses())
+	c.unread = nil
+	c.run(day)
+	assert.WithinDuration(t, b.now, b.uses()[a.ID].since, time.Second)
+}
+
+// Two pipelines read one database, so that what one of them scans is in the counters of both.
+func TestAnotherPipelineOfMarmotIsNobodysUse(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	a, other := c.counted("orders", 0), c.counted("parcels", 0)
+	uses := func() (out map[string]int64) {
+		out = map[string]int64{}
+		rows, err := b.db.Query(context.Background(), `SELECT s.name, u.seen FROM asset_use u JOIN ingestion_schedules s ON s.id = u.schedule_id WHERE u.asset_id = $1`, a.ID)
+		require.NoError(t, err)
+		defer rows.Close()
+		for rows.Next() {
+			var name string
+			var seen int64
+			require.NoError(t, rows.Scan(&name, &seen))
+			out[name] = seen
+		}
+		return out
+	}
+	both := func() {
+		b.now = b.now.Add(31 * day)
+		for _, name := range []string{"shop", "live"} {
+			require.NoError(t, b.checker.Check(context.Background(), name))
+		}
+	}
+	for range 4 {
+		both()
+		assert.Equal(t, map[string]int64{"shop": 0, "live": 0}, uses())
+	}
+	// Reads of others between their runs are seen by both
+	c.counters[a.ID] += 7
+	for _, name := range []string{"shop", "live"} {
+		b.now = b.now.Add(day)
+		require.NoError(t, b.checker.Check(context.Background(), name))
+	}
+	assert.Equal(t, map[string]int64{"shop": 7, "live": 7}, uses())
+
+	// The other one's run lies within this one's
+	b.exec(`DELETE FROM asset_facts WHERE asset_id = $1 OR source = 'live'`, a.ID)
+	b.now = b.now.Add(day)
+	c.beside = func() { require.NoError(t, b.checker.Check(context.Background(), "live")) }
+	require.NoError(t, b.checker.Check(context.Background(), "shop"))
+	assert.Equal(t, map[string]int64{"shop": 7, "live": 7}, uses())
+	var most int64
+	require.NoError(t, b.db.QueryRow(context.Background(), `SELECT max(seen) FROM asset_use WHERE asset_id = $1`, other.ID).Scan(&most))
+	assert.Zero(t, most, "only the other one scanned it")
 }
