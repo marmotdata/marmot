@@ -30,7 +30,7 @@
 	import { inputOf } from '#lib/models/form.ts';
 	import { locations, modelAndLocation } from '#lib/models/location.ts';
 	import { awaitsChoice, lacksLocation, stopsAt } from '#lib/models/sensitive.ts';
-	import { costWords, lastMonths } from '#lib/models/usage.ts';
+	import { costWords, lastMonths, tokenWords } from '#lib/models/usage.ts';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import ModelUsage from '#components/settings/models/ModelUsage.svelte';
 	import SensitiveBasis from '#components/settings/models/SensitiveBasis.svelte';
@@ -297,7 +297,7 @@
 			size="sm"
 			style=${OUTDENT}
 			@click=${() => usageDialog?.open()}
-			>${!u ? m.models_usage_open() : used?.calls ? costWords(used) : m.models_usage_none_yet()}</mm-button
+			>${!u ? m.models_usage_open() : used?.calls ? costWords(used) || tokenWords(used) : m.models_usage_none_yet()}</mm-button
 		>`;
 	};
 

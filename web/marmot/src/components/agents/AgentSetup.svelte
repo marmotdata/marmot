@@ -130,7 +130,9 @@
 				{/if}
 				{#if byModel}
 					{#each agent.month?.models ?? [] as used (`${used.slot}/${used.connection_id}`)}
-						<span class="source">{modelOfMonth(used)}: {costWords(used, true)}</span>
+						<span class="source">
+							{[modelOfMonth(used), costWords(used, true)].filter(Boolean).join(': ')}
+						</span>
 					{/each}
 				{/if}
 			</mm-description>

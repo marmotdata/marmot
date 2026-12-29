@@ -524,6 +524,7 @@ test('the month says what was spent against the limit, and never 0 for a cost no
 		spentWords({ month: { ...december, ...month }, monthly_budget_usd: limit } as Agent);
 	assert.equal(spent({ cost_usd: 1.2 }, 5), '$1.20 of $5.00');
 	assert.equal(spent({ calls: 0 }, 5), '$0.00 of $5.00');
+	assert.equal(spent({ cost_usd: 0 }), '');
 	assert.match(spent({ unpriced_tokens: 15 }, 5), /^Cost unknown.*\$5\.00/);
 	assert.match(spent({ cost_usd: 0.001, unpriced_tokens: 15 }, 5), /^Cost unknown, limit/);
 	assert.match(spent({ unpriced_tokens: 15 }), /unknown/i);

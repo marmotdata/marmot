@@ -20,7 +20,9 @@ test('a cost nobody knows is unknown, and a model priced at nothing costs nothin
 		costWords({ ...used, unpriced_tokens: 1_200_000, cost_status: 'unknown' }),
 		'Cost unknown'
 	);
-	assert.equal(costWords({ ...used, cost_usd: 0, cost_status: 'actual' }), '$0.00');
+	assert.equal(costWords({ ...used, cost_usd: 0, cost_status: 'actual' }), '');
+	assert.equal(costWords({ ...used, cost_usd: 0, cost_status: 'actual' }, true), '');
+	assert.equal(costWords({ ...used, cost_usd: 0, unpriced_tokens: 5 }, true), 'Cost unknown');
 	assert.equal(costWords({ ...used, calls: 0 }), '');
 });
 

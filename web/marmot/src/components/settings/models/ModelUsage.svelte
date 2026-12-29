@@ -33,7 +33,7 @@
 
 	const calls = (t: UsageTotal) =>
 		m.models_usage_calls({ count: t.calls, formatted: formatNumber(t.calls) });
-	const words = (t: UsageTotal) => `${costWords(t)} · ${tokenWords(t)}`;
+	const words = (t: UsageTotal) => [costWords(t), tokenWords(t)].filter(Boolean).join(' · ');
 
 	const useNames: Record<string, () => string> = {
 		chat: m.models_usage_use_chat,
@@ -108,8 +108,13 @@
 			<p class="mm-muted">{m.models_usage_none()}</p>
 		{:else}
 			<div>
-				<mm-heading level={3} variant="heading">{costWords(usage.total, true)}</mm-heading>
-				<div class="mm-caption">{tokenWords(usage.total)} · {calls(usage.total)}</div>
+				{#if costWords(usage.total)}
+					<mm-heading level={3} variant="heading">{costWords(usage.total, true)}</mm-heading>
+					<div class="mm-caption">{tokenWords(usage.total)} · {calls(usage.total)}</div>
+				{:else}
+					<mm-heading level={3} variant="heading">{tokenWords(usage.total)}</mm-heading>
+					<div class="mm-caption">{calls(usage.total)}</div>
+				{/if}
 			</div>
 			{#each groups as g (g.heading)}
 				<div class="mm-stack" style="--mm-gap: var(--space-2)">

@@ -17,18 +17,19 @@ export const usedTokens = (t: UsageTotal) => t.input_tokens + t.output_tokens;
 export const tokenWords = (t: UsageTotal) =>
 	m.models_usage_tokens({ count: formatRowCount(usedTokens(t)) });
 
-/** What the calls cost, as far as it is known: a cost nobody knows is said to be unknown, since 0 is the cost of a model priced at nothing. long also says how much of it has no price. */
+/** What the calls cost, as far as it is known: a cost nobody knows is said to be unknown. Empty for models that cost nothing, such as your own, as on a run. long also says how much of it has no price. */
 export function costWords(t: UsageTotal, long = false): string {
 	if (!t.calls) return '';
 	if (t.cost_usd == null) return m.models_cost_unknown();
-	const small = t.cost_usd > 0 && t.cost_usd < CENT / 2;
+	const partly = t.unpriced_tokens > 0 || t.cost_status === 'unknown';
+	if (!t.cost_usd) return partly ? m.models_cost_unknown() : '';
+	const small = t.cost_usd < CENT / 2;
 	const amount = small ? m.models_cost_under({ amount: money(CENT) }) : money(t.cost_usd);
 	if (t.unpriced_tokens > 0 && long)
 		return m.models_cost_plus({ amount, tokens: formatRowCount(t.unpriced_tokens) });
 	// Less than a cent and more on top: no amount says it
-	if (small && !long && (t.unpriced_tokens > 0 || t.cost_status === 'unknown'))
-		return m.models_cost_unknown();
-	if (t.unpriced_tokens > 0 || t.cost_status === 'unknown') return m.models_cost_part({ amount });
+	if (small && !long && partly) return m.models_cost_unknown();
+	if (partly) return m.models_cost_part({ amount });
 	return t.cost_status === 'estimated' && !small ? m.models_cost_about({ amount }) : amount;
 }
 
