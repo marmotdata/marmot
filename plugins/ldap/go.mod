@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/go-asn1-ber/asn1-ber v1.5.8
 	github.com/go-ldap/ldap/v3 v3.4.15
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.5
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/grpc v1.82.1

@@ -5,10 +5,11 @@ go 1.27.5
 require (
 	cloud.google.com/go v0.123.0
 	cloud.google.com/go/bigquery v1.87.0
-	github.com/marmotdata/plugin-sdk v0.1.4
+	github.com/marmotdata/plugin-sdk v0.1.5
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/api v0.319.0
+	google.golang.org/grpc v1.86.0
 )
 
 require (
@@ -99,7 +100,6 @@ require (
 	google.golang.org/genproto v0.0.0-20261214173527-5f09e1c32006 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261214173527-5f09e1c32006 // indirect
-	google.golang.org/grpc v1.86.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect

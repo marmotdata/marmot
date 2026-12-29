@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.24.1
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0
-	github.com/marmotdata/plugin-sdk v0.1.4
+	github.com/marmotdata/plugin-sdk v0.1.5
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 )

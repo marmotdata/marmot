@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	cloud.google.com/go/firestore v1.30.0
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.5
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/api v0.319.0

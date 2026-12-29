@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/charlie-haley/asyncapi-go v0.0.0-20260108213546-9782889bf371
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.5
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	sigs.k8s.io/yaml v1.6.0

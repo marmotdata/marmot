@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/marmotdata/marmot/plugins/kafka v0.4.3
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.5
 )
 
 require (

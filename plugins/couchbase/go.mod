@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/couchbase/gocb/v2 v2.13.1
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.5
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 )
