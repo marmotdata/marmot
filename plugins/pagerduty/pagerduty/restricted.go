@@ -106,21 +106,30 @@ func (a *teamAccess) restrict(r *account, config *Config) {
 		return
 	}
 	gone := map[string]bool{}
+	leave := func(assetType, id string) {
+		gone[id] = true
+		r.left = append(r.left, leftOut{config.AssetMRN(assetType, provider, id), assetType})
+	}
 	for _, t := range r.teams {
 		if !a.public[t.ID] {
-			gone[t.ID] = true
-			r.private = append(r.private, t.ID)
+			leave(teamType, t.ID)
 		}
 	}
 	r.teams = slices.DeleteFunc(r.teams, func(t team) bool { return gone[t.ID] })
-	r.policies = keepOpen(a, r.policies, gone, func(p *escalationPolicy) (string, *[]ref) { return p.ID, &p.Teams })
-	r.schedules = keepOpen(a, r.schedules, gone, func(s *schedule) (string, *[]ref) { return s.ID, &s.Teams })
-	r.services = keepOpen(a, r.services, gone, func(s *service) (string, *[]ref) { return s.ID, &s.Teams })
+	r.policies = keepOpen(a, r.policies, func(p *escalationPolicy) { leave(policyType, p.ID) }, func(p *escalationPolicy) *[]ref { return &p.Teams })
+	r.schedules = keepOpen(a, r.schedules, func(s *schedule) { leave(scheduleType, s.ID) }, func(s *schedule) *[]ref { return &s.Teams })
+	r.services = keepOpen(a, r.services, func(s *service) {
+		leave(serviceType, s.ID)
+		// An integration feeds its service and is in nothing.
+		for _, in := range s.Integrations {
+			r.left = append(r.left, leftOut{config.AssetMRN(integrationType, provider, s.ID, in.ID), integrationType})
+		}
+	}, func(s *service) *[]ref { return &s.Teams })
 	r.business = slices.DeleteFunc(r.business, func(b businessService) bool {
 		if b.Team == nil || b.Team.ID == "" || !a.hidden([]ref{*b.Team}) {
 			return false
 		}
-		gone[b.ID] = true
+		leave(businessServiceType, b.ID)
 		return true
 	})
 	if len(gone) == 0 {
@@ -148,13 +157,13 @@ func (a *teamAccess) restrict(r *account, config *Config) {
 	}
 }
 
-// keepOpen returns the objects not hidden, each without the private teams it also belongs to, and notes the IDs of the others in gone.
-func keepOpen[T any](a *teamAccess, items []T, gone map[string]bool, of func(*T) (string, *[]ref)) []T {
+// keepOpen returns the objects not hidden, each without the private teams it also belongs to, and hands the others to leave.
+func keepOpen[T any](a *teamAccess, items []T, leave func(*T), of func(*T) *[]ref) []T {
 	var kept []T
 	for i := range items {
-		id, teams := of(&items[i])
+		teams := of(&items[i])
 		if a.hidden(*teams) {
-			gone[id] = true
+			leave(&items[i])
 			continue
 		}
 		*teams = slices.DeleteFunc(*teams, func(t ref) bool { return !a.public[t.ID] })

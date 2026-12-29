@@ -136,6 +136,12 @@ func TestDiscoverWithoutTheTeamsPermission(t *testing.T) {
 	f.fail["/teams"] = http.StatusForbidden
 	_, err := (&Source{baseURL: f.srv.URL}).Discover(t.Context(), config)
 	require.ErrorContains(t, err, "a key that may read teams")
+	// An empty list beside things that belong to teams doesn't make those private either.
+	f.teams = nil
+	delete(f.fail, "/teams")
+	_, err = (&Source{baseURL: f.srv.URL}).Discover(t.Context(), config)
+	require.ErrorContains(t, err, "a key that may read teams")
+	f.fail["/teams"] = http.StatusForbidden
 
 	for _, objects := range [][]map[string]any{f.policies, f.schedules, f.services} {
 		for _, o := range objects {

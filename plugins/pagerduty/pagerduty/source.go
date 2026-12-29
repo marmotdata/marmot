@@ -281,8 +281,8 @@ type account struct {
 	schedules []schedule
 	services  []service
 	business  []businessService
-	// private holds the IDs of the teams left out.
-	private []string
+	// left names the private teams and what belongs only to them.
+	left []leftOut
 }
 
 // readAccount reads what the config asks for, without what belongs only to private teams. Teams are read even when they are not catalogued, since they say what is private.
@@ -326,6 +326,10 @@ func readAccount(ctx context.Context, c *client, config *Config) (*account, erro
 			return nil, fmt.Errorf("%w: %w", errTeamsUnread, teamsErr)
 		}
 		return r, nil
+	}
+	// A list without any team says nothing of the teams that things belong to.
+	if len(teams) == 0 && r.inTeams() {
+		return nil, errTeamsUnread
 	}
 	access.restrict(r, config)
 	return r, nil
@@ -377,11 +381,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 
-	var closed []string
-	for _, id := range r.private {
-		closed = append(closed, config.AssetMRN(teamType, provider, id))
-	}
-	letGo(ctx, b.result, teamType, closed)
+	letGo(ctx, b.result, r.left)
 
 	log.Info().
 		Int("assets", len(b.result.Assets)).

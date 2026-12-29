@@ -1,6 +1,7 @@
 package pagerduty
 
 import (
+	"cmp"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -25,15 +26,29 @@ func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResul
 	}
 }
 
-// recordLost writes what a run finds before and after the login lost its rights, which looks as if everything were gone, so nothing may leave the catalog.
-func recordLost(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResult, error), lose func()) {
+// neverHad stands for something closed from the start, which the first run did not send either.
+const neverHad = "never had"
+
+// recordLost writes what a run finds before and after the login lost its rights, which looks as if everything were gone but the assets with these names, which it still sees and names as closed. Nothing else may leave the catalog.
+func recordLost(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResult, error), lose func(), closed ...string) {
 	t.Helper()
 	before, err := run()
 	require.NoError(t, err)
 	lose()
 	after, err := run()
 	require.NoError(t, err)
-	require.Empty(t, after.Assets)
+	names := map[string]string{}
+	for _, a := range before.Assets {
+		if a.Name != nil {
+			names[*a.MRN] = *a.Name
+		}
+	}
+	var named []string
+	for _, a := range after.Assets {
+		require.Nil(t, a.Name)
+		named = append(named, cmp.Or(names[*a.MRN], neverHad))
+	}
+	require.ElementsMatch(t, closed, named)
 	raw, err := json.Marshal(map[string]any{"meta": Meta(), "before": before, "after": after, "lost": true})
 	require.NoError(t, err)
 	if dir := os.Getenv("MARMOT_RECORD_RUNS"); dir != "" {
@@ -77,4 +92,14 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	recordLost(t, "nothing is listed any more", run, func() {
 		f.teams, f.policies, f.schedules, f.services, f.business = nil, nil, nil, nil, nil
 	})
+	f = newFake(t)
+	recordLost(t, "only a private team and its service are listed", run, func() {
+		f.teams, f.policies, f.schedules, f.services, f.business = f.teams[1:], nil, nil, f.services[1:], nil
+		f.teams[0]["default_role"] = "none"
+		f.services[0]["teams"] = []any{pdRef("PTEAM02", "team_reference", "Platform")}
+	}, "Platform", "Payments DB", "Email")
+	f = newFakeWithSecurity(t)
+	recordLost(t, "only a team that was always private and its service with an integration are listed", run, func() {
+		f.teams, f.policies, f.schedules, f.services, f.business = f.teams[2:], nil, nil, f.services[2:], nil
+	}, neverHad, neverHad, neverHad)
 }
