@@ -33,6 +33,22 @@ func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResul
 	}
 }
 
+// recordLost writes what a run finds before and after the login lost its rights, which looks as if everything were gone, so nothing may leave the catalog.
+func recordLost(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResult, error), lose func()) {
+	t.Helper()
+	before, err := run()
+	require.NoError(t, err)
+	lose()
+	after, err := run()
+	require.NoError(t, err)
+	require.Empty(t, after.Assets)
+	raw, err := json.Marshal(map[string]any{"meta": Meta(), "before": before, "after": after, "lost": true})
+	require.NoError(t, err)
+	if dir := os.Getenv("MARMOT_RECORD_RUNS"); dir != "" {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name+".json"), raw, 0o600)) //nolint:gosec // G703: the directory the check made
+	}
+}
+
 func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	f := newFake(t)
 	run := func() (*pluginsdk.DiscoveryResult, error) { return f.discoverUnread(t, nil), nil }
@@ -59,5 +75,23 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 		}})
 	}, func() {
 		f.refuse(func(r *http.Request) bool { return r.URL.Path == "/rest/api/3/search/jql" })
+	})
+
+	jiraOnly := func() (*pluginsdk.DiscoveryResult, error) {
+		return f.discoverUnread(t, map[string]any{"include_confluence": false}), nil
+	}
+	projects := func(values ...any) func() {
+		return func() {
+			f.answer(func(r *http.Request) bool { return r.URL.Path == "/rest/api/3/project/search" }, map[string]any{"isLast": true, "values": append([]any{}, values...)})
+		}
+	}
+	private := projects(map[string]any{"id": "1", "key": "ENG", "name": "Engineering", "isPrivate": true}, map[string]any{"id": "2", "key": "OPS", "name": "Operations", "isPrivate": true})
+	f = newFake(t)
+	recordRuns(t, "every project", jiraOnly, private)
+	f = newFake(t)
+	recordLost(t, "no project is listed any more", jiraOnly, projects())
+	f = newFake(t)
+	recordRuns(t, "every project while Confluence lists no space", run, private, func() {
+		f.answer(func(r *http.Request) bool { return r.URL.Path == "/wiki/api/v2/spaces" }, map[string]any{"results": []any{}, "_links": map[string]any{}})
 	})
 }

@@ -25,6 +25,22 @@ func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResul
 	}
 }
 
+// recordLost writes what a run finds before and after the login lost its rights, which looks as if everything were gone, so nothing may leave the catalog.
+func recordLost(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResult, error), lose func()) {
+	t.Helper()
+	before, err := run()
+	require.NoError(t, err)
+	lose()
+	after, err := run()
+	require.NoError(t, err)
+	require.Empty(t, after.Assets)
+	raw, err := json.Marshal(map[string]any{"meta": Meta(), "before": before, "after": after, "lost": true})
+	require.NoError(t, err)
+	if dir := os.Getenv("MARMOT_RECORD_RUNS"); dir != "" {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name+".json"), raw, 0o600)) //nolint:gosec // G703: the directory the check made
+	}
+}
+
 func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	f := newFake(t)
 	run := func() (*pluginsdk.DiscoveryResult, error) {
@@ -32,4 +48,16 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	}
 	recordRuns(t, "a category in another", run, func() { f.categories[1]["read_restricted"] = true })
 	recordRuns(t, "a category with all below it", run, func() { f.categories[0]["read_restricted"] = true })
+
+	f = newFake(t)
+	run = func() (*pluginsdk.DiscoveryResult, error) {
+		return (&Source{noSleep: true}).Discover(pluginsdk.AcceptNotRead(t.Context()), f.config(map[string]any{"include_tags": false, "include_groups": false}))
+	}
+	recordRuns(t, "every category", run, func() {
+		for _, c := range f.categories {
+			c["read_restricted"] = true
+		}
+	})
+	f = newFake(t)
+	recordLost(t, "no category is listed any more", run, func() { f.categories = nil })
 }

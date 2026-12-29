@@ -7,9 +7,9 @@ func notListed(under, assetType, what string) pluginsdk.NotRead {
 	return pluginsdk.NotRead{Under: under, Type: assetType, Reason: "The " + what + " could not be listed. The login may lack the right to list them."}
 }
 
-// nameEmptyProduct names what one product holds when it answered with an empty list while the other still had something. Jira and Confluence say the same to a login that lost its access as for a site with nothing in it. A run in which both are empty sends nothing, and Marmot keeps everything then.
+// nameEmptyProduct names what one product holds when it answered with an empty list while the other still had something. Jira and Confluence say the same to a login that lost its access as for a site with nothing in it. A run in which both are empty sends nothing, and Marmot keeps everything then, unless the run names something it leaves out.
 func (b *builder) nameEmptyProduct() {
-	if len(b.result.Assets) == 0 {
+	if len(b.result.Assets)+len(b.left) == 0 {
 		return
 	}
 	name := func(reason string, types ...string) {

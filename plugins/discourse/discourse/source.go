@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -209,6 +210,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := f.build()
+	var closed []string
+	for i := range f.categories {
+		if !f.catalogued(&f.categories[i]) {
+			closed = append(closed, f.mrn(categoryType, strconv.FormatInt(f.categories[i].ID, 10)))
+		}
+	}
+	letGo(ctx, result, categoryType, closed)
 	if f.leftOut > 0 {
 		log.Info().Int("items", f.leftOut).Msg("Left out categories, topics, tags and tag groups that Discourse does not say everyone may see")
 	}

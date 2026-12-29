@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -317,6 +318,17 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if err := b.build(); err != nil {
 		return nil, err
 	}
+	var closedBoards, closedWorkspaces []string
+	for _, id := range slices.Sorted(maps.Keys(b.private)) {
+		closedBoards = append(closedBoards, b.boardMRN(id))
+	}
+	for i := range workspaces {
+		if !config.openWorkspace(&workspaces[i]) {
+			closedWorkspaces = append(closedWorkspaces, b.workspaceMRN(workspaces[i].ID))
+		}
+	}
+	letGo(ctx, b.result, boardType, closedBoards)
+	letGo(ctx, b.result, workspaceType, closedWorkspaces)
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).

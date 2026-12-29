@@ -109,6 +109,7 @@ func (a *teamAccess) restrict(r *account, config *Config) {
 	for _, t := range r.teams {
 		if !a.public[t.ID] {
 			gone[t.ID] = true
+			r.private = append(r.private, t.ID)
 		}
 	}
 	r.teams = slices.DeleteFunc(r.teams, func(t team) bool { return gone[t.ID] })

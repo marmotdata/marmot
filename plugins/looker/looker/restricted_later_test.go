@@ -45,4 +45,10 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	recordRuns(t, "a folder", run, func() { folders(personal, "Marketing") })
 	folders(open, "Marketing")
 	recordRuns(t, "a folder while another that is named is unread", run, func() { folders(personal, "Marketing") }, func() { folders(personal, "Sales") })
+
+	// The pipeline names a folder that moved into a personal one and catalogs nothing else.
+	folders(open, "Marketing")
+	recordRuns(t, "the only folder", func() (*pluginsdk.DiscoveryResult, error) {
+		return f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), f.config(map[string]any{"folders": []any{"Finance"}, "models": []any{"none"}, "include_connections": false}))
+	}, func() { folders(personal, "Marketing") })
 }
