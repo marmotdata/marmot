@@ -2,6 +2,7 @@ package atlassian
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -105,10 +106,10 @@ func adfJSON(doc map[string]any) string {
 // withoutFooter renders an ADF body back to text for an undo, dropping the line the plugin added naming a task run, so restoring it does not stack footers.
 func withoutFooter(markdown, prefix string) string {
 	lines := strings.Split(strings.TrimRight(markdown, "\n"), "\n")
-	out := lines[:0]
+	out, prefixes := lines[:0], footerPrefixes(prefix)
 	for _, l := range lines {
 		t := strings.Trim(strings.TrimSpace(l), "*_")
-		if strings.HasPrefix(t, prefix) {
+		if slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(t, p) }) {
 			continue
 		}
 		out = append(out, l)

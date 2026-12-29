@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	// noteFooterPrefix starts the line the plugin appends to every note, incident and maintenance window it writes, naming the task run. delete_incident_note refuses notes without it.
-	noteFooterPrefix = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
+	// noteFooterPrefix starts the line the plugin appends to every note, incident and maintenance window it writes, naming what asked for it. delete_incident_note refuses notes without it.
+	noteFooterPrefix = "\n\n[Posted by Marmot, "
 	defaultListLimit = 25
 	// maxTimeline and maxNotes bound get_incident's answer well inside pluginsdk.MaxReadOutputBytes.
 	maxTimeline     = 100
@@ -55,7 +55,7 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 }
 
 func (e *engine) footer() string {
-	return noteFooterPrefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	return noteFooterPrefix + e.origin + "]"
 }
 
 // prepared is what a write would do, worked out against live state.
@@ -417,7 +417,10 @@ func (e *engine) notes(ctx context.Context, incidentID string) ([]note, error) {
 // ownText returns a note's text without the plugin's footer, and whether the note carries the footer at all.
 func ownText(content string) (string, bool) {
 	i := strings.LastIndex(content, noteFooterPrefix)
-	if i < 0 || !strings.HasSuffix(content, "]") || strings.Contains(content[i+len(noteFooterPrefix):], "\n") {
+	if i < 0 || !strings.HasSuffix(content, "]") {
+		return "", false
+	}
+	if _, err := pluginsdk.ParseOrigin(strings.TrimSuffix(content[i+len(noteFooterPrefix):], "]")); err != nil {
 		return "", false
 	}
 	return content[:i], true
@@ -609,6 +612,18 @@ func windowSuffix(origin string) string {
 	return " (Marmot " + origin + ")"
 }
 
+// withoutWindowSuffix returns a window's description as it was given, whatever asked for the window.
+func withoutWindowSuffix(description string) string {
+	i := -1
+	for _, kind := range []pluginsdk.OriginKind{pluginsdk.OriginTaskRun, pluginsdk.OriginChatTurn, pluginsdk.OriginMCPCall} {
+		i = max(i, strings.LastIndex(description, " (Marmot "+string(kind)+":"))
+	}
+	if i < 0 {
+		return description
+	}
+	return description[:i]
+}
+
 func (e *engine) ongoingWindows(ctx context.Context, serviceID string) ([]maintenanceWindow, error) {
 	return listAll[maintenanceWindow](ctx, e.c, "/maintenance_windows", "maintenance_windows", url.Values{"service_ids[]": {serviceID}, "filter": {"ongoing"}})
 }
@@ -659,10 +674,7 @@ func (e *engine) endMaintenance(ctx context.Context, req pluginsdk.ToolRequest) 
 		}
 		left := int64(math.Ceil(end.Sub(e.now()).Minutes()))
 		left = min(max(left, minMaintenanceMinutes), maxMaintenanceMinutes)
-		description := w.Description
-		if i := strings.LastIndex(description, " (Marmot "+pluginsdk.TaskRunOrigin); i >= 0 {
-			description = description[:i]
-		}
+		description := withoutWindowSuffix(w.Description)
 		description = capText(oneLine(description), 512)
 		if description == "" {
 			description = "Maintenance restored"

@@ -668,13 +668,21 @@ func (e *engine) execute(ctx context.Context, req pluginsdk.ToolRequest) (*plugi
 	return result, nil
 }
 
-// messageBody is the HTML a post sends: the text escaped, so no markup, link or mention is read from it, with its line breaks, and a line naming the run that sent it.
+// askedBy words the origin: a task run in full, any other caller by its kind and id.
+func askedBy(origin string) string {
+	if strings.HasPrefix(origin, pluginsdk.TaskRunOrigin) {
+		return "Marmot task run " + origin
+	}
+	return "Marmot " + origin
+}
+
+// messageBody is the HTML a post sends: the text escaped, so no markup, link or mention is read from it, with its line breaks, and a line naming what asked for it.
 func messageBody(text, origin string) string {
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	for i, l := range lines {
 		lines[i] = html.EscapeString(l)
 	}
-	return "<p>" + strings.Join(lines, "<br>") + "</p><p><em>Sent by Marmot task run " + html.EscapeString(origin) + "</em></p>"
+	return "<p>" + strings.Join(lines, "<br>") + "</p><p><em>Sent by " + html.EscapeString(askedBy(origin)) + "</em></p>"
 }
 
 // diffLines is a whole-file diff: the old lines removed and the new ones added, cut to keep a plan small.

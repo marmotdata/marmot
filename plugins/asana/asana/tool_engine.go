@@ -16,10 +16,10 @@ import (
 )
 
 const (
-	// createdFooterPrefix starts the line the plugin appends to the notes of every task it creates, naming the task run. delete_task refuses tasks without it.
-	createdFooterPrefix = "\n\n[Created by Marmot, " + pluginsdk.TaskRunOrigin
+	// createdFooterPrefix starts the line the plugin appends to the notes of every task it creates, naming what asked for it. delete_task refuses tasks without it.
+	createdFooterPrefix = "\n\n[Created by Marmot, "
 	// commentFooterPrefix starts the line the plugin appends to every comment it posts.
-	commentFooterPrefix = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
+	commentFooterPrefix = "\n\n[Posted by Marmot, "
 	toolTaskFields      = "name,notes,completed,resource_subtype,due_on,permalink_url,modified_at,assignee.name,tags.name,memberships.project.name,memberships.section.name,parent.name"
 	listTaskFields      = "name,completed,due_on,modified_at,assignee.name"
 	// maxTaskDepth is how many tasks above a subtask are read to find its project; Asana nests them five deep.
@@ -50,7 +50,7 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 }
 
 func (e *engine) footer(prefix string) string {
-	return prefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	return prefix + e.origin + "]"
 }
 
 // prepared is what a write would do, worked out against live state.
@@ -395,7 +395,10 @@ func ownNotes(notes string) (string, bool) {
 		// Created without notes: the footer is all there is.
 		i, notes = 0, "\n\n"+notes
 	}
-	if i < 0 || !strings.HasSuffix(notes, "]") || strings.Contains(notes[i+len(createdFooterPrefix):], "\n") {
+	if i < 0 || !strings.HasSuffix(notes, "]") {
+		return "", false
+	}
+	if _, err := pluginsdk.ParseOrigin(strings.TrimSuffix(notes[i+len(createdFooterPrefix):], "]")); err != nil {
 		return "", false
 	}
 	return notes[:i], true

@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	// issueFooterPrefix starts the line the plugin adds to every issue description and comment it writes, naming the task run.
+	// issueFooterPrefix starts the line the plugin adds to every issue description and comment it writes for a task run. footerPrefixes gives those for other callers.
 	issueFooterPrefix = "Posted by Marmot, task run "
 	// createdByProperty is the issue property create_issue sets, by which delete_issue recognises the plugin's own issues.
 	createdByProperty = "marmot.created_by"
@@ -52,10 +52,26 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 	return &engine{c: c, tools: config.Tools, origin: origin, projects: config.Projects}, nil
 }
 
-// runID is the task run's id, without the task_run: prefix.
-func (e *engine) runID() string { return strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) }
+// callers words each kind of origin in a footer, without characters that Markdown escapes.
+var callers = map[pluginsdk.OriginKind]string{
+	pluginsdk.OriginTaskRun: "task run ", pluginsdk.OriginChatTurn: "chat turn ", pluginsdk.OriginMCPCall: "MCP call ",
+}
 
-func (e *engine) issueFooter() string { return issueFooterPrefix + e.runID() }
+// footerPrefixes returns the start of a footer for every kind of caller, from the one for a task run.
+func footerPrefixes(taskRunPrefix string) []string {
+	var out []string
+	for _, caller := range callers {
+		out = append(out, strings.TrimSuffix(taskRunPrefix, callers[pluginsdk.OriginTaskRun])+caller)
+	}
+	return out
+}
+
+func (e *engine) footer(taskRunPrefix string) string {
+	origin, _ := pluginsdk.ParseOrigin(e.origin) // the SDK has already refused an origin it can't read
+	return strings.TrimSuffix(taskRunPrefix, callers[pluginsdk.OriginTaskRun]) + callers[origin.Kind] + origin.ID
+}
+
+func (e *engine) issueFooter() string { return e.footer(issueFooterPrefix) }
 
 // stamp is the issue property every issue write sets alongside its change.
 func (e *engine) stamp(tool string) map[string]any {

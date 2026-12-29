@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	// updateFooterPrefix starts the line the plugin appends to every update it posts, naming the task run.
-	updateFooterPrefix = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
+	// updateFooterPrefix starts the line the plugin appends to every update it posts, naming what asked for it.
+	updateFooterPrefix = "\n\n[Posted by Marmot, "
 
 	toolItemQuery   = `query MarmotToolItem($ids: [ID!]) { items(ids: $ids) { id name state creator_id updated_at board { id name state board_kind workspace_id workspace { id kind } } group { id title } } }`
 	toolStatusQuery = `query MarmotToolStatus($ids: [ID!], $columns: [String!]) { items(ids: $ids) { id name state updated_at board { id name state columns(ids: $columns) { id title type archived settings } } column_values(ids: $columns) { id type text ... on StatusValue { label } } } }`
@@ -417,7 +417,7 @@ func (e *engine) addUpdate(ctx context.Context, req pluginsdk.ToolRequest) (*pre
 	if err != nil {
 		return nil, err
 	}
-	text := strings.TrimSpace(req.StringParam("body")) + updateFooterPrefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	text := strings.TrimSpace(req.StringParam("body")) + updateFooterPrefix + e.origin + "]"
 	p := &prepared{
 		target:       "item/" + it.ID,
 		kind:         kindItem,

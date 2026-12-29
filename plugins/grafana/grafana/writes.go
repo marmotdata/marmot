@@ -627,21 +627,31 @@ func annotationReceipt(key, host, dashboardUID string, id int64) string {
 	return hex.EncodeToString(m.Sum(nil))[:receiptHexLen]
 }
 
-const annotationFooterPrefix = "\n\nAdded by a Marmot task (run "
-
 // annotationFooter is the line every annotation the tools add ends with.
 func annotationFooter(origin string) string {
-	return annotationFooterPrefix + capText(stripControl(strings.TrimPrefix(origin, pluginsdk.TaskRunOrigin)), 64) + ")"
+	by, _ := pluginsdk.ParseOrigin(origin) // an origin that can't be read is worded as Marmot alone
+	return "\n\nAdded by " + by.Label()
 }
 
 // withoutFooter recovers the text annotate_dashboard was given from an
-// annotation it added, whichever task run added it.
+// annotation it added, whatever asked for it.
 func withoutFooter(text string) (string, bool) {
-	i := strings.LastIndex(text, annotationFooterPrefix)
-	if i < 0 || !strings.HasSuffix(text, ")") || strings.Contains(text[i+len(annotationFooterPrefix):], "\n") {
+	i := -1
+	for _, by := range []string{"a Marmot task (run ", "Ask Marmot (turn ", "a Marmot MCP client (call "} {
+		i = max(i, strings.LastIndex(text, "\n\nAdded by "+by))
+	}
+	if i < 0 || !strings.HasSuffix(text, ")") || strings.Contains(text[i+2:], "\n") {
 		return "", false
 	}
 	return text[:i], strings.TrimSpace(text[:i]) != ""
+}
+
+// silencedBy is who a silence says made it.
+func silencedBy(origin string) string {
+	if run, ok := strings.CutPrefix(origin, pluginsdk.TaskRunOrigin); ok {
+		return "Marmot task run " + capText(run, 64)
+	}
+	return "Marmot " + capText(origin, 64)
 }
 
 // executeWrite makes the change a plan described.
@@ -651,16 +661,16 @@ func (r *reader) executeWrite(ctx context.Context, st *writeState, origin string
 		minutes, _ := st.req.IntParam("duration_minutes")
 		comment := strings.TrimSpace(stripControl(st.req.StringParam("comment")))
 		if comment == "" {
-			comment = "Silenced by a Marmot task"
+			comment = "Silenced by Marmot"
 		}
-		run := strings.TrimPrefix(origin, pluginsdk.TaskRunOrigin)
+		by := silencedBy(origin)
 		yes := true
 		body := map[string]any{
 			"matchers":  []matcher{{Name: ruleUIDLabel, Value: st.rule.UID, IsEqual: &yes}},
 			"startsAt":  r.now.Format(time.RFC3339),
 			"endsAt":    r.now.Add(time.Duration(minutes) * time.Minute).Format(time.RFC3339),
-			"createdBy": "Marmot task run " + capText(run, 64),
-			"comment":   comment + " (Marmot task run " + capText(run, 64) + ")",
+			"createdBy": by,
+			"comment":   comment + " (" + by + ")",
 		}
 		var made struct {
 			SilenceID string `json:"silenceID"`

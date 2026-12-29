@@ -7,15 +7,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
-// draftFooterPrefix starts the line the plugin adds to every draft page it writes, naming the task run. delete_draft_page discards only drafts that carry it.
+// draftFooterPrefix starts the line the plugin adds to every draft page it writes for a task run. footerPrefixes gives those for other callers. delete_draft_page discards only drafts that carry one.
 const draftFooterPrefix = "Drafted by Marmot, task run "
 
-func (e *engine) draftFooter() string { return draftFooterPrefix + e.runID() }
+func (e *engine) draftFooter() string { return e.footer(draftFooterPrefix) }
 
 type toolSpace struct {
 	ID         string `json:"id"`
@@ -110,7 +111,8 @@ func (e *engine) readDraft(ctx context.Context, id string) (*toolPage, *toolSpac
 		return nil, nil, fmt.Errorf("page %s is %s, not an unpublished draft, and tools never change a published page: %w", id, firstNonEmpty(p.Status, "published"), ErrState)
 	}
 	// A draft is seen only by its author and those they share it with, so one Marmot did not write is not there to be read.
-	if !strings.Contains(adfStringToMarkdown(p.adf()), draftFooterPrefix) {
+	text := adfStringToMarkdown(p.adf())
+	if !slices.ContainsFunc(footerPrefixes(draftFooterPrefix), func(prefix string) bool { return strings.Contains(text, prefix) }) {
 		return nil, nil, e.pageNotFound(ctx, "page "+id)
 	}
 	s, err := e.spaceOf(ctx, &p)

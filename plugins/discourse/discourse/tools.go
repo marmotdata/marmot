@@ -304,7 +304,8 @@ func noMentions(s string) string {
 }
 
 func (e *engine) footer() string {
-	return "_Posted by a Marmot task (run " + noMentions(oneLine(strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin))) + ")_"
+	origin, _ := pluginsdk.ParseOrigin(e.origin) // an origin that can't be read is worded as Marmot alone
+	return "_Posted by " + noMentions(oneLine(origin.Label())) + "_"
 }
 
 func (e *engine) body(text string) string {

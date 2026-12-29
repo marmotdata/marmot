@@ -12,14 +12,19 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
-// footerPrefix and commentFooterPrefix start the line the plugin appends to the description of every issue it creates and to every comment it posts, naming the task run. They hold no Markdown, so Linear stores them as written; delete_issue refuses an issue whose description does not end in the first.
+// footerPrefix and commentFooterPrefix start the line the plugin appends to the description of every issue it creates and to every comment it posts, naming what asked for it. They hold no Markdown, so Linear stores them as written; delete_issue refuses an issue whose description does not end in the first.
 const (
-	footerPrefix        = "Created by Marmot, task run "
-	commentFooterPrefix = "Posted by Marmot, task run "
+	footerPrefix        = "Created by Marmot, "
+	commentFooterPrefix = "Posted by Marmot, "
 )
 
-// footerLine matches the plugin's creation footer as the last line of a description. Linear may escape Markdown characters in the run id when it stores the text, so backslashes are allowed.
-var footerLine = regexp.MustCompile(`^` + footerPrefix + `[!-~]+$`)
+// callers words each kind of origin in a footer, without characters that Markdown escapes.
+var callers = map[pluginsdk.OriginKind]string{
+	pluginsdk.OriginTaskRun: "task run ", pluginsdk.OriginChatTurn: "chat turn ", pluginsdk.OriginMCPCall: "MCP call ",
+}
+
+// footerLine matches the plugin's creation footer as the last line of a description. Linear may escape Markdown characters in the id when it stores the text, so backslashes are allowed.
+var footerLine = regexp.MustCompile(`^` + footerPrefix + `(task run|chat turn|MCP call) [!-~]+$`)
 
 // engine plans and executes the plugin's tools.
 type engine struct {
@@ -44,7 +49,8 @@ func (s *Source) newEngine(rawConfig pluginsdk.RawConfig, origin string) (*engin
 }
 
 func (e *engine) footer(prefix string) string {
-	return "\n\n" + prefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin)
+	origin, _ := pluginsdk.ParseOrigin(e.origin) // the SDK has already refused an origin it can't read
+	return "\n\n" + prefix + callers[origin.Kind] + origin.ID
 }
 
 // prepared is what a write would do, worked out against live state.

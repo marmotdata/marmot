@@ -568,9 +568,17 @@ func plainMarkdown(text string) string {
 	return b.String()
 }
 
-// commentBody is the Markdown a comment sends: the text escaped, with a line naming the run that sent it.
+// askedBy words the origin: a task run in full, any other caller by its kind and id.
+func askedBy(origin string) string {
+	if strings.HasPrefix(origin, pluginsdk.TaskRunOrigin) {
+		return "Marmot task run " + origin
+	}
+	return "Marmot " + origin
+}
+
+// commentBody is the Markdown a comment sends: the text escaped, with a line naming what asked for it.
 func commentBody(text, origin string) string {
-	return plainMarkdown(text) + "\n\n_" + plainMarkdown("Sent by Marmot task run "+origin) + "_"
+	return plainMarkdown(text) + "\n\n_" + plainMarkdown("Sent by "+askedBy(origin)) + "_"
 }
 
 // diffLines is a whole-text diff: the old lines removed and the new ones added, cut to keep a plan small.
