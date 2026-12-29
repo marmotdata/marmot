@@ -6,7 +6,14 @@
 
 	let enabled = $state<string[]>([]);
 
-	const providers = $derived(signInProviders.filter((p) => enabled.includes(p.id)));
+	// What the configuration calls a provider, where it says
+	let names = $state<Record<string, string>>({});
+
+	const providers = $derived(
+		signInProviders
+			.filter((p) => enabled.includes(p.id))
+			.map((p) => ({ ...p, name: names[p.id] || p.name }))
+	);
 
 	// A failed lookup only hides the provider buttons; the username and password form still works
 	onMount(async () => {
@@ -14,6 +21,7 @@
 			const response = await fetchApi('/auth-providers', { skipAuth: true, prefix: '' });
 			if (!response.ok) return;
 			const data = await response.json();
+			names = data.provider_names ?? {};
 			enabled = data.enabled_providers ?? [];
 		} catch {
 			enabled = [];

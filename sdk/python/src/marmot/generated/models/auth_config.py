@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -27,9 +27,18 @@ class AuthConfig(BaseModel):
     """
 
     enabled_providers: list[StrictStr] | None = None
+    provider_names: dict[str, StrictStr] | None = Field(
+        default=None,
+        description="ProviderNames has what to call an enabled provider, by its type, where the configuration names it.",
+    )
     totp_enabled: StrictBool | None = None
     totp_required: StrictBool | None = None
-    __properties: ClassVar[list[str]] = ["enabled_providers", "totp_enabled", "totp_required"]
+    __properties: ClassVar[list[str]] = [
+        "enabled_providers",
+        "provider_names",
+        "totp_enabled",
+        "totp_required",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -81,6 +90,7 @@ class AuthConfig(BaseModel):
         return cls.model_validate(
             {
                 "enabled_providers": obj.get("enabled_providers"),
+                "provider_names": obj.get("provider_names"),
                 "totp_enabled": obj.get("totp_enabled"),
                 "totp_required": obj.get("totp_required"),
             }

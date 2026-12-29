@@ -1208,6 +1208,12 @@ definitions:
         items:
           type: string
         type: array
+      provider_names:
+        additionalProperties:
+          type: string
+        description: ProviderNames has what to call an enabled provider, by its type,
+          where the configuration names it.
+        type: object
       totp_enabled:
         type: boolean
       totp_required:

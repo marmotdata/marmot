@@ -27677,6 +27677,13 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "provider_names": {
+                    "description": "ProviderNames has what to call an enabled provider, by its type, where the configuration names it.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
                 "totp_enabled": {
                     "type": "boolean"
                 },

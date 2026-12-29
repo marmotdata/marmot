@@ -36,6 +36,9 @@ class TestAuthConfig(unittest.TestCase):
                 enabled_providers = [
                     ''
                     ],
+                provider_names = {
+                    'key' : ''
+                    },
                 totp_enabled = True,
                 totp_required = True
             )

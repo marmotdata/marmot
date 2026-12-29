@@ -17,6 +17,9 @@ type AuthConfig struct {
 	// enabled providers
 	EnabledProviders []string `json:"enabled_providers"`
 
+	// ProviderNames has what to call an enabled provider, by its type, where the configuration names it.
+	ProviderNames map[string]string `json:"provider_names,omitempty"`
+
 	// totp enabled
 	TotpEnabled bool `json:"totp_enabled,omitempty"`
 
