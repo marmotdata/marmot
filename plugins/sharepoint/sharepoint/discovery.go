@@ -48,7 +48,7 @@ func (d *discovery) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		s, err := d.getSite(ctx, path)
+		s, err := d.client.getSite(ctx, path)
 		if err != nil {
 			return err
 		}
@@ -401,7 +401,7 @@ func (d *discovery) addTeam(ctx context.Context, id string) error {
 	mrn := d.config.AssetMRN(teamType, providerTeams, id)
 	siteMRN, siteID := "", ""
 	if d.config.IncludeTeamSites {
-		s, err := d.getSite(ctx, "/groups/"+id+"/sites/root")
+		s, err := d.client.getSite(ctx, teamSitePath(id))
 		if err != nil {
 			return fmt.Errorf("team %s: %w", id, err)
 		}

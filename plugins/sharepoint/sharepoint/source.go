@@ -113,8 +113,8 @@ type Config struct {
 
 // ToolsConfig bounds what the plugin's tools may change, on top of what the app registration or the signed-in person may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
 type ToolsConfig struct {
-	Teams     []string `json:"teams,omitempty" description:"IDs of the teams in whose channels tools may post. Empty allows none; reads need no entry here"`
-	Libraries []string `json:"libraries,omitempty" label:"Document libraries" description:"IDs of the drives in which tools may write Markdown files. Empty allows none; reads need no entry here"`
+	Teams     []string `json:"teams,omitempty" description:"IDs of the teams in whose channels tools may read and post. Empty allows no posts, and reads only in the teams the pipeline catalogs"`
+	Libraries []string `json:"libraries,omitempty" label:"Document libraries" description:"IDs of the drives in which tools may read files and write Markdown files. Empty allows no writes, and reads only in the drives the pipeline catalogs"`
 }
 
 // Example configuration for the plugin

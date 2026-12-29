@@ -239,9 +239,12 @@ type directoryObject struct {
 // pageSize is the $top asked of collections that take one; Graph pages the rest.
 const pageSize = 200
 
-func (d *discovery) getSite(ctx context.Context, path string) (*site, error) {
+// teamSitePath is the Graph path of a team's SharePoint site.
+func teamSitePath(team string) string { return "/groups/" + strings.ToLower(team) + "/sites/root" }
+
+func (c *client) getSite(ctx context.Context, path string) (*site, error) {
 	var s site
-	if _, err := d.client.do(ctx, http.MethodGet, path, nil, &s); err != nil {
+	if _, err := c.do(ctx, http.MethodGet, path, nil, &s); err != nil {
 		return nil, fmt.Errorf("reading the site: %w", err)
 	}
 	if !siteIDPattern.MatchString(s.ID) {
