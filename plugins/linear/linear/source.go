@@ -240,8 +240,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 
-	// An issue of a private team can be in a project another team shares, where nothing tells it from one that is unread.
-	if len(left) > 0 && config.IncludeIssues && len(b.result.NotRead) > 0 && pluginsdk.AcceptsNotRead(ctx) {
+	// An issue of a private team can be in a project another team shares, where nothing tells it from one that is unread, or from one of a run that found nothing.
+	if len(left) > 0 && config.IncludeIssues && (len(b.result.NotRead) > 0 || len(b.result.Assets) == 0) && pluginsdk.AcceptsNotRead(ctx) {
 		for _, t := range teams {
 			if config.openTeam(t.Key, t.Visibility) {
 				continue
