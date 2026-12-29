@@ -1,6 +1,7 @@
 package github
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -33,15 +34,29 @@ func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResul
 	}
 }
 
-// recordLost writes what a run finds before and after the login lost its rights, which looks as if everything were gone, so nothing may leave the catalog.
-func recordLost(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResult, error), lose func()) {
+// neverHad stands for something closed from the start, which the first run did not send either.
+const neverHad = "never had"
+
+// recordLost writes what a run finds before and after the login lost its rights, which looks as if everything were gone but the assets with these names, which it still sees and names as closed. Nothing else may leave the catalog.
+func recordLost(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResult, error), lose func(), closed ...string) {
 	t.Helper()
 	before, err := run()
 	require.NoError(t, err)
 	lose()
 	after, err := run()
 	require.NoError(t, err)
-	require.Empty(t, after.Assets)
+	names := map[string]string{}
+	for _, a := range before.Assets {
+		if a.Name != nil {
+			names[*a.MRN] = *a.Name
+		}
+	}
+	var named []string
+	for _, a := range after.Assets {
+		require.Nil(t, a.Name)
+		named = append(named, cmp.Or(names[*a.MRN], neverHad))
+	}
+	require.ElementsMatch(t, closed, named)
 	raw, err := json.Marshal(map[string]any{"meta": Meta(), "before": before, "after": after, "lost": true})
 	require.NoError(t, err)
 	if dir := os.Getenv("MARMOT_RECORD_RUNS"); dir != "" {
@@ -74,4 +89,10 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	})
 	f.repos["website"].meta["private"], f.repos["pipelines"].meta["private"] = false, false
 	recordLost(t, "no repository is listed any more", run, func() { f.order = nil })
+	f.order = []string{"website", "pipelines"}
+	recordLost(t, "only a private repository is listed", run, func() {
+		f.order, f.repos["website"].meta["private"] = []string{"website"}, true
+	}, "acme/website")
+	f.order = []string{"website", "pipelines"}
+	recordLost(t, "only a repository that was always private is listed", run, func() { f.order = []string{"website"} }, neverHad)
 }

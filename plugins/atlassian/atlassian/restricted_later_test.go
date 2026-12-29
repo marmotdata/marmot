@@ -1,6 +1,7 @@
 package atlassian
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -33,15 +34,29 @@ func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResul
 	}
 }
 
-// recordLost writes what a run finds before and after the login lost its rights, which looks as if everything were gone, so nothing may leave the catalog.
-func recordLost(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResult, error), lose func()) {
+// neverHad stands for something closed from the start, which the first run did not send either.
+const neverHad = "never had"
+
+// recordLost writes what a run finds before and after the login lost its rights, which looks as if everything were gone but the assets with these names, which it still sees and names as closed. Nothing else may leave the catalog.
+func recordLost(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResult, error), lose func(), closed ...string) {
 	t.Helper()
 	before, err := run()
 	require.NoError(t, err)
 	lose()
 	after, err := run()
 	require.NoError(t, err)
-	require.Empty(t, after.Assets)
+	names := map[string]string{}
+	for _, a := range before.Assets {
+		if a.Name != nil {
+			names[*a.MRN] = *a.Name
+		}
+	}
+	var named []string
+	for _, a := range after.Assets {
+		require.Nil(t, a.Name)
+		named = append(named, cmp.Or(names[*a.MRN], neverHad))
+	}
+	require.ElementsMatch(t, closed, named)
 	raw, err := json.Marshal(map[string]any{"meta": Meta(), "before": before, "after": after, "lost": true})
 	require.NoError(t, err)
 	if dir := os.Getenv("MARMOT_RECORD_RUNS"); dir != "" {
@@ -90,6 +105,12 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	recordRuns(t, "every project", jiraOnly, private)
 	f = newFake(t)
 	recordLost(t, "no project is listed any more", jiraOnly, projects())
+	f = newFake(t)
+	recordLost(t, "only a private project is listed", jiraOnly, projects(map[string]any{"id": "1", "key": "ENG", "name": "Engineering", "isPrivate": true}), "Engineering")
+	hidden := map[string]any{"id": "3", "key": "HR", "name": "People", "isPrivate": true}
+	f = newFake(t)
+	projects(map[string]any{"id": "1", "key": "ENG", "name": "Engineering"}, hidden)()
+	recordLost(t, "only a project that was always private is listed", jiraOnly, projects(hidden), neverHad)
 	f = newFake(t)
 	recordRuns(t, "every project while Confluence lists no space", run, private, func() {
 		f.answer(func(r *http.Request) bool { return r.URL.Path == "/wiki/api/v2/spaces" }, map[string]any{"results": []any{}, "_links": map[string]any{}})

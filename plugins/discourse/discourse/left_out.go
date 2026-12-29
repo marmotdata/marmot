@@ -6,7 +6,7 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
-// letGo names what a run leaves out when it sends nothing else. Marmot keeps everything when a run sends nothing, as a login that lost its rights finds nothing either. An attach-only asset by its MRN alone tells it that the forum was read, so what earlier runs sent goes.
+// letGo names what a run leaves out when it sends nothing else. Marmot keeps everything when a run sends nothing, as a login that lost its rights finds nothing either. An attach-only asset by its MRN alone is withdrawn with what was in it, and the rest stays.
 func letGo(ctx context.Context, result *pluginsdk.DiscoveryResult, assetType string, left []string) {
 	if len(result.Assets) > 0 || !pluginsdk.AcceptsNotRead(ctx) {
 		return
