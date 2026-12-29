@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
@@ -91,7 +92,13 @@ func (r *reading) repeats(s *sqlSelect, one tableRef, many []string, grouped []s
 	}
 	r.turn.looks++
 	q := r.turn.look(r.source, statement, own[0])
-	if q == nil || len(q.rows) != 1 || len(q.rows[0]) != 2 || q.rows[0][0] == q.rows[0][1] {
+	if q == nil || len(q.rows) != 1 || len(q.rows[0]) != 2 {
+		return "", ""
+	}
+	joined, err := strconv.ParseUint(q.rows[0][0], 10, 64)
+	each, err2 := strconv.ParseUint(q.rows[0][1], 10, 64)
+	// A source may have a count of its own that gives anything
+	if err != nil || err2 != nil || joined == each {
 		return "", ""
 	}
 	var names []string
@@ -104,7 +111,7 @@ func (r *reading) repeats(s *sqlSelect, one tableRef, many []string, grouped []s
 		ask = askOnceAll
 	}
 	all := strings.Join(names, " and ")
-	return fmt.Sprintf(joinRepeats+"%s rows for %s rows of %s, since %s can have several for one, so %s takes some of them in more than once.", q.rows[0][0], q.rows[0][1], one.short(), all, figure), ask
+	return fmt.Sprintf(joinRepeats+"%d rows for %d rows of %s, since %s can have several for one, so %s takes some of them in more than once.", joined, each, one.short(), all, figure), ask
 }
 
 // repeatedBy is the tables whose joins may repeat the rows of one. It goes from table to table by what joins them, and no table from the one with the many rows on may be grouped by.

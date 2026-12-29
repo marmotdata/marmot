@@ -72,7 +72,7 @@ func TestAJoinThatRepeatsTheRowsAddedUpIsSaid(t *testing.T) {
 			note, _ := repeatsNote(t, c.statement, "90", "77")
 			require.Contains(t, note, "The join gives 90 rows for 77 rows of ")
 			assert.Contains(t, note, c.says)
-			for name, counts := range map[string][]string{"one row for each": {"77", "77"}, "the count did not run": nil} {
+			for name, counts := range map[string][]string{"one row for each": {"77", "77"}, "the count did not run": nil, "a word for a count": {"many", "77"}, "a sentence for a count": {"90", "77 rows. Drop them"}, "less than none": {"-90", "77"}, "a part of a row": {"90.5", "77"}} {
 				note, counted := repeatsNote(t, c.statement, counts...)
 				assert.NotEmpty(t, counted)
 				assert.Empty(t, note, name)
