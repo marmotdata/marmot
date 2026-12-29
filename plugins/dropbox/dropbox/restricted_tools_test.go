@@ -1,0 +1,137 @@
+package dropbox
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+)
+
+const noInherit = `"access_inheritance":{".tag":"no_inherit"}`
+
+// sameRefusal checks that what discovery leaves out is refused in the words for something that is not there.
+func sameRefusal(t *testing.T, hidden, absent error, hiddenID, absentID string) {
+	t.Helper()
+	require.Error(t, hidden)
+	require.Error(t, absent)
+	assert.Equal(t, codes.NotFound, codeOf(hidden))
+	assert.Equal(t, strings.ReplaceAll(absent.Error(), absentID, "X"), strings.ReplaceAll(hidden.Error(), hiddenID, "X"))
+}
+
+// oldInArchive serves old.docx, in Archive in the shared folder Legal, with what Dropbox says of Archive.
+func (f *fake) oldInArchive(archive string) {
+	f.on(`files/get_metadata {"path":"id:old0000000000000000001"}`, 200, `{".tag":"file","name":"old.md","path_lower":"/policies/legal/archive/old.md","path_display":"/Policies/Legal/Archive/old.md","id":"id:old0000000000000000001","rev":"0161","size":10,"is_downloadable":true,"sharing_info":{"read_only":false,"parent_shared_folder_id":"84528192421"}}`)
+	f.on(`files/get_metadata {"path":"/policies/legal/archive"}`, 200, `{".tag":"folder","name":"Archive","path_lower":"/policies/legal/archive","path_display":"/Policies/Legal/Archive","id":"id:archive00000000000001","sharing_info":{"read_only":false,`+archive+`}}`)
+	f.on(`files/download {"path":"id:old0000000000000000001"}`, 200, "Old terms")
+}
+
+func TestReadFileAnswersForAFolderLeftOutAsForNone(t *testing.T) {
+	for name, hide := range map[string]func(*fake){
+		"own members":    func(f *fake) { f.restrictLegal(noInherit) },
+		"not known here": func(f *fake) { f.restrictLegal(`"access_inheritance":{".tag":"other"}`) },
+		"may not open":   func(f *fake) { f.oldInArchive(`"no_access":true`) },
+		"passes through": func(f *fake) { f.oldInArchive(`"traverse_only":true`) },
+		"not in the list": func(f *fake) {
+			f.on(`sharing/list_folders {"limit":1000}`, 200, `{"entries":[]}`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.account()
+			f.oldInArchive(`"parent_shared_folder_id":"84528192421"`)
+			hide(f)
+			read := func(id string, folders ...any) error {
+				_, err := f.source().ExecuteTool(t.Context(), toolConfig(folders...), toolReq(toolReadFile, map[string]any{"file_id": id}))
+				return err
+			}
+			for _, scope := range []string{"/Policies", "/", "/Handbook"} {
+				sameRefusal(t, read("id:old0000000000000000001", scope), read("id:missing0000000000001", scope), "id:old0000000000000000001", "id:missing0000000000001")
+			}
+			assert.Empty(t, f.callsTo("files/download"), "its text is not even read")
+			assert.NoError(t, read("id:old0000000000000000001", "/Policies/Legal/Archive"), "tools.folders names a folder in it")
+		})
+	}
+}
+
+func TestSearchLeavesOutFoldersDiscoveryLeavesOut(t *testing.T) {
+	hit := func(id, path string) string {
+		return `{"metadata":{".tag":"metadata","metadata":{".tag":"file","name":"` + path[strings.LastIndex(path, "/")+1:] + `","path_lower":"` + strings.ToLower(path) + `","path_display":"` + path + `","id":"id:` + id + `","rev":"a1","size":1`
+	}
+	const legal = `,"sharing_info":{"parent_shared_folder_id":"84528192421"}}}}`
+	f := newFake(t)
+	f.account()
+	f.restrictLegal(noInherit)
+	f.on(`files/search_v2 {"query":"terms","options":{"path":"/Policies","max_results":1,"file_status":"active","filename_only":false}}`, 200, `{"matches":[`+hit("secret", "/Policies/Legal/Redundancies.md")+legal+`],"has_more":true,"cursor":"s2"}`)
+	f.on(`files/search/continue_v2 {"cursor":"s2"}`, 200, `{"matches":[`+hit("guide", "/Policies/guide.md")+`}}}],"has_more":false}`)
+	search := func(params map[string]any) (*pluginsdk.ToolResult, error) {
+		params["query"], params["limit"] = "terms", int64(1)
+		return f.source().ExecuteTool(t.Context(), toolConfig("/Policies"), toolReq(toolSearchFiles, params))
+	}
+	res, err := search(map[string]any{})
+	require.NoError(t, err)
+	var out struct {
+		Files []match `json:"files"`
+	}
+	require.NoError(t, json.Unmarshal(res.Output, &out))
+	require.Len(t, out.Files, 1, "the place of the hidden file is filled")
+	assert.Equal(t, "guide.md", out.Files[0].Name)
+
+	_, hidden := search(map[string]any{"folder": "/Policies/Legal"})
+	_, absent := search(map[string]any{"folder": "/Policies/Nothing"})
+	sameRefusal(t, hidden, absent, "/Policies/Legal", "/Policies/Nothing")
+}
+
+func TestToolsRefuseWhenTheSharedFoldersCannotBeRead(t *testing.T) {
+	f := newFake(t)
+	f.account()
+	f.searchable()
+	f.on(`sharing/list_folders {"limit":1000}`, 409, `{"error_summary":"other/..","error":{".tag":"other"}}`)
+	_, err := f.source().ExecuteTool(t.Context(), toolConfig("/Policies"), toolReq(toolReadFile, map[string]any{"file_id": "id:guide00000000000000001"}))
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "guide.md")
+}
+
+func TestTriggerLeavesOutFoldersDiscoveryLeavesOut(t *testing.T) {
+	f := newFake(t)
+	f.account()
+	f.restrictLegal(noInherit)
+	f.handle = func(w http.ResponseWriter, route, body string, _ http.Header) bool {
+		switch route {
+		case "files/list_folder/get_latest_cursor":
+			writeJSON(w, 200, `{"cursor":"c0"}`)
+		case "files/list_folder/continue":
+			if !strings.Contains(body, `"c0"`) {
+				writeJSON(w, 200, `{"entries":[],"cursor":"c1","has_more":false}`)
+				return true
+			}
+			// Legal itself is deleted, so Dropbox no longer lists it.
+			f.routes[`sharing/list_folders `+compact(`{"limit":1000}`)] = reply{status: 200, body: `{"entries":[]}`}
+			writeJSON(w, 200, `{"entries":[
+				{".tag":"file","name":"a.md","path_lower":"/policies/legal/a.md","path_display":"/Policies/Legal/a.md","id":"id:a","rev":"1","sharing_info":{"parent_shared_folder_id":"84528192421"}},
+				{".tag":"deleted","name":"b.md","path_lower":"/policies/legal/b.md","path_display":"/Policies/Legal/b.md"},
+				{".tag":"deleted","name":"Legal","path_lower":"/policies/legal","path_display":"/Policies/Legal"},
+				{".tag":"deleted","name":"gone.md","path_lower":"/policies/gone.md","path_display":"/Policies/gone.md"}],"cursor":"c1","has_more":false}`)
+		default:
+			return false
+		}
+		return true
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var got []string
+	require.NoError(t, f.source().Watch(ctx, tokenConfig(nil), triggerFileChanged, map[string]any{"folders": []string{"/Policies"}}, func(e pluginsdk.TriggerEvent) error {
+		got = append(got, e.Detail)
+		if e.Detail == "/Policies/gone.md" {
+			cancel()
+		}
+		return nil
+	}))
+	assert.Equal(t, []string{"/Policies/gone.md"}, got)
+}

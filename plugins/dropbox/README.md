@@ -1,6 +1,6 @@
 The Dropbox plugin catalogues the folders you name and the shared and team folders your account has added to its Dropbox, with the documents in them. The policies, specs and runbooks a team keeps in Dropbox then sit in the catalog next to the data they describe. Each folder contains its subfolders and documents. The text of Markdown, plain text and Dropbox Paper documents becomes their documentation, up to 128 KiB each, with Paper documents exported as Markdown. PDF and Word documents are catalogued without their text.
 
-A folder that does not inherit the members of the folder it is in is left out with everything in it, unless `folders` names it or a folder in it. So is a shared folder missing from the list of them Dropbox gives. Something that somebody wrote on in Marmot before it was limited stays, with its last name, description and metadata, until somebody deletes it.
+A folder that does not inherit the members of the folder it is in is left out with everything in it, unless `folders` names it or a folder in it. So is a shared folder missing from the list of them Dropbox gives. The tools and the `file_changed` trigger leave out the same, unless their own list of folders names it: a file or folder in one is answered for as if it weren't there. Something that somebody wrote on in Marmot before it was limited stays, with its last name, description and metadata, until somebody deletes it.
 
 For a Dropbox team with a team space, paths are read from the root of the team space, so `/Finance` names the team's Finance folder. A shared folder records the display names of its owners, and, if you opt in, of the people and groups it is shared with. The plugin never reads email addresses, account IDs, who last changed a file, invitees, file revisions, comments or file requests. A document records a shared link only when the link already lets anyone open it.
 
@@ -10,7 +10,7 @@ A request Dropbox refuses, a folder that cannot be listed or a document whose te
 
 Create an app in the [Dropbox App Console](https://www.dropbox.com/developers/apps) with **Scoped access** and **Full Dropbox** access, and give it these scopes on its **Permissions** tab:
 
-- `files.metadata.read` and `sharing.read` to list folders, shared folders and shared links.
+- `files.metadata.read` and `sharing.read` to list folders, shared folders and shared links. The tools and the trigger need both too.
 - `files.content.read` to read document text and for the tools.
 - `account_info.read`, which every app has, to find a team space.
 

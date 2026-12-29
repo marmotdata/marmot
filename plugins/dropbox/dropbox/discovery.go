@@ -59,33 +59,13 @@ func (d *discovery) run(ctx context.Context) error {
 			return err
 		}
 	}
-	folders, err := listSharedFolders(ctx, d.client)
-	if err != nil {
-		return fmt.Errorf("reading shared folders: %w", err)
-	}
 	roots := make([]string, 0, len(d.config.Folders))
 	for _, f := range d.config.Folders {
 		roots = append(roots, normalisePath(f))
 	}
-	var sharedRoots []string
-	for i := range folders {
-		f := &folders[i]
-		if !namespacePattern.MatchString(f.SharedFolderID) {
-			continue
-		}
-		d.shared[f.SharedFolderID] = f
-		named := slices.ContainsFunc(roots, func(r string) bool { return f.PathLower != "" && strings.ToLower(r) == f.PathLower })
-		if f.restricted() && !named {
-			d.restricted[f.SharedFolderID] = f.PathLower
-			// The run may stop at max_items before it lists the folder.
-			if fileIDPattern.MatchString(f.FolderID) {
-				d.left = append(d.left, leftOut{d.mrnOf("folder", f.FolderID), folderType, provider})
-			}
-		}
-		// An unmounted shared folder has no path, so it cannot be listed.
-		if d.config.IncludeSharedFolders && f.PathLower != "" {
-			sharedRoots = append(sharedRoots, f.PathLower)
-		}
+	sharedRoots, err := d.readShared(ctx, roots)
+	if err != nil {
+		return err
 	}
 	sharedRoots = slices.DeleteFunc(sharedRoots, d.inRestricted)
 	if len(d.restricted) > 0 {
@@ -111,6 +91,35 @@ func (d *discovery) run(ctx context.Context) error {
 		log.Warn().Int("max_items", d.config.MaxItems).Msg("Stopped cataloguing folders and documents at max_items; raise it to catalog the rest")
 	}
 	return nil
+}
+
+// readShared reads the shared folders and which of them are left out, since roots names none of those, and returns the paths of the ones to catalogue.
+func (d *discovery) readShared(ctx context.Context, roots []string) ([]string, error) {
+	folders, err := listSharedFolders(ctx, d.client)
+	if err != nil {
+		return nil, fmt.Errorf("reading shared folders: %w", err)
+	}
+	var sharedRoots []string
+	for i := range folders {
+		f := &folders[i]
+		if !namespacePattern.MatchString(f.SharedFolderID) {
+			continue
+		}
+		d.shared[f.SharedFolderID] = f
+		named := slices.ContainsFunc(roots, func(r string) bool { return f.PathLower != "" && strings.ToLower(r) == f.PathLower })
+		if f.restricted() && !named {
+			d.restricted[f.SharedFolderID] = f.PathLower
+			// The run may stop at max_items before it lists the folder.
+			if fileIDPattern.MatchString(f.FolderID) {
+				d.left = append(d.left, leftOut{d.mrnOf("folder", f.FolderID), folderType, provider})
+			}
+		}
+		// An unmounted shared folder has no path, so it cannot be listed.
+		if d.config.IncludeSharedFolders && f.PathLower != "" {
+			sharedRoots = append(sharedRoots, f.PathLower)
+		}
+	}
+	return sharedRoots, nil
 }
 
 // inRestricted reports whether a path is a folder that is left out or is in one.
@@ -237,6 +246,14 @@ func (d *discovery) walk(ctx context.Context, root string) error {
 	return nil
 }
 
+// leavesOut reports whether a folder is left out for who may see it.
+func (d *discovery) leavesOut(e *entry) bool {
+	id := e.sharedFolderID()
+	_, restricted := d.restricted[id]
+	// Of a shared folder that the list of them does not hold, nothing is known of who may see it.
+	return restricted || id != "" && d.shared[id] == nil || e.closed()
+}
+
 // withoutRestricted drops the folders that are left out and everything in them from a listing that has parents before children.
 func (d *discovery) withoutRestricted(entries []entry, root string) []entry {
 	closed := map[string]bool{}
@@ -244,11 +261,7 @@ func (d *discovery) withoutRestricted(entries []entry, root string) []entry {
 		if e.PathLower == "" || e.PathLower == root {
 			return false
 		}
-		id := e.sharedFolderID()
-		_, restricted := d.restricted[id]
-		// Of a shared folder that the list of them does not hold, nothing is known of who may see it.
-		restricted = restricted || id != "" && d.shared[id] == nil
-		if !closed[path.Dir(e.PathLower)] && (e.Tag != "folder" || !restricted && !e.closed()) {
+		if !closed[path.Dir(e.PathLower)] && (e.Tag != "folder" || !d.leavesOut(&e)) {
 			return false
 		}
 		if e.Tag == "folder" {
