@@ -39,7 +39,7 @@ func (r *reader) leaveOutRestricted() {
 	left := 0
 	var untold []string
 	for _, o := range r.orgs {
-		n, told := r.leaveOutOf(o.ID, o.DefaultRole.sent && !o.DefaultRole.told())
+		n, told := r.leaveOutOf(o.ID, o.DefaultRole)
 		if told {
 			left += n
 		} else if n > 0 {
@@ -47,15 +47,15 @@ func (r *reader) leaveOutRestricted() {
 		}
 	}
 	if left > 0 {
-		log.Warn().Int("left_out", left).Msg("Left out the collections, spaces and sites that not every member of the organization may open; name a space in spaces to catalog it")
+		log.Warn().Int("left_out", left).Msg("Left out the collections, spaces and sites that not every member of the organization may open; to catalog one of them, list it in spaces with every other space you want")
 	}
 	if len(untold) > 0 {
 		log.Warn().Strs("organizations", untold).Msg("GitBook names no default access for any collection or space of these organizations, so none is left out; use a token that sees only what everyone may")
 	}
 }
 
-// leaveOutOf drops what is restricted in one organization and returns how much that is, or drops nothing when GitBook told no level in it. What inherits all the way up is restricted when orgClosed is set.
-func (r *reader) leaveOutOf(orgID string, orgClosed bool) (int, bool) {
+// leaveOutOf drops what is restricted in one organization and returns how much that is, or drops nothing when GitBook told no level in it. What inherits all the way up stays, as GitBook sends null for an organization in which only people who join by themselves are guests too.
+func (r *reader) leaveOutOf(orgID string, orgRole defaultLevel) (int, bool) {
 	inOrg := func(id string) bool { return id == orgID }
 	told := slices.ContainsFunc(r.collections, func(c collection) bool { return inOrg(c.Organization) && c.DefaultLevel.told() }) ||
 		slices.ContainsFunc(r.spaces, func(s space) bool { return inOrg(s.Organization) && s.DefaultLevel.told() })
@@ -64,6 +64,8 @@ func (r *reader) leaveOutOf(orgID string, orgClosed bool) (int, bool) {
 	for _, c := range r.collections {
 		collections[c.ID] = c
 	}
+	// fromOrg is set once something takes its access from the organization.
+	fromOrg := false
 	var collectionClosed func(id string, depth int) bool
 	collectionClosed = func(id string, depth int) bool {
 		c, ok := collections[id]
@@ -74,17 +76,14 @@ func (r *reader) leaveOutOf(orgID string, orgClosed bool) (int, bool) {
 			return false
 		}
 		if c.Parent == "" {
-			return orgClosed
+			fromOrg = true
+			return false
 		}
 		return collectionClosed(c.Parent, depth+1)
 	}
 	// A list of sites leaves the level out for a member who may only see some spaces, so such a site closes nothing. Anyone can read a public one, whatever members may do in it.
 	siteClosed := func(s catalogSite) bool {
 		return s.site.DefaultLevel.sent && !s.site.DefaultLevel.told() && (!s.site.Published || s.site.Visibility != "public")
-	}
-	// Such a site closes itself, not its spaces, which take their collection's level before the organization's.
-	siteInheritsClosed := func(s catalogSite) bool {
-		return orgClosed && s.site.DefaultLevel.value == inheritLevel && (!s.site.Published || s.site.Visibility != "public")
 	}
 	inClosedSite, inOpenSite := map[string]bool{}, map[string]bool{}
 	unsaid := 0
@@ -96,6 +95,7 @@ func (r *reader) leaveOutOf(orgID string, orgClosed bool) (int, bool) {
 		if !level.sent {
 			unsaid++
 		}
+		fromOrg = fromOrg || level.value == inheritLevel && (!s.site.Published || s.site.Visibility != "public")
 		for _, id := range s.spaces {
 			inClosedSite[id] = inClosedSite[id] || siteClosed(s)
 			inOpenSite[id] = inOpenSite[id] || slices.Contains(memberLevels, level.value)
@@ -118,7 +118,8 @@ func (r *reader) leaveOutOf(orgID string, orgClosed bool) (int, bool) {
 			return inClosedSite[s.ID]
 		}
 		if s.Parent == "" {
-			return orgClosed
+			fromOrg = true
+			return false
 		}
 		return collectionClosed(s.Parent, 0)
 	}
@@ -135,7 +136,7 @@ func (r *reader) leaveOutOf(orgID string, orgClosed bool) (int, bool) {
 	}
 	var sites []catalogSite
 	for _, s := range r.sites {
-		if !inOrg(s.org) || !siteClosed(s) && !siteInheritsClosed(s) {
+		if !inOrg(s.org) || !siteClosed(s) {
 			sites = append(sites, s)
 		}
 	}
@@ -143,6 +144,14 @@ func (r *reader) leaveOutOf(orgID string, orgClosed bool) (int, bool) {
 	left := len(r.collections) - len(kept) + len(r.spaces) - len(spaces) + len(r.sites) - len(sites)
 	// Null on everything says nothing about any one of them, and leaving it all out would empty the catalog.
 	if told {
+		if fromOrg && orgRole.sent && !orgRole.told() {
+			log.Warn().Str("organization", orgID).Msg("GitBook names no default role for this organization, so what takes its access from it is catalogued; use a token that sees only what everyone may")
+		}
+		for _, s := range r.spaces {
+			if inOrg(s.Organization) && spaceClosed(s) {
+				r.closed = append(r.closed, s.ID)
+			}
+		}
 		r.collections, r.spaces, r.sites = kept, spaces, sites
 	}
 	return left, told

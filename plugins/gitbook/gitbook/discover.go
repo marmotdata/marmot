@@ -114,8 +114,6 @@ type catalogSite struct {
 	site   site
 	org    string
 	spaces []string
-	// refused is set when the token may not read which spaces the site publishes.
-	refused bool
 }
 
 // reader holds what one run read.
@@ -130,6 +128,8 @@ type reader struct {
 	sites       []catalogSite
 	// unread are the IDs of the spaces max_pages left pages of unread.
 	unread []string
+	// closed are the IDs of the spaces left out because not every member may open them.
+	closed []string
 }
 
 func (r *reader) read(ctx context.Context) error {
@@ -266,7 +266,7 @@ func (r *reader) readSites(ctx context.Context, o *organization, base string) ([
 		linked, err := list[siteSpace](ctx, r.client, base+"/sites/"+pathID(s.ID)+"/site-spaces", nil)
 		if refused(err) {
 			log.Warn().Str("site", s.ID).Msg("The token may not read this site's spaces, so a space that only this site closes is not left out")
-			out = append(out, catalogSite{site: s, org: o.ID, refused: true})
+			out = append(out, catalogSite{site: s, org: o.ID})
 			continue
 		}
 		if err != nil {
@@ -365,6 +365,12 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 	result := &pluginsdk.DiscoveryResult{}
 	for _, id := range r.unread {
 		result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: cfg.AssetMRN(spaceType, provider, id), Type: pageType, Reason: fmt.Sprintf("The run stopped at %d pages, the pipeline's max_pages. Raise it to read the rest.", cfg.MaxPages)})
+	}
+	// While pages are unread, Marmot keeps what may belong to them, unless the run names what held it.
+	for _, id := range r.closed {
+		if mrn := cfg.AssetMRN(spaceType, provider, id); len(r.unread) > 0 {
+			result.Assets = append(result.Assets, pluginsdk.Asset{MRN: &mrn, Type: spaceType, Providers: []string{provider}, AttachOnly: true})
+		}
 	}
 	edge := func(source, target, kind string) {
 		if source != "" && target != "" && source != target {
@@ -500,10 +506,6 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 	for _, cs := range r.sites {
 		s := cs.site
 		mrn := cfg.AssetMRN(siteType, provider, s.ID)
-		if cs.refused {
-			result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: mrn, Reason: "GitBook did not let the token read the spaces of a site. It needs the site:read scope and access to the site."})
-			continue
-		}
 		metadata := map[string]any{"site_id": s.ID, "organization_id": cs.org, "published": s.Published}
 		setIf(metadata, "type", s.Type)
 		setIf(metadata, "visibility", s.Visibility)
