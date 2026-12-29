@@ -213,8 +213,14 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if len(w.private) == 0 {
 		nameCutShort(ctx, result, w.cut)
 	}
-	letGo(ctx, result, collectionType, w.private)
-	letGo(ctx, result, documentType, w.unpublished)
+	var left []leftOut
+	for _, mrn := range w.private {
+		left = append(left, leftOut{mrn, collectionType})
+	}
+	for _, mrn := range w.unpublished {
+		left = append(left, leftOut{mrn, documentType})
+	}
+	letGo(ctx, result, left)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Outline discovery completed")
 	return result, nil
 }
