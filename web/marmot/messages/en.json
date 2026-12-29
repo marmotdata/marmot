@@ -4498,6 +4498,7 @@
 	"pipelines_plugins_still_loading_view": "Plugins are still loading on the server. This view will refresh automatically.",
 	"pipelines_press_enter_hint": "Type a value and press Enter",
 	"pipelines_query_no_permission": "Changing this needs permission to manage data access.",
+	"pipelines_query_role_hint": "People need a role that can query, such as analyst.",
 	"pipelines_query_switch_label": "Let agents and people query this source",
 	"pipelines_query_toggle_hint": "Read only, with every query checked against access rules and recorded in Query audit.",
 	"pipelines_query_toggle_label": "Answer queries",

@@ -40,7 +40,9 @@
 	<div class="mm-stack" style="--mm-gap: var(--space-4)">
 		<mm-switch
 			label={m.pipelines_query_switch_label()}
-			description={canManage ? m.pipelines_query_toggle_hint() : m.pipelines_query_no_permission()}
+			description={canManage
+				? `${m.pipelines_query_toggle_hint()} ${m.pipelines_query_role_hint()}`
+				: m.pipelines_query_no_permission()}
 			checked={queryEnabled}
 			disabled={!canManage}
 			onmm-change={(e: CustomEvent<{ checked: boolean }>) => {
