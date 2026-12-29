@@ -28,6 +28,8 @@ func TestBoundQuery(t *testing.T) {
 		`(x = 1`,
 		`x = 1 ORDER BY a ORDER BY b`,
 		`summary ~ "a\"`,
+		`summary ~ a\" ) OR (key = SEC-1 AND summary ~ "x\"y"`,
+		`summary ~ a\ b`,
 	} {
 		_, err := boundQuery(scope, query, "")
 		assert.ErrorIs(t, err, errUnbounded, query)

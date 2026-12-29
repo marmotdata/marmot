@@ -171,7 +171,7 @@
             "equalTo": "project in (\"ENG\") AND (labels = data) ORDER BY updated DESC"
           },
           "maxResults": {
-            "equalTo": "20"
+            "equalTo": "100"
           },
           "fields": {
             "equalTo": "summary,status,issuetype,priority,assignee,updated,project,security,issuerestriction"

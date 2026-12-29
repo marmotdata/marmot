@@ -17,15 +17,19 @@ const (
 	maxSearchPages = 5
 	// commentsWithLimited is how many comments are read when some of the newest are for a role or group only.
 	commentsWithLimited = 100
+	// issuesPerSearch and hitsPerSearch are how many a search asks for at once, whatever limit it was given: a page as long as the limit would show how many hidden hits stand before an open one.
+	issuesPerSearch = 100
+	hitsPerSearch   = 25
 )
 
 // read answers a read tool. Summaries, descriptions, comments, titles and excerpts are written by people, so the output is marked untrusted.
 func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	var (
-		target string
-		kind   pluginsdk.TargetKind
-		output any
-		err    error
+		target   string
+		kind     pluginsdk.TargetKind
+		output   any
+		warnings []string
+		err      error
 	)
 	switch req.Tool {
 	case toolGetIssue:
@@ -36,7 +40,7 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		output, err = e.searchIssues(ctx, req)
 	case toolSearchPages:
 		target, kind = "confluence", kindPage
-		output, err = e.searchPages(ctx, req)
+		output, warnings, err = e.searchPages(ctx, req)
 	default:
 		return nil, fmt.Errorf("unknown read %q", req.Tool)
 	}
@@ -47,7 +51,7 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 	if err != nil {
 		return nil, err
 	}
-	return &pluginsdk.ToolResult{Target: target, TargetKind: kind, Summary: "Read " + target, Output: raw, Untrusted: true}, nil
+	return &pluginsdk.ToolResult{Target: target, TargetKind: kind, Summary: "Read " + target, Output: raw, Warnings: warnings, Untrusted: true}, nil
 }
 
 func (e *engine) getIssue(ctx context.Context, req pluginsdk.ToolRequest) (any, error) {
@@ -143,7 +147,7 @@ func (e *engine) searchIssues(ctx context.Context, req pluginsdk.ToolRequest) (a
 	if !ok {
 		limit = defaultIssueHits
 	}
-	q := url.Values{"jql": {jql}, "maxResults": {strconv.FormatInt(limit, 10)}, "fields": {"summary,status,issuetype,priority,assignee,updated,project," + issueLimitFields}}
+	q := url.Values{"jql": {jql}, "maxResults": {strconv.Itoa(issuesPerSearch)}, "fields": {"summary,status,issuetype,priority,assignee,updated,project," + issueLimitFields}}
 	issues := []map[string]any{}
 	for range maxSearchPages {
 		var out struct {
@@ -184,19 +188,19 @@ func (e *engine) searchIssues(ctx context.Context, req pluginsdk.ToolRequest) (a
 // unhighlight drops the markers Confluence search wraps around matched words.
 var unhighlight = strings.NewReplacer("@@@hl@@@", "", "@@@endhl@@@", "")
 
-func (e *engine) searchPages(ctx context.Context, req pluginsdk.ToolRequest) (any, error) {
+func (e *engine) searchPages(ctx context.Context, req pluginsdk.ToolRequest) (any, []string, error) {
 	if len(e.tools.ConfluenceSpaces) == 0 {
-		return nil, fmt.Errorf("every Confluence space is %w: allow some in tools.confluence_spaces", ErrOutOfScope)
+		return nil, nil, fmt.Errorf("every Confluence space is %w: allow some in tools.confluence_spaces", ErrOutOfScope)
 	}
 	cql, err := boundQuery("space in ("+quoteList(e.tools.ConfluenceSpaces)+")", req.StringParam("cql"), "")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	limit, ok := req.IntParam("limit")
 	if !ok {
 		limit = defaultPageHits
 	}
-	q := url.Values{"cql": {cql}, "limit": {strconv.FormatInt(limit, 10)}, "excerpt": {"highlight"}, "expand": {"content.space,content.container"}}
+	q := url.Values{"cql": {cql}, "limit": {strconv.Itoa(hitsPerSearch)}, "excerpt": {"highlight"}, "expand": {"content.space,content.container"}}
 	limits := newRestrictions(e.c)
 	results := []map[string]any{}
 	for range maxSearchPages {
@@ -207,14 +211,14 @@ func (e *engine) searchPages(ctx context.Context, req pluginsdk.ToolRequest) (an
 			} `json:"_links"`
 		}
 		if err := e.c.get(ctx, e.c.confluence, "/wiki/rest/api/search", q, &out); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		hits := slices.DeleteFunc(out.Results, func(r pageHit) bool {
 			return r.Content == nil || r.Content.Space == nil || !e.tools.spaceAllowed(r.Content.Space.Key)
 		})
 		open, err := e.openHits(ctx, limits, hits)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, r := range open {
 			if int64(len(results)) == limit {
@@ -232,7 +236,11 @@ func (e *engine) searchPages(ctx context.Context, req pluginsdk.ToolRequest) (an
 		}
 		q.Set("cursor", next)
 	}
-	return map[string]any{"cql": cql, "results": results}, nil
+	var warnings []string
+	if len(results) == 0 && limits.refused && !limits.told {
+		warnings = []string{"Nothing is returned because the account or token may not read who can view the content found. It needs the permission or scope to read Confluence pages and their restrictions."}
+	}
+	return map[string]any{"cql": cql, "results": results}, warnings, nil
 }
 
 type contentRef struct {

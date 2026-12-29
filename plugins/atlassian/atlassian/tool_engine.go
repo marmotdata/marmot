@@ -254,6 +254,14 @@ func (is *toolIssue) statusName() string {
 
 func issuePath(key string) string { return "/rest/api/3/issue/" + url.PathEscape(key) }
 
+// createdBy reports whether the plugin created an issue for a run. It is false unless the property naming the run was asked for.
+func (is *toolIssue) createdBy(origin string) bool {
+	var by struct {
+		Origin string `json:"origin"`
+	}
+	return json.Unmarshal(is.Properties[createdByProperty], &by) == nil && by.Origin != "" && by.Origin == origin
+}
+
 // readIssue reads one issue with the fields asked for, and its project. One that only some may see is not found.
 func (e *engine) readIssue(ctx context.Context, key, fields string, extra url.Values) (*toolIssue, error) {
 	q := url.Values{"fields": {fields + ",project,updated," + issueLimitFields}}
@@ -267,22 +275,26 @@ func (e *engine) readIssue(ctx context.Context, key, fields string, extra url.Va
 		}
 		return nil, err
 	}
-	if is.Key == "" || is.Fields.limited() {
+	// delete_issue, the undo of create_issue, reads who created an issue, and may take back a limited one of its own run.
+	if is.Key == "" || is.Fields.limited() && !is.createdBy(e.origin) {
 		return nil, fmt.Errorf("issue %s: %w", key, ErrNotFound)
 	}
 	return &is, nil
 }
 
-// scopedIssue reads an issue and refuses it unless its project is one tools may use.
+// scopedIssue reads an issue and refuses it unless its project is one tools may use. The refusal goes by the key the caller gave, so it doesn't tell whether the issue is there or which project it was moved to.
 func (e *engine) scopedIssue(ctx context.Context, key, fields string, extra url.Values) (*toolIssue, error) {
 	is, err := e.readIssue(ctx, key, fields, extra)
-	if err != nil {
+	if err == nil && e.tools.projectAllowed(is.projectKey()) {
+		return is, nil
+	}
+	if err != nil && !errors.Is(err, ErrNotFound) {
 		return nil, err
 	}
-	if !e.tools.projectAllowed(is.projectKey()) {
-		return nil, fmt.Errorf("issue %s is in project %s, which is %w: allow it in tools.jira_projects", key, is.projectKey(), ErrOutOfScope)
+	if project := key[:max(0, strings.LastIndex(key, "-"))]; !e.tools.projectAllowed(project) {
+		return nil, fmt.Errorf("issue %s: project %s is %w: allow it in tools.jira_projects", key, project, ErrOutOfScope)
 	}
-	return is, nil
+	return nil, fmt.Errorf("issue %s: %w", key, ErrNotFound)
 }
 
 // openParent is the key of an issue's parent, or empty when only some may see the parent or that cannot be told.
@@ -493,7 +505,8 @@ func (e *engine) deleteIssue(ctx context.Context, req pluginsdk.ToolRequest) (*p
 		changes = max(is.Changelog.Total, len(is.Changelog.Histories))
 	}
 	if comments > 0 || changes > 0 || len(is.Fields.Subtasks) > 0 {
-		return nil, fmt.Errorf("issue %s has %d comments, %d changes and %d subtasks since it was created, so the plugin will not delete it and creating it cannot be undone: %w", is.Key, comments, changes, len(is.Fields.Subtasks), ErrState)
+		// How many is not said, since some of the comments may be for a role or group only.
+		return nil, fmt.Errorf("issue %s has been commented on, changed or given subtasks since it was created, so the plugin will not delete it and creating it cannot be undone: %w", is.Key, ErrState)
 	}
 	description := withoutFooter(adfToMarkdown(is.Fields.Description), issueFooterPrefix)
 	if len(description) > maxIssueText {
@@ -883,7 +896,7 @@ func (e *engine) unlinkIssues(ctx context.Context, req pluginsdk.ToolRequest) (*
 	// The person named the link, so an issue that is not there must not be named to them.
 	end := func(key string) (*toolIssue, error) {
 		is, err := e.scopedIssue(ctx, key, "summary", nil)
-		if errors.Is(err, ErrNotFound) {
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrOutOfScope) {
 			return nil, fmt.Errorf("issue link %s: %w", id, ErrNotFound)
 		}
 		return is, err

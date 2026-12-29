@@ -78,7 +78,7 @@ func (e *engine) spaceOf(ctx context.Context, p *toolPage) (*toolSpace, error) {
 		return nil, err
 	}
 	if !e.tools.spaceAllowed(s.Key) {
-		return nil, fmt.Errorf("page %s is in space %s, which is %w: allow it in tools.confluence_spaces", p.ID, firstNonEmpty(s.Key, p.SpaceID), ErrOutOfScope)
+		return nil, fmt.Errorf("page %s is %w: allow its space in tools.confluence_spaces", p.ID, ErrOutOfScope)
 	}
 	return &s, nil
 }
@@ -102,6 +102,9 @@ func (e *engine) readDraft(ctx context.Context, id string) (*toolPage, *toolSpac
 	}
 	if p.Status != "draft" {
 		if err := e.mayViewPage(ctx, id); err != nil {
+			return nil, nil, err
+		}
+		if _, err := e.spaceOf(ctx, &p); err != nil {
 			return nil, nil, err
 		}
 		return nil, nil, fmt.Errorf("page %s is %s, not an unpublished draft, and tools never change a published page: %w", id, firstNonEmpty(p.Status, "published"), ErrState)

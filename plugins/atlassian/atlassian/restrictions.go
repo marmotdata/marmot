@@ -46,6 +46,8 @@ type restrictions struct {
 	mu       sync.Mutex
 	failures int
 	warned   bool
+	// told says whether who may view something could be read, and refused whether the login was not allowed to.
+	told, refused bool
 }
 
 func newRestrictions(c *client) *restrictions {
@@ -156,6 +158,7 @@ func (r *restrictions) read(ctx context.Context, n treeNode, suffix string, out 
 	if err == nil {
 		r.mu.Lock()
 		r.failures = 0
+		r.told = r.told || suffix != ""
 		r.mu.Unlock()
 		return accessOpen
 	}
@@ -173,6 +176,8 @@ func (r *restrictions) read(ctx context.Context, n treeNode, suffix string, out 
 	defer r.mu.Unlock()
 	if answer == accessUnread {
 		r.failures++
+	} else {
+		r.refused = true
 	}
 	if !r.warned {
 		r.warned = true

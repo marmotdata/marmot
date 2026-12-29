@@ -9,7 +9,7 @@ import (
 // errUnbounded refuses a JQL or CQL query the plugin cannot confine to the allowed projects or spaces.
 var errUnbounded = errors.New("cannot be confined to the allowed projects or spaces")
 
-// boundQuery confines a caller's JQL or CQL to scope, a clause such as project in ("ENG"), by putting the caller's condition in parentheses after it: scope AND (condition) ORDER BY .... It refuses a query whose quotes or parentheses do not balance, since only a balanced condition stays inside its parentheses, and a query with more than one ORDER BY. Neither language has comments or statement separators, so a balanced condition can only narrow the scope.
+// boundQuery confines a caller's JQL or CQL to scope, a clause such as project in ("ENG"), by putting the caller's condition in parentheses after it: scope AND (condition) ORDER BY .... It refuses a query with a backslash outside quotes, one whose quotes or parentheses do not balance, since only a balanced condition stays inside its parentheses, and a query with more than one ORDER BY. Neither language has comments or statement separators, so a balanced condition can only narrow the scope.
 func boundQuery(scope, query, defaultOrder string) (string, error) {
 	query = strings.TrimSpace(query)
 	depth := 0
@@ -27,6 +27,9 @@ func boundQuery(scope, query, defaultOrder string) (string, error) {
 			continue
 		}
 		switch ch {
+		// Outside quotes a backslash escapes what follows it, a quote too, so the quotes counted here might not be those Atlassian counts.
+		case '\\':
+			return "", fmt.Errorf("the query has a backslash outside quotes, so it %w", errUnbounded)
 		case '"', '\'':
 			quote = ch
 		case '(':

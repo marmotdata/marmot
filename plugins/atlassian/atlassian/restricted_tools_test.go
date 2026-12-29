@@ -2,6 +2,8 @@ package atlassian
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -15,9 +17,14 @@ var level = map[string]any{"security": map[string]any{"id": "10001", "name": "Ma
 // sameRefusal checks that something only some may see is refused in the words for something that is not there.
 func sameRefusal(t *testing.T, limited, absent error, limitedID, absentID string) {
 	t.Helper()
+	sameRefusalAs(t, codes.NotFound, limited, absent, limitedID, absentID)
+}
+
+func sameRefusalAs(t *testing.T, want codes.Code, limited, absent error, limitedID, absentID string) {
+	t.Helper()
 	require.Error(t, limited)
 	require.Error(t, absent)
-	assert.Equal(t, codes.NotFound, code(limited))
+	assert.Equal(t, want, code(limited))
 	assert.Equal(t, code(absent), code(limited))
 	assert.Equal(t, strings.ReplaceAll(absent.Error(), absentID, "X"), strings.ReplaceAll(limited.Error(), limitedID, "X"))
 }
@@ -37,8 +44,12 @@ func TestToolsAnswerForALimitedIssueAsForNone(t *testing.T) {
 			}
 			f.issues[key].Fields = limit
 			_, limited := execute(t, f, nil, request(toolGetIssue, map[string]any{"issue_key": key}))
-			_, absent := execute(t, f, nil, request(toolGetIssue, map[string]any{"issue_key": "ENG-404"}))
-			sameRefusal(t, limited, absent, key, "ENG-404")
+			none, want := "ENG-404", codes.NotFound
+			if key == "SEC-1" {
+				none, want = "SEC-404", codes.PermissionDenied
+			}
+			_, absent := execute(t, f, nil, request(toolGetIssue, map[string]any{"issue_key": none}))
+			sameRefusalAs(t, want, limited, absent, key, none)
 			for tool, params := range map[string]map[string]any{
 				toolAddComment:      {"issue_key": key, "text": "x"},
 				toolTransitionIssue: {"issue_key": key, "to_status": "In Progress"},
@@ -50,7 +61,7 @@ func TestToolsAnswerForALimitedIssueAsForNone(t *testing.T) {
 				toolCreateIssue:     {"project_key": "ENG", "issue_type": "Bug", "summary": "x", "parent_key": key},
 			} {
 				_, err := plan(t, f, nil, request(tool, params))
-				assert.Equal(t, codes.NotFound, code(err), tool)
+				assert.Equal(t, want, code(err), tool)
 			}
 		})
 	}
@@ -101,7 +112,7 @@ func TestSearchIssuesFillsUpInPlaceOfLimitedOnes(t *testing.T) {
 	assert.NotContains(t, string(res.Output), "ENG-7")
 	assert.Contains(t, string(res.Output), "ENG-8")
 	assert.NotContains(t, string(res.Output), "ENG-9")
-	assert.Len(t, f.queries, 2)
+	assert.Len(t, f.queries, 1, "a page of hits holds more than were asked for")
 }
 
 func contentHit(kind, id, title string) map[string]any {
@@ -175,4 +186,132 @@ func TestTriggersLeaveOutLimitedIssues(t *testing.T) {
 		require.Len(t, got, 1, trigger)
 		assert.Equal(t, "ENG-6", got[0].Target.Name)
 	}
+}
+
+func limitedHit(key string) map[string]any {
+	h := searchHit(key, "", "To Do")
+	h["fields"].(map[string]any)["security"] = level["security"]
+	return h
+}
+
+// With pages as long as the limit, four hidden hits leave room for the open one behind them and five do not.
+func TestASearchDoesNotTellHowManyHiddenHitsThereAre(t *testing.T) {
+	issues := func(hidden int) string {
+		f := newToolFake(t)
+		for i := range hidden {
+			f.searchIssues = append(f.searchIssues, limitedHit(fmt.Sprintf("ENG-%d", 20+i)))
+		}
+		f.searchIssues = append(f.searchIssues, searchHit("ENG-7", "", "To Do"))
+		res, err := execute(t, f, nil, request(toolSearchIssues, map[string]any{"jql": "text ~ x", "limit": 1}))
+		require.NoError(t, err)
+		return strings.ReplaceAll(string(res.Output), f.srv.URL, "")
+	}
+	assert.Contains(t, issues(4), "ENG-7")
+	assert.Equal(t, issues(4), issues(5))
+
+	pages := func(hidden int) string {
+		f := newToolFake(t)
+		f.states = map[string]string{}
+		for i := range hidden {
+			id := fmt.Sprint(7010 + i)
+			f.pages[id] = &fakePage{ID: id, SpaceID: "1001", Title: id, Status: "current"}
+			f.states["pages/"+id] = "VIEW_RESTRICTED"
+			f.pageHits = append(f.pageHits, contentHit("page", id, "Pay"))
+		}
+		f.pageHits = append(f.pageHits, contentHit("page", "7001", "Runbook"))
+		res, err := execute(t, f, nil, request(toolSearchPages, map[string]any{"cql": "text ~ x", "limit": 1}))
+		require.NoError(t, err)
+		return strings.ReplaceAll(string(res.Output), f.srv.URL, "")
+	}
+	assert.Contains(t, pages(4), "Runbook")
+	assert.Equal(t, pages(4), pages(5))
+}
+
+func TestARefusalGoesByTheKeyTheCallerGave(t *testing.T) {
+	f := newToolFake(t)
+	moved := &fakeIssue{Key: "HID-1", Project: "HID", Summary: "Hidden", Type: "Task", Status: statusToDo}
+	f.issues["ENG-3"], f.issues["HID-1"] = moved, moved
+	f.links["901"] = &fakeLink{ID: "901", Type: "Blocks", Outward: "ENG-1", Inward: "HID-1"}
+	get := func(key string) error {
+		_, err := execute(t, f, nil, request(toolGetIssue, map[string]any{"issue_key": key}))
+		return err
+	}
+	sameRefusal(t, get("ENG-3"), get("ENG-404"), "ENG-3", "ENG-404")
+	sameRefusalAs(t, codes.PermissionDenied, get("HID-1"), get("HID-404"), "HID-1", "HID-404")
+	unlink := func(id string) error {
+		_, err := plan(t, f, nil, request(toolUnlinkIssues, map[string]any{"link_id": id}))
+		return err
+	}
+	sameRefusal(t, unlink("901"), unlink("999"), "901", "999")
+}
+
+func TestDraftToolsTellNothingOfAPageInAnotherSpace(t *testing.T) {
+	f := newToolFake(t)
+	f.pages["8001"] = &fakePage{ID: "8001", SpaceID: "1002", Title: "Elsewhere", Status: "current"}
+	update := func(id string) error {
+		_, err := plan(t, f, nil, request(toolUpdateDraft, map[string]any{"page_id": id, "title": "x", "body": "y"}))
+		return err
+	}
+	assert.Equal(t, codes.PermissionDenied, code(update("8001")), "what state the page is in is not said")
+	assert.NotContains(t, update("8001").Error(), "SEC")
+	f.states = map[string]string{"pages/8001": "VIEW_RESTRICTED"}
+	sameRefusal(t, update("8001"), update("404"), "8001", "404")
+}
+
+func TestOnlyTheRunThatCreatedALimitedIssueMayTakeItBack(t *testing.T) {
+	f := newToolFake(t)
+	undo := run(t, f, request(toolCreateIssue, map[string]any{"project_key": "ENG", "issue_type": "Bug", "summary": "Late orders"})).Undo
+	key := undo.Params["issue_key"].(string)
+	f.issues[key].Fields = level
+	other := request(toolDeleteIssue, undo.Params)
+	other.Origin = "task_run:ffffffff-5d2b-4d8e-9a43-0c7f1d2b3a10"
+	_, err := plan(t, f, nil, other)
+	assert.Equal(t, codes.NotFound, code(err))
+	for tool, params := range map[string]map[string]any{toolAddComment: {"text": "x"}, toolAddLabel: {"label": "x"}} {
+		params["issue_key"] = key
+		_, err = plan(t, f, nil, request(tool, params))
+		assert.Equal(t, codes.NotFound, code(err), tool)
+	}
+	_, err = execute(t, f, nil, request(toolGetIssue, map[string]any{"issue_key": key}))
+	assert.Equal(t, codes.NotFound, code(err))
+	run(t, f, request(undo.Tool, undo.Params))
+	assert.NotContains(t, f.issues, key)
+}
+
+func TestARefusedDeleteDoesNotCountComments(t *testing.T) {
+	refusal := func(comments, changes int) string {
+		f := newToolFake(t)
+		key := run(t, f, request(toolCreateIssue, map[string]any{"project_key": "ENG", "issue_type": "Bug", "summary": "x"})).Undo.Params["issue_key"].(string)
+		f.issues[key].Comments, f.issues[key].Histories = comments, changes
+		_, err := plan(t, f, nil, request(toolDeleteIssue, map[string]any{"issue_key": key}))
+		require.Error(t, err)
+		return err.Error()
+	}
+	assert.Equal(t, refusal(0, 1), refusal(3, 1))
+}
+
+func TestASearchSaysThatTheTokenMayNotReadRestrictions(t *testing.T) {
+	f := newToolFake(t)
+	next := f.srv.Config.Handler
+	refuse := true
+	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case refuse && strings.HasSuffix(r.URL.Path, "/restriction-state"):
+			w.WriteHeader(http.StatusForbidden)
+		case r.URL.Path == "/wiki/api/v2/spaces" && r.URL.Query().Get("limit") == "1":
+			_, _ = w.Write([]byte(`{"results":[]}`))
+		default:
+			next.ServeHTTP(w, r)
+		}
+	})
+	search := func() []string {
+		res, err := execute(t, f, nil, request(toolSearchPages, map[string]any{"cql": "text ~ x"}))
+		require.NoError(t, err)
+		return res.Warnings
+	}
+	require.Len(t, search(), 1)
+	assert.Contains(t, search()[0], "may not read who can view")
+	refuse = false
+	f.states = map[string]string{"pages/7001": "VIEW_RESTRICTED"}
+	assert.Empty(t, search(), "a search that finds only hidden pages says nothing of them")
 }
