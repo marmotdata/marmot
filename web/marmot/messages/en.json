@@ -2669,6 +2669,7 @@
 	"discover_filter_tag_label": "Tag:",
 	"discover_filter_type_label": "Type:",
 	"discover_filters_collapse_title": "Collapse filters",
+	"discover_filters_count": "Filters ({count})",
 	"discover_filters_expand_title": "Expand filters",
 	"discover_filters_heading": "Filters",
 	"discover_firstrun_add_plugin": "Add plugin",

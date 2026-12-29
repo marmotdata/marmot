@@ -105,6 +105,20 @@ test('a tag its source sends stays off once taken off on the page, until somebod
 	}
 });
 
+test('on a phone the results come before the filters, which one button opens', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto(`/discover?q=${encodeURIComponent(cat.word)}`);
+	await expect(page.getByRole('list', { name: 'Search results' }).getByRole('link', { name: cat.table, exact: true })).toBeInViewport();
+	const terms = page.getByRole('checkbox', { name: /^Glossary terms/ });
+	await expect(terms).toBeHidden();
+	await page.getByRole('button', { name: 'Filters', exact: true }).click();
+	await terms.check();
+	await expect(page.getByRole('list', { name: 'Search results' }).getByRole('link')).toHaveCount(1);
+	await checkA11y(page, '/discover filters on a phone');
+	await page.getByRole('button', { name: 'Filters (1)', exact: true }).click();
+	await expect(page.getByRole('link', { name: cat.term, exact: true })).toBeInViewport();
+});
+
 test('on a phone the asset page is read first and its details stand below it', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	for (const tab of ['documentation', 'schema']) {

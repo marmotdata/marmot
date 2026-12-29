@@ -2,6 +2,7 @@
 	import '@marmotdata/elements/search-bar.js';
 	import '@marmotdata/elements/facet-sidebar.js';
 	import '@marmotdata/elements/popularity.js';
+	import '@marmotdata/elements/disclosure.js';
 	import {
 		buildSearch,
 		parseSearch,
@@ -10,7 +11,7 @@
 	} from '@marmotdata/elements/search-bar.js';
 	import type { MmFacetOption } from '@marmotdata/elements/classes/facet-sidebar.js';
 	import { untrack } from 'svelte';
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import { MediaQuery, SvelteURLSearchParams } from 'svelte/reactivity';
 	import { page, type ReadonlyURLSearchParams } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -499,6 +500,15 @@
 			filters.tags.length > 0 ||
 			filters.owners.length > 0
 	);
+	// Where the filters no longer fit beside the results they fold away, so that the results come first
+	const stacked = new MediaQuery('max-width: 960px', false);
+	let filterCount = $derived(
+		(narrowed(filters.kinds) ? filters.kinds.length : 0) +
+			filters.types.length +
+			filters.providers.length +
+			filters.tags.length +
+			filters.owners.length
+	);
 	let firstRun = $derived(loaded && !loading && !error && total === 0 && !filters.q && !hasFilters);
 
 	let fields = $derived<SearchBarField[]>(
@@ -579,6 +589,52 @@
 			.map((id) => ({ value: id, label: id }))
 	]);
 </script>
+
+{#snippet facetGroups()}
+	<mm-facet-sidebar
+		heading={m.discover_filters_heading()}
+		hide-applied
+		onmm-filter-change={(e: CustomEvent<{ facets: Record<string, string[]> }>) =>
+			onFacets(e.detail.facets)}
+	>
+		<mm-facet
+			name="kind"
+			label={m.discover_kind_heading()}
+			options={kindOptions}
+			value={narrowed(filters.kinds) ? filters.kinds : []}
+		></mm-facet>
+		{#if showAssetFacets}
+			<mm-facet
+				name="type"
+				label={m.common_type()}
+				options={typeOptions}
+				value={filters.types}
+				collapsed={loaded && typeOptions.length === 0}
+			></mm-facet>
+			<mm-facet
+				name="provider"
+				label={m.discover_field_provider()}
+				options={providerOptions}
+				value={filters.providers}
+				collapsed={loaded && providerOptions.length === 0}
+			></mm-facet>
+			<mm-facet
+				name="tags"
+				label={m.common_tags()}
+				options={tagOptions}
+				value={filters.tags}
+				collapsed={loaded && tagOptions.length === 0}
+			></mm-facet>
+		{/if}
+		<mm-facet
+			name="owner"
+			label={m.discover_facet_owner()}
+			options={ownerOptions}
+			value={filters.owners}
+			collapsed={filters.owners.length === 0}
+		></mm-facet>
+	</mm-facet-sidebar>
+{/snippet}
 
 <svelte:head>
 	<title>{m.discover_page_title()}</title>
@@ -668,38 +724,18 @@
 		></mm-search-bar>
 
 		<div class="mm-split mm-split--sidebar">
-			<mm-facet-sidebar
-				heading={m.discover_filters_heading()}
-				hide-applied
-				onmm-filter-change={(e: CustomEvent<{ facets: Record<string, string[]> }>) =>
-					onFacets(e.detail.facets)}
-			>
-				<mm-facet
-					name="kind"
-					label={m.discover_kind_heading()}
-					options={kindOptions}
-					value={narrowed(filters.kinds) ? filters.kinds : []}
-				></mm-facet>
-				{#if showAssetFacets}
-					<mm-facet name="type" label={m.common_type()} options={typeOptions} value={filters.types}
-					></mm-facet>
-					<mm-facet
-						name="provider"
-						label={m.discover_field_provider()}
-						options={providerOptions}
-						value={filters.providers}
-					></mm-facet>
-					<mm-facet name="tags" label={m.common_tags()} options={tagOptions} value={filters.tags}
-					></mm-facet>
-				{/if}
-				<mm-facet
-					name="owner"
-					label={m.discover_facet_owner()}
-					options={ownerOptions}
-					value={filters.owners}
-					collapsed={filters.owners.length === 0}
-				></mm-facet>
-			</mm-facet-sidebar>
+			{#if stacked.current}
+				<mm-disclosure
+					class="folded"
+					summary={filterCount
+						? m.discover_filters_count({ count: filterCount })
+						: m.discover_filters_heading()}
+				>
+					{@render facetGroups()}
+				</mm-disclosure>
+			{:else}
+				{@render facetGroups()}
+			{/if}
 
 			<section
 				aria-label={m.discover_results_label()}
@@ -833,6 +869,11 @@
 <style>
 	.results {
 		border-block: 1px solid var(--mm-rule);
+	}
+	/* The button that opens the filters names them already; what the group is called stays for screen readers and for focus */
+	.folded mm-facet-sidebar::part(heading) {
+		position: absolute;
+		clip-path: inset(50%);
 	}
 	.lead {
 		display: inline-flex;
