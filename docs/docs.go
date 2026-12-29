@@ -36460,6 +36460,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "user_count": {
+                    "description": "UserCount is how many people and service accounts hold the role.",
                     "type": "integer"
                 }
             }
