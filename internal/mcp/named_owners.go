@@ -14,7 +14,7 @@ import (
 // maxSourceOwners is how many of the owners a source names are said.
 const maxSourceOwners = 5
 
-// namesToAsk are the owners the source of each asset names, less those given by exactly the address of a closed account, alone or as "Name <address>". Any other text may be a live team's or person's name, so it stays.
+// namesToAsk are the owners the source of each asset names, less those given by exactly the address of a closed account, alone or at the end as <address>. Any other text may be a live team's or person's name, so it stays.
 func (tc *ToolContext) namesToAsk(ctx context.Context, assets ...*asset.Asset) [][]string {
 	named, addresses := make([][]string, len(assets)), []string{}
 	for i, a := range assets {
@@ -48,9 +48,13 @@ func (tc *ToolContext) namesToAsk(ctx context.Context, assets ...*asset.Asset) [
 	return named
 }
 
-// address is the address in lower case that an owner is given by, alone or as "Name <address>", and empty for any other text.
+// address is the address in lower case that an owner is given by, alone or at the end as <address> whatever stands before it, and empty for any other text.
 func address(name string) string {
-	a, err := mail.ParseAddress(strings.TrimSpace(name))
+	name = strings.TrimSpace(name)
+	if i := strings.LastIndex(name, "<"); i >= 0 && strings.HasSuffix(name, ">") {
+		name = name[i:]
+	}
+	a, err := mail.ParseAddress(name)
 	if err != nil {
 		return ""
 	}

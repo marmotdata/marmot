@@ -190,9 +190,10 @@ func TestAnAnswerOfTheAPIDoesNotOfferAnOwnerWhoseAccountIsClosed(t *testing.T) {
 	}
 	bob, alice := `{"id":"`+h.bob.UserID+`","name":"Bob","type":"user"}`, `{"id":"`+h.alice.UserID+`","name":"Alice","type":"user"}`
 	for body, want := range map[string]string{
-		`{"children":[{"name":"MRR","owners":[` + bob + `]}]}`:         `{"children":[{"name":"MRR","owners":[]}]}`,
-		`{"owners":[` + bob + `,` + alice + `],"n":10000000000000001}`: `{"n":10000000000000001,"owners":[` + alice + `]}`,
-		`{"owners":[` + alice + `], "z":1, "a":2}`:                     `{"owners":[` + alice + `], "z":1, "a":2}`,
+		`{"children":[{"name":"MRR","owners":[` + bob + `]}]}`:                               `{"children":[{"name":"MRR","owners":[]}]}`,
+		`{"owners":[` + bob + `,` + alice + `],"n":10000000000000001}`:                       `{"n":10000000000000001,"owners":[` + alice + `]}`,
+		`{"owners":[` + alice + `], "z":1, "a":2}`:                                           `{"owners":[` + alice + `], "z":1, "a":2}`,
+		`{"owners":[` + bob + `],"metadata":{"n":10000000000000001,"owners":[` + bob + `]}}`: `{"metadata":{"n":10000000000000001,"owners":[` + bob + `]},"owners":[]}`,
 		`{"owners":[]}`:                       `{"owners":[]}`,
 		`{"owners":["` + h.bob.UserID + `"]}`: `{"owners":["` + h.bob.UserID + `"]}`,
 		`{"facets":{"owners":[{"value":"` + h.bob.UserID + `","label":"Bob","kind":"user","count":9}]}}`:    `{"facets":{"owners":[]}}`,
@@ -212,10 +213,11 @@ func TestNoOwnerIsToldUncheckedWhenAccountsCannotBeRead(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	for body, want := range map[string]string{
-		`{"name":"a","owners":[{"id":"` + bob + `","name":"Bob"}]}`:             `{"name":"a"}`,
-		`{"facets":{"owners":[{"value":"` + bob + `","label":"Bob"}]},"n":1}`:   `{"facets":{},"n":1}`,
-		`{"members":[{"user_id":"` + bob + `","name":"Bob"}]}`:                  `{}`,
-		`{"members":[{"user_id":"` + bob + `"}],"metadata":{"owners":["bob"]}}`: `{"metadata":{"owners":["bob"]}}`,
+		`{"name":"a","owners":[{"id":"` + bob + `","name":"Bob"}]}`:                      `{"name":"a"}`,
+		`{"facets":{"owners":[{"value":"` + bob + `","label":"Bob"}]},"n":1}`:            `{"facets":{},"n":1}`,
+		`{"members":[{"user_id":"` + bob + `","name":"Bob"}]}`:                           `{}`,
+		`{"owners":[{"id":"` + bob + `"}],"metadata":{"owners":[{"id":"` + bob + `"}]}}`: `{"metadata":{"owners":[{"id":"` + bob + `"}]}}`,
+		`{"members":[{"user_id":"` + bob + `"}],"metadata":{"owners":["bob"]}}`:          `{"metadata":{"owners":["bob"]}}`,
 	} {
 		if got := string(h.svc.ownersToAsk(ctx, &apiResult{Status: 200, Body: []byte(body)}).Body); got != want {
 			t.Errorf("%s\nis told as %s\nwant       %s", body, got, want)

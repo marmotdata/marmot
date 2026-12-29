@@ -161,6 +161,8 @@ func TestTheLineOfWhomToAskLeavesOutOnlyTheAddressesOfClosedAccounts(t *testing.
 		{"address", `["gwen@x.io"]`, "", ""},
 		{"identity", `["OLAF@x.io "]`, "", ""},
 		{"with-name", `["Gwen Gone <gwen@x.io>"]`, "", ""},
+		{"directory", `["Gone, Gwen <gwen@x.io>", "Gwen [DE] <Gwen@x.io>", "Gwen: Data <gwen@x.io>"]`, "", ""},
+		{"directory-live", `["Live, Lea <lea@x.io>"]`, "", `"Live, Lea <lea@x.io>"`},
 		{"beside", `["Gwen <gwen@x.io>", "lea@x.io"]`, "", `"lea@x.io" (the user "Lea Live" here)`},
 		{"sixth", `["gwen@x.io", "a@y.io", "b@y.io", "c@y.io", "d@y.io", "e@y.io"]`, "", `"a@y.io", "b@y.io", "c@y.io", "d@y.io", "e@y.io"`},
 		{"word", `["ops"]`, "", `"ops"`},

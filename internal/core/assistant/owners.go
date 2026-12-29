@@ -304,6 +304,10 @@ func (s *Service) ownersToAsk(ctx context.Context, res *apiResult) *apiResult {
 	}
 	var ids []string
 	eachObject(body, func(o map[string]any) bool {
+		if said, ok := o["metadata"]; ok {
+			// Behind a pointer it is written out as it was and never looked into, since it is the source's word
+			o["metadata"] = &said
+		}
 		for list := range peopleLists {
 			people, _ := o[list].([]any)
 			for _, v := range people {
