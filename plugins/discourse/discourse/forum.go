@@ -42,6 +42,8 @@ type forum struct {
 	groups      []group
 	members     map[string][]string
 	topics      []*topic
+	// left names the topics and tag groups left out because only some of the forum may see them. A hidden tag isn't in it, since its MRN holds its name.
+	left []leftOut
 	// leftOut counts what only some of the forum may see.
 	leftOut int
 }
@@ -191,6 +193,9 @@ func (f *forum) readTagGroups(ctx context.Context) error {
 			f.tagGroups = append(f.tagGroups, g)
 		} else {
 			f.leftOut++
+			if f.config.IncludeTags {
+				f.left = append(f.left, leftOut{f.mrn(tagGroupType, strconv.FormatInt(g.ID, 10)), tagGroupType})
+			}
 		}
 		for _, t := range g.tags() {
 			if g.open() {
@@ -361,6 +366,7 @@ func (f *forum) keep(t *topic, inListed map[int64]bool) bool {
 	}
 	if !f.catalogued(c) {
 		f.leftOut++
+		f.left = append(f.left, leftOut{f.mrn(topicType, strconv.FormatInt(t.ID, 10)), topicType})
 		return false
 	}
 	first := t.firstPost()

@@ -210,13 +210,14 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := f.build()
-	var closed []string
+	// A tag holds topics too, so those are named beside their categories.
+	left := f.left
 	for i := range f.categories {
 		if !f.catalogued(&f.categories[i]) {
-			closed = append(closed, f.mrn(categoryType, strconv.FormatInt(f.categories[i].ID, 10)))
+			left = append(left, leftOut{f.mrn(categoryType, strconv.FormatInt(f.categories[i].ID, 10)), categoryType})
 		}
 	}
-	letGo(ctx, result, categoryType, closed)
+	letGo(ctx, result, left)
 	if f.leftOut > 0 {
 		log.Info().Int("items", f.leftOut).Msg("Left out categories, topics, tags and tag groups that Discourse does not say everyone may see")
 	}

@@ -1,6 +1,7 @@
 package discourse
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -59,6 +60,9 @@ type fake struct {
 	nextID      int64
 	tagsByGroup bool
 	noTagGroup  bool
+	// onlyServices puts every tag in the tag group Services, which servicesFor may see, everyone when unset.
+	onlyServices bool
+	servicesFor  string
 }
 
 func newFake(t *testing.T) *fake {
@@ -194,7 +198,11 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 			f.write(w, map[string]any{"errors": []string{"not staff"}})
 			return
 		}
-		f.write(w, map[string]any{"tag_groups": []any{map[string]any{"id": 5, "name": "Services", "tags": []any{map[string]any{"id": 1, "name": "orders", "slug": "orders"}, map[string]any{"id": 9, "name": "billing", "slug": "billing"}}, "parent_tag": []any{}, "one_per_topic": true, "permissions": map[string]any{"0": 1}}, map[string]any{"id": 6, "name": "Staff labels", "tags": []any{map[string]any{"id": 1, "name": "orders", "slug": "orders"}, map[string]any{"id": 4, "name": "layoffs", "slug": "layoffs"}}, "parent_tag": []any{}, "permissions": map[string]any{"3": 1}}}})
+		services := []any{map[string]any{"id": 1, "name": "orders", "slug": "orders"}, map[string]any{"id": 9, "name": "billing", "slug": "billing"}}
+		if f.onlyServices {
+			services = append(services, map[string]any{"id": 2, "name": "deploy", "slug": "deploy"})
+		}
+		f.write(w, map[string]any{"tag_groups": []any{map[string]any{"id": 5, "name": "Services", "tags": services, "parent_tag": []any{}, "one_per_topic": true, "permissions": map[string]any{cmp.Or(f.servicesFor, "0"): 1}}, map[string]any{"id": 6, "name": "Staff labels", "tags": []any{map[string]any{"id": 1, "name": "orders", "slug": "orders"}, map[string]any{"id": 4, "name": "layoffs", "slug": "layoffs"}}, "parent_tag": []any{}, "permissions": map[string]any{"3": 1}}}})
 	case r.Method == http.MethodGet && p == "/groups.json":
 		page := r.URL.Query().Get("page")
 		groups := []any{}

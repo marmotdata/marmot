@@ -74,6 +74,16 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 		}
 	})
 	f = newFake(t)
+	f.onlyServices = true
+	recordRuns(t, "every category and tag", func() (*pluginsdk.DiscoveryResult, error) {
+		return (&Source{noSleep: true}).Discover(pluginsdk.AcceptNotRead(t.Context()), f.config(map[string]any{"include_groups": false, "topic_categories": []any{"engineering/runbooks"}}))
+	}, func() {
+		f.servicesFor = "3"
+		for _, c := range f.categories {
+			c["read_restricted"] = true
+		}
+	})
+	f = newFake(t)
 	recordLost(t, "no category is listed any more", run, func() { f.categories = nil })
 	f = newFake(t)
 	f.categories = append(f.categories, map[string]any{"id": 4, "name": "Sales", "slug": "sales", "read_restricted": false, "topic_count": 0})
@@ -82,5 +92,5 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 		f.categories[0]["read_restricted"] = true
 	}, "Sales")
 	f = newFake(t)
-	recordLost(t, "only a category that was always restricted is listed", run, func() { f.categories = f.categories[2:] }, neverHad)
+	recordLost(t, "only a category that was always restricted is listed", run, func() { f.categories = f.categories[2:] }, neverHad, neverHad)
 }
