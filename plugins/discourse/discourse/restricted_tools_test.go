@@ -3,6 +3,8 @@ package discourse
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -19,9 +21,9 @@ func sameRefusal(t *testing.T, hidden, absent error, hiddenID, absentID string) 
 	require.Error(t, hidden)
 	require.Error(t, absent)
 	assert.ErrorContains(t, hidden, "the connection may lack a permission")
+	assert.ErrorContains(t, hidden, "Marmot also leaves out what only some people may see")
 	assert.Equal(t, codes.NotFound, code(hidden))
 	assert.Equal(t, strings.ReplaceAll(absent.Error(), absentID, "X"), strings.ReplaceAll(hidden.Error(), hiddenID, "X"))
-	assert.ErrorContains(t, hidden, "Marmot also leaves out what only some people may see")
 }
 
 func TestToolsAnswerForHiddenTopicsAsForNone(t *testing.T) {
@@ -112,4 +114,108 @@ func TestTriggerLeavesOutHiddenTags(t *testing.T) {
 	}))
 	require.Len(t, got, 1)
 	assert.Equal(t, "orders", got[0].Facts["tags"])
+}
+
+// asked is the last query that reached Discourse's search.
+func (f *fake) asked() string {
+	for i := len(f.calls) - 1; i >= 0; i-- {
+		if q, ok := strings.CutPrefix(f.calls[i], "GET /search.json?"); ok {
+			v, _ := url.ParseQuery(q)
+			return v.Get("q")
+		}
+	}
+	return ""
+}
+
+func TestNoOperatorReachesDiscourse(t *testing.T) {
+	for query, want := range map[string]string{
+		"welcome tags:layoffs":         "welcome",
+		`welcome "tags:layoffs"`:       `welcome "tags layoffs"`,
+		"welcome -tags:layoffs":        "welcome -tags layoffs",
+		"welcome ta\u200bgs:layoffs":   "welcome ta\u200bgs layoffs",
+		`welcome "#staff"`:             `welcome " staff"`,
+		"welcome (@ada":                "welcome ( ada",
+		"welcome \u200btags:a#b:c@d:e": "welcome \u200btags a b c d e",
+	} {
+		f := newFake(t)
+		_, err := (&Source{noSleep: true}).ExecuteTool(t.Context(), f.toolConfig(), toolReq(toolSearchTopics, map[string]any{"query": query}))
+		require.NoError(t, err)
+		assert.Equal(t, want, f.asked())
+	}
+	f := newFake(t)
+	_, err := (&Source{noSleep: true}).ExecuteTool(t.Context(), f.toolConfig(), toolReq(toolSearchTopics, map[string]any{"query": "\u200b: @"}))
+	require.NoError(t, err)
+	assert.NotContains(t, f.asked(), ":")
+}
+
+func TestASearchLooksAtFirstPostsOnlyWhenTheAccountMaySeeWhispers(t *testing.T) {
+	for name, site := range map[string]map[string]any{"may": {"whispers_allowed_groups_names": []string{"staff"}}, "may, no group": {"whispers_allowed_groups_names": []string{}}, "may not": {}} {
+		f := newFake(t)
+		next := f.srv.Config.Handler
+		f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/site.json" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			site["categories"] = f.categories
+			f.write(w, site)
+		})
+		_, err := (&Source{noSleep: true}).ExecuteTool(t.Context(), f.toolConfig(), toolReq(toolSearchTopics, map[string]any{"query": "welcome"}))
+		require.NoError(t, err)
+		want := "in:first welcome"
+		if name == "may not" {
+			want = "welcome"
+		}
+		assert.Equal(t, want, f.asked(), name)
+	}
+}
+
+func TestHiddenTagsAreLeftOutWithTagsOff(t *testing.T) {
+	f := newFake(t)
+	f.topic(12).tags, f.topic(10).tags = []string{"orders", "layoffs"}, []string{"orders", "layoffs"}
+	cfg := f.config(map[string]any{"include_tags": false, "tools": map[string]any{"categories": []any{"engineering"}}})
+	s := &Source{noSleep: true}
+	catalogue := func() string {
+		res, err := s.Discover(pluginsdk.AcceptNotRead(t.Context()), cfg)
+		require.NoError(t, err)
+		raw, err := json.Marshal(res)
+		require.NoError(t, err)
+		assert.NotContains(t, string(raw), "Tag Group")
+		return string(raw)
+	}
+	search := func() string {
+		res, err := s.ExecuteTool(t.Context(), cfg, toolReq(toolSearchTopics, map[string]any{"query": "welcome"}))
+		require.NoError(t, err)
+		assert.Empty(t, res.Warnings)
+		return string(res.Output)
+	}
+	setTags := func() error {
+		_, err := s.PlanTool(t.Context(), cfg, toolReq(toolSetTopicTags, map[string]any{"topic_id": int64(12), "tags": "x"}))
+		return err
+	}
+	assert.NotContains(t, catalogue(), "layoffs")
+	assert.Contains(t, search(), "orders")
+	assert.NotContains(t, search(), "layoffs")
+	require.Error(t, setTags())
+	assert.NotContains(t, setTags().Error(), "layoffs")
+
+	f.noTagGroup = true
+	assert.Contains(t, catalogue(), "layoffs", "an account that is not staff's is shown what Discourse gives it")
+	assert.Contains(t, search(), "layoffs")
+	assert.NoError(t, setTags())
+}
+
+// The tool has no limit of its own to give; hidden topics do not count towards the 20 it returns.
+func TestHiddenTopicsTakeNoPlacesInASearch(t *testing.T) {
+	f := newFake(t)
+	var hidden []*fakeTopic
+	for i := range int64(25) {
+		hidden = append(hidden, &fakeTopic{id: 200 + i, title: "Welcome to the layoffs", category: 3, archetype: "regular", visible: true})
+	}
+	f.topics = append(hidden, f.topics...)
+	res, err := (&Source{noSleep: true}).ExecuteTool(t.Context(), f.toolConfig(), toolReq(toolSearchTopics, map[string]any{"query": "welcome"}))
+	require.NoError(t, err)
+	assert.Contains(t, string(res.Output), `"topic_id":12`)
+	assert.NotContains(t, string(res.Output), "layoffs")
+	assert.Contains(t, res.Summary, "Found 1 ")
 }

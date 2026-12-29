@@ -34,6 +34,8 @@ type forum struct {
 	byID       map[int64]*category
 	tags       []tag
 	hiddenTags map[string]bool
+	// whispers says that the account may see replies only staff may.
+	whispers bool
 	// tagsRefused says whether the account may not read which tags are hidden.
 	tagsRefused bool
 	tagGroups   []tagGroup
@@ -61,6 +63,12 @@ func (f *forum) read(ctx context.Context) error {
 		if err := f.readTags(ctx); err != nil {
 			return err
 		}
+	} else {
+		// Topics still carry their tags, so which are hidden is asked for all the same.
+		if err := f.readTagGroups(ctx); err != nil && !refusedRead(err) {
+			return err
+		}
+		f.tagGroups = nil
 	}
 	if f.config.IncludeGroups {
 		if err := f.readGroups(ctx); err != nil {
@@ -76,6 +84,7 @@ func (f *forum) readCategories(ctx context.Context) error {
 		return fmt.Errorf("reading the categories: %w", err)
 	}
 	f.categories = site.Categories
+	f.whispers = site.WhisperGroups != nil
 	f.byID = map[int64]*category{}
 	for i := range f.categories {
 		f.byID[f.categories[i].ID] = &f.categories[i]
@@ -201,17 +210,22 @@ func (f *forum) readTagGroups(ctx context.Context) error {
 	return nil
 }
 
-// readableTags returns what drops the tags only some may see from a topic's. An account that may not read the tag groups cannot tell which those are, so then every tag is dropped.
+// readableTags returns what drops the tags only some may see from a topic's. An account that may not read the tag groups cannot tell which those are, so then every tag is dropped, or none with include_tags off.
 func (f *forum) readableTags(ctx context.Context) (func([]string) []string, error) {
-	if !f.config.IncludeTags {
-		return f.shownTags, nil
-	}
 	err := f.readTagGroups(ctx)
-	if s := statusOf(err); s == http.StatusForbidden || s == http.StatusNotFound {
+	if refusedRead(err) {
+		if !f.config.IncludeTags {
+			return f.shownTags, nil
+		}
 		f.tagsRefused = true
 		return func([]string) []string { return nil }, nil
 	}
 	return f.shownTags, err
+}
+
+func refusedRead(err error) bool {
+	s := statusOf(err)
+	return s == http.StatusForbidden || s == http.StatusNotFound
 }
 
 // shownTags are the tags without those only some may see.

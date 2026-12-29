@@ -34,7 +34,8 @@ func (c *category) definitionTopic() int64 {
 }
 
 type siteInfo struct {
-	Categories []category `json:"categories"`
+	WhisperGroups []string   `json:"whispers_allowed_groups_names"`
+	Categories    []category `json:"categories"`
 }
 
 // tagNames reads a topic's tags, which Discourse sends as names in older releases and as objects with a name in newer ones.

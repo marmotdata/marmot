@@ -6,7 +6,9 @@ A public forum can be read without an API key. Otherwise create one under **Admi
 
 Tools work only in the categories listed under **Categories** in the pipeline's **Tools** settings (`tools.categories`), which is empty unless you set it, for example `support` or `engineering/runbooks`. A category only some groups may read is used when you list it there. Any other category or topic that discovery leaves out is answered for as if it weren't there, unlisted topics and private messages among them.
 
-Tags in tag groups limited to some groups are left out of search results and of the trigger, and a topic that has one can't have its tags set. Telling them apart takes one more request a search, a tag change or a tagged new topic. When the key's user isn't staff, search results and the trigger leave out every tag and `set_topic_tags` fails on a topic that has tags, unless you turn off `include_tags`.
+Tags in tag groups limited to some groups are left out of search results and of the trigger, and a topic that has one can't have its tags set. Telling them apart takes one more request a search, a tag change or a tagged new topic. With `include_tags` off the plugin still asks for the tag groups, so as to leave out the same tags. When the key's user isn't staff, search results and the trigger leave out every tag and `set_topic_tags` fails on a topic that has tags, unless you turn off `include_tags`; topics then show every tag Discourse gives.
+
+Search operators in a query are ignored. When the key's user may see whispers, `search_topics` searches only the first post of each topic, so that a staff-only reply doesn't lead to its topic.
 
 ## Naming
 
