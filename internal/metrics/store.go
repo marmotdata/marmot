@@ -438,7 +438,7 @@ func (s *PostgresStore) topQueries(ctx context.Context, metricName string, timeR
 	return results, rows.Err()
 }
 
-// GetTopAssets returns the most viewed assets.
+// GetTopAssets returns the most viewed of the assets that are in the catalog, as the names of others may be closed to whoever asks.
 func (s *PostgresStore) GetTopAssets(ctx context.Context, timeRange TimeRange, limit int) ([]AssetCount, error) {
 	query := `
 		SELECT
@@ -450,7 +450,7 @@ func (s *PostgresStore) GetTopAssets(ctx context.Context, timeRange TimeRange, l
 		FROM metrics_timeseries
 		WHERE metric_name = 'asset_views_total'
 		  AND day >= $1::date AND day <= $2::date
-		  AND labels->>'asset_id' IS NOT NULL
+		  AND EXISTS (SELECT 1 FROM assets a WHERE a.id = labels->>'asset_id')
 		GROUP BY labels->>'asset_id', labels->>'asset_type', labels->>'asset_name', labels->>'asset_provider'
 		ORDER BY count DESC
 		LIMIT $3`

@@ -105,3 +105,22 @@ func TestTheAssistantIsNotGivenClosedAccountsByOwner(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]int64{"Lea": 1}, told)
 }
+
+// Views are kept with the asset's name, which may be closed to people once the asset is gone.
+func TestTopAssetsAreThoseInTheCatalog(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	store := NewPostgresStore(db)
+	now := time.Now().UTC()
+	require.NoError(t, store.CreatePartition(ctx, now))
+	_, err := db.Exec(ctx, `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('a1', 'orders', 'mrn://asset/table/postgresql/orders', 'Table', '{PostgreSQL}', 'test')`)
+	require.NoError(t, err)
+	view := func(id, name string) Metric {
+		return Metric{Name: "asset_views_total", Type: Counter, Value: 1, Labels: map[string]string{"asset_id": id, "asset_type": "Table", "asset_name": name, "asset_provider": "PostgreSQL"}, Timestamp: now}
+	}
+	require.NoError(t, store.RecordMetrics(ctx, []Metric{view("a1", "orders"), view("a2", "layoffs"), view("a2", "layoffs")}))
+	top, err := store.GetTopAssets(ctx, TimeRange{Start: now.Add(-time.Hour), End: now.Add(time.Hour)}, 1)
+	require.NoError(t, err)
+	require.Len(t, top, 1)
+	assert.Equal(t, "orders", top[0].AssetName)
+}
