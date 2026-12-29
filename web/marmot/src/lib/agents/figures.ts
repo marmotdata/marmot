@@ -7,22 +7,23 @@ import { cellText } from './template.ts';
 const CENTS = /^[-+]?\d+\.\d{1,2}$/;
 const NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]\d+)?$/;
 
-/** A whole number with four digits or more that is no year, and a column that counts or adds up, or is named for the things it counts, such as sets. Any other may hold ids, codes or days. */
+/** A whole number with four digits or more that is no year */
 const WHOLE = /^-?(?!(?:19|20)\d\d$)[1-9]\d{3,}$/;
+/** A column that says it counts or adds up, such as order_total, num_accounts or number of cards. */
 const COUNTS =
-	/^(?!.*[_ ](?:id|code|date)$)(?:(?:count|total|sum|quantity|qty)(?:$|[_( ])|.*[_ ](?:count|total|sum|quantity|qty)$)/i;
-const THINGS = /[a-z]{2}(?<![siu])s$/i;
-/** Plurals that name what a thing is known by or when it was, rather than how many there are, on their own or at the end of another word such as postcodes */
-const NAMED_BY =
-	/(?:ids|codes|keys|refs|references|numbers|nums|nos|serials|series|versions|releases|builds|names|labels|hashes|zips|phones|extensions|ports|addresses|years|quarters|months|weeks|days|dates|times|stamps|epochs)$/i;
+	/^(?!.*[_ ](?:id|code|date)$)(?:(?:count|total|sum|quantity|qty)(?:$|[_( ])|.*[_ ](?:count|total|sum|quantity|qty)$)|^(?:num|n|no|number)[_ ]of[_ ]|^(?:num|n)[_ ].*[a-z](?<![siu])s$/i;
+/** A column named for things nobody numbers, so its figure is how many there are. Any other plural, such as eans, pins or accounts, may hold codes and stays plain: a split code misleads more than a missing separator. */
+const THINGS =
+	/(?:^|[_ ])(?:albums|animals|books|bricks|cases|characters|children|clicks|clients|colou?rs|columns|comments|contacts|customers|deaths|births|deliveries|documents|downloads|employees|errors|events|failures|files|films|followers|games|goals|hits|homes|hours|households|houses|inhabitants|installs|items|jobs|kilometers|kilometres|likes|lines|members|messages|miles|minifigs|minutes|movies|orders|pages|parts|passengers|patients|payments|people|pieces|players|plays|points|posts|products|purchases|queries|records|refunds|requests|residents|returns|reviews|rows|sales|seconds|sessions|sets|shipments|shops|signups|songs|steps|stores|streams|students|subscribers|tables|tests|themes|tokens|tracks|transactions|trees|trips|units|users|views|visitors|visits|votes|words)$/i;
+/** Seconds and the like since a start are a time */
+const TIME = /epoch|unix|timestamp/i;
 
 /** One figure on its own, as a result names it, a count or a sum as tables write it. Anything that is not a number stays as it is. */
 export function figureText(text: string, column?: string): string {
 	if (CENTS.test(text)) return formatCell(text, getLocale(), { format: 'currency' });
-	return WHOLE.test(text) &&
-		(COUNTS.test(column ?? '') || (THINGS.test(column ?? '') && !NAMED_BY.test(column ?? '')))
-		? formatCell(text, getLocale(), { column })
-		: text;
+	const name = column ?? '';
+	const howMany = COUNTS.test(name) || (THINGS.test(name) && !TIME.test(name));
+	return WHOLE.test(text) && howMany ? formatCell(text, getLocale(), { column }) : text;
 }
 
 /** A result table's rows as text, each column of numbers written one way: to two decimals when none of its values has more and some have any. */

@@ -45,9 +45,44 @@ test('a count or a sum has its thousands apart, and what may be an id, a code or
 		['11673', 'series', '11673'],
 		['12026', 'years', '12026'],
 		['20241225', 'days', '20241225'],
-		['orders', 'name', 'orders']
+		['orders', 'name', 'orders'],
+		['26000', 'parts', '26,000'],
+		['11673', 'spare_parts', '11,673'],
+		['11673', 'num_accounts', '11,673'],
+		['11673', 'number of cards', '11,673'],
+		['11673', 'account_count', '11,673'],
+		['11673', 'total_accounts', '11,673'],
+		['11673', 'n_users', '11,673']
 	] as const)
 		assert.equal(figureText(raw, column), want, raw);
+});
+
+test('a plural of what may be a code is as plain as its singular', () => {
+	for (const [raw, singular] of [
+		['4006381333931', 'ean'],
+		['5411', 'mcc'],
+		['94107', 'pin'],
+		['9780306406157', 'isbn'],
+		['36000291452', 'upc'],
+		['11111111111111111', 'vin'],
+		['14006381333938', 'gtin'],
+		['20241225', 'yyyymmdd'],
+		['40210', 'account'],
+		['4111111111111111', 'card'],
+		['447700900123', 'mobile'],
+		['40210', 'sku'],
+		['40210', 'customer_no'],
+		['40210', 'thing_nobody_knows']
+	])
+		for (const column of [
+			singular,
+			`${singular}s`,
+			`${singular}s`.toUpperCase(),
+			`shop_${singular}s`
+		])
+			assert.equal(figureText(raw, column), raw, column);
+	for (const column of ['epoch_seconds', 'epoch', 'unix_seconds', 'unix_time', 'timestamp_seconds'])
+		assert.equal(figureText('1798564988', column), '1798564988', column);
 });
 
 test('each column of a table is written one way', () => {
