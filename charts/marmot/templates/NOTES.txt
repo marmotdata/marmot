@@ -20,6 +20,8 @@ To access Marmot:
   echo http://127.0.0.1:{{ .Values.config.server.port }}
 {{- end }}
 
+{{- /* Only after an install, as a Marmot in use has its password. */}}
+{{- if .Release.IsInstall }}
 {{- /* Marmot up to 0.16 has no setup links. A tag that is no version, such as latest, is taken for a newer one. */}}
 {{- $version := toString (.Values.image.tag | default .Chart.AppVersion) }}
 {{- $early := regexMatch "^v?0\\.(([0-9]|1[0-6])([^0-9]|$))" $version }}
@@ -35,12 +37,13 @@ A new Marmot starts with the user admin and the password in the Secret
 {{- else }}
 
 {{ if eq (toString .Values.config.auth.first_visitor_setup) "false" -}}
-The first time, this prints a link to choose your password:
+As long as admin has no password, this prints a link to choose one:
 {{- else -}}
-Open Marmot now and choose the password of its user admin. For the first 30
-minutes whoever opens it first can do so, so don't put a new Marmot on the
-internet before it is set up. To set the password beforehand, name a Secret in
-config.auth.adminPasswordSecretRef. After the 30 minutes, this prints a link:
+In its first 30 minutes a new Marmot lets whoever opens it first choose the
+password of its user admin, so don't put it on the internet before that is done.
+To set the password beforehand, name a Secret in
+config.auth.adminPasswordSecretRef. After the 30 minutes choosing it takes a
+link, which this prints as long as there is no password:
 {{- end }}
 
   {{ include "marmot.setupLinkCommand" . }}
@@ -49,6 +52,7 @@ config.auth.adminPasswordSecretRef. After the 30 minutes, this prints a link:
 The link starts with http://127.0.0.1:{{ .Values.config.server.port }}. Put the address above in its place, or
 set config.server.root_url to that address. Until you set it, Marmot asks for
 the link from the start at a public name without TLS.
+{{- end }}
 {{- end }}
 {{- end }}
 

@@ -57,3 +57,35 @@ func TestCheckOwnPage(t *testing.T) {
 		assert.Equal(t, c.ok, CheckOwnPage(r, "https://marmot.example.com") == nil, name)
 	}
 }
+
+// A page must hear before anyone types a password what the post would be told.
+func TestAPageMayPostWhatItsReadSays(t *testing.T) {
+	for name, c := range map[string]struct {
+		host, page, site string
+		ok               bool
+	}{
+		"its own page":                     {"127.0.0.1:8080", "http://127.0.0.1:8080", "same-origin", true},
+		"its own page over plain http":     {"192.168.1.5:8080", "http://192.168.1.5:8080", "", true},
+		"a proxy that passes another host": {"marmot:8080", "http://catalog.example.com", "", false},
+		"the same with a private name":     {"127.0.0.1:8080", "http://catalog.lan", "", false},
+		"the same at the root URL":         {"marmot:8080", "https://marmot.example.com", "", true},
+		"the same over https":              {"marmot:8080", "https://catalog.example.com", "same-origin", true},
+		"a public name over plain http":    {"catalog.example.com", "http://catalog.example.com", "", false},
+		"no referrer":                      {"127.0.0.1:8080", "", "", true},
+	} {
+		get := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		post := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+		get.Host, post.Host = c.host, c.host
+		post.Header.Set("Content-Type", "application/json")
+		if c.page != "" {
+			get.Header.Set("Referer", c.page+"/setup")
+			post.Header.Set("Origin", c.page)
+		}
+		if c.site != "" {
+			get.Header.Set("Sec-Fetch-Site", c.site)
+			post.Header.Set("Sec-Fetch-Site", c.site)
+		}
+		assert.Equal(t, c.ok, PageMayPost(get, "https://marmot.example.com"), name)
+		assert.Equal(t, c.ok, CheckOwnPage(post, "https://marmot.example.com") == nil, name)
+	}
+}

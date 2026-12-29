@@ -121,7 +121,7 @@ func (h *Handler) setupPage(r *http.Request) string {
 		return ""
 	case left <= 0:
 		return "expired"
-	case !common.KnownAddress(r, h.config.Server.RootURL):
+	case !common.PageMayPost(r, h.config.Server.RootURL):
 		return "address"
 	}
 	return "open"

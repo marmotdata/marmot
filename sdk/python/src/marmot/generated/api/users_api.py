@@ -8410,7 +8410,7 @@ class UsersApi:
     ) -> TokenResponse:
         """Set the first password
 
-        Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set.
+        Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set, and 409 without a code once somebody else is an administrator.
 
         :param setup_request: The new password, and the code if there is one (required)
         :type setup_request: SetupRequest
@@ -8449,6 +8449,7 @@ class UsersApi:
             "400": "ValidationErrorResponse",
             "403": "ErrorResponse",
             "404": "ErrorResponse",
+            "409": "ErrorResponse",
             "410": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -8474,7 +8475,7 @@ class UsersApi:
     ) -> ApiResponse[TokenResponse]:
         """Set the first password
 
-        Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set.
+        Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set, and 409 without a code once somebody else is an administrator.
 
         :param setup_request: The new password, and the code if there is one (required)
         :type setup_request: SetupRequest
@@ -8513,6 +8514,7 @@ class UsersApi:
             "400": "ValidationErrorResponse",
             "403": "ErrorResponse",
             "404": "ErrorResponse",
+            "409": "ErrorResponse",
             "410": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -8538,7 +8540,7 @@ class UsersApi:
     ) -> RESTResponseType:
         """Set the first password
 
-        Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set.
+        Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set, and 409 without a code once somebody else is an administrator.
 
         :param setup_request: The new password, and the code if there is one (required)
         :type setup_request: SetupRequest
@@ -8577,6 +8579,7 @@ class UsersApi:
             "400": "ValidationErrorResponse",
             "403": "ErrorResponse",
             "404": "ErrorResponse",
+            "409": "ErrorResponse",
             "410": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)

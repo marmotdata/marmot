@@ -161,7 +161,7 @@ test('a new Marmot opens where the password is chosen, with and without single s
 		for (const address of ['/', '/discover', '/login', '/setup'])
 			for (const width of [390, 1231]) {
 				const { page } = await notSetUp(browser, address, { sso, width });
-				await expect(page.getByRole('heading', { name: 'Choose your password', level: 1 })).toBeVisible();
+				await expect(page.getByRole('heading', { name: sso ? 'Choose the admin password' : 'Choose your password', level: 1 })).toBeVisible();
 				await expect(page).toHaveURL(/\/setup$/);
 				await expect(page.getByRole('textbox', { name: 'Password' })).toBeFocused();
 				await expect(page.getByText('the way to run setup-link')).toHaveCount(0);
@@ -177,7 +177,7 @@ test('a colleague can leave the setup page for single sign-on', async ({ browser
 	await page.getByRole('button', { name: 'Sign in with Pocket ID instead' }).click();
 	await expect(page.getByText('the identity provider')).toBeVisible();
 	await page.goto('/login?error=failed');
-	await expect(page.getByRole('heading', { name: 'Choose your password', level: 1 })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Choose the admin password', level: 1 })).toBeVisible();
 	await expect(page.getByText('Sign-in with your identity provider failed.')).toBeVisible();
 	await page.context().close();
 });
@@ -194,6 +194,14 @@ test('the setup page says why the password was not taken', async ({ browser }) =
 	await expect(second.page.getByRole('heading', { name: 'The password is already set' })).toBeVisible();
 	await second.page.context().close();
 
+	const other = await choose(409);
+	await expect(other.page.getByRole('heading', { name: 'Marmot already has an administrator' })).toBeVisible();
+	await expect(other.page.getByRole('button', { name: 'Continue with Pocket ID' })).toBeVisible();
+	await expect(other.page.getByText('the way to run setup-link')).toBeVisible();
+	await expect(other.page.getByRole('textbox')).toHaveCount(0);
+	await checkA11y(other.page, '/setup with another administrator');
+	await other.page.context().close();
+
 	const late = await choose(410);
 	await expect(late.page.getByText('Marmot was installed more than 30 minutes ago, so choosing the password now needs a link.')).toBeVisible();
 	await expect(late.page.getByText('the way to run setup-link')).toBeVisible();
@@ -204,6 +212,18 @@ test('the setup page says why the password was not taken', async ({ browser }) =
 	await expect(old.page.getByRole('heading', { name: 'The password is already set' })).toBeVisible();
 	expect(old.sent.map((body) => body.code)).toEqual(['a-link-that-has-ended', undefined]);
 	await old.page.context().close();
+});
+
+test('a password that is too short is said once', async ({ browser }) => {
+	const { page, sent } = await notSetUp(browser, '/', {});
+	const password = page.getByRole('textbox', { name: 'Password' });
+	await expect(page.getByText(/at least 8 characters/i)).toHaveCount(1);
+	await password.fill('short');
+	await password.press('Enter');
+	await expect(page.getByText('Use at least 8 characters.')).toBeVisible();
+	await expect(page.getByText(/at least 8 characters/i)).toHaveCount(1);
+	expect(sent).toEqual([]);
+	await page.context().close();
 });
 
 test('once the first minutes are over the setup page asks for a link', async ({ browser }) => {

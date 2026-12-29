@@ -4,9 +4,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { signInProviders } from './providers';
 
-	// onready is called once it is known which buttons there are, also when that could not be read
+	// onready is called once it is known whether there are any buttons, also when that could not be read
 	// instead shows them quietly, for a page whose own way in comes first
-	let { onready, instead = false }: { onready?: () => void; instead?: boolean } = $props();
+	// alone leaves out the line that leads to a form below
+	let {
+		onready,
+		instead = false,
+		alone = false
+	}: { onready?: (any: boolean) => void; instead?: boolean; alone?: boolean } = $props();
 
 	let enabled = $state<string[]>([]);
 
@@ -30,7 +35,7 @@
 		} catch {
 			enabled = [];
 		} finally {
-			onready?.();
+			onready?.(providers.length > 0);
 		}
 	});
 
@@ -54,11 +59,13 @@
 			</mm-button>
 		{/each}
 	</div>
-	<div class="divider">
-		<hr class="mm-rule" />
-		<mm-text variant="caption" tone="secondary">{m.oauth_continue_with()}</mm-text>
-		<hr class="mm-rule" />
-	</div>
+	{#if !alone}
+		<div class="divider">
+			<hr class="mm-rule" />
+			<mm-text variant="caption" tone="secondary">{m.oauth_continue_with()}</mm-text>
+			<hr class="mm-rule" />
+		</div>
+	{/if}
 {/if}
 
 <style>

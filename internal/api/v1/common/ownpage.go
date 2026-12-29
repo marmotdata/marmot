@@ -56,6 +56,18 @@ func CheckOwnPage(r *http.Request, rootURL string) error {
 	return check.Check(r)
 }
 
+// PageMayPost reports whether CheckOwnPage would let the page that sent this read post to the address it read from, so that a form it would refuse is never shown. A browser names the page's origin only when it writes, so for a read it is taken from the referrer.
+func PageMayPost(r *http.Request, rootURL string) bool {
+	post := &http.Request{Method: http.MethodPost, Host: r.Host, URL: r.URL, Header: http.Header{"Content-Type": {"application/json"}}}
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
+		post.Header.Set("Sec-Fetch-Site", site)
+	}
+	if page, err := url.Parse(r.Referer()); err == nil && page.Host != "" {
+		post.Header.Set("Origin", page.Scheme+"://"+page.Host)
+	}
+	return CheckOwnPage(post, rootURL) == nil
+}
+
 // Origin names where a request came from, for the log. A proxy's word for it is kept apart, as anyone can send that header.
 func Origin(r *http.Request) (address, forwardedFor string) {
 	forwardedFor = r.Header.Get("X-Forwarded-For")

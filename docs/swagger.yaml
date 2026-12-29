@@ -29203,7 +29203,8 @@ paths:
       description: Sets the first administrator's password and signs them in. It takes
         the code of a setup link, which works once, for 15 minutes. A new Marmot takes
         the password without a code for the first 30 minutes, from its own pages only.
-        It answers 404 once the password is set.
+        It answers 404 once the password is set, and 409 without a code once somebody
+        else is an administrator.
       operationId: postUsersSetup
       parameters:
       - description: The new password, and the code if there is one
@@ -29229,6 +29230,10 @@ paths:
             $ref: '#/definitions/ErrorResponse'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
           schema:
             $ref: '#/definitions/ErrorResponse'
         "410":

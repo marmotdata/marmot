@@ -254,7 +254,68 @@ func TestAStartSaysThatTheSetupPageIsOpen(t *testing.T) {
 	assert.NotContains(t, start(), open)
 	cfg.Auth.FirstVisitorSetup = true
 	assert.Contains(t, start(), open)
-	_, err := db.Exec(t.Context(), `UPDATE system_secrets SET created_at = NOW() - INTERVAL '31 minutes' WHERE key = 'setup_open'`)
+	_, err := db.Exec(t.Context(), `UPDATE system_secrets SET created_at = NOW() - INTERVAL '29 minutes 30 seconds' WHERE key = 'setup_open'`)
+	require.NoError(t, err)
+	assert.Contains(t, start(), "For the next minute whoever opens it first")
+	_, err = db.Exec(t.Context(), `UPDATE system_secrets SET created_at = NOW() - INTERVAL '31 minutes' WHERE key = 'setup_open'`)
 	require.NoError(t, err)
 	assert.NotContains(t, start(), "whoever opens it first")
+}
+
+func TestAPasswordGivenAfterTheFirstStartCounts(t *testing.T) {
+	db := pgtest.EmptyDB(t)
+	conn := db.Config().ConnConfig
+	cfg := &config.Config{}
+	cfg.Database.Host, cfg.Database.Port, cfg.Database.Name = conn.Host, int(conn.Port), conn.Database
+	cfg.Database.User, cfg.Database.Password, cfg.Database.SSLMode = conn.User, conn.Password, "disable"
+	cfg.Database.MaxConns = 2
+	before := log.Logger
+	t.Cleanup(func() { log.Logger = before })
+	start := func() (string, error) {
+		var said bytes.Buffer
+		log.Logger = zerolog.New(&said)
+		pool, err := initializeDatabase(t.Context(), cfg)
+		if err == nil {
+			pool.Close()
+		}
+		return said.String(), err
+	}
+	_, err := start()
+	require.NoError(t, err)
+
+	cfg.Auth.AdminPassword = "too few"
+	_, err = start()
+	require.EqualError(t, err, "auth.admin_password: the password must be at least 8 characters")
+	cfg.Auth.AdminPassword = "chosen by a person"
+	said, err := start()
+	require.NoError(t, err)
+	assert.Contains(t, said, "now has the one in auth.admin_password")
+	assert.NotContains(t, said, cfg.Auth.AdminPassword)
+	pending, err := user.NewSetup(db).Pending(t.Context())
+	require.NoError(t, err)
+	assert.False(t, pending)
+	said, err = start()
+	require.NoError(t, err)
+	assert.Contains(t, said, "auth.admin_password"+passwordUnused)
+}
+
+// A Marmot that 0.16.3 made keeps the password admin, unless it is told to use setup links.
+func TestAGivenPasswordReplacesTheKnownOneOnlyWhenAsked(t *testing.T) {
+	db := pgtest.TempDB(t)
+	cfg := &config.Config{}
+	cfg.Auth.AdminPassword = "chosen by a person"
+	setting, hash := firstPassword(cfg)
+	stored := func() (is string) {
+		require.NoError(t, db.QueryRow(t.Context(), `SELECT password_hash FROM users WHERE username = 'admin'`).Scan(&is))
+		return is
+	}
+	known := stored()
+	require.NoError(t, setGivenPassword(t.Context(), cfg, db, setting, hash))
+	assert.Equal(t, known, stored())
+	cfg.Auth.SetupLink = new(false)
+	require.NoError(t, setGivenPassword(t.Context(), cfg, db, setting, hash))
+	assert.Equal(t, known, stored())
+	cfg.Auth.SetupLink = new(true)
+	require.NoError(t, setGivenPassword(t.Context(), cfg, db, setting, hash))
+	require.NoError(t, bcrypt.CompareHashAndPassword([]byte(stored()), []byte("chosen by a person")))
 }

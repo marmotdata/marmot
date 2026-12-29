@@ -154,3 +154,23 @@ func TestTheFirstVisitorNeedsNoLink(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, second.Code)
 	assert.Contains(t, second.Body.String(), "already set up")
 }
+
+func TestAnAdministratorWhoCameFirstIsNamedAsTheReason(t *testing.T) {
+	db := pgtest.EmptyDB(t)
+	require.NoError(t, postgres.NewSetup(db).WithoutFirstPassword().Initialize(t.Context()))
+	_, err := db.Exec(t.Context(), `WITH u AS (INSERT INTO users (username, name) VALUES ('mary', 'Mary') RETURNING id)
+		INSERT INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM u, roles r WHERE r.name = 'admin'`)
+	require.NoError(t, err)
+	users := user.NewService(user.NewPostgresRepository(db))
+	cfg := &config.Config{}
+	cfg.Auth.FirstVisitorSetup, cfg.Auth.SetupLinkCommand = true, "the way to run setup-link"
+	h := NewHandler(users, auth.NewService(auth.NewPostgresRepository(db), users), cfg).WithSetup(user.NewSetup(db))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/users/setup", strings.NewReader(`{"new_password":"a password of my own"}`))
+	req.Host = "127.0.0.1:8080"
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.setupRoute().Handler(rec, req)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Body.String(), "Someone else is an administrator now")
+	assert.Contains(t, rec.Body.String(), cfg.Auth.SetupLinkCommand)
+}

@@ -33,7 +33,7 @@ func (h *Handler) setupRoute() common.Route {
 }
 
 // @Summary Set the first password
-// @Description Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set.
+// @Description Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set, and 409 without a code once somebody else is an administrator.
 // @Tags users
 // @Accept json
 // @Produce json
@@ -42,6 +42,7 @@ func (h *Handler) setupRoute() common.Route {
 // @Failure 400 {object} common.ValidationErrorResponse
 // @Failure 403 {object} common.ErrorResponse
 // @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
 // @Failure 410 {object} common.ErrorResponse
 // @ID postUsersSetup
 // @Router /api/v1/users/setup [post]
@@ -75,6 +76,9 @@ func (h *Handler) claimSetup(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, user.ErrSetupDone):
 		common.RespondError(w, http.StatusNotFound, "Marmot is already set up. Sign in instead.")
+		return
+	case errors.Is(err, user.ErrSetupOtherAdmin):
+		common.RespondError(w, http.StatusConflict, "Someone else is an administrator now, so the password was not set. Sign in with your own account, or get a setup link for admin with: "+h.config.Auth.SetupLinkCommand)
 		return
 	case errors.Is(err, user.ErrSetupCode):
 		common.RespondError(w, http.StatusGone, "This setup link does not work any more. Get a new one with: "+h.config.Auth.SetupLinkCommand)

@@ -24,8 +24,12 @@
 	let settled = $state(false);
 	let password = $state('');
 	let error = $state('');
+	let refused = $state('');
 	let saving = $state(false);
 	let taken = $state(false);
+	let otherAdmin = $state(false);
+	// Where colleagues sign in another way, one who comes here first must not take this password for their own
+	let sso = $state(false);
 	let enrollmentToken = $state('');
 	let field = $state<MmTextField>();
 
@@ -41,8 +45,7 @@
 			// Setting the password says what is wrong
 		}
 		loading = false;
-		if (setupPage === 'open') setTimeout(() => (settled = true), PATIENCE);
-		else settled = true;
+		setTimeout(() => (settled = true), PATIENCE);
 	});
 
 	$effect(() => {
@@ -58,13 +61,13 @@
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
 		if (saving) return;
-		error = '';
+		error = refused = '';
 		if ([...password].length < 8) {
-			error = m.setup_password_short();
+			refused = m.setup_password_short();
 			return;
 		}
 		if (new TextEncoder().encode(password).length > 72) {
-			error = m.setup_password_long();
+			refused = m.setup_password_long();
 			return;
 		}
 		saving = true;
@@ -85,6 +88,10 @@
 		});
 		if (response.status === 404) {
 			taken = true;
+			return;
+		}
+		if (response.status === 409) {
+			otherAdmin = true;
 			return;
 		}
 		if (response.status === 410 && used) {
@@ -123,11 +130,21 @@
 		<mm-button class="block" variant="primary" href={resolve('/login')}>
 			{m.login_signin_button()}
 		</mm-button>
+	{:else if otherAdmin}
+		<mm-heading level={1} variant="display-title">{m.setup_other_admin_heading()}</mm-heading>
+		<mm-text variant="body" block>{m.setup_other_admin_body()}</mm-text>
+		<OAuthButtons alone />
+		<mm-text variant="body" tone="secondary" block>
+			{m.setup_other_admin_command({ username: 'admin' })}
+		</mm-text>
+		{@render setupCommand()}
 	{:else if loading}
 		<mm-loading label={m.setup_title()}></mm-loading>
 	{:else if hasLink || setupPage === 'open'}
 		<div class="mm-stack choose" class:settled>
-			<mm-heading level={1} variant="display-title">{m.setup_heading()}</mm-heading>
+			<mm-heading level={1} variant="display-title">
+				{sso ? m.setup_heading_admin() : m.setup_heading()}
+			</mm-heading>
 			{#if ssoFailed}
 				<mm-callout tone="danger" compact>{m.login_sso_failed_heading()}</mm-callout>
 			{/if}
@@ -147,7 +164,8 @@
 					type="password"
 					label={m.login_password_label()}
 					autocomplete="new-password"
-					help={m.login_new_password_help()}
+					help={refused ? '' : m.login_new_password_help()}
+					error={refused}
 					value={password}
 					oninput={(e: Event) => (password = (e.target as HTMLInputElement).value)}
 				></mm-text-field>
@@ -155,9 +173,13 @@
 					{m.setup_button()}
 				</mm-button>
 			</form>
-			{#if setupPage === 'open'}
-				<OAuthButtons instead onready={() => (settled = true)} />
-			{/if}
+			<OAuthButtons
+				instead
+				onready={(any) => {
+					sso = any;
+					settled = true;
+				}}
+			/>
 		</div>
 	{:else}
 		<mm-heading level={1} variant="display-title">{m.setup_link_heading()}</mm-heading>
@@ -169,10 +191,14 @@
 			<mm-text variant="body" block>{m.setup_link_address()}</mm-text>
 		{/if}
 		<mm-text variant="body" tone="secondary" block>{m.setup_link_body()}</mm-text>
-		<mm-code-sample wrap language="text" label={m.setup_command_label()} code={command}
-		></mm-code-sample>
+		{@render setupCommand()}
 	{/if}
 </AuthSheet>
+
+{#snippet setupCommand()}
+	<mm-code-sample wrap language="text" label={m.setup_command_label()} code={command}
+	></mm-code-sample>
+{/snippet}
 
 <style>
 	.choose {

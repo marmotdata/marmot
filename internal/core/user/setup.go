@@ -39,6 +39,8 @@ const (
 var (
 	// ErrSetupDone means there is nothing to set up: the first administrator has a password.
 	ErrSetupDone = errors.New("Marmot is already set up") //nolint:staticcheck // ST1005: a name
+	// ErrSetupOtherAdmin means the first administrator still has no password, but somebody else administers Marmot by now, which takes a link too.
+	ErrSetupOtherAdmin = errors.New("someone else is an administrator now")
 	// ErrSetupCode covers a code that is wrong, used, replaced or too old, without saying which.
 	ErrSetupCode = errors.New("the setup link does not work")
 	// ErrSetupClosed means the first password can be set only with a link, because the time to do without one is over or never was.
@@ -138,7 +140,8 @@ func (s *Setup) ClaimOpen(ctx context.Context, password string) (string, error) 
 		id, err = setFirstPassword(ctx, tx, hash, ` AND NOT EXISTS (`+otherAdmin+`)`)
 		return err
 	})
-	if errors.Is(err, ErrSetupClosed) {
+	// Whether somebody chose the password meanwhile or came in as another administrator
+	if errors.Is(err, ErrSetupClosed) || errors.Is(err, ErrSetupDone) {
 		if why := s.whyNotOpen(ctx); why != nil {
 			return "", why
 		}
@@ -156,10 +159,41 @@ func (s *Setup) whyNotOpen(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !missing {
-		return ErrSetupDone
+	if missing {
+		return ErrSetupClosed
 	}
-	return ErrSetupClosed
+	pending, err := s.Pending(ctx)
+	if err != nil {
+		return err
+	}
+	if pending {
+		return ErrSetupOtherAdmin
+	}
+	return ErrSetupDone
+}
+
+// SetGiven sets the password that whoever runs Marmot gave, whose hash is asked for only when it counts: while the first administrator waits for one and nobody else is an administrator. It reports whether it did.
+func (s *Setup) SetGiven(ctx context.Context, hash func() (string, error)) (bool, error) {
+	missing, err := s.AdminMissing(ctx)
+	if err != nil || !missing {
+		return false, err
+	}
+	given, err := hash()
+	if err != nil {
+		return false, err
+	}
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		// Before the account, as ClaimOpen does.
+		if _, err := tx.Exec(ctx, `DELETE FROM system_secrets WHERE key = $1`, postgres.SetupOpenKey); err != nil {
+			return fmt.Errorf("closing the setup page: %w", err)
+		}
+		_, err := setFirstPassword(ctx, tx, given, ` AND NOT EXISTS (`+otherAdmin+`)`)
+		return err
+	})
+	if errors.Is(err, ErrSetupDone) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // setFirstPassword gives the waiting administrator a password, on the further condition and, and returns their id.

@@ -61,7 +61,7 @@ config:
       key: password
 ```
 
-Nobody can then choose it in the browser. Marmot reads it only when its database is empty, so changing the Secret later doesn't change the password.
+Nobody can then choose it in the browser. Once `admin` has a password, changing the Secret doesn't change it.
 
 ## Database
 

@@ -46,6 +46,12 @@ func (o *PostUsersSetupReader) ReadResponse(response runtime.ClientResponse, con
 			return nil, err
 		}
 		return nil, result
+	case 409:
+		result := NewPostUsersSetupConflict()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 410:
 		result := NewPostUsersSetupGone()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -318,6 +324,74 @@ func (o *PostUsersSetupNotFound) GetPayload() *models.ErrorResponse {
 }
 
 func (o *PostUsersSetupNotFound) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostUsersSetupConflict creates a PostUsersSetupConflict with default headers values
+func NewPostUsersSetupConflict() *PostUsersSetupConflict {
+	return &PostUsersSetupConflict{}
+}
+
+// PostUsersSetupConflict describes a response with status code 409, with default header values.
+//
+// Conflict
+type PostUsersSetupConflict struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this post users setup conflict response has a 2xx status code
+func (o *PostUsersSetupConflict) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post users setup conflict response has a 3xx status code
+func (o *PostUsersSetupConflict) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post users setup conflict response has a 4xx status code
+func (o *PostUsersSetupConflict) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post users setup conflict response has a 5xx status code
+func (o *PostUsersSetupConflict) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post users setup conflict response a status code equal to that given
+func (o *PostUsersSetupConflict) IsCode(code int) bool {
+	return code == 409
+}
+
+// Code gets the status code for the post users setup conflict response
+func (o *PostUsersSetupConflict) Code() int {
+	return 409
+}
+
+func (o *PostUsersSetupConflict) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/users/setup][%d] postUsersSetupConflict %s", 409, payload)
+}
+
+func (o *PostUsersSetupConflict) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/users/setup][%d] postUsersSetupConflict %s", 409, payload)
+}
+
+func (o *PostUsersSetupConflict) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PostUsersSetupConflict) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

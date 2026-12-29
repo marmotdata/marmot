@@ -244,6 +244,24 @@ tests:
       - matchRegexRaw:
           pattern: "marmot setup-link"
 
+  - it: should say nothing about the first password on an upgrade
+    template: NOTES.txt
+    release:
+      upgrade: true
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "setup-link|password|30 minutes"
+
+  - it: should say nothing about it on an upgrade of a Marmot without setup links
+    template: NOTES.txt
+    release:
+      upgrade: true
+    set:
+      image.tag: 0.16.3
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "password"
+
   - it: should go by the link alone when that is turned off
     set:
       image.tag: 0.17.0
@@ -251,7 +269,7 @@ tests:
     asserts:
       - template: NOTES.txt
         matchRegexRaw:
-          pattern: "The first time, this prints a link"
+          pattern: "As long as admin has no password, this prints a link"
       - template: NOTES.txt
         notMatchRegexRaw:
           pattern: "whoever opens it first"

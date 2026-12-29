@@ -428,7 +428,10 @@ func initializeDatabase(ctx context.Context, cfg *config.Config) (*pgxpool.Pool,
 		return nil, fmt.Errorf("initializing database: %w", err)
 	}
 	if hash != nil && !used {
-		log.Info().Msg(given + passwordUnused)
+		if err := setGivenPassword(ctx, cfg, pool, given, hash); err != nil {
+			pool.Close()
+			return nil, err
+		}
 	}
 
 	return pool, nil

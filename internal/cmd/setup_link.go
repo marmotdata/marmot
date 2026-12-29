@@ -85,7 +85,7 @@ func setupLink(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) (strin
 }
 
 // passwordUnused follows the name of the setting.
-const passwordUnused = " was not used, because it counts only for a new database and this one is already in use" //nolint:gosec // G101: a sentence, not a credential
+const passwordUnused = " was not used, because it counts only while admin has no password and nobody else is an administrator" //nolint:gosec // G101: a sentence, not a credential
 
 const setupTurnedOff = "admin has no password, because auth.setup_link was turned off before anyone chose one. Turn it on again and restart Marmot"
 
@@ -120,6 +120,26 @@ func newSetupCode(ctx context.Context, setup *user.Setup, prepare bool) (string,
 	}
 }
 
+// setGivenPassword takes a password that was given only after the database was made. setting names it in the log.
+func setGivenPassword(ctx context.Context, cfg *config.Config, db *pgxpool.Pool, setting string, hash func() (string, error)) error {
+	setup := user.NewSetup(db)
+	if cfg.Auth.SetupLink != nil && *cfg.Auth.SetupLink {
+		if err := setup.Prepare(ctx); err != nil {
+			return err
+		}
+	}
+	set, err := setup.SetGiven(ctx, hash)
+	if err != nil {
+		return err
+	}
+	if set {
+		log.Info().Msg("admin had no password yet and now has the one in " + setting)
+		return nil
+	}
+	log.Info().Msg(setting + passwordUnused)
+	return nil
+}
+
 // prepareSetup readies a server for its first administrator. Only auth.setup_link set to true takes a password away, as nobody asked for that otherwise.
 func prepareSetup(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) error {
 	setup := user.NewSetup(db)
@@ -145,7 +165,7 @@ func prepareSetup(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) err
 			return err
 		}
 		if left > 0 {
-			log.Warn().Msgf("Marmot has no password yet. For the next %d minutes whoever opens it first chooses the password of admin, without a link", int(math.Ceil(left.Minutes())))
+			log.Warn().Msgf("Marmot has no password yet. For the next %s whoever opens it first chooses the password of admin, without a link", minutes(left))
 		}
 	}
 	log.Info().Msg("Marmot has no password yet. For a link to choose one, run: " + cfg.Auth.SetupLinkCommand)
@@ -202,4 +222,12 @@ func hashChosenPassword(password, what string) (string, error) {
 		return "", fmt.Errorf("%s %s", what, invalid.Fields[0].Message)
 	}
 	return hash, err
+}
+
+// minutes rounds up, in words.
+func minutes(d time.Duration) string {
+	if n := int(math.Ceil(d.Minutes())); n > 1 {
+		return fmt.Sprintf("%d minutes", n)
+	}
+	return "minute"
 }

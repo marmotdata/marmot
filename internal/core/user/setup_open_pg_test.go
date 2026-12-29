@@ -125,7 +125,7 @@ func TestAnAdministratorClosesTheSetupPageForGood(t *testing.T) {
 	setup := user.NewSetup(db)
 	addAdmin(t, db)
 	_, err := setup.ClaimOpen(t.Context(), chosen)
-	require.ErrorIs(t, err, user.ErrSetupDone)
+	require.ErrorIs(t, err, user.ErrSetupOtherAdmin, "admin has no password, so it is not set up either")
 	_, err = db.Exec(t.Context(), `UPDATE users SET active = false WHERE username = 'mary'`)
 	require.NoError(t, err)
 	_, known := openFor(t, db)
@@ -187,4 +187,93 @@ func TestServersThatStartTogetherOpenTheSetupPageOnce(t *testing.T) {
 	wg.Wait()
 	_, known := openFor(t, db)
 	assert.True(t, known)
+}
+
+func TestAGivenPasswordCountsUntilSomeoneAdministersMarmot(t *testing.T) {
+	hash := func() (string, error) { return user.HashFirstPassword(chosen) }
+	never := func() (string, error) {
+		t.Error("the password was asked for")
+		return "", nil
+	}
+	seeded := func(db *pgxpool.Pool) *pgxpool.Pool {
+		require.NoError(t, postgres.NewSetup(db).WithoutFirstPassword().Initialize(t.Context()))
+		return db
+	}
+	stored := func(db *pgxpool.Pool) (is *string) {
+		require.NoError(t, db.QueryRow(t.Context(), `SELECT password_hash FROM users WHERE username = 'admin'`).Scan(&is))
+		return is
+	}
+	exec := func(db *pgxpool.Pool, sql string, args ...any) {
+		t.Helper()
+		_, err := db.Exec(t.Context(), sql, args...)
+		require.NoError(t, err)
+	}
+
+	for name, late := range map[string]func(*pgxpool.Pool){
+		"in the first minutes": func(*pgxpool.Pool) {},
+		"after them":           func(db *pgxpool.Pool) { madeAgo(t, db, time.Hour) },
+		"with other people": func(db *pgxpool.Pool) {
+			exec(db, `INSERT INTO users (username, name) VALUES ('john', 'John')`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := newDatabase(t)
+			late(db)
+			set, err := user.NewSetup(db).SetGiven(t.Context(), hash)
+			require.NoError(t, err)
+			assert.True(t, set)
+			require.NoError(t, signIn(t, db, chosen))
+			_, known := openFor(t, db)
+			assert.False(t, known)
+			set, err = user.NewSetup(db).SetGiven(t.Context(), never)
+			require.NoError(t, err)
+			assert.False(t, set, "only once")
+		})
+	}
+
+	for name, make := range map[string]func() *pgxpool.Pool{
+		"a chosen password": func() *pgxpool.Pool {
+			db := newDatabase(t)
+			_, err := user.NewSetup(db).ClaimOpen(t.Context(), "a password of my own")
+			require.NoError(t, err)
+			return db
+		},
+		"an administrator from single sign-on": func() *pgxpool.Pool {
+			db := newDatabase(t)
+			addAdmin(t, db)
+			return db
+		},
+		// One that 0.16.3 made still has its first password, which a script may sign in with.
+		"an older database": func() *pgxpool.Pool { return seeded(pgtest.TempDB(t)) },
+		"an older database with a chosen password": func() *pgxpool.Pool {
+			db := pgtest.TempDB(t)
+			exec(db, `UPDATE users SET password_hash = 'chosen', must_change_password = false WHERE username = 'admin'`)
+			return seeded(db)
+		},
+		"an older database with an administrator from single sign-on": func() *pgxpool.Pool {
+			db := pgtest.TempDB(t)
+			addAdmin(t, db)
+			start(t, db)
+			return db
+		},
+		"a password that was reset": func() *pgxpool.Pool {
+			db := newDatabase(t)
+			exec(db, `UPDATE users SET password_hash = 'chosen' WHERE username = 'admin'`)
+			return db
+		},
+		"an administrator who was switched off": func() *pgxpool.Pool {
+			db := newDatabase(t)
+			exec(db, `UPDATE users SET active = false WHERE username = 'admin'`)
+			return db
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := make()
+			before := stored(db)
+			set, err := user.NewSetup(db).SetGiven(t.Context(), never)
+			require.NoError(t, err)
+			assert.False(t, set)
+			assert.Equal(t, before, stored(db))
+		})
+	}
 }
