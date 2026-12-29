@@ -8,7 +8,7 @@ A request Box refuses, a folder that cannot be listed or a document whose metada
 
 ## Before you start
 
-Create a Platform App in the Box Developer Console with **Server Authentication (Client Credentials Grant)** and the **App + Enterprise Access** level, and have a Box admin authorise it under **Integrations**, **Platform Apps Manager** in the Admin Console. The app signs in as its service account, which sees only the folders shared with it, so invite it as a viewer to each folder you catalogue. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may see a folder, so name only folders everyone may see. Give the app these scopes:
+Create a Platform App in the Box Developer Console with **Server Authentication (Client Credentials Grant)** and the **App + Enterprise Access** level, and have a Box admin authorise it under **Integrations**, **Platform Apps Manager** in the Admin Console. The app signs in as its service account, which sees only the folders shared with it, so invite it as a viewer to each folder you catalogue. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may see a folder, so share only folders everyone may see with it. Give the app these scopes:
 
 - **Read all files and folders stored in Box** to catalogue.
 - **Write all files and folders stored in Box** for the metadata and classification tools, and editor access to the folders tools may change.

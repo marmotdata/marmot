@@ -33,7 +33,7 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	// Token is a Coda API token. Coda offers no OAuth authorization a third party can register for its REST API, only these tokens, so there is no "Connect to Coda".
-	Token string `json:"token" label:"API token" description:"A Coda API token from the API settings section of your Coda account settings. It reads what its user can see. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." sensitive:"true" validate:"required"`
+	Token string `json:"token" label:"API token" description:"A Coda API token from the API settings section of your Coda account settings. It reads what its user can see. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may." sensitive:"true" validate:"required"`
 
 	Docs       []string `json:"docs,omitempty" label:"Docs" description:"Only catalog these docs, by ID, the part of a doc's URL after _d. Leave empty for every doc the token can reach."`
 	Workspaces []string `json:"workspaces,omitempty" label:"Workspaces" description:"Only catalog docs in these workspaces, by ID, starting with ws-. Leave empty for every workspace."`

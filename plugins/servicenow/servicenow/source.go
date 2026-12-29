@@ -43,10 +43,10 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	InstanceURL string `json:"instance_url" label:"Instance URL" description:"Address of the ServiceNow instance, such as https://example.service-now.com." validate:"required"`
-	Username    string `json:"username,omitempty" label:"Username" description:"User to sign in as with basic authentication. Leave empty to sign in with an OAuth client. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may."`
+	Username    string `json:"username,omitempty" label:"Username" description:"User to sign in as with basic authentication. Leave empty to sign in with an OAuth client. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may."`
 	Password    string `json:"password,omitempty" label:"Password" description:"Password of the user." sensitive:"true"`
 
-	ClientID     string `json:"client_id,omitempty" group:"Authentication" label:"OAuth client ID" description:"Client ID of an OAuth application registered in the instance with the client credentials grant, used in place of a username and password. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may."`
+	ClientID     string `json:"client_id,omitempty" group:"Authentication" label:"OAuth client ID" description:"Client ID of an OAuth application registered in the instance with the client credentials grant, used in place of a username and password. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may."`
 	ClientSecret string `json:"client_secret,omitempty" group:"Authentication" label:"OAuth client secret" description:"Client secret of the OAuth application." sensitive:"true"`
 
 	IncludeBusinessApplications bool     `json:"include_business_applications" group:"Discovery" label:"Business applications" description:"Catalog business applications, from cmdb_ci_business_app." default:"true"`

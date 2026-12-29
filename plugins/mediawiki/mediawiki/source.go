@@ -104,9 +104,9 @@ type Config struct {
 
 	URL string `json:"url" label:"API endpoint" description:"The address of the wiki's api.php, such as https://en.wikipedia.org/w/api.php." validate:"required"`
 
-	Username    string `json:"username,omitempty" group:"Authentication" label:"Bot username" description:"The login name of a bot password from Special:BotPasswords, such as MarmotBot@marmot. Leave empty to read a public wiki anonymously. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may."`
+	Username    string `json:"username,omitempty" group:"Authentication" label:"Bot username" description:"The login name of a bot password from Special:BotPasswords, such as MarmotBot@marmot. Leave empty to read a public wiki anonymously. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may."`
 	BotPassword string `json:"bot_password,omitempty" group:"Authentication" label:"Bot password" description:"The password Special:BotPasswords generated for the bot username." sensitive:"true"`
-	AccessToken string `json:"access_token,omitempty" group:"Authentication" label:"OAuth access token" description:"An access token from an owner-only OAuth 2.0 consumer registered on the wiki, used instead of a bot password. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." sensitive:"true"`
+	AccessToken string `json:"access_token,omitempty" group:"Authentication" label:"OAuth access token" description:"An access token from an owner-only OAuth 2.0 consumer registered on the wiki, used instead of a bot password. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may." sensitive:"true"`
 
 	Namespaces namespaceIDs `json:"namespaces,omitempty" group:"Discovery" label:"Namespaces" description:"IDs of the namespaces whose pages to catalog, such as 0 for the main namespace and 4 for project pages. User namespaces are never read, and talk namespaces only when listed." default:"[0]"`
 

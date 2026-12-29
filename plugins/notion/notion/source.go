@@ -34,7 +34,7 @@ type Config struct {
 
 	// Token is asked for only without a connection: connected, Marmot sets
 	// it from the Notion connection before every run.
-	Token string `json:"token,omitempty" label:"Integration secret" description:"The secret of a Notion internal integration that has been added to the pages to catalogue. Everyone who can view assets in Marmot can see what is read with it, so add it only to pages everyone may see." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"Integration secret" description:"The secret of a Notion internal integration that has been added to the pages to catalogue. Everyone who can view assets in Marmot sees what it can read, so add it only to pages everyone may see." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to Notion" stores. It is not a
 	// credential: Marmot trades it for an access token and sets Token. The
 	// plugin never sends it to Notion.

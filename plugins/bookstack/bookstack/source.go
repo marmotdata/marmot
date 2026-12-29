@@ -53,7 +53,7 @@ type Config struct {
 
 	URL string `json:"url" label:"BookStack URL" description:"The wiki's address, such as https://wiki.example.com." validate:"required"`
 
-	TokenID     string `json:"token_id" group:"Authentication" label:"Token ID" description:"The ID of an API token, from the API Tokens section of a user's profile. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." validate:"required"`
+	TokenID     string `json:"token_id" group:"Authentication" label:"Token ID" description:"The ID of an API token, from the API Tokens section of a user's profile. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may." validate:"required"`
 	TokenSecret string `json:"token_secret" group:"Authentication" label:"Token secret" description:"The secret shown once when the API token was created." validate:"required" sensitive:"true"`
 
 	Books            []string `json:"books,omitempty" group:"Discovery" label:"Books" description:"Catalogue only these books, by slug, and the shelves holding them. Leave empty for every book the token's user can see."`

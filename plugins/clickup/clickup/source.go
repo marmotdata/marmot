@@ -34,11 +34,11 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	// Token is asked for only without a connection: connected, Marmot sets it from the ClickUp connection before every run.
-	Token string `json:"token,omitempty" label:"API token" description:"A personal API token, starting pk_, from the Apps page of your ClickUp settings. It reads what its user can see. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"API token" description:"A personal API token, starting pk_, from the Apps page of your ClickUp settings. It reads what its user can see." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to ClickUp" stores, through ClickUp's OAuth authorization at https://app.clickup.com/api, which has no scopes: the user picks the workspaces the app may reach. It is not a credential: Marmot trades it for an access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"ClickUp connection" description:"Set by Marmot when the pipeline is connected to ClickUp." hidden:"true" sensitive:"true"`
 
-	Workspaces []string `json:"workspaces,omitempty" label:"Workspaces" description:"Only catalog these workspaces, by ID, the first number in a ClickUp URL. Leave empty for every workspace the token can reach."`
+	Workspaces []string `json:"workspaces,omitempty" label:"Workspaces" description:"Only catalog these workspaces, by ID, the first number in a ClickUp URL. Leave empty for every workspace the token can reach. Everyone who can view assets in Marmot sees what this account can read, so choose one that sees only what everyone may."`
 	Spaces     []string `json:"spaces,omitempty" label:"Spaces" description:"Only catalog these spaces, by ID. Leave empty for every space in the catalogued workspaces."`
 
 	IncludeArchived     bool `json:"include_archived" group:"What to include" label:"Archived spaces, folders and lists" description:"Catalog archived spaces, folders and lists as well." default:"false"`
