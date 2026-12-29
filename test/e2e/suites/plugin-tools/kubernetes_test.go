@@ -98,7 +98,6 @@ func openCluster(t *testing.T) *cluster {
 	c.waits.start(t, c.bin)
 
 	c.admin = signInFirstAdmin(t, c.waits.url)
-	c.admin.JSON(t, http.MethodPost, "/api/v1/roles", map[string]any{"name": "analyst", "description": "May query", "permission_keys": []string{"assets:query"}}, http.StatusOK, nil)
 	c.alice = c.admin.NewPerson(t, "alice", "user", "analyst")
 	models := model.Start(t)
 	c.keeper, c.watcher = models.Model("talker"), models.Model("watcher")

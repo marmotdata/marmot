@@ -14,7 +14,7 @@ Run read-only SQL against a catalogued source without leaving Marmot. For how qu
 ## Before you start
 
 - A pipeline for the source uses a plugin marked **Supports querying**, such as PostgreSQL, MySQL or Google BigQuery.
-- You hold `assets:query`. Only `admin` holds it by default.
+- You hold `assets:query`. The `admin` and `analyst` roles have it.
 - To turn querying on for a pipeline, you also hold `access:manage`.
 
 ## Turn on querying for a source
@@ -85,7 +85,7 @@ The query appears under **History** with its row count. If a result says **The r
 
 | What you see | What to do |
 | --- | --- |
-| Query isn't in the sidebar | You don't hold `assets:query`. Ask an administrator for a role that has it |
+| Query isn't in the sidebar | You don't hold `assets:query`. Ask an administrator for the `analyst` role |
 | `querying data needs the assets:query permission` | The same. Select **Request access** to ask the people who manage users |
 | `only read queries can run through Marmot` | The statement writes, changes the schema or holds more than one statement. Send a single `SELECT` |
 | The source isn't listed | Querying is off for its pipeline. [Turn it on](#turn-on-querying-for-a-source) |

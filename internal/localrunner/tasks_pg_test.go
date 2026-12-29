@@ -105,10 +105,7 @@ func TestAnAgentAsksForAChangeAPersonApprovesItAndItRunsOnce(t *testing.T) {
 	runner := r.server("one", time.Millisecond)
 	require.NoError(t, os.WriteFile(r.state, []byte("5"), 0o600))
 
-	// Only admins may query sources until one of them lets others, and an agent uses a source only when whom it runs as may.
-	_, err := r.db.Exec(r.ctx, `WITH role AS (INSERT INTO roles (name, description) VALUES ('analyst', 'May query') RETURNING id)
-		INSERT INTO role_permissions (role_id, permission_id) SELECT role.id, permissions.id FROM role, permissions WHERE permissions.name = 'query_assets'`)
-	require.NoError(t, err)
+	// An agent uses a source only when whom it runs as may query, which the user role alone does not allow.
 	users := user.NewService(user.NewPostgresRepository(r.db))
 	alice, err := users.Create(r.ctx, user.CreateUserInput{Username: "alice", Name: "Alice", Password: "correct horse battery staple", RoleNames: []string{"user", "analyst"}})
 	require.NoError(t, err)

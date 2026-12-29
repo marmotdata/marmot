@@ -66,18 +66,18 @@ func TestADeletedRoleIsGivenToNobody_Postgres(t *testing.T) {
 		}
 	}
 
-	addRole("analyst")
-	setDefault("analyst")
-	if got := roleNames(signUp("ana@example.com")); !slices.Equal(got, []string{"analyst"}) || strings.Contains(logged.String(), "warn") {
+	addRole("reader")
+	setDefault("reader")
+	if got := roleNames(signUp("ana@example.com")); !slices.Equal(got, []string{"reader"}) || strings.Contains(logged.String(), "warn") {
 		t.Errorf("with the default role there: roles %v, logged %s", got, logged.String())
 	}
 
-	if perms, err := svc.GetPermissionsByRoleName(ctx, "analyst"); err != nil || len(perms) == 0 {
+	if perms, err := svc.GetPermissionsByRoleName(ctx, "reader"); err != nil || len(perms) == 0 {
 		t.Errorf("visitors who are not signed in may do %v (%v) with their role there", perms, err)
 	}
 
-	deleteRole("analyst")
-	if perms, err := svc.GetPermissionsByRoleName(ctx, "analyst"); err != nil || len(perms) != 0 {
+	deleteRole("reader")
+	if perms, err := svc.GetPermissionsByRoleName(ctx, "reader"); err != nil || len(perms) != 0 {
 		t.Errorf("visitors who are not signed in may do %v (%v) with their role deleted, want nothing", perms, err)
 	}
 	bo := signUp("bo@example.com")
@@ -87,29 +87,29 @@ func TestADeletedRoleIsGivenToNobody_Postgres(t *testing.T) {
 	if ok, err := svc.HasPermission(ctx, bo.ID, "assets", "view"); err != nil || ok {
 		t.Errorf("someone with no role may view assets: %v, %v", ok, err)
 	}
-	if got := logged.String(); !strings.Contains(got, `"level":"warn"`) || !strings.Contains(got, "analyst") || !strings.Contains(got, bo.ID) {
+	if got := logged.String(); !strings.Contains(got, `"level":"warn"`) || !strings.Contains(got, "reader") || !strings.Contains(got, bo.ID) {
 		t.Errorf("the log does not say why: %s", got)
 	}
 
-	if _, err := svc.Create(ctx, CreateUserInput{Username: "cy@example.com", Name: "Cy", Password: "a-long-password", RoleNames: []string{"analyst"}}); !isInvalidRole(err) {
+	if _, err := svc.Create(ctx, CreateUserInput{Username: "cy@example.com", Name: "Cy", Password: "a-long-password", RoleNames: []string{"reader"}}); !isInvalidRole(err) {
 		t.Errorf("adding a member with a deleted role = %v", err)
 	}
-	if _, err := svc.Invite(ctx, InviteInput{Email: "cy@example.com", RoleNames: []string{"analyst"}}, ""); !isInvalidRole(err) {
+	if _, err := svc.Invite(ctx, InviteInput{Email: "cy@example.com", RoleNames: []string{"reader"}}, ""); !isInvalidRole(err) {
 		t.Errorf("inviting with a deleted role = %v", err)
 	}
 
 	// A role made again under the name is the only one given
-	exec(`INSERT INTO roles (name, description) VALUES ('analyst', '')`)
+	exec(`INSERT INTO roles (name, description) VALUES ('reader', '')`)
 	if got := signUp("di@example.com"); len(got.Roles) != 1 || len(got.Roles[0].Permissions) != 0 {
 		t.Errorf("with the role made again: %+v", got.Roles)
 	}
 
 	// Groups mapped to a role that is there and one that is not give the first, and to deleted roles alone give none
-	deleteRole("analyst")
+	deleteRole("reader")
 	logged.Reset()
 	for _, c := range []struct{ mapped, want []string }{
-		{[]string{"admin", "analyst"}, []string{"admin"}},
-		{[]string{"analyst"}, nil},
+		{[]string{"admin", "reader"}, []string{"admin"}},
+		{[]string{"reader"}, nil},
 	} {
 		if err := svc.SetRolesFromSSO(ctx, bo.ID, c.mapped); err != nil {
 			t.Fatal(err)
@@ -121,7 +121,7 @@ func TestADeletedRoleIsGivenToNobody_Postgres(t *testing.T) {
 		if !slices.Equal(roleNames(got), c.want) {
 			t.Errorf("groups mapped to %v: roles %v, want %v", c.mapped, roleNames(got), c.want)
 		}
-		if !strings.Contains(logged.String(), "analyst") {
+		if !strings.Contains(logged.String(), "reader") {
 			t.Errorf("groups mapped to %v: the log does not name the deleted role", c.mapped)
 		}
 		logged.Reset()

@@ -93,8 +93,7 @@ func open(t *testing.T) *office {
 	})
 	o.admin = startMarmot(t, target.Bin, append(o.slack.Env, "MARMOT_PLUGINS_DIR="+filepath.Join(filepath.Dir(target.Bin), "plugins"), "MARMOT_PLUGINS_ALLOWED_FILE_PATHS="+o.file)...)
 
-	// Only admins may use the source of a pipeline until someone lets others.
-	o.admin.JSON(t, http.MethodPost, "/api/v1/roles", map[string]any{"name": "analyst", "description": "May query", "permission_keys": []string{"assets:query"}}, http.StatusOK, nil)
+	// The user role alone may not use the source of a pipeline.
 	o.alice = o.admin.NewPerson(t, "alice", "user", "analyst")
 	var conn struct {
 		ID string `json:"id"`

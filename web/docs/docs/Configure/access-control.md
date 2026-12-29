@@ -46,14 +46,17 @@ A new member gets the default role, which is `user` unless you change **Default 
 
 ## Roles
 
-Two roles ship with Marmot. Both are built in, so they can't be edited or deleted.
+Three roles ship with Marmot. They are built in, so they can't be edited or deleted.
 
 | Role | Grants |
 | --- | --- |
 | `admin` | Every permission. |
 | `user` | Read-only: assets, the glossary, ingestion runs, teams and metrics. Also lets people use [Ask Marmot](../ask-marmot.md), which has only their own permissions, ask for changes through [plugin tools](../plugin-tools.md) and approve them on pipelines they own. |
+| `analyst` | Run queries on every source that [answers them](../data-queries.md), and nothing else. Give it to someone beside `user`. |
 
-Anything between the two is a role you create under **Settings → Roles → Create role**. You can pick permissions in the visual editor or write the role as a document of `resource:action` keys, and a built-in role can be duplicated as a starting point.
+For anything else, create a role under **Settings → Roles → Create role**. You can pick permissions in the visual editor or write the role as a document of `resource:action` keys, and a built-in role can be duplicated as a starting point.
+
+If your Marmot already had a role called `analyst`, or once had one that was deleted, an upgrade doesn't add the built-in one. Your own role stays as it is.
 
 Someone with several roles gets every permission in them. Nothing subtracts, so the only way to take a permission back is to remove the role that carries it.
 
@@ -178,7 +181,7 @@ curl -s https://marmot.example.com/api/v1/users/me \
 Marmot's default is a catalog everyone signed in can read, which is usually right: a catalog's value is that people find things in it. If yours holds something narrower:
 
 1. Leave [anonymous access](anonymous-access.md) off, so every reader signs in.
-2. Keep `assets:query` out of the roles you hand out broadly, so only the people who need rows can read them.
+2. Give the `analyst` role, and any other role with `assets:query`, to few people, so only the people who need rows can read them.
 3. Lower the default role (**Default role** under **Settings → Authentication → New members**) and give wider roles through group mappings.
 4. Don't catalog what must not be read. Marmot stores metadata, not data, but a column name can still be sensitive.
 

@@ -87,11 +87,11 @@ The statements are in the [query audit](query-audit.md) with `marmot` as the cal
 
 | Permission | Lets you | Held by default by |
 | --- | --- | --- |
-| `assets:query` | Run queries against every queryable source | `admin` |
+| `assets:query` | Run queries against every queryable source | `admin`, `analyst` |
 | `access:view` | Read everyone's queries in the query audit | `admin` |
 | `access:manage` | Choose which pipelines answer queries, and cancel anyone's running query | `admin` |
 
-Everyone can see and cancel their own queries. To let analysts query, create a role with `assets:query` and assign it; see [users and access](Configure/access-control.md).
+Everyone can see and cancel their own queries. To let someone query, give them the `analyst` role; see [users and access](Configure/access-control.md).
 
 When a query is refused, **Request access** sends the request to everyone who can manage users or service accounts.
 

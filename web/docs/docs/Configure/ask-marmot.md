@@ -65,7 +65,7 @@ Using Ask Marmot needs `assistant:use`, which the built-in `admin` and `user` ro
 
 People without the permission still see **Ask Marmot** in the top bar. It tells them they don't have access.
 
-What Ask Marmot can do for someone follows from their other roles. To let people ask questions of the data, give them a role with `assets:query`. See [users, roles and access](access-control.md).
+What Ask Marmot can do for someone follows from their other roles. To let people ask questions of the data, give them the `analyst` role. See [users, roles and access](access-control.md).
 
 ## Check that it worked
 
@@ -91,7 +91,7 @@ Open **Ask Marmot** and ask "What can Marmot do?". An answer appears with the mo
 | "That took too many steps, so Marmot stopped. Try a narrower question." | Ask about fewer things at once. If it happens often, use a larger model. |
 | "This looks like it holds a password or key." | Marmot takes out only the password of a connection you paste. The rest of the message was sent to your model as you wrote it. If the credential is real, change it, then delete the conversation. Enter credentials on the page for a [new pipeline](../Plugins/index.md) and not in the chat. |
 | Ask Marmot can't find something you know exists | Check that the person asking can open it in **Discover**, then ask for it by its exact name. |
-| Ask Marmot can't query a source | The person needs `assets:query`, and the source needs [querying turned on](../query-data.md#turn-on-querying-for-a-source). |
+| Ask Marmot can't query a source | The person needs the `analyst` role, and the source needs [querying turned on](../query-data.md#turn-on-querying-for-a-source). |
 
 ## Next steps
 
