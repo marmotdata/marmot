@@ -2,6 +2,7 @@ package guru
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -23,8 +24,8 @@ func TestACardGuruRefusesIsAnsweredForAsForNone(t *testing.T) {
 	f.fail["/api/v1/cards/"+c1+"/extended"] = []int{403}
 	err := read(c1)
 	assert.Equal(t, codes.NotFound, codeOf(err))
-	assert.Equal(t, strings.ReplaceAll(none.Error(), absent, c1), err.Error())
 	assert.ErrorContains(t, err, "Marmot also leaves out what only some people may see")
+	assert.Equal(t, strings.ReplaceAll(none.Error(), absent, c1), err.Error())
 	assert.ErrorContains(t, err, "a token that may read the collection")
 }
 
@@ -93,4 +94,79 @@ func TestWatchLeavesOutPrivateCards(t *testing.T) {
 		return nil
 	}))
 	assert.Equal(t, []string{c2}, got)
+}
+
+func TestSearchLimitsAgreeWithHiddenHitsFirst(t *testing.T) {
+	f := newFake(t)
+	f.cards[c1]["shareStatus"] = "PRIVATE"
+	for range 5 {
+		f.found = append(f.found, f.cards[c1])
+	}
+	f.found = append(f.found, f.cards[c2])
+	search := func(limit int64) *pluginsdk.ToolResult {
+		res, err := f.source().ExecuteTool(t.Context(), f.toolConfig(), toolReq(toolSearchCards, map[string]any{"query": "deploy", "limit": limit}))
+		require.NoError(t, err)
+		return res
+	}
+	assert.Equal(t, search(10), search(1))
+	assert.Contains(t, string(search(1).Output), c2)
+}
+
+func TestSearchReadsOnPastPrivateCards(t *testing.T) {
+	const early = "The search stopped early"
+	search := func(f *fake) *pluginsdk.ToolResult {
+		res, err := f.source().ExecuteTool(t.Context(), f.toolConfig(), toolReq(toolSearchCards, map[string]any{"query": "deploy", "limit": int64(1)}))
+		require.NoError(t, err)
+		return res
+	}
+	behind := func(private int) *fake {
+		f := newFake(t)
+		f.cards[c1]["shareStatus"] = "PRIVATE"
+		for range private {
+			f.found = append(f.found, f.cards[c1])
+		}
+		f.found = append(f.found, f.cards[c2])
+		return f
+	}
+	res := search(behind(120))
+	assert.Contains(t, string(res.Output), c2)
+	assert.Empty(t, res.Warnings)
+
+	res = search(behind(50 * maxSearchPages))
+	assert.NotContains(t, string(res.Output), c2)
+	require.Len(t, res.Warnings, 1)
+	assert.Contains(t, res.Warnings[0], early)
+
+	f := behind(60)
+	f.nextLink = `<https://evil.example/api/v1/search/query?token=50>; rel="next-page"`
+	res = search(f)
+	require.Len(t, res.Warnings, 1)
+	assert.Contains(t, res.Warnings[0], early)
+}
+
+func TestSearchLooksUpCardsSentWithoutTheirShareStatus(t *testing.T) {
+	f := newFake(t)
+	bare := func(id string) map[string]any {
+		c := maps.Clone(f.cards[id])
+		delete(c, "shareStatus")
+		return c
+	}
+	f.cards[c1]["shareStatus"] = "PRIVATE"
+	f.found = []map[string]any{bare(c1), bare(c2)}
+	search := func() *pluginsdk.ToolResult {
+		res, err := f.source().ExecuteTool(t.Context(), f.toolConfig(), toolReq(toolSearchCards, map[string]any{"query": "deploy"}))
+		require.NoError(t, err)
+		return res
+	}
+	res := search()
+	assert.Contains(t, string(res.Output), c2)
+	assert.NotContains(t, string(res.Output), c1)
+	assert.Empty(t, res.Warnings)
+
+	delete(f.cards[c1], "shareStatus")
+	delete(f.cards[c2], "shareStatus")
+	res = search()
+	assert.Contains(t, string(res.Output), `"matches":[]`)
+	require.Len(t, res.Warnings, 1)
+	assert.Contains(t, res.Warnings[0], "shareStatus")
 }

@@ -3,9 +3,11 @@ package guru
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -54,6 +56,8 @@ type fake struct {
 	mu  sync.Mutex
 
 	requests []recorded
+	// found is what a search finds when it is not the usual cards.
+	found []map[string]any
 	// fail maps a path to the statuses it answers with, one per request, before answering normally.
 	fail map[string][]int
 	// cards holds the cards /cards/{id}/extended serves; writes change them.
@@ -249,6 +253,19 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "/search/query":
 		if q.Get("q") == "boardCount = 0" {
 			f.writeJSON(w, 200, []any{f.cards[c5], f.cards[c9]})
+			return
+		}
+		if f.found != nil {
+			most, _ := strconv.Atoi(q.Get("maxResults"))
+			from, _ := strconv.Atoi(q.Get("token"))
+			to := min(from+most, len(f.found))
+			if link := f.nextLink; to < len(f.found) {
+				if link == "" {
+					link = fmt.Sprintf(`<%s/api/v1/search/query?maxResults=%d&token=%d>; rel="next-page"`, f.srv.URL, most, to)
+				}
+				w.Header().Set("Link", link)
+			}
+			f.writeJSON(w, 200, f.found[from:to])
 			return
 		}
 		f.writeJSON(w, 200, []any{f.cards[c1], f.cards[c9], f.cards[c2]})

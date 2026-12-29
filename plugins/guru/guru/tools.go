@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -38,8 +39,11 @@ const (
 	// maxWriteContent is the most content an update takes, and so the most an undo can put back.
 	maxWriteContent = pluginsdk.MaxLongStringParamLength
 	maxSnippet      = 300
-	defaultHits     = 10
-	maxHits         = 25
+	// maxSearchPages and maxLookups bound the pages one search reads, and the cards it reads one by one because it was not told who can see them.
+	maxSearchPages = 5
+	maxLookups     = 100
+	defaultHits    = 10
+	maxHits        = 25
 )
 
 var cardParam = pluginsdk.ToolParam{Name: "card_id", Description: "ID of the Guru card", Type: pluginsdk.ParamString, Required: true, MaxLength: 64, Pattern: idChars}
@@ -361,6 +365,18 @@ func (e *engine) readCard(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 	}, nil
 }
 
+// shareStatus reads who can see a card, and is empty when Guru does not say. A card Guru does not return counts as private.
+func (e *engine) shareStatus(ctx context.Context, id string) (string, error) {
+	var c card
+	if err := e.client.get(ctx, "/cards/"+pathID(id)+"/extended", nil, &c); err != nil {
+		if s := statusOf(err); s == http.StatusNotFound || s == http.StatusForbidden {
+			return "PRIVATE", nil
+		}
+		return "", fmt.Errorf("reading who can see a card: %w", err)
+	}
+	return c.ShareStatus, nil
+}
+
 func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	only := req.StringParam("collection_id")
 	if only != "" {
@@ -374,12 +390,8 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 	if !ok {
 		limit = defaultHits
 	}
-	// One page of Guru's results, at most 50; matches outside the allowed collections are dropped before they leave the plugin.
-	var cards []card
+	// Matches outside the allowed collections are dropped before they leave the plugin.
 	q := url.Values{"searchTerms": {req.StringParam("query")}, "showArchived": {"false"}, "maxResults": {"50"}}
-	if err := e.client.get(ctx, "/search/query", q, &cards); err != nil {
-		return nil, fmt.Errorf("searching: %w", err)
-	}
 	type match struct {
 		CardID            string `json:"card_id"`
 		CollectionID      string `json:"collection_id"`
@@ -389,27 +401,69 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		Snippet           string `json:"snippet,omitempty"`
 	}
 	matches := []match{}
-	for _, c := range cards {
+	add := func(c *card) {
+		text, _ := htmlToMarkdown(c.Content)
+		matches = append(matches, match{
+			CardID: c.ID, CollectionID: c.Collection.ID, Title: titleOr(c.Title), VerificationState: strings.ToLower(c.VerificationState),
+			URL: appURL("card", c.Slug), Snippet: capText(oneLine(text), maxSnippet),
+		})
+	}
+	var warnings []string
+	lookups, untold := 0, false
+	u := e.client.endpoint("/search/query", q)
+	for page := 1; int64(len(matches)) < limit; page++ {
+		var cards []card
+		resp, err := e.client.do(ctx, http.MethodGet, u, nil, &cards)
+		if err != nil {
+			return nil, fmt.Errorf("searching: %w", err)
+		}
+		stopped := false
+		for i := range cards {
+			c := &cards[i]
+			if int64(len(matches)) >= limit {
+				break
+			}
+			if c.Archived || !idPattern.MatchString(c.ID) || c.Collection == nil || !slices.Contains(e.config.Tools.Collections, c.Collection.ID) || (only != "" && c.Collection.ID != only) {
+				continue
+			}
+			if c.ShareStatus == "" && !untold {
+				if lookups++; lookups > maxLookups {
+					stopped = true
+					break
+				}
+				if c.ShareStatus, err = e.shareStatus(ctx, c.ID); err != nil {
+					return nil, err
+				}
+				// Where the card itself does not say either, asking about the others would not help.
+				if untold = c.ShareStatus == ""; untold {
+					warnings = append(warnings, "Something may be missing, because Guru did not send who can see the cards found (shareStatus), so they could not be checked.")
+				}
+			}
+			if c.shared() {
+				add(c)
+			}
+		}
 		if int64(len(matches)) >= limit {
 			break
 		}
-		coll := ""
-		if c.Collection != nil {
-			coll = c.Collection.ID
+		next, err := e.client.nextPage(resp.link)
+		if err != nil {
+			log.Warn().Err(err).Msg("Could not follow a Guru search to its next page")
 		}
-		if c.Archived || !c.shared() || !idPattern.MatchString(c.ID) || !slices.Contains(e.config.Tools.Collections, coll) || (only != "" && coll != only) {
-			continue
+		if stopped || err != nil || next != nil && page == maxSearchPages {
+			warnings = append(warnings, "The search stopped early, so there may be more. Make the query narrower to see it.")
+			break
 		}
-		text, _ := htmlToMarkdown(c.Content)
-		matches = append(matches, match{
-			CardID: c.ID, CollectionID: coll, Title: titleOr(c.Title), VerificationState: strings.ToLower(c.VerificationState),
-			URL: appURL("card", c.Slug), Snippet: capText(oneLine(text), maxSnippet),
-		})
+		if next == nil || len(cards) == 0 {
+			break
+		}
+		u = next
 	}
 	return &pluginsdk.ToolResult{
 		Target: "search", TargetKind: kindCard,
 		Summary:   strconv.Itoa(len(matches)) + " matching cards",
 		Output:    mustJSON(map[string]any{"matches": matches}),
+		Warnings:  warnings,
 		Untrusted: true,
 	}, nil
 }
