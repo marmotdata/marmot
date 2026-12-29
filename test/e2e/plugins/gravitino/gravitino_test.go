@@ -190,12 +190,12 @@ func TestGravitino(t *testing.T) {
 
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 
-	// Removal: a table dropped from the warehouse is no longer listed by Gravitino, so the run withdraws what it added and the table stays, since the postgresql pipeline still describes it; a model deleted in Gravitino is deleted, since nothing else describes it.
+	// Removal: a table dropped from the warehouse is no longer listed by Gravitino, so the run withdraws what it added and the table stays, since the postgresql pipeline still describes it; a model deleted from a schema that keeps another is deleted, since nothing else describes it.
 	t.Run("Removal", func(t *testing.T) {
 		refunds := "mrn://asset/table/postgresql@" + zone + "/gvshop.sales.refunds"
-		model := "mrn://asset/model/gravitino/" + run + ".ml.churn.churn_clf"
+		model := "mrn://asset/model/gravitino/" + run + ".ml.churn.old_clf"
 		fx.Exec(t, "postgres", nil, "psql", "-U", "shop", "-d", "gvshop", "-c", "DROP TABLE sales.refunds")
-		gravitino(t, base, http.MethodDelete, "/metalakes/"+run+"/catalogs/ml/schemas/churn/models/churn_clf", "", nil)
+		gravitino(t, base, http.MethodDelete, "/metalakes/"+run+"/catalogs/ml/schemas/churn/models/old_clf", "", nil)
 
 		r := c.RunPipeline(t, p.ID, 3*time.Minute)
 		harness.RequireSucceeded(t, r)
@@ -213,6 +213,16 @@ func TestGravitino(t *testing.T) {
 		if ct := gravitinoContribution(t, c, refunds); ct != nil {
 			t.Errorf("%s still has a contribution from the gravitino pipeline", refunds)
 		}
+		if t.Failed() {
+			return
+		}
+
+		// Emptied: churn_clf is now the only model of its schema. Gravitino leaves out what a user may not see without an error, so an empty schema may be one the user lost the right to, and Marmot keeps the model and says so.
+		gravitino(t, base, http.MethodDelete, "/metalakes/"+run+"/catalogs/ml/schemas/churn/models/churn_clf", "", nil)
+		last := c.RunPipeline(t, p.ID, 3*time.Minute)
+		harness.RequireSucceeded(t, last)
+		harness.AssertEmptiedKept(t, last)
+		harness.AssertCatalog(t, c, want.Without(model, refunds), model)
 	})
 }
 
