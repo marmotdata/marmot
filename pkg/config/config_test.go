@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -474,6 +475,49 @@ func TestTheFilesOfModelsAndChatBotsAreSecret(t *testing.T) {
 	slices.Sort(want)
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
+		t.Errorf("SecretFiles() = %v, want %v", got, want)
+	}
+}
+
+// publicFiles are the settings that name a file without a secret. Every other setting that names a file has to be in SecretFiles.
+var publicFiles = []string{"ca_cert_path", "cert_path"}
+
+func TestEverySettingThatNamesASecretFileIsInSecretFiles(t *testing.T) {
+	c := &Config{}
+	var want []string
+	var fill func(v reflect.Value, at string)
+	fill = func(v reflect.Value, at string) {
+		switch v.Kind() {
+		case reflect.Pointer:
+			v.Set(reflect.New(v.Type().Elem()))
+			fill(v.Elem(), at)
+		case reflect.Slice:
+			if v.Type().Elem().Kind() == reflect.Struct {
+				v.Set(reflect.MakeSlice(v.Type(), 1, 1))
+				fill(v.Index(0), at+"[0]")
+			}
+		case reflect.Struct:
+			for i := range v.NumField() {
+				name, _, _ := strings.Cut(v.Type().Field(i).Tag.Get("mapstructure"), ",")
+				field := v.Field(i)
+				if field.Kind() == reflect.String && (strings.HasSuffix(name, "_file") || strings.HasSuffix(name, "_path")) && !slices.Contains(publicFiles, name) {
+					field.SetString(at + "/" + name)
+					want = append(want, at+"/"+name)
+				} else if v.Type().Field(i).IsExported() {
+					fill(field, at+"/"+name)
+				}
+			}
+		}
+	}
+	fill(reflect.ValueOf(c).Elem(), "")
+
+	got := c.SecretFiles()
+	for _, name := range want {
+		if !slices.Contains(got, name) {
+			t.Errorf("SecretFiles leaves out %s: add it, or list it in publicFiles if it holds no secret", name)
+		}
+	}
+	if len(got) != len(want) {
 		t.Errorf("SecretFiles() = %v, want %v", got, want)
 	}
 }

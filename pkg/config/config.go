@@ -686,6 +686,23 @@ func (c *Config) SecretFiles() []string {
 	for _, b := range append([]ChatBotConfig{c.Chat.ChatBotConfig}, c.Chat.Connections...) {
 		named = append(named, b.BotTokenPath, b.AppTokenPath)
 	}
+	if c.Server.TLS != nil {
+		named = append(named, c.Server.TLS.KeyPath)
+	}
+	var clients []*TLSConfig
+	if c.Search.Elasticsearch != nil {
+		clients = append(clients, c.Search.Elasticsearch.TLS)
+	}
+	for _, p := range []*OAuthProviderConfig{c.Auth.Google, c.Auth.GenericOIDC, c.Auth.GitHub, c.Auth.GitLab, c.Auth.Keycloak, c.Auth.Okta, c.Auth.Slack, c.Auth.Auth0} {
+		if p != nil {
+			clients = append(clients, p.TLS)
+		}
+	}
+	for _, t := range clients {
+		if t != nil {
+			named = append(named, t.KeyPath)
+		}
+	}
 	for _, file := range named {
 		if file = strings.TrimSpace(file); file != "" {
 			files = append(files, file)
