@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/hashicorp/go-hclog"
 	"github.com/marmotdata/plugin-sdk"
@@ -283,8 +285,64 @@ func convertDiscoveryResult(sdkResult *pluginsdk.DiscoveryResult) (*DiscoveryRes
 	return &result, nil
 }
 
-var pluginLogger = hclog.New(&hclog.LoggerOptions{
+var pluginLogger hclog.Logger = &pluginLines{Logger: hclog.New(&hclog.LoggerOptions{
 	Name:   "plugin",
 	Level:  hclog.Warn,
 	Output: os.Stderr,
-})
+})}
+
+const (
+	// sameLines is how often one message of a plugin is shown within sameLinesFor, since one that warns of each table it may not read can say so a hundred thousand times.
+	sameLines    = 20
+	sameLinesFor = time.Hour
+)
+
+// pluginLines gives a plugin's lines the level it wrote them at. Plugins log with zerolog, whose lines go-plugin does not know and hands on as debug.
+type pluginLines struct {
+	hclog.Logger
+	mu    sync.Mutex
+	since time.Time
+	seen  map[string]int
+}
+
+// Named is called by go-plugin once for each plugin process.
+func (l *pluginLines) Named(name string) hclog.Logger {
+	return &pluginLines{Logger: l.Logger.Named(name)}
+}
+
+func (l *pluginLines) Debug(msg string, args ...any) {
+	var line struct {
+		Level   string `json:"level"`
+		Message string `json:"message"`
+	}
+	if !strings.HasPrefix(msg, "{") || json.Unmarshal([]byte(msg), &line) != nil {
+		l.Logger.Debug(msg, args...)
+		return
+	}
+	level := hclog.Warn
+	switch line.Level {
+	case "warn":
+	case "error", "fatal", "panic":
+		level = hclog.Error
+	default:
+		l.Logger.Debug(msg, args...)
+		return
+	}
+	switch n := l.count(line.Message); {
+	case n <= sameLines:
+		l.Log(level, msg, args...)
+	case n == sameLines+1:
+		l.Log(level, "The plugin says this more often than is shown", "message", line.Message)
+	}
+}
+
+// count returns how often the message has come within sameLinesFor.
+func (l *pluginLines) count(message string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.seen == nil || time.Since(l.since) > sameLinesFor {
+		l.since, l.seen = time.Now(), map[string]int{}
+	}
+	l.seen[message]++
+	return l.seen[message]
+}
