@@ -53,6 +53,18 @@
 	.block {
 		display: flex;
 	}
+	/* The provider's name is the operator's own and may be long */
+	.block::part(button) {
+		block-size: auto;
+		min-block-size: var(--mm-control, var(--control-h));
+		padding-block: var(--space-2);
+		line-height: 1.3;
+		white-space: normal;
+	}
+	.block::part(label) {
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
+	}
 	.divider {
 		display: grid;
 		grid-template-columns: 1fr auto 1fr;
