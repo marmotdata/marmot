@@ -24,7 +24,9 @@ func newLimits(ctx context.Context, config *Config, c *client, folders []string)
 			l.named = append(l.named, strings.ToLower(normalisePath(f)))
 		}
 	}
-	if _, err := l.d.readShared(ctx, l.named); err != nil {
+	if _, err := l.d.readShared(ctx, l.named); strings.HasPrefix(summaryOf(err), "missing_scope") {
+		return nil, fmt.Errorf("reading which folders are shared: %w; the Dropbox app needs sharing.read, and signing in again once it has it", err)
+	} else if err != nil {
 		return nil, err
 	}
 	return l, nil

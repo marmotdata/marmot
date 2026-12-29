@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const noInherit = `"access_inheritance":{".tag":"no_inherit"}`
@@ -135,4 +136,14 @@ func TestTriggerLeavesOutFoldersDiscoveryLeavesOut(t *testing.T) {
 		return nil
 	}))
 	assert.Equal(t, []string{"/Policies/gone.md"}, got)
+}
+
+func TestToolsNameTheScopeTheAppLacks(t *testing.T) {
+	f := newFake(t)
+	f.account()
+	f.on(`sharing/list_folders {"limit":1000}`, 401, `{"error_summary":"missing_scope/..","error":{".tag":"missing_scope","required_scope":"sharing.read"}}`)
+	_, err := f.source().ExecuteTool(t.Context(), toolConfig("/Policies"), toolReq(toolSearchFiles, map[string]any{"query": "plan"}))
+	require.Error(t, err)
+	assert.Equal(t, codes.PermissionDenied, status.Code(err))
+	assert.ErrorContains(t, err, "needs sharing.read")
 }
