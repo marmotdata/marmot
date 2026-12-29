@@ -28,8 +28,8 @@ const (
 	usedAge = 7 * 24 * time.Hour
 	// halfLife is how long it takes for what a table was used to count half beside what it is used now.
 	halfLife = 7 * 24 * time.Hour
-	// cleanAge is how long a watch goes on in which Marmot scanned the table in every run. What others read in those minutes is lost, so a job at the hour of the pipeline would never be seen.
-	cleanAge = 7 * 24 * time.Hour
+	// cleanAge is how long a watch goes on in which Marmot scanned the table in every run. What others read in those minutes is lost, so a job at the hour of the pipeline would never be seen. A pipeline that runs once a week has a day to spare.
+	cleanAge = 8 * 24 * time.Hour
 	// maxLag is how long a source takes to count a scan at most. It keeps those of the last seconds back.
 	maxLag = 12 * time.Second
 )
@@ -464,19 +464,19 @@ func (s store) onlyUses(ctx context.Context, source string, open []string) error
 	return nil
 }
 
-// tellOthers moves the counters that other pipelines of the same database last read past what this run scanned, so that Marmot is nobody's use there either. The mark says that it is the same counter.
+// tellOthers moves the counters that other pipelines of the same database last read past what this run scanned, so that Marmot is nobody's use there either. The mark says that it is the same counter. One read while this run was under way has some of its scans already, so none goes past what the source says now.
 func (s store) tellOthers(ctx context.Context, source string, u uses, counters map[string]dataquery.Scanned, own map[string]bool) error {
 	var ids, marks []string
-	var rose []int64
+	var rose, now []int64
 	for id := range own {
 		if is, n := u.of[id], counters[id]; is.mark == n.Mark && n.Count > is.counter {
-			ids, marks, rose = append(ids, id), append(marks, n.Mark), append(rose, n.Count-is.counter)
+			ids, marks, rose, now = append(ids, id), append(marks, n.Mark), append(rose, n.Count-is.counter), append(now, n.Count)
 		}
 	}
 	_, err := s.db.Exec(ctx, `
-		UPDATE asset_use u SET counter = u.counter + n.rose
-		FROM unnest($2::text[], $3::text[], $4::bigint[]) n(id, mark, rose), ingestion_schedules s
-		WHERE u.asset_id = n.id AND u.mark = n.mark AND s.id = u.schedule_id AND s.name <> $1`, source, ids, marks, rose)
+		UPDATE asset_use u SET counter = greatest(u.counter, least(u.counter + n.rose, n.now))
+		FROM unnest($2::text[], $3::text[], $4::bigint[], $5::bigint[]) n(id, mark, rose, now), ingestion_schedules s
+		WHERE u.asset_id = n.id AND u.mark = n.mark AND s.id = u.schedule_id AND s.name <> $1`, source, ids, marks, rose, now)
 	if err != nil {
 		return fmt.Errorf("telling other pipelines what Marmot read: %w", err)
 	}

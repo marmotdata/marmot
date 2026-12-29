@@ -220,7 +220,7 @@ func TestWhatChangesTheMarkOfACounter(t *testing.T) {
 	}
 }
 
-// To plan a count or a join as Marmot writes them moves no counter in PostgreSQL 14, 17 and 19, so a table is only taken for scanned by Marmot once its statement was sent.
+// A table is only taken for scanned by Marmot once its statement was sent. To plan a statement can move the counters too: a direct join of two indexed columns adds 2 to each table in PostgreSQL 14, 17 and 19. The counts and joins that Marmot writes, which group each side first, added nothing there.
 func TestACheckSaysWhetherItsStatementWasSent(t *testing.T) {
 	for name, c := range map[string]struct {
 		change func(f *fixture)

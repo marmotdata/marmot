@@ -77,7 +77,7 @@ func (c *counting) RunCheck(ctx context.Context, source, statement string, most 
 		if c.unrun != nil {
 			continue
 		}
-		// One that was refused at its plan or for a lock scanned nothing
+		// One that was refused at its plan or for a lock did not run, and to plan what Marmot writes adds nothing
 		if c.changing[t.AssetID] {
 			return nil, dataquery.ErrCheckTableBusy
 		}
@@ -791,4 +791,38 @@ func TestAnotherPipelineOfMarmotIsNobodysUse(t *testing.T) {
 	var most int64
 	require.NoError(t, b.db.QueryRow(context.Background(), `SELECT max(seen) FROM asset_use WHERE asset_id = $1`, other.ID).Scan(&most))
 	assert.Zero(t, most, "only the other one scanned it")
+}
+
+// Another server counts for another pipeline of the same database, which had read the counters when this one had scanned only some of its tables.
+func TestTwoRunsAtOnceLeaveNoCounterAboveItsSource(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	tables := []*asset.Asset{c.counted("orders", 0), c.counted("parcels", 0)}
+	c.beside = func() {
+		c.beside = func() { require.NoError(t, b.checker.Check(context.Background(), "live")) }
+	}
+	require.NoError(t, b.checker.Check(context.Background(), "shop"))
+	rows := map[string]int64{}
+	for _, a := range tables {
+		var most int64
+		var of int
+		require.NoError(t, b.db.QueryRow(context.Background(), `SELECT max(counter), count(*) FROM asset_use WHERE asset_id = $1`, a.ID).Scan(&most, &of))
+		require.Equal(t, 2, of)
+		require.Positive(t, c.counters[a.ID])
+		rows[*a.Name] = most - c.counters[a.ID]
+	}
+	assert.Equal(t, map[string]int64{"orders": 0, "parcels": 0}, rows)
+}
+
+// A pipeline that runs once a week starts a little later at times, and reads its counters cleanly each time.
+func TestAWeeklyPipelineKeepsItsWatch(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	a := c.counted("orders", 0)
+	c.run(0)
+	began := b.uses()[a.ID].since
+	for range 4 {
+		c.run(7*day + time.Hour)
+	}
+	assert.Equal(t, began, b.uses()[a.ID].since)
 }
