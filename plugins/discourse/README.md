@@ -4,7 +4,9 @@ The Discourse plugin catalogues a Discourse forum through its REST API: its cate
 
 A public forum can be read without an API key. Otherwise create one under **Admin**, **Advanced**, **API keys**: for discovery choose **Read-only** scope and a single user, the account whose view of the forum you want to catalogue, and leave `api_username` empty. Reading tag groups needs a staff account; turn off tags and tag groups if the key's user is not staff. Tools need a key with write access, such as a **Granular** key allowing topics and posts to be written, and act as that key's user. Withdrawing a created topic closes and unlists it, which only a moderator or admin may do, and setting tags needs a user allowed to tag topics.
 
-Tools work only in the categories listed under **Categories** in the pipeline's **Tools** settings (`tools.categories`), which is empty unless you set it, for example `support` or `engineering/runbooks`.
+Tools work only in the categories listed under **Categories** in the pipeline's **Tools** settings (`tools.categories`), which is empty unless you set it, for example `support` or `engineering/runbooks`. A category only some groups may read is used when you list it there. Any other category or topic that discovery leaves out is answered for as if it weren't there, unlisted topics and private messages among them.
+
+Tags in tag groups limited to some groups are left out of search results and of the trigger, and a topic that has one can't have its tags set. Telling them apart takes one more request a search, a tag change or a tagged new topic. When the key's user isn't staff, search results and the trigger leave out every tag and `set_topic_tags` fails on a topic that has tags, unless you turn off `include_tags`.
 
 ## Naming
 

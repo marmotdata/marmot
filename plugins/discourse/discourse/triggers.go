@@ -136,7 +136,7 @@ func (w *topicWatch) pollOnce(ctx context.Context) error {
 				continue
 			}
 			w.seen[t.ID] = true
-			if err := w.consider(c, t, users); err != nil {
+			if err := w.consider(ctx, c, t, users); err != nil {
 				return err
 			}
 		}
@@ -145,7 +145,7 @@ func (w *topicWatch) pollOnce(ctx context.Context) error {
 }
 
 // consider reports a topic once, when it is a new public topic in the watched category that someone other than the API user created.
-func (w *topicWatch) consider(c *category, t *topicSummary, users map[int64]string) error {
+func (w *topicWatch) consider(ctx context.Context, c *category, t *topicSummary, users map[int64]string) error {
 	created, err := time.Parse(time.RFC3339, t.CreatedAt)
 	if err != nil || created.Before(w.start) || t.Archetype != "regular" || !t.Visible || t.CategoryID != c.ID || t.ID == c.definitionTopic() {
 		return nil
@@ -165,7 +165,13 @@ func (w *topicWatch) consider(c *category, t *topicSummary, users map[int64]stri
 		"url": capText(w.f.link("/t/"+strconv.FormatInt(t.ID, 10)), pluginsdk.MaxTriggerFactLength),
 	}
 	if len(t.Tags) > 0 {
-		facts["tags"] = capText(strings.Join(sortedLower(t.Tags), ","), pluginsdk.MaxTriggerFactLength)
+		// The topic is reported once, so when the tag groups cannot be read it goes without its tags.
+		readable, err := w.f.readableTags(ctx)
+		if err != nil {
+			log.Warn().Err(err).Msg("Could not read which tags only some groups may see; reporting a topic without its tags")
+		} else if tags := sortedLower(readable(t.Tags)); len(tags) > 0 {
+			facts["tags"] = capText(strings.Join(tags, ","), pluginsdk.MaxTriggerFactLength)
+		}
 	}
 	return w.emit(pluginsdk.TriggerEvent{
 		Target:      pluginsdk.TriggerTarget{Kind: kindTopic, Namespace: w.f.host() + "/c/" + strconv.FormatInt(c.ID, 10), Name: strconv.FormatInt(t.ID, 10)},

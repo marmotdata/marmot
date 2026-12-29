@@ -137,12 +137,12 @@ func (s *Source) Tools() []pluginsdk.ToolSpec { return ToolSpecs() }
 var (
 	// ErrStale is returned when the topic or category changed after the tool was planned.
 	ErrStale = errors.New("changed since the tool was planned; plan it again")
-	// ErrOutOfScope is returned for a category tools.categories leaves out, a closed or unlisted topic, or a private message.
+	// ErrOutOfScope is returned for a category tools.categories leaves out or a closed topic.
 	ErrOutOfScope = errors.New("outside what the pipeline's tools may touch")
 	// ErrNotOurs is returned for a topic the tools did not create.
 	ErrNotOurs = errors.New("not created by this plugin's tools")
-	// ErrNotFound is returned for a category or topic the account cannot see.
-	ErrNotFound = errors.New("not found")
+	// ErrNotFound is returned for a category or topic the account cannot see and, in the same words, for one that discovery leaves out.
+	ErrNotFound = errors.New("not there to be read through Marmot")
 	// ErrBadInput is returned for parameters the tool cannot use.
 	ErrBadInput = errors.New("invalid input")
 )
@@ -250,18 +250,25 @@ func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig,
 	return res, wireError(err)
 }
 
+func noTopic(id int64) error { return fmt.Errorf("topic %d: %w", id, ErrNotFound) }
+
+// mayName reports whether a category may be spoken of: tools.categories names it, or discovery may catalogue it.
+func (e *engine) mayName(c *category) bool {
+	return c != nil && (e.allowed[c.ID] || e.f.catalogued(c))
+}
+
 // category finds an allowed category by a tool's reference to it.
 func (e *engine) category(ref string) (*category, error) {
 	ref = strings.ToLower(strings.TrimSpace(ref))
 	var found []*category
 	for i := range e.f.categories {
-		if e.f.matches(ref, &e.f.categories[i]) {
-			found = append(found, &e.f.categories[i])
+		if c := &e.f.categories[i]; e.f.matches(ref, c) && e.mayName(c) {
+			found = append(found, c)
 		}
 	}
 	switch len(found) {
 	case 0:
-		return nil, fmt.Errorf("%w: the account can see no category %q", ErrNotFound, ref)
+		return nil, fmt.Errorf("category %q: %w", ref, ErrNotFound)
 	case 1:
 	default:
 		return nil, fmt.Errorf("%w: more than one category has the slug %q; name it as parent/child", ErrBadInput, ref)
@@ -272,20 +279,20 @@ func (e *engine) category(ref string) (*category, error) {
 	return found[0], nil
 }
 
-// topic reads a topic the tools may act on: a public topic in an allowed category.
+// topic reads a topic the tools may act on: a listed public topic in an allowed category.
 func (e *engine) topic(ctx context.Context, id int64) (*topic, error) {
 	var t topic
 	if err := e.f.c.get(ctx, "/t/"+strconv.FormatInt(id, 10)+".json", nil, &t); err != nil {
 		if s := statusOf(err); s == http.StatusNotFound || s == http.StatusForbidden {
-			return nil, fmt.Errorf("%w: the account can see no topic %d", ErrNotFound, id)
+			return nil, noTopic(id)
 		}
 		return nil, fmt.Errorf("reading topic %d: %w", id, err)
 	}
-	if t.Archetype != "regular" && t.Archetype != "banner" {
-		return nil, fmt.Errorf("%w: topic %d is a private message", ErrOutOfScope, id)
-	}
 	c := e.f.byID[t.CategoryID]
-	if c == nil || !e.allowed[c.ID] {
+	if !t.public() || !e.mayName(c) {
+		return nil, noTopic(id)
+	}
+	if !e.allowed[c.ID] {
 		return nil, fmt.Errorf("%w: topic %d is not in a category the pipeline's tools.categories setting lists", ErrOutOfScope, id)
 	}
 	return &t, nil
@@ -374,12 +381,12 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 		var t topic
 		if err := e.f.c.get(ctx, "/t/"+strconv.FormatInt(id, 10)+".json", nil, &t); err != nil {
 			if s := statusOf(err); s == http.StatusNotFound || s == http.StatusForbidden {
-				return nil, fmt.Errorf("%w: the topic is no longer there", ErrNotFound)
+				return nil, noTopic(id)
 			}
 			return nil, fmt.Errorf("reading topic %d: %w", id, err)
 		}
-		if t.Archetype != "regular" {
-			return nil, fmt.Errorf("%w: topic %d is not an ordinary topic", ErrOutOfScope, id)
+		if t.Archetype != "regular" || !e.mayName(e.f.byID[t.CategoryID]) {
+			return nil, noTopic(id)
 		}
 		st.topic = &t
 		verb := "Close and unlist"
@@ -400,8 +407,8 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 		if err != nil {
 			return nil, err
 		}
-		if t.Closed || t.Archived || !t.Visible {
-			return nil, fmt.Errorf("%w: topic %d is closed, archived or unlisted", ErrOutOfScope, id)
+		if t.Closed || t.Archived {
+			return nil, fmt.Errorf("%w: topic %d is closed or archived", ErrOutOfScope, id)
 		}
 		st.topic = t
 		st.plan = &pluginsdk.ToolPlan{
@@ -420,6 +427,15 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 		}
 		if st.tags, err = parseTags(req.StringParam("tags")); err != nil {
 			return nil, err
+		}
+		if len(t.Tags) > 0 && e.config.IncludeTags {
+			if err := e.f.readTagGroups(ctx); err != nil {
+				return nil, err
+			}
+			// Setting the others would drop a tag nobody was shown, and the undo would name it.
+			if len(e.f.shownTags(t.Tags)) < len(t.Tags) {
+				return nil, fmt.Errorf("%w: the tags of topic %d are not set through Marmot", ErrOutOfScope, id)
+			}
 		}
 		st.topic = t
 		st.before = sortedLower(t.Tags)
@@ -609,6 +625,7 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		}
 	}
 	hits := []searchHit{}
+	var readable func([]string) []string
 	for _, t := range r.Topics {
 		c := e.f.byID[t.CategoryID]
 		if (t.Archetype != "regular" && t.Archetype != "banner") || c == nil || !scope[c.ID] || len(hits) == maxSearchResults {
@@ -618,11 +635,21 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 			// Unlisted topics are left out, as discovery leaves them out.
 			continue
 		}
+		tags := []string(t.Tags)
+		if len(tags) > 0 {
+			if readable == nil {
+				var err error
+				if readable, err = e.f.readableTags(ctx); err != nil {
+					return nil, err
+				}
+			}
+			tags = readable(tags)
+		}
 		hits = append(hits, searchHit{
 			TopicID:  t.ID,
 			Title:    oneLine(t.Title),
 			Category: e.label(c),
-			Tags:     sortedLower(t.Tags),
+			Tags:     sortedLower(tags),
 			URL:      e.f.topicURL(t.ID, t.Slug),
 			Extract:  capText(extracts[t.ID], 300),
 		})

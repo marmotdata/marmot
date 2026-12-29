@@ -147,6 +147,23 @@ func (f *forum) readTags(ctx context.Context) error {
 		}
 		return fmt.Errorf("reading the tags: %w", err)
 	}
+	if err := f.readTagGroups(ctx); err != nil {
+		return err
+	}
+	for _, t := range list.Tags {
+		if f.hiddenTags[strings.ToLower(t.name())] {
+			continue
+		}
+		// A tag used only on private messages would say what those messages are about.
+		if !t.PMOnly && t.name() != "" {
+			f.tags = append(f.tags, t)
+		}
+	}
+	return nil
+}
+
+// readTagGroups reads the tag groups, and from them which tags only some may see.
+func (f *forum) readTagGroups(ctx context.Context) error {
 	var groups struct {
 		TagGroups []tagGroup `json:"tag_groups"`
 	}
@@ -179,16 +196,24 @@ func (f *forum) readTags(ctx context.Context) error {
 			f.hiddenTags[name] = true
 		}
 	}
-	for _, t := range list.Tags {
-		if f.hiddenTags[strings.ToLower(t.name())] {
-			continue
-		}
-		// A tag used only on private messages would say what those messages are about.
-		if !t.PMOnly && t.name() != "" {
-			f.tags = append(f.tags, t)
-		}
-	}
 	return nil
+}
+
+// readableTags returns what drops the tags only some may see from a topic's. An account that may not read the tag groups cannot tell which those are, so then every tag is dropped.
+func (f *forum) readableTags(ctx context.Context) (func([]string) []string, error) {
+	if !f.config.IncludeTags {
+		return f.shownTags, nil
+	}
+	err := f.readTagGroups(ctx)
+	if s := statusOf(err); s == http.StatusForbidden || s == http.StatusNotFound {
+		return func([]string) []string { return nil }, nil
+	}
+	return f.shownTags, err
+}
+
+// shownTags are the tags without those only some may see.
+func (f *forum) shownTags(tags []string) []string {
+	return slices.DeleteFunc(slices.Clone(tags), func(tag string) bool { return f.hiddenTags[strings.ToLower(tag)] })
 }
 
 func (f *forum) readGroups(ctx context.Context) error {
@@ -571,7 +596,7 @@ func (f *forum) topicAsset(t *topic, first *topicPost, body cooked, mrn string) 
 	if c := f.byID[t.CategoryID]; c != nil {
 		metadata["category"] = oneLine(c.Name)
 	}
-	tags := slices.DeleteFunc(slices.Clone([]string(t.Tags)), func(tag string) bool { return f.hiddenTags[strings.ToLower(tag)] })
+	tags := f.shownTags(t.Tags)
 	if len(tags) > 0 {
 		slices.Sort(tags)
 		metadata["tags"] = tags
