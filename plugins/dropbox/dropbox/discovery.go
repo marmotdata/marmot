@@ -39,6 +39,8 @@ type discovery struct {
 	restricted map[string]string
 	// left holds the listed folders and files that are left out for it.
 	left []leftOut
+	// openInside holds the MRNs of the folders in one that is left out which the pipeline names, so they are read by themselves.
+	openInside []string
 	// seen holds the IDs of the folders and files already catalogued, so overlapping folders are read once.
 	seen      map[string]bool
 	items     int
@@ -267,6 +269,12 @@ func (d *discovery) withoutRestricted(entries []entry, root string) []entry {
 		if e.Tag == "folder" {
 			closed[e.PathLower] = true
 		}
+		if named := d.namedAbove(e.PathLower, root); named != "" {
+			if named == e.PathLower && e.Tag == "folder" && fileIDPattern.MatchString(e.ID) {
+				d.openInside = append(d.openInside, d.mrnOf("folder", e.ID))
+			}
+			return true
+		}
 		if (e.Tag == "folder" || e.Tag == "file" && d.wantFile(&e)) && fileIDPattern.MatchString(e.ID) {
 			assetType := folderType
 			if e.Tag == "file" {
@@ -276,6 +284,16 @@ func (d *discovery) withoutRestricted(entries []entry, root string) []entry {
 		}
 		return true
 	})
+}
+
+// namedAbove returns the folder the pipeline names that a path is or is in, below the root being read, or "".
+func (d *discovery) namedAbove(p, root string) string {
+	for _, f := range d.config.Folders {
+		if f = strings.ToLower(normalisePath(f)); (p == f || strings.HasPrefix(p, f+"/")) && len(f) > len(root) {
+			return f
+		}
+	}
+	return ""
 }
 
 func displayRoot(root string) string {

@@ -243,7 +243,14 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 	result := d.result()
 	if d.truncated {
-		nameCutShort(ctx, result, "The pipeline's max_items was reached before everything was read. Raise it to read the rest.", []string{folderType}, folderType, fileType)
+		nameCutShort(ctx, result, cutShort, []string{folderType}, folderType, fileType)
+	}
+	if d.truncated && pluginsdk.AcceptsNotRead(ctx) {
+		for _, mrn := range d.openInside {
+			if !slices.ContainsFunc(result.Assets, func(a pluginsdk.Asset) bool { return *a.MRN == mrn }) {
+				result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: mrn, Reason: cutShort})
+			}
+		}
 	}
 	letGo(ctx, result, d.left)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Dropbox discovery completed")
