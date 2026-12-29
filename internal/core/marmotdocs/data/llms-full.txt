@@ -5768,6 +5768,8 @@ chat:
 
 Marmot searches with PostgreSQL out of the box. Add Elasticsearch for fuzzy matching across every field of a record, including metadata, descriptions, documentation and schemas.
 
+Elasticsearch doesn't search the text of the READMEs, issues, pull requests and Markdown files that plugins bring in. Without it, [free text](../queries.md) finds those too. A search that finds nothing says that documents were left out.
+
 ### Connect Elasticsearch
 
 ```yaml
@@ -17228,7 +17230,7 @@ Combine filters with `AND`, `OR` and `NOT`. Use parentheses to control precedenc
 
 ### Examples
 
-Search across asset names, descriptions and metadata without any special syntax.
+Search across asset names, descriptions and metadata without any special syntax. The text of READMEs, issues, pull requests and Markdown files from the GitHub, Gitea and Markdown plugins is searched too, and so is documentation added to an asset through the API. Everybody who can view assets finds these texts, also those of private repositories that a pipeline brings in. An asset found by such a text shows the passage that matched. It comes after those found by name or description, but the best two are ninth and tenth at the latest when the search has a word of three letters or more and there is time to place them. When a search has no time to look at every document, it says so rather than that nothing matches. Rarer words help.
 
 ```marmot
 user orders
