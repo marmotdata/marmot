@@ -256,13 +256,30 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 		}
 	}
 
+	return s.runOwn(ctx, source, runner, req, maxRows, ownRun{mrns: plan.ReferencedMRNs, bills: dialect.bills, cost: cost, budget: budget, say: func(err error) string { return checkMessage(err, runStates) }}, &logged)
+}
+
+// ownRun is what is known of a statement Marmot wrote before it runs.
+type ownRun struct {
+	// mrns are the tables it reads.
+	mrns []string
+	// cost is what it may read of a source that bills by use, which is taken from budget.
+	bills  bool
+	cost   int64
+	budget *int64
+	// say is what the query log keeps of an error.
+	say func(error) string
+}
+
+// runOwn runs a statement Marmot wrote and logs it as such. What may run is up to its callers. logged becomes its ID in the log.
+func (s *service) runOwn(ctx context.Context, source *Source, runner sourceRunner, req pluginsdk.QueryRequest, maxRows int64, own ownRun, logged *string) (*QueryResult, error) {
 	origin, agent := OriginTableCheck, "Marmot"
 	record := &Query{
 		PrincipalType: PrincipalMarmot, PrincipalID: PrincipalMarmot, AuditSubject: PrincipalMarmot, Client: PrincipalMarmot, Agent: &agent, Origin: &origin,
-		SourceID: &source.ID, SourceName: source.Name, Statement: statement, ReferencedMRNs: plan.ReferencedMRNs,
-		Decision: DecisionAllowed, Status: StatusRunning, OutcomeReason: ReasonPolicy, MayRead: cost,
+		SourceID: &source.ID, SourceName: source.Name, Statement: req.Statement, ReferencedMRNs: own.mrns,
+		Decision: DecisionAllowed, Status: StatusRunning, OutcomeReason: ReasonPolicy, MayRead: own.cost,
 	}
-	if dialect.bills {
+	if own.bills {
 		within, err := s.repo.CreateCheck(ctx, record, CheckBudget)
 		if err != nil {
 			return nil, err
@@ -270,11 +287,11 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 		if !within {
 			return nil, ErrCheckBudget
 		}
-		*budget -= cost
+		*own.budget -= own.cost
 	} else if err := s.repo.CreateQuery(ctx, record); err != nil {
 		return nil, err
 	}
-	logged = record.ID
+	*logged = record.ID
 	timeoutCtx, cancelTimeout := context.WithTimeout(ctx, checkTimeout)
 	defer cancelTimeout()
 	queryCtx, cancel := context.WithCancelCause(timeoutCtx)
@@ -282,7 +299,7 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	progress := s.running.add(record.ID, cancel)
 	defer s.running.remove(record.ID)
 
-	result, _, err = s.execute(queryCtx, runner, record.ID, OriginTableCheck, req, maxRows, progress)
+	result, _, err := s.execute(queryCtx, runner, record.ID, OriginTableCheck, req, maxRows, progress)
 	if err != nil {
 		if cancelled := errors.Is(context.Cause(queryCtx), errCancelled); cancelled || ctx.Err() != nil {
 			s.complete(ctx, record.ID, QueryOutcome{Status: StatusCancelled, Reason: ReasonCancelled})
@@ -292,7 +309,7 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 			}
 			return nil, ctx.Err()
 		}
-		msg := checkMessage(err, runStates)
+		msg := own.say(err)
 		// A source may report the end of its time as an error of its own
 		timedOut := failureReason(err) == ReasonTimeout || queryCtx.Err() != nil
 		reason := failureReason(err)
@@ -309,7 +326,7 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 		return nil, fmt.Errorf("%w: %s", ErrCheckFailed, msg)
 	}
 	s.complete(ctx, record.ID, QueryOutcome{Status: StatusCompleted, RowsReturned: &result.RowCount, Truncated: result.Truncated})
-	result.QueryID, result.ReferencedMRNs = record.ID, plan.ReferencedMRNs
+	result.QueryID, result.ReferencedMRNs = record.ID, own.mrns
 	return result, nil
 }
 

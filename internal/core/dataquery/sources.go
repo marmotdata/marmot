@@ -1,6 +1,7 @@
 package dataquery
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,6 +31,8 @@ type SourceTable struct {
 	SampleStatement string   `json:"sample_statement,omitempty"`
 	// RowCount is the table's size as its plugin last reported it in the catalog, when it reports one.
 	RowCount *int64 `json:"row_count,omitempty"`
+	// place is its schema and its name there.
+	place [2]string
 } // @name QuerySourceTable
 
 // SourceTablesFilter narrows the tables listed for a source. Metadata pins
@@ -798,6 +801,7 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 	}
 	for i := range tables {
 		tables[i].RowCount = rowCountOf(meta[tables[i].MRN])
+		tables[i].place = [2]string{metaString(meta[tables[i].MRN], "schema"), cmp.Or(metaString(meta[tables[i].MRN], "table_name"), tables[i].Name)}
 		if known {
 			tables[i].SampleStatement = locator.statement(meta[tables[i].MRN], tables[i].Name)
 		} else {

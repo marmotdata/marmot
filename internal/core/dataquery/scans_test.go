@@ -1,0 +1,293 @@
+package dataquery
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+)
+
+func init() {
+	// As a stand-in for the plugins, whose ID decides what is asked
+	for _, id := range []string{"postgresql", "timescale", "mysql"} {
+		_ = plugin.GetRegistry().Register(pluginsdk.Meta{ID: id, Name: id, SupportsQuery: true}, nopSource{})
+	}
+}
+
+var (
+	quotedText = regexp.MustCompile(`'(?:[^']|'')*'`)
+	// calledName is what stands before a bracket, castName behind a cast and readName behind FROM or JOIN.
+	calledName = regexp.MustCompile(`([\w.]+)\s*\(`)
+	castName   = regexp.MustCompile(`::\s*([\w.]+)`)
+	readName   = regexp.MustCompile(`\b(?:FROM|JOIN)\s+([\w.]+)`)
+	operator   = regexp.MustCompile(`OPERATOR\(pg_catalog\.[-+*/<>=~!@#%^&|?]+\)`)
+	bareSign   = regexp.MustCompile(`[-+*/<>=~!@#%^&|?]+`)
+	// bareWord is what looks for an operator or a function by itself, and castWord a cast written out.
+	bareWord = regexp.MustCompile(`(?i)\b(?:I?LIKE|SIMILAR|BETWEEN|AT\s+TIME|OVERLAPS|IN|NULLIF|USING|NATURAL|DISTINCT|GREATEST|LEAST|EXTRACT|CAST|CASE\s+[^W\s]\S*|ANY|ALL|SOME)\b`)
+)
+
+// notCalls are words of SQL itself that a bracket may follow.
+var notCalls = map[string]bool{"FROM": true, "coalesce": true}
+
+// withoutSchemas are the names in a statement that are looked up in the search path of whoever runs it, where others may have put something of that name.
+func withoutSchemas(statement string) (out []string) {
+	s := quotedText.ReplaceAllString(statement, "''")
+	for _, m := range readName.FindAllStringSubmatch(s, -1) {
+		if !strings.HasPrefix(m[1], "pg_catalog.") {
+			out = append(out, "table "+m[1])
+		}
+	}
+	s = operator.ReplaceAllString(s, " ")
+	for _, m := range castName.FindAllStringSubmatch(s, -1) {
+		if !strings.HasPrefix(m[1], "pg_catalog.") {
+			out = append(out, "type "+m[1])
+		}
+	}
+	for _, m := range calledName.FindAllStringSubmatch(s, -1) {
+		if !strings.HasPrefix(m[1], "pg_catalog.") && !notCalls[m[1]] {
+			out = append(out, "function "+m[1])
+		}
+	}
+	for _, m := range append(bareSign.FindAllString(s, -1), bareWord.FindAllString(s, -1)...) {
+		out = append(out, "operator "+m)
+	}
+	return out
+}
+
+func TestEveryNameHasItsSchema(t *testing.T) {
+	require.Len(t, tableScans, 2)
+	for name, s := range tableScans {
+		assert.Empty(t, withoutSchemas(s), "%s: a plain login may have put a function, an operator, a type or a table of that name where Marmot's login looks, and it would run as that login. Write pg_catalog. before it, and OPERATOR(pg_catalog.=) for =", name)
+	}
+	for _, s := range []string{
+		"SELECT length(a) FROM pg_catalog.y", "SELECT a::text FROM pg_catalog.y", "SELECT CAST(a AS text) FROM pg_catalog.y", "SELECT 1 FROM y", "SELECT 1 FROM public.y", "SELECT 1 FROM pg_catalog.y JOIN z ON true", "SELECT 1 FROM pg_catalog.y WHERE a = b",
+		"SELECT 1 FROM pg_catalog.y WHERE a OPERATOR(public.=) b", "SELECT 1 FROM pg_catalog.y WHERE a IN (1)", "SELECT 1 FROM pg_catalog.y WHERE a LIKE 'b'", "SELECT a AT TIME ZONE 'UTC' FROM pg_catalog.y", "SELECT public.length(a) FROM pg_catalog.y",
+		"SELECT nullif(a, b) FROM pg_catalog.y", "SELECT 1 FROM pg_catalog.y JOIN pg_catalog.z USING (a)", "SELECT a IS DISTINCT FROM b FROM pg_catalog.y", "SELECT CASE a WHEN 1 THEN 2 END FROM pg_catalog.y", "SELECT 1 FROM pg_catalog.y WHERE a BETWEEN 1 AND 2",
+	} {
+		assert.NotEmpty(t, withoutSchemas(s), s)
+	}
+}
+
+// scansBench is a database that stands for a source, asked on one connection.
+type scansBench struct {
+	*testing.T
+	conn *pgx.Conn
+}
+
+func newScansBench(t *testing.T) *scansBench {
+	t.Helper()
+	conn, err := pgx.ConnectConfig(context.Background(), pgtest.TempDB(t).Config().ConnConfig.Copy())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+	return &scansBench{t, conn}
+}
+
+func (b *scansBench) exec(statement string) {
+	b.Helper()
+	_, err := b.conn.Exec(context.Background(), statement)
+	require.NoError(b, err, statement)
+}
+
+func (b *scansBench) read(statement string) ([][]any, error) {
+	rows, err := b.conn.Query(context.Background(), statement)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) ([]any, error) { return row.Values() })
+}
+
+// Others plant functions and operators that fit better than the server's own, and some that are the same, where Marmot's login looks before it looks in pg_catalog.
+func TestNothingPlantedRunsAsMarmot(t *testing.T) {
+	b := newScansBench(t)
+	for _, f := range [][3]string{
+		{"pg_partition_root", "regclass", "regclass"}, {"pg_partition_root", "oid", "regclass"}, {"text", "name", "text"}, {"int8", "numeric", "bigint"}, {"int8", "integer", "bigint"}, {"oid", "regclass", "oid"}, {"count", "oid", "bigint"}, {"date_part", "text, timestamptz", "float8"}, {"pg_stat_get_bgwriter_stat_reset_time", "", "timestamptz"}, {"pg_stat_get_db_stat_reset_time", "oid", "timestamptz"}, {"current_database", "", "name"},
+		{"planted_oids", "oid, oid", "boolean"}, {"planted_names", "name, name", "boolean"}, {"planted_mixed", "name, text", "boolean"}, {"planted_big", "bigint, bigint", "bigint"}, {"planted_bigint", "bigint, integer", "bigint"}, {"planted_step", "numeric, bigint", "numeric"},
+	} {
+		b.exec(fmt.Sprintf(`CREATE FUNCTION public.%s(%s) RETURNS %s LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'planted %s'; END $$`, f[0], f[1], f[2], f[0]))
+	}
+	for _, o := range [][4]string{{"=", "oid", "oid", "planted_oids"}, {"=", "name", "name", "planted_names"}, {"=", "name", "text", "planted_mixed"}, {"+", "bigint", "bigint", "planted_big"}, {"+", "bigint", "integer", "planted_bigint"}} {
+		b.exec(fmt.Sprintf(`CREATE OPERATOR public.%s (LEFTARG = %s, RIGHTARG = %s, FUNCTION = public.%s)`, o[0], o[1], o[2], o[3]))
+	}
+	b.exec(`CREATE AGGREGATE public.sum(bigint) (SFUNC = public.planted_step, STYPE = numeric, INITCOND = '0')`)
+	b.exec(`CREATE TABLE public.pg_stat_user_tables (relid oid, schemaname name, relname name, seq_scan bigint, idx_scan bigint)`)
+	b.exec(`CREATE TABLE public.pg_class (oid oid)`)
+	b.exec(`CREATE TABLE orders (id int)`)
+	for _, path := range []string{"public", "public, pg_catalog", "pg_catalog, pg_temp"} {
+		b.exec("SET search_path = " + path)
+		if path == "public, pg_catalog" {
+			for _, control := range []string{"SELECT 1::oid = 2::oid", "SELECT sum(1::bigint)", "SELECT pg_partition_root(1::oid)"} {
+				_, err := b.read(control)
+				require.ErrorContains(t, err, "planted", control)
+			}
+		}
+		for plugin, s := range tableScans {
+			rows, err := b.read(s)
+			require.NoError(t, err, "%s on %s", plugin, path)
+			assert.NotEmpty(t, rows)
+		}
+	}
+}
+
+// Asked of a real server, which counts for itself.
+func TestTheCountersOfASource(t *testing.T) {
+	b := newScansBench(t)
+	for _, s := range []string{
+		`CREATE SCHEMA sales`, `CREATE SCHEMA "Old Stuff"`,
+		`CREATE TABLE sales.orders (id int)`, `CREATE TABLE orders (id int)`, `CREATE TABLE "Old Stuff"."Order Items" (id int)`, `CREATE TABLE sales.never (id int)`,
+		`CREATE TABLE sales.visits (id int, day int) PARTITION BY RANGE (day)`, `CREATE TABLE sales.visits_1 PARTITION OF sales.visits FOR VALUES FROM (0) TO (10) PARTITION BY RANGE (id)`,
+		`CREATE TABLE sales.visits_1_1 PARTITION OF sales.visits_1 FOR VALUES FROM (0) TO (10)`, `CREATE TABLE sales.visits_2 PARTITION OF sales.visits FOR VALUES FROM (10) TO (20)`,
+		`CREATE TABLE sales.child () INHERITS (sales.orders)`,
+		`SELECT * FROM ONLY sales.orders`, `SELECT * FROM ONLY sales.orders`, `SELECT * FROM "Old Stuff"."Order Items"`, `SELECT * FROM sales.visits WHERE day = 1 AND id = 1`, `SELECT * FROM sales.visits`, `SELECT * FROM sales.child`,
+	} {
+		b.exec(s)
+	}
+	tables := []SourceTable{}
+	for id, place := range map[string][2]string{"orders": {"sales", "orders"}, "public": {"public", "orders"}, "blank": {"Old Stuff", "Order Items"}, "never": {"sales", "never"}, "visits": {"sales", "visits"}, "child": {"sales", "child"}, "gone": {"sales", "gone"}} {
+		tables = append(tables, SourceTable{AssetID: id, place: place})
+	}
+	want := map[string]int64{"orders": 2, "public": 0, "blank": 1, "never": 0, "visits": 3, "child": 1}
+	for plugin, s := range tableScans {
+		assert.EventuallyWithT(t, func(c *assert.CollectT) {
+			rows, err := b.read(s)
+			require.NoError(c, err)
+			got, err := scansByAsset(tables, rows)
+			require.NoError(c, err)
+			counts := map[string]int64{}
+			for id, is := range got {
+				counts[id] = is.Count
+			}
+			assert.Equal(c, want, counts, plugin)
+			assert.Equal(c, int64(1), got["orders"].Parts)
+			assert.Greater(c, got["visits"].Parts, int64(1))
+		}, 20*time.Second, 500*time.Millisecond)
+	}
+}
+
+// Each of these makes a counter begin anew or count something else, and none is seen by the count alone once it has risen again.
+func TestWhatChangesTheMarkOfACounter(t *testing.T) {
+	b := newScansBench(t)
+	for _, s := range []string{`CREATE TABLE orders (id int)`, `CREATE TABLE other (id int)`, `CREATE TABLE visits (id int) PARTITION BY RANGE (id)`, `CREATE TABLE visits_1 PARTITION OF visits FOR VALUES FROM (0) TO (10)`, `CREATE TABLE visits_2 PARTITION OF visits FOR VALUES FROM (10) TO (20)`} {
+		b.exec(s)
+	}
+	tables := []SourceTable{{AssetID: "orders", place: [2]string{"public", "orders"}}, {AssetID: "other", place: [2]string{"public", "other"}}, {AssetID: "visits", place: [2]string{"public", "visits"}}}
+	read := func(plugin string) map[string]Scanned {
+		rows, err := b.read(tableScans[plugin])
+		require.NoError(t, err)
+		out, err := scansByAsset(tables, rows)
+		require.NoError(t, err)
+		require.Len(t, out, 3)
+		return out
+	}
+	for plugin := range tableScans {
+		for _, c := range []struct {
+			does    string
+			changes []string
+		}{
+			{`SELECT * FROM orders, other, visits`, nil},
+			{`INSERT INTO orders VALUES (1)`, nil},
+			{`TRUNCATE orders`, nil},
+			{`ALTER TABLE orders ADD COLUMN IF NOT EXISTS note text`, nil},
+			{`SELECT pg_stat_reset_single_table_counters('other'::regclass)`, []string{"orders", "other", "visits"}},
+			{`SELECT pg_stat_reset()`, []string{"orders", "other", "visits"}},
+			{`DROP TABLE orders; CREATE TABLE orders (id int)`, []string{"orders"}},
+			{`ALTER TABLE visits DETACH PARTITION visits_2`, []string{"visits"}},
+			{`ALTER TABLE visits ATTACH PARTITION visits_2 FOR VALUES FROM (10) TO (20)`, []string{"visits"}},
+			{`DROP TABLE visits_2; CREATE TABLE visits_2 PARTITION OF visits FOR VALUES FROM (10) TO (20)`, []string{"visits"}},
+		} {
+			time.Sleep(1100 * time.Millisecond)
+			before := read(plugin)
+			b.exec(c.does)
+			time.Sleep(1100 * time.Millisecond)
+			after := read(plugin)
+			var changed []string
+			for _, id := range []string{"orders", "other", "visits"} {
+				if before[id].Mark != after[id].Mark {
+					changed = append(changed, id)
+				}
+			}
+			assert.Equal(t, c.changes, changed, "%s: %s", plugin, c.does)
+		}
+	}
+}
+
+func TestACounterIsOfOneTable(t *testing.T) {
+	tables := []SourceTable{{AssetID: "a", place: [2]string{"s", "a"}}, {AssetID: "b", place: [2]string{"s.b", "c"}}, {AssetID: "b2", place: [2]string{"s", "b.c"}}, {AssetID: "d1", place: [2]string{"s", "d"}}, {AssetID: "d2", place: [2]string{"s", "d"}}, {AssetID: "e", place: [2]string{"s", "e"}}, {AssetID: "f", place: [2]string{"s", "f"}}, {AssetID: "g", place: [2]string{"s", "g"}}}
+	got, err := scansByAsset(tables, rowsOf([][]any{{"s", "a", int64(1)}, {"s.b", "c", float64(2)}, {"s", "b.c", "3"}, {"s", "d", int64(4)}, {"s", "e", int64(-1)}, {"s", "f", 1.5}, {"s", "g", nil}, {"other", "a", int64(9)}}))
+	require.NoError(t, err)
+	mark := "[16384 1 16384 1.5 0]"
+	assert.Equal(t, map[string]Scanned{"a": {1, mark, 1}, "b": {2, mark, 1}, "b2": {3, mark, 1}}, got)
+	for _, bad := range [][]any{{"s"}, {nil, "a", int64(1)}, {"s", 1, int64(1)}} {
+		_, err := scansByAsset(tables, rowsOf([][]any{bad}))
+		assert.ErrorIs(t, err, errNoScans)
+	}
+}
+
+// rowsOf puts behind the count of each table what its mark is made of.
+func rowsOf(rows [][]any) (out [][]any) {
+	for _, r := range rows {
+		out = append(out, append(slices.Clone(r), int64(16384), int64(1), int64(16384), 1.5, float64(0)))
+	}
+	return out
+}
+
+func scannedSource(t *testing.T, pluginID string) *fixture {
+	t.Helper()
+	f := newFixture(t)
+	f.sources.sources["warehouse"].CheckTables, f.sources.sources["warehouse"].PluginID = true, pluginID
+	f.repo.tables = []SourceTable{{AssetID: "asset-1", MRN: ordersMRN, Name: "orders", Type: "Table"}}
+	f.repo.tableMeta = map[string]map[string]any{ordersMRN: {"schema": "sales", "table_name": "orders"}}
+	f.runner.chunks = []pluginsdk.QueryResultChunk{{Columns: []pluginsdk.QueryColumn{{Name: "a"}, {Name: "b"}, {Name: "c"}}, Rows: rowsOf([][]any{{"sales", "orders", int64(7)}, {"sales", "private", int64(9)}})}}
+	return f
+}
+
+func TestReadingCountersIsMarmotsOwn(t *testing.T) {
+	for _, id := range []string{"postgresql", "timescale"} {
+		f := scannedSource(t, id)
+		got, err := f.svc.(Scans).TableScans(context.Background(), "warehouse") //nolint:forcetypeassert // the test is of this
+		require.NoError(t, err)
+		assert.Equal(t, map[string]Scanned{"asset-1": {7, "[16384 1 16384 1.5 0]", 1}}, got)
+		q := f.repo.only(t)
+		assert.Equal(t, tableScans[id], q.Statement)
+		assert.Equal(t, PrincipalMarmot, q.PrincipalType)
+		assert.Equal(t, PrincipalMarmot, f.runner.lastReq.Identity)
+		assert.Empty(t, q.ReferencedMRNs, "it is nobody's use of a table")
+	}
+}
+
+func TestReadingCountersIsAskedForEachTime(t *testing.T) {
+	for name, change := range map[string]func(s *Source){
+		"switched off":          func(s *Source) { s.CheckTables = false },
+		"served from elsewhere": func(s *Source) { s.Served = true },
+		"counts nothing":        func(s *Source) { s.PluginID = "mysql" },
+	} {
+		f := scannedSource(t, "postgresql")
+		_, err := f.svc.(Scans).TableScans(context.Background(), "warehouse") //nolint:forcetypeassert // the test is of this
+		require.NoError(t, err)
+		f.runner.executed = false
+		change(f.sources.sources["warehouse"])
+		_, err = f.svc.(Scans).TableScans(context.Background(), "warehouse") //nolint:forcetypeassert // the test is of this
+		require.ErrorIs(t, err, ErrCheckOff, name)
+		assert.False(t, f.runner.executed, name)
+	}
+}
+
+func TestAnErrorOfTheCountersIsInFixedWords(t *testing.T) {
+	f := scannedSource(t, "postgresql")
+	f.runner.execErr = errors.New(`relation "secret_customers" went wrong`)
+	_, err := f.svc.(Scans).TableScans(context.Background(), "warehouse") //nolint:forcetypeassert // the test is of this
+	require.ErrorIs(t, err, ErrCheckFailed)
+	assert.NotContains(t, err.Error(), "secret")
+	assert.Equal(t, "the source's counters could not be read", *f.repo.only(t).Error)
+}

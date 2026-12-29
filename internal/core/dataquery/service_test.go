@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -140,6 +141,9 @@ type memRepo struct {
 	// partitioned answers which tables the partitions read are in
 	partitioned []lineage.PartitionedTable
 	requests    []*AccessRequest
+	// tables are what a source lists, with their metadata.
+	tables    []SourceTable
+	tableMeta map[string]map[string]any
 }
 
 func newMemRepo() *memRepo {
@@ -202,7 +206,7 @@ func (m *memRepo) Stats(_ context.Context, f StatsFilter) (*Stats, error) {
 	return &Stats{From: f.From, To: f.To, Interval: f.Interval}, nil
 }
 func (m *memRepo) ListSourceTables(context.Context, SourceTablesFilter) ([]SourceTable, map[string]map[string]any, error) {
-	return nil, nil, nil
+	return slices.Clone(m.tables), m.tableMeta, nil
 }
 func (m *memRepo) PartitionsOf(context.Context, []string) (map[string][]Partition, error) {
 	return nil, nil

@@ -527,7 +527,8 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 			next_run_at = CASE WHEN cron_expression = $4::varchar THEN next_run_at ELSE $16::timestamptz END
 		WHERE id = $8 AND ($15::text IS NULL OR COALESCE(config->>'certificate_fingerprint', '') = $15)
 		RETURNING name, updated_at, ` + ChecksTablesSQL + ` AS checked),
-		forgotten AS (DELETE FROM asset_facts f USING before, updated WHERE f.kind <> 'refused' AND f.source = before.name AND (NOT updated.checked OR updated.name <> before.name))
+		forgotten AS (DELETE FROM asset_facts f USING before, updated WHERE f.kind <> 'refused' AND f.source = before.name AND (NOT updated.checked OR updated.name <> before.name)),
+		unread AS (DELETE FROM asset_use u USING updated WHERE u.schedule_id = $8 AND NOT updated.checked)
 		SELECT updated_at FROM updated`
 
 	err = r.db.QueryRow(ctx, query,
@@ -733,6 +734,9 @@ func claimServedSource(ctx context.Context, tx pgx.Tx, schedule *Schedule) error
 	// Marmot checks no tables of a source served from elsewhere
 	if _, err := tx.Exec(ctx, `DELETE FROM asset_facts WHERE kind <> 'refused' AND source = $1`, schedule.Name); err != nil {
 		return fmt.Errorf("deleting what was measured of a source: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM asset_use WHERE schedule_id = $1`, schedule.ID); err != nil {
+		return fmt.Errorf("deleting how much the tables of a source are used: %w", err)
 	}
 	return linkServedSourceAssets(ctx, tx, schedule)
 }
