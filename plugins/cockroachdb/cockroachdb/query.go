@@ -186,12 +186,12 @@ func readOnly(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) er
 	return fn(tx)
 }
 
-// nameCounting gives the connection a name of its own for the statements Marmot starts by itself, so that whoever watches the database knows them. It ends with the transaction.
+// nameCounting gives the connection a name of its own for the statements Marmot starts by itself, so that whoever watches the database knows them, and makes every function in them CockroachDB's own. Both end with the transaction.
 func nameCounting(ctx context.Context, tx pgx.Tx, identity string) error {
 	if identity != "marmot" {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, "SET LOCAL application_name = 'marmot-counting'"); err != nil {
+	if _, err := tx.Exec(ctx, "SET LOCAL application_name = 'marmot-counting'; SET LOCAL search_path = pg_catalog"); err != nil {
 		return fmt.Errorf("naming the connection: %w", err)
 	}
 	return nil

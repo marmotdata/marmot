@@ -121,7 +121,7 @@ func (s *Source) listDatabases(ctx context.Context) ([]database, string, error) 
 	defer cancel()
 
 	var serverVersion string
-	if err := conn.QueryRow(queryCtx, "SELECT version()").Scan(&serverVersion); err != nil {
+	if err := conn.QueryRow(queryCtx, "SELECT pg_catalog.version()").Scan(&serverVersion); err != nil {
 		log.Warn().Err(err).Msg("Failed to read server version")
 	}
 
@@ -610,7 +610,7 @@ func listTableSizes(ctx context.Context, conn *pgx.Conn, dbName string) (map[str
 // column count statistic agrees with the columns shown in the schema.
 func listColumnCounts(ctx context.Context, conn *pgx.Conn, dbName string) (map[string]int64, error) {
 	rows, err := conn.Query(ctx, `
-		SELECT table_schema, table_name, count(*)
+		SELECT table_schema, table_name, pg_catalog.count(*)
 		FROM information_schema.columns
 		WHERE table_catalog = $1
 		  AND is_hidden = 'NO'
@@ -649,7 +649,7 @@ func listForeignKeys(ctx context.Context, cfg *Config, conn *pgx.Conn, dbName st
 		JOIN pg_catalog.pg_namespace ns ON ns.oid = s.relnamespace
 		JOIN pg_catalog.pg_class t ON t.oid = con.confrelid
 		JOIN pg_catalog.pg_namespace nt ON nt.oid = t.relnamespace
-		CROSS JOIN LATERAL generate_subscripts(con.conkey, 1) AS k(position)
+		CROSS JOIN LATERAL pg_catalog.generate_subscripts(con.conkey, 1) AS k(position)
 		JOIN pg_catalog.pg_attribute sa ON sa.attrelid = con.conrelid AND sa.attnum = con.conkey[k.position]
 		JOIN pg_catalog.pg_attribute ta ON ta.attrelid = con.confrelid AND ta.attnum = con.confkey[k.position]
 		WHERE con.contype = 'f'
