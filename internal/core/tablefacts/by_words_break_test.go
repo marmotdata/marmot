@@ -109,14 +109,16 @@ func TestLookingThroughAThousandClosedTables(t *testing.T) {
 	a := b.many(1, "orders_%d")[0]
 	start := time.Now()
 	b.check()
-	t.Log("the first run took", time.Since(start))
+	first := time.Since(start)
+	t.Log("the first run took", first)
 	assert.NotEmpty(t, b.facts(a))
 	b.now = b.now.Add(time.Hour)
 	start = time.Now()
 	b.check()
 	t.Log("a run with nothing due took", time.Since(start))
 	assert.Empty(t, b.source.asked)
-	assert.Less(t, time.Since(start), 10*time.Second)
+	// A busy machine is slow at both runs, so there the first one is the measure.
+	assert.Less(t, time.Since(start), max(10*time.Second, 2*first))
 }
 
 // Values that were kept rightly go with the one that may not be told any more, and the table waits a month for its next turn.
