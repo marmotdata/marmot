@@ -271,7 +271,7 @@ func TestATokenIsGivenOnlyForACallInFlight(t *testing.T) {
 		require.ErrorContains(t, a.ask(r.ctx, stsAudience), refused, name)
 		require.Equal(t, before, issuer.count(), name)
 		a.free()
-		_ = <-a.done
+		require.NoError(t, <-a.done, name)
 		runner.Stop()
 	}
 }
