@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -150,6 +151,27 @@ func TestDiscoverOptions(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 2, n)
+	reason := "The run stopped at 2 pages, the pipeline's max_pages. Raise it to read the rest."
+	assert.Equal(t, []pluginsdk.NotRead{{Type: chapterType, Reason: reason}, {Type: pageType, Reason: reason}}, r.NotRead)
+}
+
+func TestWhatIsMissingWasReadUnlessNamed(t *testing.T) {
+	assert.Contains(t, Meta().Features, "Unread Parts")
+	f := newFake(t)
+	require.Empty(t, discover(t, f, nil).NotRead)
+
+	// The only page of a book is deleted: the book is sent empty, and nothing counts as unread.
+	f.pages = slices.DeleteFunc(f.pages, func(p *fakePage) bool { return p.id == 20 })
+	r := discover(t, f, nil)
+	assert.Contains(t, byMRN(r), f.mrn("book", "3"))
+	assert.NotContains(t, byMRN(r), f.mrn("page", "20"))
+	assert.Empty(t, r.NotRead)
+
+	f.hideContents = true
+	r = discover(t, f, nil)
+	assert.Contains(t, byMRN(r), f.mrn("book", "1"))
+	require.Len(t, r.NotRead, 2)
+	assert.Equal(t, []string{chapterType, pageType}, []string{r.NotRead[0].Type, r.NotRead[1].Type})
 }
 
 func TestDiscoverFailures(t *testing.T) {

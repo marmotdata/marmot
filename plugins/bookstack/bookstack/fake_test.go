@@ -50,11 +50,13 @@ type fake struct {
 	rateLimit int
 	failPage  int64
 	noSystem  bool
-	pages     []*fakePage
-	deleted   []int64
-	created   []map[string]any
-	updates   []map[string]any
-	nextID    int64
+	// hideContents answers as for a user who may see books but nothing in them.
+	hideContents bool
+	pages        []*fakePage
+	deleted      []int64
+	created      []map[string]any
+	updates      []map[string]any
+	nextID       int64
 }
 
 var (
@@ -201,6 +203,9 @@ func (f *fake) book(id int64) map[string]any {
 				item["type"] = "page"
 				contents = append(contents, item)
 			}
+		}
+		if f.hideContents {
+			contents = []any{}
 		}
 		return map[string]any{"id": id, "type": "book", "name": b["name"], "slug": b["slug"], "description": b["description"], "description_html": "<p>" + b["description"].(string) + "</p>",
 			"tags": b["tags"], "created_at": fakeTime, "updated_at": fakeTime, "created_by": admin, "updated_by": admin, "owned_by": b["owner"], "contents": contents,

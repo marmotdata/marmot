@@ -27,6 +27,8 @@ type wiki struct {
 	shelves  []*shelf
 	chapters map[int64]*chapter
 	pages    []*page
+	// notRead names what the run stopped short of, or was shown nothing of.
+	notRead []pluginsdk.NotRead
 }
 
 func newWiki(config *Config, c *client) *wiki {
@@ -170,6 +172,7 @@ func (w *wiki) readContents(ctx context.Context) error {
 		}
 		for _, id := range pageIDs {
 			if len(w.pages) >= w.config.MaxPages {
+				w.unread(fmt.Sprintf("The run stopped at %d pages, the pipeline's max_pages. Raise it to read the rest.", w.config.MaxPages))
 				return nil
 			}
 			var p page
@@ -182,7 +185,16 @@ func (w *wiki) readContents(ctx context.Context) error {
 			w.pages = append(w.pages, &p)
 		}
 	}
+	// BookStack leaves out what the token's user may not see without saying so.
+	if len(w.books) > 0 && !slices.ContainsFunc(w.books, func(b *book) bool { return len(b.Contents) > 0 }) {
+		w.unread("BookStack listed books but nothing in any of them. The token's user may have lost the right to view chapters and pages.")
+	}
 	return nil
+}
+
+// unread names the chapters and pages the run did not send as not read.
+func (w *wiki) unread(reason string) {
+	w.notRead = []pluginsdk.NotRead{{Type: chapterType, Reason: reason}, {Type: pageType, Reason: reason}}
 }
 
 func (w *wiki) mrn(assetType string, id int64) string {
@@ -267,7 +279,7 @@ func pageText(p *page) string {
 }
 
 func (w *wiki) build() *pluginsdk.DiscoveryResult {
-	result := &pluginsdk.DiscoveryResult{}
+	result := &pluginsdk.DiscoveryResult{NotRead: w.notRead}
 	seenEdge := map[string]bool{}
 	edge := func(from, to, kind string) {
 		if from == "" || to == "" || from == to {
