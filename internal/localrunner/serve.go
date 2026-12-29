@@ -161,6 +161,7 @@ func serveFrame(ctx context.Context, cutOff <-chan struct{}, f *frame, reports *
 		AllowTools:     true,
 		PluginTools:    host,
 		Watcher:        host,
+		MintIdentity:   mintWith(f.IdentityURL, f.EnrolCertSHA256, f.APIKey),
 		SpentIn:        f.Audit.SpentIn,
 		ApprovedAfter:  f.Audit.ApprovedAfter,
 		Drain:          restartDrain,

@@ -23,12 +23,14 @@ type Config struct {
 	Password  string `json:"password,omitempty" sensitive:"true"`
 	// EnvFile, when set, is where each call writes the names of the variables the plugin can see.
 	EnvFile string `json:"env_file,omitempty"`
-	// Say is what the plugin says beside the point: plan is added to a plan's summary, and error is what an execute fails with instead of running. {password} stands for the password and {long} for 70 KB of text.
+	// Say is what the plugin says beside the point: plan is added to a plan's summary, error is what an execute fails with instead of running and log goes to its standard error on each call. {password} stands for the password, {token} for the call's token of Marmot's identity and {long} for 70 KB of text.
 	Say map[string]string `json:"say,omitempty"`
 	// EventsDir is where the file_added trigger looks. It takes each file away and reports it, so that a file is one event whatever happens to the plugin after.
 	EventsDir string `json:"events_dir,omitempty"`
 	// HoldFile, while it exists, holds up every execute in the middle. The execute says it got there by making the file's name with .reached after it.
 	HoldFile string `json:"hold_file,omitempty"`
+	// TokenFile, when set, is where each call adds a line with the token of Marmot's identity it was given.
+	TokenFile string `json:"token_file,omitempty"`
 }
 
 type Source struct{}
@@ -44,11 +46,37 @@ func (s *Source) Validate(raw pluginsdk.RawConfig) (pluginsdk.RawConfig, error) 
 	return raw, noteEnv(raw)
 }
 
-func say(raw pluginsdk.RawConfig, where string) string {
+func say(ctx context.Context, raw pluginsdk.RawConfig, where string) string {
 	all, _ := raw["say"].(map[string]any)
 	text, _ := all[where].(string)
 	password, _ := raw["password"].(string)
-	return strings.NewReplacer("{password}", password, "{long}", strings.Repeat("x", 70<<10)).Replace(text)
+	token, _ := pluginsdk.IdentityToken(ctx)
+	return strings.NewReplacer("{password}", password, "{token}", token, "{long}", strings.Repeat("x", 70<<10)).Replace(text)
+}
+
+// stderr is what a logger set up at the start writes to; go-plugin replaces os.Stderr later.
+var stderr = os.Stderr
+
+// begin does what a call does whatever it is for.
+func begin(ctx context.Context, raw pluginsdk.RawConfig) error {
+	if text := say(ctx, raw, "log"); text != "" {
+		// The way a plugin's own logger writes an error, which Marmot shows.
+		fmt.Fprintf(stderr, "{\"level\":\"error\",\"message\":%q}\n", text)
+	}
+	path, _ := raw["token_file"].(string)
+	if path == "" {
+		return nil
+	}
+	token, err := pluginsdk.IdentityToken(ctx)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(token + "\n")
+	return errors.Join(err, f.Close())
 }
 
 func noteEnv(raw pluginsdk.RawConfig) error {
@@ -113,12 +141,15 @@ func current(raw pluginsdk.RawConfig) string {
 	return string(data)
 }
 
-func (s *Source) PlanTool(_ context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolPlan, error) {
+func (s *Source) PlanTool(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolPlan, error) {
 	if err := noteEnv(raw); err != nil {
 		return nil, err
 	}
+	if err := begin(ctx, raw); err != nil {
+		return nil, err
+	}
 	count, _ := req.IntParam("count")
-	plan := &pluginsdk.ToolPlan{Target: "counter", TargetKind: "test/counter", Summary: fmt.Sprintf("set to %d", count) + say(raw, "plan"), Precondition: "v1"}
+	plan := &pluginsdk.ToolPlan{Target: "counter", TargetKind: "test/counter", Summary: fmt.Sprintf("set to %d", count) + say(ctx, raw, "plan"), Precondition: "v1"}
 	switch req.Tool {
 	case "drop_counter":
 		plan.Summary, plan.Precondition = "delete the counter", current(raw)
@@ -153,7 +184,10 @@ func hold(ctx context.Context, raw pluginsdk.RawConfig) error {
 
 func (s *Source) ExecuteTool(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	count, _ := req.IntParam("count")
-	if text := say(raw, "error"); text != "" {
+	if err := begin(ctx, raw); err != nil {
+		return nil, err
+	}
+	if text := say(ctx, raw, "error"); text != "" {
 		return nil, errors.New(text)
 	}
 	was := current(raw)

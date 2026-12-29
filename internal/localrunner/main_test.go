@@ -61,7 +61,7 @@ func holdARunner() {
 	if err := json.Unmarshal(line, &f); err != nil {
 		os.Exit(2)
 	}
-	c, err := startProcess(testCommand)(&f, func(rep report) {
+	c, err := startProcess(testCommand, &mintedTokens{})(&f, func(rep report) {
 		if rep.Event == reportConnected {
 			fmt.Println("connected")
 		}

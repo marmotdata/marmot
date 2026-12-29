@@ -73,6 +73,8 @@ type Options struct {
 	Schedules *runs.ScheduleService
 	// Encryptor is nil without an encryption key, and then nothing starts.
 	Encryptor *crypto.Encryptor
+	// Identity mints the tokens of pipelines that sign in with Marmot's identity. It is nil on a server without an issuer, and then their tools do not run.
+	Identity runs.IdentityMinter
 	// Open starts the hub the child connects to, or returns the one already running. It is called only once something is switched on.
 	Open func(ctx context.Context) (*Serving, error)
 	// OpenOnEveryReplica has replicas without the lock open theirs too, so they can pass tools on to the one with it.
@@ -99,6 +101,7 @@ type Runner struct {
 	cancel  context.CancelFunc
 	stopped chan struct{}
 	saves   auditSaver
+	minted  mintedTokens
 
 	mu      sync.Mutex
 	account string
@@ -131,7 +134,7 @@ func New(opts Options) *Runner {
 		triggers: pluginserve.NewTriggerFeed(),
 	}
 	r.saves.save = r.saveAuditHead
-	r.sup = newSupervisor(r, pgLocker{dsn: opts.LockDSN, main: opts.DB}, startProcess(opts.Command))
+	r.sup = newSupervisor(r, pgLocker{dsn: opts.LockDSN, main: opts.DB}, startProcess(opts.Command, &r.minted))
 	if !opts.Enabled {
 		r.sup.state.Status = StatusDisabled
 	}
@@ -366,6 +369,16 @@ func (r *Runner) pipelineFor(schedule *runs.Schedule, settings *pipelinetools.Se
 		// Eligible leaves a connection here only beside an access token, which wins.
 		githubconnect.DeleteConfigKey(schedule.Config, githubconnect.ConnectionKey)
 	}
+	// Written into the settings, so the child and the binding both have the audience the server mints for.
+	audience, err := plugin.BindIdentityAudience(schedule.PluginID, schedule.Config)
+	switch {
+	case err != nil:
+		return nil, err
+	case audience != "" && r.opts.Identity == nil:
+		return nil, fmt.Errorf("%w: %w", pipelinetools.ErrNotEligible, runs.ErrNoIssuer)
+	case audience != "" && len(settings.Triggers) > 0:
+		return nil, pipelinetools.ErrNoEvents
+	}
 	return &pipeline{
 		ID: schedule.ID, Name: schedule.Name, FormerNames: settings.FormerNames(schedule.Name), PluginID: schedule.PluginID,
 		PluginPath: binary.Path, PluginSHA256: binary.SHA256,
@@ -393,6 +406,10 @@ func (r *Runner) Binding(ctx context.Context, pipelineID string) (*pluginserve.B
 	if err != nil {
 		return nil, err
 	}
+	return r.bindingOf(p)
+}
+
+func (r *Runner) bindingOf(p *pipeline) (*pluginserve.Binding, error) {
 	key, err := r.bindingKey()
 	if err != nil {
 		return nil, err
@@ -414,6 +431,8 @@ func (r *Runner) open(ctx context.Context) error {
 	}
 	enrol, err := startEnrolServer(r.validateKey, func(ctx context.Context, principal auth.Principal, credential auth.Credential, in pluginserve.EnrolInput) (*pluginserve.EnrolResult, error) {
 		return serving.Enroller.EnrolLocal(ctx, principal, credential, in, r.mayServe)
+	}, func(ctx context.Context, nonce []byte, audience string) (string, error) {
+		return r.mintIdentity(ctx, serving.Hub, nonce, audience)
 	})
 	if err != nil {
 		serving.Close()
@@ -522,8 +541,9 @@ func (r *Runner) prepare(ctx context.Context, w *wanted) (*frame, error) {
 	f := &frame{
 		Version:          frameVersion,
 		APIKey:           key,
-		EnrolURL:         r.enrol.url(),
+		EnrolURL:         r.enrol.url(enrolPath),
 		EnrolCertSHA256:  r.enrol.certSum,
+		IdentityURL:      r.enrol.url(identityPath),
 		PolicyFile:       r.policyFile(),
 		Tier3Approvals:   r.opts.Tier3Approvals,
 		Audit:            *audit,

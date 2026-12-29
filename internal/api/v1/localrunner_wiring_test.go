@@ -25,7 +25,7 @@ func TestAPipelineWithoutToolsHasNobodyServingIt(t *testing.T) {
 		_, err := db.Exec(ctx, `INSERT INTO ingestion_schedules (name, plugin_id, cron_expression, served_by_type, served_by_id) VALUES ($1, 'postgresql', '', $2, $3)`, name, kind, servedBy)
 		require.NoError(t, err)
 	}
-	s := newLocalRunner(&config.Config{}, db, runService.NewScheduleService(runService.NewSchedulePostgresRepository(db)), nil, pluginserve.Principals{})
+	s := newLocalRunner(&config.Config{}, db, runService.NewScheduleService(runService.NewSchedulePostgresRepository(db)), nil, pluginserve.Principals{}, nil)
 
 	_, err := s.owners(ctx, "warehouse")
 	assert.ErrorIs(t, err, pluginserve.ErrNotConnected)

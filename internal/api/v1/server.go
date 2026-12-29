@@ -762,7 +762,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	var serveEnroller *pluginserve.Enroller
 	var serveKeyring *pluginserve.Keyring
 	servePrincipals := pluginserve.Principals{Users: userSvc, ServiceAccounts: serviceAccountSvc}
-	localRunner := newLocalRunner(config, db, scheduleSvc, scheduleEncryptor, servePrincipals)
+	localRunner := newLocalRunner(config, db, scheduleSvc, scheduleEncryptor, servePrincipals, workloadIssuer)
 	if config.Query.Enabled && config.Query.Serve.Enabled {
 		serveHub, serveEnroller, serveKeyring = startServeHub(config, db, scheduleSvc, scheduleEncryptor, servePrincipals, localRunner.owners, localRunner.runner.MayRunTool)
 		localRunner.hub, localRunner.keyring = serveHub, serveKeyring

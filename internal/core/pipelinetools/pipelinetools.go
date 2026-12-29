@@ -28,6 +28,17 @@ var (
 	ErrInvalid = errors.New("invalid tools")
 )
 
+// ErrNoEvents is why a pipeline that signs in with Marmot's identity cannot watch for events. It is ErrNotEligible too, in words of its own.
+var ErrNoEvents error = noEvents{}
+
+type noEvents struct{}
+
+func (noEvents) Error() string {
+	return "events cannot be switched on for this pipeline: it signs in with Marmot's own identity, which lasts 5 minutes, and watching needs a sign-in that lasts; use a stored credential to watch for events"
+}
+
+func (noEvents) Unwrap() error { return ErrNotEligible }
+
 const (
 	minCooldown = time.Minute
 	maxCooldown = 24 * time.Hour
@@ -158,6 +169,11 @@ func (s *Store) Set(ctx context.Context, scheduleID string, tools []string, trig
 		if err := check(meta, tools, triggers); err != nil {
 			return nil, err
 		}
+		if len(triggers) > 0 {
+			if err := CanWatch(schedule); err != nil {
+				return nil, err
+			}
+		}
 	}
 	data, err := json.Marshal(triggers)
 	if err != nil {
@@ -234,14 +250,20 @@ func (t Trigger) CooldownDuration() (time.Duration, error) {
 	return d, nil
 }
 
-// usesMarmotIdentity reports whether a run would be given a token of Marmot's own identity. It works on a copy, since finding out writes to the config. A config that asks for one and cannot have it counts too.
-func usesMarmotIdentity(schedule *runs.Schedule) bool {
-	config := maps.Clone(schedule.Config)
-	if config == nil {
-		return false
+// identityAudience is who a pipeline's tokens of Marmot's own identity are for, empty for one that signs in another way. It fails for a pipeline that asks for them and names nobody they can be for. It works on a copy, since finding out writes to the config.
+func identityAudience(schedule *runs.Schedule) (string, error) {
+	if schedule.Config == nil {
+		return "", nil
 	}
-	audience, err := plugin.BindIdentityAudience(schedule.PluginID, config)
-	return err != nil || audience != ""
+	return plugin.BindIdentityAudience(schedule.PluginID, maps.Clone(schedule.Config))
+}
+
+// CanWatch returns ErrNoEvents for a pipeline that signs in with Marmot's own identity, whose tokens are each for one call.
+func CanWatch(schedule *runs.Schedule) error {
+	if audience, err := identityAudience(schedule); err != nil || audience != "" {
+		return ErrNoEvents
+	}
+	return nil
 }
 
 // Eligible returns the plugin a pipeline's tools would run on, or why the local runner cannot serve the pipeline. It is checked when tools are switched on and again before each start, since a pipeline or its plugin can change in between.
@@ -256,8 +278,10 @@ func Eligible(schedule *runs.Schedule) (pluginsdk.Meta, plugin.Binary, error) {
 		return refuse("the tools of community plugins do not run on the local runner")
 	case githubconnect.UsesConnection(schedule.PluginID, schedule.Config):
 		return refuse("it signs in through a connection, which gives a new credential to each run, and the local runner cannot get one; use an access token instead")
-	case usesMarmotIdentity(schedule):
-		return refuse("it signs in with Marmot's own identity, which gives a new credential to each run, and the local runner cannot get one; use a stored credential instead")
+	}
+	if _, err := identityAudience(schedule); err != nil {
+		// The error can quote an address with a password in it
+		return refuse("it signs in with Marmot's own identity, and its settings do not say which system the token is for; check the address it connects to")
 	}
 	entry, err := plugin.GetRegistry().Get(schedule.PluginID)
 	if err != nil {

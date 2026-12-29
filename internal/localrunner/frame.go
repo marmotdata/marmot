@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	frameVersion = 4
+	frameVersion = 5
 	// maxFrame bounds what the child reads into memory. Pipelines' configs are a few kilobytes each.
 	maxFrame = 16 << 20
 )
@@ -25,6 +25,8 @@ type frame struct {
 	// EnrolURL is the server's loopback endpoint and EnrolCertSHA256 the hash of the only certificate the child accepts from it.
 	EnrolURL        string `json:"enrol_url"`
 	EnrolCertSHA256 []byte `json:"enrol_cert_sha256"`
+	// IdentityURL is where, on the same endpoint, the child asks for a token during a call to a pipeline that signs in with Marmot's identity.
+	IdentityURL string `json:"identity_url"`
 	// CAFingerprints are the serving CAs the child's first enrolment must include one of.
 	CAFingerprints   []string   `json:"ca_fingerprints"`
 	PolicyFile       string     `json:"policy_file"`

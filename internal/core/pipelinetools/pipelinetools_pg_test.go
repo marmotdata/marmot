@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -24,6 +25,8 @@ type binarySource struct{ plugin.Source }
 
 func (binarySource) Binary() plugin.Binary { return plugin.Binary{Path: "/nowhere", SHA256: []byte{1}} }
 
+var azureSecret = []string{"tenant_id", "client_id", "client_secret"}
+
 func TestMain(m *testing.M) {
 	tools := []pluginsdk.ToolSpec{{Name: "scale"}, {Name: "restart"}}
 	triggers := []pluginsdk.TriggerSpec{{Name: "unhealthy", Params: []pluginsdk.ToolParam{{Name: "minutes", Type: pluginsdk.ParamInt, Min: 1, Max: 60}}}}
@@ -32,6 +35,9 @@ func TestMain(m *testing.M) {
 		source plugin.Source
 	}{
 		{pluginsdk.Meta{ID: "toolful", Name: "Toolful", SupportsTools: true, Tools: tools, SupportsTriggers: true, Triggers: triggers}, binarySource{}},
+		{pluginsdk.Meta{ID: "azure", Name: "Azure", SupportsTools: true, Tools: tools, SupportsTriggers: true, Triggers: triggers, SignIn: []pluginsdk.SignInMethod{
+			pluginsdk.AzureIdentitySignInAt(""), {ID: "secret", Fields: azureSecret, Required: azureSecret},
+		}}, binarySource{}},
 		{pluginsdk.Meta{ID: "github", Name: "GitHub", SupportsTools: true, Tools: tools}, binarySource{}},
 		{pluginsdk.Meta{ID: "toolless", Name: "Toolless"}, binarySource{}},
 		{pluginsdk.Meta{ID: "builtin", Name: "Built in", SupportsTools: true, Tools: tools}, nil},
@@ -117,6 +123,9 @@ func TestToolOn(t *testing.T) {
 	assert.False(t, on("three", "scale"))
 
 	_, err = db.Exec(ctx, `UPDATE ingestion_schedules SET config = '{"audience": "sts.amazonaws.com"}' WHERE id = $1`, one.ID)
+	require.NoError(t, err)
+	assert.True(t, on("one", "scale"), "it now signs in with Marmot's own identity")
+	_, err = db.Exec(ctx, `UPDATE ingestion_schedules SET config = '{"audience": "https://nobody.example"}' WHERE id = $1`, one.ID)
 	require.NoError(t, err)
 	assert.False(t, on("one", "scale"), "the local runner can no longer serve it")
 	_, err = db.Exec(ctx, `UPDATE ingestion_schedules SET served_by_type = 'service_account', served_by_id = uuid_generate_v4() WHERE id = $1`, one.ID)
@@ -266,7 +275,8 @@ func TestEligible(t *testing.T) {
 		"a connection":                 {runs.Schedule{PluginID: "github", Config: map[string]any{"connection": "grant"}}, "through a connection"},
 		"a connection by another case": {runs.Schedule{PluginID: "github", Config: map[string]any{"Connection": "grant", "token": ""}}, "through a connection"},
 		"a token beside a connection":  {runs.Schedule{PluginID: "github", Config: map[string]any{"connection": "grant", "token": "t"}}, ""},
-		"Marmot's identity":            {runs.Schedule{PluginID: "toolful", Config: map[string]any{"audience": "sts.amazonaws.com"}}, "Marmot's own identity"},
+		"Marmot's identity":            {runs.Schedule{PluginID: "toolful", Config: map[string]any{"audience": "sts.amazonaws.com"}}, ""},
+		"an identity for no one":       {runs.Schedule{PluginID: "toolful", Config: map[string]any{"audience": "https://user:pw@elsewhere.example"}}, "Marmot's own identity"},
 		"a community plugin":           {runs.Schedule{PluginID: "alice/thing"}, "community plugins"},
 		"no tools":                     {runs.Schedule{PluginID: "toolless"}, "has no tools"},
 		"not installed":                {runs.Schedule{PluginID: "absent"}, "not installed"},
@@ -299,4 +309,44 @@ func TestARefusedPluginSaysWhy(t *testing.T) {
 	plugin.GetRegistry().RemoveCore("refused")
 	_, _, err = Eligible(&runs.Schedule{PluginID: "refused"})
 	require.ErrorContains(t, err, "its plugin refused is not installed")
+}
+
+// Watching for events lasts and a token of Marmot's identity does not, so such a pipeline has tools and no events.
+func TestEventsNeedASignInThatLasts(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	schedules := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
+	store := NewStore(db, schedules)
+	ids := map[string]any{"tenant_id": "6f1c7a5e-2d4b-4c8e-9a3f-1b2c3d4e5f60", "client_id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"}
+	withSecret := maps.Clone(ids)
+	withSecret["client_secret"] = "s3cret-value"
+	for name, tc := range map[string]struct {
+		plugin  string
+		config  map[string]any
+		watches bool
+	}{
+		"stored password": {"toolful", map[string]any{"password": "x"}, true},
+		"an audience":     {"toolful", map[string]any{"audience": "sts.amazonaws.com"}, false},
+		"a cloud's app":   {"azure", ids, false},
+		"an app's secret": {"azure", withSecret, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, err := schedules.CreateSchedule(ctx, name, tc.plugin, tc.config, "", true, false, false, nil)
+			require.NoError(t, err)
+			_, err = store.Set(ctx, s.ID, []string{"scale"}, nil, nil)
+			require.NoError(t, err)
+			got, err := store.Set(ctx, s.ID, []string{"scale"}, map[string]Trigger{"unhealthy": {Params: map[string]any{"minutes": 5}}}, nil)
+			if tc.watches {
+				require.NoError(t, err)
+				assert.Len(t, got.Triggers, 1)
+				return
+			}
+			require.ErrorIs(t, err, ErrNotEligible)
+			assert.Equal(t, "events cannot be switched on for this pipeline: it signs in with Marmot's own identity, which lasts 5 minutes, and watching needs a sign-in that lasts; use a stored credential to watch for events", err.Error())
+			got, err = store.Get(ctx, s.ID)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"scale"}, got.Tools)
+			assert.Empty(t, got.Triggers)
+		})
+	}
 }

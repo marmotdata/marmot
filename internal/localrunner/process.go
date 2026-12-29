@@ -65,8 +65,8 @@ type process struct {
 	reaped bool
 }
 
-// startProcess starts the child in a process group of its own, so killing the group also ends every plugin it started, and gives it f over its standard input.
-func startProcess(command func() (*exec.Cmd, error)) starter {
+// startProcess starts the child in a process group of its own, so killing the group also ends every plugin it started, and gives it f over its standard input. What it writes to its log is relayed without its pipelines' credentials and the tokens minted for it.
+func startProcess(command func() (*exec.Cmd, error), minted *mintedTokens) starter {
 	return func(f *frame, onReport func(report)) (child, error) {
 		cmd, err := command()
 		if err != nil {
@@ -128,7 +128,8 @@ func startProcess(command func() (*exec.Cmd, error)) starter {
 		go func() {
 			defer readers.Done()
 			defer fault.Caught(nil, "Reading the local runner's log failed", p.Kill)
-			relayLogs(errR, f.redactor())
+			credentials := f.redactor()
+			relayLogs(errR, func(s string) string { return credentials(minted.clean(s)) })
 		}()
 		go func() {
 			defer fault.Caught(nil, "Could not tell the local runner what to serve", p.Kill)

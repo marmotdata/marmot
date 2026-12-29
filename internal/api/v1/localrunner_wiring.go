@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	runService "github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/workloadidentity"
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/localrunner"
 	"github.com/marmotdata/marmot/internal/plugin"
@@ -32,11 +33,15 @@ type localRunnerSetup struct {
 	keyring *pluginserve.Keyring
 }
 
-func newLocalRunner(cfg *config.Config, db *pgxpool.Pool, schedules *runService.ScheduleService, encryptor *crypto.Encryptor, principals pluginserve.Principals) *localRunnerSetup {
+func newLocalRunner(cfg *config.Config, db *pgxpool.Pool, schedules *runService.ScheduleService, encryptor *crypto.Encryptor, principals pluginserve.Principals, issuer *workloadidentity.Issuer) *localRunnerSetup {
 	s := &localRunnerSetup{cfg: cfg, db: db, schedules: schedules, encryptor: encryptor, principals: principals}
 	replica, err := os.Hostname()
 	if err != nil || replica == "" {
 		replica = "marmot"
+	}
+	var minter runService.IdentityMinter
+	if issuer != nil {
+		minter = issuer
 	}
 	s.runner = localrunner.New(localrunner.Options{
 		Enabled:            cfg.Plugins.LocalRunner.Enabled,
@@ -45,6 +50,7 @@ func newLocalRunner(cfg *config.Config, db *pgxpool.Pool, schedules *runService.
 		LockDSN:            cfg.BuildDirectDSN(),
 		Schedules:          schedules,
 		Encryptor:          encryptor,
+		Identity:           minter,
 		Open:               s.open,
 		OpenOnEveryReplica: s.reachesReplicas(),
 		Dir:                filepath.Dir(plugin.CacheDir()),

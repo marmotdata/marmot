@@ -28,21 +28,37 @@ import (
 )
 
 const (
-	enrolPath = "/api/v1/query/serve/enrol"
+	enrolPath    = "/api/v1/query/serve/enrol"
+	identityPath = "/api/v1/query/serve/identity"
+	// maxIdentityBytes bounds an ask for a token, which holds a nonce and an audience.
+	maxIdentityBytes = 4 << 10
 	// maxEnrolBytes bounds an enrolment, which holds up to a hundred sources' manifests.
 	maxEnrolBytes = 32 << 20
 	apiKeyHeader  = "X-API-Key" //nolint:gosec // G101: a header's name
 )
 
-// enrolServer is the one endpoint the local runner calls. It listens on loopback with a certificate made for it alone, whose hash the child is given, so the credential in the request reaches this process and no other user's that took the port.
+// errNoIdentity refuses the local runner a token. It says no more, since what it wraps is for the server's log.
+var errNoIdentity = errors.New("no identity token for this call")
+
+// identityAsk is what the local runner asks for a token with: the nonce of the tool call it is for.
+type identityAsk struct {
+	Nonce    []byte `json:"nonce"`
+	Audience string `json:"audience"`
+}
+
+type identityAnswer struct {
+	Token string `json:"token"`
+}
+
+// enrolServer is what the local runner calls, to enrol and to ask for a token during a tool call. It listens on loopback with a certificate made for it alone, whose hash the child is given, so the credential in the request reaches this process and no other user's that took the port.
 type enrolServer struct {
 	listener net.Listener
 	server   *http.Server
 	certSum  []byte
 }
 
-// startEnrolServer serves enrol to whoever holds a key validate accepts.
-func startEnrolServer(validate func(ctx context.Context, key string) (*serviceaccount.ServiceAccount, error), enrol func(ctx context.Context, principal auth.Principal, credential auth.Credential, in pluginserve.EnrolInput) (*pluginserve.EnrolResult, error)) (*enrolServer, error) {
+// startEnrolServer serves enrol and mint to whoever holds a key validate accepts.
+func startEnrolServer(validate func(ctx context.Context, key string) (*serviceaccount.ServiceAccount, error), enrol func(ctx context.Context, principal auth.Principal, credential auth.Credential, in pluginserve.EnrolInput) (*pluginserve.EnrolResult, error), mint pluginserve.MintIdentityFunc) (*enrolServer, error) {
 	cert, err := loopbackCertificate()
 	if err != nil {
 		return nil, fmt.Errorf("making the local runner's enrolment certificate: %w", err)
@@ -51,15 +67,22 @@ func startEnrolServer(validate func(ctx context.Context, key string) (*serviceac
 	if err != nil {
 		return nil, fmt.Errorf("listening for the local runner: %w", err)
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+enrolPath, func(w http.ResponseWriter, r *http.Request) {
-		key := r.Header.Get(apiKeyHeader)
-		sa, err := validate(r.Context(), key)
+	// caller is whose key a request holds, or nil once it has been answered.
+	caller := func(w http.ResponseWriter, r *http.Request) *serviceaccount.ServiceAccount {
+		sa, err := validate(r.Context(), r.Header.Get(apiKeyHeader))
 		if err != nil {
 			if !errors.Is(err, serviceaccount.ErrKeyNotFound) && !errors.Is(err, serviceaccount.ErrNotFound) {
 				log.Error().Err(err).Msg("Could not check the local runner's credential")
 			}
 			http.Error(w, "not the local runner", http.StatusUnauthorized)
+			return nil
+		}
+		return sa
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+enrolPath, func(w http.ResponseWriter, r *http.Request) {
+		sa := caller(w, r)
+		if sa == nil {
 			return
 		}
 		var in pluginserve.EnrolInput
@@ -67,7 +90,7 @@ func startEnrolServer(validate func(ctx context.Context, key string) (*serviceac
 			http.Error(w, "the enrolment does not decode", http.StatusBadRequest)
 			return
 		}
-		res, err := enrol(r.Context(), principalOf(sa), auth.Credential{Type: auth.CredentialServiceAccountAPIKey, Lookup: serviceaccount.APIKeyLookup(key)}, in)
+		res, err := enrol(r.Context(), principalOf(sa), auth.Credential{Type: auth.CredentialServiceAccountAPIKey, Lookup: serviceaccount.APIKeyLookup(r.Header.Get(apiKeyHeader))}, in)
 		switch {
 		case errors.Is(err, pluginserve.ErrForbidden):
 			http.Error(w, err.Error(), http.StatusForbidden)
@@ -82,6 +105,29 @@ func startEnrolServer(validate func(ctx context.Context, key string) (*serviceac
 			_ = json.NewEncoder(w).Encode(res)
 		}
 	})
+	mux.HandleFunc("POST "+identityPath, func(w http.ResponseWriter, r *http.Request) {
+		if caller(w, r) == nil {
+			return
+		}
+		var ask identityAsk
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxIdentityBytes)).Decode(&ask); err != nil {
+			http.Error(w, "the request does not decode", http.StatusBadRequest)
+			return
+		}
+		token, err := mint(r.Context(), ask.Nonce, ask.Audience)
+		switch {
+		case errors.Is(err, errNoIdentity):
+			log.Warn().Err(err).Msg("Refused the local runner an identity token")
+			http.Error(w, errNoIdentity.Error(), http.StatusForbidden)
+		case err != nil:
+			log.Error().Err(err).Msg("Could not mint an identity token for the local runner")
+			http.Error(w, "Marmot could not mint an identity token; its log says why", http.StatusInternalServerError)
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			_ = json.NewEncoder(w).Encode(identityAnswer{Token: token})
+		}
+	})
 	s := &enrolServer{
 		listener: listener,
 		server:   &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second},
@@ -94,7 +140,7 @@ func startEnrolServer(validate func(ctx context.Context, key string) (*serviceac
 	return s, nil
 }
 
-func (s *enrolServer) url() string { return "https://" + s.listener.Addr().String() + enrolPath }
+func (s *enrolServer) url(path string) string { return "https://" + s.listener.Addr().String() + path }
 
 func (s *enrolServer) stop() { _ = s.server.Close() }
 
@@ -135,9 +181,9 @@ func loopbackCertificate() (*tls.Certificate, error) {
 	return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
 }
 
-// enrolWith enrols over the loopback endpoint, accepting only the certificate with this hash and never going through a proxy.
-func enrolWith(url string, certSum []byte, apiKey string) pluginserve.EnrolFunc {
-	client := &http.Client{
+// pinnedClient accepts only the certificate with this hash and never goes through a proxy.
+func pinnedClient(certSum []byte) *http.Client {
+	return &http.Client{
 		Timeout: 30 * time.Second,
 		Transport: &http.Transport{
 			Proxy: nil,
@@ -158,30 +204,55 @@ func enrolWith(url string, certSum []byte, apiKey string) pluginserve.EnrolFunc 
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
+}
+
+// post asks the server that started this runner for something with the runner's key.
+func post(ctx context.Context, client *http.Client, url, apiKey string, in, out any) error {
+	body, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set(apiKeyHeader, apiKey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return fmt.Errorf("Marmot answered %d: %s", resp.StatusCode, bytes.TrimSpace(msg))
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(out)
+}
+
+// enrolWith enrols over the loopback endpoint.
+func enrolWith(url string, certSum []byte, apiKey string) pluginserve.EnrolFunc {
+	client := pinnedClient(certSum)
 	return func(ctx context.Context, in pluginserve.EnrolInput) (*pluginserve.EnrolResult, error) {
-		body, err := json.Marshal(in)
-		if err != nil {
-			return nil, err
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set(apiKeyHeader, apiKey)
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := client.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = resp.Body.Close() }()
-		if resp.StatusCode != http.StatusOK {
-			msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-			return nil, fmt.Errorf("Marmot answered %d: %s", resp.StatusCode, bytes.TrimSpace(msg))
-		}
 		var res pluginserve.EnrolResult
-		if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&res); err != nil {
-			return nil, fmt.Errorf("decoding the enrolment: %w", err)
+		if err := post(ctx, client, url, apiKey, in, &res); err != nil {
+			return nil, err
 		}
 		return &res, nil
+	}
+}
+
+// mintWith asks for a call's tokens over the loopback endpoint.
+func mintWith(url string, certSum []byte, apiKey string) pluginserve.MintIdentityFunc {
+	client := pinnedClient(certSum)
+	return func(ctx context.Context, nonce []byte, audience string) (string, error) {
+		var res identityAnswer
+		if err := post(ctx, client, url, apiKey, identityAsk{Nonce: nonce, Audience: audience}, &res); err != nil {
+			return "", err
+		}
+		if res.Token == "" {
+			return "", errors.New("the answer holds no identity token")
+		}
+		return res.Token, nil
 	}
 }
