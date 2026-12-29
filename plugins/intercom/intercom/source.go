@@ -83,7 +83,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "intercom",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// A help center's collections and articles are paged lists, and each kind of configuration is one more call.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.DeriveSpec(Config{}),
@@ -547,11 +547,12 @@ func (b *builder) readHelpCenters(ctx context.Context, c *client, names map[flex
 		}
 	}
 
-	restricted := 0
+	restricted, told := 0, false
 	for _, a := range articles {
 		if a.ID == "" || (a.State != "published" && !b.config.IncludeDrafts) {
 			continue
 		}
+		told = told || str(a.HelpCenterAudience) != ""
 		if a.restricted() {
 			restricted++
 			continue
@@ -604,6 +605,9 @@ func (b *builder) readHelpCenters(ctx context.Context, c *client, names map[flex
 		if b.config.IncludeContent && text != "" {
 			b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{MRN: m, Content: capText(text, maxDocBytes), Source: provider})
 		}
+	}
+	if len(articles) > 0 && !told {
+		log.Warn().Msg("Intercom says of no article who may see it, so none is left out; an article for a chosen audience may be among them")
 	}
 	if restricted > 0 {
 		log.Warn().Int("articles", restricted).Msg("Left out the articles only a chosen audience may see")

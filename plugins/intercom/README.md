@@ -6,7 +6,7 @@ Create an app in the Intercom Developer Hub and copy its access token from the a
 
 A workspace hosted in Intercom's EU or Australian region answers only on that region's API, so set the region to match.
 
-Everyone who can view assets in Marmot sees what the plugin catalogues, and an access token reads the whole workspace, whoever created it. The plugin therefore leaves out an article whose audience in the Help Center is a chosen one, which Intercom calls restricted; an article for all users, all leads or all visitors stays. `search_articles` leaves out the same articles, and the tools for drafts answer for one outside `tools.collections` as if it weren't there. Internal articles are never read.
+Everyone who can view assets in Marmot sees what the plugin catalogues, and an access token reads the whole workspace, whoever created it. The plugin therefore leaves out an article whose audience in the Help Center is a chosen one, which Intercom calls restricted; an article for all users, all leads or all visitors stays. `search_articles` leaves out the same articles, and the tools for drafts answer for one outside `tools.collections` as if it weren't there. If Intercom names an audience for no article at all, nothing is left out and the run logs a warning. Internal articles are never read.
 
 ## Naming
 

@@ -1,11 +1,15 @@
 package intercom
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -93,18 +97,77 @@ func TestDraftToolsAnswerForAChosenAudienceAsForNone(t *testing.T) {
 	assert.Equal(t, codes.PermissionDenied, codeOf(err), "an article for everyone is still told to be outside the scope")
 }
 
-func TestSearchSaysThatThereAreMorePages(t *testing.T) {
-	f := newFake(t)
+// addArticles adds published articles that match "refund", of which the first ones are for a chosen audience.
+func (f *fakeIntercom) addArticles(hidden, open int) {
 	f.audience = map[string]any{"302": "restricted"}
-	search := func(limit int) (string, []string) {
-		res, err := execute(t, f.source(), baseConfig(), toolSearchArticles, map[string]any{"query": "refund", "limit": limit}, "")
-		require.NoError(t, err)
-		return string(res.Output), res.Warnings
+	for i := range hidden + open {
+		id := strconv.Itoa(4000 + i)
+		f.articles[id] = map[string]any{"id": id, "type": "article", "title": "Refund case", "body": "", "state": "published"}
+		if i < hidden {
+			f.audience[id] = "restricted"
+		}
 	}
-	_, warnings := search(10)
-	assert.Empty(t, warnings)
-	f.searchPages = 2
-	_, warnings = search(10)
-	require.Len(t, warnings, 1)
-	assert.Contains(t, warnings[0], "stopped early")
+}
+
+func TestSearchReadsOnToItsLimit(t *testing.T) {
+	for name, c := range map[string]struct {
+		hidden, open, want int
+		early              bool
+	}{
+		"nothing":                 {0, 0, 0, false},
+		"a few":                   {3, 8, 8, false},
+		"past the first page":     {60, 12, 10, false},
+		"fewer than the limit":    {60, 4, 4, false},
+		"beyond the last page":    {250, 12, 0, true},
+		"all hidden, and no more": {200, 0, 0, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.addArticles(c.hidden, c.open)
+			res, err := execute(t, f.source(), baseConfig(), toolSearchArticles, map[string]any{"query": "refund", "limit": 10}, "")
+			require.NoError(t, err)
+			assert.Equal(t, c.want, strings.Count(string(res.Output), "Refund case"))
+			if !c.early {
+				assert.Empty(t, res.Warnings)
+				return
+			}
+			require.Len(t, res.Warnings, 1)
+			assert.Contains(t, res.Warnings[0], "stopped early")
+		})
+	}
+	f := newFake(t)
+	res, err := execute(t, f.source(), baseConfig(), toolSearchArticles, map[string]any{"query": "nothing has these words"}, "")
+	require.NoError(t, err, "Intercom sends an empty list where the matches would be")
+	assert.JSONEq(t, `{"query": "nothing has these words", "articles": []}`, string(res.Output))
+}
+
+func TestDiscoverWarnsWhenNoArticleCarriesAnAudience(t *testing.T) {
+	old := log.Logger
+	t.Cleanup(func() { log.Logger = old })
+	for name, audience := range map[string]map[string]any{"none": nil, "one": {"202": "everyone"}} {
+		var out bytes.Buffer
+		log.Logger = zerolog.New(&out)
+		f := newFake(t)
+		f.audience = audience
+		_, err := f.source().Discover(t.Context(), baseConfig())
+		require.NoError(t, err)
+		assert.Equal(t, audience == nil, strings.Contains(out.String(), "says of no article who may see it"), name)
+	}
+}
+
+func TestTheSmallestPlanWithTheRestTurnedOff(t *testing.T) {
+	f := newFake(t)
+	config := baseConfig()
+	for _, part := range []string{"help_centers", "content", "owners", "tags", "conversation_attributes", "ticket_types"} {
+		config["include_"+part] = false
+	}
+	for _, path := range []string{"/articles", "/help_center/help_centers", "/help_center/collections", "/admins", "/tags", "/data_attributes", "/ticket_types"} {
+		f.fail[path] = http.StatusForbidden
+	}
+	res, err := f.source().Discover(t.Context(), config)
+	require.NoError(t, err)
+	assert.NotEmpty(t, res.Assets)
+	for _, a := range res.Assets {
+		assert.Equal(t, teamType, a.Type)
+	}
 }

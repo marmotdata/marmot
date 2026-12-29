@@ -23,8 +23,12 @@ const (
 	auBaseURL = "https://api.au.intercom.io"
 	// apiVersion pins the Intercom REST API version every request asks for, so a workspace's default version cannot change what the plugin reads.
 	apiVersion = "2.14"
-	// audienceVersion is the first version that says who may see an article. It is asked for only where articles are listed or searched, since it changes other answers too.
+	// audienceVersion is the first version that says who may see an article. It is asked for only where articles are listed, since it changes other answers too.
 	audienceVersion = "2.16"
+	// searchVersion is the first version whose article search takes a page and its size.
+	searchVersion = "2.17"
+	// maxArticlePages bounds how far an article search reads on.
+	maxArticlePages = 5
 	// pageSize is how many records one page of a paged list asks for.
 	pageSize = 50
 	// maxPages bounds one list, so a page count that never ends cannot keep a run going for ever.

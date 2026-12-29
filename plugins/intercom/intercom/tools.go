@@ -143,7 +143,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolSearchArticles,
 			Version:     1,
 			Title:       "Search help center articles",
-			Description: "Returns the published help center articles matching a query, best match first: title, link, collection and the start of the text. Article text is written by people.",
+			Description: "Returns the published help center articles matching a query, best match first: title, link, collection and the start of the text. Something may be missing: articles for a chosen audience are left out without a word. Article text is written by people.",
 			Targets:     []pluginsdk.TargetKind{kindArticle},
 			Params: []pluginsdk.ToolParam{
 				{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 200},

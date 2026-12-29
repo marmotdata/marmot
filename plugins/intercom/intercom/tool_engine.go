@@ -1,6 +1,7 @@
 package intercom
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -380,9 +381,7 @@ func (e *engine) createDraft(ctx context.Context, req pluginsdk.ToolRequest) (*p
 		return nil, fmt.Errorf("collection %s: %w", colID, ErrNotFound)
 	}
 	var found struct {
-		Data struct {
-			Articles []article `json:"articles"`
-		} `json:"data"`
+		Data foundArticles `json:"data"`
 	}
 	if err := e.c.get(ctx, "/articles/search", url.Values{"phrase": {title}, "state": {"all"}}, &found); err != nil {
 		return nil, err
@@ -522,41 +521,35 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if !ok {
 			limit = defaultSearchLimit
 		}
-		var found struct {
-			Data struct {
-				Articles []article `json:"articles"`
-			} `json:"data"`
-			Pages struct {
-				Page       int `json:"page"`
-				TotalPages int `json:"total_pages"`
-			} `json:"pages"`
-		}
-		if err := e.c.at(audienceVersion).get(ctx, "/articles/search", url.Values{"phrase": {req.StringParam("query")}, "state": {"published"}}, &found); err != nil {
-			if refused(err) {
-				return nil, fmt.Errorf("articles: %w", ErrNotFound)
-			}
-			return nil, err
-		}
 		hits := make([]articleHit, 0, limit)
-		for _, a := range found.Data.Articles {
-			if int64(len(hits)) == limit {
+		for page := 1; int64(len(hits)) < limit; page++ {
+			if page > maxArticlePages {
+				warnings = []string{"The search stopped early, so there may be more. Make the query narrower to see it."}
 				break
 			}
-			if a.ID == "" || a.State != "published" || a.restricted() {
-				continue
+			found, last, err := e.searchPage(ctx, req.StringParam("query"), page)
+			if err != nil {
+				return nil, err
 			}
-			snippet := firstNonEmpty(oneLine(str(a.Description)), oneLine(htmlToText(str(a.Body))))
-			hit := articleHit{ID: string(a.ID), Title: oneLine(a.Title), URL: str(a.URL), Snippet: capText(snippet, maxSnippet)}
-			if len(a.ParentIDs) == 1 {
-				hit.CollectionID = string(a.ParentIDs[0])
-			} else {
-				hit.CollectionIDs = a.ParentIDs
+			for _, a := range found {
+				if int64(len(hits)) == limit {
+					break
+				}
+				if a.ID == "" || a.State != "published" || a.restricted() {
+					continue
+				}
+				snippet := firstNonEmpty(oneLine(str(a.Description)), oneLine(htmlToText(str(a.Body))))
+				hit := articleHit{ID: string(a.ID), Title: oneLine(a.Title), URL: str(a.URL), Snippet: capText(snippet, maxSnippet)}
+				if len(a.ParentIDs) == 1 {
+					hit.CollectionID = string(a.ParentIDs[0])
+				} else {
+					hit.CollectionIDs = a.ParentIDs
+				}
+				hits = append(hits, hit)
 			}
-			hits = append(hits, hit)
-		}
-		// Intercom documents no way to ask for a search's next page.
-		if int64(len(hits)) < limit && found.Pages.TotalPages > max(found.Pages.Page, 1) {
-			warnings = []string{"The search stopped early, so there may be more. Make the query narrower to see it."}
+			if last {
+				break
+			}
 		}
 		target, kind = "articles", kindArticle
 		output = map[string]any{"query": req.StringParam("query"), "articles": hits}
@@ -578,6 +571,35 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		return nil, err
 	}
 	return &pluginsdk.ToolResult{Target: target, TargetKind: kind, Summary: "Read " + target, Output: raw, Warnings: warnings, Untrusted: true}, nil
+}
+
+// foundArticles is what a search found. With no match Intercom sends an empty list in place of the object.
+type foundArticles struct {
+	Articles []article `json:"articles"`
+}
+
+func (f *foundArticles) UnmarshalJSON(raw []byte) error {
+	if bytes.HasPrefix(raw, []byte("[")) {
+		return nil
+	}
+	type plain foundArticles
+	return json.Unmarshal(raw, (*plain)(f))
+}
+
+// searchPage reads one page of an article search and reports whether it is the last.
+func (e *engine) searchPage(ctx context.Context, query string, page int) ([]article, bool, error) {
+	var out struct {
+		Data  foundArticles `json:"data"`
+		Pages pages         `json:"pages"`
+	}
+	q := url.Values{"phrase": {query}, "state": {"published"}, "page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(pageSize)}}
+	if err := e.c.at(searchVersion).get(ctx, "/articles/search", q, &out); err != nil {
+		if refused(err) {
+			return nil, false, fmt.Errorf("articles: %w", ErrNotFound)
+		}
+		return nil, false, err
+	}
+	return out.Data.Articles, len(out.Data.Articles) == 0 || page >= out.Pages.TotalPages, nil
 }
 
 // conversationOut reduces a conversation to what get_conversation returns: people by display name only, bodies as capped plain text, and the most recent parts.

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,7 +27,7 @@ type call struct {
 	Body   map[string]any
 }
 
-// fakeIntercom serves a small Intercom workspace in the shapes of Intercom's published OpenAPI description (version 2.14, and 2.16 for the lists of articles): two pages of collections, nested collections, published and draft articles, teammates with email addresses the plugin must never read, and conversations for the tools and the trigger.
+// fakeIntercom serves a small Intercom workspace in the shapes of Intercom's published OpenAPI description (version 2.14, 2.16 for the list of articles and 2.17 for their search): two pages of collections, nested collections, published and draft articles, teammates with email addresses the plugin must never read, and conversations for the tools and the trigger.
 type fakeIntercom struct {
 	t   *testing.T
 	srv *httptest.Server
@@ -42,8 +43,6 @@ type fakeIntercom struct {
 	// audience and parents are what version 2.16 says of an article: who may see it, and its collections when not only the one in parent_id.
 	audience map[string]any
 	parents  map[string][]int
-	// searchPages is how many pages an article search says it has.
-	searchPages int
 	// search is what the conversation search returns, page by page.
 	search [][]map[string]any
 	nextID int
@@ -111,7 +110,7 @@ func (f *fakeIntercom) writes() []call {
 // articleAt is an article as a version of the API sends it.
 func (f *fakeIntercom) articleAt(version string, a map[string]any) map[string]any {
 	out := maps.Clone(a)
-	if version != "2.16" {
+	if version != "2.16" && version != "2.17" {
 		return out
 	}
 	id := a["id"].(string)
@@ -156,7 +155,7 @@ func (f *fakeIntercom) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	version := r.Header.Get("Intercom-Version")
-	if version != apiVersion && (version != "2.16" || !strings.HasPrefix(r.URL.Path, "/articles")) {
+	if version != apiVersion && (version != "2.16" || !strings.HasPrefix(r.URL.Path, "/articles") || r.URL.Path == "/articles/search") && (version != "2.17" || r.URL.Path != "/articles/search") {
 		f.reply(w, 400, map[string]any{"type": "error.list", "errors": []map[string]any{{"code": "intercom_version_invalid", "message": "bad version"}}})
 		return
 	}
@@ -233,12 +232,25 @@ func (f *fakeIntercom) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/articles/search":
 		var hits []map[string]any
 		phrase := strings.ToLower(q.Get("phrase"))
-		for _, a := range f.articles {
+		for _, id := range slices.Sorted(maps.Keys(f.articles)) {
+			a := f.articles[id]
 			if strings.Contains(strings.ToLower(a["title"].(string)), phrase) && (q.Get("state") == "all" || q.Get("state") == a["state"]) {
 				hits = append(hits, f.articleAt(version, a))
 			}
 		}
-		f.reply(w, 200, map[string]any{"type": "list", "total_count": len(hits), "data": map[string]any{"articles": hits, "highlights": []any{}}, "pages": map[string]any{"type": "pages", "page": 1, "total_pages": max(f.searchPages, 1), "per_page": 10}})
+		page, per := 1, 10
+		if n, err := strconv.Atoi(q.Get("page")); err == nil {
+			page = n
+		}
+		if n, err := strconv.Atoi(q.Get("per_page")); err == nil {
+			per = n
+		}
+		var data any = []any{}
+		if len(hits) > 0 {
+			from := min((page-1)*per, len(hits))
+			data = map[string]any{"articles": hits[from:min(from+per, len(hits))], "highlights": []any{}}
+		}
+		f.reply(w, 200, map[string]any{"type": "list", "total_count": len(hits), "data": data, "pages": map[string]any{"type": "pages", "page": page, "total_pages": max((len(hits)+per-1)/per, 1), "per_page": per}})
 	case strings.HasPrefix(path, "/help_center/collections/"):
 		id := strings.TrimPrefix(path, "/help_center/collections/")
 		if id != "101" && id != "100" {
