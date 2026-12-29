@@ -169,8 +169,8 @@ var (
 	ErrNotOurs = errors.New("not created by create_card")
 	// ErrState refuses a change the target's state does not allow, such as archiving an archived card.
 	ErrState = errors.New("not in a state that allows this")
-	// ErrNotFound is returned for a card, list or board the token cannot see.
-	ErrNotFound = errors.New("not found")
+	// ErrNotFound is returned for a card, list or board the token cannot see and, in the same words, for one on a private board, which discovery leaves out.
+	ErrNotFound = errors.New("not there to be read through Marmot")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.

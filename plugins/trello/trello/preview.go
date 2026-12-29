@@ -61,15 +61,16 @@ func (s *Source) FetchSampleData(ctx context.Context, rawConfig pluginsdk.RawCon
 	}
 
 	var bd board
+	missing := status.Errorf(codes.NotFound, "board %s: %s", boardID, ErrNotFound)
 	base := "/boards/" + pathID(boardID)
-	if err := c.get(ctx, base, url.Values{"fields": {"id,closed,idOrganization"}}, &bd); err != nil {
+	if err := c.get(ctx, base, url.Values{"fields": {"id,closed,idOrganization,prefs"}}, &bd); err != nil {
 		if s := statusOf(err); s == http.StatusNotFound || s == http.StatusUnauthorized {
-			return nil, nil, status.Errorf(codes.NotFound, "Trello has no board %s the token can see", boardID)
+			return nil, nil, missing
 		}
 		return nil, nil, fmt.Errorf("reading Trello board %s: %w", boardID, err)
 	}
-	if bd.ID != boardID {
-		return nil, nil, status.Errorf(codes.NotFound, "Trello has no board %s the token can see", boardID)
+	if bd.ID != boardID || !bd.shared() {
+		return nil, nil, missing
 	}
 	if ok, err := inScope(ctx, c, config.Workspaces, bd.IDOrganization); err != nil {
 		return nil, nil, err

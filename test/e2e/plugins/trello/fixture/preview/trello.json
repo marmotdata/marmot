@@ -16,7 +16,7 @@
         },
         "queryParameters": {
           "fields": {
-            "equalTo": "id,closed,idOrganization"
+            "equalTo": "id,closed,idOrganization,prefs"
           }
         }
       },
