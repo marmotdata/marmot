@@ -73,3 +73,14 @@ func TestPreviewRefusesWhenTheLinkedBoardsCannotBeRead(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, f.last("MarmotPreviewItems"))
 }
+
+func TestAMissingScopeIsNamed(t *testing.T) {
+	const named = "The connection may lack a permission: it needs workspaces:read"
+	f := newFake(t)
+	f.noScope = map[string]bool{"MarmotToolItem": true, "MarmotPreviewColumns": true}
+	_, err := f.source().PlanTool(t.Context(), toolsConfig, req(toolAddUpdate, map[string]any{"item_id": "5001", "body": "x"}, ""))
+	assert.Equal(t, "PermissionDenied", codeOf(err))
+	assert.ErrorContains(t, err, named)
+	_, _, err = f.source().FetchSampleData(t.Context(), pluginsdk.RawConfig{"token": testToken, "enable_preview": true}, boardAsset("2001", "1001"))
+	assert.ErrorContains(t, err, named)
+}

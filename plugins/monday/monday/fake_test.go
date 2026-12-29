@@ -40,6 +40,8 @@ type fake struct {
 	requests []recorded
 	// failOp answers this operation with a GraphQL error.
 	failOp map[string]string
+	// noScope answers this operation as one the token lacks workspaces:read for.
+	noScope map[string]bool
 	// budget answers this many requests with a complexity error before serving them.
 	budget int
 	// legacyBudget sends the complexity error in the older top-level form.
@@ -219,6 +221,10 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = w.Write([]byte(`{"errors":[{"message":"Complexity budget exhausted","extensions":{"code":"COMPLEXITY_BUDGET_EXHAUSTED","retry_in_seconds":7,"status_code":429}}],"account_id":1}`))
+		return
+	}
+	if f.noScope[op] {
+		_, _ = w.Write([]byte(`{"errors":[{"message":"Unauthorized field or type","path":["boards",0,"workspace"],"extensions":{"code":"missingRequiredPermissions","service":"workspaces","requiredScopes":["workspaces:read"]}}],"data":null}`))
 		return
 	}
 	if msg, ok := f.failOp[op]; ok {

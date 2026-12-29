@@ -173,6 +173,9 @@ func wireError(err error) error {
 	case errors.Is(err, ErrNotFound):
 		return status.Error(codes.NotFound, err.Error())
 	}
+	if e := (*apiError)(nil); errors.As(err, &e) && e.Code == missingPermissions {
+		return status.Error(codes.PermissionDenied, err.Error())
+	}
 	switch statusOf(err) {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return status.Error(codes.PermissionDenied, err.Error())
