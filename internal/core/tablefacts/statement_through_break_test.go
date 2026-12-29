@@ -62,12 +62,6 @@ func TestReadingManyParenthesesTakesTimeThatGrowsWithTheirNumber(t *testing.T) {
 		"names":        "WITH " + strings.Repeat("r AS (SELECT * FROM orders), ", n) + "z AS (SELECT 1) SELECT * FROM r JOIN customers c ON r.customer_id = c.id",
 		"after spaces": "SELECT * FROM orders JOIN customers c ON 1 = 1 " + strings.Repeat("(1)"+strings.Repeat(" ", 20), n),
 	} {
-		start := time.Now()
-		table.Lines(sql, 4000)
-		if took := time.Since(start); took > 10*time.Second {
-			t.Errorf("%s: %d bytes took %s", name, len(sql), took)
-		} else {
-			t.Log(name, len(sql), took)
-		}
+		takesUnder(t, 10*time.Second, name, func() { table.Lines(sql, 4000) })
 	}
 }

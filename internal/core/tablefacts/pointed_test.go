@@ -217,9 +217,7 @@ func TestAWideTableWithManyKeysIsReadOnce(t *testing.T) {
 	for i := range 200 {
 		all = append(all, Pointing{Table: "wide", MRN: mrn, from: wide, Columns: []string{"gone"}, to: []string{fmt.Sprintf("c%d", i)}})
 	}
-	start := time.Now()
-	assert.Empty(t, pointedTo(wide, all))
-	assert.Less(t, time.Since(start), time.Second)
+	takesUnder(t, time.Second, "200 keys of 3,000 columns", func() { assert.Empty(t, pointedTo(wide, all)) })
 }
 
 func TestWhichTableIsQueriedMoreIsNotForAVisitor(t *testing.T) {

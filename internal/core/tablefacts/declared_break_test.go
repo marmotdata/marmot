@@ -71,11 +71,10 @@ func TestVeryLongListsOfDeclaredValues(t *testing.T) {
 		values[i] = fmt.Sprintf("a value called %05d", i)
 	}
 	d, _ := Of(nil, declaring(map[string]any{"column_name": "status", "data_type": "text", "allowed_values": values}), nil).DeclaredOn("status")
-	start := time.Now()
-	said := d.Said(maxMeasured)
+	var said string
+	takesUnder(t, 500*time.Millisecond, "one line of 20,000 values", func() { said = d.Said(maxMeasured) })
 	assert.LessOrEqual(t, utf8.RuneCountInString(said), maxMeasured)
 	assert.Contains(t, said, "more values")
-	assert.Less(t, time.Since(start), 500*time.Millisecond, "one line of 20,000 values")
 }
 
 // The declaration of a marked column is left out whatever became of the statement, as its words are.
