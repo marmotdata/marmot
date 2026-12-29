@@ -15,6 +15,7 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -273,12 +274,12 @@ func (e *engine) readOpenTeams(ctx context.Context, teams []ref) error {
 		return err
 	}
 	for _, t := range asked {
-		e.openTeams[t.ID] = !access.hidden([]ref{t})
+		e.openTeams[t.ID] = access.public[t.ID]
 	}
 	return nil
 }
 
-// withoutPrivatePolicies takes from incidents the escalation policies that belong only to private teams. An incident on a service the settings name keeps its own.
+// withoutPrivatePolicies takes from incidents the escalation policies that belong only to private teams or whose teams could not be read. An incident on a service the settings name keeps its own.
 func (e *engine) withoutPrivatePolicies(ctx context.Context, incidents []*incident) error {
 	open := map[string]bool{}
 	for _, inc := range incidents {
@@ -295,8 +296,11 @@ func (e *engine) withoutPrivatePolicies(ctx context.Context, incidents []*incide
 			if err == nil && out.Policy.ID != "" {
 				ok, err = e.openTo(ctx, out.Policy.Teams)
 			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			if err != nil && !refused(err) {
-				return fmt.Errorf("reading who may see an escalation policy: %w", err)
+				log.Warn().Err(err).Str("escalation_policy", id).Msg("Could not read who may see an escalation policy, so incidents are shown without it")
 			}
 			open[id] = ok
 		}

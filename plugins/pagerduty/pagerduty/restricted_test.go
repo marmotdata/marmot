@@ -271,6 +271,21 @@ func TestTheSmallestPlanWithTheRestTurnedOff(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestAnIncidentIsReadWithoutAPolicyThatFails(t *testing.T) {
+	f := newFakeWithSecurity(t)
+	f.incidents["PINC002"]["escalation_policy"] = pdRef("PEP0001", "escalation_policy_reference", "The policy")
+	f.fail["/escalation_policies/PEP0001"] = http.StatusInternalServerError
+	for _, req := range []pluginsdk.ToolRequest{
+		toolReq(toolGetIncident, map[string]any{"incident_id": "PINC002"}),
+		toolReq(toolListOpenIncidents, map[string]any{"service_id": "PSVC002"}),
+	} {
+		res, err := newToolSource(f).ExecuteTool(t.Context(), toolConfig("PSVC001"), req)
+		require.NoError(t, err)
+		assert.Contains(t, string(res.Output), "PINC002")
+		assert.NotContains(t, string(res.Output), "The policy")
+	}
+}
+
 func TestReadsLeaveOutAPrivateTeamsEscalationPolicy(t *testing.T) {
 	for policy, stays := range map[string]bool{"PEP0009": false, "PEP0001": true} {
 		f := newFakeWithSecurity(t)
