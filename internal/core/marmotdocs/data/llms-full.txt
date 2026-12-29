@@ -16235,7 +16235,7 @@ ClickHouse Cloud and CockroachDB Cloud can bill by use. Marmot counts there as i
 
 Between counts, Marmot lets go of a DuckDB or SQLite file, so another program can write to it. When another program holds the file, the source isn't counted until the next pipeline run.
 
-A partitioned PostgreSQL table is checked as one table, and its partitions aren't checked on their own. ClickHouse tables that keep several versions of a row, such as those of ReplacingMergeTree, aren't checked.
+A partitioned PostgreSQL table is checked as one table, and its partitions aren't checked on their own. A PostgreSQL or TimescaleDB table isn't counted when row-level security applies to Marmot's login, since a count of the rows it sees would be wrong, or when its indexes, check constraints, partition key or statistics use a function that somebody made in the database, since the database would run that function as Marmot's login. Functions that came with PostgreSQL or an extension are fine. A table that somebody is changing at that moment, such as by adding an index, waits for the next run. Someone who owns a table with partitions or child tables and changes it at the right moment can still have a function of theirs run as Marmot's login, so give that login access only to what Marmot should read. ClickHouse tables that keep several versions of a row, such as those of ReplacingMergeTree, aren't checked.
 
 | Bound | Value |
 | --- | --- |
@@ -17765,7 +17765,7 @@ Marmot decides the audience, never the pipeline's settings. For a cloud it's the
 
 ### Ways a source uses it
 
-A plugin declares how its system takes the token, and the add source form offers **Marmot's identity** first wherever the plugin declares it:
+A plugin declares how its system takes the token, and the add source form offers **Marmot's identity** wherever the plugin declares it, for a database or a cloud service under **Other ways to sign in**:
 
 - **Your cloud swaps it for credentials.** Google Cloud, AWS and Azure exchange the token at their token service for a short-lived credential bound to the pipeline.
 - **Your cloud makes a database password with it.** On Amazon RDS, Cloud SQL and Azure, the cloud's credentials make a short-lived password for PostgreSQL, MySQL, MariaDB or SQL Server, sent over TLS.
