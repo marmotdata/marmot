@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -17,6 +18,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/marmotdata/marmot/internal/plugin"
 	pb "github.com/marmotdata/marmot/internal/pluginserve/proto"
 )
 
@@ -194,11 +196,18 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 		return nil
 	}
 
+	// A token is asked for only once the plugin is about to be called, so a call refused above or in the gate is given none.
+	var given callTokens
+	if p.mint != nil && pluginsdk.Federated(src.Config) {
+		ctx = plugin.WithIdentityMinter(ctx, given.minter(p.mint, q.Nonce))
+	}
+
 	if execute && claimsStanding(q.Approval) {
 		// Nobody looked at what this would change, so the plugin is asked first. Everything is checked again for the execute.
 		again := req
 		again.DryRun, again.Precondition = true, ""
 		plan, err := p.runner.PlanTool(ctx, src.PluginID, src.Config, again, check)
+		redact.also(given.all()...)
 		if refusal == nil {
 			refusal = sameTarget(approval, plan, err, redact)
 		}
@@ -214,6 +223,7 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 	} else {
 		output, err = p.runner.PlanTool(ctx, src.PluginID, src.Config, req, gate)
 	}
+	redact.also(given.all()...)
 	if !reached {
 		if refusal == nil {
 			// The plugin could not be started, does not act or has a manifest the SDK refuses: nothing ran, and Marmot is told so as a refusal.
@@ -222,6 +232,31 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 		return nil, p.refuse(op, q, digest, refusal)
 	}
 	return p.answerTool(op, q, redact, digest, output, redact.err(err), started, read, approval)
+}
+
+// callTokens are the tokens of Marmot's identity one call was given. They are kept apart from its redaction, which is made anew each time the plugin's manifest is checked.
+type callTokens struct {
+	mu     sync.Mutex
+	tokens []string
+}
+
+func (c *callTokens) minter(mint MintIdentityFunc, nonce []byte) pluginsdk.IdentityMinter {
+	return func(ctx context.Context, audience string) (string, error) {
+		token, err := mint(ctx, nonce, audience)
+		if err != nil {
+			return "", err
+		}
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.tokens = append(c.tokens, token)
+		return token, nil
+	}
+}
+
+func (c *callTokens) all() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.tokens)
 }
 
 // sameTarget refuses a standing approval unless the target the plugin has just named for the request is, byte for byte, the one it was given for.

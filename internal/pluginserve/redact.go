@@ -62,19 +62,23 @@ func credentialsOf(src LocalSource) (out []credential, ordinaryKeys []string) {
 			continue
 		}
 		seen[v] = true
-		c := credential{forms: formsOf(v), ordinary: plugin.IsOrdinaryWord(v), ordinaryInMRN: plugin.IsOrdinaryWord(strings.Trim(v, `/@"`))}
-		patterns := make([]string, 0, len(c.forms))
-		for _, f := range c.forms {
-			if c.ordinary || len(f) < minWithinWords {
-				patterns = append(patterns, plugin.WholeWordPattern(f).String())
-			} else {
-				patterns = append(patterns, regexp.QuoteMeta(f))
-			}
-		}
-		c.pattern = regexp.MustCompile(strings.Join(patterns, "|"))
-		out = append(out, c)
+		out = append(out, newCredential(v))
 	}
 	return out, ordinaryKeys
+}
+
+func newCredential(v string) credential {
+	c := credential{forms: formsOf(v), ordinary: plugin.IsOrdinaryWord(v), ordinaryInMRN: plugin.IsOrdinaryWord(strings.Trim(v, `/@"`))}
+	patterns := make([]string, 0, len(c.forms))
+	for _, f := range c.forms {
+		if c.ordinary || len(f) < minWithinWords {
+			patterns = append(patterns, plugin.WholeWordPattern(f).String())
+		} else {
+			patterns = append(patterns, regexp.QuoteMeta(f))
+		}
+	}
+	c.pattern = regexp.MustCompile(strings.Join(patterns, "|"))
+	return c
 }
 
 // minWithinWords is the length below which a credential is only looked for as a word of its own, as an everyday word always is: taking one out of other words, such as postgres out of postgresql, spells it out.
@@ -228,6 +232,18 @@ func (r *redaction) say(texts ...string) {
 			r.said[w] = true
 		}
 	}
+}
+
+// also takes out the tokens one call was given too. The source's credentials are shared by all of its calls, so they are copied before anything is added.
+func (r *redaction) also(tokens ...string) {
+	if len(tokens) == 0 {
+		return
+	}
+	r.credentials = slices.Clip(r.credentials)
+	for _, t := range tokens {
+		r.credentials = append(r.credentials, newCredential(t))
+	}
+	r.learn()
 }
 
 // show makes the words of what the answer shows as it is known, so that taking one out elsewhere does not point to it.

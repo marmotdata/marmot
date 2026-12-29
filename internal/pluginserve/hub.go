@@ -102,6 +102,9 @@ type Hub struct {
 	feedsMu  sync.Mutex
 	feeds    map[*TriggerFeed]struct{}
 
+	// inFlight has the tools sent on sessions held here and not answered yet.
+	inFlight inFlight
+
 	mu         sync.Mutex
 	sessions   map[string]*session
 	opened     uint64

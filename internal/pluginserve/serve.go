@@ -64,6 +64,9 @@ type Querier interface {
 // EnrolFunc sends an enrolment to Marmot's API with the process's ordinary Marmot credential.
 type EnrolFunc func(ctx context.Context, in EnrolInput) (*EnrolResult, error)
 
+// MintIdentityFunc asks Marmot for a token for audience, for the tool call it sent with nonce.
+type MintIdentityFunc func(ctx context.Context, nonce []byte, audience string) (string, error)
+
 // ServeOptions configures a serving process.
 type ServeOptions struct {
 	// Host is the Marmot host name, dialled on the enrolment's port when Marmot does not name an address.
@@ -83,6 +86,8 @@ type ServeOptions struct {
 	PluginTools PluginTools
 	// Watcher runs the triggers the policy names on local plugin processes. Triggers run only with AllowTools, like tools; implemented by plugin.ToolHost.
 	Watcher TriggerWatcher
+	// MintIdentity, when set, gets a token of Marmot's identity for the tool call Marmot sent with nonce, whose source signs in with one. Only the local runner sets it: a runner outside Marmot signs in with credentials of its own.
+	MintIdentity MintIdentityFunc
 	// SpentIn are earlier audit logs whose unexpired approvals stay spent, besides AuditLog's own, for a process that starts a new log now and then.
 	SpentIn []string
 	// ApprovedAfter, when set, refuses an approval any of whose approvers gave it before then. It is for a process whose earlier audit log is gone or damaged, so approvals from before could have been spent without a trace.
@@ -578,6 +583,7 @@ func connect(ctx context.Context, opts ServeOptions, process *processState, pinn
 		signer:       receiptSigner{key: key, leaf: certBlock.Bytes},
 		runner:       opts.PluginTools,
 		tools:        opts.AllowTools,
+		mint:         opts.MintIdentity,
 		spent:        process.spent,
 		triggers:     process.triggers,
 
@@ -608,6 +614,8 @@ type pluginService struct {
 	runner   PluginTools
 	// tools is --allow-tools.
 	tools bool
+	// mint is ServeOptions.MintIdentity.
+	mint MintIdentityFunc
 	// approvalKeys are the approval keys pinned from this connection's enrolment.
 	approvalKeys []*ecdsa.PublicKey
 	// spent is the process's record of approvals already used, shared by every connection, since a connection lasts only until the next renewal.

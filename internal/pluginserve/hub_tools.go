@@ -205,6 +205,7 @@ func (h *Hub) tool(ctx context.Context, fq *pb.ForwardedQuery, owner Owner, mayF
 			return false, notSent(err)
 		}
 		on = s
+		defer h.inFlight.add(fq)()
 		var to peer.Peer
 		if execute {
 			resp, err = s.client.ExecuteTool(ctx, signed, grpc.Peer(&to))
