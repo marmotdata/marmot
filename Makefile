@@ -178,6 +178,7 @@ verify-plugin:
 	cd plugins/$(P) && GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./...
 	GOWORK=off go test ./internal/plugin/install -run TestDeclarations
 	MARMOT_TEST_PLUGINS=$(P) GOWORK=off go test -count=1 ./internal/core/runs -run TestWhatIsRestrictedLater
+	@if [ -z "$$MARMOT_TEST_POSTGRES_DSN" ] && [ -f plugins/$(P)/$(P)/restricted_later_test.go ]; then echo "SKIPPED: that what is restricted later leaves the catalog. The check needs MARMOT_TEST_POSTGRES_DSN; see AGENTS.md"; fi
 
 # End-to-end suite (test/e2e): a throwaway Marmot built from this checkout, core journeys and plugin tests against real services, emulators and fakes. Run by hand before a release; never a PR check.
 E2E_RUN = cd test/e2e && GOWORK=off go run ./cmd/e2e
