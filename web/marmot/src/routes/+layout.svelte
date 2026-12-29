@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '#lib/icon-bundle.ts';
 	import '#lib/mm/index.ts';
+	import '#lib/plugins/marks.ts';
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import '../app.css';
 	import { page } from '$app/state';

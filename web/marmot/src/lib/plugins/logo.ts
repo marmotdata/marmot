@@ -6,7 +6,6 @@ import {
 } from '@marmotdata/icons';
 import { writable } from 'svelte/store';
 import { fetchApi } from '#lib/api.ts';
-import './marks.ts';
 
 // The one place that decides which mark stands for a plugin or a provider. The design system draws a mark for every source it knows; anything else, such as a plugin published under its author's name ("kelp-data/snowflake"), would render as an empty box, so it is given the icon its metadata names or else a neutral generic mark.
 
