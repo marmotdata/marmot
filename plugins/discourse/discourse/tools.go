@@ -142,7 +142,7 @@ var (
 	// ErrNotOurs is returned for a topic the tools did not create.
 	ErrNotOurs = errors.New("not created by this plugin's tools")
 	// ErrNotFound is returned for a category or topic the account cannot see and, in the same words, for one that discovery leaves out.
-	ErrNotFound = errors.New("not there to be read through Marmot")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Discourse, the connection may lack a permission: it needs an API key whose user may see the category")
 	// ErrBadInput is returned for parameters the tool cannot use.
 	ErrBadInput = errors.New("invalid input")
 )
@@ -654,7 +654,12 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 			Extract:  capText(extracts[t.ID], 300),
 		})
 	}
+	var warnings []string
+	if e.f.tagsRefused {
+		warnings = []string{"The topics' tags are left out, because the connection may not read which tags are for some groups only. It needs a staff account's API key, or include_tags turned off."}
+	}
 	return &pluginsdk.ToolResult{
+		Warnings:   warnings,
 		Target:     target,
 		TargetKind: kindTopic,
 		Summary:    fmt.Sprintf("Found %d topics in %s", len(hits), target),

@@ -34,10 +34,12 @@ type forum struct {
 	byID       map[int64]*category
 	tags       []tag
 	hiddenTags map[string]bool
-	tagGroups  []tagGroup
-	groups     []group
-	members    map[string][]string
-	topics     []*topic
+	// tagsRefused says whether the account may not read which tags are hidden.
+	tagsRefused bool
+	tagGroups   []tagGroup
+	groups      []group
+	members     map[string][]string
+	topics      []*topic
 	// leftOut counts what only some of the forum may see.
 	leftOut int
 }
@@ -206,6 +208,7 @@ func (f *forum) readableTags(ctx context.Context) (func([]string) []string, erro
 	}
 	err := f.readTagGroups(ctx)
 	if s := statusOf(err); s == http.StatusForbidden || s == http.StatusNotFound {
+		f.tagsRefused = true
 		return func([]string) []string { return nil }, nil
 	}
 	return f.shownTags, err

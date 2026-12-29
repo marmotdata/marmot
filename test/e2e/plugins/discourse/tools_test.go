@@ -149,14 +149,15 @@ func testTools(t *testing.T, a forumAPI, s seeded) {
 	for _, refused := range []struct {
 		tool   string
 		params map[string]any
+		want   string
 	}{
-		{"create_topic", map[string]any{"category": "engineering/runbooks", "title": "Not allowed in runbooks", "text": "Runbooks are not in tools.categories."}},
-		{"reply_to_topic", map[string]any{"topic_id": s.ids["PM"], "text": "Never posted to a private message."}},
-		{"set_topic_tags", map[string]any{"topic_id": s.ids["PLANNING"], "tags": "x"}},
+		{"create_topic", map[string]any{"category": "engineering/runbooks", "title": "Not allowed in runbooks", "text": "Runbooks are not in tools.categories."}, "PermissionDenied"},
+		{"reply_to_topic", map[string]any{"topic_id": s.ids["PM"], "text": "Never posted to a private message."}, "NotFound"},
+		{"set_topic_tags", map[string]any{"topic_id": s.ids["PLANNING"], "tags": "x"}, "NotFound"},
 	} {
 		a := call(t, binary, config, "plan", toolRequest(refused.tool, refused.params, ""))
-		if a.Code != "PermissionDenied" {
-			t.Errorf("%s %v answered %q (%s), want PermissionDenied", refused.tool, refused.params, a.Code, a.Error)
+		if a.Code != refused.want {
+			t.Errorf("%s %v answered %q (%s), want %s", refused.tool, refused.params, a.Code, a.Error, refused.want)
 		}
 	}
 

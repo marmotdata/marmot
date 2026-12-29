@@ -18,6 +18,7 @@ func sameRefusal(t *testing.T, hidden, absent error, hiddenID, absentID string) 
 	t.Helper()
 	require.Error(t, hidden)
 	require.Error(t, absent)
+	assert.ErrorContains(t, hidden, "the connection may lack a permission")
 	assert.Equal(t, codes.NotFound, code(hidden))
 	assert.Equal(t, strings.ReplaceAll(absent.Error(), absentID, "X"), strings.ReplaceAll(hidden.Error(), hiddenID, "X"))
 }
@@ -77,6 +78,7 @@ func TestToolsLeaveOutHiddenTags(t *testing.T) {
 	assert.Contains(t, string(res.Output), "Welcome")
 	assert.Contains(t, string(res.Output), "orders")
 	assert.NotContains(t, string(res.Output), "layoffs")
+	assert.Empty(t, res.Warnings)
 
 	_, err = s.PlanTool(t.Context(), f.toolConfig(), toolReq(toolSetTopicTags, map[string]any{"topic_id": int64(12), "tags": "x"}))
 	require.Error(t, err)
@@ -91,6 +93,8 @@ func TestToolsLeaveOutHiddenTags(t *testing.T) {
 	require.NoError(t, json.Unmarshal(res.Output, &out))
 	require.Len(t, out.Topics, 1)
 	assert.Empty(t, out.Topics[0].Tags)
+	require.Len(t, res.Warnings, 1)
+	assert.Contains(t, res.Warnings[0], "staff account's API key")
 }
 
 func TestTriggerLeavesOutHiddenTags(t *testing.T) {
