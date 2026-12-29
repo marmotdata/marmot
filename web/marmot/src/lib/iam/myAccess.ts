@@ -3,7 +3,7 @@ import { writable, derived, get } from 'svelte/store';
 import { browser } from '$app/env';
 import { auth } from '#lib/stores/auth.ts';
 import { userProfile } from '#lib/stores/user.ts';
-import { heldBy } from '#lib/iam/held.ts';
+import { dropTaken, heldBy } from '#lib/iam/held.ts';
 
 export interface MyAccess {
 	/** Whether the caller's access has been read; until then nothing is held. */
@@ -63,6 +63,12 @@ export function loadMyAccess(force = false): Promise<MyAccess> {
 userProfile.subscribe(() => {
 	if (loadedFor) loadMyAccess(true);
 });
+
+/** Another page opens. Until then the open one keeps what was taken away meanwhile, with whatever was typed in it. */
+export function pageOpens(): void {
+	dropTaken();
+	if (loadedFor) loadMyAccess(true);
+}
 
 /** Runs again for a component whose data depends on what the caller may do, when that changes while it is open. */
 export function onAccessChange(run: () => void): void {

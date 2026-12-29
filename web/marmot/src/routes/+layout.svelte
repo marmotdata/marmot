@@ -6,12 +6,13 @@
 	import '../app.css';
 	import { page } from '$app/state';
 	import { auth, isAnonymousMode } from '#lib/stores/auth.ts';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, goto, onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { browser } from '$app/env';
 	import { m } from '#lib/paraglide/messages.js';
 	import { settingsAttention, refreshSettingsAttention } from '#lib/settings/attention.ts';
-	import { myAccess, loadMyAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
+	import { myAccess, loadMyAccess, holdsAtRoot, pageOpens } from '#lib/iam/myAccess.ts';
+	import { settle } from '#lib/iam/held.ts';
 	import { refreshWaitingChanges, waitingChanges } from '#lib/changes/waiting.ts';
 	import { settingsGroups } from '#lib/settings/sections.ts';
 	import { locale } from '#lib/i18n/index.ts';
@@ -89,6 +90,11 @@
 		};
 	});
 
+	// Just before the next page is drawn, so it opens right and a leave that was called off has closed nothing
+	onNavigate(({ from, to }) => {
+		if (from?.url.pathname !== to?.url.pathname) pageOpens();
+	});
+
 	const path = $derived(page.url.pathname);
 	// Invitation links are opened by people who cannot sign in yet, so they get the bare sign-in layout too, and so does confirming it's you, which opens in a small window of its own, and a page someone outside was sent the link of
 	const bare = $derived(
@@ -106,8 +112,10 @@
 			if (document.visibilityState === 'visible') userProfile.refresh();
 		};
 		document.addEventListener('visibilitychange', onVisible);
+		document.addEventListener('input', settle, { once: true, capture: true });
 		return () => {
 			document.removeEventListener('visibilitychange', onVisible);
+			document.removeEventListener('input', settle, { capture: true });
 			notifications.stopPolling();
 		};
 	});

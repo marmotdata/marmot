@@ -37,7 +37,10 @@
 	}
 
 	onMount(load);
-	onAccessChange(load);
+	// Not once the form is there, which someone may be filling in
+	onAccessChange(() => {
+		if (!capabilities?.can?.create.allowed) load();
+	});
 </script>
 
 <svelte:head>

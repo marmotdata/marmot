@@ -2,7 +2,7 @@ import { writable } from 'svelte/store';
 import { browser } from '$app/env';
 import { fetchApi } from '#lib/api.ts';
 import { auth } from '#lib/stores/auth.ts';
-import { takeAnswer, type PersonAccess } from '#lib/iam/held.ts';
+import { settle, takeAccess, type PersonAccess } from '#lib/iam/held.ts';
 
 export interface UserProfile {
 	id: string;
@@ -19,7 +19,7 @@ export interface UserProfile {
 
 const CACHE_KEY = 'user-profile';
 // Coming back to the tab asks again at most this often
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 10_000;
 const PATIENCE_MS = 10_000;
 
 function readCache(): UserProfile | null {
@@ -36,7 +36,7 @@ function createUserProfileStore() {
 	// Seeded from the last known profile so a refresh shows the real name right
 	// away instead of a placeholder while /users/me is still in flight.
 	let current = readCache();
-	takeAnswer(current);
+	takeAccess(current, auth.getPayload());
 	const { subscribe, set } = writable<UserProfile | null>(current);
 	let request: Promise<UserProfile | null> | null = null;
 	let askedAt = 0;
@@ -46,7 +46,7 @@ function createUserProfileStore() {
 
 	function store(profile: UserProfile | null) {
 		current = profile;
-		takeAnswer(profile);
+		takeAccess(profile, auth.getPayload());
 		set(profile);
 		if (!browser) return;
 		if (profile) {
@@ -69,6 +69,7 @@ function createUserProfileStore() {
 			if (turn > answered) {
 				answered = turn;
 				store(profile);
+				settle();
 			}
 			return profile;
 		} catch {
@@ -103,8 +104,7 @@ function createUserProfileStore() {
 		const first = signedInWith === undefined;
 		signedInWith = token;
 		if (!first) request = null;
-		if (!current) return;
-		if (!token || auth.getCurrentUserId() !== current.id) store(null);
+		if (!token || auth.getCurrentUserId() !== current?.id) store(null);
 		else if (!first) store({ ...current, roles: undefined });
 	});
 

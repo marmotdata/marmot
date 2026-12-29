@@ -43,7 +43,7 @@
 	});
 	// Not once the form is there, which someone may be filling in
 	onAccessChange(() => {
-		if (!agent) load(agentId);
+		if (!agent?.can.change.allowed) load(agentId);
 	});
 
 	$effect(() => {

@@ -37,9 +37,10 @@ Object.assign(globalThis, {
 
 const { auth } = await import('./auth.ts');
 const { userProfile } = await import('./user.ts');
-const { myAccess, loadMyAccess } = await import('../iam/myAccess.ts');
+const { myAccess, loadMyAccess, pageOpens } = await import('../iam/myAccess.ts');
 
 const MINUTE = 60_000;
+const GAP = 10_000;
 let issued = 0;
 const token = (sub: string, roles: string[], permissions: string[] = []) =>
 	`h.${btoa(JSON.stringify({ sub, roles, permissions, jti: ++issued }))}.s`;
@@ -71,9 +72,9 @@ const settle = async () => {
 	for (let i = 0; i < 20; i++) await Promise.resolve();
 	await new Promise((done) => setImmediate(done));
 };
-/** The tab comes back to sight, a minute and more since the last time. */
+/** The tab comes back to sight, long enough since the last time. */
 async function comeBack() {
-	mock.timers.tick(MINUTE + 1);
+	mock.timers.tick(GAP + 1);
 	userProfile.refresh();
 	await settle();
 }
@@ -96,7 +97,7 @@ test('what the token said holds until the server has answered', () => {
 	assert.equal(auth.hasRole('user'), true);
 });
 
-test('a role given shows once the tab is back, and one taken away goes', async () => {
+test('a role given shows once the tab is back, and one taken away goes when another page opens', async () => {
 	says(person('ann', admin));
 	await comeBack();
 	assert.equal(canQuery(), true);
@@ -104,14 +105,24 @@ test('a role given shows once the tab is back, and one taken away goes', async (
 	assert.equal(get(myAccess).admin, true);
 	assert.ok(get(myAccess).root.has('assets:query'));
 
+	let told = 0;
+	const stop = myAccess.subscribe(() => told++);
 	says(person('ann', user));
 	await comeBack();
+	assert.equal(canQuery(), true, 'the open page keeps what it has');
+	assert.equal(get(myAccess).admin, true);
+	assert.equal(told, 1, 'and hears nothing of it');
+	auth.setToken(token('ann', ['user'], ['assets:view']));
+	assert.equal(canQuery(), true, 'also when they confirm who they are meanwhile');
+	stop();
+	pageOpens();
 	assert.equal(canQuery(), false);
 	assert.equal(auth.hasRole('admin'), false);
 	assert.equal(get(myAccess).admin, false);
 
 	says(person('ann', {}));
 	await comeBack();
+	pageOpens();
 	assert.equal(auth.hasPermission('assets', 'view'), false, 'no role at all is an answer too');
 });
 
@@ -146,7 +157,7 @@ test('a failed, refused or broken answer changes nothing and signs nobody out', 
 	assert.equal(asked, 6);
 });
 
-test('coming back often asks once a minute, and the last time is not forgotten', async () => {
+test('coming back often asks once in ten seconds, and the last time is not forgotten', async () => {
 	says(person('ann', user));
 	await comeBack();
 	says(person('ann', admin));
@@ -155,7 +166,7 @@ test('coming back often asks once a minute, and the last time is not forgotten',
 	await settle();
 	assert.equal(asked, 1);
 	assert.equal(canQuery(), false);
-	mock.timers.tick(MINUTE);
+	mock.timers.tick(GAP);
 	await settle();
 	assert.equal(asked, 2);
 	assert.equal(canQuery(), true);
@@ -169,6 +180,18 @@ test('a tab out of sight does not ask', async () => {
 	mock.timers.tick(MINUTE);
 	await settle();
 	assert.equal(asked, 1);
+});
+
+test('one role swapped for another gives the new one at once and keeps the old until another page opens', async () => {
+	says(person('ann', { user: ['assets:view'], writer: ['glossary:manage'] }));
+	await comeBack();
+	says(person('ann', { user: ['assets:view'], analyst: ['assets:query'] }));
+	await comeBack();
+	assert.equal(canQuery(), true);
+	assert.equal(auth.hasPermission('glossary', 'manage'), true);
+	pageOpens();
+	assert.equal(canQuery(), true);
+	assert.equal(auth.hasPermission('glossary', 'manage'), false);
 });
 
 test('signing out forgets it, also when an answer is still on its way', async () => {

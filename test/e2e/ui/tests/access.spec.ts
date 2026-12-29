@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
-import { api, call, createViewer, seed, signIn, type Viewer } from './fixtures';
+import { api, call, createViewer, seed, signIn, uniq, type Viewer } from './fixtures';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -18,7 +18,7 @@ test.afterEach(async () => {
 
 const setRoles = (roles: string[]) => call(ctx, 'PUT', `/api/v1/users/${viewer.id}`, { role_names: roles });
 
-// Playwright's tabs are always in sight, so the page is told that it went and came back, more than a minute later by its own clock.
+// Playwright's tabs are always in sight, so the page is told that it went and came back, more than ten seconds later by its own clock.
 async function look(page: Page, state: 'hidden' | 'visible'): Promise<void> {
 	await page.evaluate((s) => {
 		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s });
@@ -30,8 +30,22 @@ async function look(page: Page, state: 'hidden' | 'visible'): Promise<void> {
 async function awayWhile(page: Page, change: () => Promise<unknown>): Promise<void> {
 	await look(page, 'hidden');
 	await change();
-	await page.clock.fastForward('01:01');
+	await page.clock.fastForward('00:11');
 	await look(page, 'visible');
+}
+
+// Waits for the server's answer, so that what stays on the page has outlived it.
+async function takeAway(page: Page, left = 'user'): Promise<void> {
+	const answer = page.waitForResponse((r) => r.url().endsWith('/api/v1/users/me'));
+	await awayWhile(page, () => setRoles([left]));
+	expect(((await (await answer).json()) as { roles: { name: string }[] }).roles.map((r) => r.name)).toEqual([left]);
+}
+
+async function openAnew(page: Page, name: string): Promise<void> {
+	// The sidebar's links are slotted into its shadow DOM, so they are not found as descendants of its navigation.
+	await page.getByRole('link', { name: 'Glossary', exact: true }).first().click();
+	await expect(page).toHaveURL(/\/glossary/);
+	await page.getByRole('link', { name, exact: true }).first().click();
 }
 
 // Anything that reloads the page or signs in again loses the mark or changes the token.
@@ -42,7 +56,7 @@ const mark = (page: Page) =>
 	});
 const marked = (page: Page) => page.evaluate(() => ((window as any).sameDocument ? localStorage.getItem('jwt') : 'reloaded'));
 
-test('Query opens once an admin gives the role, and closes once it is taken away, in the same tab and sign-in', async ({ page }) => {
+test('Query opens once an admin gives the role, and once it is taken away it is closed when opened anew, in the same tab and sign-in', async ({ page }) => {
 	const noAccess = page.getByRole('heading', { name: "You don't have access to queries" });
 	const workspace = page.getByRole('heading', { name: /^(Connect a source to start querying|Turn on querying for a source)$/ }).or(page.getByRole('button', { name: 'Run', exact: true }));
 
@@ -56,7 +70,9 @@ test('Query opens once an admin gives the role, and closes once it is taken away
 	await expect(workspace.first()).toBeVisible();
 	await expect(noAccess).toHaveCount(0);
 
-	await awayWhile(page, () => setRoles(['user']));
+	await takeAway(page);
+	await expect(workspace.first()).toBeVisible();
+	await openAnew(page, 'Query');
 	await expect(noAccess).toBeVisible();
 	await expect(workspace).toHaveCount(0);
 	expect(await marked(page)).toBe(token);
@@ -91,5 +107,57 @@ test('what someone is typing stays when they are given more, and an answer that 
 		}
 	} finally {
 		await catalog.cleanup();
+	}
+});
+
+test('SQL being written stays when the role is taken away, and the page is closed when opened anew', async ({ page }) => {
+	const source = { id: 'e2e', name: 'e2e-source', plugin_id: 'postgresql', ingest_on_query: false, table_count: 0, queries_last_week: 0 };
+	await page.route('**/api/v1/query/sources?*', (route) => route.fulfill({ json: { sources: [source], total: 1 } }));
+	await setRoles(['admin']);
+	await page.clock.install();
+	await signIn(page, viewer.username, viewer.password, viewer.ownPassword);
+	await page.goto('/query');
+	const editor = page.locator('mm-sql-editor').getByRole('textbox');
+	await editor.click();
+	await editor.pressSequentially('select 42 as half_written');
+	const token = await mark(page);
+
+	await takeAway(page);
+	await expect(editor).toContainText('select 42 as half_written');
+	const refused = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/api/v1/query'));
+	await page.getByRole('button', { name: 'Run query' }).click();
+	expect((await refused).status(), 'the server refuses, not the page').toBe(403);
+	await awayWhile(page, async () => {});
+	await expect(editor).toContainText('select 42 as half_written');
+	expect(await marked(page)).toBe(token);
+
+	await openAnew(page, 'Query');
+	await expect(page.getByRole('heading', { name: "You don't have access to queries" })).toBeVisible();
+});
+
+test('an agent being drafted stays when the role is taken away, and the page is closed when opened anew', async ({ page }) => {
+	// The user role may keep agents, so what is left here is a role that may not.
+	const reader = uniq('reader');
+	const role = await call(ctx, 'POST', '/api/v1/roles', { name: reader, description: 'Reads the catalog', permission_keys: ['assets:view'] });
+	try {
+		await setRoles(['admin']);
+		await page.clock.install();
+		await signIn(page, viewer.username, viewer.password, viewer.ownPassword);
+		await page.goto('/agents/new');
+		const draft = page.getByRole('textbox', { name: 'What should this agent do?' });
+		await draft.fill('Every Monday, say which tables');
+		const token = await mark(page);
+
+		await takeAway(page, reader);
+		await awayWhile(page, async () => {});
+		await expect(draft).toHaveValue('Every Monday, say which tables');
+		expect(await marked(page)).toBe(token);
+
+		await page.reload();
+		await expect(page.getByRole('heading', { name: /^You don't have access/ })).toBeVisible();
+		await expect(draft).toHaveCount(0);
+	} finally {
+		await setRoles(['user']);
+		await ctx.fetch(`/api/v1/roles/${role.id}`, { method: 'DELETE' });
 	}
 });
