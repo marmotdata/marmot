@@ -31,6 +31,8 @@ type GlossaryTerm struct {
 	MRN string `json:"mrn,omitempty"`
 	// Source is the plugin that created the term when a community plugin did, and empty for every other term. Only that plugin's runs may rewrite the term.
 	Source string `json:"-"`
+	// Writers are the runs and people that describe the term. Only a search by Name fills them in.
+	Writers []string `json:"-"`
 	// Definition is what the last run wrote. On a term a person has
 	// worded themselves the read path serves UserDefinition here instead,
 	// so a caller always gets the wording the catalog stands behind.
@@ -103,7 +105,9 @@ type UpdateTermInput struct {
 }
 
 type SearchFilter struct {
-	Query        string   `json:"query,omitempty"`
+	Query string `json:"query,omitempty"`
+	// Name keeps only the terms of exactly this name, in any case, and has each come with its Writers.
+	Name         string   `json:"-"`
 	ParentTermID *string  `json:"parent_term_id,omitempty"`
 	OwnerIDs     []string `json:"owner_ids,omitempty"`
 	Limit        int      `json:"limit,omitempty" validate:"omitempty,gte=0,lte=100"`

@@ -31,18 +31,21 @@ const (
 	// assistantBudget is what a batch takes for Ask Marmot, whose model is given the first 16,000 characters of a result
 	assistantBudget = 15000
 	// cardEnd is left for a card's headings and next steps when the rest of it is shared out
-	cardEnd           = 500
-	docsBudget        = 9000
-	maxSchemaColumns  = 80
-	maxColumnComment  = 300
-	maxColumnKey      = 160
-	schemaBudget      = 9000
-	maxMetadataKeys   = 30
-	maxMetadataValue  = 200
-	maxLongMetadata   = 2000
-	longBudget        = 8000
-	maxQueryText      = 2000
-	maxListSummary    = 160
+	cardEnd          = 500
+	docsBudget       = 9000
+	maxSchemaColumns = 80
+	maxColumnComment = 300
+	maxColumnKey     = 160
+	schemaBudget     = 9000
+	maxMetadataKeys  = 30
+	maxMetadataValue = 200
+	maxLongMetadata  = 2000
+	longBudget       = 8000
+	maxQueryText     = 2000
+	maxListSummary   = 160
+	// Terms of one name told at once, and the characters their definitions share
+	maxMeanings       = 10
+	meaningsBudget    = 10000
 	maxQuotedTitle    = 80
 	maxLineageInCard  = 12
 	maxLineageInTrace = 60

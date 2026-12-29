@@ -826,20 +826,23 @@ func (tc *ToolContext) fetchOne(ctx context.Context, req *mcpsdk.CallToolRequest
 	}
 
 	// A name: an exact asset, term, product or team name, in that order, since assets are what people ask about most.
-	a, candidates, err := tc.findAsset(ctx, ref)
-	if err != nil {
-		return nil, nil, err
-	}
-	if a != nil {
-		return tc.assetItem(ctx, req, a, in), nil, nil
+	var candidates []*asset.Asset
+	if kindHint != kindTerm {
+		a, near, err := tc.findAsset(ctx, ref)
+		if err != nil {
+			return nil, nil, err
+		}
+		if a != nil {
+			return tc.assetItem(ctx, req, a, in), nil, nil
+		}
+		candidates = near
 	}
 	if tc.glossaryService != nil {
-		if res, err := tc.glossaryService.Search(ctx, glossary.SearchFilter{Query: ref, Limit: 10}); err == nil {
-			for _, t := range res.Terms {
-				if strings.EqualFold(t.Name, ref) {
-					return tc.termItem(ctx, t), nil, nil
-				}
-			}
+		switch terms, total, err := tc.termsNamed(ctx, ref); {
+		case err == nil && len(terms) > 1:
+			return &FetchedItem{ID: kindTerm + ":" + ref, Kind: kindTerm, Title: oneLine(terms[0].Name), Text: tc.meanings(ctx, terms, total)}, nil, nil
+		case err == nil && len(terms) == 1:
+			return tc.termItem(ctx, terms[0]), nil, nil
 		}
 	}
 	if tc.dataProductService != nil {

@@ -419,6 +419,12 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter) (*
 		argCount += 2
 	}
 
+	if filter.Name != "" {
+		conditions = append(conditions, fmt.Sprintf("lower(name) = lower($%d)", argCount))
+		args = append(args, filter.Name)
+		argCount++
+	}
+
 	if filter.ParentTermID != nil {
 		if *filter.ParentTermID == "" {
 			conditions = append(conditions, "parent_term_id IS NULL")
@@ -451,7 +457,7 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter) (*
 	query := fmt.Sprintf(`SELECT %s
 		FROM glossary_terms
 		%s
-		ORDER BY name ASC
+		ORDER BY name ASC, created_at, id
 		LIMIT $%d OFFSET $%d`, termColumns, where, argCount, argCount+1)
 
 	args = append(args, filter.Limit, filter.Offset)
@@ -484,6 +490,12 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter) (*
 	if err := rows.Err(); err != nil {
 		r.recorder.RecordDBQuery(ctx, "glossary_search", time.Since(start), false)
 		return nil, fmt.Errorf("iterating search results: %w", err)
+	}
+	if filter.Name != "" {
+		if err := r.loadWriters(ctx, terms); err != nil {
+			r.recorder.RecordDBQuery(ctx, "glossary_search", time.Since(start), false)
+			return nil, err
+		}
 	}
 
 	r.recorder.RecordDBQuery(ctx, "glossary_search", time.Since(start), true)

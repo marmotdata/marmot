@@ -1303,39 +1303,83 @@ func (tc *ToolContext) lookupTerm(ctx context.Context, _ *mcpsdk.CallToolRequest
 	return tc.searchTerms(ctx, args)
 }
 
-// getTerm accepts a term ID or an exact name, since agents usually know the name.
-func (tc *ToolContext) getTerm(ctx context.Context, ref string, args LookupTermInput) (*mcpsdk.CallToolResult, any, error) {
-	var term *glossary.GlossaryTerm
-	if _, err := uuid.Parse(ref); err == nil {
-		t, err := tc.glossaryService.Get(ctx, ref)
-		if err != nil && !errors.Is(err, glossary.ErrTermNotFound) {
-			log.Warn().Err(err).Msg("MCP lookup_term get failed")
-			return unavailable("read that term"), nil, nil
-		}
-		term = t
-	} else {
-		res, err := tc.glossaryService.Search(ctx, glossary.SearchFilter{Query: ref, Limit: 10})
-		if err != nil {
-			log.Warn().Err(err).Msg("MCP lookup_term search failed")
-			return unavailable("search the glossary"), nil, nil
-		}
-		for _, t := range res.Terms {
-			if strings.EqualFold(t.Name, ref) {
-				term = t
-				break
-			}
-		}
+// termsNamed are the first maxMeanings glossary terms of exactly this name, and how many there are. Two teams may each have their own.
+func (tc *ToolContext) termsNamed(ctx context.Context, name string) ([]*glossary.GlossaryTerm, int, error) {
+	if name == "" {
+		return nil, 0, nil
 	}
-	if term == nil {
-		return toolError(codeNotFound, fmt.Sprintf("No glossary term %q.", ref), step{"search terms by words", "lookup_term", map[string]any{"query": ref}}), nil, nil
+	res, err := tc.glossaryService.Search(ctx, glossary.SearchFilter{Name: name, Limit: maxMeanings})
+	if err != nil {
+		return nil, 0, err
 	}
-	tc.recordLookup(ctx, lookups.CategoryGlossaryTerm)
-	limit, offset := pageBounds(args.Limit, args.Offset, 25, 100)
+	return res.Terms, res.Total, nil
+}
 
+// meanings are several terms of one name, each with what tells it from the others.
+func (tc *ToolContext) meanings(ctx context.Context, terms []*glossary.GlossaryTerm, total int) string {
+	tc.recordLookup(ctx, lookups.CategoryGlossaryTerm)
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s (glossary term)\nid: %s", oneLine(term.Name), term.ID)
+	fmt.Fprintf(&b, "%d glossary terms are called %s", total, named(terms[0].Name))
+	if total > len(terms) {
+		fmt.Fprintf(&b, "; the first %d are here", len(terms))
+	}
+	b.WriteString(". Give each meaning and whose it is; don't pick one.")
+	for _, t := range terms {
+		b.WriteString("\n\n")
+		tc.writeTermHead(&b, t)
+		if from := termSources(t); from != "" {
+			b.WriteString("\nSource: " + from)
+		}
+		if under := tc.termPath(ctx, t.ID); under != "" {
+			b.WriteString("\nUnder: " + under)
+		}
+		b.WriteString("\n\nDefinition:\n" + quoted(truncate(t.Definition, meaningsBudget/len(terms))))
+	}
+	next := []step{{"one in full, with its linked assets", "fetch", map[string]any{"id": terms[0].ID}}}
+	if total > len(terms) {
+		next = append(next, step{"the others", "search", map[string]any{"query": terms[0].Name, "kinds": []string{kindTerm}}})
+	}
+	writeNext(&b, next...)
+	return b.String()
+}
+
+// termSources says where a term's words come from: the plugins whose runs describe it, and people.
+func termSources(t *glossary.GlossaryTerm) string {
+	var from []string
+	add := func(s string) {
+		if s = oneLine(s); s != "" && !slices.Contains(from, s) {
+			from = append(from, s)
+		}
+	}
+	byHand := t.CreatedBy != nil
+	for _, w := range t.Writers {
+		add(asset.WriterSource(w))
+		byHand = byHand || w == glossary.ManualWriter
+	}
+	if byHand {
+		add("written in Marmot")
+	}
+	return strings.Join(from, ", ")
+}
+
+// termPath is what a term is under, from the top.
+func (tc *ToolContext) termPath(ctx context.Context, id string) string {
+	ancestors, err := tc.glossaryService.GetAncestors(ctx, id)
+	if err != nil {
+		return ""
+	}
+	names := make([]string, len(ancestors))
+	for i, t := range ancestors {
+		names[i] = oneLine(t.Name)
+	}
+	return strings.Join(names, " > ")
+}
+
+// writeTermHead writes what a term is, who can be asked about it and when it last changed.
+func (tc *ToolContext) writeTermHead(b *strings.Builder, term *glossary.GlossaryTerm) {
+	fmt.Fprintf(b, "# %s (glossary term)\nid: %s", oneLine(term.Name), term.ID)
 	if u := termURL(tc.rootURL, term.ID); u != "" {
-		fmt.Fprintf(&b, "\nurl: %s", u)
+		fmt.Fprintf(b, "\nurl: %s", u)
 	}
 	if owners := ownership.ToAsk(term.Owners, func(o glossary.Owner) bool { return o.Closed }); len(owners) > 0 {
 		names := make([]string, len(owners))
@@ -1349,16 +1393,45 @@ func (tc *ToolContext) getTerm(ctx context.Context, ref string, args LookupTermI
 	if u := updatedText(term.UpdatedAt); u != "" {
 		b.WriteString("\nUpdated: " + u)
 	}
+}
+
+// getTerm accepts a term ID or an exact name, since agents usually know the name. Several terms of the name are all told.
+func (tc *ToolContext) getTerm(ctx context.Context, ref string, args LookupTermInput) (*mcpsdk.CallToolResult, any, error) {
+	var term *glossary.GlossaryTerm
+	if _, err := uuid.Parse(ref); err == nil {
+		t, err := tc.glossaryService.Get(ctx, ref)
+		if err != nil && !errors.Is(err, glossary.ErrTermNotFound) {
+			log.Warn().Err(err).Msg("MCP lookup_term get failed")
+			return unavailable("read that term"), nil, nil
+		}
+		term = t
+	} else {
+		terms, total, err := tc.termsNamed(ctx, ref)
+		if err != nil {
+			log.Warn().Err(err).Msg("MCP lookup_term search failed")
+			return unavailable("search the glossary"), nil, nil
+		}
+		if len(terms) > 1 {
+			return textResult(tc.meanings(ctx, terms, total)), nil, nil
+		}
+		if len(terms) == 1 {
+			term = terms[0]
+		}
+	}
+	if term == nil {
+		return toolError(codeNotFound, fmt.Sprintf("No glossary term %q.", ref), step{"search terms by words", "lookup_term", map[string]any{"query": ref}}), nil, nil
+	}
+	tc.recordLookup(ctx, lookups.CategoryGlossaryTerm)
+	limit, offset := pageBounds(args.Limit, args.Offset, 25, 100)
+
+	var b strings.Builder
+	tc.writeTermHead(&b, term)
 	b.WriteString("\n\nDefinition:\n" + quoted(term.Definition))
 	if term.Description != nil && strings.TrimSpace(*term.Description) != "" {
 		b.WriteString("\n\n" + quoted(truncate(*term.Description, 4000)))
 	}
-	if ancestors, err := tc.glossaryService.GetAncestors(ctx, term.ID); err == nil && len(ancestors) > 0 {
-		names := make([]string, len(ancestors))
-		for i, t := range ancestors {
-			names[i] = oneLine(t.Name)
-		}
-		b.WriteString("\n\nUnder: " + strings.Join(names, " > "))
+	if under := tc.termPath(ctx, term.ID); under != "" {
+		b.WriteString("\n\nUnder: " + under)
 	}
 	if children, err := tc.glossaryService.GetChildren(ctx, term.ID); err == nil && len(children) > 0 {
 		b.WriteString("\n\nNarrower terms:")
