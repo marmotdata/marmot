@@ -50,10 +50,14 @@
 	let usernameInput = $state<MmTextField>();
 	let newPasswordInput = $state<MmTextField>();
 
+	// The first administrator has no password yet. Where single sign-on lets people in without it, they come here and not to the setup page
+	let notSetUp = $state(false);
+
 	// The OAuth callback sends people here with ?error when the identity provider sign-in failed; the text is fixed so the URL cannot put words on the page
 	const ssoFailed = page.url.searchParams.has('error');
 
 	onMount(async () => {
+		void checkSetup();
 		if (page.url.searchParams.has('oauth_pending')) {
 			await loadPendingConsent();
 		}
@@ -62,6 +66,15 @@
 			usernameInput?.focus();
 		}
 	});
+
+	async function checkSetup() {
+		try {
+			const response = await fetch('/api/v1/ui/config');
+			if (response.ok) notSetUp = !!(await response.json()).setup_command;
+		} catch {
+			// The form stands without it
+		}
+	}
 
 	async function loadPendingConsent() {
 		const token = auth.getToken();
@@ -376,6 +389,14 @@
 			</mm-callout>
 		{/if}
 		<OAuthButtons />
+		{#if notSetUp}
+			<mm-callout tone="info" heading={m.login_not_set_up_heading()}>
+				{m.login_not_set_up_body()}
+				<mm-button slot="actions" size="sm" href={resolve('/setup')}>
+					{m.login_not_set_up_button()}
+				</mm-button>
+			</mm-callout>
+		{/if}
 		<form class="mm-stack fields" onsubmit={handleSubmit}>
 			{#if error}
 				<mm-callout tone="danger" compact urgent>{error}</mm-callout>
@@ -402,7 +423,9 @@
 				{m.login_signin_button()}
 			</mm-button>
 		</form>
-		<mm-text variant="caption" tone="secondary" block>{m.login_forgotten_password()}</mm-text>
+		{#if !notSetUp}
+			<mm-text variant="caption" tone="secondary" block>{m.login_forgotten_password()}</mm-text>
+		{/if}
 	{/if}
 </AuthSheet>
 

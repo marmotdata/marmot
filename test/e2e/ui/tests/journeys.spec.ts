@@ -105,6 +105,27 @@ test('a tag its source sends stays off once taken off on the page, until somebod
 	}
 });
 
+// What a new Marmot answers when single sign-on lets people in before the first administrator has a password.
+test('a Marmot nobody has set up says so beside single sign-on', async ({ browser }) => {
+	const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+	const page = await context.newPage();
+	await page.route('**/auth-providers', (route) =>
+		route.fulfill({ json: { enabled_providers: ['generic_oidc'], provider_names: { generic_oidc: 'Pocket ID' } } })
+	);
+	await page.route('**/api/v1/ui/config', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, json: { ...(await response.json()), setup_command: 'the way to run setup-link' } });
+	});
+	await page.goto('/login');
+	await expect(page.getByRole('button', { name: 'Continue with Pocket ID' })).toBeVisible();
+	await expect(page.getByText("The admin password isn't set yet")).toBeVisible();
+	await expect(page.getByText('Forgotten your password?')).toHaveCount(0);
+	await checkA11y(page, '/login before setup');
+	await page.getByRole('link', { name: 'Get your setup link' }).click();
+	await expect(page.getByText('the way to run setup-link')).toBeVisible();
+	await context.close();
+});
+
 test('on a phone the results come before the filters, which one button opens', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto(`/discover?q=${encodeURIComponent(cat.word)}`);
