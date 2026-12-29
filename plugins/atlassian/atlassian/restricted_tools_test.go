@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,6 +26,9 @@ func sameRefusalAs(t *testing.T, want codes.Code, limited, absent error, limited
 	t.Helper()
 	require.Error(t, limited)
 	require.Error(t, absent)
+	if want == codes.NotFound {
+		assert.ErrorContains(t, limited, "the connection may lack a permission")
+	}
 	assert.Equal(t, want, code(limited))
 	assert.Equal(t, code(absent), code(limited))
 	assert.Equal(t, strings.ReplaceAll(absent.Error(), absentID, "X"), strings.ReplaceAll(limited.Error(), limitedID, "X"))
@@ -267,10 +272,16 @@ func TestOnlyTheRunThatCreatedALimitedIssueMayTakeItBack(t *testing.T) {
 	other.Origin = "task_run:ffffffff-5d2b-4d8e-9a43-0c7f1d2b3a10"
 	_, err := plan(t, f, nil, other)
 	assert.Equal(t, codes.NotFound, code(err))
-	for tool, params := range map[string]map[string]any{toolAddComment: {"text": "x"}, toolAddLabel: {"label": "x"}} {
+	_, err = plan(t, f, nil, request(toolAddLabel, map[string]any{"issue_key": key, "label": "x"}))
+	assert.Equal(t, codes.NotFound, code(err), "only what finishes or takes back the run's own issue")
+	for tool, params := range map[string]map[string]any{toolAddComment: {"text": "x"}, toolTransitionIssue: {"to_status": "In Progress"}} {
 		params["issue_key"] = key
-		_, err = plan(t, f, nil, request(tool, params))
+		theirs := request(tool, params)
+		theirs.Origin = other.Origin
+		_, err = plan(t, f, nil, theirs)
 		assert.Equal(t, codes.NotFound, code(err), tool)
+		_, err = plan(t, f, nil, request(tool, params))
+		assert.NoError(t, err, tool)
 	}
 	_, err = execute(t, f, nil, request(toolGetIssue, map[string]any{"issue_key": key}))
 	assert.Equal(t, codes.NotFound, code(err))
@@ -288,6 +299,148 @@ func TestARefusedDeleteDoesNotCountComments(t *testing.T) {
 		return err.Error()
 	}
 	assert.Equal(t, refusal(0, 1), refusal(3, 1))
+}
+
+// treeOfHits makes a search find n pages, each at the bottom of a tree of its own.
+func treeOfHits(f *toolFake, n, above int) {
+	f.pages["7000"] = &fakePage{ID: "7000", SpaceID: "1001", Title: "Home", Status: "current"}
+	for i := range n {
+		parent := "7000"
+		for d := range above + 1 {
+			id := fmt.Sprint(20000 + 10*i + d)
+			f.pages[id] = &fakePage{ID: id, SpaceID: "1001", Title: id, Status: "current", ParentID: parent}
+			parent = id
+		}
+		f.pageHits = append(f.pageHits, contentHit("page", parent, "Hit "+parent))
+	}
+}
+
+type found struct {
+	Results []struct{ ID string }
+}
+
+func searchFor(t *testing.T, f *toolFake, limit int) (found, []string) {
+	t.Helper()
+	res, err := execute(t, f, nil, request(toolSearchPages, map[string]any{"cql": "text ~ x", "limit": limit}))
+	require.NoError(t, err)
+	var out found
+	require.NoError(t, json.Unmarshal(res.Output, &out))
+	return out, res.Warnings
+}
+
+func TestAPageSearchMakesFewRequestsAFewAtATime(t *testing.T) {
+	f := newToolFake(t)
+	treeOfHits(f, 100, 2)
+	var mu sync.Mutex
+	calls, now, most := 0, 0, 0
+	next := f.srv.Config.Handler
+	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls++
+		now++
+		most = max(most, now)
+		mu.Unlock()
+		time.Sleep(2 * time.Millisecond)
+		next.ServeHTTP(w, r)
+		mu.Lock()
+		now--
+		mu.Unlock()
+	})
+	out, warnings := searchFor(t, f, 10)
+	assert.Len(t, out.Results, 10)
+	assert.Empty(t, warnings)
+	// The search, a list of pages for each of the four levels, and one request for each of the 31 pages in them.
+	assert.LessOrEqual(t, calls, 1+4+31)
+	assert.LessOrEqual(t, most, 4)
+}
+
+func TestAPageSearchStopsAtItsBoundAndSaysSo(t *testing.T) {
+	f := newToolFake(t)
+	treeOfHits(f, 200, 0)
+	f.states = map[string]string{}
+	for id := range f.pages {
+		if strings.HasPrefix(id, "2") {
+			f.states["pages/"+id] = "VIEW_RESTRICTED"
+		}
+	}
+	out, warnings := searchFor(t, f, 5)
+	assert.Empty(t, out.Results)
+	require.Len(t, warnings, 1)
+	assert.Contains(t, warnings[0], "stopped early")
+
+	f = newToolFake(t)
+	for i := range 700 {
+		is := limitedHit(fmt.Sprintf("ENG-%d", 20+i))
+		f.searchIssues = append(f.searchIssues, is)
+	}
+	res, err := execute(t, f, nil, request(toolSearchIssues, map[string]any{"jql": "text ~ x"}))
+	require.NoError(t, err)
+	require.Len(t, res.Warnings, 1)
+	assert.Contains(t, res.Warnings[0], "stopped early")
+}
+
+func TestALookupThatFailsLeavesOutItsHitOnly(t *testing.T) {
+	f := newToolFake(t)
+	treeOfHits(f, 5, 0)
+	next := f.srv.Config.Handler
+	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/wiki/api/v2/pages/20020/restriction-state" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+	out, warnings := searchFor(t, f, 10)
+	assert.Len(t, out.Results, 4)
+	require.Len(t, warnings, 1)
+	assert.Contains(t, warnings[0], "Try again later")
+	assert.NotContains(t, warnings[0], "20020")
+}
+
+func TestASearchThatIsRefusedEverythingSaysSoSoon(t *testing.T) {
+	f := newToolFake(t)
+	treeOfHits(f, 100, 0)
+	calls := 0
+	var mu sync.Mutex
+	next := f.srv.Config.Handler
+	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		if strings.HasPrefix(r.URL.Path, "/wiki/api/v2/") {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+	out, warnings := searchFor(t, f, 10)
+	assert.Empty(t, out.Results)
+	require.Len(t, warnings, 1)
+	assert.Contains(t, warnings[0], "read:page:confluence and read:space:confluence")
+	assert.Less(t, calls, 25)
+}
+
+func TestASearchNamesTheScopeForFolders(t *testing.T) {
+	f := newToolFake(t)
+	f.pages["7010"] = &fakePage{ID: "7010", SpaceID: "1001", Title: "In a folder", Status: "current"}
+	f.parents = map[string][2]string{"7010": {"folder", "6000"}}
+	f.pageHits = []any{contentHit("page", "7010", "In a folder"), contentHit("page", "7001", "Runbook")}
+	next := f.srv.Config.Handler
+	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/wiki/api/v2/folders/"):
+			w.WriteHeader(http.StatusUnauthorized)
+		case r.URL.Path == "/wiki/api/v2/spaces" && r.URL.Query().Get("limit") == "1":
+			_, _ = w.Write([]byte(`{"results":[]}`))
+		default:
+			next.ServeHTTP(w, r)
+		}
+	})
+	out, warnings := searchFor(t, f, 10)
+	assert.Len(t, out.Results, 1)
+	require.Len(t, warnings, 1)
+	assert.Contains(t, warnings[0], "read:folder:confluence")
+	assert.NotContains(t, warnings[0], "read:page:confluence")
 }
 
 func TestASearchSaysThatTheTokenMayNotReadRestrictions(t *testing.T) {
@@ -310,7 +463,7 @@ func TestASearchSaysThatTheTokenMayNotReadRestrictions(t *testing.T) {
 		return res.Warnings
 	}
 	require.Len(t, search(), 1)
-	assert.Contains(t, search()[0], "may not read who can view")
+	assert.Contains(t, search()[0], "read:page:confluence")
 	refuse = false
 	f.states = map[string]string{"pages/7001": "VIEW_RESTRICTED"}
 	assert.Empty(t, search(), "a search that finds only hidden pages says nothing of them")

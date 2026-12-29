@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
@@ -20,6 +22,11 @@ const (
 	// issuesPerSearch and hitsPerSearch are how many a search asks for at once, whatever limit it was given: a page as long as the limit would show how many hidden hits stand before an open one.
 	issuesPerSearch = 100
 	hitsPerSearch   = 25
+	// searchReaders, maxSearchReads and maxSearchTime bound what a page search spends on telling who may view its hits.
+	searchReaders  = 4
+	maxSearchReads = 250
+	maxSearchTime  = 30 * time.Second
+	stoppedEarly   = "The search stopped early, so there may be more. Make the query narrower to see it."
 )
 
 // read answers a read tool. Summaries, descriptions, comments, titles and excerpts are written by people, so the output is marked untrusted.
@@ -37,7 +44,7 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		output, err = e.getIssue(ctx, req)
 	case toolSearchIssues:
 		target, kind = "jira", kindIssue
-		output, err = e.searchIssues(ctx, req)
+		output, warnings, err = e.searchIssues(ctx, req)
 	case toolSearchPages:
 		target, kind = "confluence", kindPage
 		output, warnings, err = e.searchPages(ctx, req)
@@ -135,13 +142,13 @@ func (e *engine) comments(ctx context.Context, key string, n int64) ([]map[strin
 	return comments, nil
 }
 
-func (e *engine) searchIssues(ctx context.Context, req pluginsdk.ToolRequest) (any, error) {
+func (e *engine) searchIssues(ctx context.Context, req pluginsdk.ToolRequest) (any, []string, error) {
 	if len(e.tools.JiraProjects) == 0 {
-		return nil, fmt.Errorf("every Jira project is %w: allow some in tools.jira_projects", ErrOutOfScope)
+		return nil, nil, fmt.Errorf("every Jira project is %w: allow some in tools.jira_projects", ErrOutOfScope)
 	}
 	jql, err := boundQuery("project in ("+quoteList(e.tools.JiraProjects)+")", req.StringParam("jql"), "ORDER BY updated DESC")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	limit, ok := req.IntParam("limit")
 	if !ok {
@@ -149,23 +156,19 @@ func (e *engine) searchIssues(ctx context.Context, req pluginsdk.ToolRequest) (a
 	}
 	q := url.Values{"jql": {jql}, "maxResults": {strconv.Itoa(issuesPerSearch)}, "fields": {"summary,status,issuetype,priority,assignee,updated,project," + issueLimitFields}}
 	issues := []map[string]any{}
-	for range maxSearchPages {
+	var warnings []string
+	for page := 1; ; page++ {
 		var out struct {
 			Issues        []toolIssue `json:"issues"`
 			NextPageToken string      `json:"nextPageToken"`
 		}
 		if err := e.c.get(ctx, e.c.jira, "/rest/api/3/search/jql", q, &out); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		limited := false
 		for i := range out.Issues {
 			is := &out.Issues[i]
-			if is.Fields.limited() {
-				limited = true
-				continue
-			}
 			// The bound is Jira's to enforce; this keeps an issue outside it out of the answer whatever Jira returns.
-			if !e.tools.projectAllowed(is.projectKey()) || int64(len(issues)) == limit {
+			if is.Fields.limited() || !e.tools.projectAllowed(is.projectKey()) || int64(len(issues)) == limit {
 				continue
 			}
 			hit := map[string]any{"key": is.Key, "summary": oneLine(is.Fields.Summary), "status": is.statusName(), "assignee": is.Fields.Assignee.name(), "updated": is.Fields.Updated, "url": e.c.site + "/browse/" + url.PathEscape(is.Key)}
@@ -177,12 +180,16 @@ func (e *engine) searchIssues(ctx context.Context, req pluginsdk.ToolRequest) (a
 			}
 			issues = append(issues, hit)
 		}
-		if !limited || int64(len(issues)) == limit || out.NextPageToken == "" {
+		if int64(len(issues)) == limit || out.NextPageToken == "" {
+			break
+		}
+		if page == maxSearchPages {
+			warnings = append(warnings, stoppedEarly)
 			break
 		}
 		q.Set("nextPageToken", out.NextPageToken)
 	}
-	return map[string]any{"jql": jql, "issues": issues}, nil
+	return map[string]any{"jql": jql, "issues": issues}, warnings, nil
 }
 
 // unhighlight drops the markers Confluence search wraps around matched words.
@@ -202,8 +209,13 @@ func (e *engine) searchPages(ctx context.Context, req pluginsdk.ToolRequest) (an
 	}
 	q := url.Values{"cql": {cql}, "limit": {strconv.Itoa(hitsPerSearch)}, "excerpt": {"highlight"}, "expand": {"content.space,content.container"}}
 	limits := newRestrictions(e.c)
+	limits.readers, limits.maxReads = searchReaders, maxSearchReads
+	reading, cancel := context.WithTimeout(ctx, maxSearchTime)
+	defer cancel()
 	results := []map[string]any{}
-	for range maxSearchPages {
+	var warnings []string
+	unread, atOnce := false, int64(searchReaders)
+	for page := 1; ; page++ {
 		var out struct {
 			Results []pageHit `json:"results"`
 			Links   struct {
@@ -216,29 +228,42 @@ func (e *engine) searchPages(ctx context.Context, req pluginsdk.ToolRequest) (an
 		hits := slices.DeleteFunc(out.Results, func(r pageHit) bool {
 			return r.Content == nil || r.Content.Space == nil || !e.tools.spaceAllowed(r.Content.Space.Key)
 		})
-		open, err := e.openHits(ctx, limits, hits)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, r := range open {
-			if int64(len(results)) == limit {
-				break
+		// Each hit may take several requests, so no more are looked into than there are places left, and more at a time only once some were left out.
+		for len(hits) > 0 && int64(len(results)) < limit && !limits.stopped {
+			some := hits[:min(int64(len(hits)), max(limit-int64(len(results)), atOnce))]
+			atOnce *= 2
+			hits = hits[len(some):]
+			open, missed := openHits(reading, limits, some)
+			if ctx.Err() != nil {
+				return nil, nil, ctx.Err()
 			}
-			results = append(results, map[string]any{
-				"id": r.Content.ID, "type": r.Content.Type, "status": r.Content.Status, "space": r.Content.Space.Key,
-				"title": oneLine(unhighlight.Replace(r.Title)), "url": e.pageLink(r.URL), "last_modified": r.LastModified,
-				"excerpt": capText(oneLine(unhighlight.Replace(r.Excerpt)), maxCommentRead),
-			})
+			unread = unread || missed
+			for _, r := range open[:min(int64(len(open)), limit-int64(len(results)))] {
+				results = append(results, map[string]any{
+					"id": r.Content.ID, "type": r.Content.Type, "status": r.Content.Status, "space": r.Content.Space.Key,
+					"title": oneLine(unhighlight.Replace(r.Title)), "url": e.pageLink(r.URL), "last_modified": r.LastModified,
+					"excerpt": capText(oneLine(unhighlight.Replace(r.Excerpt)), maxCommentRead),
+				})
+			}
 		}
 		next := nextCursor(out.Links.Next)
-		if len(open) == len(hits) || int64(len(results)) == limit || next == "" {
+		if int64(len(results)) == limit || next == "" && !limits.stopped {
+			break
+		}
+		if page == maxSearchPages || limits.stopped {
+			warnings = append(warnings, stoppedEarly)
 			break
 		}
 		q.Set("cursor", next)
 	}
-	var warnings []string
-	if len(results) == 0 && limits.refused && !limits.told {
-		warnings = []string{"Nothing is returned because the account or token may not read who can view the content found. It needs the permission or scope to read Confluence pages and their restrictions."}
+	if unread && !limits.stopped && len(limits.refused) == 0 {
+		if len(results) == 0 && !limits.told {
+			return nil, nil, errAccessUnread
+		}
+		warnings = append(warnings, "Something may be missing, because Confluence could not say who may view all that was found. Try again later.")
+	}
+	if len(limits.refused) > 0 {
+		warnings = append(warnings, "Something may be missing, because the connection may not read who can view all that was found. It may lack a permission: it needs "+strings.Join(slices.Sorted(maps.Keys(limits.refused)), " and ")+".")
 	}
 	return map[string]any{"cql": cql, "results": results}, warnings, nil
 }
@@ -276,40 +301,22 @@ func (r *pageHit) holder() contentRef {
 	return on
 }
 
-// openHits keeps the hits everyone in their space may view, by the same check as discovery. It fails when that could not be told of one of them, as leaving it out would look like an answer.
-func (e *engine) openHits(ctx context.Context, limits *restrictions, hits []pageHit) ([]pageHit, error) {
-	var ids []string
+// openHits keeps the hits everyone in their space may view, by the same check as discovery, and reports whether that could not be told of some.
+func openHits(ctx context.Context, limits *restrictions, hits []pageHit) ([]pageHit, bool) {
+	on := make([]contentRef, len(hits))
 	for i := range hits {
-		if h := hits[i].holder(); h.Type == "page" && !slices.Contains(ids, h.ID) {
-			ids = append(ids, h.ID)
-		}
+		on[i] = hits[i].holder()
 	}
-	who := map[string]access{}
-	if len(ids) > 0 {
-		var listed cursorPage[confluencePage]
-		if err := e.c.get(ctx, e.c.confluence, "/wiki/api/v2/pages", url.Values{"id": {strings.Join(ids, ",")}, "limit": {strconv.Itoa(pagePageSize)}}, &listed); err != nil {
-			return nil, err
-		}
-		var err error
-		if who, err = limits.ofPages(ctx, listed.Results); err != nil {
-			return nil, err
-		}
-	}
+	who := limits.ofHits(ctx, on)
 	var open []pageHit
-	for _, r := range hits {
-		h := r.holder()
-		a, ok := who[h.ID]
-		if !ok && h.Type != "page" {
-			a = limits.ofContent(ctx, h.Type, h.ID)
-		} else if !ok {
-			a = accessLimited
-		}
-		switch a {
+	unread := false
+	for i, r := range hits {
+		switch who[on[i].ID] {
 		case accessOpen:
 			open = append(open, r)
 		case accessUnread:
-			return nil, errAccessUnread
+			unread = true
 		}
 	}
-	return open, nil
+	return open, unread
 }

@@ -319,9 +319,9 @@ var (
 	// ErrState refuses a change the target's state does not allow, such as editing a published page.
 	ErrState = errors.New("not in a state that allows this")
 	// ErrNotFound is returned for an issue, page or link that Atlassian does not return or that only some people may see, in the same words so that neither gives the other away.
-	ErrNotFound = errors.New("not there to be read through Marmot")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Jira or Confluence, the connection may lack a permission: it needs read:jira-work for issues, and read:page:confluence, read:folder:confluence, read:whiteboard:confluence and read:database:confluence for pages and what holds them")
 	// errAccessUnread refuses a read when who may view what it found could not be told.
-	errAccessUnread = errors.New("could not tell who may view this content; try again later")
+	errAccessUnread = errors.New("could not tell who may view this content; try again later. If it goes on, the connection may lack a permission: it needs read:space:confluence and read:page:confluence")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.

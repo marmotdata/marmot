@@ -254,6 +254,9 @@ func (is *toolIssue) statusName() string {
 
 func issuePath(key string) string { return "/rest/api/3/issue/" + url.PathEscape(key) }
 
+// withCreator asks for the property naming the run that created an issue.
+func withCreator() url.Values { return url.Values{"properties": {createdByProperty}} }
+
 // createdBy reports whether the plugin created an issue for a run. It is false unless the property naming the run was asked for.
 func (is *toolIssue) createdBy(origin string) bool {
 	var by struct {
@@ -275,7 +278,7 @@ func (e *engine) readIssue(ctx context.Context, key, fields string, extra url.Va
 		}
 		return nil, err
 	}
-	// delete_issue, the undo of create_issue, reads who created an issue, and may take back a limited one of its own run.
+	// The tools that finish or take back what a run created ask who created an issue, and may act on a limited one of their own run, such as in a project that gives new issues a security level.
 	if is.Key == "" || is.Fields.limited() && !is.createdBy(e.origin) {
 		return nil, fmt.Errorf("issue %s: %w", key, ErrNotFound)
 	}
@@ -544,7 +547,7 @@ func (e *engine) deleteIssue(ctx context.Context, req pluginsdk.ToolRequest) (*p
 }
 
 func (e *engine) addComment(ctx context.Context, req pluginsdk.ToolRequest) (*prepared, error) {
-	is, err := e.scopedIssue(ctx, req.StringParam("issue_key"), "status", nil)
+	is, err := e.scopedIssue(ctx, req.StringParam("issue_key"), "status", withCreator())
 	if err != nil {
 		return nil, err
 	}
@@ -601,7 +604,7 @@ func (e *engine) transitions(ctx context.Context, key string) ([]transition, err
 }
 
 func (e *engine) transitionIssue(ctx context.Context, req pluginsdk.ToolRequest) (*prepared, error) {
-	is, err := e.scopedIssue(ctx, req.StringParam("issue_key"), "status", nil)
+	is, err := e.scopedIssue(ctx, req.StringParam("issue_key"), "status", withCreator())
 	if err != nil {
 		return nil, err
 	}
