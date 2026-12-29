@@ -240,6 +240,22 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 
+	// An issue of a private team can be in a project another team shares, where nothing tells it from one that is unread.
+	if len(left) > 0 && config.IncludeIssues && len(b.result.NotRead) > 0 && pluginsdk.AcceptsNotRead(ctx) {
+		for _, t := range teams {
+			if config.openTeam(t.Key, t.Visibility) {
+				continue
+			}
+			issues, err := listIssues(ctx, c, t.ID, true, 0)
+			if err != nil {
+				log.Warn().Err(err).Msg("Failed to list the issues of a private Linear team, so those in shared projects stay until they can be listed")
+				b.result.NotRead = append(b.result.NotRead, notListed("", issueType, "issues of some teams"))
+			}
+			for i := range issues {
+				left = append(left, leftOut{config.AssetMRN(issueType, provider, t.Key, issues[i].Identifier), issueType, provider})
+			}
+		}
+	}
 	letGo(ctx, b.result, left)
 
 	log.Info().

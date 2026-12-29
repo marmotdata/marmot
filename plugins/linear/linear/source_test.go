@@ -1,8 +1,10 @@
 package linear
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -34,6 +36,12 @@ type fakeLinear struct {
 	limited int
 	// opsVisibility is the visibility of the team Operations.
 	opsVisibility any
+	// engVisibility is that of the team Engineering, public when unset.
+	engVisibility any
+	// noTeams lists no team and no project.
+	noTeams bool
+	// opsShares puts the issue of Operations in Engineering's project.
+	opsShares bool
 }
 
 func newFake(t *testing.T) *fakeLinear {
@@ -110,12 +118,16 @@ func (f *fakeLinear) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	q := req.Query
+	if f.noTeams && (strings.HasPrefix(q, "query Teams") || strings.Contains(q, "projects(first")) {
+		write(200, map[string]any{"data": map[string]any{"teams": page(nil), "projects": page(nil)}})
+		return
+	}
 	switch {
 	case strings.Contains(q, "organization"):
 		write(200, map[string]any{"data": map[string]any{"organization": map[string]any{"name": "Acme", "urlKey": "acme"}}})
 	case strings.HasPrefix(q, "query Teams"):
 		write(200, map[string]any{"data": map[string]any{"teams": page([]map[string]any{
-			{"id": "t-eng", "key": "ENG", "name": "Engineering", "description": "Builds things", "visibility": "public", "cyclesEnabled": true, "createdAt": "2025-01-01T00:00:00.000Z"},
+			{"id": "t-eng", "key": "ENG", "name": "Engineering", "description": "Builds things", "visibility": cmp.Or(f.engVisibility, "public"), "cyclesEnabled": true, "createdAt": "2025-01-01T00:00:00.000Z"},
 			{"id": "t-ops", "key": "OPS", "name": "Operations", "visibility": f.opsVisibility, "cyclesEnabled": false},
 		})}})
 	case strings.Contains(q, "projects(first"):
@@ -134,6 +146,10 @@ func (f *fakeLinear) serve(w http.ResponseWriter, r *http.Request) {
 		var nodes []map[string]any
 		for _, n := range fakeIssues {
 			st := n["state"].(map[string]any)["type"]
+			if f.opsShares && n["_team"] == "t-ops" {
+				n = maps.Clone(n)
+				n["project"] = fakeIssues[0]["project"]
+			}
 			if n["_team"] == team && (!open || st != "completed" && st != "canceled") {
 				nodes = append(nodes, n)
 			}
