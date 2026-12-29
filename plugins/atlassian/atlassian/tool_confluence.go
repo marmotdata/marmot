@@ -93,15 +93,15 @@ func (e *engine) readDraft(ctx context.Context, id string) (*toolPage, *toolSpac
 	}
 	if err != nil {
 		if statusOf(err) == http.StatusNotFound {
-			return nil, nil, fmt.Errorf("page %s: %w", id, errPageNotFound)
+			return nil, nil, e.pageNotFound(ctx, "page "+id)
 		}
 		return nil, nil, err
 	}
 	if p.ID == "" {
-		return nil, nil, fmt.Errorf("page %s: %w", id, errPageNotFound)
+		return nil, nil, e.pageNotFound(ctx, "page "+id)
 	}
 	if p.Status != "draft" {
-		if err := e.mayViewPage(ctx, id); err != nil {
+		if err := e.mayViewPage(ctx, "page "+id, id); err != nil {
 			return nil, nil, err
 		}
 		if _, err := e.spaceOf(ctx, &p); err != nil {
@@ -111,7 +111,7 @@ func (e *engine) readDraft(ctx context.Context, id string) (*toolPage, *toolSpac
 	}
 	// A draft is seen only by its author and those they share it with, so one Marmot did not write is not there to be read.
 	if !strings.Contains(adfStringToMarkdown(p.adf()), draftFooterPrefix) {
-		return nil, nil, fmt.Errorf("page %s: %w", id, errPageNotFound)
+		return nil, nil, e.pageNotFound(ctx, "page "+id)
 	}
 	s, err := e.spaceOf(ctx, &p)
 	if err != nil {
@@ -120,15 +120,28 @@ func (e *engine) readDraft(ctx context.Context, id string) (*toolPage, *toolSpac
 	return &p, s, nil
 }
 
-// mayViewPage refuses a page that only some of its space's people may view, in the words for one that is not there.
-func (e *engine) mayViewPage(ctx context.Context, id string) error {
+// mayViewPage refuses a page that only some of its space's people may view, in the words for one that is not there. The refusal calls the page what.
+func (e *engine) mayViewPage(ctx context.Context, what, id string) error {
 	switch newRestrictions(e.c).ofContent(ctx, "page", id) {
 	case accessOpen:
 		return nil
 	case accessUnread:
 		return errAccessUnread
 	}
-	return fmt.Errorf("page %s: %w", id, errPageNotFound)
+	return e.pageNotFound(ctx, what)
+}
+
+// pageNotFound answers for a page that is not there to be read, and names the scope for folders when the connection lacks it, since a page in a folder cannot be checked without it. It asks about a folder that does not exist, so that a page that is hidden and one that is absent get the same answer.
+func (e *engine) pageNotFound(ctx context.Context, what string) error {
+	limits := newRestrictions(e.c)
+	page, folder := restrictionScopes["page"], restrictionScopes["folder"]
+	scope := page
+	if a := limits.ask(ctx, "folder", noSuchFolder.path(), nil, nil); a == accessUnread {
+		scope = page + " and " + folder
+	} else if limits.refused[folder] {
+		scope = folder
+	}
+	return fmt.Errorf("%s: %w", what, notFound("Confluence", scope))
 }
 
 func draftVersion(p *toolPage) string {
@@ -160,13 +173,11 @@ func (e *engine) createDraft(ctx context.Context, req pluginsdk.ToolRequest) (*p
 		var parent toolPage
 		if err := e.c.get(ctx, e.c.confluence, pagePath(parentID), nil, &parent); err != nil {
 			if statusOf(err) == http.StatusNotFound {
-				return nil, fmt.Errorf("parent page %s: %w", parentID, errPageNotFound)
+				return nil, e.pageNotFound(ctx, "parent page "+parentID)
 			}
 			return nil, err
 		}
-		if err := e.mayViewPage(ctx, parentID); errors.Is(err, ErrNotFound) {
-			return nil, fmt.Errorf("parent page %s: %w", parentID, errPageNotFound)
-		} else if err != nil {
+		if err := e.mayViewPage(ctx, "parent page "+parentID, parentID); err != nil {
 			return nil, err
 		}
 		if parent.SpaceID != s.ID {
@@ -180,7 +191,7 @@ func (e *engine) createDraft(ctx context.Context, req pluginsdk.ToolRequest) (*p
 	for _, p := range same.Results {
 		if strings.EqualFold(oneLine(p.Title), title) {
 			// Confluence takes a draft whose title a published page has, so a page only some may view is not told of.
-			if err := e.mayViewPage(ctx, p.ID); errors.Is(err, ErrNotFound) {
+			if err := e.mayViewPage(ctx, "page "+p.ID, p.ID); errors.Is(err, ErrNotFound) {
 				continue
 			} else if err != nil {
 				return nil, err

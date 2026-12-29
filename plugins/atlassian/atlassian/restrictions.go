@@ -37,6 +37,9 @@ var restrictionScopes = map[string]string{"page": "read:page:confluence", "blogp
 // treeNode is a piece of content and what it sits under.
 type treeNode struct{ kind, id, parentKind, parentID string }
 
+// noSuchFolder has an ID no folder has: with the scope for folders Confluence finds nothing there, and without it refuses.
+var noSuchFolder = treeNode{kind: "folder", id: "0"}
+
 func (n treeNode) path() string {
 	return "/wiki/api/v2/" + contentPaths[n.kind] + "/" + url.PathEscape(n.id)
 }

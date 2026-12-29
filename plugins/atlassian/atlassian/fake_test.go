@@ -390,6 +390,8 @@ func (f *toolFake) serve(w http.ResponseWriter, r *http.Request) {
 			state = "OPEN"
 		}
 		reply(http.StatusOK, map[string]any{"state": state})
+	case r.Method == http.MethodGet && path == noSuchFolder.path():
+		notFound()
 	case r.Method == http.MethodGet && (strings.HasPrefix(path, "/wiki/api/v2/folders/") || strings.HasPrefix(path, "/wiki/api/v2/blogposts/")):
 		reply(http.StatusOK, map[string]any{"id": path[strings.LastIndex(path, "/")+1:]})
 	case r.Method == http.MethodGet && path == "/rest/api/3/project/HID":

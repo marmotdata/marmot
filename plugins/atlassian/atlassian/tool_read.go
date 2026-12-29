@@ -288,12 +288,21 @@ func (e *engine) mayNotTellReaders(ctx context.Context) (string, error) {
 		limits.ask(ctx, kind, treeNode{kind: kind, id: "0"}.path(), nil, nil)
 	}
 	if len(limits.refused) > 0 {
-		return strings.Join(slices.Sorted(maps.Keys(limits.refused)), " and "), nil
+		return andList(slices.Sorted(maps.Keys(limits.refused))), nil
 	}
 	if a == accessUnread {
 		return "", errAccessUnread
 	}
 	return "", nil
+}
+
+// andList writes names as a, b and c.
+func andList(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + " and " + names[last]
 }
 
 type contentRef struct {

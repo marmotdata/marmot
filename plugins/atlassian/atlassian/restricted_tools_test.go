@@ -415,7 +415,7 @@ func TestASearchThatIsRefusedEverythingSaysSoSoon(t *testing.T) {
 	out, warnings := searchFor(t, f, 10)
 	assert.Empty(t, out.Results)
 	require.Len(t, warnings, 1)
-	assert.Contains(t, warnings[0], "read:page:confluence and read:space:confluence")
+	assert.Contains(t, warnings[0], "it needs read:database:confluence, read:folder:confluence, read:page:confluence, read:space:confluence and read:whiteboard:confluence.")
 	assert.Less(t, calls, 25)
 }
 
@@ -503,4 +503,49 @@ func TestSearchLimitsAgreeWithHiddenHitsFirst(t *testing.T) {
 		assert.Equal(t, search(10), search(1), tool)
 		assert.Contains(t, search(1), map[string]string{toolSearchIssues: "ENG-7", toolSearchPages: "Runbook"}[tool])
 	}
+}
+
+// refuseContent makes Confluence refuse the paths that lack a scope, while the login itself stays good.
+func refuseContent(f *toolFake, kinds ...string) {
+	next := f.srv.Config.Handler
+	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for _, kind := range kinds {
+			if strings.HasPrefix(r.URL.Path, "/wiki/api/v2/"+kind+"/") {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+		}
+		if r.URL.Path == "/wiki/api/v2/spaces" && r.URL.Query().Get("limit") == "1" {
+			_, _ = w.Write([]byte(`{"results":[]}`))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func TestADraftUnderAPageInAFolderNamesTheScopeForFolders(t *testing.T) {
+	f := newToolFake(t)
+	f.pages["7010"] = &fakePage{ID: "7010", SpaceID: "1001", Title: "In a folder", Status: "current"}
+	f.parents = map[string][2]string{"7010": {"folder", "6000"}}
+	f.states = map[string]string{"pages/7001": "VIEW_RESTRICTED"}
+	under := func(id string) error {
+		_, err := plan(t, f, nil, request(toolCreateDraft, map[string]any{"space_key": "ENG", "title": "x", "body": "y", "parent_id": id}))
+		return err
+	}
+	require.NoError(t, under("7010"))
+	assert.ErrorContains(t, under("404"), "it needs read:page:confluence.")
+
+	refuseContent(f, "folders")
+	assert.ErrorContains(t, under("7010"), "it needs read:folder:confluence.")
+	sameRefusal(t, under("7010"), under("404"), "7010", "404")
+	sameRefusal(t, under("7001"), under("404"), "7001", "404")
+}
+
+func TestASearchListsTheScopesItLacks(t *testing.T) {
+	f := newToolFake(t)
+	f.pageHits = []any{}
+	refuseContent(f, "folders", "whiteboards", "databases")
+	_, warnings := searchFor(t, f, 10)
+	require.Len(t, warnings, 1)
+	assert.Contains(t, warnings[0], "it needs read:database:confluence, read:folder:confluence and read:whiteboard:confluence.")
 }

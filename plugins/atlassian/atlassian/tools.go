@@ -321,7 +321,6 @@ var (
 	// ErrNotFound is returned for an issue, page or link that Atlassian does not return or that only some people may see. Each kind of thing has one wording for both, so that neither gives the other away.
 	ErrNotFound      = errors.New("not there to be read through Marmot")
 	errIssueNotFound = notFound("Jira", "read:jira-work")
-	errPageNotFound  = notFound("Confluence", "read:page:confluence")
 	errSpaceNotFound = notFound("Confluence", "read:space:confluence")
 	// errAccessUnread refuses a read when who may view what it found could not be told.
 	errAccessUnread = errors.New("could not tell who may view this content; try again later. If it goes on, the connection may lack a permission: it needs read:space:confluence and read:page:confluence")
