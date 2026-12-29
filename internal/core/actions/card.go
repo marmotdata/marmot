@@ -253,7 +253,7 @@ func (c *Card) Facts(p *Proposal) []Fact {
 		case len(names) > 0:
 			add("Depends on it", all+listed(names))
 		case d.Unsure == 0:
-			add("Depends on it", "nothing in the catalog")
+			add("Depends on it", "nothing that Marmot knows of")
 		}
 		if d.Unsure > 0 {
 			add("May depend on it", fmt.Sprintf("%d more linked to it in the catalog", d.Unsure))

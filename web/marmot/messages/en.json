@@ -1704,7 +1704,7 @@
 	"changes_affects": "Affects",
 	"changes_affects_hidden": "Shown only to those who may view assets",
 	"changes_affects_more": "and {count} more",
-	"changes_affects_nothing": "Nothing else in the catalog",
+	"changes_affects_nothing": "Nothing that Marmot knows of",
 	"changes_affects_unknown": "Marmot cannot tell",
 	"changes_affects_unsure": "perhaps {count} linked to it",
 	"changes_after": "After",

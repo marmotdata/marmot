@@ -23,13 +23,13 @@ func factOf(t *testing.T, c *Card, p *Proposal, label string) string {
 
 // The console gets a list and a count, so an asset called like Marmot's own words is still one asset there. The words have to tell them apart too.
 func TestTesterAnAssetsNameIsNotReadAsNothingDependingOnIt(t *testing.T) {
-	for _, name := range []string{"nothing in the catalog", "Marmot cannot tell"} {
+	for _, name := range []string{"nothing that Marmot knows of", "Marmot cannot tell"} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
 			api := h.catalog("Deployment", "payments/api", nil, true)
 			p := h.propose(h.request("bob", "scale"))
 			none := factOf(t, h.card(p), p, "Depends on it")
-			require.Equal(t, "nothing in the catalog", none)
+			require.Equal(t, "nothing that Marmot knows of", none)
 			h.link(api, h.catalog("Service", name, nil, false), "DEPENDS_ON")
 			c := h.card(p)
 			require.Equal(t, 1, c.Dependents.Count)

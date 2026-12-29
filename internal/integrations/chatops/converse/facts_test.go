@@ -29,7 +29,7 @@ func TestAnApproverReadsTheWholeCardInADirectMessage(t *testing.T) {
 	a.proposes("bob", "scale")
 	body := chat.Visible(a.theirCard("alice").Card.Body, "")
 	assert.Contains(t, body, "How: Directly. Marmot cannot tell which asset this is, so it does not know what manages it or depends on it.")
-	assert.NotContains(t, body, "nothing in the catalog")
+	assert.NotContains(t, body, "nothing that Marmot knows of")
 
 	a = withTools(t)
 	web, checkout := a.deployment("shop/web", `{"managed_by": [{"manager": "helm", "name": "web"}]}`), a.deployment("shop/checkout_*all*", `{}`)

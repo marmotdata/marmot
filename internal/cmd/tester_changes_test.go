@@ -268,7 +268,7 @@ func TestTesterNothingOfAChangeIsLostOnTheWay(t *testing.T) {
 	require.NoError(t, json.Unmarshal(sent, &a))
 	c, err = readChange(&a)
 	require.NoError(t, err)
-	assert.Contains(t, c.Card.Lines(&c.Proposal), "Depends on it: nothing in the catalog")
+	assert.Contains(t, c.Card.Lines(&c.Proposal), "Depends on it: nothing that Marmot knows of")
 }
 
 // Each new plan is shown once, in place of the count of its approvals, and never in the middle of JSON.
@@ -364,7 +364,7 @@ func TestTesterNotKnowingWhatDependsOnItIsNotNothing(t *testing.T) {
 			without(s)
 			out, _, err := survives(t, changesShowCmd, s.change.ID)
 			require.NoError(t, err)
-			assert.NotContains(t, out, "Depends on it: nothing in the catalog")
+			assert.NotContains(t, out, "Depends on it: nothing that Marmot knows of")
 		})
 	}
 }

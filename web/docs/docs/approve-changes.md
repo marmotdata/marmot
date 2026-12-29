@@ -55,7 +55,7 @@ To take a decline back, open the change under **Changes** and select **Plan agai
 
 The other answers go only as far as the catalog does:
 
-- **Nothing else in the catalog**: something Marmot doesn't catalog can still depend on it.
+- **Nothing that Marmot knows of**: something Marmot doesn't catalog, or hasn't linked to it, can still depend on it.
 - **perhaps 2 linked to it**: two assets are linked to it, and the links don't say which depends on which.
 - **No "Managed by" line**: the catalog names nothing that manages it. Something still might.
 

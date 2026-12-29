@@ -52,14 +52,14 @@ func TestACardDoesNotCallAnUnknownTargetFree(t *testing.T) {
 	assert.Nil(t, c.Dependents)
 	assert.Contains(t, c.How, "Marmot cannot tell which asset this is")
 	for _, line := range c.Lines(p) {
-		assert.NotContains(t, line, "nothing in the catalog")
+		assert.NotContains(t, line, "nothing that Marmot knows of")
 	}
 
 	h.catalog("Deployment", "payments/api", nil, true)
 	p = h.propose(h.request("bob", "scale"))
 	c = h.card(p)
 	assert.Equal(t, "Directly. The catalog names nothing that manages it.", c.How)
-	assert.Contains(t, c.Lines(p), "Depends on it: nothing in the catalog")
+	assert.Contains(t, c.Lines(p), "Depends on it: nothing that Marmot knows of")
 }
 
 func TestACardSaysWhetherAChangeCanBePutBack(t *testing.T) {
