@@ -148,6 +148,8 @@ type SearchFilter struct {
 	// FoldPartitions leaves out the partitions of the tables found, see Fold. AskedName is the name that the query asks for.
 	FoldPartitions bool    `json:"-"`
 	AskedName      string  `json:"-"`
+	// SkipTagCounts leaves the tags out of the counts, which take a reading of their own.
+	SkipTagCounts bool `json:"-"`
 	OwnerType      *string `json:"owner_type,omitempty"`
 	OwnerID        *string `json:"owner_id,omitempty"`
 }

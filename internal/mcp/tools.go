@@ -398,7 +398,9 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 			}
 		}
 	} else {
-		assets, total, facets, err = tc.assetService.Search(ctx, filter, true)
+		// Only the counts that are shown are worth waiting for: of a page those by type and provider, and none with metadata filters
+		filter.SkipTagCounts = !countsOnly
+		assets, total, facets, err = tc.assetService.Search(ctx, filter, len(args.MetadataFilters) == 0)
 	}
 	if err != nil {
 		if errors.Is(err, asset.ErrInvalidQuery) {

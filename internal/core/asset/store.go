@@ -240,8 +240,10 @@ func (r *PostgresRepository) ListByPattern(ctx context.Context, pattern string, 
 }
 
 // notHeld leaves out the assets of knowledge entries that have to be looked at again or have a check that fails, as knowledge.ListFilter.NotHeld does.
-const notHeld = `NOT EXISTS (SELECT 1 FROM knowledge_entries held WHERE held.asset_id = assets.id
-	AND (held.review_reason <> '' OR EXISTS (SELECT 1 FROM knowledge_checks failing WHERE failing.entry_id = held.asset_id AND failing.state = 'false')))`
+const notHeld = `NOT EXISTS (SELECT 1 FROM knowledge_entries held WHERE held.asset_id = assets.id AND ` + isHeld + `)`
+
+// isHeld says of a knowledge entry, by the name of held, that it is held back.
+const isHeld = `(held.review_reason <> '' OR EXISTS (SELECT 1 FROM knowledge_checks failing WHERE failing.entry_id = held.asset_id AND failing.state = 'false'))`
 
 // confirmedOnly leaves out the assets of knowledge entries nobody has confirmed, which are stubs, where other stubs are wanted.
 const confirmedOnly = "NOT (is_stub AND EXISTS (SELECT 1 FROM knowledge_entries unconfirmed WHERE unconfirmed.asset_id = assets.id AND unconfirmed.confirm_by IS NOT NULL))"
@@ -1039,7 +1041,13 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 		return nil, 0, AvailableFilters{}, fmt.Errorf("%w: %v", ErrInvalidQuery, err)
 	}
 
-	baseQuery := `SELECT *, ts_rank_cd(search_text, websearch_to_tsquery('english', $1), 32) as search_rank, word_similarity($1, name) as name_similarity FROM assets`
+	// Without a text there is nothing to rank by, and the first page comes straight from the index on ids
+	baseQuery, order := `SELECT *, $1::text AS asked FROM assets`, "id"
+	if searchQuery.FreeText != "" {
+		baseQuery = `SELECT *, ts_rank_cd(search_text, websearch_to_tsquery('english', $1), 32) as search_rank, word_similarity($1, name) as name_similarity FROM assets`
+		// Any name that has the word asked for in it comes this far, so the ones that are exactly it go first
+		order = `CASE WHEN name_similarity > 0.8 THEN name_similarity * 2 ELSE search_rank END DESC, lower(name) = lower($1) DESC, id`
+	}
 	query, params, err := builder.BuildSQL(searchQuery, baseQuery)
 	if err != nil {
 		return nil, 0, AvailableFilters{}, fmt.Errorf("building query: %w", err)
@@ -1111,12 +1119,14 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 	}
 
 	noPartitions := func(params []any) (string, []any) { return "", params }
+	var partitioned Fold
 	if filter.FoldPartitions {
 		tables, err := r.partitionedAmong(ctx, query, params)
 		if err != nil {
 			return nil, 0, AvailableFilters{}, err
 		}
 		fold := NewFold(filter.AskedName, searchQuery.ExactNames(), tables)
+		partitioned = fold
 		noPartitions = func(params []any) (string, []any) {
 			clause, params := fold.Clause("id", params)
 			if clause != "" {
@@ -1129,8 +1139,17 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 
 	wrappedQuery := fmt.Sprintf("WITH search_results AS (%s)", query+fold)
 
+	availableFilters := AvailableFilters{
+		Types:     make(map[string]int),
+		Providers: make(map[string]int),
+		Tags:      make(map[string]int),
+	}
 	var total int
-	err = r.db.QueryRow(ctx, wrappedQuery+" SELECT COUNT(*) FROM search_results", params...).Scan(&total)
+	if filter.Query == "" {
+		total, availableFilters, err = r.countListed(ctx, filter, calculateCounts, partitioned)
+	} else {
+		err = r.db.QueryRow(ctx, wrappedQuery+" SELECT COUNT(*) FROM search_results", params...).Scan(&total)
+	}
 	if err != nil {
 		return nil, 0, AvailableFilters{}, fmt.Errorf("counting results: %w", err)
 	}
@@ -1142,11 +1161,7 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
           created_at, created_by, updated_at, last_sync_at,
           query, query_language, is_stub
       FROM search_results
-      ORDER BY
-          CASE WHEN name_similarity > 0.8 THEN name_similarity * 2
-          ELSE search_rank END DESC,
-          -- Any name that has the word asked for in it comes this far, so the ones that are exactly it go first
-          lower(name) = lower($1) DESC, id
+      ORDER BY ` + order + `
       LIMIT $%d OFFSET $%d
   `
 	params = append(params, filter.Limit, filter.Offset)
@@ -1157,13 +1172,7 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 		return nil, 0, AvailableFilters{}, fmt.Errorf("executing search: %w", err)
 	}
 
-	availableFilters := AvailableFilters{
-		Types:     make(map[string]int),
-		Providers: make(map[string]int),
-		Tags:      make(map[string]int),
-	}
-
-	if calculateCounts {
+	if calculateCounts && filter.Query != "" {
 		countQuery := `
        WITH filtered_results AS (
            SELECT *
@@ -1174,10 +1183,10 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 
 		countQuery += " AND " + stubs
 
-		if filter.Query != "" && !strings.HasPrefix(filter.Query, "@metadata") {
+		if !strings.HasPrefix(filter.Query, "@metadata") {
 			countQuery += " AND search_text @@ websearch_to_tsquery('english', $1)"
 			countParams = append(countParams, filter.Query)
-		} else if filter.Query != "" {
+		} else {
 			searchQ, err := parser.Parse(filter.Query)
 			if err == nil && searchQ.Bool != nil {
 				conditions, qParams, _ := builder.BuildConditions(searchQ.Bool)
