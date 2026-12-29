@@ -5143,9 +5143,19 @@ That instance-wide scope is the thing to understand first: whoever holds `assets
 
 Everything on this page is under **Settings**, in the **Access** group: **Members**, **Teams**, **Service accounts** and **Roles**. Managing members needs `users:manage`.
 
+### The first password
+
+There are 3 ways to set the password of `admin` in a new Marmot. It needs at least 8 characters.
+
+**Before it starts.** Use this for any Marmot that other people can reach. In Docker, set `MARMOT_AUTH_ADMIN_PASSWORD`. In Kubernetes, [name a Secret](../Deploy/Helm.md#choose-the-password-beforehand). Or put the password in a file and set `auth.admin_password_file` to its path. Marmot takes the password when it starts, as long as `admin` has none and nobody else is an administrator, so you can also add it to a new Marmot later and restart. It also replaces the password `admin` that Marmot 0.16 and earlier started with, if nobody has changed it. A password that a person chose is never replaced.
+
+**In the browser.** Open Marmot and choose the password. This works for the first 30 minutes after Marmot made its database, for whoever comes first, so don't put a new Marmot on the internet before it is set up. It ends as soon as there is a password or an administrator who came in through single sign-on. Restarting or upgrading Marmot doesn't start the time again. If single sign-on is set up, people can use that instead. At a public name over plain HTTP, or behind a proxy that passes on another host name over plain HTTP, Marmot asks for a link unless `server.root_url` is set.
+
+**With a link.** After the 30 minutes, run [`marmot setup-link`](../cli.md#marmot-setup-link) where the server runs and open the link it prints. To have a new Marmot ask for a link from the start, set `auth.first_visitor_setup` to `false`.
+
 ### Members
 
-Marmot starts with one account, `admin`, whose password you choose through the link from [`marmot setup-link`](../cli.md#marmot-setup-link). Once you're in, add a named admin for yourself and stop using the shared one.
+Marmot starts with one account, `admin`. Once you've chosen [its password](#the-first-password) and you're in, add a named admin for yourself and stop using the shared one.
 
 Under **Settings → Members**, select **Add member** and choose how to add people:
 
@@ -6101,8 +6111,10 @@ Single sign-on providers are configured under `auth.<provider>`, where `<provide
 
 | Key                              | Description                                        | Default            |
 | -------------------------------- | -------------------------------------------------- | ------------------ |
-| `auth.setup_link`                | In a new Marmot, `admin` has no password until one is chosen through a one-time link from [`marmot setup-link`](../cli.md#marmot-setup-link). `false` gives a new Marmot the password `admin` instead, which has to be changed at the first sign-in; prefer `auth.admin_password_file`. A Marmot that already has a database keeps its passwords; `true` also replaces the password `admin` there if it was never changed | On for a new database |
-| `auth.admin_password_file`       | Path of a file that holds the password `admin` gets in a new Marmot, for automation and for places without a shell. At least 8 characters. Marmot reads it only when its database is empty, and doesn't start then if the file is missing or empty | - |
+| `auth.admin_password`            | The password `admin` gets in a new Marmot, best given as `MARMOT_AUTH_ADMIN_PASSWORD`. At least 8 characters. It counts when Marmot starts, as long as `admin` has no password and nobody else is an administrator, or still has the password `admin` of Marmot 0.16 and earlier. Marmot doesn't start then if the password can't be used. See [the first password](access-control.md#the-first-password) | - |
+| `auth.first_visitor_setup`       | For 30 minutes after a new Marmot made its database, whoever opens it first can choose the password of `admin` in the browser. `false` always asks for a link. It has no effect when the password is given beforehand | `true` |
+| `auth.setup_link`                | In a new Marmot, `admin` has no password until one is chosen, in the browser or through a one-time link from [`marmot setup-link`](../cli.md#marmot-setup-link). `false` gives a new Marmot the password `admin` instead, which has to be changed at the first sign-in; prefer `auth.admin_password`. A Marmot that already has a database keeps its passwords; `true` also replaces the password `admin` there if it was never changed | On for a new database |
+| `auth.admin_password_file`       | Path of a file that holds that password, in place of `auth.admin_password`. While the password still counts, Marmot doesn't start if the file is missing or empty. It never starts with both settings | - |
 | `auth.setup_link_command`        | The command the setup page and the log give people for a link. Set it when that takes more than the default | `marmot setup-link`, or `docker exec <container> marmot setup-link` in Docker |
 | `auth.<provider>.enabled`        | Enable this provider                               | `false`            |
 | `auth.<provider>.client_id`      | OAuth client ID                                    | -                  |
@@ -8195,13 +8207,13 @@ export MARMOT_SERVER_ENCRYPTION_KEY="<encryption-key>"
 marmot run --config config.yaml
 ```
 
-In a second terminal, from the same directory, ask Marmot for your sign-in link:
+Open [http://localhost:8080](http://localhost:8080) and choose your password. You sign in as `admin`.
+
+For the first 30 minutes, whoever opens a new Marmot first can choose that password. If other people can reach this machine, set `MARMOT_AUTH_ADMIN_PASSWORD` before the first start instead. After the 30 minutes you need a link, which this prints from the same directory:
 
 ```bash
 marmot setup-link --config config.yaml
 ```
-
-Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one.
 
 ### Without an encryption key
 
@@ -8253,6 +8265,7 @@ services:
       MARMOT_DATABASE_NAME: marmot
       MARMOT_DATABASE_SSLMODE: disable
       MARMOT_SERVER_ENCRYPTION_KEY_FILE: /var/lib/marmot/encryption.key
+      MARMOT_AUTH_ADMIN_PASSWORD: ${MARMOT_ADMIN_PASSWORD}
     depends_on:
       postgres:
         condition: service_healthy
@@ -8282,19 +8295,18 @@ Save this as `.env` in the same directory:
 
 ```bash
 POSTGRES_PASSWORD=<database-password>
+MARMOT_ADMIN_PASSWORD='<admin-password>'
 ```
+
+The second is the password you sign in with, of at least 8 characters. Once `admin` has a password of its own, changing it here doesn't change it.
 
 ```bash
 docker compose up -d
 ```
 
-Ask Marmot for your sign-in link:
+Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password from `.env`.
 
-```bash
-docker compose exec marmot marmot setup-link
-```
-
-Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one.
+If you left that password out, [choose it in the browser](../Configure/access-control.md#the-first-password) instead.
 
 ### Back up the encryption key
 
@@ -8352,6 +8364,7 @@ docker run -d \
   -p 8080:8080 \
   -v marmot_plugins:/var/lib/marmot \
   -e MARMOT_SERVER_ENCRYPTION_KEY=<encryption-key> \
+  -e MARMOT_AUTH_ADMIN_PASSWORD='<admin-password>' \
   -e MARMOT_DATABASE_HOST=<database-host> \
   -e MARMOT_DATABASE_PORT=5432 \
   -e MARMOT_DATABASE_USER=<database-user> \
@@ -8361,15 +8374,13 @@ docker run -d \
   ghcr.io/marmotdata/marmot:latest
 ```
 
+The admin password is the one you sign in with, of at least 8 characters. Once `admin` has a password of its own, changing it here doesn't change it.
+
 Marmot downloads each plugin the first time it's needed and keeps it in `/var/lib/marmot/plugins`. The `marmot_plugins` volume keeps them when the container is recreated, so they aren't downloaded again. The same mount works for the Alpine and distroless images, as their default user or as root. If you upgrade from a release that kept plugins under the home directory, Marmot downloads your plugins again once. Plugins you installed manually under the home directory belong in `/var/lib/marmot/plugins` now. A host folder bind-mounted at `/var/lib/marmot` must be owned by the container's user, and a volume first used as root needs a `chown` (or a fresh volume) before the image's default user can write to it.
 
-Ask Marmot for your sign-in link:
+Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password you gave the container.
 
-```bash
-docker exec marmot marmot setup-link
-```
-
-Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one.
+If you left that password out, [choose it in the browser](../Configure/access-control.md#the-first-password) instead.
 
 ### Configuration
 
@@ -8466,17 +8477,19 @@ Forward the port to your machine:
 kubectl port-forward svc/marmot 8080:8080
 ```
 
-Then ask Marmot for your sign-in link in a second terminal:
+Then open [http://localhost:8080](http://localhost:8080) and choose your password. You sign in as `admin`.
+
+For the first 30 minutes, whoever opens a new Marmot first can choose that password. After that you need a link, which this prints:
 
 ```bash
 kubectl exec deploy/marmot -- marmot setup-link --config /etc/marmot/config.yaml
 ```
 
-Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one. `helm status marmot` shows both commands with the names of your own release.
+After the install, `helm status marmot` shows both commands with the names of your own release. After an upgrade it shows only the first.
 
 #### Choose the password beforehand
 
-To install without that step, for example from Terraform or a GitOps repository, name a Secret that holds the password for `admin`:
+If you install with an ingress or a load balancer, or from Terraform or a GitOps repository, set the password before Marmot starts. Name a Secret that holds the password for `admin`:
 
 ```yaml
 config:
@@ -8486,7 +8499,7 @@ config:
       key: password
 ```
 
-Marmot reads it only when its database is empty, so changing the Secret later doesn't change the password.
+Nobody can then choose it in the browser. Once `admin` has a password, changing the Secret doesn't change it.
 
 ### Database
 
@@ -8842,7 +8855,7 @@ pg_dump --format=custom --file=marmot.dump \
   "postgres://marmot@db.internal:5432/marmot?sslmode=require"
 ```
 
-To restore, stop Marmot, restore into an empty database and start Marmot with the same encryption key:
+To restore, stop Marmot, restore into an empty database, not one a new Marmot has already started on, and start Marmot with the same encryption key:
 
 ```bash
 pg_restore --no-owner --dbname=marmot marmot.dump
@@ -8863,7 +8876,7 @@ Terminate TLS at your load balancer or ingress, or let Marmot serve it with a ce
 
 ### Lock down sign-in
 
-A new Marmot has one account, `admin`, without a password. Only someone who can run [`marmot setup-link`](../cli.md#marmot-setup-link) where the server runs can choose it. A Marmot set up by an earlier release starts with the password `admin`, so change it if nobody has.
+Don't put a new Marmot on the internet before it is set up. It has one account, `admin`, and for the first 30 minutes whoever opens Marmot first can choose its password. Set the [first password](../Configure/access-control.md#the-first-password) before you start it, and nobody else can. A Marmot set up by an earlier release starts with the password `admin`, so change it if nobody has.
 
 Then:
 
@@ -8917,6 +8930,8 @@ Marmot runs its database migrations when it starts, so to upgrade, replace the b
 1. Read the release notes, and any upgrade page such as [Upgrade to 0.13](upgrade-0.13.md).
 2. Take a backup, because some upgrades rewrite data that an older release can't read.
 3. If the release is the first to encrypt the [session signing key](../Configure/index.md#session-signing-key), stop every old replica at once, because the two reject each other's sessions. With Helm, set the update strategy for that upgrade; see [Helm](Helm.md#upgrades).
+
+A server pointed at an empty database, for example because a volume was lost, counts as a new Marmot. Keep `MARMOT_AUTH_ADMIN_PASSWORD` set and no stranger can choose the password there.
 
 Migrations only add to the schema, so the previous release still runs against an upgraded database. You can roll back the image without a restore, unless the release notes say otherwise.
 
@@ -10423,7 +10438,7 @@ Get a new Marmot ready: people sign in with the right roles, teams own assets an
 - Marmot is running, from the [quick start](../quick-start.md) or a [self-hosted install](../Deploy/index.md).
 - `server.root_url` is set to the address people use, such as `https://marmot.example.com`, if you plan to use single sign-on. See the [configuration reference](../Configure/index.md).
 
-If you haven't yet, choose the password of `admin` through the link from [`marmot setup-link`](../cli.md#marmot-setup-link). Then add a named admin account for yourself and stop using the shared one; see [members](../Configure/access-control.md#members).
+If you haven't yet, choose [the first password](../Configure/access-control.md#the-first-password), the one of `admin`. Then add a named admin account for yourself and stop using the shared one; see [members](../Configure/access-control.md#members).
 
 A team owns assets and data products and receives their notifications. It grants no access. Under **Settings → Teams**, select **Create team** and add its **Members**, such as "Analytics Engineering". See [teams](../Configure/access-control.md#teams).
 
@@ -16002,7 +16017,7 @@ Print a new 32-byte key for `server.encryption_key`, which Marmot uses to encryp
 marmot setup-link
 ```
 
-Print a link that sets the first administrator's password. The link works once, for 15 minutes, and a new link ends the one before it. Once the password is set, the command prints where to sign in instead. Run it where the server runs, with the same configuration: `docker compose exec marmot marmot setup-link` for Docker Compose, for example.
+Print a link that sets the first administrator's password, for a new Marmot whose [first 30 minutes](Configure/access-control.md#the-first-password) are over. The link works once, for 15 minutes, and a new link ends the one before it. Once the password is set, the command prints where to sign in instead. Run it where the server runs, with the same configuration: `docker compose exec marmot marmot setup-link` for Docker Compose, for example.
 
 #### marmot skills
 
@@ -17529,13 +17544,13 @@ Marmot makes an encryption key the first time it starts and encrypts the passwor
 docker compose up -d
 ```
 
-Ask Marmot for your sign-in link:
+Open [http://localhost:8080](http://localhost:8080) and choose your password. You sign in as `admin`.
+
+For the first 30 minutes, whoever opens a new Marmot first can choose that password. If other people can reach this machine, [set the password beforehand](Deploy/Docker-Compose.md). After the 30 minutes you need a link, which this prints:
 
 ```bash
 docker compose exec marmot marmot setup-link
 ```
-
-Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one.
 
 In Marmot, open **Plugins** and pick your system under **Add a source**:
 
