@@ -170,6 +170,8 @@ type task struct {
 	Assignee        *named       `json:"assignee"`
 	Tags            []named      `json:"tags"`
 	Memberships     []membership `json:"memberships"`
+	// Parent is the task a subtask is under; only the tools ask for it.
+	Parent *named `json:"parent"`
 }
 
 // projectMember is a user or team a project is shared with.
@@ -270,9 +272,7 @@ func (b *builder) workspace(ctx context.Context, w workspace) error {
 			if !b.teamWanted(t) {
 				continue
 			}
-			named := len(b.config.Teams) > 0
-			// Only its members see that a secret team exists. Others see a team they have to ask to join, but not what it holds.
-			if !named && t.Visibility != "public" && t.Visibility != "request_to_join" {
+			if !b.config.openTeam(t) {
 				b.leftOut++
 				continue
 			}
@@ -290,7 +290,7 @@ func (b *builder) workspace(ctx context.Context, w workspace) error {
 				return fmt.Errorf("listing the projects of Asana team %s: %w", t.GID, err)
 			}
 			for i := range projects {
-				projects[i].forTeam, projects[i].teamGID = named || t.Visibility == "public", t.GID
+				projects[i].forTeam, projects[i].teamGID = b.config.openToTeam(t), t.GID
 				projects[i].parentMRN, projects[i].workspace = mrn, wsName
 				if err := b.project(ctx, &projects[i]); err != nil {
 					return err
@@ -336,12 +336,24 @@ func (b *builder) workspace(ctx context.Context, w workspace) error {
 }
 
 func (b *builder) teamWanted(t team) bool {
-	if len(b.config.Teams) == 0 {
-		return true
-	}
-	return slices.ContainsFunc(b.config.Teams, func(k string) bool {
+	return len(b.config.Teams) == 0 || b.config.names(t)
+}
+
+// names reports whether the pipeline names a team.
+func (c *Config) names(t team) bool {
+	return slices.ContainsFunc(c.Teams, func(k string) bool {
 		return k == t.GID || strings.EqualFold(oneLine(k), oneLine(t.Name))
 	})
+}
+
+// openTeam reports whether a team and the projects open to the whole workspace in it may be read. Only its members see that a secret team exists.
+func (c *Config) openTeam(t team) bool {
+	return c.openToTeam(t) || t.Visibility == "request_to_join"
+}
+
+// openToTeam reports whether what a whole team sees may be read. Others see a team they have to ask to join, but not what it holds.
+func (c *Config) openToTeam(t team) bool {
+	return t.Visibility == "public" || c.names(t)
 }
 
 func (b *builder) projectQuery() url.Values {
@@ -353,7 +365,7 @@ func (b *builder) projectQuery() url.Values {
 }
 
 // mayCatalogue reports whether everyone in the workspace, or in a team that is open or named, may see a project.
-func (b *builder) mayCatalogue(ctx context.Context, p *project) (bool, error) {
+func mayCatalogue(ctx context.Context, c *client, p *project) (bool, error) {
 	switch p.PrivacySetting {
 	case "public_to_workspace":
 		return true, nil
@@ -367,7 +379,7 @@ func (b *builder) mayCatalogue(ctx context.Context, p *project) (bool, error) {
 		return false, nil
 	}
 	// Asana turns private_to_team into private with the team as a member, so only the members tell the two apart.
-	members, err := listAll[projectMember](ctx, b.c, "/memberships", url.Values{"parent": {p.GID}, "member": {p.teamGID}, "opt_fields": {"member.gid"}})
+	members, err := listAll[projectMember](ctx, c, "/memberships", url.Values{"parent": {p.GID}, "member": {p.teamGID}, "opt_fields": {"member.gid"}})
 	if statusOf(err) == http.StatusNotFound {
 		return false, nil
 	}
@@ -378,7 +390,7 @@ func (b *builder) mayCatalogue(ctx context.Context, p *project) (bool, error) {
 }
 
 func (b *builder) project(ctx context.Context, p *project) error {
-	open, err := b.mayCatalogue(ctx, p)
+	open, err := mayCatalogue(ctx, b.c, p)
 	if err != nil {
 		return err
 	}

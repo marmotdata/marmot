@@ -205,6 +205,8 @@ var (
 	ErrNotOurs = errors.New("not created by this plugin")
 	// ErrState refuses a change the target's state does not allow, such as completing a completed task.
 	ErrState = errors.New("not in a state that allows this")
+	// ErrNotFound is returned for a task or section Asana does not have and, in the same words, for one in no project that may be read.
+	ErrNotFound = errors.New("not there to be read through Marmot")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.
@@ -220,6 +222,8 @@ func wireError(err error) error {
 		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, ErrOutOfScope), errors.Is(err, ErrNotOurs):
 		return status.Error(codes.PermissionDenied, err.Error())
+	case errors.Is(err, ErrNotFound):
+		return status.Error(codes.NotFound, err.Error())
 	}
 	switch statusOf(err) {
 	case http.StatusUnauthorized, http.StatusForbidden, http.StatusPaymentRequired:

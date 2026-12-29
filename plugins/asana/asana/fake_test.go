@@ -264,6 +264,16 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		f.list(w, r, out)
+	case get && len(parts) == 2 && parts[0] == "teams":
+		for _, teams := range f.teams {
+			for _, t := range teams {
+				if t["gid"] == parts[1] {
+					writeData(w, t)
+					return
+				}
+			}
+		}
+		writeErr(w, http.StatusNotFound, "team: Unknown object: "+parts[1])
 	case get && len(parts) == 2 && parts[0] == "projects":
 		p, ok := f.projects[parts[1]]
 		if !ok {
