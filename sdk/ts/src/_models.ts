@@ -429,6 +429,7 @@ export type SSOTeamMapping = S["SSOTeamMapping"];
 export type SavedQuery = S["SavedQuery"];
 export type SavedQueryInput = S["SavedQueryInput"];
 export type Schedule = S["Schedule"];
+export type SearchMatchedPassage = S["SearchMatchedPassage"];
 export type SearchOwnersResponse = S["SearchOwnersResponse"];
 export type SearchResponse = S["SearchResponse"];
 export type SearchResultOwner = S["SearchResultOwner"];
