@@ -48,6 +48,7 @@ class TestConnectionTestResult(unittest.TestCase):
                     where = '', ),
                 duration_ms = 56,
                 error = '',
+                identity_refused = True,
                 less_safe = marmot.generated.models.less_safe_setting.LessSafeSetting(
                     reason = 'plaintext',
                     setting = 'ssl_mode',

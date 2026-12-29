@@ -53,6 +53,7 @@ class TestListJobRunsResponse(unittest.TestCase):
                         finished_at = '',
                         found_nothing = True,
                         id = '',
+                        identity_refused = True,
                         lineage_created = 56,
                         log = '',
                         pipeline_name = '',

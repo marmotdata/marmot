@@ -51,6 +51,10 @@ class JobRun(BaseModel):
         description="FoundNothing is true when the first of the warnings says that the run found nothing, or nothing in what it found.",
     )
     id: StrictStr | None = None
+    identity_refused: StrictBool | None = Field(
+        default=None,
+        description="IdentityRefused is true when the run signed in with Marmot's identity and failed because the source does not trust the pipeline.",
+    )
     lineage_created: StrictInt | None = None
     log: StrictStr | None = None
     pipeline_name: StrictStr | None = None
@@ -83,6 +87,7 @@ class JobRun(BaseModel):
         "finished_at",
         "found_nothing",
         "id",
+        "identity_refused",
         "lineage_created",
         "log",
         "pipeline_name",
@@ -162,6 +167,7 @@ class JobRun(BaseModel):
                 "finished_at": obj.get("finished_at"),
                 "found_nothing": obj.get("found_nothing"),
                 "id": obj.get("id"),
+                "identity_refused": obj.get("identity_refused"),
                 "lineage_created": obj.get("lineage_created"),
                 "log": obj.get("log"),
                 "pipeline_name": obj.get("pipeline_name"),

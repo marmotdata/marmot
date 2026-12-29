@@ -62,6 +62,9 @@ type JobRun struct {
 	// ID
 	ID string `json:"id,omitempty"`
 
+	// IdentityRefused is true when the run signed in with Marmot's identity and failed because the source does not trust the pipeline.
+	IdentityRefused bool `json:"identity_refused,omitempty"`
+
 	// lineage created
 	LineageCreated int64 `json:"lineage_created,omitempty"`
 

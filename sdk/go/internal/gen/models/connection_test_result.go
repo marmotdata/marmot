@@ -33,6 +33,9 @@ type ConnectionTestResult struct {
 	// error
 	Error string `json:"error,omitempty"`
 
+	// IdentityRefused is set when the settings sign in with Marmot's identity and the source does not trust the pipeline.
+	IdentityRefused bool `json:"identity_refused,omitempty"`
+
 	// LessSafe is set when a new pipeline's test clearly stopped at how the connection is protected and one setting would let it go on with less.
 	LessSafe struct {
 		LessSafeSetting

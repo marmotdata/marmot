@@ -37,6 +37,10 @@ class ConnectionTestResult(BaseModel):
     )
     duration_ms: StrictInt | None = None
     error: StrictStr | None = None
+    identity_refused: StrictBool | None = Field(
+        default=None,
+        description="IdentityRefused is set when the settings sign in with Marmot's identity and the source does not trust the pipeline.",
+    )
     less_safe: LessSafeSetting | None = Field(
         default=None,
         description="LessSafe is set when a new pipeline's test clearly stopped at how the connection is protected and one setting would let it go on with less.",
@@ -55,6 +59,7 @@ class ConnectionTestResult(BaseModel):
         "certificate",
         "duration_ms",
         "error",
+        "identity_refused",
         "less_safe",
         "lineage",
         "succeeded",
@@ -126,6 +131,7 @@ class ConnectionTestResult(BaseModel):
                 else None,
                 "duration_ms": obj.get("duration_ms"),
                 "error": obj.get("error"),
+                "identity_refused": obj.get("identity_refused"),
                 "less_safe": LessSafeSetting.from_dict(obj["less_safe"])
                 if obj.get("less_safe") is not None
                 else None,
