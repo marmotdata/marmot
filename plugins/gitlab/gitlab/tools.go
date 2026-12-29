@@ -301,7 +301,7 @@ var (
 	// ErrNotOurs is returned for an issue the tools did not open.
 	ErrNotOurs = errors.New("not opened by this plugin")
 	// ErrNotFound is returned for an issue GitLab does not return and for a confidential one alike.
-	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in GitLab, the connection may lack a permission: it needs a token with api, or read_api to read, and in a private project a role that may read it")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in GitLab, the connection may lack a permission: it needs a token with api, or read_api to read, and in a private project a role that may read it. Marmot also leaves out what only some people may see")
 	// ErrCIPath refuses an edit to the project's CI definitions.
 	ErrCIPath = errors.New("a CI definition")
 	// ErrBadPath refuses a path that could leave the repository's tree or

@@ -69,6 +69,7 @@ func TestReadLeavesOutADraft(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, codes.NotFound, code(err))
 	assert.NotContains(t, err.Error(), "My draft")
+	assert.ErrorContains(t, err, "Marmot also leaves out what only some people may see")
 }
 
 func TestReadRefusesWhenTheCollectionCannotBeRead(t *testing.T) {

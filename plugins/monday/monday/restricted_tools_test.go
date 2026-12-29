@@ -32,6 +32,7 @@ func TestToolsAnswerForAnItemOnAHiddenBoardAsForNone(t *testing.T) {
 				hidden, absent := plan("5003"), plan("5999")
 				require.Error(t, hidden)
 				assert.Equal(t, "NotFound", codeOf(hidden))
+				assert.ErrorContains(t, hidden, "Marmot also leaves out what only some people may see")
 				assert.Equal(t, strings.ReplaceAll(absent.Error(), "5999", "5003"), hidden.Error())
 			}
 			named := pluginsdk.RawConfig{"token": testToken, "tools": map[string]any{"boards": []any{"2003"}}}

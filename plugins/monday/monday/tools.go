@@ -154,7 +154,7 @@ var (
 	// ErrState refuses a change the target's state does not allow, such as archiving an archived item.
 	ErrState = errors.New("not in a state that allows this")
 	// ErrNotFound is returned for an item, board or column the token cannot see and, in the same words, for one on a board that discovery leaves out.
-	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in monday.com, the connection may lack a permission: it needs boards:read and workspaces:read, and an account that may see the board")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in monday.com, the connection may lack a permission: it needs boards:read and workspaces:read, and an account that may see the board. Marmot also leaves out what only some people may see")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.

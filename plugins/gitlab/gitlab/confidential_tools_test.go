@@ -37,6 +37,7 @@ func TestToolsAnswerForAConfidentialIssueAsForNone(t *testing.T) {
 				assert.Equal(t, absent.Error(), hidden.Error(), tool)
 				assert.Equal(t, codes.NotFound, codeOf(hidden), tool)
 				assert.ErrorContains(t, hidden, "the connection may lack a permission", tool)
+				assert.ErrorContains(t, hidden, "Marmot also leaves out what only some people may see", tool)
 			}
 		})
 	}

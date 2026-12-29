@@ -206,7 +206,7 @@ var (
 	// ErrState refuses a change the target's state does not allow, such as completing a completed task.
 	ErrState = errors.New("not in a state that allows this")
 	// ErrNotFound is returned for a task or section Asana does not have and, in the same words, for one in no project that may be read.
-	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Asana, the connection may lack a permission: it needs tasks:read, projects:read and teams:read, and full permissions for a private project shared with its team")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Asana, the connection may lack a permission: it needs tasks:read, projects:read and teams:read, and full permissions for a private project shared with its team. Marmot also leaves out what only some people may see")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.

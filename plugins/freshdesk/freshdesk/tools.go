@@ -155,7 +155,7 @@ var (
 	// ErrState refuses a change the target's state does not allow, such as moving a closed ticket.
 	ErrState = errors.New("not in a state that allows this")
 	// ErrNotFound is returned for a ticket or article Freshdesk does not return and, in the same words, for an article that discovery leaves out.
-	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Freshdesk, the connection may lack a permission: it needs the API key of an agent who may see the ticket, or the article and its folder")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Freshdesk, the connection may lack a permission: it needs the API key of an agent who may see the ticket, or the article and its folder. Marmot also leaves out what only some people may see")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.

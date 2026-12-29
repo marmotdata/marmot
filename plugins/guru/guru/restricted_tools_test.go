@@ -24,6 +24,7 @@ func TestACardGuruRefusesIsAnsweredForAsForNone(t *testing.T) {
 	err := read(c1)
 	assert.Equal(t, codes.NotFound, codeOf(err))
 	assert.Equal(t, strings.ReplaceAll(none.Error(), absent, c1), err.Error())
+	assert.ErrorContains(t, err, "Marmot also leaves out what only some people may see")
 	assert.ErrorContains(t, err, "a token that may read the collection")
 }
 

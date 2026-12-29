@@ -21,6 +21,7 @@ func sameRefusal(t *testing.T, hidden, absent error, hiddenID, absentID string) 
 	assert.ErrorContains(t, hidden, "the connection may lack a permission")
 	assert.Equal(t, codes.NotFound, code(hidden))
 	assert.Equal(t, strings.ReplaceAll(absent.Error(), absentID, "X"), strings.ReplaceAll(hidden.Error(), hiddenID, "X"))
+	assert.ErrorContains(t, hidden, "Marmot also leaves out what only some people may see")
 }
 
 func TestToolsAnswerForHiddenTopicsAsForNone(t *testing.T) {

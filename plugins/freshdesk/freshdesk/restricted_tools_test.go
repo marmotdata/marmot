@@ -51,6 +51,7 @@ func TestToolsAnswerForAnArticleOnlySomeMaySeeAsForNone(t *testing.T) {
 			require.Error(t, hidden)
 			assert.Equal(t, codes.NotFound, codeOf(hidden))
 			assert.Equal(t, strings.ReplaceAll(absent.Error(), "999", "33"), hidden.Error())
+			assert.ErrorContains(t, hidden, "Marmot also leaves out what only some people may see")
 
 			res, err = f.source().ExecuteTool(t.Context(), toolConfig(f, nil), request(toolSearchArticles, map[string]any{"query": "password"}))
 			require.NoError(t, err)

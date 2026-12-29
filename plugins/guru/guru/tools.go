@@ -97,7 +97,7 @@ var (
 	// ErrOutOfScope is returned for a collection the tools config does not list.
 	ErrOutOfScope = errors.New("outside the tools scope")
 	// ErrNotFound is returned for a card that Guru does not return and, in the same words, for a private one.
-	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Guru, the connection may lack a permission: it needs a token that may read the collection")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Guru, the connection may lack a permission: it needs a token that may read the collection. Marmot also leaves out what only some people may see")
 	// ErrNotReady is returned when the target is not in a state the tool can act on.
 	ErrNotReady = errors.New("not in a state this tool can act on")
 )

@@ -142,7 +142,7 @@ var (
 	// ErrNotOurs is returned for a topic the tools did not create.
 	ErrNotOurs = errors.New("not created by this plugin's tools")
 	// ErrNotFound is returned for a category or topic the account cannot see and, in the same words, for one that discovery leaves out.
-	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Discourse, the connection may lack a permission: it needs an API key whose user may see the category")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Discourse, the connection may lack a permission: it needs an API key whose user may see the category. Marmot also leaves out what only some people may see")
 	// ErrBadInput is returned for parameters the tool cannot use.
 	ErrBadInput = errors.New("invalid input")
 )

@@ -80,6 +80,7 @@ func TestPreviewLeavesOutPrivateBoards(t *testing.T) {
 				_, _, absent := f.source().FetchSampleData(t.Context(), f.config(config), boardAsset(absentID))
 				require.Error(t, hidden)
 				assert.Equal(t, "NotFound", codeOf(hidden))
+				assert.ErrorContains(t, hidden, "Marmot also leaves out what only some people may see")
 				assert.Equal(t, strings.ReplaceAll(absent.Error(), absentID, bInc), hidden.Error())
 			}
 			assert.Nil(t, f.last("GET", "/boards/"+bInc+"/cards/open"), "its cards are not even read")
