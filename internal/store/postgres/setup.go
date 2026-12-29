@@ -63,7 +63,7 @@ func (s *Setup) Initialize(ctx context.Context) error {
 	}
 	defer unlock()
 
-	for attempt := 1; ; attempt++ {
+	for timeouts := 0; ; {
 		if done, err := s.migrated(ctx, migrations); done || err != nil {
 			return err
 		}
@@ -71,10 +71,12 @@ func (s *Setup) Initialize(ctx context.Context) error {
 		if err == nil || !lostLock(err) {
 			return err
 		}
-		if attempt > lockRetries {
-			return s.whoHolds(ctx, err)
+		// An earlier release waits for the lock inside Postgres, so building an index next to one that starts is a deadlock. Losing it lets that server go on, so it is tried again however often that happens. A transaction left open is another matter.
+		if timedOut(err) {
+			if timeouts++; timeouts > lockRetries {
+				return s.whoHolds(ctx, err)
+			}
 		}
-		// An earlier release waits for the lock inside Postgres, so building an index next to one that starts is a deadlock. Losing it lets that server go on.
 		log.Warn().Err(err).Msg("Migrating met another server's work, trying again")
 		select {
 		case <-ctx.Done():
