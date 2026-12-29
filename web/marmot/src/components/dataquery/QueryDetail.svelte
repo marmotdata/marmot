@@ -37,7 +37,7 @@
 
 	let { queryId, onClose, onOpen }: Props = $props();
 
-	const canQuery = auth.hasPermission('assets', 'query');
+	const canQuery = $derived(auth.hasPermission('assets', 'query'));
 
 	let query = $state<QueryRecord | null>(null);
 	let loading = $state(true);

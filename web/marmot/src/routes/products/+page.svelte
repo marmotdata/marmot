@@ -42,7 +42,7 @@
 	let page = $state(1);
 	let seq = 0;
 
-	const canManage = auth.hasPermission('assets', 'manage');
+	const canManage = $derived(auth.hasPermission('assets', 'manage'));
 	const me = auth.getCurrentUserId();
 
 	let filtering = $derived(!!query || ownerFilter.length > 0 || tagFilter.length > 0 || mineOnly);

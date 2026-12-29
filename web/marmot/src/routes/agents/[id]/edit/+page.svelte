@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { myAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
+	import { myAccess, holdsAtRoot, onAccessChange } from '#lib/iam/myAccess.ts';
 	import { modelGap } from '#lib/agents/models.ts';
 	import { getAgent, getAgentCapabilities, isAgentsNotEnabled } from '#lib/agents/api.ts';
 	import type { Agent, AgentCapabilities } from '#lib/agents/api.ts';
@@ -40,6 +40,10 @@
 
 	$effect(() => {
 		load(agentId);
+	});
+	// Not once the form is there, which someone may be filling in
+	onAccessChange(() => {
+		if (!agent) load(agentId);
 	});
 
 	$effect(() => {

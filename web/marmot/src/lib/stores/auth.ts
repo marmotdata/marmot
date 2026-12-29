@@ -2,6 +2,7 @@ import { writable } from 'svelte/store';
 import { browser } from '$app/env';
 import { theme } from '#lib/stores/theme.ts';
 import { applyStoredLanguage } from '#lib/i18n/index.ts';
+import { heldBy } from '#lib/iam/held.ts';
 
 export const isAnonymousMode = writable<boolean>(false);
 
@@ -68,25 +69,10 @@ function createAuthStore() {
 			}
 			return null;
 		},
-		hasRole: (role: string): boolean => {
-			if (browser) {
-				const payload = auth.getPayload();
-				if (payload && payload.roles) {
-					return payload.roles.includes(role);
-				}
-			}
-			return false;
-		},
-		hasPermission: (resourceType: string, action: string): boolean => {
-			if (browser) {
-				const payload = auth.getPayload();
-				if (payload && payload.permissions) {
-					const permKey = `${resourceType}:${action}`;
-					return payload.permissions.includes(permKey);
-				}
-			}
-			return false;
-		},
+		// Both change while a page is open, so a page reads them in a $derived or its template rather than once
+		hasRole: (role: string): boolean => heldBy(auth.getPayload()).roles.includes(role),
+		hasPermission: (resourceType: string, action: string): boolean =>
+			heldBy(auth.getPayload()).permissions.includes(`${resourceType}:${action}`),
 		isAuthenticated: (): boolean => {
 			if (browser) {
 				return localStorage.getItem('jwt') !== null;

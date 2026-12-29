@@ -6,6 +6,7 @@
 	import { listPages, PageError, type PageSummary, type SharedPage } from '#lib/pages/api.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate, formatDateTime } from '#lib/utils/format.ts';
+	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 
 	// The person's pages, those opened last first and the archived ones after them.
@@ -17,6 +18,7 @@
 	let failed = $state<PageError | null>(null);
 
 	onMount(load);
+	onAccessChange(load);
 
 	async function load() {
 		failed = null;

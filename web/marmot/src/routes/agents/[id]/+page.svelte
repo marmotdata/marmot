@@ -6,7 +6,7 @@
 	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { myAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
+	import { myAccess, holdsAtRoot, onAccessChange } from '#lib/iam/myAccess.ts';
 	import { ApiError, isLimitExceeded, toasts } from '#lib/stores/toast.ts';
 	import {
 		deleteAgent,
@@ -180,6 +180,12 @@
 			loadRuns(id);
 			loadWaiting(id);
 		});
+	});
+	onAccessChange(() => {
+		loadError = '';
+		loadAgent(agentId);
+		loadRuns(agentId, !!agent);
+		loadWaiting(agentId);
 	});
 
 	$effect(() => {

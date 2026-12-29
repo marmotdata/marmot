@@ -37,7 +37,7 @@
 	// Plugins: the pipelines already connected first, then the gallery of every plugin that could be connected
 	const PAGE_SIZE = 25;
 	const STRIP = 7;
-	const canManage = auth.hasPermission('ingestion', 'manage');
+	const canManage = $derived(auth.hasPermission('ingestion', 'manage'));
 
 	type StatusFilter = 'all' | 'failed' | 'running' | 'succeeded' | 'never';
 

@@ -101,7 +101,15 @@
 
 	onMount(() => {
 		init();
-		return () => notifications.stopPolling();
+		// What someone may do can change while the tab is open, usually by an administrator they asked in another one
+		const onVisible = () => {
+			if (document.visibilityState === 'visible') userProfile.refresh();
+		};
+		document.addEventListener('visibilitychange', onVisible);
+		return () => {
+			document.removeEventListener('visibilitychange', onVisible);
+			notifications.stopPolling();
+		};
 	});
 
 	async function init() {

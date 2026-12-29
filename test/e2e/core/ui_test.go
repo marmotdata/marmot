@@ -28,6 +28,9 @@ func TestUIViewer(t *testing.T) { playwright(t, "tests/viewer.spec.ts") }
 // TestUIViewerInsights opens Insights as the same lowest-role user, whose role grants metrics:view; it is its own test so it can be listed in expected_failures.json without hiding the other viewer checks.
 func TestUIViewerInsights(t *testing.T) { playwright(t, "tests/viewer-insights.spec.ts") }
 
+// TestUIAccess gives a signed-in person a role and takes it away again, and checks that the console follows once their tab is back in sight, without a reload or a new sign-in.
+func TestUIAccess(t *testing.T) { playwright(t, "tests/access.spec.ts") }
+
 // TestUICommunity runs the community plugin journeys in the console (browse, review and approve, an update that asks for more, the pipeline form allowing a local host, the turned-off state and a viewer who can't approve) against the community API answered with a fixture plugin, since a real one needs a published, signed image and a sandboxed runtime.
 func TestUICommunity(t *testing.T) { playwright(t, "tests/community.spec.ts") }
 

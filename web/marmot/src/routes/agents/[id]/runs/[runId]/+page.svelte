@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { myAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
+	import { myAccess, holdsAtRoot, onAccessChange } from '#lib/iam/myAccess.ts';
 	import { toasts } from '#lib/stores/toast.ts';
 	import {
 		cancelAgentRun,
@@ -161,6 +161,9 @@
 		loadError = '';
 		notEnabled = false;
 		untrack(() => load(id));
+	});
+	onAccessChange(() => {
+		if (!run) load(runId);
 	});
 
 	$effect(() => {

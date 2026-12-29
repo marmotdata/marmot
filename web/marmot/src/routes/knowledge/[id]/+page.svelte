@@ -56,7 +56,7 @@
 	import AssetMark from '#components/asset/AssetMark.svelte';
 	import RulesEditor from '#components/knowledge/RulesEditor.svelte';
 
-	const canManage = auth.hasPermission('assets', 'manage');
+	const canManage = $derived(auth.hasPermission('assets', 'manage'));
 
 	let id = $derived(page.params.id ?? '');
 	let asset = $state<Asset | null>(null);

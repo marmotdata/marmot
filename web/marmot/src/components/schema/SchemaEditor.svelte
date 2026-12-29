@@ -164,7 +164,7 @@
 				: ''
 	);
 	// Whoever decides which models may get personal data also says which table has none: a press on the page, by an administrator
-	const canSayNotPeople = auth.hasPermission('models', 'manage');
+	const canSayNotPeople = $derived(auth.hasPermission('models', 'manage'));
 	let uncounted = $derived(asset.table_facts?.uncounted);
 	let people = $derived(asset.table_facts?.people);
 	// Where nothing is counted the page says so once, above the columns
@@ -172,8 +172,9 @@
 		!uncounted && !!openPath && !!people?.columns?.some((c) => plainPath(c) === plainPath(openPath))
 	);
 	let provider = $derived(asset.providers?.[0] ?? m.schema_known_source());
-	const canViewPipelines =
-		auth.hasPermission('ingestion', 'view') || auth.hasPermission('ingestion', 'manage');
+	const canViewPipelines = $derived(
+		auth.hasPermission('ingestion', 'view') || auth.hasPermission('ingestion', 'manage')
+	);
 	const UNCOUNTED = {
 		off: m.schema_uncounted_off,
 		too_large: m.schema_uncounted_too_large,

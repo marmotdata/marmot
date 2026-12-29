@@ -55,8 +55,8 @@
 		assetUrl
 	}: Props = $props();
 
-	const canManageAssets = auth.hasPermission('assets', 'manage');
-	const canQuery = auth.hasPermission('assets', 'query');
+	const canManageAssets = $derived(auth.hasPermission('assets', 'manage'));
+	const canQuery = $derived(auth.hasPermission('assets', 'query'));
 
 	let ownLineage = $state<LineageResponse | null>(null);
 	let lineageError = $state(false);

@@ -128,8 +128,8 @@
 
 	setCrumbs([{ label: m.discover_heading() }]);
 
-	const canManageAssets = auth.hasPermission('assets', 'manage');
-	const canAddPlugins = auth.hasPermission('ingestion', 'manage');
+	const canManageAssets = $derived(auth.hasPermission('assets', 'manage'));
+	const canAddPlugins = $derived(auth.hasPermission('ingestion', 'manage'));
 
 	let filters = $state<Filters>({
 		q: '',

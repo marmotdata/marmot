@@ -38,6 +38,7 @@
 	import StandingRules from '#components/changes/StandingRules.svelte';
 	import { stillness } from '#lib/changes/still.ts';
 	import WaitingChanges from '#components/changes/WaitingChanges.svelte';
+	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 
 	// Every change someone or something asked for through a plugin's tool: the ones waiting for whoever is looking first, then all of them with the filters the API has
@@ -273,6 +274,18 @@
 		searchTimer = setTimeout(filter, 300);
 	}
 
+	function loadSettings() {
+		if (!auth.hasPermission('tool', 'manage')) return;
+		getChangeSettings().then(
+			(s) => (settings = s),
+			() => {}
+		);
+	}
+
+	onAccessChange(() => {
+		void load(!forbidden);
+		loadSettings();
+	});
 	onMount(() => {
 		void load();
 		// Only for the filter, and someone who may not see pipelines goes without it
@@ -280,12 +293,7 @@
 			(r) => (pipelines = r.pipelines.map((p) => ({ id: p.pipeline_id, name: p.pipeline }))),
 			() => {}
 		);
-		if (auth.hasPermission('tool', 'manage')) {
-			getChangeSettings().then(
-				(s) => (settings = s),
-				() => {}
-			);
-		}
+		loadSettings();
 		const timer = setInterval(() => {
 			if (!document.hidden) void load(true);
 		}, REFRESH_MS);

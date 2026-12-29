@@ -11,6 +11,7 @@
 	import { get } from 'svelte/store';
 	import { Cron } from 'croner';
 	import { fetchApi } from '#lib/api.ts';
+	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { encryptionConfigured } from '#lib/stores/encryption.ts';
 	import { toasts } from '#lib/stores/toast.ts';
@@ -61,7 +62,7 @@
 	import { serverIdentities } from '#lib/integrations/signIn.ts';
 
 	type Step = 'plugin' | 'basics' | 'configure' | 'schedule';
-	const canManage = auth.hasPermission('ingestion', 'manage');
+	const canManage = $derived(auth.hasPermission('ingestion', 'manage'));
 	const STEPS: Step[] = ['plugin', 'basics', 'configure', 'schedule'];
 
 	interface NewConfig extends ConfigObject {
@@ -893,11 +894,16 @@
 			goto(resolve('/runs'), { replace: true });
 			return;
 		}
-		if (!canManage) return;
+		start();
+	});
+	onAccessChange(start);
+
+	function start() {
+		if (!canManage || loaded) return;
 		fetchTiers();
 		// The pipelines there are say which name is free
 		loaded = Promise.all([fetchPlugins(), fetchExisting()]);
-	});
+	}
 
 	afterNavigate(({ type, to }) => {
 		// Without access there is nothing to load, and the address is cleaned all the same

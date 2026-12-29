@@ -20,8 +20,8 @@
 	// A query opened from Home's activity: who and what happened first, then why, what ran and what it read
 	let { queryId, onClose }: { queryId: string; onClose: () => void } = $props();
 
-	const canQuery = auth.hasPermission('assets', 'query');
-	const canViewAccess = auth.hasPermission('access', 'view');
+	const canQuery = $derived(auth.hasPermission('assets', 'query'));
+	const canViewAccess = $derived(auth.hasPermission('access', 'view'));
 
 	let query = $state<QueryRecord | null>(null);
 	let loading = $state(true);

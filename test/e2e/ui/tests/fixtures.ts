@@ -117,6 +117,7 @@ export async function permissionIds(ctx: APIRequestContext): Promise<string[]> {
 }
 
 export interface Viewer {
+	id: string;
 	username: string;
 	// The password the admin chose, which the first sign-in has to replace with ownPassword
 	password: string;
@@ -130,7 +131,7 @@ export async function createViewer(ctx: APIRequestContext): Promise<Viewer> {
 	const password = `${uniq('Pw-')}-${uniq('x')}!`;
 	const user = await call(ctx, 'POST', '/api/v1/users', { name: `Viewer ${username}`, username, password, role_names: ['user'] });
 	expect(user.roles.map((r: { name: string }) => r.name)).toEqual(['user']);
-	return { username, password, ownPassword: `${password}-own`, cleanup: async () => void (await ctx.fetch(`/api/v1/users/${user.id}`, { method: 'DELETE' })) };
+	return { id: user.id, username, password, ownPassword: `${password}-own`, cleanup: async () => void (await ctx.fetch(`/api/v1/users/${user.id}`, { method: 'DELETE' })) };
 }
 
 // signIn signs in through the login page; with newPassword it expects the first sign-in of an account an admin created, which must choose its own password before it goes on, and chooses newPassword as that person would.

@@ -49,7 +49,7 @@
 		{ label: m.knowledge_browse_heading() }
 	]);
 
-	const canManage = auth.hasPermission('assets', 'manage');
+	const canManage = $derived(auth.hasPermission('assets', 'manage'));
 
 	let rows = $state<KnowledgeSummary[]>([]);
 	let total = $state(0);

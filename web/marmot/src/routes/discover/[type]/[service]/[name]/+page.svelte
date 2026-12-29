@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { isWebUrl } from '#lib/sanitize.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -34,6 +35,7 @@
 	import AssetOwnerPicker, { type AssetOwner } from '#components/asset/AssetOwnerPicker.svelte';
 	import AssetLinksEditor from '#components/asset/AssetLinksEditor.svelte';
 	import { linkIcon, providerKey } from '#components/asset/assetFormat.ts';
+	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { toasts } from '#lib/stores/toast.ts';
 	import { formatRelativeTime } from '#lib/utils/index.ts';
@@ -103,7 +105,7 @@
 	let bladeOverride = $state<boolean | null>(null);
 
 	let canManageAssets = $derived(auth.hasPermission('assets', 'manage'));
-	const canQueryData = auth.hasPermission('assets', 'query');
+	const canQueryData = $derived(auth.hasPermission('assets', 'query'));
 
 	let assetType = $derived(page.params.type ?? '');
 	let assetService = $derived(page.params.service ?? '');
@@ -354,6 +356,8 @@
 		}
 	}
 
+	onAccessChange(fetchTools);
+
 	async function fetchOwners() {
 		if (!asset?.id) return;
 		try {
@@ -550,7 +554,8 @@
 			fetchChildren();
 			fetchCounts();
 			tools = [];
-			fetchTools();
+			// What it reads of the viewer's access is not to start all of this again
+			untrack(fetchTools);
 			editingNotes = false;
 		}
 	});

@@ -77,7 +77,7 @@
 		if (naming && nameField) nameField.focus();
 	});
 
-	const canEdit = auth.hasPermission('assets', 'manage');
+	const canEdit = $derived(auth.hasPermission('assets', 'manage'));
 
 	$effect(() => {
 		const el = emojiPickerElement;

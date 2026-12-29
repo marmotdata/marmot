@@ -27,7 +27,7 @@
 		joins = false
 	}: Props = $props();
 
-	const canManage = auth.hasPermission('access', 'manage');
+	const canManage = $derived(auth.hasPermission('access', 'manage'));
 </script>
 
 <!-- Querying is what people connect sources for, so it leads the pipeline's setup -->

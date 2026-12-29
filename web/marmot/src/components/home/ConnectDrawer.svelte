@@ -9,6 +9,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { fetchApi } from '#lib/api.ts';
+	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import FoundSources from '#components/runs/FoundSources.svelte';
@@ -24,8 +25,8 @@
 	}
 
 	const DOCS = 'https://marmotdata.io/docs';
-	const canManageIngestion = auth.hasPermission('ingestion', 'manage');
-	const isAdmin = auth.hasRole('admin');
+	const canManageIngestion = $derived(auth.hasPermission('ingestion', 'manage'));
+	const isAdmin = $derived(auth.hasRole('admin'));
 
 	const origin =
 		typeof window === 'undefined' ? 'https://marmot.example.com' : window.location.origin;
@@ -43,7 +44,10 @@
 		[...plugins].sort((a, b) => Number(!!b.supports_query) - Number(!!a.supports_query)).slice(0, 5)
 	);
 
-	onMount(async () => {
+	onMount(loadPlugins);
+	onAccessChange(loadPlugins);
+
+	async function loadPlugins() {
 		if (!canManageIngestion) return;
 		try {
 			const res = await fetchApi('/plugins');
@@ -54,7 +58,7 @@
 		} catch {
 			// The list is a shortcut; Browse all plugins still works without it
 		}
-	});
+	}
 </script>
 
 <mm-drawer open dismissible heading={m.home_connect_title()} onmm-close={onClose}>

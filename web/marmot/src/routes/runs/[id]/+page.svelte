@@ -41,7 +41,7 @@
 	// One connected source: how it has been doing, every run it has made and how it is set up
 	const PAGE_SIZE = 20;
 	const DAY = 86_400_000;
-	const canManage = auth.hasPermission('ingestion', 'manage');
+	const canManage = $derived(auth.hasPermission('ingestion', 'manage'));
 	const id = page.params.id ?? '';
 
 	let tab = $derived(page.url.searchParams.get('tab') === 'tools' ? 'tools' : 'overview');

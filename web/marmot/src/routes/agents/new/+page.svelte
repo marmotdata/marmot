@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { myAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
+	import { myAccess, holdsAtRoot, onAccessChange } from '#lib/iam/myAccess.ts';
 	import { getAgentCapabilities } from '#lib/agents/api.ts';
 	import type { AgentCapabilities } from '#lib/agents/api.ts';
 	import { isSwitchedOff, modelGap } from '#lib/agents/models.ts';
@@ -37,6 +37,7 @@
 	}
 
 	onMount(load);
+	onAccessChange(load);
 </script>
 
 <svelte:head>

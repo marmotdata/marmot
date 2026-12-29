@@ -9,7 +9,7 @@
 	import type { MmPageChangeDetail } from '@marmotdata/elements/classes/pagination.js';
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { myAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
+	import { myAccess, holdsAtRoot, onAccessChange } from '#lib/iam/myAccess.ts';
 	import {
 		getAgentCapabilities,
 		getAgentOverview,
@@ -164,6 +164,8 @@
 		void key;
 		untrack(() => load(q));
 	});
+
+	onAccessChange(() => load(q));
 
 	// Only a list narrowed to a model says its name
 	$effect(() => {

@@ -15,6 +15,7 @@
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import { fetchApi } from '#lib/api.ts';
 	import { kindOfType, knowledgeKinds } from '#lib/knowledge/kinds.ts';
+	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { userProfile } from '#lib/stores/user.ts';
 	import { setupHidden, setupRemoved, skippedSteps } from '#lib/stores/setup.svelte.ts';
@@ -83,11 +84,11 @@
 
 	setCrumbs([{ label: m.nav_home() }]);
 
-	const canQuery = auth.hasPermission('assets', 'query');
-	const canViewAccess = auth.hasPermission('access', 'view');
-	const canManageIngestion = auth.hasPermission('ingestion', 'manage');
-	const canViewIngestion = canManageIngestion || auth.hasPermission('ingestion', 'view');
-	const isAdmin = auth.hasRole('admin');
+	const canQuery = $derived(auth.hasPermission('assets', 'query'));
+	const canViewAccess = $derived(auth.hasPermission('access', 'view'));
+	const canManageIngestion = $derived(auth.hasPermission('ingestion', 'manage'));
+	const canViewIngestion = $derived(canManageIngestion || auth.hasPermission('ingestion', 'view'));
+	const isAdmin = $derived(auth.hasRole('admin'));
 
 	let loading = $state(true);
 	let unreachable = $state(false);
@@ -559,6 +560,7 @@
 		load();
 	}
 
+	onAccessChange(load);
 	onMount(() => {
 		userProfile.load();
 		load();

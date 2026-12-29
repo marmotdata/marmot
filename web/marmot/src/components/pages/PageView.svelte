@@ -19,6 +19,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { auth } from '#lib/stores/auth.ts';
 	import { formatList } from '#lib/utils/format.ts';
+	import { onAccessChange } from '#lib/iam/myAccess.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import PageEditor from '#components/pages/PageEditor.svelte';
 	import PageBrand from '#components/pages/PageBrand.svelte';
@@ -53,6 +54,10 @@
 
 	$effect(() => {
 		void load();
+	});
+	// Not over a page that is there, which someone may be editing
+	onAccessChange(() => {
+		if (failed) void load();
 	});
 	$effect(() => {
 		setCrumbs([

@@ -47,7 +47,7 @@
 
 	let mostUsed = $state<Member[]>([]);
 
-	const canManage = auth.hasPermission('assets', 'manage');
+	const canManage = $derived(auth.hasPermission('assets', 'manage'));
 
 	$effect(() => {
 		setCrumbs([

@@ -26,7 +26,7 @@
 	const PAGE_SIZE = 100;
 	const MAX_TERMS = 1000;
 
-	const canManage = auth.hasPermission('glossary', 'manage');
+	const canManage = $derived(auth.hasPermission('glossary', 'manage'));
 
 	let allTerms = $state<GlossaryTerm[]>([]);
 	let total = $state(0);
