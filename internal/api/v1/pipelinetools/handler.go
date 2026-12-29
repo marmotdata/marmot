@@ -132,7 +132,7 @@ type Trigger struct {
 	On          bool                  `json:"on"`
 	// Settings are what it was switched on with, shown to those who may manage pipelines.
 	Settings *TriggerSettings `json:"settings,omitempty"`
-	// Problem is why it is on and does not manage to watch, shown to those who may manage pipelines. With several servers only the one that runs the tools knows.
+	// Problem is why it cannot be switched on, or why it is on and does not manage to watch. The latter is shown to those who may manage pipelines, and with several servers only the one that runs the tools knows.
 	Problem string `json:"problem,omitempty"`
 } // @name PipelineTrigger
 
@@ -381,8 +381,14 @@ func (h *Handler) describe(r *http.Request, schedule *runs.Schedule, settings *c
 	}
 	manager := common.CanManageIngestion(r)
 	watches := h.runner.State().Watches
+	var unwatchable string
+	if !schedule.Served() {
+		if err := core.CanWatch(schedule); err != nil {
+			unwatchable = common.Sentence(err.Error())
+		}
+	}
 	for _, spec := range triggers {
-		t := Trigger{Name: spec.Name, Title: line(spec.Title, 200), Description: text(spec.Description), Targets: kinds(spec.Targets), Params: params(spec.Params), Conditions: spec.Conditions}
+		t := Trigger{Name: spec.Name, Title: line(spec.Title, 200), Description: text(spec.Description), Targets: kinds(spec.Targets), Params: params(spec.Params), Conditions: spec.Conditions, Problem: unwatchable}
 		var set core.Trigger
 		if set, t.On = onTrigger(spec.Name); t.On && manager {
 			settings := TriggerSettings(set)

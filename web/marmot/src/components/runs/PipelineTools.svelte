@@ -166,7 +166,7 @@
 				!(
 					settling ||
 					data?.tools.some((t) => t.on && !t.serving) ||
-					data?.triggers.some((t) => t.problem)
+					data?.triggers.some((t) => t.on && t.problem)
 				)
 			)
 				return;
@@ -176,8 +176,8 @@
 	});
 </script>
 
-{#snippet toggle(key: string, name: string, on: boolean, change: (on: boolean) => void)}
-	{@const off = barred(on)}
+{#snippet toggle(key: string, name: string, on: boolean, change: (on: boolean) => void, no = false)}
+	{@const off = barred(on) || (no && !on)}
 	<!-- Made afresh when it may be used, since a switch that was disabled can stay disabled -->
 	{#key off}
 		<mm-switch
@@ -269,7 +269,7 @@
 					{#each data.triggers as trigger (trigger.name)}
 						<mm-list-item>
 							{visible(trigger.title || trigger.name)}
-							{#if trigger.problem}
+							{#if trigger.on && trigger.problem}
 								<mm-status-pill slot="badges" status="warning">
 									{m.changes_event_not_watching()}
 								</mm-status-pill>
@@ -298,7 +298,8 @@
 									`event:${trigger.name}`,
 									visible(trigger.title || trigger.name),
 									trigger.on,
-									(on) => switchTrigger(trigger, on)
+									(on) => switchTrigger(trigger, on),
+									!!trigger.problem
 								)}
 							</span>
 						</mm-list-item>

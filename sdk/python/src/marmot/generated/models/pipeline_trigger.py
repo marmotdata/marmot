@@ -36,7 +36,7 @@ class PipelineTrigger(BaseModel):
     params: list[PluginsdkToolParam] | None = None
     problem: StrictStr | None = Field(
         default=None,
-        description="Problem is why it is on and does not manage to watch, shown to those who may manage pipelines. With several servers only the one that runs the tools knows.",
+        description="Problem is why it cannot be switched on, or why it is on and does not manage to watch. The latter is shown to those who may manage pipelines, and with several servers only the one that runs the tools knows.",
     )
     settings: PipelineTriggerSettings | None = Field(
         default=None,

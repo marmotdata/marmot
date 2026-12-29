@@ -34,7 +34,7 @@ type PipelineTrigger struct {
 	// params
 	Params []*PluginsdkToolParam `json:"params"`
 
-	// Problem is why it is on and does not manage to watch, shown to those who may manage pipelines. With several servers only the one that runs the tools knows.
+	// Problem is why it cannot be switched on, or why it is on and does not manage to watch. The latter is shown to those who may manage pipelines, and with several servers only the one that runs the tools knows.
 	Problem string `json:"problem,omitempty"`
 
 	// Settings are what it was switched on with, shown to those who may manage pipelines.

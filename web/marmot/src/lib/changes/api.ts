@@ -254,7 +254,7 @@ export interface PipelineTrigger {
 	conditions?: string[];
 	on: boolean;
 	settings?: TriggerSettings;
-	/** Why it is on and does not manage to watch. */
+	/** Why it cannot be switched on, or why it is on and does not manage to watch. */
 	problem?: string;
 }
 
