@@ -12,6 +12,21 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
+func TestACardGuruRefusesIsAnsweredForAsForNone(t *testing.T) {
+	f := newFake(t)
+	read := func(id string) error {
+		_, err := f.source().ExecuteTool(t.Context(), f.toolConfig(), toolReq(toolReadCard, map[string]any{"card_id": id}))
+		return err
+	}
+	const absent = "c7777777-0000-0000-0000-000000000000"
+	none := read(absent)
+	f.fail["/api/v1/cards/"+c1+"/extended"] = []int{403}
+	err := read(c1)
+	assert.Equal(t, codes.NotFound, codeOf(err))
+	assert.Equal(t, strings.ReplaceAll(none.Error(), absent, c1), err.Error())
+	assert.ErrorContains(t, err, "a token that may read the collection")
+}
+
 func TestToolsAnswerForAPrivateCardAsForNone(t *testing.T) {
 	const absent = "c7777777-0000-0000-0000-000000000000"
 	for name, share := range map[string]any{"private": "PRIVATE", "not sent": nil, "not known here": "GROUP"} {
