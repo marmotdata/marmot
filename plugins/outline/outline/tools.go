@@ -612,13 +612,19 @@ func (e *engine) readDocument(ctx context.Context, req pluginsdk.ToolRequest) (*
 // maxSearchPages bounds the pages one search reads to fill the places of matches it leaves out.
 const maxSearchPages = 5
 
+// searchPage is how many matches come at once, whatever the caller asks for, so an answer does not depend on how many are left out.
+const (
+	searchPage   = 100
+	stoppedEarly = "The search stopped early, so there may be more. Make the query narrower to see it."
+)
+
 type hit struct {
 	Context  string   `json:"context"`
 	Document document `json:"document"`
 }
 
-// hits returns up to limit matches a tool may read. The list of collections, which holds every one the key can see, is read once and only when a match is in one no setting names.
-func (e *engine) hits(ctx context.Context, body map[string]any, collectionID string, limit int) ([]hit, error) {
+// hits returns up to limit matches a tool may read, and whether it stopped before the last. The list of collections, which holds every one the key can see, is read once and only when a match is in one no setting names.
+func (e *engine) hits(ctx context.Context, body map[string]any, collectionID string, limit int) ([]hit, bool, error) {
 	var readable map[string]bool
 	mayRead := func(id string) (bool, error) {
 		// The collection searched has been checked already.
@@ -628,7 +634,7 @@ func (e *engine) hits(ctx context.Context, body map[string]any, collectionID str
 		if readable == nil {
 			all, err := list[collection](ctx, e.client, "collections.list", nil)
 			if err != nil {
-				return false, fmt.Errorf("reading who may see the matches: %w", err)
+				return false, searchRefused(err, "collections.list", "reading who may see the matches")
 			}
 			readable = map[string]bool{}
 			for i := range all {
@@ -640,9 +646,9 @@ func (e *engine) hits(ctx context.Context, body map[string]any, collectionID str
 	var out []hit
 	for page := range maxSearchPages {
 		var found []hit
-		body["limit"], body["offset"] = limit, page*limit
+		body["limit"], body["offset"] = searchPage, page*searchPage
 		if err := e.client.call(ctx, "documents.search", body, &found); err != nil {
-			return nil, fmt.Errorf("searching: %w", err)
+			return nil, false, searchRefused(err, "documents.search", "searching")
 		}
 		for _, h := range found {
 			if h.Document.draft() {
@@ -650,20 +656,28 @@ func (e *engine) hits(ctx context.Context, body map[string]any, collectionID str
 			}
 			ok, err := mayRead(h.Document.CollectionID)
 			if err != nil {
-				return nil, err
+				return nil, false, err
 			}
 			if ok {
 				out = append(out, h)
 			}
 			if len(out) == limit {
-				return out, nil
+				return out, false, nil
 			}
 		}
-		if len(found) < limit {
-			break
+		if len(found) < searchPage {
+			return out, false, nil
 		}
 	}
-	return out, nil
+	return out, true, nil
+}
+
+// searchRefused names the permission when Outline refuses a method the search needs.
+func searchRefused(err error, method, doing string) error {
+	if statusOf(err) == http.StatusForbidden {
+		return status.Errorf(codes.PermissionDenied, "%s: Outline refused it. The connection may lack a permission: it needs an API key with the read scope, or with %s among its scopes", doing, method)
+	}
+	return fmt.Errorf("%s: %w", doing, err)
 }
 
 func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
@@ -681,7 +695,7 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 			return nil, fmt.Errorf("collection %s: %w", collectionID, ErrNotFound)
 		}
 	}
-	hits, err := e.hits(ctx, body, collectionID, int(limit))
+	hits, early, err := e.hits(ctx, body, collectionID, int(limit))
 	if err != nil {
 		return nil, err
 	}
@@ -692,6 +706,10 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		URL          string `json:"url,omitempty"`
 		UpdatedAt    string `json:"updated_at,omitempty"`
 		Context      string `json:"context,omitempty"`
+	}
+	var warnings []string
+	if early {
+		warnings = []string{stoppedEarly}
 	}
 	matches := []match{}
 	for _, h := range hits {
@@ -704,6 +722,7 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		Target: "search", TargetKind: kindDocument,
 		Summary:   fmt.Sprintf("%d matching documents", len(matches)),
 		Output:    mustJSON(map[string]any{"matches": matches}),
+		Warnings:  warnings,
 		Untrusted: true,
 	}, nil
 }

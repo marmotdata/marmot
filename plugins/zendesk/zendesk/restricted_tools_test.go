@@ -2,9 +2,11 @@ package zendesk
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -84,8 +86,13 @@ func TestSearchLeavesOutLimitedArticles(t *testing.T) {
 			hidden := helpCenterArticle(1, 21, "Layoffs", false)
 			limit(hidden)
 			path := "/api/v2/help_center/articles/search"
-			f.override(route{Method: http.MethodGet, Path: path, Query: map[string]string{"per_page": "2", "page": ""}, Body: map[string]any{"results": []any{hidden, helpCenterArticle(2, 21, "First", false)}}})
-			f.override(route{Method: http.MethodGet, Path: path, Query: map[string]string{"per_page": "2", "page": "2"}, Body: map[string]any{"results": []any{helpCenterArticle(3, 21, "Unfinished", true), helpCenterArticle(4, 21, "Second", false)}}})
+			first := []any{helpCenterArticle(2, 21, "First", false)}
+			for len(first) < searchPage {
+				first = append(first, hidden)
+			}
+			f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/1", Body: map[string]any{"article": hidden}})
+			f.override(route{Method: http.MethodGet, Path: path, Query: map[string]string{"per_page": "100", "page": ""}, Body: map[string]any{"results": first}})
+			f.override(route{Method: http.MethodGet, Path: path, Query: map[string]string{"per_page": "100", "page": "2"}, Body: map[string]any{"results": []any{helpCenterArticle(3, 21, "Unfinished", true), helpCenterArticle(4, 21, "Second", false)}}})
 			res, err := f.source().ExecuteTool(t.Context(), f.config(nil), request(toolSearchArticles, map[string]any{"query": "x", "limit": 2}))
 			require.NoError(t, err)
 			assert.NotContains(t, string(res.Output), "Layoffs")
@@ -94,4 +101,93 @@ func TestSearchLeavesOutLimitedArticles(t *testing.T) {
 			assert.Contains(t, string(res.Output), "Second", "the places of the hidden articles are filled")
 		})
 	}
+}
+
+func TestATicketZendeskRefusesIsAnsweredForAsForNone(t *testing.T) {
+	f := newFake(t)
+	note := func(status int) error {
+		f.override(route{Method: http.MethodGet, Path: "/api/v2/tickets/77", Status: status, Body: map[string]any{"error": "Forbidden"}})
+		_, err := f.source().PlanTool(t.Context(), toolConfig(f, nil), request(toolAddNote, map[string]any{"ticket_id": "77", "note": "x"}))
+		return err
+	}
+	refused, absent := note(http.StatusForbidden), note(http.StatusNotFound)
+	assert.Equal(t, codes.NotFound, codeOf(refused))
+	assert.ErrorContains(t, refused, "Marmot also leaves out what only some people may see")
+	assert.Equal(t, absent.Error(), refused.Error())
+}
+
+func TestSearchLimitsAgreeWithHiddenHitsFirst(t *testing.T) {
+	f := newFake(t)
+	all := []any{}
+	for i := range 5 {
+		a := helpCenterArticle(100+i, 21, "Layoffs", false)
+		a["user_segment_id"] = 7
+		all = append(all, a)
+	}
+	all = append(all, helpCenterArticle(2, 21, "Open one", false))
+	for _, size := range []int{1, 10, 100} {
+		for page := 6; page >= 1; page-- {
+			q := map[string]string{"per_page": strconv.Itoa(size), "page": strconv.Itoa(page)}
+			if page == 1 {
+				q["page"] = ""
+			}
+			from := min((page-1)*size, len(all))
+			f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/search", Query: q, Body: map[string]any{"results": all[from:min(from+size, len(all))]}})
+		}
+	}
+	search := func(limit int) string {
+		res, err := f.source().ExecuteTool(t.Context(), f.config(nil), request(toolSearchArticles, map[string]any{"query": "x", "limit": limit}))
+		require.NoError(t, err)
+		return string(res.Output)
+	}
+	assert.Equal(t, search(10), search(1))
+	assert.Contains(t, search(1), "Open one")
+}
+
+func TestSearchLooksUpArticlesSentWithoutTheirReaders(t *testing.T) {
+	f := newFake(t)
+	bare := func(id int, title string) map[string]any {
+		a := helpCenterArticle(id, 21, title, false)
+		delete(a, "user_segment_id")
+		return a
+	}
+	limited := bare(2, "Layoffs")
+	limited["user_segment_id"] = 7
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/search", Body: map[string]any{"results": []any{bare(1, "Open one"), bare(2, "Layoffs"), bare(3, "Gone")}}})
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/1", Body: map[string]any{"article": helpCenterArticle(1, 21, "Open one", false)}})
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/2", Body: map[string]any{"article": limited}})
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/3", Status: http.StatusNotFound, Body: map[string]any{"error": "RecordNotFound"}})
+	search := func() *pluginsdk.ToolResult {
+		res, err := f.source().ExecuteTool(t.Context(), f.config(nil), request(toolSearchArticles, map[string]any{"query": "x"}))
+		require.NoError(t, err)
+		return res
+	}
+	res := search()
+	assert.Contains(t, string(res.Output), "Open one")
+	assert.NotContains(t, string(res.Output), "Layoffs")
+	assert.NotContains(t, string(res.Output), "Gone")
+	assert.Empty(t, res.Warnings)
+	assert.Len(t, f.calls(http.MethodGet, "/api/v2/help_center/articles/1"), 1)
+
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/1", Body: map[string]any{"article": bare(1, "Open one")}})
+	res = search()
+	assert.Contains(t, string(res.Output), `"articles":[]`)
+	require.Len(t, res.Warnings, 1)
+	assert.Contains(t, res.Warnings[0], "user_segment_id")
+	assert.Len(t, f.calls(http.MethodGet, "/api/v2/help_center/articles/2"), 1, "the others are not asked for when the first does not say either")
+}
+
+func TestSearchSaysThatItStoppedEarly(t *testing.T) {
+	f := newFake(t)
+	full := []any{}
+	for i := range searchPage {
+		a := helpCenterArticle(100+i, 21, "Layoffs", false)
+		a["user_segment_id"] = 7
+		full = append(full, a)
+	}
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/search", Body: map[string]any{"results": full}})
+	res, err := f.source().ExecuteTool(t.Context(), f.config(nil), request(toolSearchArticles, map[string]any{"query": "x"}))
+	require.NoError(t, err)
+	assert.Equal(t, []string{stoppedEarly}, res.Warnings)
+	assert.Len(t, f.calls(http.MethodGet, "/api/v2/help_center/articles/search"), maxSearchPages)
 }

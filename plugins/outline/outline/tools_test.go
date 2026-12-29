@@ -123,7 +123,7 @@ func TestSearch(t *testing.T) {
 	assert.Equal(t, "the <b>orders</b> pipeline", matches[0].(map[string]any)["context"])
 	body := f.callsTo("documents.search")[0].Body
 	assert.Equal(t, testCollection, body["collectionId"])
-	assert.EqualValues(t, 1, body["limit"])
+	assert.EqualValues(t, 100, body["limit"])
 }
 
 func TestCreateDocument(t *testing.T) {

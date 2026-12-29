@@ -182,7 +182,7 @@ func (e *engine) readTicket(ctx context.Context, tid string) (ticket, error) {
 		Ticket ticket `json:"ticket"`
 	}
 	if err := e.c.get(ctx, endpoint(e.acct.base, ticketPath(tid), nil), &out); err != nil {
-		if statusOf(err) == http.StatusNotFound {
+		if s := statusOf(err); s == http.StatusNotFound || s == http.StatusForbidden {
 			return ticket{}, fmt.Errorf("ticket %s: %w", tid, ErrNotFound)
 		}
 		return ticket{}, err
@@ -369,11 +369,22 @@ type searchHit struct {
 // maxSearchPages bounds the pages one search reads to fill the places of articles it leaves out.
 const maxSearchPages = 5
 
-// searchArticles returns up to limit published articles that everyone who opens the help center may read.
-func (e *engine) searchArticles(ctx context.Context, query string, limit int) ([]searchHit, error) {
+// searchPage is how many matches come at once, whatever the caller asks for, so an answer does not depend on how many are left out.
+const (
+	searchPage = 100
+	// maxLookups bounds how many articles a search reads one by one because it was not told who may read them.
+	maxLookups    = 100
+	stoppedEarly  = "The search stopped early, so there may be more. Make the query narrower to see it."
+	readersUntold = "Something may be missing, because Zendesk did not send who may read the articles found (user_segment_id), so they could not be checked."
+)
+
+// searchArticles returns up to limit published articles that everyone who opens the help center may read, and what to warn of.
+func (e *engine) searchArticles(ctx context.Context, query string, limit int) ([]searchHit, []string, error) {
 	var hits []searchHit
+	var warnings []string
+	lookups, untold := 0, false
 	for page := 1; page <= maxSearchPages; page++ {
-		q := url.Values{"query": {query}, "per_page": {strconv.Itoa(limit)}}
+		q := url.Values{"query": {query}, "per_page": {strconv.Itoa(searchPage)}}
 		if page > 1 {
 			q.Set("page", strconv.Itoa(page))
 		}
@@ -381,21 +392,50 @@ func (e *engine) searchArticles(ctx context.Context, query string, limit int) ([
 			Results []searchHit `json:"results"`
 		}
 		if err := e.c.get(ctx, endpoint(e.hc, "/api/v2/help_center/articles/search", q), &out); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, r := range out.Results {
-			if r.Draft || r.restricted() {
+			if r.Draft {
+				continue
+			}
+			if r.untold() && !untold {
+				if lookups++; lookups > maxLookups {
+					return hits, append(warnings, stoppedEarly), nil
+				}
+				a, err := e.audienceOf(ctx, r.ID)
+				if err != nil {
+					return nil, nil, err
+				}
+				// Where the article itself does not say either, asking about the others would not help.
+				if untold = a.untold(); untold {
+					warnings = append(warnings, readersUntold)
+				}
+				r.audience = a
+			}
+			if r.restricted() {
 				continue
 			}
 			if hits = append(hits, r); len(hits) == limit {
-				return hits, nil
+				return hits, warnings, nil
 			}
 		}
-		if len(out.Results) < limit {
-			break
+		if len(out.Results) < searchPage {
+			return hits, warnings, nil
 		}
 	}
-	return hits, nil
+	return hits, append(warnings, stoppedEarly), nil
+}
+
+// audienceOf reads who may read an article. One that Zendesk does not return is limited.
+func (e *engine) audienceOf(ctx context.Context, aid int64) (audience, error) {
+	var out struct {
+		Article audience `json:"article"`
+	}
+	err := e.c.get(ctx, endpoint(e.hc, "/api/v2/help_center/articles/"+id(aid), nil), &out)
+	if s := statusOf(err); s == http.StatusNotFound || s == http.StatusForbidden {
+		return audience{UserSegmentID: json.RawMessage("0")}, nil
+	}
+	return out.Article, err
 }
 
 func (e *engine) readArticle(ctx context.Context, aid string) (helpArticle, error) {
@@ -575,9 +615,10 @@ func localePattern(l string) bool {
 // read answers a read tool. Article text and ticket comments are written by people, so the output is marked untrusted.
 func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	var (
-		target string
-		kind   pluginsdk.TargetKind
-		output any
+		target   string
+		kind     pluginsdk.TargetKind
+		output   any
+		warnings []string
 	)
 	switch req.Tool {
 	case toolSearchArticles:
@@ -585,7 +626,7 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if !ok {
 			limit = defaultSearchLimit
 		}
-		hits, err := e.searchArticles(ctx, req.StringParam("query"), int(limit))
+		hits, warned, err := e.searchArticles(ctx, req.StringParam("query"), int(limit))
 		if err != nil {
 			return nil, err
 		}
@@ -597,7 +638,7 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 			})
 		}
 		target, kind = "help_center", kindArticle
-		output = map[string]any{"query": req.StringParam("query"), "articles": list}
+		output, warnings = map[string]any{"query": req.StringParam("query"), "articles": list}, warned
 	case toolGetTicket:
 		if !e.config.Tools.ReadTickets {
 			return nil, fmt.Errorf("reading tickets is %w: set tools.read_tickets", ErrOutOfScope)
@@ -618,7 +659,7 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 	if err != nil {
 		return nil, err
 	}
-	return &pluginsdk.ToolResult{Target: target, TargetKind: kind, Summary: "Read " + target, Output: raw, Untrusted: true}, nil
+	return &pluginsdk.ToolResult{Target: target, TargetKind: kind, Summary: "Read " + target, Output: raw, Warnings: warnings, Untrusted: true}, nil
 }
 
 // ticketOutput is what get_ticket returns: the ticket's fields, people by display name only, and its most recent comments as plain text, without attachments or the client, address and location Zendesk records with each comment.

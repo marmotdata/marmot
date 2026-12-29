@@ -246,7 +246,7 @@ func TestGetTicket(t *testing.T) {
 
 func TestSearchArticles(t *testing.T) {
 	f := newFake(t)
-	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/search", Query: map[string]string{"query": "password", "per_page": "10"}, Body: map[string]any{"results": []map[string]any{
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/search", Query: map[string]string{"query": "password", "per_page": "100"}, Body: map[string]any{"results": []map[string]any{
 		{"id": 31, "title": "Reset your password", "html_url": "https://acme.zendesk.com/hc/en-us/articles/31", "section_id": 22, "label_names": []string{"password"}, "user_segment_id": nil, "snippet": "Open the <em>password</em> page", "updated_at": "2026-03-01T12:00:00Z", "body": "<p>long body</p>"},
 	}}})
 	res, err := f.source().ExecuteTool(context.Background(), f.config(nil), request(toolSearchArticles, map[string]any{"query": "password"}))

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -68,8 +69,8 @@ func TestReadLeavesOutADraft(t *testing.T) {
 	_, err := f.source().ExecuteTool(t.Context(), f.toolConfig(), toolReq(toolReadDocument, map[string]any{"document_id": docDraft}))
 	require.Error(t, err)
 	assert.Equal(t, codes.NotFound, code(err))
-	assert.NotContains(t, err.Error(), "My draft")
 	assert.ErrorContains(t, err, "Marmot also leaves out what only some people may see")
+	assert.NotContains(t, err.Error(), "My draft")
 }
 
 func TestReadRefusesWhenTheCollectionCannotBeRead(t *testing.T) {
@@ -120,5 +121,54 @@ func TestSearchLeavesOutPrivateCollections(t *testing.T) {
 			assert.Equal(t, codes.NotFound, code(hidden))
 			assert.Equal(t, strings.ReplaceAll(absent.Error(), docAbsent, otherColl), hidden.Error())
 		})
+	}
+}
+
+func TestSearchLimitsAgreeWithHiddenHitsFirst(t *testing.T) {
+	f := newFake(t)
+	f.serveCollection(private["private"])
+	all := []any{}
+	for range 5 {
+		all = append(all, map[string]any{"context": "a", "document": doc(docOther, "Q1w2E3r4T5", "Old notes", "", otherColl, "", true)})
+	}
+	all = append(all, map[string]any{"context": "c", "document": doc(docRunbooks, "G2v2O8dXUF", "Runbooks", "", testCollection, "", true)})
+	f.handle("documents.search", func(body map[string]any) (int, any) {
+		offset, limit := int(body["offset"].(float64)), int(body["limit"].(float64))
+		return 200, map[string]any{"data": all[min(offset, len(all)):min(offset+limit, len(all))]}
+	})
+	search := func(limit int64) *pluginsdk.ToolResult {
+		r, err := f.source().ExecuteTool(t.Context(), f.config(nil), toolReq(toolSearchDocuments, map[string]any{"query": "x", "limit": limit}))
+		require.NoError(t, err)
+		return r
+	}
+	assert.Equal(t, search(10), search(1))
+	assert.Contains(t, string(search(1).Output), "Runbooks")
+}
+
+func TestSearchSaysThatItStoppedEarly(t *testing.T) {
+	f := newFake(t)
+	f.serveCollection(private["private"])
+	full := []any{}
+	for range searchPage {
+		full = append(full, map[string]any{"context": "a", "document": doc(docOther, "Q1w2E3r4T5", "Old notes", "", otherColl, "", true)})
+	}
+	f.handle("documents.search", func(map[string]any) (int, any) { return 200, map[string]any{"data": full} })
+	r, err := f.source().ExecuteTool(t.Context(), f.config(nil), toolReq(toolSearchDocuments, map[string]any{"query": "x"}))
+	require.NoError(t, err)
+	assert.Equal(t, []string{stoppedEarly}, r.Warnings)
+	assert.Len(t, f.callsTo("documents.search"), maxSearchPages)
+}
+
+func TestASearchOutlineRefusesNamesThePermission(t *testing.T) {
+	for _, method := range []string{"documents.search", "collections.list"} {
+		f := newFake(t)
+		f.on("documents.search", []any{map[string]any{"context": "x", "document": doc(docOther, "Q1w2E3r4T5", "Old notes", "", otherColl, "", true)}})
+		f.handle(method, func(map[string]any) (int, any) {
+			return 403, map[string]any{"ok": false, "error": "authorization_error", "message": "Authorization error"}
+		})
+		_, err := f.source().ExecuteTool(t.Context(), f.config(nil), toolReq(toolSearchDocuments, map[string]any{"query": "x"}))
+		assert.Equal(t, codes.PermissionDenied, code(err))
+		assert.ErrorContains(t, err, "The connection may lack a permission: it needs an API key with the read scope, or with "+method)
+		assert.NotContains(t, err.Error(), "Old notes")
 	}
 }

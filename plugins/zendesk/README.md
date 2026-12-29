@@ -18,4 +18,4 @@ Help centers of brands other than the account's own are read from each brand's s
 
 Ticket tools act only on tickets whose group or brand is listed in `tools.groups` or `tools.brands`, and send Zendesk's safe update stamp so a ticket changed after the plan is never overwritten. Article tools only write drafts in the sections listed in `tools.sections`, and creating one needs `tools.permission_group_id`, the Guide permission group a new draft gets. No tool publishes an article or writes to a customer.
 
-The article tools leave out what the catalog leaves out: an article limited to a user segment, in a listed section too, and a draft outside the listed sections are answered for as if they weren't there.
+The article tools leave out what the catalog leaves out: an article limited to a user segment, in a listed section too, and a draft outside the listed sections are answered for as if they weren't there. A help center that only agents can open stays closed to the article tools.

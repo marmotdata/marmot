@@ -173,6 +173,12 @@ func folderAllowed(folders []string, folder string) bool {
 	return false
 }
 
+// searchPage is how many matches come at once, whatever the caller asks for, so an answer does not depend on how many are left out.
+const (
+	searchPage   = 100
+	stoppedEarly = "The search stopped early, so there may be more. Make the query narrower to see it."
+)
+
 type match struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
@@ -202,14 +208,15 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		return nil, status.Error(codes.InvalidArgument, "give words to search for")
 	}
 	matches := []match{}
+	var warnings []string
 	seen := map[string]bool{}
 	for _, f := range folders {
-		options := map[string]any{"max_results": limit, "file_status": "active", "filename_only": false}
+		options := map[string]any{"max_results": searchPage, "file_status": "active", "filename_only": false}
 		if p := normalisePath(f); p != "" {
 			options["path"] = p
 		}
 		route, arg := "files/search_v2", map[string]any{"query": query, "options": options}
-		for range maxSearchPages {
+		for page := 1; ; page++ {
 			var out struct {
 				Matches []struct {
 					Metadata struct {
@@ -222,7 +229,6 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 			if err := e.client.rpc(ctx, route, arg, &out); err != nil {
 				return nil, fmt.Errorf("searching: %w", err)
 			}
-			hidden := false
 			for i := range out.Matches {
 				it := &out.Matches[i].Metadata.Metadata
 				if it.Tag != "file" || !fileIDPattern.MatchString(it.ID) || seen[it.ID] || !inScope(e.config.Tools.Folders, it.PathLower) || int64(len(matches)) >= limit {
@@ -233,14 +239,16 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 					return nil, err
 				}
 				if leftOut {
-					hidden = true
 					continue
 				}
 				seen[it.ID] = true
 				matches = append(matches, match{ID: it.ID, Name: oneLine(it.Name), Path: oneLine(it.PathDisplay), Extension: it.extension(), Modified: it.ServerModified, URL: webURL("file", it.PathDisplay)})
 			}
-			// Only the place of a file that was left out is filled, so that a short answer does not tell of it.
-			if !hidden || !out.HasMore || out.Cursor == "" || int64(len(matches)) >= limit {
+			if !out.HasMore || out.Cursor == "" || int64(len(matches)) >= limit {
+				break
+			}
+			if page == maxSearchPages {
+				warnings = []string{stoppedEarly}
 				break
 			}
 			route, arg = "files/search/continue_v2", map[string]any{"cursor": out.Cursor}
@@ -250,6 +258,7 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		Target: "search", TargetKind: kindFile,
 		Summary:   fmt.Sprintf("%d files match", len(matches)),
 		Output:    mustJSON(map[string]any{"files": matches}),
+		Warnings:  warnings,
 		Untrusted: true,
 	}, nil
 }

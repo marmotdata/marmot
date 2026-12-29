@@ -338,6 +338,9 @@ type audience struct {
 	UserSegmentIDs []int64         `json:"user_segment_ids"`
 }
 
+// untold reports whether Zendesk left out who may read the article.
+func (a audience) untold() bool { return len(a.UserSegmentID) == 0 && len(a.UserSegmentIDs) == 0 }
+
 // restricted reports whether an article is limited to a user segment, which it is unless Zendesk says that everyone who opens the help center may read it.
 func (a audience) restricted() bool {
 	return string(a.UserSegmentID) != "null" || len(a.UserSegmentIDs) > 0

@@ -3,6 +3,7 @@ package dropbox
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -23,8 +24,8 @@ func sameRefusal(t *testing.T, hidden, absent error, hiddenID, absentID string) 
 	require.Error(t, hidden)
 	require.Error(t, absent)
 	assert.ErrorContains(t, hidden, "the connection may lack a permission")
-	assert.Equal(t, codes.NotFound, codeOf(hidden))
 	assert.ErrorContains(t, hidden, "Marmot also leaves out what only some people may see")
+	assert.Equal(t, codes.NotFound, codeOf(hidden))
 	assert.Equal(t, strings.ReplaceAll(absent.Error(), absentID, "X"), strings.ReplaceAll(hidden.Error(), hiddenID, "X"))
 }
 
@@ -71,7 +72,7 @@ func TestSearchLeavesOutFoldersDiscoveryLeavesOut(t *testing.T) {
 	f := newFake(t)
 	f.account()
 	f.restrictLegal(noInherit)
-	f.on(`files/search_v2 {"query":"terms","options":{"path":"/Policies","max_results":1,"file_status":"active","filename_only":false}}`, 200, `{"matches":[`+hit("secret", "/Policies/Legal/Redundancies.md")+legal+`],"has_more":true,"cursor":"s2"}`)
+	f.on(`files/search_v2 {"query":"terms","options":{"path":"/Policies","max_results":100,"file_status":"active","filename_only":false}}`, 200, `{"matches":[`+hit("secret", "/Policies/Legal/Redundancies.md")+legal+`],"has_more":true,"cursor":"s2"}`)
 	f.on(`files/search/continue_v2 {"cursor":"s2"}`, 200, `{"matches":[`+hit("guide", "/Policies/guide.md")+`}}}],"has_more":false}`)
 	search := func(params map[string]any) (*pluginsdk.ToolResult, error) {
 		params["query"], params["limit"] = "terms", int64(1)
@@ -147,4 +148,60 @@ func TestToolsNameTheScopeTheAppLacks(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, codes.PermissionDenied, status.Code(err))
 	assert.ErrorContains(t, err, "needs sharing.read")
+}
+
+func TestSearchLimitsAgreeWithHiddenHitsFirst(t *testing.T) {
+	f := newFake(t)
+	f.account()
+	f.restrictLegal(noInherit)
+	var all []string
+	for i := range 5 {
+		all = append(all, fmt.Sprintf(`{"metadata":{"metadata":{".tag":"file","name":"r%[1]d.md","path_lower":"/policies/legal/r%[1]d.md","path_display":"/Policies/Legal/r%[1]d.md","id":"id:secret%[1]d","rev":"a1","size":1,"sharing_info":{"parent_shared_folder_id":"84528192421"}}}}`, i))
+	}
+	all = append(all, `{"metadata":{"metadata":{".tag":"file","name":"guide.md","path_lower":"/policies/guide.md","path_display":"/Policies/guide.md","id":"id:guide","rev":"a1","size":1}}}`)
+	at, size := 0, 0
+	f.handle = func(w http.ResponseWriter, route, body string, _ http.Header) bool {
+		if !strings.HasPrefix(route, "files/search") {
+			return false
+		}
+		if route == "files/search_v2" {
+			var arg struct {
+				Options struct {
+					MaxResults int `json:"max_results"`
+				} `json:"options"`
+			}
+			assert.NoError(t, json.Unmarshal([]byte(body), &arg))
+			at, size = 0, arg.Options.MaxResults
+		}
+		end := min(at+size, len(all))
+		writeJSON(w, 200, fmt.Sprintf(`{"matches":[%s],"has_more":%t,"cursor":"c"}`, strings.Join(all[at:end], ","), end < len(all)))
+		at = end
+		return true
+	}
+	search := func(limit int64) *pluginsdk.ToolResult {
+		res, err := f.source().ExecuteTool(t.Context(), toolConfig("/Policies"), toolReq(toolSearchFiles, map[string]any{"query": "terms", "limit": limit}))
+		require.NoError(t, err)
+		return res
+	}
+	assert.Equal(t, search(10), search(1))
+	assert.Contains(t, string(search(1).Output), "guide.md")
+}
+
+func TestSearchSaysThatItStoppedEarly(t *testing.T) {
+	f := newFake(t)
+	f.account()
+	f.restrictLegal(noInherit)
+	calls := 0
+	f.handle = func(w http.ResponseWriter, route, _ string, _ http.Header) bool {
+		if !strings.HasPrefix(route, "files/search") {
+			return false
+		}
+		calls++
+		writeJSON(w, 200, `{"matches":[],"has_more":true,"cursor":"c"}`)
+		return true
+	}
+	res, err := f.source().ExecuteTool(t.Context(), toolConfig("/Policies"), toolReq(toolSearchFiles, map[string]any{"query": "terms"}))
+	require.NoError(t, err)
+	assert.Equal(t, []string{stoppedEarly}, res.Warnings)
+	assert.Equal(t, maxSearchPages, calls)
 }
