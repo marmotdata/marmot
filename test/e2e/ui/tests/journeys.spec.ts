@@ -126,6 +126,49 @@ test('a Marmot nobody has set up says so beside single sign-on', async ({ browse
 	await context.close();
 });
 
+test('beside Ask Marmot the filters fold by the room that is left', async ({ page }) => {
+	await page.setViewportSize({ width: 1100, height: 900 });
+	await page.goto(`/discover?q=${encodeURIComponent(cat.word)}`);
+	const filters = page.getByRole('button', { name: 'Filters', exact: true });
+	const list = page.getByRole('list', { name: 'Search results' });
+	await expect(list).toBeVisible();
+	await expect(filters).toHaveCount(0);
+	await page.getByRole('button', { name: 'Ask Marmot', exact: true }).click();
+	await expect(filters).toBeVisible();
+	expect((await list.boundingBox())?.width).toBeGreaterThan(300);
+});
+
+test('a tag that cannot be taken off says so, and quick removals all stay off', async ({ page }) => {
+	for (const tag of ['quick-one', 'quick-two']) await call(ctx, 'POST', `/api/v1/assets/tags/${cat.tableID}`, { tag });
+	await page.goto(`/discover?q=${encodeURIComponent(cat.word)}`);
+	const href = await page.getByRole('link', { name: cat.table, exact: true }).getAttribute('href');
+	await page.goto(href ?? '');
+	const remove = (tag: string) => page.getByRole('button', { name: `Remove ${tag}` });
+	await expect(remove('quick-two')).toBeVisible();
+
+	await page.route('**/api/v1/assets/tags/**', (route) => route.abort());
+	await remove('quick-one').click();
+	await expect(page.getByText('The tags could not be saved. Try again.')).toBeVisible();
+	await expect(remove('quick-one')).toBeVisible();
+	await page.unroute('**/api/v1/assets/tags/**');
+
+	// The first is answered last.
+	let first = true;
+	await page.route('**/api/v1/assets/tags/**', async (route) => {
+		const slow = first;
+		first = false;
+		const response = await route.fetch();
+		if (slow) await new Promise((done) => setTimeout(done, 1_500));
+		await route.fulfill({ response });
+	});
+	await remove('quick-one').click();
+	await remove('quick-two').click();
+	await expect(remove('quick-two')).toHaveCount(0);
+	await page.waitForTimeout(2_000);
+	await expect(remove('quick-one')).toHaveCount(0);
+	await expect(remove('quick-two')).toHaveCount(0);
+});
+
 test('on a phone the results come before the filters, which one button opens', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto(`/discover?q=${encodeURIComponent(cat.word)}`);

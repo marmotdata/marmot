@@ -500,8 +500,10 @@
 			filters.tags.length > 0 ||
 			filters.owners.length > 0
 	);
-	// Where the filters no longer fit beside the results they fold away, so that the results come first
-	const stacked = new MediaQuery('max-width: 960px', false);
+	// Where the filters no longer fit beside the results they fold away, so that the results come first. Ask Marmot takes its room from the page and not from the window
+	const narrow = new MediaQuery('max-width: 960px', false);
+	let room = $state(0);
+	let stacked = $derived(narrow.current || (room > 0 && room <= 640));
 	let filterCount = $derived(
 		(narrowed(filters.kinds) ? filters.kinds.length : 0) +
 			filters.types.length +
@@ -723,8 +725,8 @@
 			onmm-draft={(e: CustomEvent<{ value: string }>) => onDraft(e.detail.value)}
 		></mm-search-bar>
 
-		<div class="mm-split mm-split--sidebar">
-			{#if stacked.current}
+		<div class="mm-split mm-split--sidebar" class:stacked bind:clientWidth={room}>
+			{#if stacked}
 				<mm-disclosure
 					class="folded"
 					summary={filterCount
@@ -869,6 +871,9 @@
 <style>
 	.results {
 		border-block: 1px solid var(--mm-rule);
+	}
+	.stacked {
+		grid-template-columns: minmax(0, 1fr);
 	}
 	/* The button that opens the filters names them already; what the group is called stays for screen readers and for focus */
 	.folded mm-facet-sidebar::part(heading) {
