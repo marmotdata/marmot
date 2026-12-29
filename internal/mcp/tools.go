@@ -24,6 +24,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
@@ -699,13 +700,15 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	}
 
 	// Trust: who answers for it, when it last changed and anything that should make a reader careful.
+	var by string
+	var gone []string
 	owners := tc.ownerList(ctx, a.ID)
 	if owners != "" {
 		b.WriteString("\nOwners: " + owners)
-	} else if by := tc.sourceOwners(ctx, a); by != "" {
-		b.WriteString("\nOwners: nobody was made one in Marmot. Named by the source: " + by + ".")
+	} else if by, gone = tc.sourceOwners(ctx, a); by != "" {
+		b.WriteString("\nOwners: none to ask in Marmot. Named by the source: " + by + ".")
 	} else {
-		b.WriteString("\nOwners: none. Nobody is accountable for this asset; say so if an answer depends on it.")
+		b.WriteString("\nOwners: none to ask about this asset; say so if an answer depends on it.")
 	}
 	if u := updatedText(a.UpdatedAt); u != "" {
 		b.WriteString("\nUpdated: " + u)
@@ -761,7 +764,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		said, _ = asset.WithoutListedValuesIn(a.Metadata).(map[string]any)
 		sql = asset.WithoutListedValues(sql)
 	}
-	metadata := writeLongMetadata(&long, said)
+	metadata := writeLongMetadata(&long, withoutOwners(said, gone))
 	if facts.KeyLine() != "" {
 		delete(metadata, "primary_key")
 	}
@@ -876,7 +879,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	return out + nb.String()
 }
 
-// ownerList names an asset's owners with their kind and email, or returns empty.
+// ownerList names an asset's owners who can be asked, with their kind and email, or returns empty.
 func (tc *ToolContext) ownerList(ctx context.Context, assetID string) string {
 	if tc.teamService == nil {
 		return ""
@@ -885,6 +888,7 @@ func (tc *ToolContext) ownerList(ctx context.Context, assetID string) string {
 	if err != nil {
 		return "could not be read just now"
 	}
+	owners = ownership.ToAsk(owners, Owner.gone)
 	parts := make([]string, 0, len(owners))
 	for _, o := range owners {
 		s := fmt.Sprintf("%s (%s)", oneLine(o.Name), o.Type)
@@ -1149,6 +1153,7 @@ func (tc *ToolContext) findAssetOwners(ctx context.Context, ref string) (*mcpsdk
 		log.Warn().Err(err).Msg("MCP find_ownership owners failed")
 		return unavailable("read the owners"), nil, nil
 	}
+	owners = ownership.ToAsk(owners, Owner.gone)
 	sort.SliceStable(owners, func(i, j int) bool { return owners[i].Name < owners[j].Name })
 
 	var b strings.Builder
@@ -1158,10 +1163,10 @@ func (tc *ToolContext) findAssetOwners(ctx context.Context, ref string) (*mcpsdk
 	}
 	var next []step
 	if len(owners) == 0 {
-		if by := tc.sourceOwners(ctx, a); by != "" {
-			b.WriteString("\n\nNobody was made its owner in Marmot. Named by the source: " + by + ".")
+		if by, _ := tc.sourceOwners(ctx, a); by != "" {
+			b.WriteString("\n\nIt has no owner to ask in Marmot. Named by the source: " + by + ".")
 		} else {
-			b.WriteString("\n\nNobody owns this asset. Say so rather than guessing; the owners of what feeds it may know more.")
+			b.WriteString("\n\nIt has no owner to ask. Say so rather than guessing; the owners of what feeds it may know more.")
 		}
 		next = append(next, step{"see what feeds it", "trace_lineage", map[string]any{"id": idFor(a), "direction": "upstream", "depth": 1}})
 	}
@@ -1332,14 +1337,14 @@ func (tc *ToolContext) getTerm(ctx context.Context, ref string, args LookupTermI
 	if u := termURL(tc.rootURL, term.ID); u != "" {
 		fmt.Fprintf(&b, "\nurl: %s", u)
 	}
-	if len(term.Owners) > 0 {
-		names := make([]string, len(term.Owners))
-		for i, o := range term.Owners {
+	if owners := ownership.ToAsk(term.Owners, func(o glossary.Owner) bool { return o.Closed }); len(owners) > 0 {
+		names := make([]string, len(owners))
+		for i, o := range owners {
 			names[i] = fmt.Sprintf("%s (%s)", oneLine(o.Name), o.Type)
 		}
 		b.WriteString("\nOwners: " + strings.Join(names, ", "))
 	} else {
-		b.WriteString("\nOwners: none")
+		b.WriteString("\nOwners: none to ask")
 	}
 	if u := updatedText(term.UpdatedAt); u != "" {
 		b.WriteString("\nUpdated: " + u)
@@ -1503,14 +1508,14 @@ func (tc *ToolContext) productCard(ctx context.Context, p *dataproduct.DataProdu
 	if u := productURL(tc.rootURL, p.ID); u != "" {
 		fmt.Fprintf(&b, "\nurl: %s", u)
 	}
-	if len(p.Owners) > 0 {
-		names := make([]string, len(p.Owners))
-		for i, o := range p.Owners {
+	if owners := ownership.ToAsk(p.Owners, func(o dataproduct.Owner) bool { return o.Closed }); len(owners) > 0 {
+		names := make([]string, len(owners))
+		for i, o := range owners {
 			names[i] = fmt.Sprintf("%s (%s)", oneLine(o.Name), o.Type)
 		}
 		b.WriteString("\nOwners: " + strings.Join(names, ", "))
 	} else {
-		b.WriteString("\nOwners: none")
+		b.WriteString("\nOwners: none to ask")
 	}
 	if len(p.Tags) > 0 {
 		b.WriteString("\nTags: " + oneLine(strings.Join(p.Tags, ", ")))
@@ -1625,6 +1630,7 @@ func (tc *ToolContext) teamCard(ctx context.Context, args ExploreTeamsInput) (*m
 		log.Warn().Err(err).Msg("MCP explore_teams members failed")
 		return unavailable("list the team's members"), nil, nil
 	}
+	members = ownership.ToAsk(members, func(m *TeamMember) bool { return m.Closed })
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s (team)\nid: %s", oneLine(t.Name), t.ID)
 	if u := teamURL(tc.rootURL, t.ID); u != "" {
@@ -1635,7 +1641,7 @@ func (tc *ToolContext) teamCard(ctx context.Context, args ExploreTeamsInput) (*m
 	}
 	fmt.Fprintf(&b, "\n\nMembers (%d):", len(members))
 	if len(members) == 0 {
-		b.WriteString("\nNone recorded in Marmot.")
+		b.WriteString("\nNobody to ask.")
 	}
 	for _, m := range members {
 		fmt.Fprintf(&b, "\n- %s (@%s, %s)", oneLine(m.Name), oneLine(m.Username), oneLine(m.Role))

@@ -35,7 +35,7 @@ type TeamService interface {
 	GetTeamByName(ctx context.Context, name string) (*Team, error)
 	FindSimilarTeamNames(ctx context.Context, searchTerm string, limit int) ([]string, error)
 	ListAssetOwners(ctx context.Context, assetID string) ([]Owner, error)
-	// OwnersNamed finds who the owners a source names stand for, by the name given, and leaves out those nobody or several could be.
+	// OwnersNamed finds who the owners a source names stand for, by the name given, and leaves out those nobody or several could be. Someone whose account is closed has no name.
 	OwnersNamed(ctx context.Context, names []string) (map[string]Owner, error)
 	ListTeams(ctx context.Context, limit, offset int) ([]*Team, int, error)
 	ListMembers(ctx context.Context, teamID string) ([]*TeamMember, error)
@@ -57,7 +57,11 @@ type Owner struct {
 	ID    string  `json:"id"`
 	Name  string  `json:"name"`
 	Email *string `json:"email,omitempty"`
+	// Closed is whether the person's account is closed, which a model is never told: they are left out of what it reads.
+	Closed bool `json:"-"`
 }
+
+func (o Owner) gone() bool { return o.Closed }
 
 type Team struct {
 	ID          string   `json:"id"`
@@ -72,6 +76,7 @@ type TeamMember struct {
 	Name     string  `json:"name"`
 	Email    *string `json:"email,omitempty"`
 	Role     string  `json:"role"`
+	Closed   bool    `json:"-"`
 }
 
 type Server struct {

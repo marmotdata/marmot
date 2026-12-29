@@ -10,6 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 )
 
 type MetricType string
@@ -634,7 +637,7 @@ func (s *PostgresStore) GetAssetsWithSchemas(ctx context.Context) (int64, error)
 	return count, err
 }
 
-// GetAssetsByOwner counts catalogued assets per owning user or team, by the owner's name, so it agrees with GetAssetsOwned. Like GetAssetsOwned it reads asset owners directly, because the statistics snapshot tracks metadata owner fields.
+// GetAssetsByOwner counts catalogued assets per owning user or team, by the owner's name, so it agrees with GetAssetsOwned. Like GetAssetsOwned it reads asset owners directly, because the statistics snapshot tracks metadata owner fields. The assistant is not given people whose account is closed.
 func (s *PostgresStore) GetAssetsByOwner(ctx context.Context) (map[string]int64, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT COALESCE(NULLIF(t.name, ''), NULLIF(u.name, ''), u.username) AS owner, COUNT(DISTINCT a.id)
@@ -642,8 +645,8 @@ func (s *PostgresStore) GetAssetsByOwner(ctx context.Context) (map[string]int64,
 		JOIN assets a ON a.id = o.asset_id AND a.is_stub = FALSE
 		LEFT JOIN users u ON u.id = o.user_id
 		LEFT JOIN teams t ON t.id = o.team_id
-		WHERE u.id IS NOT NULL OR t.id IS NOT NULL
-		GROUP BY 1`)
+		WHERE (u.id IS NOT NULL OR t.id IS NOT NULL) AND NOT ($1 AND `+ownership.ClosedSQL+`)
+		GROUP BY 1`, origin.IsAssistant(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("counting assets by owner: %w", err)
 	}

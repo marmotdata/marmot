@@ -11,6 +11,7 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
@@ -98,7 +99,7 @@ func (s *Service) Card(ctx context.Context, by auth.Principal, p *Proposal) (*Ca
 	rows, err = s.db.Query(ctx, `
 		SELECT COALESCE(t.name, NULLIF(u.name, ''), u.username) AS name FROM asset_owners o JOIN assets a ON a.id = o.asset_id
 			LEFT JOIN users u ON u.id = o.user_id LEFT JOIN teams t ON t.id = o.team_id
-		WHERE a.mrn = $1 AND COALESCE(t.name, u.username) IS NOT NULL ORDER BY 1`, about)
+		WHERE a.mrn = $1 AND COALESCE(t.name, u.username) IS NOT NULL AND NOT `+ownership.ClosedSQL+` ORDER BY 1`, about)
 	if err != nil {
 		return nil, fmt.Errorf("reading who owns a change's target: %w", err)
 	}

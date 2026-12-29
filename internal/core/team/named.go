@@ -5,13 +5,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/plugin-sdk/mrn"
 )
 
 // maxNamed is how many of the owners a source names are looked up for one asset.
 const maxNamed = 10
 
-// OwnersNamed finds the people and teams that owners named by a source stand for, by the name given, such as @acme/data from CODEOWNERS or an address from dbt. A name nobody has, or several have, is left out: it only reads, so nobody is made an owner, told of it or created.
+// OwnersNamed finds the people and teams that owners named by a source stand for, by the name given, such as @acme/data from CODEOWNERS or an address from dbt. A name nobody has, or several have, is left out, and one of somebody whose account is closed gives an owner without a name, marked Closed: it only reads, so nobody is made an owner, told of it or created.
 func (s *Service) OwnersNamed(ctx context.Context, names []string) (map[string]*Owner, error) {
 	out := map[string]*Owner{}
 	for _, name := range names[:min(len(names), maxNamed)] {
@@ -50,16 +51,16 @@ func readHandle(name string) handle {
 	return handle{name: name, group: name}
 }
 
-// OwnersNamed lists the people and teams a handle could stand for, at most two of them. Someone who left counts, since the name may be theirs, and is nobody when alone.
+// OwnersNamed lists the people and teams a handle could stand for, at most two of them. Someone whose account is closed counts, since the name may be theirs, and is given without who they are when alone.
 func (r *PostgresRepository) OwnersNamed(ctx context.Context, h handle) ([]*Owner, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT 'user', u.id::text, u.name, u.username, NULL::text, u.profile_picture, u.active
+		SELECT 'user', u.id::text, u.name, u.username, NULL::text, u.profile_picture, `+ownership.ClosedSQL+`
 		FROM users u
 		WHERE $1 <> '' AND EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.provider = 'github' AND lower(i.provider_data->>'login') = $1)
 			OR $2 <> '' AND (lower(u.username) = $2 OR EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND lower(i.provider_email) = $2))
 			OR $3 <> '' AND (lower(u.username) = $3 OR lower(u.name) = $3)
 		UNION ALL
-		SELECT 'team', t.id::text, t.name, NULL, NULL, NULL, true
+		SELECT 'team', t.id::text, t.name, NULL, NULL, NULL, false
 		FROM teams t
 		WHERE $3 <> '' AND translate(lower(t.name), '-_', '  ') = translate($3, '-_', '  ')
 			OR $5 <> '' AND trim(BOTH '-' FROM regexp_replace(lower(t.name), '[^[:alnum:]._]+', '-', 'g')) = $5 AND NOT EXISTS (SELECT 1 FROM sso_team_mappings m WHERE m.team_id = t.id)
@@ -70,16 +71,15 @@ func (r *PostgresRepository) OwnersNamed(ctx context.Context, h handle) ([]*Owne
 	}
 	defer rows.Close()
 	var out []*Owner
-	here := true
 	for rows.Next() {
-		o, active := &Owner{}, false
-		if err := rows.Scan(&o.Type, &o.ID, &o.Name, &o.Username, &o.Email, &o.ProfilePicture, &active); err != nil {
+		o := &Owner{}
+		if err := rows.Scan(&o.Type, &o.ID, &o.Name, &o.Username, &o.Email, &o.ProfilePicture, &o.Closed); err != nil {
 			return nil, fmt.Errorf("reading a named owner: %w", err)
 		}
-		out, here = append(out, o), here && active
+		out = append(out, o)
 	}
-	if len(out) == 1 && !here {
-		return nil, rows.Err()
+	if len(out) == 1 && out[0].Closed {
+		return []*Owner{{Type: OwnerTypeUser, Closed: true}}, rows.Err()
 	}
 	return out, rows.Err()
 }

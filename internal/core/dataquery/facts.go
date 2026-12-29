@@ -12,6 +12,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 )
 
 // TableFacts is what the catalog holds about a table outside the asset record: its owners' names and the columns people marked as personal data.
@@ -187,7 +188,7 @@ func (r *PostgresRepository) TableFacts(ctx context.Context, assetIDs []string) 
 		FROM asset_owners ao
 		LEFT JOIN users u ON u.id = ao.user_id
 		LEFT JOIN teams t ON t.id = ao.team_id
-		WHERE ao.asset_id = ANY($1)
+		WHERE ao.asset_id = ANY($1) AND NOT `+ownership.ClosedSQL+`
 		ORDER BY ao.asset_id, (ao.team_id IS NULL), 2`, assetIDs)
 	if err != nil {
 		return nil, fmt.Errorf("loading table owners: %w", err)

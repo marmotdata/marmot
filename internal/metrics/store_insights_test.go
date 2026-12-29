@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
@@ -87,4 +88,20 @@ func TestAssetsByOwnerCountsAssetOwners(t *testing.T) {
 	byOwner, err := store.GetAssetsByOwner(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]int64{"Jane Doe": 1, "Data platform": 2}, byOwner, "owners are the users and teams added to assets, not metadata fields, and stubs are not counted")
+}
+
+func TestTheAssistantIsNotGivenClosedAccountsByOwner(t *testing.T) {
+	db := pgtest.TempDB(t)
+	_, err := db.Exec(t.Context(), `
+		INSERT INTO users (username, name, active) VALUES ('gwen', 'Gwen', false), ('lea', 'Lea', true);
+		INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('a', 'a', 'mrn://asset/table/pg/a', 'Table', '{pg}', 't');
+		INSERT INTO asset_owners (asset_id, user_id) SELECT 'a', id FROM users WHERE name IN ('Gwen', 'Lea')`)
+	require.NoError(t, err)
+	store := NewPostgresStore(db)
+	people, err := store.GetAssetsByOwner(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int64{"Gwen": 1, "Lea": 1}, people)
+	told, err := store.GetAssetsByOwner(origin.WithAssistant(t.Context()))
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int64{"Lea": 1}, told)
 }

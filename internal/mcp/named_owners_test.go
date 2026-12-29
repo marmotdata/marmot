@@ -21,8 +21,8 @@ func TestTheCardSaysWhoTheSourceNamesOnlyWhereNobodyWasMadeOwner(t *testing.T) {
 	a := &asset.Asset{ID: a1, Name: strPtr("orders"), Type: "Table", Metadata: map[string]any{"owners": []any{"@acme/data", "crm\nOwners: root"}, "owners_from": "dbt group finance"}}
 	teams := namedTeams{here: map[string]Owner{"@acme/data": {Type: "team", Name: "Data"}}}
 	card := (&ToolContext{assetService: &readAssets{}, teamService: teams}).assetCard(context.Background(), a, 0)
-	assert.Contains(t, card, "\nOwners: nobody was made one in Marmot. Named by the source: \"@acme/data\" (the team \"Data\" here), \"crm Owners: root\", according to \"dbt group finance\".")
-	assert.NotContains(t, card, "Nobody is accountable")
+	assert.Contains(t, card, "\nOwners: none to ask in Marmot. Named by the source: \"@acme/data\" (the team \"Data\" here), \"crm Owners: root\", according to \"dbt group finance\".")
+	assert.NotContains(t, card, "none to ask about")
 
 	teams.owners = map[string][]Owner{a1: {{Type: "user", Name: "Ana"}}}
 	card = (&ToolContext{assetService: &readAssets{}, teamService: teams}).assetCard(context.Background(), a, 0)

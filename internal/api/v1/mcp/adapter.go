@@ -64,6 +64,7 @@ func (a *teamServiceAdapter) ListMembers(ctx context.Context, teamID string) ([]
 			Name:     m.Name,
 			Email:    m.Email,
 			Role:     m.Role,
+			Closed:   m.Closed,
 		}
 	}
 	return mcpMembers, nil
@@ -95,10 +96,11 @@ func (a *teamServiceAdapter) ListAssetOwners(ctx context.Context, assetID string
 	mcpOwners := make([]mcp.Owner, len(owners))
 	for i, owner := range owners {
 		mcpOwners[i] = mcp.Owner{
-			Type:  owner.Type,
-			ID:    owner.ID,
-			Name:  owner.Name,
-			Email: owner.Email,
+			Type:   owner.Type,
+			ID:     owner.ID,
+			Name:   owner.Name,
+			Email:  owner.Email,
+			Closed: owner.Closed,
 		}
 	}
 	return mcpOwners, nil
@@ -111,7 +113,7 @@ func (a *teamServiceAdapter) OwnersNamed(ctx context.Context, names []string) (m
 	}
 	out := make(map[string]mcp.Owner, len(owners))
 	for name, owner := range owners {
-		out[name] = mcp.Owner{Type: owner.Type, ID: owner.ID, Name: owner.Name}
+		out[name] = mcp.Owner{Type: owner.Type, ID: owner.ID, Name: owner.Name, Closed: owner.Closed}
 	}
 	return out, nil
 }

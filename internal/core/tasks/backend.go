@@ -14,6 +14,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
@@ -448,7 +449,7 @@ func truncate(s string, n int) string {
 	return string(r[:n])
 }
 
-// assetOwners are the names of who owns each of assets, by its id.
+// assetOwners are the names of who owns each of assets and can be asked, by its id.
 func (s *store) assetOwners(ctx context.Context, assets ...*asset.Asset) (map[string][]string, error) {
 	ids := make([]string, 0, len(assets))
 	for _, a := range assets {
@@ -458,7 +459,7 @@ func (s *store) assetOwners(ctx context.Context, assets ...*asset.Asset) (map[st
 		SELECT o.asset_id, COALESCE(t.name, NULLIF(u.name, ''), u.username) FROM asset_owners o
 		LEFT JOIN users u ON u.id = o.user_id
 		LEFT JOIN teams t ON t.id = o.team_id
-		WHERE o.asset_id = ANY($1) AND COALESCE(t.name, u.username) IS NOT NULL ORDER BY 1, 2`, ids)
+		WHERE o.asset_id = ANY($1) AND COALESCE(t.name, u.username) IS NOT NULL AND NOT `+ownership.ClosedSQL+` ORDER BY 1, 2`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("reading who owns assets: %w", err)
 	}

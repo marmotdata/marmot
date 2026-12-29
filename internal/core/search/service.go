@@ -74,6 +74,8 @@ type ResultOwner struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Kind string `json:"kind"` // "user" or "team"
+	// Closed is whether the person's account is closed.
+	Closed bool `json:"-"`
 } // @name SearchResultOwner
 
 // Sort orders search results.

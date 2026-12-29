@@ -23,13 +23,13 @@ func namedCard(teams TeamService, metadata map[string]any) string {
 // Names of nothing, or of characters nobody can see, name nobody.
 func TestTesterBlankOwnersAreNoOwners(t *testing.T) {
 	for _, owners := range []any{[]any{""}, []any{nil}, []any{"  \n"}, []any{"\u200b"}} {
-		assert.Contains(t, namedCard(namedTeams{}, map[string]any{"owners": owners}), "Nobody is accountable", "%q", owners)
+		assert.Contains(t, namedCard(namedTeams{}, map[string]any{"owners": owners}), "Owners: none to ask about this asset", "%q", owners)
 	}
 }
 
 // When the owners can't be read, a person may well have set one, and saying that nobody did puts the source's word in its place.
 func TestTesterUnreadOwnersAreNotNobody(t *testing.T) {
-	assert.NotContains(t, namedCard(failingTeams{}, map[string]any{"owners": []any{"@acme/data"}}), "nobody was made one in Marmot")
+	assert.NotContains(t, namedCard(failingTeams{}, map[string]any{"owners": []any{"@acme/data"}}), "none to ask")
 }
 
 // These held when they were written.

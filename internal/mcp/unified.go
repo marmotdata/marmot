@@ -21,6 +21,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -528,7 +529,7 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 		about += *r.Description
 	}
 	h.Snippet = truncate(oneLine(about), maxListSummary)
-	for _, o := range r.Owners {
+	for _, o := range ownership.ToAsk(r.Owners, func(o search.ResultOwner) bool { return o.Closed }) {
 		h.Owners = append(h.Owners, oneLine(o.Name))
 	}
 	sort.Strings(h.Owners)
@@ -539,7 +540,7 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 		h.Stale = true
 	}
 	if (h.Kind == kindAsset || h.Kind == kindKnowledge || h.Kind == kindTerm || h.Kind == kindDataProduct) && len(h.Owners) == 0 {
-		h.Flags = append(h.Flags, "unowned")
+		h.Flags = append(h.Flags, "no owner to ask")
 	}
 	return h
 }

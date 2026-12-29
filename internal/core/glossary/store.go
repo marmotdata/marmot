@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/metrics"
 )
 
@@ -85,7 +86,8 @@ func (r *PostgresRepository) loadOwners(ctx context.Context, termID string) ([]O
 			COALESCE(u.name, t.name) as name,
 			CASE WHEN u.id IS NOT NULL THEN 'user' ELSE 'team' END as type,
 			ui.provider_email,
-			u.profile_picture
+			u.profile_picture,
+			` + ownership.ClosedSQL + `
 		FROM glossary_term_owners gto
 		LEFT JOIN users u ON gto.user_id = u.id
 		LEFT JOIN teams t ON gto.team_id = t.id
@@ -102,7 +104,7 @@ func (r *PostgresRepository) loadOwners(ctx context.Context, termID string) ([]O
 	owners := []Owner{}
 	for rows.Next() {
 		var owner Owner
-		if err := rows.Scan(&owner.ID, &owner.Username, &owner.Name, &owner.Type, &owner.Email, &owner.ProfilePicture); err != nil {
+		if err := rows.Scan(&owner.ID, &owner.Username, &owner.Name, &owner.Type, &owner.Email, &owner.ProfilePicture, &owner.Closed); err != nil {
 			return nil, fmt.Errorf("scanning owner: %w", err)
 		}
 		owners = append(owners, owner)

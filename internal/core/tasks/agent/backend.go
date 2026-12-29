@@ -63,7 +63,7 @@ type AssetSummary struct {
 	Providers   []string `json:"providers,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
-	// Owners are the people and teams it belongs to by name. An asset nobody owns says so with an empty list.
+	// Owners are the people and teams it belongs to by name, without anyone whose account is closed. An asset with nobody to ask says so with an empty list.
 	Owners []string `json:"owners"`
 }
 

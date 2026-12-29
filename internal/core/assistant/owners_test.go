@@ -181,3 +181,22 @@ func TestAskingToOwnATableIsACardThatCanBeUndone(t *testing.T) {
 		t.Errorf("sent %q", w[0].body)
 	}
 }
+
+func TestAnAnswerOfTheAPIDoesNotOfferAnOwnerWhoseAccountIsClosed(t *testing.T) {
+	h := newHarness(t, PlanLimits{})
+	if _, err := h.svc.store.db.Exec(t.Context(), `UPDATE users SET active = false WHERE id = $1`, h.bob.UserID); err != nil {
+		t.Fatal(err)
+	}
+	bob, alice := `{"id":"`+h.bob.UserID+`","name":"Bob","type":"user"}`, `{"id":"`+h.alice.UserID+`","name":"Alice","type":"user"}`
+	for body, want := range map[string]string{
+		`{"children":[{"name":"MRR","owners":[` + bob + `]}]}`:         `{"children":[{"name":"MRR","owners":[]}]}`,
+		`{"owners":[` + bob + `,` + alice + `],"n":10000000000000001}`: `{"n":10000000000000001,"owners":[` + alice + `]}`,
+		`{"owners":[` + alice + `], "z":1, "a":2}`:                     `{"owners":[` + alice + `], "z":1, "a":2}`,
+		`{"owners":[]}`:                       `{"owners":[]}`,
+		`{"owners":["` + h.bob.UserID + `"]}`: `{"owners":["` + h.bob.UserID + `"]}`,
+	} {
+		if got := string(h.svc.ownersToAsk(t.Context(), &apiResult{Status: 200, Body: []byte(body)}).Body); got != want {
+			t.Errorf("%s\nis told as %s\nwant       %s", body, got, want)
+		}
+	}
+}

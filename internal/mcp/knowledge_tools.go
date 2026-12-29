@@ -16,6 +16,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -404,9 +405,9 @@ func writeSummary(b *strings.Builder, it knowledge.Summary, why, rootURL string)
 	if why = oneLine(why); why != "" {
 		meta = append(meta, why)
 	}
-	if len(it.Owners) > 0 {
-		names := make([]string, 0, len(it.Owners))
-		for _, o := range it.Owners {
+	if owners := ownership.ToAsk(it.Owners, func(o knowledge.Owner) bool { return o.Closed }); len(owners) > 0 {
+		names := make([]string, 0, len(owners))
+		for _, o := range owners {
 			names = append(names, oneLine(o.Name))
 		}
 		meta = append(meta, "owned by "+strings.Join(names, ", "))
@@ -757,6 +758,7 @@ func (tc *ToolContext) ownerNames(ctx context.Context, assetID string) string {
 	if err != nil {
 		return ""
 	}
+	owners = ownership.ToAsk(owners, Owner.gone)
 	names := make([]string, 0, len(owners))
 	for _, o := range owners {
 		if name := oneLine(o.Name); name != "" {

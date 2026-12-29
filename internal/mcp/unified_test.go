@@ -81,7 +81,7 @@ func TestSearchReturnsIDsFetchTakesAndPagesWithACursor(t *testing.T) {
 
 	_, page2 := must2[SearchOutput](t)(tc.search(context.Background(), nil, SearchInput{Cursor: out.NextCursor}))
 	require.Len(t, page2.Results, 1)
-	assert.Contains(t, page2.Results[0].Flags, "unowned")
+	assert.Contains(t, page2.Results[0].Flags, "no owner to ask")
 	assert.Equal(t, "customer", fs.got[1].Query, "the cursor carries the query")
 	assert.Equal(t, 2, fs.got[1].Offset)
 }

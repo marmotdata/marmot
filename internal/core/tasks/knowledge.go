@@ -10,6 +10,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
@@ -198,7 +199,7 @@ func (g *governed) mayView(ctx context.Context, id Identity, mrn string) (bool, 
 
 func knowledgeSummary(s knowledge.Summary) agent.KnowledgeSummary {
 	out := agent.KnowledgeSummary{ID: s.AssetID, MRN: s.MRN, Title: s.Name, Kind: kindID(s.Kind), Status: statusOf(s.Status, s.State), Summary: s.Summary, ReviewBy: deref(s.ReviewBy)}
-	for _, o := range s.Owners {
+	for _, o := range ownership.ToAsk(s.Owners, func(o knowledge.Owner) bool { return o.Closed }) {
 		out.Owners = append(out.Owners, sensitivity.NoAddress(o.Name))
 	}
 	return out

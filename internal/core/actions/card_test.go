@@ -99,3 +99,15 @@ func TestACardSaysWhatIsNotKnown(t *testing.T) {
 	of.Status = StatusApproving
 	assert.Contains(t, (&Card{}).Lines(of), "Needs approval because: Read customers.email")
 }
+
+func TestACardDoesNotNameAnOwnerWhoseAccountIsClosed(t *testing.T) {
+	h := newHarness(t)
+	api := h.catalog("Deployment", "payments/api", nil, true)
+	h.exec(`INSERT INTO asset_owners (asset_id, user_id) SELECT id, $2 FROM assets WHERE mrn = $1`, api, h.users["carol"].ID)
+	p := h.propose(h.request("bob", "scale"))
+	h.exec(`UPDATE users SET active = false WHERE id = $1`, h.users["carol"].ID)
+	assert.Empty(t, h.card(p).Owners)
+
+	h.exec(`INSERT INTO asset_owners (asset_id, user_id) SELECT id, $2 FROM assets WHERE mrn = $1`, api, h.users["bob"].ID)
+	assert.Contains(t, h.card(p).Lines(p), `Owner: "bob"`)
+}

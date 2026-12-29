@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/url"
@@ -8,6 +9,10 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
+
+	"github.com/marmotdata/marmot/internal/core/ownership"
 )
 
 // An asset's owners are added and removed one at a time, by id, with operations of their own. A person says "me" or a name, so a call may give either: Marmot finds the one person or team it means, and the card names them whatever the model wrote.
@@ -272,4 +277,63 @@ func elsewhere(op *Operation, body, schema json.RawMessage) string {
 		return ""
 	}
 	return ". " + strings.Join(out, "; ")
+}
+
+// ownersToAsk is an answer of the API without the owners whose account is closed, as the catalog tools leave them out.
+func (s *Service) ownersToAsk(ctx context.Context, res *apiResult) *apiResult {
+	if res == nil || res.Status >= 400 || !bytes.Contains(res.Body, []byte(`"owners"`)) {
+		return res
+	}
+	var body any
+	dec := json.NewDecoder(bytes.NewReader(res.Body))
+	dec.UseNumber()
+	if dec.Decode(&body) != nil {
+		return res
+	}
+	idOf := func(v any) string {
+		o, _ := v.(map[string]any)
+		id, _ := o["id"].(string)
+		return id
+	}
+	var ids []string
+	eachObject(body, func(o map[string]any) bool {
+		owners, _ := o["owners"].([]any)
+		for _, v := range owners {
+			if id := idOf(v); uuid.Validate(id) == nil {
+				ids = append(ids, id)
+			}
+		}
+		return true
+	})
+	if len(ids) == 0 {
+		return res
+	}
+	closed, err := s.store.closedAccounts(ctx, ids)
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not read whether owners' accounts are closed")
+	}
+	if len(closed) == 0 {
+		return res
+	}
+	eachObject(body, func(o map[string]any) bool {
+		owners, _ := o["owners"].([]any)
+		if len(owners) > 0 {
+			o["owners"] = ownership.ToAsk(owners, func(v any) bool { return slices.Contains(closed, idOf(v)) })
+		}
+		return true
+	})
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return res
+	}
+	return &apiResult{Status: res.Status, Body: raw}
+}
+
+// closedAccounts are those of ids that are people whose account is closed.
+func (s *store) closedAccounts(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT u.id::text FROM users u WHERE u.id = ANY($1::uuid[]) AND `+ownership.ClosedSQL, ids)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }

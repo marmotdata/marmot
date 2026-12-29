@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 )
 
 var (
@@ -514,7 +515,7 @@ func (r *PostgresRepository) ListMembers(ctx context.Context, teamID string) ([]
 	query := `
 		SELECT
 			tm.id, tm.team_id, tm.user_id, tm.role, tm.source, tm.sso_provider, tm.joined_at,
-			u.username, u.name, ui.provider_email, u.profile_picture
+			u.username, u.name, ui.provider_email, u.profile_picture, ` + ownership.ClosedSQL + `
 		FROM team_members tm
 		JOIN users u ON tm.user_id = u.id
 		LEFT JOIN user_identities ui ON tm.user_id = ui.user_id AND ui.provider = tm.sso_provider
@@ -542,6 +543,7 @@ func (r *PostgresRepository) ListMembers(ctx context.Context, teamID string) ([]
 			&member.Name,
 			&member.Email,
 			&member.ProfilePicture,
+			&member.Closed,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan member: %w", err)
@@ -889,7 +891,8 @@ func (r *PostgresRepository) ListAssetOwners(ctx context.Context, assetID string
 			COALESCE(u.name, t.name) as name,
 			u.username,
 			ui.provider_email,
-			u.profile_picture
+			u.profile_picture,
+			` + ownership.ClosedSQL + `
 		FROM asset_owners ao
 		LEFT JOIN users u ON ao.user_id = u.id
 		LEFT JOIN teams t ON ao.team_id = t.id
@@ -913,6 +916,7 @@ func (r *PostgresRepository) ListAssetOwners(ctx context.Context, assetID string
 			&owner.Username,
 			&owner.Email,
 			&owner.ProfilePicture,
+			&owner.Closed,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan owner: %w", err)
@@ -960,13 +964,13 @@ func (r *PostgresRepository) ListAssetsByOwner(ctx context.Context, ownerType, o
 func (r *PostgresRepository) SearchOwners(ctx context.Context, query string, limit int) ([]*Owner, error) {
 	owners := []*Owner{}
 
-	// Deactivated members cannot take ownership, so only active members and those with an invitation still open are offered; both inactive states share active = false and only the invitation row tells them apart.
+	// Deactivated members cannot take ownership, so only active members and those with an invitation still open are offered.
 	usersQuery := `
 		SELECT 'user' as type, u.id, u.name, u.username, ui.provider_email, u.profile_picture
 		FROM users u
 		LEFT JOIN user_identities ui ON u.id = ui.user_id
 		WHERE (u.name ILIKE '%' || $1 || '%' OR u.username ILIKE '%' || $1 || '%')
-		  AND (u.active OR EXISTS (SELECT 1 FROM user_invites inv WHERE inv.user_id = u.id))
+		  AND NOT ` + ownership.ClosedSQL + `
 		ORDER BY u.name
 		LIMIT $2`
 

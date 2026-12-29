@@ -45,6 +45,8 @@ type TeamMemberWithUser struct {
 	Name           string  `json:"name"`
 	Email          *string `json:"email,omitempty"`
 	ProfilePicture *string `json:"profile_picture,omitempty"`
+	// Closed is whether their account is closed.
+	Closed bool `json:"-"`
 } // @name TeamMemberWithUser
 
 type SSOTeamMapping struct {
@@ -116,6 +118,8 @@ type Owner struct {
 	Username       *string `json:"username,omitempty"`
 	Email          *string `json:"email,omitempty"`
 	ProfilePicture *string `json:"profile_picture,omitempty"`
+	// Closed is whether the account of a person who owns something is closed.
+	Closed bool `json:"-"`
 } // @name TeamOwner
 
 const (

@@ -20,6 +20,8 @@ type Owner struct {
 	Type           string  `json:"type"` // "user" or "team"
 	Email          *string `json:"email,omitempty"`
 	ProfilePicture *string `json:"profile_picture,omitempty"`
+	// Closed is whether the account of a person who owns it is closed.
+	Closed bool `json:"-"`
 } // @name GlossaryOwner
 
 type GlossaryTerm struct {

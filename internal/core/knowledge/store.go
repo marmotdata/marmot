@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 )
 
 // ErrNotFound is returned for an asset that does not exist or is not a knowledge entry.
@@ -34,6 +35,8 @@ type Owner struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Type string `json:"type"`
+	// Closed is whether the person's account is closed.
+	Closed bool `json:"-"`
 } // @name KnowledgeOwner
 
 // Link is one asset an entry is linked to, and how.
@@ -803,7 +806,8 @@ const summaryColumns = `
 	COALESCE((SELECT json_agg(json_build_object(
 	             'id', COALESCE(u.id::text, t.id::text),
 	             'name', COALESCE(u.name, t.name, ''),
-	             'type', CASE WHEN ao.user_id IS NOT NULL THEN 'user' ELSE 'team' END) ORDER BY COALESCE(u.name, t.name))
+	             'type', CASE WHEN ao.user_id IS NOT NULL THEN 'user' ELSE 'team' END,
+	             'closed', ` + ownership.ClosedSQL + `) ORDER BY COALESCE(u.name, t.name))
 	          FROM asset_owners ao
 	          LEFT JOIN users u ON u.id = ao.user_id
 	          LEFT JOIN teams t ON t.id = ao.team_id
@@ -825,8 +829,17 @@ func (sc *summaryScanner) targets(extra ...any) []any {
 
 func (sc *summaryScanner) summary(now time.Time) (Summary, error) {
 	s := sc.s
-	if err := json.Unmarshal(sc.owners, &s.Owners); err != nil {
+	var owners []struct {
+		Owner
+		Closed bool `json:"closed"`
+	}
+	if err := json.Unmarshal(sc.owners, &owners); err != nil {
 		return s, fmt.Errorf("decoding owners: %w", err)
+	}
+	s.Owners = make([]Owner, len(owners))
+	for i, o := range owners {
+		s.Owners[i] = o.Owner
+		s.Owners[i].Closed = o.Closed
 	}
 	if len(sc.conf) > 0 {
 		if err := json.Unmarshal(sc.conf, &s.Confirmed); err != nil {

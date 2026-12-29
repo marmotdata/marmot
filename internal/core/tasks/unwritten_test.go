@@ -8,6 +8,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/llm"
 )
 
@@ -96,5 +97,36 @@ func TestAgentsSeeWhoOwnsAnAsset(t *testing.T) {
 		if err != nil || !slices.Equal(got.Owners, want) || got.Owners == nil {
 			t.Errorf("%s: %v %+v", name, err, got)
 		}
+	}
+}
+
+func TestAgentsAreNotSentToSomeoneWhoseAccountIsClosed(t *testing.T) {
+	a := newActionHarness(t)
+	ctx := t.Context()
+	db := a.svc.store.db
+	mrn, name := "mrn://asset/table/shop/orders", "orders"
+	if _, err := db.Exec(ctx, `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1::text, $1::text, $2, 'Table', '{shop}', 'test')`, name, mrn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `WITH u AS (INSERT INTO users (username, name, active) VALUES ('gwen', 'Gwen', false) RETURNING id) INSERT INTO asset_owners (asset_id, user_id) SELECT $1, id FROM u`, name); err != nil {
+		t.Fatal(err)
+	}
+	a.catalog.assets = map[string]*asset.Asset{mrn: {ID: name, MRN: &mrn, Name: &name, Type: "Table"}}
+	look := func(want ...string) {
+		t.Helper()
+		got, err := (&governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}).GetAsset(ctx, mrn)
+		if err != nil || !slices.Equal(got.Owners, want) {
+			t.Errorf("%v %+v, want %v", err, got, want)
+		}
+	}
+	look()
+	if _, err := db.Exec(ctx, `INSERT INTO asset_owners (asset_id, user_id) VALUES ($1, $2)`, name, a.aliceU.ID); err != nil {
+		t.Fatal(err)
+	}
+	look("alice")
+
+	entry := knowledgeSummary(knowledge.Summary{Owners: []knowledge.Owner{{Name: "Gwen", Type: "user", Closed: true}}})
+	if len(entry.Owners) != 0 {
+		t.Errorf("an entry's owners: %v", entry.Owners)
 	}
 }

@@ -6,11 +6,12 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/rs/zerolog/log"
 )
 
-// entityOwnersSQL lists every owner of the assets, glossary terms and data products whose ids an SQL array holds as (entity_type, entity_id, owner_id, owner_kind, owner_name), with entity_type matching search_index.type. The array may hold ids of other kinds too, and an empty text stands for all.
+// entityOwnersSQL lists every owner of the assets, glossary terms and data products whose ids an SQL array holds as (entity_type, entity_id, owner_id, owner_kind, owner_name, closed), with entity_type matching search_index.type. The array may hold ids of other kinds too, and an empty text stands for all.
 func entityOwnersSQL(ids string) string {
 	var kinds []string
 	for _, kind := range [][3]string{{"asset", "asset_owners", "asset_id"}, {"glossary", "glossary_term_owners", "glossary_term_id::text"}, {"data_product", "data_product_owners", "data_product_id::text"}} {
@@ -22,11 +23,12 @@ func entityOwnersSQL(ids string) string {
 			SELECT '%s' AS entity_type, o.%s AS entity_id,
 			       COALESCE(o.user_id, o.team_id)::text AS owner_id,
 			       CASE WHEN o.user_id IS NOT NULL THEN 'user' ELSE 'team' END AS owner_kind,
-			       COALESCE(NULLIF(u.name, ''), u.username, t.name, '') AS owner_name
+			       COALESCE(NULLIF(u.name, ''), u.username, t.name, '') AS owner_name,
+			       %s AS closed
 			FROM %s o
 			LEFT JOIN users u ON u.id = o.user_id
 			LEFT JOIN teams t ON t.id = o.team_id
-			%s`, kind[0], kind[2], kind[1], where))
+			%s`, kind[0], kind[2], ownership.ClosedSQL, kind[1], where))
 	}
 	return strings.Join(kinds, " UNION ALL ")
 }
@@ -82,7 +84,7 @@ func (r *PostgresRepository) enrichOwners(ctx context.Context, results []*Result
 		return nil
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT o.entity_type, o.entity_id, o.owner_id, o.owner_kind, o.owner_name
+		SELECT o.entity_type, o.entity_id, o.owner_id, o.owner_kind, o.owner_name, o.closed
 		FROM (`+entityOwnersSQL("$2::text[]")+`) o
 		JOIN unnest($1::text[], $2::text[]) AS want(entity_type, entity_id)
 		  ON want.entity_type = o.entity_type AND want.entity_id = o.entity_id
@@ -95,7 +97,7 @@ func (r *PostgresRepository) enrichOwners(ctx context.Context, results []*Result
 	for rows.Next() {
 		var entityType, entityID string
 		var o ResultOwner
-		if err := rows.Scan(&entityType, &entityID, &o.ID, &o.Kind, &o.Name); err != nil {
+		if err := rows.Scan(&entityType, &entityID, &o.ID, &o.Kind, &o.Name, &o.Closed); err != nil {
 			return fmt.Errorf("scanning owner: %w", err)
 		}
 		key := entityType + "/" + entityID

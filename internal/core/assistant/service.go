@@ -867,6 +867,7 @@ func (s *Service) execute(ctx context.Context, c Caller, a *Action, nonce string
 	if err != nil {
 		return "The change failed:\n" + llm.WrapData(nonce, err.Error()), byMarmot, true
 	}
+	res = s.ownersToAsk(ctx, res)
 	from := untracedOrigin
 	if ops, _, err := Operations(); err == nil && ops[a.Operation] != nil {
 		from = s.apiOrigin(ctx, tr, ops[a.Operation], a.Path, res)
@@ -2259,7 +2260,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 		if res.Status == http.StatusOK {
 			rows.add(extractRefs(p.op.Name, res.Body))
 		}
-		text, from := s.record(ctx, sess.res.Connection, tr, p.op, p.target, res)
+		text, from := s.record(ctx, sess.res.Connection, tr, p.op, p.target, s.ownersToAsk(ctx, res))
 		return toolResult(call, nonce, told("%s", inTag(text)), res.Status >= 400, from), nil
 
 	case cat.has(call.Name):
