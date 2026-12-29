@@ -624,7 +624,7 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 		return err
 	}
 
-	j := &joinCounter{checker: c, run: run, tables: ts, list: map[string]dataquery.CheckTable{}, asked: map[string]asked{}, before: last.Tried, tried: map[string]joinTry{}, counted: map[string]time.Time{}, now: now, again: unusedAge}
+	j := &joinCounter{checker: c, run: run, tables: ts, list: map[string]dataquery.CheckTable{}, asked: map[string]asked{}, busy: map[string]int{}, before: last.Tried, tried: map[string]joinTry{}, counted: map[string]time.Time{}, now: now, again: unusedAge}
 	var found []*joinfinder.Table
 	var named []sqlwitness.Table
 	for _, t := range list {
@@ -667,7 +667,7 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 	kept = merged(kept, j.rows(verdicts, now), j.stays)
 	settle(kept, found, ts.declared(found), seen)
 	last.settled, last.Tried, last.Asked = now, j.tried, last.Asked+j.count
-	last.Broken = j.broken || errors.Is(ctx.Err(), context.Canceled)
+	last.Broken = j.broken || len(j.busy) > 0 || errors.Is(ctx.Err(), context.Canceled)
 	// What was marked or changed since the run began is not kept
 	fresh := JoinReader{c.reader}.tables()
 	ids = nil
@@ -913,6 +913,8 @@ type joinCounter struct {
 	count int
 	// late is how many counts in a row took too long.
 	late int
+	// busy is how many counts in a row somebody was changing a table for. Of two it is not known which, so each has a few tries.
+	busy map[string]int
 	// stopped means that the source is to be asked nothing more, broken that this is for want of an answer and off that it was switched off. err is what went wrong in Marmot.
 	stopped, broken, off bool
 	err                  error
@@ -988,11 +990,21 @@ func (c *joinCounter) may(ctx context.Context, sides ...joinfinder.Side) error {
 
 // ask runs one statement, which gives a row of n numbers.
 func (c *joinCounter) ask(ctx context.Context, statement string, n int, tables ...dataquery.CheckTable) ([]int64, string, error) {
+	if slices.ContainsFunc(tables, func(t dataquery.CheckTable) bool { return c.busy[t.AssetID] == maxFailures }) {
+		return nil, "", dataquery.ErrCheckTableBusy
+	}
 	c.count++
 	res, err := c.run.checks.RunCheck(ctx, c.run.source, statement, 1, &c.run.budget, tables...)
 	switch {
 	case err == nil:
 		c.late = 0
+		for _, t := range tables {
+			delete(c.busy, t.AssetID)
+		}
+	case errors.Is(err, dataquery.ErrCheckTableBusy):
+		for _, t := range tables {
+			c.busy[t.AssetID]++
+		}
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		// The time of the run is over, which another run at once would only use up again
 		c.stopped = true

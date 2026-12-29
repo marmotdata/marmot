@@ -49,6 +49,8 @@ type checkDialect struct {
 	note string
 	// schema is what a table written without one is in, for an engine that looks such a table up where the login's settings say.
 	schema string
+	// file is set for an engine whose source is one file, which another program may hold as a whole.
+	file bool
 }
 
 const checkNote = "/* Marmot: counting for the catalog */ "
@@ -61,9 +63,9 @@ var checkDialects = map[string]checkDialect{
 	"mysql":       {quote: backtickIdent, note: checkNote},
 	"mariadb":     {quote: backtickIdent, note: checkNote},
 	"clickhouse":  {quote: alwaysQuoteIdent, note: checkNote},
-	"duckdb":      {quote: alwaysQuoteIdent},
+	"duckdb":      {quote: alwaysQuoteIdent, file: true},
 	// SQLite reads an unknown name in double quotes as text
-	"sqlite":   {quote: backtickIdent},
+	"sqlite":   {quote: backtickIdent, file: true},
 	"bigquery": {quote: func(id string) string { return "`" + bigqueryIdent(id) + "`" }, bills: true, limit: "max_bytes_billed"},
 }
 
@@ -91,6 +93,8 @@ var (
 	ErrCheckUnplanned = errors.New("the source did not answer in time")
 	// ErrCheckBusy means that another program holds the source's file, so that nothing of it can be read until it is done.
 	ErrCheckBusy = errors.New("another program holds the source's file")
+	// ErrCheckTableBusy means that somebody is changing the table, or one of them, which says nothing of the source's others.
+	ErrCheckTableBusy = errors.New("somebody is changing the table")
 	// ErrCheckFailed means the source reported an error.
 	ErrCheckFailed = errors.New("the source reported an error")
 )
@@ -215,7 +219,7 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 	case err != nil && ctx.Err() != nil:
 		return nil, ctx.Err()
 	case status.Code(err) == codes.Aborted:
-		return nil, ErrCheckBusy
+		return nil, busyWith(source)
 	case err != nil && failureReason(err) == ReasonSourceError:
 		return nil, fmt.Errorf("%w: %s", ErrCheckFailed, checkMessage(err, planStates))
 	case err != nil:
@@ -300,7 +304,7 @@ func (s *service) RunCheck(ctx context.Context, sourceName, statement string, ma
 			return nil, ErrCheckTimeout
 		}
 		if status.Code(err) == codes.Aborted {
-			return nil, ErrCheckBusy
+			return nil, busyWith(source)
 		}
 		return nil, fmt.Errorf("%w: %s", ErrCheckFailed, msg)
 	}
@@ -315,6 +319,14 @@ var (
 	planStates = strings.Fields("08 25 28 3D 3F 42 53 54 55 57 58")
 	runStates  = strings.Fields("08 25 28 42501 53 55 57")
 )
+
+// busyWith is what a source means by a statement it gave up for what another program does.
+func busyWith(source *Source) error {
+	if checkDialects[source.PluginID].file {
+		return ErrCheckBusy
+	}
+	return ErrCheckTableBusy
+}
 
 // checkMessage is pluginMessage without what a row holds, as nobody asked for the statement and its values are kept nowhere.
 func checkMessage(err error, plain []string) string {

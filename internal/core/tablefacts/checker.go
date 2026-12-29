@@ -352,6 +352,8 @@ type looked struct {
 	untouched, answered, refused, later, stop bool
 	// notRun means the last statement was not one that may be run.
 	notRun bool
+	// busy means that somebody is changing the table, so that it is left as it was for the next run.
+	busy bool
 }
 
 func (l looked) fact(at time.Time) fact {
@@ -399,6 +401,9 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 		case errors.Is(err, dataquery.ErrCheckOff), errors.Is(err, dataquery.ErrCheckBusy), ctx.Err() != nil:
 			// Nothing of this table is kept, so what was there stays and it has its turn first the next time
 			l.untouched, l.stop = true, true
+			return nil, false, nil
+		case errors.Is(err, dataquery.ErrCheckTableBusy):
+			l.untouched, l.busy = true, true
 			return nil, false, nil
 		case errors.Is(err, dataquery.ErrCheckUnplanned):
 			l.counted.Why, l.stop = "the source did not answer in time", true
@@ -487,7 +492,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 			return l, err
 		}
 		if !ok {
-			if l.stop && l.untouched {
+			if l.busy || l.stop && l.untouched {
 				return l, nil
 			}
 			// What was counted stands

@@ -255,7 +255,7 @@ func TestACountThatFailsLeavesWhatIsKnown(t *testing.T) {
 	b.check()
 	require.Contains(t, b.told(), "customer_id")
 	first := b.told()["customer_id"].CheckedAt
-	for _, failure := range []error{dataquery.ErrCheckFailed, dataquery.ErrCheckRefused, dataquery.ErrCheckUnplanned, dataquery.ErrCheckBusy, dataquery.ErrCheckTimeout} {
+	for _, failure := range []error{dataquery.ErrCheckFailed, dataquery.ErrCheckRefused, dataquery.ErrCheckUnplanned, dataquery.ErrCheckBusy, dataquery.ErrCheckTableBusy, dataquery.ErrCheckTimeout} {
 		b.source.answer = func(statement string) error {
 			if strings.HasPrefix(statement, "WITH") {
 				return failure
@@ -272,6 +272,40 @@ func TestACountThatFailsLeavesWhatIsKnown(t *testing.T) {
 	b.next(unusedAge)
 	assert.Equal(t, 2, b.counts())
 	assert.False(t, first.Equal(b.told()["customer_id"].CheckedAt))
+}
+
+func TestATableSomebodyChangesHoldsUpNoOtherJoin(t *testing.T) {
+	t.Parallel()
+	b := newJoinBench(t)
+	for i := range 6 {
+		b.joinTable(fmt.Sprintf("visits%d", i), "id integer!", "shop_id integer")
+	}
+	b.source.answer = func(s string) error {
+		// Its own count goes well, so only those of two tables find it busy
+		if strings.HasPrefix(s, "WITH") && strings.Contains(s, "shop.shops") {
+			return dataquery.ErrCheckTableBusy
+		}
+		return nil
+	}
+	asked := func() (n int) {
+		for _, s := range b.source.asked {
+			if strings.HasPrefix(s, "WITH") && strings.Contains(s, "shop.shops") {
+				n++
+			}
+		}
+		return n
+	}
+	b.check()
+	assert.Contains(t, b.told(), "customer_id")
+	assert.Equal(t, maxFailures, asked(), "it isn't asked over and over")
+	b.next(time.Minute)
+	assert.Equal(t, maxFailures, asked(), "the next run tries again")
+	assert.Equal(t, maxFailures, b.counts(), "and counts nothing else anew")
+	b.source.answer = nil
+	b.next(time.Minute)
+	assert.Equal(t, 7, asked())
+	b.next(time.Minute)
+	assert.Zero(t, b.counts())
 }
 
 func TestASourceSwitchedOffKeepsNoJoin(t *testing.T) {

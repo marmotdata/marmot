@@ -263,6 +263,11 @@ func TestACheckOfAFileAnotherProgramHoldsWaits(t *testing.T) {
 		return err
 	}
 	f.runner.execErr = busy
+	require.ErrorIs(t, run(), ErrCheckTableBusy, "a server's other tables can be read")
+	f.runner.planErr = busy
+	require.ErrorIs(t, run(), ErrCheckTableBusy)
+	f.runner.planErr = nil
+	checkDialects[testPluginID] = checkDialects["duckdb"]
 	require.ErrorIs(t, run(), ErrCheckBusy, "taken between the plan and the statement")
 	f.runner.planErr = busy
 	require.ErrorIs(t, run(), ErrCheckBusy)

@@ -2,6 +2,7 @@ package tablefacts
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -111,4 +112,40 @@ func TestAFileSomebodyWritesToIsCountedAfterTheNextRun(t *testing.T) {
 	b.now = b.now.Add(time.Minute)
 	b.check()
 	assert.NotEmpty(t, b.facts(a)["status"].Values)
+}
+
+func TestATableSomebodyChangesIsInNobodysWay(t *testing.T) {
+	t.Parallel()
+	b := newBench(t)
+	var tables []*asset.Asset
+	// More than a run measures, so that busy ones must not take the places of others
+	for i := range maxTablesARun + 1 {
+		tables = append(tables, b.paid(fmt.Sprintf("t%d", i))...)
+	}
+	last := tables[maxTablesARun]
+	busy := func(s string) bool { return strings.Contains(s, "shop.t0") && strings.Contains(s, "GROUP BY") }
+	b.source.answer = func(s string) error {
+		if busy(s) {
+			return dataquery.ErrCheckTableBusy
+		}
+		return nil
+	}
+	asked := func() (n int) {
+		for _, s := range b.source.asked {
+			if busy(s) {
+				n++
+			}
+		}
+		return n
+	}
+	for range 3 {
+		b.check()
+		assert.Equal(t, 1, asked(), "once in each run")
+		assert.Zero(t, b.stored(tables[0]))
+		assert.NotEmpty(t, b.facts(last)["status"].Values)
+		b.now = b.now.Add(time.Minute)
+	}
+	b.source.answer = nil
+	b.check()
+	assert.NotEmpty(t, b.facts(tables[0])["status"].Values)
 }
