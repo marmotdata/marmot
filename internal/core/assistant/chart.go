@@ -60,6 +60,8 @@ type Chart struct {
 	Partial string `json:"partial,omitempty"`
 	// Cut is set when the query may have left out rows, as LIMIT 10 does, so that the values drawn add up to no total of all
 	Cut bool `json:"cut,omitempty"`
+	// unfolded is every bar of a folded ranking that would fit, until ofPart knows whether the query asked for just so many
+	unfolded [][]string
 } // @name AssistantChart
 
 // ChartOther is the bars a ranking, or the series small multiples, folded into one: how many, and their sum.
@@ -117,10 +119,19 @@ func cardChart(input json.RawMessage, q *queryResult, now time.Time) *Chart {
 
 // ofPart marks the chart of a result of n rows that may not be all. Its parts are then no shares of a whole, so they are drawn as a ranking.
 func (c *Chart) ofPart(statement string, n int, truncated bool) {
-	if c == nil || !truncated && !cutsRows(statement, n) {
+	if c == nil {
+		return
+	}
+	bars := c.unfolded
+	c.unfolded = nil
+	if !truncated && !cutsRows(statement, n) {
 		return
 	}
 	c.Cut = true
+	// Someone who asked for the top ten gets ten bars, not seven and the sum of three
+	if bars != nil {
+		c.Rows, c.Other = bars, nil
+	}
 	if c.Kind == ChartStacked {
 		c.Kind = ChartBar
 	}
@@ -607,20 +618,30 @@ func (t chartTable) bar(x, y int) *Chart {
 		// A fold sums every row, so it needs them all
 		return nil
 	default:
-		total, folded := 0.0, 0.0
-		for i, v := range values {
-			total += v
-			if i >= foldAfter {
-				folded += v
-			}
-		}
+		total, folded := sumOf(values), sumOf(values[foldAfter:])
 		if n > maxBarsUnfolded && (total == 0 || folded/total > foldShare) {
 			return nil
 		}
-		c.Rows = rows[:foldAfter]
-		c.Other = &ChartOther{Count: n - foldAfter, Value: strconv.FormatFloat(roundFigure(folded, total), 'f', -1, 64)}
+		if n <= maxBarsUnfolded {
+			c.unfolded = rows
+		}
+		c.fold(total, folded)
 		return c
 	}
+}
+
+func sumOf(values []float64) float64 {
+	sum := 0.0
+	for _, v := range values {
+		sum += v
+	}
+	return sum
+}
+
+// fold makes the bars after the first few one, whose value is their sum.
+func (c *Chart) fold(total, folded float64) {
+	c.Other = &ChartOther{Count: len(c.Rows) - foldAfter, Value: strconv.FormatFloat(roundFigure(folded, total), 'f', -1, 64)}
+	c.Rows = c.Rows[:foldAfter]
 }
 
 func (t chartTable) stacked(x, y int) *Chart {

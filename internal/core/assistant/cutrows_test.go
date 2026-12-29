@@ -1,6 +1,8 @@
 package assistant
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -171,4 +173,38 @@ func TestAnOlderCardOfPartsIsTheSame(t *testing.T) {
 	now := PageCard(QueryCard{Statement: old.Statement, Chart: old.Chart}, columns, rows, false, time.Now())
 	same, _ := SameAsCard(old, now)
 	assert.True(t, same)
+}
+
+// Seen in use: "Which ten colours are used most" drew seven bars and "3 others shown".
+func TestATopTenDrawsTen(t *testing.T) {
+	const statement = "SELECT color, sum(quantity) AS parts FROM p GROUP BY color ORDER BY parts DESC"
+	var rows [][]string
+	for i := range 12 {
+		rows = append(rows, []string{string(rune('A' + i)), strconv.Itoa(100 - i)})
+	}
+	bars := func(statement string, n int) (drawn int, folded bool) {
+		c := PageCard(QueryCard{Statement: statement}, []string{"color", "parts"}, rows[:n], false, time.Now()).Chart
+		require.NotNil(t, c)
+		return len(c.Rows), c.Other != nil
+	}
+	for _, n := range []int{9, 10, 12} {
+		drawn, folded := bars(fmt.Sprintf("%s LIMIT %d", statement, n), n)
+		assert.Equal(t, n, drawn)
+		assert.False(t, folded)
+	}
+	drawn, folded := bars(statement, 10)
+	assert.Equal(t, foldAfter, drawn, "nobody asked for ten, there are ten")
+	assert.True(t, folded)
+
+	card := *PageCard(QueryCard{Statement: statement + " LIMIT 10"}, []string{"color", "parts"}, rows[:10], false, time.Now())
+	card.Rows = card.Rows[:cardRows]
+	now := &QueryCard{Columns: []string{"color", "parts"}, Rows: rows[:10], RowCount: 10}
+	same, whole := SameAsCard(&card, now)
+	assert.True(t, same)
+	assert.True(t, whole)
+	older := *card.Chart
+	older.fold(955, 276)
+	card.Chart = &older
+	same, _ = SameAsCard(&card, now)
+	assert.True(t, same, "a card saved while the last three were folded")
 }

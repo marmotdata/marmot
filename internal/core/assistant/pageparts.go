@@ -302,6 +302,14 @@ func SameAsCard(card, now *QueryCard) (same, whole bool) {
 			again.Chart.Kind = ChartStacked
 		}
 		again.Chart.Cut = card.Chart.Cut
+		// An older card folded the last of a top ten into one bar
+		if c := again.Chart; card.Chart.Other != nil && c.Other == nil && c.Kind == ChartBar && len(c.Rows) > foldAfter {
+			values := make([]float64, len(c.Rows))
+			for i, row := range c.Rows {
+				values[i], _ = cellNumber(row[1])
+			}
+			c.fold(sumOf(values), sumOf(values[foldAfter:]))
+		}
 	}
 	first := (&queryResult{columns: again.Columns, rows: again.Rows}).card("", "")
 	same = card.RowCount == again.RowCount && card.Truncated == truncated && slices.Equal(card.Columns, first.Columns) && slices.EqualFunc(card.Rows, first.Rows, slices.Equal[[]string]) && (card.Chart == nil || reflect.DeepEqual(card.Chart, again.Chart))
