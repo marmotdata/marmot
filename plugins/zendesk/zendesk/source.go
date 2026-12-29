@@ -268,22 +268,21 @@ type (
 		HTMLURL         string `json:"html_url"`
 	}
 	article struct {
-		ID             int64           `json:"id"`
-		SectionID      int64           `json:"section_id"`
-		AuthorID       int64           `json:"author_id"`
-		Title          string          `json:"title"`
-		Body           string          `json:"body"`
-		Locale         string          `json:"locale"`
-		SourceLocale   string          `json:"source_locale"`
-		HTMLURL        string          `json:"html_url"`
-		Draft          bool            `json:"draft"`
-		Promoted       bool            `json:"promoted"`
-		LabelNames     []string        `json:"label_names"`
-		UserSegmentID  json.RawMessage `json:"user_segment_id"`
-		UserSegmentIDs []int64         `json:"user_segment_ids"`
-		CreatedAt      string          `json:"created_at"`
-		EditedAt       string          `json:"edited_at"`
-		UpdatedAt      string          `json:"updated_at"`
+		ID           int64    `json:"id"`
+		SectionID    int64    `json:"section_id"`
+		AuthorID     int64    `json:"author_id"`
+		Title        string   `json:"title"`
+		Body         string   `json:"body"`
+		Locale       string   `json:"locale"`
+		SourceLocale string   `json:"source_locale"`
+		HTMLURL      string   `json:"html_url"`
+		Draft        bool     `json:"draft"`
+		Promoted     bool     `json:"promoted"`
+		LabelNames   []string `json:"label_names"`
+		audience
+		CreatedAt string `json:"created_at"`
+		EditedAt  string `json:"edited_at"`
+		UpdatedAt string `json:"updated_at"`
 	}
 	group struct {
 		ID          int64  `json:"id"`
@@ -333,8 +332,14 @@ type (
 	}
 )
 
+// audience is who may read an article.
+type audience struct {
+	UserSegmentID  json.RawMessage `json:"user_segment_id"`
+	UserSegmentIDs []int64         `json:"user_segment_ids"`
+}
+
 // restricted reports whether an article is limited to a user segment, which it is unless Zendesk says that everyone who opens the help center may read it.
-func (a article) restricted() bool {
+func (a audience) restricted() bool {
 	return string(a.UserSegmentID) != "null" || len(a.UserSegmentIDs) > 0
 }
 

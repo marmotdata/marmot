@@ -352,6 +352,50 @@ type helpArticle struct {
 	Draft        bool   `json:"draft"`
 	HTMLURL      string `json:"html_url"`
 	UpdatedAt    string `json:"updated_at"`
+	audience
+}
+
+// readable reports whether the tools may speak of an article: not one limited to a user segment, and a draft only in a section tools may write to.
+func (e *engine) readable(a helpArticle) bool {
+	return !a.restricted() && (!a.Draft || e.config.Tools.allowedSection(a.SectionID))
+}
+
+type searchHit struct {
+	helpArticle
+	LabelNames []string `json:"label_names"`
+	Snippet    string   `json:"snippet"`
+}
+
+// maxSearchPages bounds the pages one search reads to fill the places of articles it leaves out.
+const maxSearchPages = 5
+
+// searchArticles returns up to limit published articles that everyone who opens the help center may read.
+func (e *engine) searchArticles(ctx context.Context, query string, limit int) ([]searchHit, error) {
+	var hits []searchHit
+	for page := 1; page <= maxSearchPages; page++ {
+		q := url.Values{"query": {query}, "per_page": {strconv.Itoa(limit)}}
+		if page > 1 {
+			q.Set("page", strconv.Itoa(page))
+		}
+		var out struct {
+			Results []searchHit `json:"results"`
+		}
+		if err := e.c.get(ctx, endpoint(e.hc, "/api/v2/help_center/articles/search", q), &out); err != nil {
+			return nil, err
+		}
+		for _, r := range out.Results {
+			if r.Draft || r.restricted() {
+				continue
+			}
+			if hits = append(hits, r); len(hits) == limit {
+				return hits, nil
+			}
+		}
+		if len(out.Results) < limit {
+			break
+		}
+	}
+	return hits, nil
 }
 
 func (e *engine) readArticle(ctx context.Context, aid string) (helpArticle, error) {
@@ -359,12 +403,12 @@ func (e *engine) readArticle(ctx context.Context, aid string) (helpArticle, erro
 		Article helpArticle `json:"article"`
 	}
 	if err := e.c.get(ctx, endpoint(e.hc, "/api/v2/help_center/articles/"+url.PathEscape(aid), nil), &out); err != nil {
-		if statusOf(err) == http.StatusNotFound {
+		if s := statusOf(err); s == http.StatusNotFound || s == http.StatusForbidden {
 			return helpArticle{}, fmt.Errorf("article %s: %w", aid, ErrNotFound)
 		}
 		return helpArticle{}, err
 	}
-	if out.Article.ID == 0 {
+	if out.Article.ID == 0 || !e.readable(out.Article) {
 		return helpArticle{}, fmt.Errorf("article %s: %w", aid, ErrNotFound)
 	}
 	if !e.config.Tools.allowedSection(out.Article.SectionID) {
@@ -398,7 +442,7 @@ func (e *engine) createDraft(ctx context.Context, req pluginsdk.ToolRequest) (*p
 		return nil, err
 	}
 	for _, a := range existing {
-		if strings.EqualFold(oneLine(a.Title), title) {
+		if e.readable(a) && strings.EqualFold(oneLine(a.Title), title) {
 			return nil, fmt.Errorf("section %s already holds article %d titled %q: %w", sid, a.ID, title, ErrState)
 		}
 	}
@@ -541,22 +585,12 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if !ok {
 			limit = defaultSearchLimit
 		}
-		q := url.Values{"query": {req.StringParam("query")}, "per_page": {strconv.FormatInt(limit, 10)}}
-		var out struct {
-			Results []struct {
-				helpArticle
-				LabelNames []string `json:"label_names"`
-				Snippet    string   `json:"snippet"`
-			} `json:"results"`
-		}
-		if err := e.c.get(ctx, endpoint(e.hc, "/api/v2/help_center/articles/search", q), &out); err != nil {
+		hits, err := e.searchArticles(ctx, req.StringParam("query"), int(limit))
+		if err != nil {
 			return nil, err
 		}
-		list := make([]map[string]any, 0, len(out.Results))
-		for _, r := range out.Results {
-			if len(list) == int(limit) {
-				break
-			}
+		list := make([]map[string]any, 0, len(hits))
+		for _, r := range hits {
 			list = append(list, map[string]any{
 				"article_id": id(r.ID), "title": oneLine(r.Title), "url": r.HTMLURL, "section_id": id(r.SectionID),
 				"labels": r.LabelNames, "snippet": capText(oneLine(htmlToText(r.Snippet)), maxCommentBytes), "updated_at": r.UpdatedAt,
