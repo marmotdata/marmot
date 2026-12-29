@@ -330,6 +330,14 @@ test('beside Ask Marmot the tables of Query stay one button away, as they were l
 	await panel.click();
 	await expect(filter).toHaveValue('orders');
 	await expect(orders).toBeVisible();
+
+	const toolbar = page.locator('.toolbar');
+	for (const [width, words] of [[390, 'Run query'], [600, 'Format SQL']] as const) {
+		await page.setViewportSize({ width, height: 844 });
+		await page.reload();
+		// A text assertion also reads the label inside an icon button, so this reads only the words on show
+		await expect.poll(() => toolbar.evaluate((el) => el.textContent)).toContain(words);
+	}
 });
 
 test('a tag that cannot be taken off says so, and quick removals all stay off', async ({ page }) => {

@@ -517,11 +517,15 @@
 		// A wrapped toolbar is taller, which can bring in the pane's scrollbar and narrow the toolbar, so without the hysteresis the modes would flip on every frame at the threshold
 		const mode = (on: boolean, width: number, below: number) =>
 			width < below ? true : width >= below + TOOLBAR_HYSTERESIS ? false : on;
+		let last = 0;
 		const check = () => {
 			const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 			const width = bar.getBoundingClientRect().width / rem;
-			toolbarCompact = mode(toolbarCompact, width, COMPACT_BELOW);
-			toolbarTight = mode(toolbarTight, width, TIGHT_BELOW);
+			// No scrollbar moves it this far, so the layout around it changed, such as the list leaving its side, and the modes start afresh
+			const moved = Math.abs(width - last) >= TOOLBAR_HYSTERESIS;
+			last = width;
+			toolbarCompact = mode(!moved && toolbarCompact, width, COMPACT_BELOW);
+			toolbarTight = mode(!moved && toolbarTight, width, TIGHT_BELOW);
 		};
 		const ro = new ResizeObserver(check);
 		ro.observe(bar);
