@@ -187,7 +187,7 @@ test('a tag that cannot be taken off says so, and quick removals all stay off', 
 
 	await page.route('**/api/v1/assets/tags/**', (route) => route.abort());
 	await remove('quick-one').click();
-	await expect(page.getByText('The tags could not be saved. Try again.')).toBeVisible();
+	await expect(page.locator('mm-toast').getByText('The tags could not be saved. Try again.')).toBeVisible();
 	await expect(remove('quick-one')).toBeVisible();
 	await page.unroute('**/api/v1/assets/tags/**');
 
