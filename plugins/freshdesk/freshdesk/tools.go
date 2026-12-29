@@ -154,8 +154,8 @@ var (
 	ErrOutOfScope = errors.New("outside the tools scope")
 	// ErrState refuses a change the target's state does not allow, such as moving a closed ticket.
 	ErrState = errors.New("not in a state that allows this")
-	// ErrNotFound is returned for a ticket or article Freshdesk does not return.
-	ErrNotFound = errors.New("not found")
+	// ErrNotFound is returned for a ticket or article Freshdesk does not return and, in the same words, for an article that discovery leaves out.
+	ErrNotFound = errors.New("not there to be read through Marmot")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.

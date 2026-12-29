@@ -311,6 +311,9 @@ var automationKinds = []struct {
 // SLA priorities, most urgent first.
 var slaPriorities = []struct{ key, name string }{{"priority_4", "urgent"}, {"priority_3", "high"}, {"priority_2", "medium"}, {"priority_1", "low"}}
 
+// open reports whether everyone, everyone signed in or every agent may see the folder.
+func (f *folder) open() bool { return visibilityNames[f.Visibility] != "" }
+
 const (
 	articleDraft     = 1
 	articlePublished = 2
@@ -436,7 +439,7 @@ func readFolders(ctx context.Context, c *client, acct account, kb *knowledgeBase
 		if f.ID == 0 {
 			continue
 		}
-		if visibilityNames[f.Visibility] == "" {
+		if !f.open() {
 			kb.leftOut++
 			continue
 		}

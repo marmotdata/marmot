@@ -187,6 +187,8 @@ func discoveryRoutes() []route {
 		get("/api/v2/solutions/folders/21/subfolders", []obj{
 			{"id": 22, "name": "Passwords", "visibility": 2, "parent_folder_id": 21, "sub_folders_count": 0},
 		}),
+		{Method: http.MethodGet, Path: "/api/v2/solutions/folders/21", Body: obj{"id": 21, "name": "Accounts", "visibility": 1, "parent_folder_id": nil}},
+		{Method: http.MethodGet, Path: "/api/v2/solutions/folders/22", Body: obj{"id": 22, "name": "Passwords", "visibility": 2, "parent_folder_id": 21}},
 		{Method: http.MethodGet, Path: "/api/v2/solutions/folders/21/articles", Query: firstPage,
 			Header: map[string]string{"Link": `<{base}/api/v2/solutions/folders/21/articles?page=2&per_page=100>;rel="next"`},
 			Body: []obj{
