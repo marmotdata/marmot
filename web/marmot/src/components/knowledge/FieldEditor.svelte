@@ -55,24 +55,16 @@
 	let canAddRow = $derived(!field.max_rows || rows.length < field.max_rows);
 </script>
 
-{#snippet scalar(
-	f: KnowledgeField,
-	v: string,
-	set: (v: string) => void,
-	hideLabel: boolean,
-	req: boolean,
-	err: string
-)}
+{#snippet scalar(f: KnowledgeField, v: string, set: (v: string) => void, req: boolean, err: string)}
 	{#if f.type === 'long_text'}
 		<mm-textarea
 			label={f.label}
-			hide-label={hideLabel}
-			help={hideLabel ? '' : (f.help ?? '')}
+			help={f.help ?? ''}
 			placeholder={f.placeholder ?? ''}
 			rows={3}
 			autosize
 			required={req}
-			optional={!req && !hideLabel}
+			optional={!req}
 			error={err}
 			value={v}
 			onmm-input={(e: CustomEvent<{ value: string }>) => set(e.detail.value)}
@@ -80,8 +72,7 @@
 	{:else if f.type === 'select'}
 		<mm-select
 			label={f.label}
-			hide-label={hideLabel}
-			help={hideLabel ? '' : (f.help ?? '')}
+			help={f.help ?? ''}
 			placeholder={m.knowledge_field_choose()}
 			required={req}
 			error={err}
@@ -96,10 +87,9 @@
 		<!-- A day is ISO 8601 (YYYY-MM-DD) on both sides. A browser's date picker can commit a value with only a change event, so both events are read. -->
 		<mm-date-field
 			label={f.label}
-			hide-label={hideLabel}
-			help={hideLabel ? '' : (f.help ?? '')}
+			help={f.help ?? ''}
 			required={req}
-			optional={!req && !hideLabel}
+			optional={!req}
 			error={err}
 			value={isoDay(v)}
 			onmm-input={(e: CustomEvent<{ value: string }>) => set(e.detail.value)}
@@ -109,11 +99,10 @@
 		<mm-text-field
 			type={f.type === 'url' ? 'url' : 'text'}
 			label={f.label}
-			hide-label={hideLabel}
-			help={hideLabel ? '' : (f.help ?? '')}
+			help={f.help ?? ''}
 			placeholder={f.type === 'url' ? 'https://' : (f.placeholder ?? '')}
 			required={req}
-			optional={!req && !hideLabel}
+			optional={!req}
 			error={err}
 			value={v}
 			onmm-input={(e: CustomEvent<{ value: string }>) => set(e.detail.value)}
@@ -167,7 +156,7 @@
 					<div class="cells">
 						{#each field.columns ?? [] as c (c.key)}
 							<div class:wide={c.type === 'long_text'}>
-								{@render scalar(c, row[c.key] ?? '', (v) => setCell(i, c.key, v), false, false, '')}
+								{@render scalar(c, row[c.key] ?? '', (v) => setCell(i, c.key, v), false, '')}
 							</div>
 						{/each}
 					</div>
@@ -189,7 +178,7 @@
 		</div>
 	</mm-fieldset>
 {:else}
-	{@render scalar(field, text, (v) => onchange(v || undefined), false, required, error)}
+	{@render scalar(field, text, (v) => onchange(v || undefined), required, error)}
 {/if}
 
 <style>

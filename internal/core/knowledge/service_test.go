@@ -404,6 +404,9 @@ func TestEveryKindIsWellFormed(t *testing.T) {
 			states[s.State] = true
 		}
 		assert.True(t, states[StatePending] && states[StateCurrent] && states[StateHistorical], "%s has a pending, a current and a historical status", k.ID)
+		for line := range strings.Lines(k.Template) {
+			assert.True(t, line == "\n" || strings.HasPrefix(line, "## "), "%s opens a write-up with headings alone, as %q would be published as what somebody wrote", k.ID, line)
+		}
 		for _, f := range k.Fields {
 			if f.Type == FieldTable {
 				assert.NotEmpty(t, f.Columns, "%s.%s has columns", k.ID, f.Key)
