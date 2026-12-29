@@ -2,9 +2,12 @@ package gitlab
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -33,9 +36,33 @@ func TestToolsAnswerForAConfidentialIssueAsForNone(t *testing.T) {
 				require.Error(t, absent, tool)
 				assert.Equal(t, absent.Error(), hidden.Error(), tool)
 				assert.Equal(t, codes.NotFound, codeOf(hidden), tool)
+				assert.ErrorContains(t, hidden, "the connection may lack a permission", tool)
 			}
 		})
 	}
+}
+
+func TestTheRunThatOpenedAConfidentialIssueMayFinishIt(t *testing.T) {
+	const project = "acme/data/pipelines"
+	s := newStub(t)
+	e := s.engine(t, allowAll)
+	mine := request(toolCommentIssue, map[string]any{"project": project, "iid": int64(3), "body": "x"})
+	try := func(author, me int, origin string) error {
+		is, err := json.Marshal(map[string]any{"iid": 3, "state": "opened", "confidential": true, "author": map[string]any{"id": author}, "description": "x" + footer(e.config.marmotRoot(), mine.Origin)})
+		require.NoError(t, err)
+		s.raw("GET /api/v4/projects/7/issues/3", 200, string(is))
+		s.raw("GET /api/v4/user", 200, fmt.Sprintf(`{"id": %d}`, me))
+		for _, req := range []pluginsdk.ToolRequest{mine, request(toolCloseIssue, map[string]any{"project": project, "iid": int64(3), "receipt": receipt(testToken, e.host, 7, 3)})} {
+			req.Origin = origin
+			if _, err = e.Plan(context.Background(), req); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	assert.NoError(t, try(99, 99, mine.Origin))
+	assert.Equal(t, codes.NotFound, codeOf(try(99, 99, pluginsdk.TaskRunOrigin+"another-run")))
+	assert.Equal(t, codes.NotFound, codeOf(try(5, 99, mine.Origin)), "somebody else wrote it and copied the footer")
 }
 
 func TestAFindingWhoseIssueWasMadeConfidentialIsNotToldOf(t *testing.T) {

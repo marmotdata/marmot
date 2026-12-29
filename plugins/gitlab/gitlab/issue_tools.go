@@ -57,15 +57,26 @@ type note struct {
 
 func projectPath(p *project) string { return "/projects/" + strconv.Itoa(p.ID) }
 
-// getIssue reads an issue. A confidential one is refused in the words for one that is not there.
-func (e *engine) getIssue(ctx context.Context, p *project, iid int64) (*toolIssue, error) {
+// getIssue reads an issue. A confidential one is refused in the words for one that is not there, unless the same run opened it, such as in a project whose issues start out confidential.
+func (e *engine) getIssue(ctx context.Context, p *project, iid int64, origin string) (*toolIssue, error) {
 	var is toolIssue
 	if err := e.client.do(ctx, http.MethodGet, projectPath(p)+"/issues/"+strconv.FormatInt(iid, 10), nil, nil, &is); err != nil && statusOf(err) != http.StatusNotFound {
 		return nil, fmt.Errorf("reading issue %s#%d: %w", p.PathWithNamespace, iid, err)
-	} else if err != nil || confidential(is.Confidential) {
+	} else if err != nil || confidential(is.Confidential) && !e.openedBy(ctx, &is, origin) {
 		return nil, fmt.Errorf("issue %s#%d: %w", p.PathWithNamespace, iid, ErrNotFound)
 	}
 	return &is, nil
+}
+
+// openedBy reports whether the plugin opened an issue for a run: the token's user wrote it, and it carries the run's footer.
+func (e *engine) openedBy(ctx context.Context, is *toolIssue, origin string) bool {
+	if !runIDPattern.MatchString(strings.TrimPrefix(origin, pluginsdk.TaskRunOrigin)) || !strings.Contains(is.Description, footer(e.config.marmotRoot(), origin)) {
+		return false
+	}
+	var me struct {
+		ID int64 `json:"id"`
+	}
+	return e.client.do(ctx, http.MethodGet, "/user", nil, nil, &me) == nil && me.ID != 0 && me.ID == is.Author.ID
 }
 
 // issueKey names what open_issue was asked for: the fingerprint, or else a
@@ -168,7 +179,7 @@ func (e *engine) setIssueState(ctx context.Context, p *project, req pluginsdk.To
 	if !hmac.Equal([]byte(req.StringParam("receipt")), []byte(receipt(e.receiptKey, e.host, int64(p.ID), iid))) {
 		return nil, fmt.Errorf("%s is %w: the receipt does not match", target, ErrNotOurs)
 	}
-	is, err := e.getIssue(ctx, p, iid)
+	is, err := e.getIssue(ctx, p, iid, req.Origin)
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +211,7 @@ func (e *engine) setIssueState(ctx context.Context, p *project, req pluginsdk.To
 
 func (e *engine) commentOnIssue(ctx context.Context, p *project, req pluginsdk.ToolRequest) (*prepared, error) {
 	iid, _ := req.IntParam("iid")
-	is, err := e.getIssue(ctx, p, iid)
+	is, err := e.getIssue(ctx, p, iid, req.Origin)
 	if err != nil {
 		return nil, err
 	}
