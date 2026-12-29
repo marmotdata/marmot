@@ -1,5 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
-import type { Permission } from './types';
+import type { Permission } from './types.ts';
 
 // Turns the instance's permissions into the grid the role editor shows: one row per part of Marmot, in words rather than resource_type, and one column per action. OSS and Cloud spell resource types differently (assets and asset, service_accounts and serviceAccount), so both are matched by one normalised name.
 
@@ -78,6 +78,9 @@ const areas: Record<string, AreaDef> = {
 		category: 'platform'
 	},
 	assistant: { label: m.roles_area_assistant, category: 'platform' },
+	chat: { label: m.roles_area_chat, category: 'platform' },
+	task: { label: m.roles_area_task, category: 'platform' },
+	tool: { label: m.roles_area_tool, category: 'platform' },
 	page: { label: m.nav_pages, category: 'platform' },
 	model: { label: m.roles_area_model, category: 'platform' },
 	secretstore: {
@@ -99,7 +102,10 @@ const actionLabels: Record<string, () => string> = {
 	serve: m.roles_action_serve,
 	publish: m.roles_action_publish,
 	read: m.roles_action_read,
-	use: m.roles_action_use
+	use: m.roles_action_use,
+	link: m.roles_action_link,
+	share: m.roles_action_share,
+	approve: m.roles_action_approve
 };
 
 // Reading comes first, then what builds on it, then managing.
@@ -112,11 +118,15 @@ const actionOrder = [
 	'emit',
 	'serve',
 	'publish',
+	'link',
+	'share',
+	'approve',
 	'manage'
 ];
 
 // An action several areas offer can mean something different in each, so these cells say it in full
 const cellLabels: Record<string, () => string> = {
+	'secretstore:read': m.roles_action_read_secrets,
 	'secretstore:use': m.roles_action_use_secret_stores,
 	'assistant:use': m.roles_action_use_assistant
 };
