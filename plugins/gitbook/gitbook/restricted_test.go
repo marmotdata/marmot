@@ -1,6 +1,7 @@
 package gitbook
 
 import (
+	"net/http"
 	"slices"
 	"testing"
 
@@ -59,10 +60,20 @@ func TestDiscoverLeavesOutWhatNotEveryMemberMayOpen(t *testing.T) {
 			set(collectionsRoute, "col1", nil)(f)
 			set(secondSpaces, "sp2", "read")(f)
 		}, want: without("Engineering", "Runbooks")},
-		"a collection the token cannot see": {change: func(f *fake) { f.item(secondSpaces, "sp2")["parent"] = "col9" }, want: without("On-call", "Escalation")},
-		"a closed site":                     {change: set(sitesRoute, "site2", nil), want: without("Partner portal", "On-call", "Escalation")},
-		"a closed public site":              {change: set(sitesRoute, "site1", nil), want: everything},
-		"a closed public space":             {change: set(firstSpaces, "sp1", nil), want: everything},
+		"a collection the token cannot see":   {change: func(f *fake) { f.item(secondSpaces, "sp2")["parent"] = "col9" }, want: without("On-call", "Escalation")},
+		"a closed site":                       {change: set(sitesRoute, "site2", nil), want: without("Partner portal", "On-call", "Escalation")},
+		"a closed site with sites turned off": {change: set(sitesRoute, "site2", nil), extra: map[string]any{"include_sites": false}, want: without("Acme docs", "Partner portal", "On-call", "Escalation")},
+		"a site with an unknown level":        {change: set(sitesRoute, "site2", "someone"), want: without("Partner portal", "On-call", "Escalation")},
+		"an open site in a closed collection": {change: func(f *fake) {
+			set(collectionsRoute, "col2", nil)(f)
+			set(sitesRoute, "site2", "read")(f)
+		}, want: without("Runbooks")},
+		"a site that inherits in a closed collection": {change: func(f *fake) {
+			set(collectionsRoute, "col2", nil)(f)
+			set(sitesRoute, "site2", "inherit")(f)
+		}, want: without("Runbooks", "On-call", "Escalation")},
+		"a closed public site":  {change: set(sitesRoute, "site1", nil), want: everything},
+		"a closed public space": {change: set(firstSpaces, "sp1", nil), want: everything},
 		"named in the config": {
 			change: func(f *fake) { set(collectionsRoute, "col1", nil)(f); set(secondSpaces, "sp2", nil)(f) },
 			extra:  map[string]any{"spaces": []string{"sp1", "sp2"}}, want: without("Engineering", "Runbooks"),
@@ -95,4 +106,31 @@ func TestDiscoverKeepsAllWhenGitBookTellsNoLevel(t *testing.T) {
 		f.item(i[0], i[1])["defaultLevel"] = nil
 	}
 	assert.Equal(t, want, names(discover(t, f, nil)))
+}
+
+// Only the levels of collections and spaces tell whether GitBook says who may open what.
+func TestASitesLevelDoesNotSpeakForTheRest(t *testing.T) {
+	want := names(discover(t, newFake(t), nil))
+	f := newFake(t)
+	for _, i := range [][2]string{{collectionsRoute, "col1"}, {collectionsRoute, "col2"}, {firstSpaces, "sp1"}, {secondSpaces, "sp2"}, {secondSpaces, "sp3"}} {
+		f.item(i[0], i[1])["defaultLevel"] = nil
+	}
+	f.item(sitesRoute, "site1")["defaultLevel"] = "read"
+	assert.Equal(t, want, names(discover(t, f, nil)))
+}
+
+func TestTheSmallestPlanWithTheRestTurnedOff(t *testing.T) {
+	for _, status := range []int{http.StatusPaymentRequired, http.StatusForbidden, http.StatusNotFound} {
+		f := newFake(t)
+		f.fail["/orgs/org1/sites"], f.fail["/orgs/org1/members"] = []int{status}, []int{status}
+		result := discover(t, f, map[string]any{"include_sites": false, "include_members": false, "include_content": false, "include_links": false})
+		assert.Contains(t, names(result), "On-call")
+		assert.NotContains(t, names(result), "Partner portal")
+	}
+}
+
+func TestSitesAreNotReadForSpacesTheConfigNames(t *testing.T) {
+	f := newFake(t)
+	discover(t, f, map[string]any{"include_sites": false, "spaces": []any{"sp2"}})
+	assert.NotContains(t, f.paths(), "GET /orgs/org1/sites")
 }

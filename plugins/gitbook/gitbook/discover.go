@@ -3,6 +3,7 @@ package gitbook
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"sort"
@@ -154,6 +155,9 @@ func (r *reader) read(ctx context.Context) error {
 		}
 	}
 	r.leaveOutRestricted()
+	if !r.config.IncludeSites {
+		r.sites = nil
+	}
 	r.keepCollections()
 	for i := range r.spaces {
 		if len(r.pages) >= r.config.MaxPages {
@@ -219,29 +223,46 @@ func (r *reader) readOrganization(ctx context.Context, o *organization) error {
 		}
 		r.members[o.ID] = names
 	}
-	if r.config.IncludeSites {
-		sites, err := list[site](ctx, r.client, base+"/sites", nil)
-		if err != nil {
-			return fmt.Errorf("listing the sites of %s: %w", oneLine(o.Title), err)
-		}
-		for _, s := range sites {
-			if !idPattern.MatchString(s.ID) {
-				continue
-			}
-			linked, err := list[siteSpace](ctx, r.client, base+"/sites/"+pathID(s.ID)+"/site-spaces", nil)
-			if err != nil {
-				return fmt.Errorf("listing the spaces of site %s: %w", oneLine(s.Title), err)
-			}
-			cs := catalogSite{site: s, org: o.ID}
-			for _, l := range linked {
-				if l.Space.ID != "" && !slices.Contains(cs.spaces, l.Space.ID) {
-					cs.spaces = append(cs.spaces, l.Space.ID)
-				}
-			}
-			r.sites = append(r.sites, cs)
-		}
+	// Who may open a space can hang on its site, so sites are read even when they are not catalogued, unless every space is one the config names.
+	if !r.config.IncludeSites && len(r.config.Spaces) > 0 {
+		return nil
 	}
+	sites, err := r.readSites(ctx, o, base)
+	if s := statusOf(err); err != nil && !r.config.IncludeSites && (s == http.StatusForbidden || s == http.StatusNotFound || s == http.StatusPaymentRequired) {
+		log.Warn().Str("organization", o.ID).Msg("The token may not read this organization's sites, so a space that only a site closes is not left out; it needs site:read")
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	r.sites = append(r.sites, sites...)
 	return nil
+}
+
+// readSites reads an organization's sites and the spaces each publishes.
+func (r *reader) readSites(ctx context.Context, o *organization, base string) ([]catalogSite, error) {
+	sites, err := list[site](ctx, r.client, base+"/sites", nil)
+	if err != nil {
+		return nil, fmt.Errorf("listing the sites of %s: %w", oneLine(o.Title), err)
+	}
+	var out []catalogSite
+	for _, s := range sites {
+		if !idPattern.MatchString(s.ID) {
+			continue
+		}
+		linked, err := list[siteSpace](ctx, r.client, base+"/sites/"+pathID(s.ID)+"/site-spaces", nil)
+		if err != nil {
+			return nil, fmt.Errorf("listing the spaces of site %s: %w", oneLine(s.Title), err)
+		}
+		cs := catalogSite{site: s, org: o.ID}
+		for _, l := range linked {
+			if l.Space.ID != "" && !slices.Contains(cs.spaces, l.Space.ID) {
+				cs.spaces = append(cs.spaces, l.Space.ID)
+			}
+		}
+		out = append(out, cs)
+	}
+	return out, nil
 }
 
 // keepCollections drops, when only some spaces are catalogued, the collections that hold none of them.

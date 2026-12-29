@@ -17,10 +17,12 @@ var memberLevels = []string{"admin", "create", "edit", "review", "comment", "rea
 type defaultLevel struct {
 	value string
 	null  bool
+	// sent is false when GitBook left the field out.
+	sent bool
 }
 
 func (l *defaultLevel) UnmarshalJSON(raw []byte) error {
-	*l = defaultLevel{null: string(raw) == "null"}
+	*l = defaultLevel{null: string(raw) == "null", sent: true}
 	if !l.null && json.Unmarshal(raw, &l.value) != nil {
 		l.value = ""
 	}
@@ -56,8 +58,7 @@ func (r *reader) leaveOutRestricted() {
 func (r *reader) leaveOutOf(orgID string) (int, bool) {
 	inOrg := func(id string) bool { return id == orgID }
 	told := slices.ContainsFunc(r.collections, func(c collection) bool { return inOrg(c.Organization) && c.DefaultLevel.told() }) ||
-		slices.ContainsFunc(r.spaces, func(s space) bool { return inOrg(s.Organization) && s.DefaultLevel.told() }) ||
-		slices.ContainsFunc(r.sites, func(s catalogSite) bool { return inOrg(s.org) && s.site.DefaultLevel.told() })
+		slices.ContainsFunc(r.spaces, func(s space) bool { return inOrg(s.Organization) && s.DefaultLevel.told() })
 
 	collections := map[string]collection{}
 	for _, c := range r.collections {
@@ -71,18 +72,29 @@ func (r *reader) leaveOutOf(orgID string) (int, bool) {
 		}
 		return c.DefaultLevel.value == inheritLevel && c.Parent != "" && collectionClosed(c.Parent, depth+1)
 	}
-	// A list of sites leaves the level out for a member who may only see some spaces, so only a site that says null is closed. Anyone can read a public one, whatever members may do in it.
+	// A list of sites leaves the level out for a member who may only see some spaces, so such a site closes nothing. Anyone can read a public one, whatever members may do in it.
 	siteClosed := func(s catalogSite) bool {
-		return s.site.DefaultLevel.null && (!s.site.Published || s.site.Visibility != "public")
+		return s.site.DefaultLevel.sent && !s.site.DefaultLevel.told() && (!s.site.Published || s.site.Visibility != "public")
 	}
-	inClosedSite := map[string]bool{}
+	inClosedSite, inOpenSite := map[string]bool{}, map[string]bool{}
+	unsaid := 0
 	for _, s := range r.sites {
-		if siteClosed(s) {
-			for _, id := range s.spaces {
-				inClosedSite[id] = true
-			}
+		if !inOrg(s.org) {
+			continue
+		}
+		level := s.site.DefaultLevel
+		if !level.sent {
+			unsaid++
+		}
+		for _, id := range s.spaces {
+			inClosedSite[id] = inClosedSite[id] || siteClosed(s)
+			inOpenSite[id] = inOpenSite[id] || slices.Contains(memberLevels, level.value)
 		}
 	}
+	if unsaid > 0 {
+		log.Warn().Str("organization", orgID).Int("sites", unsaid).Msg("GitBook names no default access for some sites, so a space that one of them closes is not left out")
+	}
+	// GitBook takes the first of these that says something: the space, its site, its collection and the organization.
 	spaceClosed := func(s space) bool {
 		switch {
 		case slices.Contains(r.config.Spaces, s.ID), s.Visibility == "public":
@@ -92,7 +104,10 @@ func (r *reader) leaveOutOf(orgID string) (int, bool) {
 		case s.DefaultLevel.value != inheritLevel:
 			return false
 		}
-		return inClosedSite[s.ID] || (s.Parent != "" && collectionClosed(s.Parent, 0))
+		if inClosedSite[s.ID] || inOpenSite[s.ID] {
+			return inClosedSite[s.ID]
+		}
+		return s.Parent != "" && collectionClosed(s.Parent, 0)
 	}
 
 	closedCollections := map[string]bool{}
