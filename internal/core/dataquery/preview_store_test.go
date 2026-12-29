@@ -86,4 +86,10 @@ func TestSourceTablesFollowTheOnlyDatabase(t *testing.T) {
 	assert.Empty(t, listed(), "with tables in two databases, queries stay in postgres, which holds none")
 	add("a-jobs", "postgres", "jobs")
 	assert.Equal(t, []string{"jobs"}, listed())
+
+	sources.sources["shop"].CheckTables = true
+	checked, _, err := svc.(Checks).TablesToCheck(ctx, "shop") //nolint:forcetypeassert // the test is of this
+	require.NoError(t, err)
+	require.Len(t, checked, 1)
+	assert.Equal(t, "public.jobs", checked[0].From, "Marmot's own statements don't depend on the login's search path")
 }

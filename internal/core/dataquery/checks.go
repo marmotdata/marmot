@@ -47,15 +47,17 @@ type checkDialect struct {
 	limit string
 	// note goes before a statement, for whoever watches an engine where neither a name nor a label of the connection says that it is Marmot's own.
 	note string
+	// schema is what a table written without one is in, for an engine that looks such a table up where the login's settings say.
+	schema string
 }
 
 const checkNote = "/* Marmot: counting for the catalog */ "
 
 // checkDialects are the plugins whose tables Marmot can check: their plans name the tables a statement reads and none of them starts something that is paid for by the hour. Trino is not among them, since its plugin's estimate is of what a statement gives and not of what it reads.
 var checkDialects = map[string]checkDialect{
-	"postgresql":  {quote: alwaysQuoteIdent},
-	"timescale":   {quote: alwaysQuoteIdent},
-	"cockroachdb": {quote: alwaysQuoteIdent},
+	"postgresql":  {quote: alwaysQuoteIdent, schema: "public"},
+	"timescale":   {quote: alwaysQuoteIdent, schema: "public"},
+	"cockroachdb": {quote: alwaysQuoteIdent, schema: "public"},
 	"mysql":       {quote: backtickIdent, note: checkNote},
 	"mariadb":     {quote: backtickIdent, note: checkNote},
 	"clickhouse":  {quote: alwaysQuoteIdent, note: checkNote},
@@ -64,6 +66,9 @@ var checkDialects = map[string]checkDialect{
 	"sqlite":   {quote: backtickIdent},
 	"bigquery": {quote: func(id string) string { return "`" + bigqueryIdent(id) + "`" }, bills: true, limit: "max_bytes_billed"},
 }
+
+// singleName is a table written without a schema.
+var singleName = regexp.MustCompile(`^("([^"]|"")*"|[^".]+)$`)
 
 // ChecksTables reports whether Marmot can check the tables of a plugin's sources.
 func ChecksTables(pluginID string) bool { return checkDialects[pluginID].quote != nil }
@@ -155,6 +160,9 @@ func (s *service) TablesToCheck(ctx context.Context, sourceName string) ([]Check
 		// What is under a view may be marked and is not listed
 		if t.Type != "Table" || !ok || !whole {
 			continue
+		}
+		if dialect.schema != "" && singleName.MatchString(from) {
+			from = dialect.schema + "." + from
 		}
 		table := CheckTable{AssetID: t.AssetID, MRN: t.MRN, From: from, RowCount: t.RowCount, Queries: t.Queries, Plugin: source.PluginID}
 		for _, p := range partitions[t.AssetID] {
