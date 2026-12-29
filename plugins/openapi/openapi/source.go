@@ -328,12 +328,12 @@ func (s *Source) createEndpointAssets(spec *libopenapi.DocumentModel[v3.Document
 
 func addUniqueAsset(assets *[]pluginsdk.Asset, newAsset pluginsdk.Asset, seen map[string]bool) {
 	if newAsset.MRN == nil {
-		log.Warn().Interface("asset", newAsset).Msg("Asset has no MRN, skipping")
+		log.Warn().Str("type", newAsset.Type).Msg("Asset has no MRN, skipping")
 		return
 	}
 
 	if _, exists := seen[*newAsset.MRN]; exists {
-		log.Warn().Interface("asset", newAsset).Msg("Asset already exists, skipping")
+		log.Warn().Str("mrn", *newAsset.MRN).Msg("Asset already exists, skipping")
 		return
 	}
 

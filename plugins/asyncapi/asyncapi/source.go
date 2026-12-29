@@ -886,7 +886,7 @@ func (s *Source) determineEdgeType(action spec.Action) string {
 
 func (s *Source) addUniqueAsset(assets *[]pluginsdk.Asset, newAsset pluginsdk.Asset, seenAssets map[string]struct{}) {
 	if newAsset.MRN == nil {
-		log.Warn().Interface("asset", newAsset).Msg("Asset has no MRN, skipping")
+		log.Warn().Str("type", newAsset.Type).Msg("Asset has no MRN, skipping")
 		return
 	}
 

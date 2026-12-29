@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob"
@@ -210,7 +212,7 @@ func (s *Source) discoverContainers(ctx context.Context) ([]*service.ContainerIt
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("listing containers: %w", err)
+			return nil, fmt.Errorf("listing containers: %w", withoutQuery(err))
 		}
 		containers = append(containers, page.ContainerItems...)
 	}
@@ -304,7 +306,7 @@ func (s *Source) countBlobs(ctx context.Context, containerName string) (int64, e
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return 0, err
+			return 0, withoutQuery(err)
 		}
 		count += int64(len(page.Segment.BlobItems))
 	}
@@ -321,4 +323,12 @@ func (c *Config) azureCredentials() *pluginsdk.AzureCredentials {
 // containerMRN is the single place a AzureBlob container MRN is built. The account is the zone, so the path is the container name alone.
 func (s *Source) containerMRN(name string) string {
 	return s.config.AssetMRN("Container", "AzureBlob", name)
+}
+
+// withoutQuery takes the query from the address in a failed request's error, since a shared access signature is part of it.
+func withoutQuery(err error) error {
+	if failed, ok := errors.AsType[*url.Error](err); ok {
+		failed.URL, _, _ = strings.Cut(failed.URL, "?")
+	}
+	return err
 }
