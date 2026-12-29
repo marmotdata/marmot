@@ -53,6 +53,8 @@ type engine struct {
 	origin string
 	// open remembers whether what a folder holds may be read, by the folder's ID.
 	open map[int64]bool
+	// refused says whether Freshdesk did not let the key read one of those folders.
+	refused bool
 }
 
 func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, origin string) (*engine, error) {
@@ -277,7 +279,9 @@ func (e *engine) mayRead(ctx context.Context, folderID int64) (bool, error) {
 		}
 		below = append(below, next)
 		var f folder
-		if err := e.c.get(ctx, endpoint(e.acct.base, "/api/v2/solutions/folders/"+id(next), nil), &f); err != nil && statusOf(err) != http.StatusNotFound {
+		if err := e.c.get(ctx, endpoint(e.acct.base, "/api/v2/solutions/folders/"+id(next), nil), &f); statusOf(err) == http.StatusForbidden {
+			e.refused = true
+		} else if err != nil && statusOf(err) != http.StatusNotFound {
 			return false, fmt.Errorf("reading who may see a solution folder: %w", err)
 		}
 		if f.ID != next || !f.open() {
@@ -384,9 +388,13 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 			"snippet": capText(oneLine(text), maxSnippetBytes), "updated_at": r.UpdatedAt,
 		})
 	}
+	var warnings []string
+	if e.refused {
+		warnings = []string{"Something may be missing, because the connection may not read who can see all that was found. It may lack a permission: it needs the API key of an agent who may see the solution folders."}
+	}
 	raw, err := json.Marshal(map[string]any{"query": req.StringParam("query"), "articles": list})
 	if err != nil {
 		return nil, err
 	}
-	return &pluginsdk.ToolResult{Target: "solutions", TargetKind: kindArticle, Summary: "Searched solution articles", Output: raw, Untrusted: true}, nil
+	return &pluginsdk.ToolResult{Target: "solutions", TargetKind: kindArticle, Summary: "Searched solution articles", Output: raw, Warnings: warnings, Untrusted: true}, nil
 }

@@ -59,11 +59,18 @@ func TestToolsAnswerForAnArticleOnlySomeMaySeeAsForNone(t *testing.T) {
 	}
 }
 
-func TestSearchRefusesWhenAFolderCannotBeRead(t *testing.T) {
+func TestSearchLeavesOutAFolderItMayNotRead(t *testing.T) {
 	f := newFake(t)
 	f.override(route{Method: http.MethodGet, Path: "/api/v2/solutions/folders/22", Status: 403, Body: obj{}})
 	f.override(route{Method: http.MethodGet, Path: "/api/v2/search/solutions", Body: []obj{articleBody(nil)}})
-	_, err := f.source().ExecuteTool(t.Context(), f.config(nil), request(toolSearchArticles, map[string]any{"query": "password"}))
+	res, err := f.source().ExecuteTool(t.Context(), f.config(nil), request(toolSearchArticles, map[string]any{"query": "password"}))
+	require.NoError(t, err)
+	assert.NotContains(t, string(res.Output), "Reset")
+	require.Len(t, res.Warnings, 1, "the answer says that something may be missing, and why")
+	assert.Contains(t, res.Warnings[0], "may see the solution folders")
+
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/solutions/folders/22", Status: 500, Body: obj{}})
+	_, err = f.source().ExecuteTool(t.Context(), f.config(nil), request(toolSearchArticles, map[string]any{"query": "password"}))
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "Reset")
 }
