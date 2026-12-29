@@ -41,6 +41,9 @@ type fake struct {
 	// fail answers this path with the status.
 	fail map[string]int
 
+	// roles are the default roles GET /teams/{id} answers with, for teams whose list entry has none.
+	roles map[string]any
+
 	teams, policies, schedules, services, business []map[string]any
 	dependencies                                   map[string][]map[string]any
 	incidents                                      map[string]map[string]any
@@ -61,8 +64,8 @@ func newFake(t *testing.T) *fake {
 	platform := pdRef("PTEAM02", "team_reference", "Platform")
 	policy := pdRef("PEP0001", "escalation_policy_reference", "Payments on-call")
 	f.teams = []map[string]any{
-		{"id": "PTEAM01", "type": "team", "name": "Payments", "summary": "Payments", "description": "Runs checkout", "html_url": "https://example.pagerduty.com/teams/PTEAM01"},
-		{"id": "PTEAM02", "type": "team", "name": "Platform", "summary": "Platform", "description": "", "html_url": "https://example.pagerduty.com/teams/PTEAM02"},
+		{"id": "PTEAM01", "type": "team", "name": "Payments", "summary": "Payments", "description": "Runs checkout", "default_role": "manager", "html_url": "https://example.pagerduty.com/teams/PTEAM01"},
+		{"id": "PTEAM02", "type": "team", "name": "Platform", "summary": "Platform", "description": "", "default_role": "manager", "html_url": "https://example.pagerduty.com/teams/PTEAM02"},
 	}
 	f.policies = []map[string]any{{
 		"id": "PEP0001", "type": "escalation_policy", "name": "Payments on-call", "description": "Pages payments", "num_loops": 2,
@@ -246,6 +249,17 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/teams":
 		f.list(w, r, "teams", f.teams)
+	case len(parts) == 2 && parts[0] == "teams":
+		for _, t := range f.teams {
+			if t["id"] == parts[1] {
+				if role, ok := f.roles[parts[1]]; ok {
+					t = map[string]any{"id": parts[1], "type": "team", "name": t["name"], "default_role": role}
+				}
+				f.reply(w, 200, map[string]any{"team": t})
+				return
+			}
+		}
+		f.errorReply(w, 404, "Not Found")
 	case r.URL.Path == "/escalation_policies":
 		f.list(w, r, "escalation_policies", f.policies)
 	case r.URL.Path == "/schedules":

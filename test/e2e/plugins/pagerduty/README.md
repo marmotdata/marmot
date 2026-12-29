@@ -11,10 +11,10 @@ Each mapping matches:
 
 | Request | Fixture |
 |---|---|
-| `GET /teams` | two pages: Payments (offset 0, `more: true`), then Platform (offset 1) |
+| `GET /teams` | two pages: Payments (offset 0, `more: true`), then Platform and the private team Security (offset 1), whose `default_role` is `none` and which the plugin must leave out |
 | `GET /escalation_policies` | Payments on-call, two levels: the Payments primary schedule, then Ada Lovelace |
 | `GET /schedules` | Payments primary, with a rendered final schedule naming who is on call, which the plugin must not read |
-| `GET /services?include[]=integrations` | Checkout API (status `critical`, a Datadog Events API v2 integration with an integration key), Payments DB (two teams, support-hours urgency), Legacy batch (disabled, an email integration with an integration email) |
+| `GET /services?include[]=integrations` | Checkout API (status `critical`, a Datadog Events API v2 integration with an integration key), Payments DB (two teams, support-hours urgency), Legacy batch (disabled, an email integration with an integration email), and Breach desk, which belongs only to Security and must be left out |
 | `GET /business_services` | Online store, owned by Payments |
 | `GET /service_dependencies/technical_services/{id}` | Payments DB supports Checkout API; Checkout API supports Online store; PEXT999, a service the key cannot list, supports Checkout API |
 | `GET /service_dependencies/business_services/PBIZ001` | Checkout API supports Online store |

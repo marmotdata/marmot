@@ -36,7 +36,7 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	// Token is asked for only without a connection: connected, Marmot sets it to an OAuth access token from the PagerDuty connection before every run.
-	Token string `json:"token,omitempty" label:"API key" description:"A PagerDuty REST API key. A read-only key is enough to catalog the account; tools that change incidents need a key with write access." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"API key" description:"A PagerDuty REST API key. A read-only key is enough to catalog the account; tools that change incidents need a key with write access. Everyone who can view assets in Marmot can see what is read with it, except private teams and what belongs only to them." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to PagerDuty" stores. It is not a credential: Marmot trades it for an access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"PagerDuty connection" description:"Set by Marmot when the pipeline is connected to PagerDuty." hidden:"true" sensitive:"true"`
 	Region     string `json:"region,omitempty" label:"Region" description:"The PagerDuty service region your account is hosted in: us for api.pagerduty.com, eu for api.eu.pagerduty.com." validate:"omitempty,oneof=us eu" default:"us"`
@@ -186,6 +186,8 @@ type team struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	HTMLURL     string `json:"html_url"`
+	// DefaultRole is "none" for a private team.
+	DefaultRole string `json:"default_role"`
 }
 
 type escalationPolicy struct {
@@ -272,6 +274,57 @@ func listAll[T any](ctx context.Context, c *client, path, key string, query url.
 	return out, err
 }
 
+// account is what one run read of a PagerDuty account.
+type account struct {
+	teams     []team
+	policies  []escalationPolicy
+	schedules []schedule
+	services  []service
+	business  []businessService
+}
+
+// readAccount reads what the config asks for, without what belongs only to private teams. Teams are read even when they are not catalogued, since they say what is private.
+func readAccount(ctx context.Context, c *client, config *Config) (*account, error) {
+	r := &account{}
+	teams, access, teamsErr := readTeams(ctx, c, func(string) bool { return true })
+	if teamsErr != nil && (config.IncludeTeams || !refused(teamsErr)) {
+		return nil, teamsErr
+	}
+	r.teams = teams
+	var err error
+	if config.IncludeEscalationPolicies {
+		if r.policies, err = listAll[escalationPolicy](ctx, c, "/escalation_policies", "escalation_policies", nil); err != nil {
+			return nil, fmt.Errorf("listing PagerDuty escalation policies: %w", err)
+		}
+	}
+	if config.IncludeSchedules {
+		if r.schedules, err = listAll[schedule](ctx, c, "/schedules", "schedules", nil); err != nil {
+			return nil, fmt.Errorf("listing PagerDuty schedules: %w", err)
+		}
+	}
+	var query url.Values
+	if config.IncludeIntegrations {
+		query = url.Values{"include[]": {"integrations"}}
+	}
+	if r.services, err = listAll[service](ctx, c, "/services", "services", query); err != nil {
+		return nil, fmt.Errorf("listing PagerDuty services: %w", err)
+	}
+	if config.IncludeBusinessServices {
+		if r.business, err = listAll[businessService](ctx, c, "/business_services", "business_services", nil); err != nil {
+			return nil, fmt.Errorf("listing PagerDuty business services: %w", err)
+		}
+	}
+	if teamsErr != nil {
+		// An account without teams has nothing private; one with teams must not lose them all to a permission.
+		if r.inTeams() {
+			return nil, fmt.Errorf("%w: %w", errTeamsUnread, teamsErr)
+		}
+		return r, nil
+	}
+	access.restrict(r)
+	return r, nil
+}
+
 // Discover catalogues the account. Any read that fails fails the run, so a denied or broken call never sends objects with fields missing or reads as their removal.
 func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
 	config, err := loadConfig(rawConfig)
@@ -282,65 +335,36 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if err != nil {
 		return nil, err
 	}
+	r, err := readAccount(ctx, c, config)
+	if err != nil {
+		return nil, err
+	}
 	b := newBuilder(config)
-
 	if config.IncludeTeams {
-		teams, err := listAll[team](ctx, c, "/teams", "teams", nil)
-		if err != nil {
-			return nil, fmt.Errorf("listing PagerDuty teams: %w", err)
-		}
-		for _, t := range teams {
+		for _, t := range r.teams {
 			b.addTeam(t)
 		}
 	}
-	if config.IncludeEscalationPolicies {
-		policies, err := listAll[escalationPolicy](ctx, c, "/escalation_policies", "escalation_policies", nil)
-		if err != nil {
-			return nil, fmt.Errorf("listing PagerDuty escalation policies: %w", err)
-		}
-		for i := range policies {
-			b.addPolicy(&policies[i])
-		}
+	for i := range r.policies {
+		b.addPolicy(&r.policies[i])
 	}
-	if config.IncludeSchedules {
-		schedules, err := listAll[schedule](ctx, c, "/schedules", "schedules", nil)
-		if err != nil {
-			return nil, fmt.Errorf("listing PagerDuty schedules: %w", err)
-		}
-		for i := range schedules {
-			b.addSchedule(&schedules[i])
-		}
+	for i := range r.schedules {
+		b.addSchedule(&r.schedules[i])
 	}
-
-	var query url.Values
-	if config.IncludeIntegrations {
-		query = url.Values{"include[]": {"integrations"}}
+	for i := range r.services {
+		b.addService(&r.services[i])
 	}
-	services, err := listAll[service](ctx, c, "/services", "services", query)
-	if err != nil {
-		return nil, fmt.Errorf("listing PagerDuty services: %w", err)
-	}
-	for i := range services {
-		b.addService(&services[i])
-	}
-
-	var businessServices []businessService
-	if config.IncludeBusinessServices {
-		if businessServices, err = listAll[businessService](ctx, c, "/business_services", "business_services", nil); err != nil {
-			return nil, fmt.Errorf("listing PagerDuty business services: %w", err)
-		}
-		for i := range businessServices {
-			b.addBusinessService(&businessServices[i])
-		}
+	for i := range r.business {
+		b.addBusinessService(&r.business[i])
 	}
 
 	if config.IncludeDependencies {
-		for _, svc := range services {
+		for _, svc := range r.services {
 			if err := b.readDependencies(ctx, c, "technical_services", svc.ID); err != nil {
 				return nil, fmt.Errorf("reading the dependencies of PagerDuty service %s: %w", svc.ID, err)
 			}
 		}
-		for _, bs := range businessServices {
+		for _, bs := range r.business {
 			if err := b.readDependencies(ctx, c, "business_services", bs.ID); err != nil {
 				return nil, fmt.Errorf("reading the dependencies of PagerDuty business service %s: %w", bs.ID, err)
 			}

@@ -123,7 +123,7 @@ func TestDiscoverIncludesOff(t *testing.T) {
 	assert.Len(t, result.Assets, 2)
 	assert.Empty(t, result.Lineage)
 	assert.Empty(t, f.reqs(http.MethodGet, "/service_dependencies"))
-	assert.Empty(t, f.reqs(http.MethodGet, "/teams"))
+	assert.Len(t, f.reqs(http.MethodGet, "/teams"), 1, "read to tell what is private, though not catalogued")
 	assert.NotContains(t, f.reqs(http.MethodGet, "/services")[0].Query, "include")
 }
 

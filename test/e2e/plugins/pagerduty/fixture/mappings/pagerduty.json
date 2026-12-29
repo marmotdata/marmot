@@ -93,6 +93,16 @@
               "default_role": "manager",
               "self": "https://api.pagerduty.com/teams/PTEAM02",
               "html_url": "https://e2e-shop.pagerduty.com/teams/PTEAM02"
+            },
+            {
+              "id": "PTEAM09",
+              "type": "team",
+              "summary": "Security",
+              "name": "Security",
+              "description": null,
+              "default_role": "none",
+              "self": "https://api.pagerduty.com/teams/PTEAM09",
+              "html_url": "https://e2e-shop.pagerduty.com/teams/PTEAM09"
             }
           ],
           "limit": 100,
@@ -509,6 +519,45 @@
                   "email_incident_creation": "on_new_email"
                 }
               ],
+              "addons": [],
+              "scheduled_actions": [],
+              "support_hours": null
+            },
+            {
+              "id": "PSVC009",
+              "type": "service",
+              "summary": "Breach desk",
+              "name": "Breach desk",
+              "description": "Reports of a breach",
+              "status": "active",
+              "created_at": "2024-06-01T08:00:00Z",
+              "last_incident_timestamp": null,
+              "self": "https://api.pagerduty.com/services/PSVC009",
+              "html_url": "https://e2e-shop.pagerduty.com/service-directory/PSVC009",
+              "alert_creation": "create_incidents",
+              "acknowledgement_timeout": null,
+              "auto_resolve_timeout": null,
+              "escalation_policy": {
+                "id": "PEP0001",
+                "type": "escalation_policy_reference",
+                "summary": "Payments on-call",
+                "self": "https://api.pagerduty.com/escalation_policies/PEP0001",
+                "html_url": "https://e2e-shop.pagerduty.com/escalation_policies/PEP0001"
+              },
+              "teams": [
+                {
+                  "id": "PTEAM09",
+                  "type": "team_reference",
+                  "summary": "Security",
+                  "self": "https://api.pagerduty.com/teams/PTEAM09",
+                  "html_url": "https://e2e-shop.pagerduty.com/teams/PTEAM09"
+                }
+              ],
+              "incident_urgency_rule": {
+                "type": "constant",
+                "urgency": "low"
+              },
+              "integrations": [],
               "addons": [],
               "scheduled_actions": [],
               "support_hours": null

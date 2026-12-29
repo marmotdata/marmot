@@ -190,13 +190,65 @@ func (e *engine) incident(ctx context.Context, id string) (*incident, error) {
 	var out struct {
 		Incident incident `json:"incident"`
 	}
-	if err := e.c.get(ctx, "/incidents/"+url.PathEscape(id), nil, &out); err != nil {
+	if err := e.c.get(ctx, "/incidents/"+url.PathEscape(id), nil, &out); err != nil && !refused(err) {
 		return nil, err
 	}
 	if out.Incident.ID == "" {
-		return nil, fmt.Errorf("PagerDuty returned no incident %s", id)
+		return nil, fmt.Errorf("incident %s: %w", id, ErrNotFound)
 	}
 	return &out.Incident, nil
+}
+
+// unread gives a read PagerDuty refuses the words for something that is not there.
+func unread(what string, err error) error {
+	if refused(err) {
+		return fmt.Errorf("%s: %w", what, ErrNotFound)
+	}
+	return err
+}
+
+// mayRead reports whether a service is one tools may read: one named in tools.services, or one PagerDuty shows to more than a private team.
+func (e *engine) mayRead(ctx context.Context, serviceID string) (bool, error) {
+	if e.config.Tools.writable(serviceID) {
+		return true, nil
+	}
+	if serviceID == "" {
+		return false, nil
+	}
+	var out struct {
+		Service service `json:"service"`
+	}
+	if err := e.c.get(ctx, "/services/"+url.PathEscape(serviceID), nil, &out); err != nil {
+		if refused(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("reading who may see it: %w", err)
+	}
+	if out.Service.ID == "" || len(out.Service.Teams) == 0 {
+		return out.Service.ID != "", nil
+	}
+	_, access, err := readTeams(ctx, e.c, func(id string) bool {
+		return slices.ContainsFunc(out.Service.Teams, func(t ref) bool { return t.ID == id })
+	})
+	if err != nil {
+		if refused(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("reading who may see it: %w", err)
+	}
+	return !access.hidden(out.Service.Teams), nil
+}
+
+// outOfScope refuses something on a service tools may not change. What is on a private team's service is answered for as if it weren't there.
+func (e *engine) outOfScope(ctx context.Context, what, serviceID string) error {
+	ok, err := e.mayRead(ctx, serviceID)
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	if !ok {
+		return fmt.Errorf("%s: %w", what, ErrNotFound)
+	}
+	return fmt.Errorf("%s is on service %s, which is %w: allow it in tools.services", what, serviceID, ErrOutOfScope)
 }
 
 // scopedIncident reads an incident and refuses it unless its service is one tools may change.
@@ -206,7 +258,7 @@ func (e *engine) scopedIncident(ctx context.Context, id string) (*incident, erro
 		return nil, err
 	}
 	if !e.config.Tools.writable(inc.Service.ID) {
-		return nil, fmt.Errorf("incident %s is on service %s, which is %w: allow it in tools.services", id, inc.Service.ID, ErrOutOfScope)
+		return nil, e.outOfScope(ctx, "incident "+id, inc.Service.ID)
 	}
 	return inc, nil
 }
@@ -494,21 +546,23 @@ func (e *engine) endMaintenance(ctx context.Context, req pluginsdk.ToolRequest) 
 	var out struct {
 		MaintenanceWindow maintenanceWindow `json:"maintenance_window"`
 	}
-	if err := e.c.get(ctx, "/maintenance_windows/"+url.PathEscape(id), nil, &out); err != nil {
+	if err := e.c.get(ctx, "/maintenance_windows/"+url.PathEscape(id), nil, &out); err != nil && !refused(err) {
 		return nil, err
 	}
 	w := out.MaintenanceWindow
 	if w.ID == "" {
-		return nil, fmt.Errorf("PagerDuty returned no maintenance window %s", id)
+		return nil, fmt.Errorf("maintenance window %s: %w", id, ErrNotFound)
+	}
+	for _, svc := range w.Services {
+		if !e.config.Tools.writable(svc.ID) {
+			return nil, e.outOfScope(ctx, "maintenance window "+id, svc.ID)
+		}
 	}
 	// One service only, so the undo can put back exactly what this takes away.
 	if len(w.Services) != 1 {
 		return nil, fmt.Errorf("maintenance window %s covers %d services; only a window on one service can be ended here: %w", id, len(w.Services), ErrState)
 	}
 	serviceID := w.Services[0].ID
-	if !e.config.Tools.writable(serviceID) {
-		return nil, fmt.Errorf("maintenance window %s is on service %s, which is %w: allow it in tools.services", id, serviceID, ErrOutOfScope)
-	}
 	start, err1 := time.Parse(time.RFC3339, w.StartTime)
 	end, err2 := time.Parse(time.RFC3339, w.EndTime)
 	if err1 != nil || err2 != nil {
@@ -599,6 +653,11 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if !ok {
 			limit = defaultListLimit
 		}
+		if ok, err := e.mayRead(ctx, serviceID); err != nil {
+			return nil, fmt.Errorf("service %s: %w", serviceID, err)
+		} else if !ok {
+			return nil, fmt.Errorf("service %s: %w", serviceID, ErrNotFound)
+		}
 		q := url.Values{
 			"service_ids[]": {serviceID}, "statuses[]": {"triggered", "acknowledged"},
 			"sort_by": {"created_at:desc"}, "limit": {strconv.FormatInt(limit, 10)}, "offset": {"0"},
@@ -608,7 +667,7 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 			More      bool       `json:"more"`
 		}
 		if err := e.c.get(ctx, "/incidents", q, &page); err != nil {
-			return nil, err
+			return nil, unread("service "+serviceID, err)
 		}
 		list := make([]incidentSummary, 0, len(page.Incidents))
 		for i := range page.Incidents {
@@ -621,13 +680,18 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if err != nil {
 			return nil, err
 		}
+		if ok, err := e.mayRead(ctx, inc.Service.ID); err != nil {
+			return nil, fmt.Errorf("incident %s: %w", req.StringParam("incident_id"), err)
+		} else if !ok {
+			return nil, fmt.Errorf("incident %s: %w", req.StringParam("incident_id"), ErrNotFound)
+		}
 		timeline, more, err := e.timeline(ctx, inc.ID)
 		if err != nil {
-			return nil, err
+			return nil, unread("incident "+inc.ID, err)
 		}
 		notes, err := e.notes(ctx, inc.ID)
 		if err != nil {
-			return nil, err
+			return nil, unread("incident "+inc.ID, err)
 		}
 		if len(notes) > maxNotes {
 			notes = notes[len(notes)-maxNotes:]
