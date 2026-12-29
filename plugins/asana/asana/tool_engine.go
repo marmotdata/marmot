@@ -204,12 +204,15 @@ func (e *engine) openProject(ctx context.Context, id string) (bool, error) {
 	if len(e.config.Workspaces) > 0 && (p.Workspace == nil || !slices.Contains(e.config.Workspaces, p.Workspace.GID)) {
 		return false, nil
 	}
-	if len(e.config.Teams) > 0 && (p.Team == nil || !e.config.names(team{GID: p.Team.GID, Name: p.Team.Name})) {
+	if p.Team == nil && len(e.config.Teams) > 0 {
 		return false, nil
 	}
 	if p.Team != nil {
-		var t team
+		t := team{GID: p.Team.GID, Name: p.Team.Name}
 		err := e.c.get(ctx, "/teams/"+url.PathEscape(p.Team.GID), url.Values{"opt_fields": {teamFields}}, &t)
+		if (err == nil || absent(err)) && len(e.config.Teams) > 0 && !e.config.names(t) {
+			return false, nil
+		}
 		if absent(err) && p.PrivacySetting == "public_to_workspace" {
 			// The whole workspace may see the project, whatever its team, so a team the token may not read is not needed to tell.
 			return true, nil
