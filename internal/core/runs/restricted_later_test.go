@@ -3,6 +3,7 @@ package runs
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -65,8 +66,11 @@ func TestWhatIsRestrictedLaterLeavesTheCatalog(t *testing.T) {
 			emptied, unread := false, false
 			for _, file := range files {
 				t.Run(strings.TrimSuffix(filepath.Base(file), ".json"), func(t *testing.T) {
-					e, u := leavesTheCatalog(t, file)
+					e, u := leavesTheCatalog(t, file, map[string]any{}, 1)
 					emptied, unread = emptied || e, unread || u
+					t.Run("with two pipelines that have a filter", func(t *testing.T) {
+						leavesTheCatalog(t, file, map[string]any{"filter": map[string]any{"include": []any{".+"}}}, 2)
+					})
 				})
 			}
 			assert.NotEqual(t, nothingEmptied[name], emptied, "one of the cases must restrict the last thing in what holds it")
@@ -75,8 +79,8 @@ func TestWhatIsRestrictedLaterLeavesTheCatalog(t *testing.T) {
 	}
 }
 
-// leavesTheCatalog puts two recorded runs through the scheduler and reports whether the change emptied something that is still sent and whether it named an unread part.
-func leavesTheCatalog(t *testing.T, file string) (emptied, unread bool) {
+// leavesTheCatalog puts two recorded runs of each of some pipelines through the scheduler and reports whether the change emptied something that is still sent and whether it named an unread part.
+func leavesTheCatalog(t *testing.T, file string, config map[string]any, pipelines int) (emptied, unread bool) {
 	raw, err := os.ReadFile(file)
 	require.NoError(t, err)
 	var recorded struct {
@@ -84,6 +88,8 @@ func leavesTheCatalog(t *testing.T, file string) (emptied, unread bool) {
 		Before, After *plugin.DiscoveryResult
 		// Still is what a run finds after the change when it reads everything. Only a plugin that names unread parts records it.
 		Still *plugin.DiscoveryResult
+		// Lost says that the login lost its rights instead, so nothing may go.
+		Lost bool
 	}
 	require.NoError(t, json.Unmarshal(raw, &recorded))
 	if recorded.Still == nil {
@@ -101,23 +107,29 @@ func leavesTheCatalog(t *testing.T, file string) (emptied, unread bool) {
 	s := NewScheduler(svc, e.service, nil, plugin.GetRegistry(), nil, &SchedulerConfig{DB: e.pool, SchedulerInterval: 50 * time.Millisecond})
 	require.NoError(t, s.Start(context.WithoutCancel(ctx)))
 	defer s.Stop()
-	p, err := svc.CreateSchedule(ctx, "recorded", recorded.Meta.ID, map[string]any{}, "0 2 * * *", true, false, false, nil)
-	require.NoError(t, err)
+	ids := make([]string, pipelines)
+	for i := range ids {
+		p, err := svc.CreateSchedule(ctx, fmt.Sprintf("recorded %d", i), recorded.Meta.ID, config, "0 2 * * *", true, false, false, nil)
+		require.NoError(t, err)
+		ids[i] = p.ID
+	}
 	run := func(n int) {
-		require.NoError(t, svc.UpdateScheduleNextRun(ctx, p.ID, time.Now().Add(-time.Second)))
-		require.Eventually(t, func() bool {
-			all, _, err := svc.ListJobRuns(ctx, &p.ID, nil, 10, 0)
-			if err != nil || len(all) < n {
-				return false
-			}
-			for _, r := range all {
-				if r.Status != JobStatusSucceeded {
-					require.NotEqual(t, JobStatusFailed, r.Status, "%v", r.ErrorMessage)
+		for _, id := range ids {
+			require.NoError(t, svc.UpdateScheduleNextRun(ctx, id, time.Now().Add(-time.Second)))
+			require.Eventually(t, func() bool {
+				all, _, err := svc.ListJobRuns(ctx, &id, nil, 10, 0)
+				if err != nil || len(all) < n {
 					return false
 				}
-			}
-			return true
-		}, 20*time.Second, 20*time.Millisecond)
+				for _, r := range all {
+					if r.Status != JobStatusSucceeded {
+						require.NotEqual(t, JobStatusFailed, r.Status, "%v", r.ErrorMessage)
+						return false
+					}
+				}
+				return true
+			}, 20*time.Second, 20*time.Millisecond)
+		}
 	}
 
 	described := func(r *plugin.DiscoveryResult) map[string]string {
@@ -137,6 +149,10 @@ func leavesTheCatalog(t *testing.T, file string) (emptied, unread bool) {
 		return out
 	}
 	was, still := described(recorded.Before), described(recorded.Still)
+	if recorded.Lost {
+		require.Empty(t, recorded.After.Assets)
+		still = was
+	}
 	held, holding := holds(recorded.Before), holds(recorded.Still)
 	run(1)
 	for m := range was {
@@ -153,9 +169,9 @@ func leavesTheCatalog(t *testing.T, file string) (emptied, unread bool) {
 		left++
 		assert.False(t, e.has(t, m), "%s %s is restricted now", kind, m)
 	}
-	require.NotZero(t, left, "the change restricted nothing")
+	require.Equal(t, recorded.Lost, left == 0, "the change restricted nothing")
 	for m := range still {
-		if held[m] && !holding[m] {
+		if held[m] && !holding[m] && !recorded.Lost {
 			emptied = true
 		}
 	}
