@@ -530,7 +530,7 @@ func (d *discovery) functions(ctx context.Context, conn *pgx.Conn, db, dbMRN str
 
 	rows, err := conn.Query(ctx, `
 		SELECT f.name, s.name, COALESCE(u.name, ''), COALESCE(f.type, ''), COALESCE(f.language, ''), COALESCE(f.link, ''),
-		       array_to_string(f.arg_type_ids, ','), COALESCE(f.return_type_id, 0)
+		       pg_catalog.array_to_string(f.arg_type_ids, ','), COALESCE(f.return_type_id, 0)
 		FROM rw_catalog.rw_functions f
 		JOIN rw_catalog.rw_schemas s ON s.id = f.schema_id
 		LEFT JOIN rw_catalog.rw_users u ON u.id = f.owner

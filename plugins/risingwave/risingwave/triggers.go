@@ -58,7 +58,7 @@ func (r connReader) now(ctx context.Context) (time.Time, error) {
 	}
 	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 	var t time.Time
-	if err := conn.QueryRow(ctx, "SELECT now()").Scan(&t); err != nil {
+	if err := conn.QueryRow(ctx, "SELECT pg_catalog.now()").Scan(&t); err != nil {
 		return time.Time{}, fmt.Errorf("reading the server clock: %w", err)
 	}
 	return t, nil
