@@ -12,6 +12,7 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -256,16 +257,43 @@ func (e *engine) searchPages(ctx context.Context, req pluginsdk.ToolRequest) (an
 		}
 		q.Set("cursor", next)
 	}
-	if unread && !limits.stopped && len(limits.refused) == 0 {
-		if len(results) == 0 && !limits.told {
-			return nil, nil, errAccessUnread
-		}
-		warnings = append(warnings, "Something may be missing, because Confluence could not say who may view all that was found. Try again later.")
+	// What could not be read of one hit goes to the log only, since the answer would tell of a match that is left out.
+	if unread || len(limits.refused) > 0 {
+		log.Warn().Strs("scopes", slices.Sorted(maps.Keys(limits.refused))).Msg("A search left out pages, because Confluence did not say who may view them. Any scopes named here may be missing from the connection")
 	}
-	if len(limits.refused) > 0 {
-		warnings = append(warnings, "Something may be missing, because the connection may not read who can view all that was found. It may lack a permission: it needs "+strings.Join(slices.Sorted(maps.Keys(limits.refused)), " and ")+".")
+	if len(results) == 0 && !limits.stopped {
+		missing, err := e.mayNotTellReaders(reading)
+		if err != nil {
+			return nil, nil, err
+		}
+		if missing != "" {
+			warnings = append(warnings, "Something may be missing, because the connection may not read who can view a page. It may lack a permission: it needs "+missing+".")
+		}
 	}
 	return map[string]any{"cql": cql, "results": results}, warnings, nil
+}
+
+// mayNotTellReaders names the scopes the connection lacks to read who may view pages. It asks about content that has nothing to do with the search, so that the answer is the same whether something was left out or nothing matched.
+func (e *engine) mayNotTellReaders(ctx context.Context) (string, error) {
+	limits := newRestrictions(e.c)
+	var list struct {
+		Results []confluencePage `json:"results"`
+	}
+	a := limits.ask(ctx, "page", "/wiki/api/v2/pages", url.Values{"limit": {"1"}}, &list)
+	if a == accessOpen && len(list.Results) > 0 {
+		a = limits.readDirect(ctx, pageNode(list.Results[0]))
+	}
+	// Without the scope Confluence refuses any ID, and with it there is nothing under this one.
+	for _, kind := range []string{"folder", "whiteboard", "database"} {
+		limits.ask(ctx, kind, treeNode{kind: kind, id: "0"}.path(), nil, nil)
+	}
+	if len(limits.refused) > 0 {
+		return strings.Join(slices.Sorted(maps.Keys(limits.refused)), " and "), nil
+	}
+	if a == accessUnread {
+		return "", errAccessUnread
+	}
+	return "", nil
 }
 
 type contentRef struct {

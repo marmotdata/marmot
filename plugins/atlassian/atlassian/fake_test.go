@@ -402,6 +402,8 @@ func (f *toolFake) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		reply(http.StatusOK, map[string]any{"results": out, "_links": map[string]any{}})
+	case r.Method == http.MethodGet && path == "/wiki/api/v2/pages" && q.Get("limit") == "1":
+		reply(http.StatusOK, map[string]any{"results": []any{f.pageJSON(f.pages["7001"])}, "_links": map[string]any{}})
 	case r.Method == http.MethodGet && path == "/wiki/api/v2/pages":
 		var out []any
 		for _, p := range f.pages {

@@ -110,7 +110,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolSearchArticles,
 			Version:     1,
 			Title:       "Search solution articles",
-			Description: "Returns the published solution articles matching a query: title, link, folder, category, tags and the start of the text. Article text is written by people.",
+			Description: "Returns the published solution articles matching a query: title, link, folder, category, tags and the start of the text. Something may be missing: articles in a folder that is not for everyone, or that the connection may not read, are left out without a word. Article text is written by people.",
 			Targets:     []pluginsdk.TargetKind{kindArticle},
 			Params: []pluginsdk.ToolParam{
 				{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 200},

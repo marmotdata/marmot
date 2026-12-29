@@ -68,7 +68,7 @@ func (e *engine) spaceByKey(ctx context.Context, key string) (*toolSpace, error)
 			return &out.Results[i], nil
 		}
 	}
-	return nil, fmt.Errorf("space %s: %w", key, ErrNotFound)
+	return nil, fmt.Errorf("space %s: %w", key, errSpaceNotFound)
 }
 
 // spaceOf reads the space a page is in and refuses it unless it is one tools may use.
@@ -93,12 +93,12 @@ func (e *engine) readDraft(ctx context.Context, id string) (*toolPage, *toolSpac
 	}
 	if err != nil {
 		if statusOf(err) == http.StatusNotFound {
-			return nil, nil, fmt.Errorf("page %s: %w", id, ErrNotFound)
+			return nil, nil, fmt.Errorf("page %s: %w", id, errPageNotFound)
 		}
 		return nil, nil, err
 	}
 	if p.ID == "" {
-		return nil, nil, fmt.Errorf("page %s: %w", id, ErrNotFound)
+		return nil, nil, fmt.Errorf("page %s: %w", id, errPageNotFound)
 	}
 	if p.Status != "draft" {
 		if err := e.mayViewPage(ctx, id); err != nil {
@@ -111,7 +111,7 @@ func (e *engine) readDraft(ctx context.Context, id string) (*toolPage, *toolSpac
 	}
 	// A draft is seen only by its author and those they share it with, so one Marmot did not write is not there to be read.
 	if !strings.Contains(adfStringToMarkdown(p.adf()), draftFooterPrefix) {
-		return nil, nil, fmt.Errorf("page %s: %w", id, ErrNotFound)
+		return nil, nil, fmt.Errorf("page %s: %w", id, errPageNotFound)
 	}
 	s, err := e.spaceOf(ctx, &p)
 	if err != nil {
@@ -128,7 +128,7 @@ func (e *engine) mayViewPage(ctx context.Context, id string) error {
 	case accessUnread:
 		return errAccessUnread
 	}
-	return fmt.Errorf("page %s: %w", id, ErrNotFound)
+	return fmt.Errorf("page %s: %w", id, errPageNotFound)
 }
 
 func draftVersion(p *toolPage) string {
@@ -160,12 +160,12 @@ func (e *engine) createDraft(ctx context.Context, req pluginsdk.ToolRequest) (*p
 		var parent toolPage
 		if err := e.c.get(ctx, e.c.confluence, pagePath(parentID), nil, &parent); err != nil {
 			if statusOf(err) == http.StatusNotFound {
-				return nil, fmt.Errorf("parent page %s: %w", parentID, ErrNotFound)
+				return nil, fmt.Errorf("parent page %s: %w", parentID, errPageNotFound)
 			}
 			return nil, err
 		}
 		if err := e.mayViewPage(ctx, parentID); errors.Is(err, ErrNotFound) {
-			return nil, fmt.Errorf("parent page %s: %w", parentID, ErrNotFound)
+			return nil, fmt.Errorf("parent page %s: %w", parentID, errPageNotFound)
 		} else if err != nil {
 			return nil, err
 		}

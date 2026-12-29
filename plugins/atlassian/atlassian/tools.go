@@ -272,7 +272,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolSearchPages,
 			Version:     1,
 			Title:       "Search Confluence pages",
-			Description: "Returns the Confluence content matching a CQL query, confined to the allowed spaces: ID, type, title, space, link, when it last changed and the matching excerpt. A query whose quotes or parentheses do not balance is refused. Titles and excerpts are text people wrote.",
+			Description: "Returns the Confluence content matching a CQL query, confined to the allowed spaces: ID, type, title, space, link, when it last changed and the matching excerpt. Something may be missing: content only some may view, or whose readers could not be told, is left out without a word. A query whose quotes or parentheses do not balance is refused. Titles and excerpts are text people wrote.",
 			Targets:     []pluginsdk.TargetKind{kindPage},
 			Params: []pluginsdk.ToolParam{
 				{Name: "cql", Description: "CQL condition and optional ORDER BY, such as type = page AND text ~ \"runbook\"", Type: pluginsdk.ParamString, Required: true, MaxLength: maxQueryLength},
@@ -318,11 +318,18 @@ var (
 	ErrNotOurs = errors.New("not created by this plugin")
 	// ErrState refuses a change the target's state does not allow, such as editing a published page.
 	ErrState = errors.New("not in a state that allows this")
-	// ErrNotFound is returned for an issue, page or link that Atlassian does not return or that only some people may see, in the same words so that neither gives the other away.
-	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Jira or Confluence, the connection may lack a permission: it needs read:jira-work for issues, and read:page:confluence, read:folder:confluence, read:whiteboard:confluence and read:database:confluence for pages and what holds them")
+	// ErrNotFound is returned for an issue, page or link that Atlassian does not return or that only some people may see. Each kind of thing has one wording for both, so that neither gives the other away.
+	ErrNotFound      = errors.New("not there to be read through Marmot")
+	errIssueNotFound = notFound("Jira", "read:jira-work")
+	errPageNotFound  = notFound("Confluence", "read:page:confluence")
+	errSpaceNotFound = notFound("Confluence", "read:space:confluence")
 	// errAccessUnread refuses a read when who may view what it found could not be told.
 	errAccessUnread = errors.New("could not tell who may view this content; try again later. If it goes on, the connection may lack a permission: it needs read:space:confluence and read:page:confluence")
 )
+
+func notFound(product, scope string) error {
+	return fmt.Errorf("%w. If you can open it in %s, the connection may lack a permission: it needs %s. Marmot also leaves out what only some people may see", ErrNotFound, product, scope)
+}
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.
 func wireError(err error) error {

@@ -35,7 +35,7 @@ Tools and triggers need more than discovery. Add these when you switch some of t
 | --- | --- |
 | `write:jira-work` | Creating, commenting on, transitioning, assigning, labelling, linking and deleting issues |
 | `read:jira-user` | Checking that an issue can be assigned to someone |
-| `search:confluence` | Searching pages. A search also needs `read:page:confluence` to read who may view each page it finds; without it the search returns nothing and says which scope is missing. A search also names the scope when it may not read a folder, whiteboard or database that holds a page |
+| `search:confluence` | Searching pages. A search also needs `read:page:confluence` to read who may view each page it finds; without it the search returns nothing and says which scope is missing. A page held by a folder, whiteboard or database the token may not read is left out of the results. The plugin's log names the scope then, and so does a search that finds nothing |
 | `write:page:confluence` | Creating and editing draft pages |
 | `delete:page:confluence` | Discarding a draft page the plugin wrote |
 

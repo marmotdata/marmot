@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -163,7 +164,7 @@ func ticketPath(tid string) string { return "/api/v2/tickets/" + url.PathEscape(
 func (e *engine) scopedTicket(ctx context.Context, tid string) (ticket, error) {
 	var t ticket
 	if err := e.c.get(ctx, endpoint(e.acct.base, ticketPath(tid), nil), &t); err != nil {
-		if statusOf(err) == http.StatusNotFound {
+		if s := statusOf(err); s == http.StatusNotFound || s == http.StatusForbidden {
 			return t, fmt.Errorf("ticket %s: %w", tid, ErrNotFound)
 		}
 		return t, err
@@ -388,13 +389,13 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 			"snippet": capText(oneLine(text), maxSnippetBytes), "updated_at": r.UpdatedAt,
 		})
 	}
-	var warnings []string
 	if e.refused {
-		warnings = []string{"Something may be missing, because the connection may not read who can see all that was found. It may lack a permission: it needs the API key of an agent who may see the solution folders."}
+		// The answer does not say so, since that would tell of a match in a folder the key may not read.
+		log.Warn().Msg("Freshdesk did not let the key read a solution folder, so a search left out what it found there. It needs the API key of an agent who may see the solution folders")
 	}
 	raw, err := json.Marshal(map[string]any{"query": req.StringParam("query"), "articles": list})
 	if err != nil {
 		return nil, err
 	}
-	return &pluginsdk.ToolResult{Target: "solutions", TargetKind: kindArticle, Summary: "Searched solution articles", Output: raw, Warnings: warnings, Untrusted: true}, nil
+	return &pluginsdk.ToolResult{Target: "solutions", TargetKind: kindArticle, Summary: "Searched solution articles", Output: raw, Untrusted: true}, nil
 }

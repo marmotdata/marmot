@@ -28,6 +28,7 @@ func sameRefusalAs(t *testing.T, want codes.Code, limited, absent error, limited
 	require.Error(t, absent)
 	if want == codes.NotFound {
 		assert.ErrorContains(t, limited, "the connection may lack a permission")
+		assert.ErrorContains(t, limited, "Marmot also leaves out what only some people may see")
 	}
 	assert.Equal(t, want, code(limited))
 	assert.Equal(t, code(absent), code(limited))
@@ -392,9 +393,7 @@ func TestALookupThatFailsLeavesOutItsHitOnly(t *testing.T) {
 	})
 	out, warnings := searchFor(t, f, 10)
 	assert.Len(t, out.Results, 4)
-	require.Len(t, warnings, 1)
-	assert.Contains(t, warnings[0], "Try again later")
-	assert.NotContains(t, warnings[0], "20020")
+	assert.Empty(t, warnings, "the answer does not tell of the match that is left out")
 }
 
 func TestASearchThatIsRefusedEverythingSaysSoSoon(t *testing.T) {
@@ -420,7 +419,7 @@ func TestASearchThatIsRefusedEverythingSaysSoSoon(t *testing.T) {
 	assert.Less(t, calls, 25)
 }
 
-func TestASearchNamesTheScopeForFolders(t *testing.T) {
+func TestASearchDoesNotTellOfAPageInAFolderItMayNotRead(t *testing.T) {
 	f := newToolFake(t)
 	f.pages["7010"] = &fakePage{ID: "7010", SpaceID: "1001", Title: "In a folder", Status: "current"}
 	f.parents = map[string][2]string{"7010": {"folder", "6000"}}
@@ -438,9 +437,17 @@ func TestASearchNamesTheScopeForFolders(t *testing.T) {
 	})
 	out, warnings := searchFor(t, f, 10)
 	assert.Len(t, out.Results, 1)
+	assert.Empty(t, warnings)
+
+	f.pageHits = f.pageHits[:1]
+	out, warnings = searchFor(t, f, 10)
+	assert.Empty(t, out.Results)
+	f.pageHits = []any{}
+	none, told := searchFor(t, f, 10)
+	assert.Equal(t, none, out)
+	assert.Equal(t, told, warnings, "a search that matches only that page is answered as one that matches nothing")
 	require.Len(t, warnings, 1)
-	assert.Contains(t, warnings[0], "read:folder:confluence")
-	assert.NotContains(t, warnings[0], "read:page:confluence")
+	assert.Contains(t, warnings[0], "it needs read:folder:confluence.")
 }
 
 func TestASearchSaysThatTheTokenMayNotReadRestrictions(t *testing.T) {
@@ -464,7 +471,36 @@ func TestASearchSaysThatTheTokenMayNotReadRestrictions(t *testing.T) {
 	}
 	require.Len(t, search(), 1)
 	assert.Contains(t, search()[0], "read:page:confluence")
+	matched := search()
+	f.pageHits = []any{}
+	assert.Equal(t, matched, search(), "a missing permission is told whether something matched or not")
+	f.pageHits = []any{contentHit("page", "7001", "Runbook")}
 	refuse = false
 	f.states = map[string]string{"pages/7001": "VIEW_RESTRICTED"}
 	assert.Empty(t, search(), "a search that finds only hidden pages says nothing of them")
+}
+
+// The same query with limit 1 and 10 agrees, with more hidden hits first than the smaller limit takes.
+func TestSearchLimitsAgreeWithHiddenHitsFirst(t *testing.T) {
+	f := newToolFake(t)
+	f.states, f.pageHits = map[string]string{}, nil
+	for i := range 5 {
+		f.searchIssues = append(f.searchIssues, limitedHit(fmt.Sprintf("ENG-%d", 20+i)))
+		id := fmt.Sprint(7010 + i)
+		f.pages[id] = &fakePage{ID: id, SpaceID: "1001", Title: id, Status: "current"}
+		f.states["pages/"+id] = "VIEW_RESTRICTED"
+		f.pageHits = append(f.pageHits, contentHit("page", id, "Pay"))
+	}
+	f.searchIssues = append(f.searchIssues, searchHit("ENG-7", "", "To Do"))
+	f.pageHits = append(f.pageHits, contentHit("page", "7001", "Runbook"))
+	for tool, query := range map[string]string{toolSearchIssues: "jql", toolSearchPages: "cql"} {
+		search := func(limit int) string {
+			res, err := execute(t, f, nil, request(tool, map[string]any{query: "text ~ x", "limit": limit}))
+			require.NoError(t, err)
+			assert.Empty(t, res.Warnings)
+			return string(res.Output)
+		}
+		assert.Equal(t, search(10), search(1), tool)
+		assert.Contains(t, search(1), map[string]string{toolSearchIssues: "ENG-7", toolSearchPages: "Runbook"}[tool])
+	}
 }

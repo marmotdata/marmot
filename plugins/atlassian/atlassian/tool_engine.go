@@ -274,13 +274,13 @@ func (e *engine) readIssue(ctx context.Context, key, fields string, extra url.Va
 	var is toolIssue
 	if err := e.c.get(ctx, e.c.jira, issuePath(key), q, &is); err != nil {
 		if statusOf(err) == http.StatusNotFound {
-			return nil, fmt.Errorf("issue %s: %w", key, ErrNotFound)
+			return nil, fmt.Errorf("issue %s: %w", key, errIssueNotFound)
 		}
 		return nil, err
 	}
 	// The tools that finish or take back what a run created ask who created an issue, and may act on a limited one of their own run, such as in a project that gives new issues a security level.
 	if is.Key == "" || is.Fields.limited() && !is.createdBy(e.origin) {
-		return nil, fmt.Errorf("issue %s: %w", key, ErrNotFound)
+		return nil, fmt.Errorf("issue %s: %w", key, errIssueNotFound)
 	}
 	return &is, nil
 }
@@ -297,7 +297,7 @@ func (e *engine) scopedIssue(ctx context.Context, key, fields string, extra url.
 	if project := key[:max(0, strings.LastIndex(key, "-"))]; !e.tools.projectAllowed(project) {
 		return nil, fmt.Errorf("issue %s: project %s is %w: allow it in tools.jira_projects", key, project, ErrOutOfScope)
 	}
-	return nil, fmt.Errorf("issue %s: %w", key, ErrNotFound)
+	return nil, fmt.Errorf("issue %s: %w", key, errIssueNotFound)
 }
 
 // openParent is the key of an issue's parent, or empty when only some may see the parent or that cannot be told.
@@ -353,7 +353,7 @@ func (e *engine) createMeta(ctx context.Context, project, typeName string) (stri
 		q := url.Values{"startAt": {strconv.Itoa(start)}, "maxResults": {strconv.Itoa(createMetaPage)}}
 		if err := e.c.get(ctx, e.c.jira, base, q, &out); err != nil {
 			if statusOf(err) == http.StatusNotFound {
-				return "", "", false, nil, fmt.Errorf("project %s: %w", project, ErrNotFound)
+				return "", "", false, nil, fmt.Errorf("project %s: %w", project, errIssueNotFound)
 			}
 			return "", "", false, nil, err
 		}
@@ -889,18 +889,18 @@ func (e *engine) unlinkIssues(ctx context.Context, req pluginsdk.ToolRequest) (*
 	var link issueLink
 	if err := e.c.get(ctx, e.c.jira, "/rest/api/3/issueLink/"+url.PathEscape(id), nil, &link); err != nil {
 		if statusOf(err) == http.StatusNotFound {
-			return nil, fmt.Errorf("issue link %s: %w", id, ErrNotFound)
+			return nil, fmt.Errorf("issue link %s: %w", id, errIssueNotFound)
 		}
 		return nil, err
 	}
 	if link.InwardIssue == nil || link.OutwardIssue == nil {
-		return nil, fmt.Errorf("issue link %s: %w", id, ErrNotFound)
+		return nil, fmt.Errorf("issue link %s: %w", id, errIssueNotFound)
 	}
 	// The person named the link, so an issue that is not there must not be named to them.
 	end := func(key string) (*toolIssue, error) {
 		is, err := e.scopedIssue(ctx, key, "summary", nil)
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrOutOfScope) {
-			return nil, fmt.Errorf("issue link %s: %w", id, ErrNotFound)
+			return nil, fmt.Errorf("issue link %s: %w", id, errIssueNotFound)
 		}
 		return is, err
 	}
