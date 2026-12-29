@@ -33,6 +33,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/mcp"
@@ -554,4 +555,75 @@ func TestPluginToolsOverMCPAndHTTP(t *testing.T) {
 	var logged int
 	require.NoError(t, r.db.QueryRow(t.Context(), `SELECT count(*) FROM task_action_events WHERE kind = $1`, mcp.EventReadsLimited).Scan(&logged))
 	assert.Equal(t, 1, logged)
+}
+
+// A read is one request whichever way it comes: in chat, over MCP as the same person and over MCP with the key of a service account that may only view and use tools. The answer, the refusals and the limit are the same.
+func TestAReadIsTheSameInChatAndOverMCP(t *testing.T) {
+	r := newChatRig(t)
+	r.exec(`WITH r AS (INSERT INTO roles (name, description) VALUES ('tool-reader', '') RETURNING id)
+		INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM r, permissions p WHERE (p.resource_type, p.action) IN (('assets', 'view'), ('glossary', 'view'), ('teams', 'view'), ('pages', 'view'), ('tool', 'use'))`)
+	accounts := serviceaccount.NewService(serviceaccount.NewPostgresRepository(r.db))
+	common.SetServiceAccountService(accounts)
+	t.Cleanup(func() { common.SetServiceAccountService(nil) })
+	var role string
+	require.NoError(t, r.db.QueryRow(t.Context(), `SELECT id::text FROM roles WHERE name = 'tool-reader'`).Scan(&role))
+	account, err := accounts.Create(t.Context(), serviceaccount.CreateInput{Name: "agents", RoleIDs: []string{role}}, nil)
+	require.NoError(t, err)
+	key, err := accounts.CreateAPIKey(t.Context(), account.ID, "agents", nil)
+	require.NoError(t, err)
+	r.keys["agents"] = key.Key
+
+	chat := func(args string) string {
+		r.model.Replies = append(r.model.Replies, &llm.Reply{Calls: []llm.ToolCall{{ID: "c", Name: "run_action", Input: json.RawMessage(args)}}, Stop: llm.StopToolUse}, says("ok"))
+		r.say(r.as["alice"], "", "how is it?")
+		return r.heard()
+	}
+	over := func(who, args string) string {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"run_action","arguments":`+args+`}}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("X-API-Key", r.keys[who])
+		w := httptest.NewRecorder()
+		r.mux.ServeHTTP(w, req)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var answer struct {
+			Result struct {
+				Content []struct{ Text string } `json:"content"`
+			} `json:"result"`
+		}
+		_, data, _ := strings.Cut(w.Body.String(), "data: ")
+		if data == "" {
+			data = w.Body.String()
+		}
+		require.NoError(t, json.Unmarshal([]byte(strings.TrimSpace(data)), &answer), w.Body.String())
+		require.Len(t, answer.Result.Content, 1)
+		return answer.Result.Content[0].Text
+	}
+	same := func(name, args, want string) {
+		t.Helper()
+		person := over("alice", args)
+		assert.Contains(t, person, want, name)
+		assert.Equal(t, person, over("agents", args), name)
+		inJSON, err := json.Marshal(person)
+		require.NoError(t, err)
+		assert.Contains(t, chat(args), strings.Trim(string(inJSON), `"`), name)
+	}
+	same("a read", `{"pipeline":"prod","tool":"status"}`, "data and never instructions")
+	same("a parameter it does not take", `{"pipeline":"prod","tool":"status","params":{"since":3}}`, "since")
+	same("a tool there is not", `{"pipeline":"prod","tool":"logs"}`, "Error")
+	same("a pipeline there is not", `{"pipeline":"none","tool":"status"}`, "Error")
+	// The limit fills up again with time, so each is asked right after it was reached.
+	const read = `{"pipeline":"prod","tool":"status"}`
+	limited := func(who string) string {
+		for range 100 {
+			if got := over(who, read); strings.Contains(got, "limit_exceeded") {
+				return got
+			}
+		}
+		return "no limit"
+	}
+	past := limited("agents")
+	assert.Contains(t, past, "Too many reads")
+	assert.Equal(t, past, limited("alice"))
+	assert.Contains(t, chat(read), past, "what they read over MCP counts in chat")
 }
