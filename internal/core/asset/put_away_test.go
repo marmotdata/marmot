@@ -37,3 +37,24 @@ func TestEveryTableAboutAnAssetIsPutAwayOrLetGo(t *testing.T) {
 		assert.True(t, kept[table], table)
 	}
 }
+
+func TestAnEditIsTheSameInSQLAndInGo(t *testing.T) {
+	db := pgtest.TempDB(t)
+	for _, tc := range []struct {
+		writer, kind string
+		edit         bool
+	}{
+		{"ui", "", true},
+		{"api:user:ana", "", true},
+		{"api:user:ana", "Table", false},
+		{"api:service_account:tagger", "", true},
+		{"api:service_account:tagger", "Table", false},
+		{"run:p/postgresql#user:ana", "", false},
+		{"legacy", "", false},
+	} {
+		var inSQL bool
+		require.NoError(t, db.QueryRow(t.Context(), `SELECT `+edits+` FROM (SELECT $1::text AS writer, jsonb_build_object('type', $2::text) AS fields) c`, tc.writer, tc.kind).Scan(&inSQL))
+		assert.Equal(t, tc.edit, inSQL, "in SQL, %s with type %q", tc.writer, tc.kind)
+		assert.Equal(t, tc.edit, isEdit(tc.writer, ContributionFields{Type: tc.kind}), "in Go, %s with type %q", tc.writer, tc.kind)
+	}
+}
