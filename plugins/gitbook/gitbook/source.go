@@ -70,12 +70,12 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	// Token is asked for only without a connection: connected, Marmot signs in to GitBook through its OAuth authorization at https://oauth.gitbook.com and sets Token to an access token before every run.
-	Token string `json:"token,omitempty" label:"Personal access token" description:"A GitBook personal access token, created under Settings, Developer settings. The plugin sees what the token's owner can see." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"Personal access token" description:"A GitBook personal access token, created under Settings, Developer settings. It reads what its owner can see. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to GitBook" stores. It is not a credential: Marmot trades it for an access token and sets Token. The plugin never sends it anywhere, and refuses to run with a Connection but no Token.
 	Connection string `json:"connection,omitempty" label:"GitBook connection" description:"Set by Marmot when the pipeline is connected to GitBook." hidden:"true" sensitive:"true"`
 
 	Organizations []string `json:"organizations,omitempty" label:"Organizations" description:"IDs of the GitBook organizations to catalog. Empty catalogs every organization the token belongs to."`
-	Spaces        []string `json:"spaces,omitempty" label:"Spaces" description:"Only catalog these spaces, by ID. Empty catalogs every space in the organizations."`
+	Spaces        []string `json:"spaces,omitempty" label:"Spaces" description:"Only catalog these spaces, by ID. Empty catalogs every space in the organizations that all their members may open."`
 
 	IncludeContent bool `json:"include_content" group:"What to include" label:"Page text as documentation" description:"Attach each page's text, converted to Markdown, to it as documentation." default:"true"`
 	IncludeLinks   bool `json:"include_links" group:"What to include" label:"Links between pages" description:"Draw a REFERENCES edge from a page to each catalogued page it links to." default:"true"`

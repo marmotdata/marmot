@@ -8,7 +8,7 @@ The plugin has no endpoint setting, so it reaches the fake through `HTTPS_PROXY`
 |---|---|
 | `GET /v1/orgs` | organization E2E Acme |
 | `GET /v1/orgs/e2eorg1/collections` | Engineering, and Runbooks nested in it |
-| `GET /v1/orgs/e2eorg1/spaces` | two pages through `next.page`: Handbook (public, Git Sync to GitHub), On-call (share-link) and a deleted space |
+| `GET /v1/orgs/e2eorg1/spaces` | two pages through `next.page`: Handbook (public, Git Sync to GitHub), On-call (share-link), a deleted space and Reorganization, whose default access is `null` and which the plugin must leave out |
 | `GET /v1/orgs/e2eorg1/members` | two people and a service account, each with an email and photo (traps) |
 | `GET /v1/orgs/e2eorg1/sites`, `/sites/{id}/site-spaces` | a public site publishing Handbook and a share-link site publishing On-call |
 | `GET /v1/spaces/{id}/content` | page trees: Welcome with Setup under it, group Guides with Deploy, a link page; Escalation |

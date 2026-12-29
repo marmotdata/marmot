@@ -29,12 +29,13 @@ type organization struct {
 }
 
 type collection struct {
-	ID           string  `json:"id"`
-	Title        string  `json:"title"`
-	Description  string  `json:"description"`
-	Organization string  `json:"organization"`
-	Parent       string  `json:"parent"`
-	URLs         appURLs `json:"urls"`
+	ID           string       `json:"id"`
+	Title        string       `json:"title"`
+	Description  string       `json:"description"`
+	Organization string       `json:"organization"`
+	Parent       string       `json:"parent"`
+	URLs         appURLs      `json:"urls"`
+	DefaultLevel defaultLevel `json:"defaultLevel"`
 }
 
 type gitSync struct {
@@ -44,17 +45,18 @@ type gitSync struct {
 }
 
 type space struct {
-	ID           string   `json:"id"`
-	Title        string   `json:"title"`
-	Visibility   string   `json:"visibility"`
-	CreatedAt    string   `json:"createdAt"`
-	DeletedAt    string   `json:"deletedAt"`
-	Organization string   `json:"organization"`
-	Parent       string   `json:"parent"`
-	Language     string   `json:"language"`
-	Revision     string   `json:"revision"`
-	GitSync      *gitSync `json:"gitSync"`
-	URLs         appURLs  `json:"urls"`
+	ID           string       `json:"id"`
+	Title        string       `json:"title"`
+	Visibility   string       `json:"visibility"`
+	CreatedAt    string       `json:"createdAt"`
+	DeletedAt    string       `json:"deletedAt"`
+	Organization string       `json:"organization"`
+	Parent       string       `json:"parent"`
+	Language     string       `json:"language"`
+	Revision     string       `json:"revision"`
+	GitSync      *gitSync     `json:"gitSync"`
+	DefaultLevel defaultLevel `json:"defaultLevel"`
+	URLs         appURLs      `json:"urls"`
 }
 
 // revisionPage is a page in a space's page tree.
@@ -74,13 +76,14 @@ type revisionPage struct {
 }
 
 type site struct {
-	ID         string  `json:"id"`
-	Title      string  `json:"title"`
-	Type       string  `json:"type"`
-	Visibility string  `json:"visibility"`
-	Published  bool    `json:"published"`
-	CreatedAt  string  `json:"createdAt"`
-	URLs       appURLs `json:"urls"`
+	ID           string       `json:"id"`
+	Title        string       `json:"title"`
+	Type         string       `json:"type"`
+	Visibility   string       `json:"visibility"`
+	Published    bool         `json:"published"`
+	DefaultLevel defaultLevel `json:"defaultLevel"`
+	CreatedAt    string       `json:"createdAt"`
+	URLs         appURLs      `json:"urls"`
 }
 
 type siteSpace struct {
@@ -150,6 +153,7 @@ func (r *reader) read(ctx context.Context) error {
 			return fmt.Errorf("space %s is not one the token can read", id)
 		}
 	}
+	r.leaveOutRestricted()
 	r.keepCollections()
 	for i := range r.spaces {
 		if len(r.pages) >= r.config.MaxPages {
@@ -351,7 +355,9 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 	for _, c := range r.collections {
 		mrn := collectionMRN[c.ID]
 		metadata := map[string]any{"collection_id": c.ID, "organization_id": c.Organization}
-		setIf(metadata, "parent_collection_id", c.Parent)
+		if collectionMRN[c.Parent] != "" {
+			setIf(metadata, "parent_collection_id", c.Parent)
+		}
 		link := cleanURL(c.URLs.App)
 		setIf(metadata, "url", link)
 		result.Assets = append(result.Assets, r.asset(collectionType, oneLine(c.Title), mrn, strings.TrimSpace(c.Description), link, metadata))
@@ -368,7 +374,9 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 		mrn := cfg.AssetMRN(spaceType, provider, s.ID)
 		spaceMRN[s.ID] = mrn
 		metadata := map[string]any{"space_id": s.ID, "organization_id": s.Organization}
-		setIf(metadata, "collection_id", s.Parent)
+		if collectionMRN[s.Parent] != "" {
+			setIf(metadata, "collection_id", s.Parent)
+		}
 		setIf(metadata, "visibility", s.Visibility)
 		setIf(metadata, "language", s.Language)
 		setIf(metadata, "created_at", s.CreatedAt)
