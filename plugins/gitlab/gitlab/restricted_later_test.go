@@ -22,7 +22,7 @@ func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResul
 	raw, err := json.Marshal(map[string]any{"meta": Meta(), "before": before, "after": after})
 	require.NoError(t, err)
 	if dir := os.Getenv("MARMOT_RECORD_RUNS"); dir != "" {
-		require.NoError(t, os.WriteFile(filepath.Join(dir, name+".json"), raw, 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name+".json"), raw, 0o600)) //nolint:gosec // G703: the directory the check made
 	}
 }
 

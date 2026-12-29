@@ -47,6 +47,9 @@ func TestWhatIsRestrictedLaterLeavesTheCatalog(t *testing.T) {
 			continue
 		}
 		t.Run(name, func(t *testing.T) {
+			if os.Getenv("MARMOT_TEST_POSTGRES_DSN") == "" {
+				t.Skip("MARMOT_TEST_POSTGRES_DSN not set")
+			}
 			dir := t.TempDir()
 			cmd := exec.CommandContext(t.Context(), "go", "test", "-count=1", "-run", "^TestRecordWhatIsRestrictedLater$", "./"+name) //nolint:gosec // G204: the names above
 			cmd.Dir = filepath.Join(root, name)
