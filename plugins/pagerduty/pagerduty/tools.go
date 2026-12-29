@@ -234,7 +234,7 @@ var (
 	// ErrOutOfScope is returned for a service the runner's config does not let tools change.
 	ErrOutOfScope = errors.New("outside the tools scope")
 	// ErrNotFound is returned for what PagerDuty does not return and, in the same words, for what only a private team may see.
-	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in PagerDuty, the connection may lack a permission: it needs a key that may read incidents, services and teams")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in PagerDuty, the connection may lack a permission: it needs a key that may read incidents, services and teams. Marmot also leaves out what only some people may see")
 	// ErrNotOurs is returned for a note the plugin did not add.
 	ErrNotOurs = errors.New("not added by this plugin")
 	// ErrState refuses a change the target's state does not allow, such as acknowledging a resolved incident.

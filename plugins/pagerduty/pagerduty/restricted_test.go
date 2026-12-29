@@ -193,6 +193,6 @@ func TestAReadPagerDutyRefusesIsAnsweredForAsForNone(t *testing.T) {
 		f.fail[path] = http.StatusForbidden
 		_, err := newToolSource(f).ExecuteTool(t.Context(), toolConfig(), toolReq(toolGetIncident, map[string]any{"incident_id": "PINC001"}))
 		assert.Equal(t, codes.NotFound, codeOf(err), path)
-		assert.EqualError(t, err, "rpc error: code = NotFound desc = incident PINC001: not there to be read through Marmot. If you can open it in PagerDuty, the connection may lack a permission: it needs a key that may read incidents, services and teams", path)
+		assert.EqualError(t, err, "rpc error: code = NotFound desc = incident PINC001: not there to be read through Marmot. If you can open it in PagerDuty, the connection may lack a permission: it needs a key that may read incidents, services and teams. Marmot also leaves out what only some people may see", path)
 	}
 }
