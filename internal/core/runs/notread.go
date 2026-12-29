@@ -43,8 +43,10 @@ type keptParts struct {
 	left map[runLink]bool
 	// places are the keys of the places the next run needs to find a kept asset again.
 	places map[string]bool
-	// everything is set when the run found nothing at all, so every link and document of the baseline stays as well.
+	// everything is set when the run found nothing at all, so every link and document of the baseline stays as well, but for those of what is closed.
 	everything bool
+	// closed are the assets that a run without any other named as closed, and what only they held.
+	closed map[string]bool
 	// resolved gives the MRN today for each one the baseline's links and documents name.
 	resolved map[string]string
 }
@@ -486,7 +488,7 @@ func (k *keptParts) keeps(cp *plugin.RunCheckpoint, key string) bool {
 		return k.keepsLink(runLink{kind, k.resolved[source], k.resolved[target]})
 	case "documentation":
 		_, assetMRN, ok := parseDocumentationCheckpointKey(key)
-		return ok && (k.everything || k.in(k.resolved[assetMRN]))
+		return ok && (k.everything && !k.closed[k.resolved[assetMRN]] || k.in(k.resolved[assetMRN]))
 	}
 	return false
 }
@@ -494,7 +496,7 @@ func (k *keptParts) keeps(cp *plugin.RunCheckpoint, key string) bool {
 func (k *keptParts) in(m string) bool { return k.assets[m] || k.under[m] }
 
 func (k *keptParts) keepsLink(l runLink) bool {
-	return !k.left[l] && (k.everything || k.in(l.source) || k.in(l.target))
+	return !k.left[l] && !k.closed[l.source] && !k.closed[l.target] && (k.everything || k.in(l.source) || k.in(l.target))
 }
 
 // mayTakeOver reports whether an owner's first run may keep the unread parts of the baseline it found. The same person's runs in another zone read another system, so nothing of theirs is this run's to keep.

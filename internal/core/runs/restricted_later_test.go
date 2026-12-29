@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,7 +27,7 @@ var leavesOutRestricted = []string{"asana", "atlassian", "discourse", "dropbox",
 var nothingEmptied = map[string]bool{"github": true, "linear": true}
 
 // namesUnread are those that name what a run could not read, so one of their cases must have an unread part. Google Drive names none while it leaves something out.
-var namesUnread = map[string]bool{"atlassian": true, "dropbox": true, "gitbook": true, "github": true, "gitlab": true, "linear": true, "looker": true, "outline": true, "sharepoint": true}
+var namesUnread = map[string]bool{"atlassian": true, "dropbox": true, "gitbook": true, "github": true, "gitlab": true, "linear": true, "looker": true, "monday": true, "outline": true, "sharepoint": true}
 
 // recordedSource answers with what a plugin's own test recorded.
 type recordedSource struct{ result *plugin.DiscoveryResult }
@@ -88,7 +89,7 @@ func leavesTheCatalog(t *testing.T, file string, config map[string]any, pipeline
 		Before, After *plugin.DiscoveryResult
 		// Still is what a run finds after the change when it reads everything. Only a plugin that names unread parts records it.
 		Still *plugin.DiscoveryResult
-		// Lost says that the login lost its rights instead, so nothing may go.
+		// Lost says that the login lost its rights instead, so nothing may go but what the run names as closed and what only that held.
 		Lost bool
 	}
 	require.NoError(t, json.Unmarshal(raw, &recorded))
@@ -149,9 +150,30 @@ func leavesTheCatalog(t *testing.T, file string, config map[string]any, pipeline
 		return out
 	}
 	was, still := described(recorded.Before), described(recorded.Still)
+	closed := 0
 	if recorded.Lost {
-		require.Empty(t, recorded.After.Assets)
-		still = was
+		require.Empty(t, described(recorded.After))
+		still = maps.Clone(was)
+		for _, a := range recorded.After.Assets {
+			delete(still, *a.MRN)
+		}
+		for more := true; more; {
+			more = false
+			for m := range still {
+				in, open := false, false
+				for _, l := range recorded.Before.Lineage {
+					if l.Type == "CONTAINS" && l.Target == m {
+						_, stays := still[l.Source]
+						in, open = true, open || stays
+					}
+				}
+				if in && !open {
+					delete(still, m)
+					more = true
+				}
+			}
+		}
+		closed = len(was) - len(still)
 	}
 	held, holding := holds(recorded.Before), holds(recorded.Still)
 	run(1)
@@ -169,7 +191,12 @@ func leavesTheCatalog(t *testing.T, file string, config map[string]any, pipeline
 		left++
 		assert.False(t, e.has(t, m), "%s %s is restricted now", kind, m)
 	}
-	require.Equal(t, recorded.Lost, left == 0, "the change restricted nothing")
+	if recorded.Lost {
+		require.Equal(t, closed, left)
+		require.NotEmpty(t, still)
+	} else {
+		require.NotZero(t, left, "the change restricted nothing")
+	}
 	for m := range still {
 		if held[m] && !holding[m] && !recorded.Lost {
 			emptied = true

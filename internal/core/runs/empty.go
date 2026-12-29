@@ -19,7 +19,7 @@ const maxNamedEmpty = 3
 
 type readInFullKey struct{}
 
-// ReadInFull tells ProcessEntities that whatever the run doesn't send is really gone, apart from the parts it names as not read. A caller uses it for a plugin that says what it could not read. Without it a container the run found empty keeps what it held. A run that found no asset at all isn't believed even so: a login that lost every right looks the same, as many services hide what it may not see, while a real removal nearly always leaves a container behind.
+// ReadInFull tells ProcessEntities that whatever the run doesn't send is really gone, apart from the parts it names as not read. A caller uses it for a plugin that says what it could not read. Without it a container the run found empty keeps what it held. A run that found no asset at all, or that only names what is closed, isn't believed even so: a login that lost every right looks the same, as many services hide what it may not see, while a real removal nearly always leaves a container behind.
 func ReadInFull(ctx context.Context) context.Context {
 	return context.WithValue(ctx, readInFullKey{}, true)
 }
@@ -41,7 +41,7 @@ func isRemoveAll(ctx context.Context) bool {
 	return all
 }
 
-// keepEmptied adds to what a run keeps the assets of every container it sent with nothing in it, though the runs before found something there, and all of them when it sent no asset at all. Many plugins log a listing that failed and go on, so a login that lost a right or a source too slow to answer looks the same as one where everything was dropped, and what is removed doesn't come back with its history. What the pipeline's filter now leaves out goes as usual, and so does what was in a container somebody deleted in Marmot, which is how a person says that it is really gone. A run that sent nothing else either also keeps its links, documents and glossary terms. It reports whether it kept anything.
+// keepEmptied adds to what a run keeps the assets of every container it sent with nothing in it, though the runs before found something there, and all of them when it sent no asset at all. One that only names what is closed sent none: naming that doesn't prove that the rest was read, so just what is closed goes, with what only it held. Many plugins log a listing that failed and go on, so a login that lost a right or a source too slow to answer looks the same as one where everything was dropped, and what is removed doesn't come back with its history. What the pipeline's filter now leaves out goes as usual, and so does what was in a container somebody deleted in Marmot, which is how a person says that it is really gone. A run that sent nothing else either also keeps its links, documents and glossary terms. It reports whether it kept anything.
 func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer string, kept *keptParts, baseline, assetBaseline map[string]*plugin.RunCheckpoint, lineage []LineageInput, noOther, otherSystem bool, response *ProcessAssetsResponse) (*keptParts, bool, error) {
 	if isRemoveAll(ctx) {
 		return kept, false, nil
@@ -50,8 +50,8 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 		// One that is unusable or was not written tells no more than none, nor does an addition to an asset that isn't there.
 		return a.Status != StatusFailed && a.Status != StatusSkipped
 	})
-	// An addition that waits for its asset does show that the source could be read.
-	if isReadInFull(ctx) && slices.ContainsFunc(response.Assets, func(a AssetResult) bool { return a.Status != StatusFailed }) {
+	// An addition that waits for its asset does show that the source could be read. The name of something closed does not, since a login may be left with just that.
+	if isReadInFull(ctx) && slices.ContainsFunc(response.Assets, func(a AssetResult) bool { return a.Status != StatusFailed && !a.isClosed() }) {
 		return kept, false, nil
 	}
 	if noAssets && otherSystem {
@@ -72,8 +72,7 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 			closed[a.MRN] = true
 		}
 	}
-	// A run that names what is closed could read the source.
-	nothing := noAssets && noOther && len(closed) == 0
+	nothing := noAssets && noOther
 	inBaseline := func(m string) bool { cp := assetBaseline[m]; return cp != nil && cp.Operation != StatusDeleted }
 	var missing []string
 	for m := range assetBaseline {
@@ -148,6 +147,10 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 			cleared[m] = true
 		}
 		keep(slices.DeleteFunc(slices.Clone(missing), func(m string) bool { return cleared[m] }))
+		k.closed = map[string]bool{}
+		for _, m := range below(children, slices.Collect(maps.Keys(closed))) {
+			k.closed[m] = !k.assets[m]
+		}
 	} else {
 		holders := make([]string, 0, len(children))
 		for holder := range children {
@@ -164,7 +167,8 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 	}
 	others := 0
 	if nothing {
-		if others, err = s.countOthers(ctx, writer, baseline); err != nil {
+		k.everything = true
+		if others, err = s.countOthers(ctx, writer, baseline, k); err != nil {
 			return nil, false, err
 		}
 		k.everything = others > 0
@@ -178,11 +182,11 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 	return k, true, nil
 }
 
-// countOthers counts the links, documents and glossary terms the runs before this one sent.
-func (s *service) countOthers(ctx context.Context, writer string, baseline map[string]*plugin.RunCheckpoint) (int, error) {
+// countOthers counts the links, documents and glossary terms the runs before this one sent and this one keeps.
+func (s *service) countOthers(ctx context.Context, writer string, baseline map[string]*plugin.RunCheckpoint, kept *keptParts) (int, error) {
 	n := 0
-	for _, cp := range baseline {
-		if (cp.EntityType == "lineage" || cp.EntityType == "documentation") && cp.Operation != StatusDeleted {
+	for key, cp := range baseline {
+		if cp.Operation != StatusDeleted && kept.keeps(cp, key) {
 			n++
 		}
 	}

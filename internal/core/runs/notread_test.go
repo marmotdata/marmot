@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -749,15 +750,52 @@ func TestWhenEverythingIsClosedAtOnce(t *testing.T) {
 			for _, m := range all {
 				require.True(t, e.has(t, m), m)
 			}
-			if !full {
-				r := process(closedAsset("node", pve2))
-				assert.ElementsMatch(t, []string{pve2, vm101, disk}, r.StaleEntitiesRemoved, "the rest was not named")
-			}
+			r := process(closedAsset("node", pve2))
+			assert.ElementsMatch(t, []string{pve2, vm101, disk}, r.StaleEntitiesRemoved, "the rest was not named")
 			process(closedAsset("node", pve1), closedAsset("node", pve2))
 			for _, m := range all {
 				assert.False(t, e.has(t, m), m)
 			}
 		})
+	}
+}
+
+// A login may be left with something closed and nothing else. What the closed thing had goes, though another pipeline still holds the asset, and the rest keeps its links and documents.
+func TestARunThatOnlyNamesWhatIsClosedKeepsTheRest(t *testing.T) {
+	t.Parallel()
+	e := newDocsTestEnv(t)
+	process := func(pipeline string, assets []CreateAssetInput, edges []LineageInput, docs ...DocumentationInput) *ProcessAssetsResponse {
+		ctx := ReadInFull(t.Context())
+		run, err := e.service.StartRunAs(ctx, pipeline, "proxmox", "tester", "schedule:1", plugin.RawPluginConfig{})
+		require.NoError(t, err)
+		r, err := e.service.ProcessEntities(ctx, run.RunID, assets, edges, docs, nil, nil, pipeline, "proxmox")
+		require.NoError(t, err)
+		require.NoError(t, e.service.CompleteRun(ctx, run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
+		return r
+	}
+	h := homelab()
+	process("inventory", h.assets, nil)
+	process("lab", h.assets, h.edges, DocumentationInput{AssetMRN: vm20, Content: "Open.", Type: "markdown"}, DocumentationInput{AssetMRN: vm101, Content: "Closed.", Type: "markdown"})
+	documented := func() []string {
+		rows, err := e.pool.Query(t.Context(), `SELECT mrn FROM documentation ORDER BY mrn`)
+		require.NoError(t, err)
+		out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		require.NoError(t, err)
+		return out
+	}
+	require.Equal(t, []string{vm101, vm20}, documented())
+
+	for range 2 {
+		r := process("lab", []CreateAssetInput{closedAsset("node", pve2)}, nil)
+		require.Len(t, r.Warnings, 1)
+		assert.Contains(t, r.Warnings[0], "kept the 3 assets it had")
+		assert.Equal(t, []string{vm20}, documented())
+	}
+	r := process("lab", h.assets, h.edges)
+	for _, a := range r.Assets {
+		if a.MRN == vm20 || a.MRN == pve1 || a.MRN == nas {
+			assert.Equal(t, StatusUnchanged, a.Status, a.MRN)
+		}
 	}
 }
 
