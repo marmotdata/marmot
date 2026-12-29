@@ -146,6 +146,9 @@ func (s store) expire(ctx context.Context, before time.Time) error {
 	if err != nil {
 		return fmt.Errorf("deleting old measurements: %w", err)
 	}
+	if _, err := s.db.Exec(ctx, `DELETE FROM asset_use WHERE read_at < $1`, before); err != nil {
+		return fmt.Errorf("deleting how much tables were used: %w", err)
+	}
 	return nil
 }
 

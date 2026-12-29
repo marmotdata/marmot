@@ -334,6 +334,12 @@ func (c *Checker) measure(ctx context.Context, run *sourceRun, r *round, t candi
 	if l.stop && l.untouched {
 		return true, nil
 	}
+	busy := l.busy && run.byUse
+	if busy {
+		// It has had its turn, so that whoever holds many tables keeps no others waiting, and what is known of it stays
+		l = looked{table: t.AssetID, counted: before.counted}
+		l.counted.Unfinished, l.counted.Settled = true, false
+	}
 	if l.untouched && !l.later {
 		return false, nil
 	}
@@ -342,7 +348,7 @@ func (c *Checker) measure(ctx context.Context, run *sourceRun, r *round, t candi
 		return false, nil
 	}
 	// What was measured is kept also when the time of the run is over
-	if err := c.keep(ctx, run.source, t.AssetID, l.counted.Why == "", append(l.facts, l.fact(c.now()))...); err != nil {
+	if err := c.keep(ctx, run.source, t.AssetID, l.counted.Why == "" && !busy, append(l.facts, l.fact(c.now()))...); err != nil {
 		log.Warn().Err(err).Str("source", run.source).Str("table", t.MRN).Msg("Could not keep what was measured of a table")
 		// It is not the first to be read the next time, which may go better
 		l.counted.Why = whyNotKept

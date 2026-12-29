@@ -140,15 +140,19 @@ func (s *scanned) RunCheck(ctx context.Context, source, statement string, maxRow
 func (s *scanned) open(ctx context.Context) bool {
 	s.read = true
 	err := fault.Try(fault.About{"source": s.source}, "Reading how much tables are used failed", func() error {
-		counters, err := s.scans.TableScans(ctx, s.source)
-		if err != nil {
-			return err
-		}
 		tables, _, err := s.Checks.TablesToCheck(ctx, s.source)
 		if err != nil {
 			return err
 		}
 		open, err := s.checker.open(ctx, tables)
+		if err != nil {
+			return err
+		}
+		// One marked or closed since loses its use whether or not the source answers
+		if err := s.checker.store.onlyUses(ctx, s.source, open); err != nil {
+			return err
+		}
+		counters, err := s.scans.TableScans(ctx, s.source)
 		if err != nil {
 			return err
 		}
@@ -420,6 +424,15 @@ func (s store) saveUses(ctx context.Context, source string, u uses) error {
 			source, ids, counters, perDay, months, u.at, since, seen, marks)
 		return err
 	})
+}
+
+// onlyUses deletes how much any other table of a source is used.
+func (s store) onlyUses(ctx context.Context, source string, open []string) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM asset_use u USING ingestion_schedules s WHERE s.id = u.schedule_id AND s.name = $1 AND u.asset_id <> ALL(coalesce($2::text[], '{}'))`, source, open)
+	if err != nil {
+		return fmt.Errorf("deleting how much tables were used: %w", err)
+	}
+	return nil
 }
 
 // unsure keeps that Marmot is about to scan tables itself.

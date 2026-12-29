@@ -31,6 +31,8 @@ type counting struct {
 	slow map[string]time.Duration
 	// unplanned makes them give up before the statement runs, so that they are tried again the next day.
 	unplanned bool
+	// changing are tables somebody is changing whenever Marmot asks.
+	changing map[string]bool
 	// looked are the tables Marmot asked about, in order.
 	looked []string
 }
@@ -54,6 +56,9 @@ func (c *counting) RunCheck(ctx context.Context, source, statement string, most 
 	for _, t := range tables {
 		c.counters[t.AssetID] += c.own
 		c.looked = append(c.looked, t.AssetID)
+		if c.changing[t.AssetID] {
+			return nil, dataquery.ErrCheckTableBusy
+		}
 		if d := c.slow[t.AssetID]; d > 0 {
 			c.b.now = c.b.now.Add(d)
 			if c.unplanned {
@@ -504,4 +509,86 @@ func TestTablesInARowThatFailEndNoRun(t *testing.T) {
 	}
 	assert.Len(t, c.run(0), 13)
 	assert.NotEmpty(t, b.facts(good))
+}
+
+// Somebody who holds many tables may not keep the others waiting, nor have Marmot ask more than on another day.
+func TestTablesSomebodyIsChangingHaveHadTheirTurn(t *testing.T) {
+	t.Parallel()
+	_, c := newCounting(t)
+	c.lots(1000)
+	c.changing = map[string]bool{}
+	for n := range 1000 {
+		id := fmt.Sprintf("t%d", n+1)
+		if c.counters[id] = 1; n < 700 {
+			c.counters[id], c.changing[id] = 1_000_000, true
+		}
+	}
+	others := map[string]bool{}
+	for range 14 {
+		looked := c.run(day)
+		assert.LessOrEqual(t, len(looked), maxTables)
+		for id := range looked {
+			if !c.changing[id] {
+				others[id] = true
+			}
+		}
+		for id := range c.changing {
+			c.counters[id] += 1_000_000
+		}
+	}
+	assert.Len(t, others, 300)
+}
+
+func TestATableSomebodyIsChangingKeepsWhatIsKnownOfIt(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	a := c.counted("orders", 0)
+	c.tables[0].Queries = 1
+	c.run(0)
+	before := b.facts(a)
+	require.Len(t, before, 2)
+	c.changing = map[string]bool{a.ID: true}
+	assert.Len(t, c.run(day), 1)
+	assert.Equal(t, before, b.facts(a))
+	assert.Empty(t, c.run(time.Hour), "not again on the same day")
+	c.changing = nil
+	b.exec(`INSERT INTO shop.orders SELECT n, 'open' FROM generate_series(1, 20) n`)
+	assert.Len(t, c.run(day), 1)
+	assert.NotEqual(t, before, b.facts(a))
+}
+
+func TestAMarkTakesTheUseAlsoWhenTheCountersCannotBeRead(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	marked, open := c.counted("parcels", 5), c.counted("orders", 5)
+	c.run(0)
+	require.Len(t, b.uses(), 2)
+	b.exec(`UPDATE assets SET tags = '{sensitive}' WHERE id = $1`, marked.ID)
+	c.unread = errors.New("no")
+	c.run(day)
+	assert.NotContains(t, b.uses(), marked.ID)
+	assert.Contains(t, b.uses(), open.ID)
+	b.exec(`UPDATE assets SET tags = '{sensitive}' WHERE id = $1`, open.ID)
+	c.run(day)
+	assert.Empty(t, b.uses(), "nor does the last one stay")
+}
+
+// The pipeline of a source runs no more, and another one's does.
+func TestAnOldUseIsDeleted(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	c.counted("orders", 5)
+	c.run(0)
+	require.Len(t, b.uses(), 1)
+	check := func() {
+		// Nothing is known of this one, and it asks nothing
+		_ = b.checker.Check(context.Background(), "another")
+	}
+	c.off = true
+	b.now = b.now.Add(toldAge - time.Hour)
+	check()
+	require.Len(t, b.uses(), 1)
+	b.now = b.now.Add(2 * time.Hour)
+	check()
+	assert.Empty(t, b.uses())
 }
