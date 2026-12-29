@@ -123,6 +123,7 @@
             },
             "created_at": "${UPDATED_AT}",
             "updated_at": "${UPDATED_AT}",
+            "confidential": false,
             "web_url": "https://gitlab.com/e2e-group/platform/api/-/issues/50"
           },
           {
@@ -141,6 +142,7 @@
             },
             "created_at": "${UPDATED_AT}",
             "updated_at": "${UPDATED_AT}",
+            "confidential": false,
             "web_url": "https://gitlab.com/e2e-group/platform/api/-/issues/51"
           }
         ]

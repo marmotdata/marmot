@@ -264,6 +264,7 @@
           },
           "created_at": "2026-03-03T09:00:00.000Z",
           "updated_at": "2026-03-03T09:00:00.000Z",
+          "confidential": false,
           "web_url": "https://gitlab.com/e2e-group/platform/api/-/issues/42",
           "discussion_locked": null,
           "labels": []
@@ -306,6 +307,7 @@
           },
           "created_at": "2026-03-03T09:00:00.000Z",
           "updated_at": "2026-03-03T09:00:00.000Z",
+          "confidential": false,
           "web_url": "https://gitlab.com/e2e-group/platform/api/-/issues/42",
           "discussion_locked": null,
           "labels": []
@@ -355,6 +357,7 @@
           },
           "created_at": "2026-03-03T09:00:00.000Z",
           "updated_at": "2026-03-03T09:05:00.000Z",
+          "confidential": false,
           "web_url": "https://gitlab.com/e2e-group/platform/api/-/issues/42",
           "discussion_locked": null,
           "labels": []

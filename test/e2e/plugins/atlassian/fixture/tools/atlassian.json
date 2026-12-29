@@ -16,7 +16,7 @@
         },
         "queryParameters": {
           "fields": {
-            "equalTo": "summary,description,status,issuetype,priority,assignee,reporter,labels,created,parent,project,updated"
+            "equalTo": "summary,description,status,issuetype,priority,assignee,reporter,labels,created,parent,project,updated,security,issuerestriction"
           }
         }
       },
@@ -174,7 +174,7 @@
             "equalTo": "20"
           },
           "fields": {
-            "equalTo": "summary,status,issuetype,priority,assignee,updated,project"
+            "equalTo": "summary,status,issuetype,priority,assignee,updated,project,security,issuerestriction"
           }
         }
       },
@@ -270,7 +270,7 @@
         },
         "queryParameters": {
           "fields": {
-            "equalTo": "status,project,updated"
+            "equalTo": "status,project,updated,security,issuerestriction"
           }
         }
       },

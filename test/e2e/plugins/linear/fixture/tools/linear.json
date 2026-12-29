@@ -59,7 +59,8 @@
               "updatedAt": "2026-03-10T00:00:00.000Z",
               "team": {
                 "id": "5e1f0000-0000-4000-8000-0000000000e1",
-                "key": "ENG"
+                "key": "ENG",
+                "visibility": "public"
               },
               "state": {
                 "id": "5e1f0000-0000-4000-8000-0000000003b2",
@@ -94,7 +95,12 @@
                     "type": "blocks",
                     "relatedIssue": {
                       "id": "5e1f0000-0000-4000-8000-0000000001a2",
-                      "identifier": "ENG-2"
+                      "identifier": "ENG-2",
+                      "team": {
+                        "id": "5e1f0000-0000-4000-8000-0000000000e1",
+                        "key": "ENG",
+                        "visibility": "public"
+                      }
                     }
                   }
                 ]
@@ -196,7 +202,8 @@
                   "updatedAt": "2026-03-10T00:00:00.000Z",
                   "team": {
                     "id": "5e1f0000-0000-4000-8000-0000000000e1",
-                    "key": "ENG"
+                    "key": "ENG",
+                    "visibility": "public"
                   },
                   "state": {
                     "id": "5e1f0000-0000-4000-8000-0000000003b2",
@@ -288,7 +295,8 @@
               "updatedAt": "2026-03-10T00:00:00.000Z",
               "team": {
                 "id": "5e1f0000-0000-4000-8000-0000000000e1",
-                "key": "ENG"
+                "key": "ENG",
+                "visibility": "public"
               },
               "state": {
                 "id": "5e1f0000-0000-4000-8000-0000000003b2",
@@ -323,7 +331,12 @@
                     "type": "blocks",
                     "relatedIssue": {
                       "id": "5e1f0000-0000-4000-8000-0000000001a2",
-                      "identifier": "ENG-2"
+                      "identifier": "ENG-2",
+                      "team": {
+                        "id": "5e1f0000-0000-4000-8000-0000000000e1",
+                        "key": "ENG",
+                        "visibility": "public"
+                      }
                     }
                   }
                 ]
@@ -502,7 +515,8 @@
                 {
                   "id": "5e1f0000-0000-4000-8000-0000000000e1",
                   "key": "ENG",
-                  "name": "Engineering"
+                  "name": "Engineering",
+                  "visibility": "public"
                 }
               ]
             }
