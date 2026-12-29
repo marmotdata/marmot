@@ -55,10 +55,10 @@ type uses struct {
 	first bool
 }
 
-// next is what the counters say now of some tables. What they rose by since Marmot last read them is how much others used the tables. A lower one began anew.
+// advanced is what the counters say now of some tables. What they rose by since Marmot last read them is how much others used the tables. A lower one began anew.
 //
 // own are the tables Marmot scanned itself meanwhile. How often it did cannot be told, as a source may share one statement out over several scans and a join may be thousands, so nothing is credited to them. A read of others is lost where it falls in the minutes of a run that measured the same table.
-func (u uses) next(tables []string, counters map[string]dataquery.Scanned, own map[string]bool, now time.Time) uses {
+func (u uses) advanced(tables []string, counters map[string]dataquery.Scanned, own map[string]bool, now time.Time) uses {
 	out := uses{of: map[string]use{}, at: now, first: len(u.of) == 0}
 	gone := max(now.Sub(u.at), time.Second)
 	keep := math.Exp2(-float64(gone) / float64(halfLife))
@@ -152,7 +152,7 @@ func (s *scanned) open(ctx context.Context) bool {
 		if err != nil {
 			return err
 		}
-		next := s.uses.next(open, counters, nil, s.checker.now())
+		next := s.uses.advanced(open, counters, nil, s.checker.now())
 		if err := s.checker.store.saveUses(ctx, s.source, next); err != nil {
 			return err
 		}
@@ -186,7 +186,7 @@ func (s *scanned) close(ctx context.Context) {
 		if err != nil {
 			return err
 		}
-		return s.checker.store.saveUses(ctx, s.source, s.uses.next(slices.Collect(maps.Keys(s.uses.of)), counters, s.own, s.checker.now()))
+		return s.checker.store.saveUses(ctx, s.source, s.uses.advanced(slices.Collect(maps.Keys(s.uses.of)), counters, s.own, s.checker.now()))
 	})
 	if err != nil {
 		sayUnread(ctx, s.source, err)
