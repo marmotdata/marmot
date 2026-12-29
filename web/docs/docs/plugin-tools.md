@@ -10,7 +10,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 Let people ask Marmot to act on the systems you catalog, such as pausing an Airflow DAG or restarting a workload. Marmot shows what will change and waits for someone to approve it. [Approving changes](approve-changes.md) explains who can.
 
-An agent can use the tools of every plugin. Ask Marmot can use them only where the installed version of the plugin takes changes from chat, and many plugins take them only from agents. This page pauses a DAG both ways.
+An agent can use the tools of every plugin. Ask Marmot can use them too, except where the installed version of the plugin is an older one that takes changes only from agents. This page pauses a DAG both ways.
 
 ## Before you start
 
@@ -95,7 +95,7 @@ Open **Changes**. The first change says **Undone**, and its **History** shows [w
 
 | What you see | What to do |
 | --- | --- |
-| Ask Marmot says that the plugin runs its tools only for agents | [Ask through an agent](#ask-through-an-agent). |
+| Ask Marmot says that the plugin runs its tools only for agents | Update the plugin, or [ask through an agent](#ask-through-an-agent). |
 | Ask Marmot says it can't make the change | Check that the tool is switched on for the pipeline. |
 | The switches are locked | The tab says why, such as a sign-in method that tools can't use. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
 | **The runner is not connected** | Open **Settings → Plugins** and the **Tools** tab. It says what the runner needs. |

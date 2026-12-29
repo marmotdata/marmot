@@ -177,6 +177,7 @@ verify-plugin:
 	@if [ -z "$(P)" ] || [ ! -f plugins/$(P)/go.mod ]; then echo "Set P to a plugin directory under plugins/, such as make verify-plugin P=kafka"; exit 1; fi
 	cd plugins/$(P) && GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./...
 	GOWORK=off go test ./internal/plugin/install -run TestDeclarations
+	MARMOT_TEST_PLUGINS=$(P) GOWORK=off go test -count=1 ./internal/plugin/install -run TestToolsAnswerEveryOrigin
 	MARMOT_TEST_PLUGINS=$(P) GOWORK=off go test -count=1 ./internal/core/runs -run TestWhatIsRestrictedLater
 	@if [ -z "$$MARMOT_TEST_POSTGRES_DSN" ] && [ -f plugins/$(P)/$(P)/restricted_later_test.go ]; then echo "SKIPPED: that what is restricted later leaves the catalog. The check needs MARMOT_TEST_POSTGRES_DSN; see AGENTS.md"; fi
 
