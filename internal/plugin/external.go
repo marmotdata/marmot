@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -295,7 +297,13 @@ const (
 	// sameLines is how often one message of a plugin is shown within sameLinesFor, since one that warns of each table it may not read can say so a hundred thousand times.
 	sameLines    = 20
 	sameLinesFor = time.Hour
+	// differentLines is how many messages of one process are told apart within sameLinesFor, and messageStart how many bytes of each, so that names in a message fill neither the log nor the memory.
+	differentLines = 200
+	messageStart   = 200
 )
+
+// addressQuery matches what follows the "?" of an address, which in a signed link holds the signature. In a line of JSON a quote ends it as \" and a backslash in it is written twice.
+var addressQuery = regexp.MustCompile(`(://[^\s"?]*)\?(?:[^\s"\\]|\\\\|\\u[0-9a-fA-F]{4})*`)
 
 // pluginLines gives a plugin's lines the level it wrote them at. Plugins log with zerolog, whose lines go-plugin does not know and hands on as debug.
 type pluginLines struct {
@@ -303,6 +311,10 @@ type pluginLines struct {
 	mu    sync.Mutex
 	since time.Time
 	seen  map[string]int
+	// more is set once a message found no room in seen.
+	more bool
+	// ended is set once the plugin panicked, whose trace is shown whatever it said before.
+	ended bool
 }
 
 // Named is called by go-plugin once for each plugin process.
@@ -319,30 +331,84 @@ func (l *pluginLines) Debug(msg string, args ...any) {
 		l.Logger.Debug(msg, args...)
 		return
 	}
-	level := hclog.Warn
 	switch line.Level {
 	case "warn":
+		l.show(hclog.Warn, line.Message, msg, args)
 	case "error", "fatal", "panic":
-		level = hclog.Error
+		l.show(hclog.Error, line.Message, msg, args)
 	default:
 		l.Logger.Debug(msg, args...)
-		return
-	}
-	switch n := l.count(line.Message); {
-	case n <= sameLines:
-		l.Log(level, msg, args...)
-	case n == sameLines+1:
-		l.Log(level, "The plugin says this more often than is shown", "message", line.Message)
 	}
 }
 
-// count returns how often the message has come within sameLinesFor.
-func (l *pluginLines) count(message string) int {
+// Warn and Error are called for a plugin that logs with hclog, for the trace of a panic and for what go-plugin itself has to say.
+func (l *pluginLines) Warn(msg string, args ...any) { l.show(hclog.Warn, msg, msg, args) }
+
+func (l *pluginLines) Error(msg string, args ...any) { l.show(hclog.Error, msg, msg, args) }
+
+// show logs a line, of which message is the part that lines are told apart by, unless there have been too many.
+func (l *pluginLines) show(level hclog.Level, message, line string, args []any) {
+	message = shownText(message)
+	message = strings.ToValidUTF8(strings.Clone(message[:min(len(message), messageStart)]), "")
+	switch n, more := l.count(message); {
+	case more:
+		l.Log(level, "The plugin says more than is shown")
+	case n > 0 && n <= sameLines:
+		shown := make([]any, len(args))
+		for i, a := range args {
+			shown[i] = shownArg(a)
+		}
+		l.Log(level, shownText(line), shown...)
+	case n == sameLines+1:
+		l.Log(level, "The plugin says this more often than is shown", "message", message)
+	}
+}
+
+// count returns how often the message has come within sameLinesFor, or 0 for one there was no room for, and whether that is the first such.
+func (l *pluginLines) count(message string) (int, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.seen == nil || time.Since(l.since) > sameLinesFor {
-		l.since, l.seen = time.Now(), map[string]int{}
+		l.since, l.seen, l.more = time.Now(), map[string]int{}, false
+	}
+	if !l.ended && (strings.HasPrefix(message, "panic: ") || strings.HasPrefix(message, "fatal error: ")) {
+		l.ended, l.seen, l.more = true, map[string]int{}, false
+	}
+	if _, known := l.seen[message]; !known && len(l.seen) >= differentLines {
+		first := !l.more
+		l.more = true
+		return 0, first
 	}
 	l.seen[message]++
-	return l.seen[message]
+	return l.seen[message], false
+}
+
+// shownText is a plugin's text without the queries of addresses, on one line and with nothing a terminal would act on.
+func shownText(s string) string {
+	s = addressQuery.ReplaceAllString(s, "$1")
+	if !strings.ContainsFunc(s, unshown) {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if unshown(r) {
+			b.WriteString(strings.Trim(strconv.QuoteRuneToASCII(r), "'"))
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func unshown(r rune) bool { return r != '\t' && !strconv.IsPrint(r) }
+
+func shownArg(a any) any {
+	switch v := a.(type) {
+	case nil, bool, int, int64, float64, time.Duration:
+		return v
+	case string:
+		return shownText(v)
+	default:
+		return shownText(fmt.Sprint(v))
+	}
 }
