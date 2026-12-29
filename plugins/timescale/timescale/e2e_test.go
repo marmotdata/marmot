@@ -88,7 +88,6 @@ func TestE2E_Meta(t *testing.T) {
 	assert.Equal(t, "database", meta.Category)
 	assert.Contains(t, meta.Features, "Assets")
 	assert.Contains(t, meta.Features, "Lineage")
-	assert.True(t, meta.SupportsDataPreview, "the plugin implements DataFetcher")
 }
 
 func TestE2E_ValidateMissingHostFails(t *testing.T) {
@@ -358,38 +357,4 @@ func TestE2E_PlainTableStatisticsComeFromPostgreSQL(t *testing.T) {
 	assert.Equal(t, float64(4), statistics["asset.column_count"])
 	_, present := statistics["asset.chunk_count"]
 	assert.False(t, present, "a plain table has no chunks")
-}
-
-func TestE2E_FetchSampleDataFromAHypertable(t *testing.T) {
-	config := e2eConfig(t)
-	bin := buildBinary(t)
-
-	result, err := bin.Discover(t.Context(), config)
-	require.NoError(t, err)
-	conditions := assetNamed(t, result, "conditions")
-
-	columns, rows, err := bin.FetchSampleData(t.Context(), config, &conditions)
-	require.NoError(t, err)
-
-	assert.Contains(t, columns, "time")
-	assert.Contains(t, columns, "device_id")
-	assert.Contains(t, columns, "temperature")
-	assert.NotEmpty(t, rows)
-	assert.Len(t, rows[0], len(columns))
-}
-
-func TestE2E_FetchSampleDataFromAContinuousAggregate(t *testing.T) {
-	config := e2eConfig(t)
-	bin := buildBinary(t)
-
-	result, err := bin.Discover(t.Context(), config)
-	require.NoError(t, err)
-	daily := assetNamed(t, result, "conditions_daily")
-
-	columns, rows, err := bin.FetchSampleData(t.Context(), config, &daily)
-	require.NoError(t, err)
-
-	assert.Contains(t, columns, "bucket")
-	assert.Contains(t, columns, "avg_temp")
-	assert.NotEmpty(t, rows)
 }

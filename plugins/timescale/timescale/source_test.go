@@ -170,11 +170,6 @@ func TestMeta_ExposesTheTimescaleConfigFields(t *testing.T) {
 	assert.True(t, names["include_chunks"])
 }
 
-// Source has to satisfy DataFetcher for the host to offer a data preview.
-func TestSource_ImplementsDataFetcher(t *testing.T) {
-	var _ pluginsdk.DataFetcher = (*Source)(nil)
-}
-
 func TestBuildAssets_TableBecomesATableAsset(t *testing.T) {
 	s := &Source{config: &Config{}}
 

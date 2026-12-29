@@ -46,8 +46,7 @@ func TestDeclarationsNameTheSchemaOfFunctions(t *testing.T) {
 			ast.Inspect(parsed, func(n ast.Node) bool {
 				if call, ok := n.(*ast.CallExpr); ok && slices.Contains([]string{"postgresql", "timescale"}, plugin) {
 					written := string(data[call.Pos()-parsed.FileStart : call.End()-parsed.FileStart])
-					// A preview's SELECT * runs nothing but what the table or view itself does
-					if outsideCatalog.MatchString(written) && !strings.HasSuffix(written, "(fetchCtx, query)") {
+					if outsideCatalog.MatchString(written) {
 						assert.Fail(t, "a statement that readCatalog does not run", "%s", files.Position(call.Pos()))
 					}
 				}
