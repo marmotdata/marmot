@@ -6201,6 +6201,16 @@ Define the models Ask Marmot and agents use. Each entry of `models.connections` 
 | `api_key_path` | Path to a file that holds the API key | - |
 | `api_key` | The API key itself. Set only one of the three key settings | - |
 
+A Claude model at Anthropic's own API can [sign in with a workload identity](./models.md#sign-in-to-anthropic-without-an-api-key) instead of an API key:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `identity_token_path` | Path to a file that holds an OIDC token, such as a projected Kubernetes service account token. Marmot reads it again for each sign-in. Required with the next two | - |
+| `federation_rule_id` | ID of the federation rule in the Claude Console, `fdrl_...` | - |
+| `organization_id` | ID of your Anthropic organisation, a UUID | - |
+| `service_account_id` | ID of the rule's service account, `svac_...`. The rule decides the account, so this can stay out | - |
+| `workspace_id` | ID of the workspace, `wrkspc_...`. Required when the rule covers more than one | The rule's workspace |
+
 These settings choose the default models:
 
 | Key | Description | Default |
@@ -7081,6 +7091,85 @@ Prefer the first two, so the configuration file holds no secret. After you chang
 
 Plugins that Marmot runs don't see a variable named by `api_key_env`. If a plugin signed in with the same variable, such as `GITHUB_TOKEN` or `AWS_SECRET_ACCESS_KEY`, give it credentials of its own in the pipeline's configuration, or keep the model's key in a variable that nothing else uses.
 
+### Sign in to Anthropic without an API key
+
+With workload identity federation, Marmot signs in to Anthropic's API with a short-lived token from your own identity provider, and there is no API key to store or replace. Marmot reads the token from a file, sends it to `https://api.anthropic.com` and gets an access token, which it renews by itself. It works for models in the configuration that use Anthropic's own API, so leave out `base_url` and the API key.
+
+This example uses the projected service account token of a Kubernetes pod. Any OIDC token in a file works the same way.
+
+#### Set up the trust in the Claude Console
+
+You need the admin role in your Anthropic organisation.
+
+1. Find the issuer URL of your cluster:
+
+   ```shell
+   kubectl get --raw /.well-known/openid-configuration
+   ```
+
+2. In the Claude Console, open [Workload identity](https://platform.claude.com/keys/workload-identity), select **Connect workload** and then **Kubernetes**.
+3. Enter the issuer URL. If Anthropic can't reach it from the internet, choose the inline key set and paste the `keys` that this command prints:
+
+   ```shell
+   kubectl get --raw /openid/v1/jwks
+   ```
+
+4. Match only Marmot's service account: the subject `system:serviceaccount:<namespace>:<service-account>` and the audience `https://api.anthropic.com`.
+5. Set the scope to `workspace:inference`, which is all Marmot needs, and the token lifetime to 3,600 seconds, so that an access token outlasts the identity token it was given for.
+6. Note the IDs of the federation rule, your organisation and, if the rule covers more than one, the workspace.
+
+Anthropic's guide to [workload identity federation with Kubernetes](https://platform.claude.com/docs/en/manage-claude/wif-providers/kubernetes) describes each field, and has links for the managed services of AWS, Google Cloud and Azure.
+
+#### Give Marmot the token
+
+Project a token with Anthropic's audience into the pod and name its file in the model's entry. With Helm, set these values:
+
+```yaml
+config:
+  models:
+    connections:
+      - name: Claude
+        protocol: anthropic
+        model: <model-id>
+        context_tokens: <context-window>
+        location: external
+        identity_token_path: /var/run/secrets/anthropic.com/token
+        federation_rule_id: <federation-rule-id>
+        organization_id: <organization-id>
+
+volumes:
+  - name: anthropic-token
+    projected:
+      sources:
+        - serviceAccountToken:
+            audience: https://api.anthropic.com
+            expirationSeconds: 600
+            path: token
+
+volumeMounts:
+  - name: anthropic-token
+    mountPath: /var/run/secrets/anthropic.com
+    readOnly: true
+```
+
+Add `workspace_id` if the rule covers more than one workspace. To set the model up [with environment variables](#set-up-one-model-with-environment-variables), use these for the sign-in:
+
+```yaml
+MARMOT_MODELS_IDENTITY_TOKEN_PATH: /var/run/secrets/anthropic.com/token
+MARMOT_MODELS_FEDERATION_RULE_ID: <federation-rule-id>
+MARMOT_MODELS_ORGANIZATION_ID: <organization-id>
+MARMOT_MODELS_WORKSPACE_ID: <workspace-id>
+```
+
+**View settings** on the model's row in **Settings → Models** shows that it signs in with a workload identity, and which one. Nobody sees the token.
+
+#### Keep the token fresh
+
+Anthropic accepts each identity token only once, so the file has to hold a new one whenever Marmot signs in again. Kubernetes replaces a token that lasts 600 seconds after about 8 minutes, before the access token Marmot got for it runs out.
+
+- **After a restart in the same pod**, the file can still hold a used token. The model then fails until Kubernetes replaces it, at most about 10 minutes later. A new pod gets a new token.
+- **Models with the same settings** share one sign-in. Give a model with another rule or workspace a token file of its own.
+
 ### Choose where sensitive data may go
 
 Before every call to a model, Marmot checks whether that model may receive what is about to be sent, and logs the decision.
@@ -7295,6 +7384,8 @@ The last test of a model from the configuration is kept until Marmot restarts.
 | `a link-local or cloud metadata address` | Marmot doesn't connect to these. Enter the address of the server the model runs on |
 | `redirects to` another address `which Marmot does not follow` | If the model is served at the new address, enter it with the API key for it |
 | `The server refused the API key` | Check the key, and that it may use the model you entered |
+| `Anthropic refused Marmot's workload identity` | Open the history on the [Workload identity](https://platform.claude.com/keys/workload-identity?tab=history) page of the Claude Console, which gives the reason. For `jti_reused`, wait until [the file holds a new token](#keep-the-token-fresh) |
+| `the file named by identity_token_path` can't be used | Check that the token is mounted at that path and that Marmot may read it |
 | `no API key is set` | The server needs a key and the model has none. Enter one from the provider |
 | `The server does not know this model or path` | Check the model name. An OpenAI-compatible base URL ends where the API starts, often `/v1`. An Anthropic-compatible one leaves out `/v1`, because Marmot adds it |
 | `not as a model's API does` | The address leads to something else, such as a web page. Check the address and the **Protocol** |
