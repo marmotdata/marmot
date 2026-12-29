@@ -79,7 +79,7 @@ Some plugins can't tell a list they weren't allowed to read from an empty one. S
 - **If the assets are still in the source**, check that the login may still list them. The next run that can read them carries on with the same assets.
 - **If they are gone from the source**, delete them in Marmot. To remove many at once, delete the container: the next run removes what was in it, and adds the container again if it is still in the source, without the descriptions and owners people gave it.
 
-Assets that you leave out with the pipeline's filter are removed as usual.
+Assets that you leave out with the pipeline's filter are removed as usual. If the filter leaves out a container but not what is in it, contents that people closed in the source can stay until a run reads everything again.
 
 A service may also hide what a login may no longer see, without saying so. Marmot then takes it as gone and removes the asset, unless people wrote on it: such an asset stays, with what they wrote.
 
