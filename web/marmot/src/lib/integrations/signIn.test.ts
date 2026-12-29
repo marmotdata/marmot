@@ -24,6 +24,7 @@ registerHooks({
 const {
 	AS_SAVED,
 	OTHER,
+	anySet,
 	applies,
 	fillTrust,
 	firstWay,
@@ -34,8 +35,14 @@ const {
 	wayInUse,
 	waysToSignIn
 } = await import('./signIn.ts');
-const { cleanConfigForSubmit, configToCreate, configToSave, initializeConfigDefaults, openConfig } =
-	await import('#components/runs/pipeline.ts');
+const {
+	cleanConfigForSubmit,
+	configToCreate,
+	configToSave,
+	initializeConfigDefaults,
+	openConfig,
+	shouldHideField
+} = await import('#components/runs/pipeline.ts');
 
 const field = (name: string, more: Partial<ConfigField> = {}): ConfigField => ({
 	name,
@@ -58,7 +65,11 @@ const aws = (more: Partial<ConfigField> = {}) =>
 			secret('secret'),
 			field('role_arn'),
 			field('region'),
-			field('endpoint')
+			field('endpoint'),
+			field('then_assume', {
+				type: 'object',
+				fields: [field('role_arn'), field('external_id')]
+			})
 		],
 		...more
 	});
@@ -407,6 +418,37 @@ test('keys hidden by the server’s own credentials are not sent, unless they we
 	assert.deepEqual(configToSave(kept.config, kept, ['credentials.region'], spec), {
 		credentials: { ...typed.credentials, region: 'x' }
 	});
+});
+
+test('the role to assume next is shown and sent with the server’s own credentials too', () => {
+	const { spec } = plugins.s3;
+	const then_assume = { role_arn: 'arn', external_id: 'x' };
+	const own = { use_default: true, region: 'r', then_assume };
+	const hidden = spec[0].fields?.filter((f) => shouldHideField(f, own)).map((f) => f.name);
+	assert.deepEqual(hidden, ['id', 'secret', 'role_arn', 'region', 'endpoint']);
+	assert.deepEqual(configToCreate({ credentials: { ...own, id: 'a' } }, spec), {
+		credentials: own
+	});
+
+	const switched = ['credentials.use_default'];
+	const { config, ...before } = openConfig({ credentials: own }, spec);
+	assert.deepEqual(configToSave(config, before, switched, spec), { credentials: own });
+	// The deprecated names of the same role are not shown, and go back as they were saved
+	const old = { use_default: true, role: 'arn', role_external_id: 'x' };
+	const { config: again, ...then } = openConfig({ credentials: old }, spec);
+	assert.deepEqual(configToSave(again, then, switched, spec), { credentials: old });
+});
+
+test('a saved source without any setting to sign in is told from one that fits several ways', () => {
+	const any = (name: string, config: ConfigObject) => {
+		const { spec, ways } = setUp(name);
+		return anySet(ways, spec, config);
+	};
+	assert.equal(any('grafana', { host: 'h' }), false);
+	assert.equal(any('kubernetes', {}), false);
+	assert.equal(any('s3', { credentials: { use_default: true, region: 'r' } }), false);
+	assert.equal(any('grafana', { host: 'h', api_key: '********', token_file: '/t' }), true);
+	assert.equal(any('grafana', { host: 'h', audience: 'h' }), true);
 });
 
 test('trust steps are filled in, and what is not known yet stays to be seen', () => {

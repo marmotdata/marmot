@@ -5999,6 +5999,7 @@
 	"signin_renamed": "{provider} must trust the new name, {name}, before the next run.",
 	"signin_saved": "As saved",
 	"signin_saved_hint": "These settings fit more than one way, so all of them are shown.",
+	"signin_saved_none_hint": "No sign-in settings are set, so all of them are shown.",
 	"signin_show_steps": "Show the steps",
 	"signin_subject": "Subject",
 	"signin_subject_later": "The subject is this pipeline's id, which it gets once it is created.",

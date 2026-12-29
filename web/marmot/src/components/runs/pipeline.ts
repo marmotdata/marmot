@@ -476,8 +476,15 @@ export function cleanConfigForSubmit(configObj: ConfigObject, fields: ConfigFiel
 	return cleaned;
 }
 
-// These say where a service is, whoever signs in to it
-const PLACES = new Set(['region', 'endpoint']);
+// What the server's own credentials leave in use: where the service is and the role assumed next, by its deprecated names too
+const BESIDE_DEFAULT = new Set([
+	'use_default',
+	'region',
+	'endpoint',
+	'then_assume',
+	'role',
+	'role_external_id'
+]);
 
 /** Takes out the keys that the server's own credentials, chosen beside them, hide from the form. */
 function withoutHiddenKeys(
@@ -490,9 +497,7 @@ function withoutHiddenKeys(
 		const group = out[field.name];
 		if (!isGroup(group) || group.use_default !== true || !chosen(`${field.name}.use_default`))
 			continue;
-		const kept = Object.entries(group).filter(
-			([name]) => name === 'use_default' || PLACES.has(name)
-		);
+		const kept = Object.entries(group).filter(([name]) => BESIDE_DEFAULT.has(name));
 		out[field.name] = Object.fromEntries(kept);
 	}
 	return out;
@@ -641,8 +646,9 @@ export function shouldHideField(
 	configObj: ConfigObject,
 	rootConfig?: ConfigObject
 ): boolean {
-	// A checked use_default sibling (AWS default credentials) makes the explicit fields beside it moot
-	if (configObj.use_default === true && field.name !== 'use_default') return true;
+	// A checked use_default sibling (AWS default credentials) makes the explicit fields beside it moot, but for the role assumed with them
+	if (configObj.use_default === true && !['use_default', 'then_assume'].includes(field.name))
+		return true;
 	return !!field.show_when && !conditionHolds(field.show_when, configObj, rootConfig);
 }
 

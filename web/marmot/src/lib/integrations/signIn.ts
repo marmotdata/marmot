@@ -225,6 +225,15 @@ export function offeredWays(
 	return shown;
 }
 
+/** Whether a setting that some way signs in with was chosen. */
+export const anySet = (ways: Ways, spec: ConfigField[], config: ConfigObject): boolean =>
+	isSet(config[AUDIENCE]) || ways.settings.some((path) => isChosen(spec, config, path));
+
+function isChosen(spec: ConfigField[], config: ConfigObject, path: string): boolean {
+	const value = valueAt(config, path);
+	return path !== AUDIENCE && !isRegion(path) && isSet(value) && value !== defaultAt(spec, path);
+}
+
 /** The way a config signs in, as the server reads it. A saved one that also holds what belongs to other ways fits none, as nobody can tell which of them was meant. */
 export function wayInUse(
 	ways: SignInMethod[],
@@ -240,10 +249,7 @@ export function wayInUse(
 			: // The settings of a cloud turn on Marmot's identity by themselves; elsewhere only the audience does
 				method.identity !== MARMOT || method.federation?.kind === 'cloud-sts'
 	);
-	const chosen = (path: string) => {
-		const value = valueAt(config, path);
-		return path !== AUDIENCE && !isRegion(path) && isSet(value) && value !== defaultAt(spec, path);
-	};
+	const chosen = (path: string) => isChosen(spec, config, path);
 	const owners = (path: string) => ways.filter((method) => method.fields?.includes(path)).length;
 	const uses = (method: SignInMethod, test: (path: string) => boolean) =>
 		(method.fields ?? []).some(test);

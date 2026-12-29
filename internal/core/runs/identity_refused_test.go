@@ -27,7 +27,7 @@ func TestIdentityRefusedOnlyWhenTheSourceDoesNotTrustThePipeline(t *testing.T) {
 		"Permission 'iam.serviceAccounts.getAccessToken' denied on resource (or it may not exist).",
 		`failed to connect: FATAL: PAM authentication failed for user "marmot" (SQLSTATE 28P01)`,
 		"Error 1045 (28000): Access denied for user 'marmot'@'10.0.0.1' (using password: YES)",
-		"mssql: login error: Login failed for user '<token-identified principal>'.",
+		"operation error STS: AssumeRoleWithWebIdentity, https response error StatusCode: 400, InvalidIdentityToken: Incorrect token audience",
 	} {
 		assert.True(t, IdentityRefused(message), message)
 	}
@@ -43,6 +43,11 @@ func TestIdentityRefusedOnlyWhenTheSourceDoesNotTrustThePipeline(t *testing.T) {
 		"AADSTS90002: Tenant 'x' not found. unauthorized_client",
 		`AADSTS700016: Application with identifier 'x' was not found in the directory. {"error":"unauthorized_client"}`,
 		"dashboard 401: HTTP 500",
+		"Error 1044 (42000): Access denied for user 'marmot'@'10.0.0.1' to database 'sales'",
+		// The driver gives only the last error, so a login the server knows but that may not open the database reads like this too
+		"login error: Login failed for user '<token-identified principal>'.",
+		`Cannot open database "sales" requested by the login. The login failed. Login failed for user 'marmot'.`,
+		"operation error STS: AssumeRoleWithWebIdentity, https response error StatusCode: 400, InvalidIdentityToken: Couldn't retrieve verification key from your identity provider, please reference AssumeRoleWithWebIdentity documentation for requirements",
 		"tls: failed to verify certificate: x509: certificate signed by unknown authority",
 		"minting workload identity token: this server names pipelines by id in identity tokens, so save the pipeline first",
 	} {

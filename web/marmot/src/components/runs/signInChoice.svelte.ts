@@ -1,6 +1,7 @@
 import {
 	AS_SAVED,
 	OTHER,
+	anySet,
 	applies,
 	canUse,
 	firstWay,
@@ -103,6 +104,12 @@ export class SignInChoice {
 	/** Whether the server lacks the identity the source signs in with. */
 	get unable(): boolean {
 		return !!this.current && !canUse(this.current, this.#form().held);
+	}
+
+	/** Whether a saved source has no setting to sign in with. */
+	get unset(): boolean {
+		const { spec, saved } = this.#form();
+		return !!saved && !anySet(this.#ways, spec, saved);
 	}
 
 	/** Whether a setting belongs to a way other than the one chosen. */

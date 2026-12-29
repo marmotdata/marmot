@@ -49,7 +49,10 @@
 
 	function named(method: SignInMethod): { label: string; description: string } {
 		if (method.id === AS_SAVED)
-			return { label: m.signin_saved(), description: m.signin_saved_hint() };
+			return {
+				label: m.signin_saved(),
+				description: choice.unset ? m.signin_saved_none_hint() : m.signin_saved_hint()
+			};
 		if (method.id === OTHER) return { label: m.signin_other(), description: m.signin_other_hint() };
 		const own = {
 			[MARMOT]: { label: m.signin_marmot(), description: m.signin_marmot_hint({ provider }) },
