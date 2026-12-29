@@ -350,6 +350,16 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		if err := nameCounting(ctx, tx, req.Identity); err != nil {
 			return err
 		}
+		if req.Identity == "marmot" {
+			ok, err := countable(ctx, tx, req.Statement)
+			if err != nil {
+				return fmt.Errorf("planning statement: %w", explainMissing(err, config.QueryDatabase))
+			}
+			if !ok {
+				plan.Incomplete = true
+				return nil
+			}
+		}
 		var planJSON []byte
 		if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON, VERBOSE) "+req.Statement, pgx.QueryExecModeExec).Scan(&planJSON); err != nil {
 			return fmt.Errorf("planning statement: %w", explainMissing(err, config.QueryDatabase))
@@ -428,6 +438,16 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 	return readOnly(ctx, pool, func(tx pgx.Tx) error {
 		if err := nameCounting(ctx, tx, req.Identity); err != nil {
 			return err
+		}
+		if req.Identity == "marmot" {
+			// The table may have changed since it was planned
+			ok, err := countable(ctx, tx, req.Statement)
+			if err != nil {
+				return fmt.Errorf("executing statement: %w", explainMissing(err, config.QueryDatabase))
+			}
+			if !ok {
+				return errors.New("the statement was not run: planning it runs functions somebody made")
+			}
 		}
 		// Closing the rows reads the rest of the result, so the statement has its own context to cancel first when no more rows are wanted.
 		queryCtx, stop := context.WithCancel(ctx)

@@ -58,7 +58,7 @@ ClickHouse Cloud and CockroachDB Cloud can bill by use. Marmot counts there as i
 
 Between counts, Marmot lets go of a DuckDB or SQLite file, so another program can write to it. When another program holds the file, the source isn't counted until the next pipeline run.
 
-A partitioned PostgreSQL table is checked as one table, and its partitions aren't checked on their own. ClickHouse tables that keep several versions of a row, such as those of ReplacingMergeTree, aren't checked.
+A partitioned PostgreSQL table is checked as one table, and its partitions aren't checked on their own. A PostgreSQL or TimescaleDB table isn't counted when its row-level security policies, indexes, check constraints or statistics use a function that somebody made in the database, since the database runs that function as Marmot's login. Functions that came with PostgreSQL or an extension are fine. ClickHouse tables that keep several versions of a row, such as those of ReplacingMergeTree, aren't checked.
 
 | Bound | Value |
 | --- | --- |
