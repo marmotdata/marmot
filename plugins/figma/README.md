@@ -4,7 +4,7 @@ The plugin reads file metadata and the published library lists only. It never re
 
 ## Before you start
 
-Create a personal access token in Figma under **Settings > Security > Personal access tokens** with these scopes: `projects:read`, `file_metadata:read`, `library_content:read` and `file_dev_resources:read`. Add `file_variables:read` to catalogue variables, and `file_dev_resources:write` for the tools that add and remove Dev Mode links. Reading dev resources and variables needs a Dev or Full seat; variables need a full seat in an Enterprise organization.
+Create a personal access token in Figma under **Settings > Security > Personal access tokens** with these scopes: `projects:read`, `file_metadata:read`, `library_content:read` and `file_dev_resources:read`. Add `file_variables:read` to catalogue variables, and `file_dev_resources:write` for the tools that add and remove Dev Mode links. Reading dev resources and variables needs a Dev or Full seat; variables need a full seat in an Enterprise organization. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may see a project or file, so use an account that sees only what everyone may.
 
 To connect instead, the Marmot instance needs a Figma OAuth app registered with the same scopes. A private app covers one organization; an app any organization can use goes through Figma's review. Marmot exchanges the connection for an OAuth access token before every run. Without an app, a connected pipeline fails with a message saying so, and you set a token instead.
 

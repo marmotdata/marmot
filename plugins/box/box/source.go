@@ -81,14 +81,14 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
 
 	// The credentials are asked for only without a connection: connected, Marmot sets Token before every call.
-	ClientID     string `json:"client_id,omitempty" label:"Client ID" description:"Client ID of the Box Platform app that signs in with client credentials." show_when:"connection:unset"`
+	ClientID     string `json:"client_id,omitempty" label:"Client ID" description:"Client ID of the Box Platform app that signs in with client credentials. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." show_when:"connection:unset"`
 	ClientSecret string `json:"client_secret,omitempty" label:"Client secret" description:"Client secret of the Box Platform app." sensitive:"true" show_when:"connection:unset"`
 	EnterpriseID string `json:"enterprise_id,omitempty" label:"Enterprise ID" description:"ID of the Box enterprise the app signs in to, shown in the Admin Console under Account and Billing." show_when:"connection:unset"`
-	Token        string `json:"token,omitempty" group:"Authentication" label:"Access token" description:"A developer token or another Box access token, used in place of the app's client credentials. Marmot sets it before each run when the pipeline is connected to Box." sensitive:"true" show_when:"connection:unset"`
+	Token        string `json:"token,omitempty" group:"Authentication" label:"Access token" description:"A developer token or another Box access token, used in place of the app's client credentials. Marmot sets it before each run when the pipeline is connected to Box. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to Box" stores, through Box's OAuth authorization at https://account.box.com/api/oauth2/authorize. It is not a credential: Marmot trades it for an access token and sets Token. The plugin never sends it anywhere, and refuses to run with a Connection but no Token.
 	Connection string `json:"connection,omitempty" label:"Box connection" description:"Set by Marmot when the pipeline is connected to Box." hidden:"true" sensitive:"true"`
 
-	Folders []string `json:"folders,omitempty" label:"Folders" description:"IDs of the folders to catalog with everything under them, from the folder's URL in Box. 0 is the root of the account Marmot signs in as."`
+	Folders []string `json:"folders,omitempty" label:"Folders" description:"IDs of the folders to catalog with everything under them, from the folder's URL in Box. 0 is the root of the account Marmot signs in as. Everyone who can view assets in Marmot can see what is catalogued from them, so name only folders everyone may see."`
 
 	MaxDepth int `json:"max_depth,omitempty" group:"Discovery" label:"Folder depth" description:"How many levels of folders under each named folder to read. 1 reads only what is directly inside it." default:"10" validate:"omitempty,min=1,max=100"`
 

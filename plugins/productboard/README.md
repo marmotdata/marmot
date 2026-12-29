@@ -4,7 +4,7 @@ Discovery reads entities only. It never reads notes, which hold customer feedbac
 
 ## Before you start
 
-A workspace admin creates a public API access token in Productboard under **Settings**, then **Integrations**, and you set it as `token`. The token reads everything in the workspace, so the plugin's own limits are what keep discovery to entities.
+A workspace admin creates a public API access token in Productboard under **Settings**, then **Integrations**, and you set it as `token`. The token reads everything in the workspace, so the plugin's own limits are what keep discovery to entities. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may see a product, so if only some may see one, list the others in `products`.
 
 To connect instead, the Marmot instance needs an OAuth2 application registered at `https://app.productboard.com/oauth2/applications` with Marmot's redirect URL. Discovery needs the `entities:read` scope; tools also need `entities:write` and `entities:delete`. Only a maker with admin access can authorize the application for a workspace. Marmot exchanges the connection for an access token before every run. Without an application, a connected pipeline fails with a message saying so, and you set a token instead.
 

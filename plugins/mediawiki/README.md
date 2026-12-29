@@ -8,7 +8,7 @@ MediaWiki 1.35 and later. A page's description is the wiki's own extract when th
 
 ## Before you start
 
-A public wiki needs no sign-in. For a private wiki, or for tools that edit pages, create a bot password under **Special:BotPasswords** and set `username` to the login name it shows, such as `MarmotBot@marmot`. Grant it **Basic rights** for discovery; tools that edit also need **Edit existing pages**, and **High-volume editing** lets their edits be marked as bot edits when the account is in the bot group.
+A public wiki needs no sign-in. For a private wiki, or for tools that edit pages, create a bot password under **Special:BotPasswords** and set `username` to the login name it shows, such as `MarmotBot@marmot`. Grant it **Basic rights** for discovery; tools that edit also need **Edit existing pages**, and **High-volume editing** lets their edits be marked as bot edits when the account is in the bot group. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may read a page, so use an account that sees only what everyone may.
 
 Instead of a bot password you can use an owner-only OAuth 2.0 consumer: register one under **Special:OAuthConsumerRegistration/propose/oauth2** with the same grants, tick **This consumer is for use only by** your account, and set `access_token` to the access token it gives you. Each wiki registers its own consumers, so this needs the OAuth extension on the wiki you catalogue.
 

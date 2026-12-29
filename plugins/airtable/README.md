@@ -4,7 +4,7 @@ Discovery reads the metadata API only and never reads a record, so no cell value
 
 ## Before you start
 
-Create a personal access token in the Airtable builder hub under **Personal access tokens**, with the `schema.bases:read` scope and access to the bases you want to catalog, or to a whole workspace. Add `schema.bases:write` for the tools that change table and field descriptions, and `data.records:read` only if you turn on the record preview.
+Create a personal access token in the Airtable builder hub under **Personal access tokens**, with the `schema.bases:read` scope and access to the bases you want to catalog, or to a whole workspace. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may see a base, so use an account that sees only what everyone may. Add `schema.bases:write` for the tools that change table and field descriptions, and `data.records:read` only if you turn on the record preview.
 
 To connect instead, the Marmot instance needs an Airtable OAuth integration registered under **OAuth integrations** in the builder hub, with the same scopes and Marmot's redirect URL. Airtable requires PKCE for every OAuth integration and needs no review for one. Marmot exchanges the connection for an OAuth access token before every run. Without an integration, a connected pipeline fails with a message saying so, and you set a token instead.
 

@@ -4,7 +4,7 @@ Discovery never reads a row. A doc keeps its owner's display name and never thei
 
 ## Before you start
 
-Create an API token in Coda under **Account settings**, then **API settings**. The token reads what its user can see, so use an account with access to the docs you want to catalog, or restrict the token to those docs. Coda starts a page export with a write request, so to catalogue page text the token needs read and write access to the docs, not read access alone. A doc ID is the part of a doc's URL after `_d`.
+Create an API token in Coda under **Account settings**, then **API settings**. The token reads what its user can see, so use an account with access to the docs you want to catalog, or restrict the token to those docs. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at whom a doc is shared with, so use an account that sees only what everyone may. Coda starts a page export with a write request, so to catalogue page text the token needs read and write access to the docs, not read access alone. A doc ID is the part of a doc's URL after `_d`.
 
 Tools change only the docs listed under `tools.docs`, which is empty unless you set it. They add rows to tables, change cells and delete rows the add tool made, proven by a receipt tied to the token. They never write calculated, person, email, button, image, attachment or canvas columns, and there is no tool to push a button, since a button's action can do anything.
 

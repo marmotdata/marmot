@@ -2,7 +2,7 @@ The BookStack plugin catalogues a BookStack wiki through its REST API: its shelv
 
 ## Before you start
 
-Create an API token under **Edit Profile**, **API Tokens**, for a user whose role has the **Access system API** permission. Discovery needs only view permission on the content you want catalogued, and sees what that user sees. Tools that update or create pages need edit and create permission on those books, and undoing a created page needs delete permission. BookStack shows drafts only to the person who wrote them, so the drafts option catalogues the token user's own drafts.
+Create an API token under **Edit Profile**, **API Tokens**, for a user whose role has the **Access system API** permission. Discovery needs only view permission on the content you want catalogued, and sees what that user sees. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may see a book, chapter or page, so use an account that sees only what everyone may. Tools that update or create pages need edit and create permission on those books, and undoing a created page needs delete permission. BookStack shows drafts only to the person who wrote them, so the drafts option catalogues the token user's own drafts.
 
 Tools work only in the books listed under **Books** in the pipeline's **Tools** settings (`tools.books`), by slug, which is empty unless you set it.
 

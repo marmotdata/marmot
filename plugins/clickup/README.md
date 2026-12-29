@@ -4,7 +4,7 @@ Discovery asks ClickUp for structure only and never reads a task, a comment or a
 
 ## Before you start
 
-Create a personal API token in ClickUp under **Settings**, then **Apps**, and set it as `token`. The token reads what its user can see, so use an account that is a member of the spaces you want to catalog. A workspace ID is the first number in a ClickUp URL, and a list ID is the number after `/li/`.
+Create a personal API token in ClickUp under **Settings**, then **Apps**, and set it as `token`. The token reads what its user can see, so use an account that is a member of the spaces you want to catalog. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at whether a space, folder or list is private, so use an account that sees only what everyone may. A workspace ID is the first number in a ClickUp URL, and a list ID is the number after `/li/`.
 
 To connect instead, the Marmot instance needs a ClickUp OAuth app, which a workspace owner or admin creates under **Settings**, then **Apps**, with Marmot's redirect URL. ClickUp's OAuth has no scopes: the person connecting picks the workspaces the app may reach, and the app can then read and change everything that person can in them. Marmot exchanges the connection for an access token before every run. Without an app, a connected pipeline fails with a message saying so, and you set a token instead.
 

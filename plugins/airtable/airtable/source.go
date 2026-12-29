@@ -34,7 +34,7 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	// Token is asked for only without a connection: connected, Marmot sets it from the Airtable connection before every run.
-	Token string `json:"token,omitempty" label:"Personal access token" description:"A personal access token from the Airtable builder hub with the schema.bases:read scope and access to the bases to catalog." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"Personal access token" description:"A personal access token from the Airtable builder hub with the schema.bases:read scope and access to the bases to catalog. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to Airtable" stores, through Airtable's OAuth authorization with PKCE at https://airtable.com/oauth2/v1/authorize, asking for schema.bases:read, schema.bases:write when tools are allowed and data.records:read only when the preview is on. It is not a credential: Marmot trades it for an OAuth access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"Airtable connection" description:"Set by Marmot when the pipeline is connected to Airtable." hidden:"true" sensitive:"true"`
 

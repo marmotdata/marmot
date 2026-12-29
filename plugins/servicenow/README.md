@@ -4,7 +4,7 @@ Operational status and incident counts change all the time, so they are left out
 
 ## Before you start
 
-Create an integration user with read access to the CMDB tables, `cmdb_rel_ci` and `kb_knowledge`, such as the `cmdb_read` and `knowledge` roles. Tools need write access to `incident` as well, such as the `itil` role. To sign in with an OAuth client instead of a password, register an OAuth application in the instance with the client credentials grant, bound to the integration user.
+Create an integration user with read access to the CMDB tables, `cmdb_rel_ci` and `kb_knowledge`, such as the `cmdb_read` and `knowledge` roles. Tools need write access to `incident` as well, such as the `itil` role. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may read a knowledge article, so use an account that sees only what everyone may. To sign in with an OAuth client instead of a password, register an OAuth application in the instance with the client credentials grant, bound to the integration user.
 
 ## Naming
 

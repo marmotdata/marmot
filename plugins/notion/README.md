@@ -4,7 +4,7 @@ Pages are linked to the page or database holding them, and a database to the pag
 
 ## Before you start
 
-The plugin sees exactly what the integration has been given: in Notion, a page or database is shared with an integration from its **Connections** menu, and everything under it comes along. **Connect to Notion** asks you to choose the pages to share, and the plugin never sees the refresh token or the app's secret.
+The plugin sees exactly what the integration has been given: in Notion, a page or database is shared with an integration from its **Connections** menu, and everything under it comes along. **Connect to Notion** asks you to choose the pages to share, and the plugin never sees the refresh token or the app's secret. Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at which people a page is shared with, so give the integration only pages everyone may see.
 
 Without a connection, create an [internal integration](https://developers.notion.com/docs/create-a-notion-integration) with the **Read content** capability, share the pages to catalogue with it, and use its secret. Give it **Read user information without email addresses** too to record owners by name; with email addresses, a person without a name is named by their email. Without the user capability the plugin still runs and leaves owners out. Leave *Update* and *Insert content* off.
 

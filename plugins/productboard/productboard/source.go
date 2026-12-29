@@ -38,7 +38,7 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	// Token is asked for only without a connection: connected, Marmot sets it from the Productboard connection before every run.
-	Token string `json:"token,omitempty" label:"Access token" description:"A Productboard public API access token, which a workspace admin creates under Settings, then Integrations. It reads everything in the workspace." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"Access token" description:"A Productboard public API access token, which a workspace admin creates under Settings, then Integrations. It reads everything in the workspace. Everyone who can view assets in Marmot can see what is catalogued, so if only some may see a product, name the others under Products." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to Productboard" stores, through Productboard's OAuth2 authorization at https://app.productboard.com/oauth2/authorize with the entities:read scope, plus entities:write and entities:delete for tools. It is not a credential: Marmot trades it for an access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"Productboard connection" description:"Set by Marmot when the pipeline is connected to Productboard." hidden:"true" sensitive:"true"`
 

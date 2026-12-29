@@ -38,7 +38,7 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	// Token is asked for only without a connection: connected, Marmot sets it from the Figma connection before every run.
-	Token string `json:"token,omitempty" label:"Personal access token" description:"A personal access token from your Figma account settings, with read access to file metadata, library content, projects and dev resources." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"Personal access token" description:"A personal access token from your Figma account settings, with read access to file metadata, library content, projects and dev resources. Everyone who can view assets in Marmot can see what is read with it, so use an account that sees only what everyone may." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to Figma" stores, through Figma's OAuth authorization at https://www.figma.com/oauth. It is not a credential: Marmot trades it for an OAuth access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"Figma connection" description:"Set by Marmot when the pipeline is connected to Figma." hidden:"true" sensitive:"true"`
 

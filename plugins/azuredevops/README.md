@@ -4,6 +4,8 @@ Each project contains what is in it, each repository its pull requests and each 
 
 ## Required permissions
 
+Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may see a project, repository or wiki, so use an account that sees only what everyone may.
+
 Give a personal access token only the scopes you use:
 
 | For | Scope |
