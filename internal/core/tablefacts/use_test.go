@@ -1,0 +1,471 @@
+package tablefacts
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+)
+
+// counting is a source that counts scans, Marmot's own too.
+type counting struct {
+	*database
+	b        *bench
+	counters map[string]int64
+	// marks are what the counters are of, parts how many partitions and others what somebody else scans while Marmot does.
+	marks  map[string]string
+	parts  map[string]int64
+	others map[string]int64
+	// reads is how often the counters were read and unread what goes wrong with that.
+	reads  int
+	unread error
+	// own is how many scans a statement of Marmot's is.
+	own int64
+	// slow are tables whose statements are given up, each after so long.
+	slow map[string]time.Duration
+	// looked are the tables Marmot asked about, in order.
+	looked []string
+}
+
+func (c *counting) TableScans(context.Context, string) (map[string]dataquery.Scanned, error) {
+	if c.off {
+		return nil, dataquery.ErrCheckOff
+	}
+	c.reads++
+	if c.unread != nil {
+		return nil, c.unread
+	}
+	out := map[string]dataquery.Scanned{}
+	for id, n := range c.counters {
+		out[id] = dataquery.Scanned{Count: n, Mark: c.marks[id], Parts: max(c.parts[id], 1)}
+	}
+	return out, nil
+}
+
+func (c *counting) RunCheck(ctx context.Context, source, statement string, most int64, budget *int64, tables ...dataquery.CheckTable) (*dataquery.QueryResult, error) {
+	for _, t := range tables {
+		c.counters[t.AssetID] += c.own + c.others[t.AssetID]
+		c.looked = append(c.looked, t.AssetID)
+		if d := c.slow[t.AssetID]; d > 0 {
+			c.b.now = c.b.now.Add(d)
+			return nil, dataquery.ErrCheckTimeout
+		}
+	}
+	return c.database.RunCheck(ctx, source, statement, most, budget, tables...)
+}
+
+func newCounting(t *testing.T) (*bench, *counting) {
+	t.Helper()
+	b := newBench(t)
+	c := &counting{database: b.source, b: b, counters: map[string]int64{}, marks: map[string]string{}, parts: map[string]int64{}, others: map[string]int64{}, own: 3, slow: map[string]time.Duration{}}
+	b.checker.checks, b.checker.lag = c, 0
+	return b, c
+}
+
+// counted is a table with rows whose source counts its scans. Nobody queries it through Marmot.
+func (c *counting) counted(name string, counter int64) *asset.Asset {
+	c.b.Helper()
+	a := c.b.table(name, "id integer", "status text")
+	c.b.exec("INSERT INTO shop." + name + " SELECT n, 'paid' FROM generate_series(1, 20) n")
+	last := &c.tables[len(c.tables)-1]
+	last.Queries, last.Plugin = 0, "postgresql"
+	c.counters[a.ID] = counter
+	return a
+}
+
+// lots makes many tables at once, called t1, t2 and so on by their assets.
+func (c *counting) lots(many int) {
+	c.b.Helper()
+	// Not all at once, as each takes a lock
+	for from := 1; from <= many; from += 1000 {
+		c.b.exec(fmt.Sprintf(`DO $$ BEGIN FOR n IN %d..%d LOOP EXECUTE format('CREATE UNLOGGED TABLE shop.parts_%%s AS SELECT i AS id, ''paid''::text AS status FROM generate_series(1, 20) i', n); END LOOP; END $$`, from, min(from+999, many)))
+	}
+	c.b.exec(`INSERT INTO assets (id, name, mrn, type, providers, schema, created_by, tags, created_at)
+		SELECT 't' || n, 'parts_' || n, 'mrn://asset/table/postgresql/db.shop.parts_' || n, 'Table', '{PostgreSQL}', $1, 'test', '{}', '2026-12-01' FROM generate_series(1, $2::int) n`, schemaOf("id integer", "status text"), many)
+	for n := range many {
+		name := fmt.Sprintf("parts_%d", n+1)
+		c.tables = append(c.tables, dataquery.CheckTable{AssetID: fmt.Sprintf("t%d", n+1), MRN: "mrn://asset/table/postgresql/db.shop." + name, From: "shop." + name, Plugin: "postgresql"})
+	}
+}
+
+// run is a pipeline run some time after the last, and gives the tables Marmot asked about.
+func (c *counting) run(later time.Duration) map[string]bool {
+	c.b.Helper()
+	c.b.now, c.looked = c.b.now.Add(later), nil
+	c.b.check()
+	out := map[string]bool{}
+	for _, id := range c.looked {
+		out[id] = true
+	}
+	return out
+}
+
+type usedRow struct {
+	counter int64
+	perDay  float64
+	week    *time.Time
+	unsure  bool
+	since   time.Time
+	seen    int64
+}
+
+func (b *bench) uses() map[string]usedRow {
+	b.Helper()
+	rows, err := b.db.Query(context.Background(), "SELECT asset_id, counter, per_day, last_week, unsure, since, seen FROM asset_use")
+	require.NoError(b, err)
+	defer rows.Close()
+	out := map[string]usedRow{}
+	for rows.Next() {
+		var id string
+		var u usedRow
+		require.NoError(b, rows.Scan(&id, &u.counter, &u.perDay, &u.week, &u.unsure, &u.since, &u.seen))
+		out[id] = u
+	}
+	require.NoError(b, rows.Err())
+	return out
+}
+
+const day = 24 * time.Hour
+
+func TestWhatMarmotScansIsNobodysUse(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	busy, idle, backedUp := c.counted("orders", 1000), c.counted("parcels", 0), c.counted("depots", 40)
+	for range 10 {
+		c.run(day)
+		c.counters[busy.ID] += 50
+		c.counters[backedUp.ID]++
+	}
+	uses := b.uses()
+	assert.InDelta(t, 50, uses[busy.ID].perDay, 0.01)
+	assert.Zero(t, uses[idle.ID].perDay, "Marmot looked at it, and nobody else did")
+	assert.InDelta(t, 1, uses[backedUp.ID].perDay, 0.01)
+	assert.Nil(t, uses[backedUp.ID].week, "a backup every night is no use")
+	require.NotNil(t, uses[busy.ID].week)
+	assert.Equal(t, time.Monday, uses[busy.ID].week.Weekday())
+	for id, u := range uses {
+		assert.False(t, u.unsure, id)
+	}
+}
+
+func TestATableUsedAtTheSourceIsMeasuredWeekly(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	busy, idle, queried := c.counted("orders", 0), c.counted("parcels", 0), c.counted("depots", 0)
+	c.tables[2].Queries = 5
+	days := map[string][]int{}
+	for i := range 31 {
+		for id := range c.run(day) {
+			days[id] = append(days[id], i)
+		}
+		c.counters[busy.ID] += 50
+	}
+	assert.Equal(t, []int{0, 7, 14, 21, 28}, days[busy.ID])
+	assert.Equal(t, []int{0, 30}, days[idle.ID])
+	assert.Len(t, days[queried.ID], 31, "as before")
+	assert.Len(t, b.facts(busy), 2)
+}
+
+func TestARunThatAsksNothingReadsNoCounters(t *testing.T) {
+	t.Parallel()
+	_, c := newCounting(t)
+	c.counted("orders", 0)
+	c.run(0)
+	assert.Equal(t, 3, c.reads, "once before and twice after")
+	c.run(time.Hour)
+	assert.Equal(t, 3, c.reads)
+	assert.Empty(t, c.looked)
+	c.run(day)
+	assert.Equal(t, 4, c.reads, "once a day all the same")
+}
+
+func TestAfterAResetTheCounterItselfIsTheUse(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	busy, idle := c.counted("orders", 1000), c.counted("parcels", 1000)
+	c.run(0)
+	c.counters[busy.ID], c.counters[idle.ID] = 30, 0
+	c.run(day)
+	assert.InDelta(t, 30, b.uses()[busy.ID].perDay, 0.01)
+	assert.Zero(t, b.uses()[idle.ID].perDay)
+}
+
+// Marmot was killed, or the source went away, before the counters were read again.
+func TestWithoutTheReadingAfterNothingIsUse(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	a := c.counted("orders", 0)
+	c.answer = func(string) error { c.unread = errors.New("gone"); return nil }
+	c.run(0)
+	require.True(t, b.uses()[a.ID].unsure)
+	c.answer, c.unread = nil, nil
+	c.run(day)
+	assert.Zero(t, b.uses()[a.ID].perDay, "its scans were Marmot's")
+	assert.False(t, b.uses()[a.ID].unsure)
+	c.counters[a.ID] += 20
+	c.run(day)
+	assert.InDelta(t, 20, b.uses()[a.ID].perDay, 0.01)
+}
+
+func TestWithoutCountersTheRunIsAsItWas(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	c.unread = errors.New("no")
+	for i := range 30 {
+		c.counted(fmt.Sprintf("t%02d", i), 0)
+	}
+	assert.Len(t, c.run(0), maxTablesARun)
+	assert.Empty(t, b.uses())
+}
+
+func TestOnlyOpenTablesHaveAUse(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	orders, patients, marked := c.counted("orders", 5), c.counted("patients", 5), c.counted("parcels", 5)
+	b.exec(`UPDATE assets SET tags = '{sensitive}' WHERE id = $1`, marked.ID)
+	c.run(0)
+	uses := b.uses()
+	assert.Contains(t, uses, orders.ID)
+	assert.NotContains(t, uses, patients.ID)
+	assert.NotContains(t, uses, marked.ID)
+
+	b.exec(`UPDATE assets SET tags = '{sensitive}' WHERE id = $1`, orders.ID)
+	c.run(day)
+	assert.Empty(t, b.uses(), "and one that is marked since loses it")
+}
+
+func TestUseGoesWithTheSwitch(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	a := c.counted("orders", 0)
+	c.run(0)
+	require.Len(t, b.uses(), 1)
+	c.off = true
+	c.run(day)
+	assert.Empty(t, b.uses())
+
+	// Off in the middle of a run
+	c.off = false
+	c.answer = func(string) error { c.off = true; return nil }
+	b.exec(`DELETE FROM asset_facts`)
+	c.run(day)
+	require.NotEmpty(t, c.looked)
+	assert.Empty(t, b.uses())
+
+	c.answer, c.off = nil, false
+	c.run(day)
+	require.Len(t, b.uses(), 1)
+	require.NoError(t, b.assets.Delete(context.Background(), a.ID))
+	assert.Empty(t, b.uses(), "nor does it outlive its table")
+}
+
+// The watch of a table goes on through Marmot's own runs and begins anew with whatever breaks it.
+func TestTheWatchOfATable(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	c.own = 1
+	a, still := c.counted("orders", 1000), c.counted("parcels", 0)
+	c.run(0)
+	began := b.uses()[a.ID].since
+	assert.WithinDuration(t, b.now, began, time.Second)
+	for range 40 {
+		c.counters[a.ID] += 2
+		c.run(day)
+	}
+	assert.Equal(t, int64(80), b.uses()[a.ID].seen, "all that others made and none of Marmot's")
+	assert.Equal(t, began, b.uses()[a.ID].since)
+	assert.Zero(t, b.uses()[still.ID].seen, "looked at twice by Marmot, whose scans are known where each statement makes one")
+	assert.Equal(t, began, b.uses()[still.ID].since)
+
+	for name, breaks := range map[string]func(){
+		"a lower figure":     func() { c.counters[a.ID] = 5 },
+		"another mark":       func() { c.marks[a.ID] += "x"; c.counters[a.ID] += 50 },
+		"a run cut off":      func() { b.exec(`UPDATE asset_use SET unsure = true`); c.counters[a.ID] += 50 },
+		"a table not listed": func() { n := c.counters[a.ID]; delete(c.counters, a.ID); c.run(day); c.counters[a.ID] = n + 9 },
+	} {
+		c.counters[a.ID] += 3
+		c.run(day)
+		require.Positive(t, b.uses()[a.ID].seen, name)
+		breaks()
+		c.run(day)
+		u := b.uses()[a.ID]
+		assert.WithinDuration(t, b.now, u.since, time.Second, name)
+		assert.Zero(t, u.seen, name)
+	}
+}
+
+func TestAWatchBrokenWhileMarmotReads(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	a := c.counted("orders", 1000)
+	c.tables[0].Queries = 1
+	c.run(0)
+	c.answer = func(string) error { c.marks[a.ID], c.counters[a.ID] = "reset", 2000; return nil }
+	c.run(day)
+	assert.WithinDuration(t, b.now, b.uses()[a.ID].since, time.Second)
+	assert.Zero(t, b.uses()[a.ID].seen)
+}
+
+// The reading before the first statement failed, and the one after went well.
+func TestWithoutTheReadingBeforeTheWatchBeginsAnew(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	c.own = 1
+	a := c.counted("orders", 1000)
+	c.tables[0].Queries = 1
+	c.run(0)
+	c.counters[a.ID] += 5
+	c.unread = errors.New("no")
+	c.answer = func(string) error { c.unread = nil; return nil }
+	c.run(day)
+	c.answer = nil
+	c.run(day)
+	u := b.uses()[a.ID]
+	assert.WithinDuration(t, b.now, u.since, time.Second)
+	assert.Zero(t, u.seen)
+}
+
+// What others scan while Marmot does is never lost, though some of Marmot's own may be taken for theirs.
+func TestOthersWhoReadBesideMarmotAreSeen(t *testing.T) {
+	t.Parallel()
+	for name, c1 := range map[string]struct{ own, parts, others, least, most int64 }{
+		"one scan a statement":     {1, 1, 1, 1, 1},
+		"nobody else":              {1, 1, 0, 0, 0},
+		"shared out by the source": {3, 1, 1, 1, 3},
+		"partitions":               {4, 4, 1, 1, 5},
+		"a compressed chunk":       {0, 2, 1, 1, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b, c := newCounting(t)
+			a := c.counted("orders", 0)
+			c.own, c.parts[a.ID], c.others[a.ID] = c1.own, c1.parts, c1.others
+			c.run(0)
+			statements := int64(len(c.looked))
+			require.Positive(t, statements)
+			assert.GreaterOrEqual(t, b.uses()[a.ID].seen, c1.least*statements)
+			assert.LessOrEqual(t, b.uses()[a.ID].seen, c1.most*statements)
+		})
+	}
+}
+
+func TestUseIsToldNobody(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	a := c.counted("orders", 0)
+	for range 3 {
+		c.run(day)
+		c.counters[a.ID] += 54321
+	}
+	require.Greater(t, b.uses()[a.ID].perDay, 1000.0)
+	for column, m := range b.facts(a) {
+		assert.NotContains(t, fmt.Sprintf("%+v %s", m, m.Said(maxMeasured)), "54321", column)
+	}
+	got, err := b.assets.Get(context.Background(), a.ID)
+	require.NoError(t, err)
+	assert.NotContains(t, fmt.Sprintf("%+v", got), "54321")
+}
+
+func TestUsedTablesGoFirst(t *testing.T) {
+	t.Parallel()
+	_, c := newCounting(t)
+	c.lots(5000)
+	used := map[string]bool{}
+	for n := range 5000 {
+		id := fmt.Sprintf("t%d", n+1)
+		if c.counters[id] = 1; n%10 == 9 {
+			c.counters[id], used[id] = 1000, true
+		}
+	}
+	reached := map[string]bool{}
+	for i := range 6 {
+		start := time.Now()
+		looked := c.run(day)
+		t.Logf("day %d: %d tables in %s", i+1, len(looked), time.Since(start).Round(time.Millisecond))
+		assert.LessOrEqual(t, len(looked), maxTables)
+		for id := range looked {
+			if used[id] {
+				reached[id] = true
+			}
+		}
+		for id := range used {
+			c.counters[id] += 100
+		}
+	}
+	t.Logf("%d of %d used ones after 6 days", len(reached), len(used))
+	assert.Greater(t, len(reached), len(used)*9/10, "half of 200 a day is 600 in 6 days")
+}
+
+// The bar was set before the first run: a slow table costs 10 seconds and a run has 240, so 300 of them are through in 13 days.
+func TestTablesOfOneLoginKeepNoOtherWaiting(t *testing.T) {
+	t.Parallel()
+	const most = 14
+	for name, bad := range map[string]func(c *counting, id string){
+		"busy":            func(*counting, string) {},
+		"slow and busy":   func(c *counting, id string) { c.slow[id] = 10 * time.Second },
+		"locked and busy": func(c *counting, id string) { c.slow[id] = 20 * time.Second / 2 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b, c := newCounting(t)
+			c.lots(600)
+			theirs := func(id string) bool { return len(id) < 4 || id <= "t300" }
+			for n := range 600 {
+				id := fmt.Sprintf("t%d", n+1)
+				if c.counters[id] = 1; theirs(id) {
+					c.counters[id] = 1_000_000
+					bad(c, id)
+				}
+			}
+			others := map[string]bool{}
+			last := 0
+			for i := range most {
+				begun := b.now.Add(day)
+				for id := range c.run(day) {
+					if !theirs(id) && !others[id] {
+						others[id], last = true, i+1
+					}
+				}
+				b.now = begun
+				for id := range c.counters {
+					if theirs(id) {
+						c.counters[id] += 1_000_000
+					}
+				}
+			}
+			t.Logf("%s: %d of 300 others reached, the last on day %d", name, len(others), last)
+			assert.Len(t, others, 300)
+		})
+	}
+}
+
+// Failed ones say nothing against the rest, and the run goes on.
+func TestTablesInARowThatFailEndNoRun(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	for i := range 12 {
+		c.counted(fmt.Sprintf("a%02d", i), 100)
+	}
+	good := c.counted("orders", 0)
+	c.answer = func(statement string) error {
+		switch {
+		case strings.Contains(statement, "shop.a00"), strings.Contains(statement, "shop.a01"), strings.Contains(statement, "shop.a02"), strings.Contains(statement, "shop.a03"):
+			return dataquery.ErrCheckTimeout
+		case strings.Contains(statement, "shop.a04"), strings.Contains(statement, "shop.a05"), strings.Contains(statement, "shop.a06"), strings.Contains(statement, "shop.a07"):
+			return dataquery.ErrCheckUnplanned
+		case strings.Contains(statement, "shop.a"):
+			return dataquery.ErrCheckFailed
+		}
+		return nil
+	}
+	assert.Len(t, c.run(0), 13)
+	assert.NotEmpty(t, b.facts(good))
+}

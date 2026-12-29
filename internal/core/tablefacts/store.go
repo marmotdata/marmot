@@ -154,6 +154,9 @@ func (s store) forgetSource(ctx context.Context, source string) error {
 	if _, err := s.db.Exec(ctx, `DELETE FROM asset_facts WHERE source = $1 AND kind <> '`+kindRefused+`'`, source); err != nil {
 		return fmt.Errorf("deleting what was measured of a source: %w", err)
 	}
+	if _, err := s.db.Exec(ctx, `DELETE FROM asset_use u USING ingestion_schedules s WHERE s.id = u.schedule_id AND s.name = $1`, source); err != nil {
+		return fmt.Errorf("deleting how much the tables of a source are used: %w", err)
+	}
 	return nil
 }
 

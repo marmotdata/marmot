@@ -60,6 +60,8 @@ type Checker struct {
 	judge   sensitivity.Classifier
 	seen    func(context.Context, []sqlwitness.Table) ([]joinfinder.Seen, error)
 	now     func() time.Time
+	// lag is how long the counters of a source may take to have Marmot's own scans in them.
+	lag time.Duration
 
 	mu      sync.Mutex
 	waiting []string
@@ -69,7 +71,7 @@ type Checker struct {
 }
 
 func NewChecker(db *pgxpool.Pool, checks dataquery.Checks, catalog Catalog, marks Marks, judge sensitivity.Classifier) *Checker {
-	c := &Checker{db: db, store: store{db}, reader: NewReader(db, catalog, marks, judge), checks: checks, catalog: catalog, marks: marks, judge: judge, seen: joinwitness.New(db).JoinsSeen, now: time.Now, wake: make(chan struct{}, 1)}
+	c := &Checker{db: db, store: store{db}, reader: NewReader(db, catalog, marks, judge), checks: checks, catalog: catalog, marks: marks, judge: judge, seen: joinwitness.New(db).JoinsSeen, now: time.Now, lag: maxLag, wake: make(chan struct{}, 1)}
 	c.reader.now = func() time.Time { return c.now() }
 	return c
 }
@@ -176,12 +178,29 @@ func (c *Checker) Check(ctx context.Context, source string) error {
 		return err
 	}
 	asks := &sourceRun{checks: c.checks, source: source, quote: quote, budget: dataquery.CheckBudget}
+	scans, err := c.scanning(run, source, tables)
+	if err != nil {
+		return err
+	}
+	if scans != nil {
+		asks.checks = scans
+	}
 	err = fault.Try(fault.About{"source": source}, "Checking the tables of a source failed", func() error {
-		if err := c.checkAll(run, asks, tables); err != nil {
+		if scans != nil && len(scans.uses.of) > 0 {
+			counts, end := context.WithTimeout(run, maxCountTime)
+			defer end()
+			asks.byUse = true
+			if err := c.checkByUse(counts, asks, scans, tables); err != nil {
+				return err
+			}
+		} else if err := c.checkAll(run, asks, tables); err != nil {
 			return err
 		}
 		return c.findJoins(run, asks, tables)
 	})
+	if scans != nil {
+		scans.close(ctx)
+	}
 	// Switched off meanwhile, it may have been kept after everything else was deleted
 	after, cancelAfter := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancelAfter()
@@ -225,44 +244,25 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 	if err != nil {
 		return err
 	}
-	// failed are the tables whose statements the source refused, which says nothing of them until it answers for another
-	var failed []looked
-	done, unkept := 0, 0
+	r := &round{}
 	// Those that may not be read leave their places to others
 	var open []candidate
 	for _, t := range tables {
 		if len(open) == maxTables || ctx.Err() != nil {
 			break
 		}
-		if t.RowCount != nil && *t.RowCount > maxTableRows {
-			continue
-		}
-		a, err := c.catalog.Get(ctx, t.AssetID)
-		if errors.Is(err, asset.ErrAssetNotFound) {
-			continue
-		}
+		o, err := c.candidate(ctx, run, t)
 		if err != nil {
-			return fmt.Errorf("reading a table to check: %w", err)
-		}
-		// One table that Marmot breaks on leaves the others theirs
-		err = fault.Try(fault.About{"source": run.source, "table": t.MRN}, "Reading what is known of a table failed", func() error {
-			about, err := c.reader.describe(ctx, a)
-			if err != nil {
-				return err
-			}
-			if columns := measurable(a, about); len(columns) > 0 {
-				open = append(open, candidate{CheckTable: t, columns: columns, floor: floorOf(about), about: about})
-			}
-			return nil
-		})
-		if err != nil && !errors.Is(err, fault.Err) {
 			return err
+		}
+		if o != nil {
+			open = append(open, *o)
 		}
 	}
 	// The one looked at longest ago goes first and among those never looked at the most used, so that each has its turn and none that fails is in the way of the rest
 	slices.SortStableFunc(open, func(a, b candidate) int { return looks[a.AssetID].at.Compare(looks[b.AssetID].at) })
 	for _, t := range open {
-		if done == maxTablesARun || len(failed) == maxFailures || ctx.Err() != nil {
+		if r.done == maxTablesARun || len(r.failed) == maxFailures || ctx.Err() != nil {
 			break
 		}
 		before, seen := looks[t.AssetID]
@@ -273,56 +273,100 @@ func (c *Checker) checkAll(ctx context.Context, run *sourceRun, tables []dataque
 		if seen && c.now().Sub(before.at) < again {
 			continue
 		}
-		var l looked
-		err := fault.Try(fault.About{"source": run.source, "table": t.MRN}, "Measuring a table failed", func() (err error) {
-			l, err = c.look(ctx, run, t, before, seen)
+		if end, err := c.measure(ctx, run, r, t, before, seen); end || err != nil {
 			return err
-		})
-		if errors.Is(err, fault.Err) {
-			// What was known of its columns stays, and it has its turn after the others
-			l, err = looked{table: t.AssetID, counted: before.counted}, nil
-			l.counted.Why, l.counted.Settled = brokeInMarmot, false
-		}
-		if err != nil {
-			return err
-		}
-		if l.stop && l.untouched {
-			return nil
-		}
-		if l.untouched && !l.later {
-			continue
-		}
-		done++
-		if l.later {
-			continue
-		}
-		// What was measured is kept also when the time of the run is over
-		if err := c.keep(ctx, run.source, t.AssetID, l.counted.Why == "", append(l.facts, l.fact(c.now()))...); err != nil {
-			log.Warn().Err(err).Str("source", run.source).Str("table", t.MRN).Msg("Could not keep what was measured of a table")
-			// It is not the first to be read the next time, which may go better
-			l.counted.Why = whyNotKept
-			if err := c.keep(ctx, run.source, t.AssetID, false, l.fact(c.now())); err != nil {
-				if unkept++; unkept == maxFailures {
-					return fmt.Errorf("keeping what was measured of tables: %w", err)
-				}
-			}
-		}
-		switch {
-		case l.stop:
-			return nil
-		case l.refused:
-			failed = append(failed, l)
-		case l.answered:
-			for _, f := range failed {
-				f.counted.Settled = true
-				if err := c.keep(ctx, run.source, f.table, false, f.fact(c.now())); err != nil {
-					return fmt.Errorf("keeping that a table could not be measured: %w", err)
-				}
-			}
-			failed = nil
 		}
 	}
 	return nil
+}
+
+// round is what came of the tables of a run so far.
+type round struct {
+	// failed are the tables whose statements the source refused, which says nothing of them until it answers for another
+	failed       []looked
+	done, unkept int
+}
+
+// candidate reads what is known of a table, or gives nil for one that is not to be measured.
+func (c *Checker) candidate(ctx context.Context, run *sourceRun, t dataquery.CheckTable) (o *candidate, err error) {
+	if t.RowCount != nil && *t.RowCount > maxTableRows {
+		return nil, nil
+	}
+	a, err := c.catalog.Get(ctx, t.AssetID)
+	if errors.Is(err, asset.ErrAssetNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading a table to check: %w", err)
+	}
+	// One table that Marmot breaks on leaves the others theirs
+	err = fault.Try(fault.About{"source": run.source, "table": t.MRN}, "Reading what is known of a table failed", func() error {
+		about, err := c.reader.describe(ctx, a)
+		if err != nil {
+			return err
+		}
+		if columns := measurable(a, about); len(columns) > 0 {
+			o = &candidate{CheckTable: t, columns: columns, floor: floorOf(about), about: about}
+		}
+		return nil
+	})
+	if errors.Is(err, fault.Err) {
+		return nil, nil
+	}
+	return o, err
+}
+
+// measure looks at one table and keeps what came of it. It reports whether the source is to be left alone.
+func (c *Checker) measure(ctx context.Context, run *sourceRun, r *round, t candidate, before fact, seen bool) (end bool, err error) {
+	var l looked
+	err = fault.Try(fault.About{"source": run.source, "table": t.MRN}, "Measuring a table failed", func() (err error) {
+		l, err = c.look(ctx, run, t, before, seen)
+		return err
+	})
+	if errors.Is(err, fault.Err) {
+		// What was known of its columns stays, and it has its turn after the others
+		l, err = looked{table: t.AssetID, counted: before.counted}, nil
+		l.counted.Why, l.counted.Settled = brokeInMarmot, false
+	}
+	if err != nil {
+		return false, err
+	}
+	if l.stop && l.untouched {
+		return true, nil
+	}
+	if l.untouched && !l.later {
+		return false, nil
+	}
+	r.done++
+	if l.later {
+		return false, nil
+	}
+	// What was measured is kept also when the time of the run is over
+	if err := c.keep(ctx, run.source, t.AssetID, l.counted.Why == "", append(l.facts, l.fact(c.now()))...); err != nil {
+		log.Warn().Err(err).Str("source", run.source).Str("table", t.MRN).Msg("Could not keep what was measured of a table")
+		// It is not the first to be read the next time, which may go better
+		l.counted.Why = whyNotKept
+		if err := c.keep(ctx, run.source, t.AssetID, false, l.fact(c.now())); err != nil {
+			if r.unkept++; r.unkept == maxFailures {
+				return false, fmt.Errorf("keeping what was measured of tables: %w", err)
+			}
+		}
+	}
+	switch {
+	case l.stop:
+		return true, nil
+	case l.refused:
+		r.failed = append(r.failed, l)
+	case l.answered:
+		for _, f := range r.failed {
+			f.counted.Settled = true
+			if err := c.keep(ctx, run.source, f.table, false, f.fact(c.now())); err != nil {
+				return false, fmt.Errorf("keeping that a table could not be measured: %w", err)
+			}
+		}
+		r.failed = nil
+	}
+	return false, nil
 }
 
 func (c *Checker) keep(ctx context.Context, source, assetID string, all bool, facts ...fact) error {
@@ -350,6 +394,8 @@ type looked struct {
 	counted counted
 	// untouched means nothing was asked of the source, answered that it gave a result, refused that it reported an error, later that it has to wait for another run and stop that the source is to be left alone.
 	untouched, answered, refused, later, stop bool
+	// ended means that nothing more is asked of the table.
+	ended bool
 	// notRun means the last statement was not one that may be run.
 	notRun bool
 	// busy means that somebody is changing the table, so that it is left as it was for the next run.
@@ -385,7 +431,12 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 	mayCount := func(cols ...asset.SchemaColumn) bool {
 		return c.judge.Classify(ctx, origin(counting(cols))).Class == sensitivity.Clean
 	}
-	asked := false
+	asked, asking := false, ctx
+	if run.byUse {
+		var end context.CancelFunc
+		asking, end = context.WithTimeout(ctx, maxTableTime)
+		defer end()
+	}
 	// ask runs a statement when the gate takes its result for harmless, and turns what went wrong into what is known of the table
 	ask := func(statement string, results []string, most int64) (*dataquery.QueryResult, bool, error) {
 		if c.judge.Classify(ctx, origin(statement, results)).Class != sensitivity.Clean {
@@ -393,7 +444,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 			return nil, false, nil
 		}
 		asked = true
-		res, err := c.checks.RunCheck(ctx, run.source, statement, most, &run.budget, t.CheckTable)
+		res, err := run.checks.RunCheck(asking, run.source, statement, most, &run.budget, t.CheckTable)
 		switch {
 		case err == nil:
 			l.answered = true
@@ -406,10 +457,10 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 			l.untouched, l.busy = true, true
 			return nil, false, nil
 		case errors.Is(err, dataquery.ErrCheckUnplanned):
-			l.counted.Why, l.stop = "the source did not answer in time", true
-		case errors.Is(err, dataquery.ErrCheckTimeout):
+			l.counted.Why, l.ended, l.stop = "the source did not answer in time", true, !run.byUse
+		case errors.Is(err, dataquery.ErrCheckTimeout), asking.Err() != nil:
 			// One slow table is enough for one run
-			l.counted.Why, l.counted.Settled, l.stop = whySlow, true, true
+			l.counted.Why, l.counted.Settled, l.ended, l.stop = whySlow, true, true, !run.byUse
 		case errors.Is(err, dataquery.ErrCheckRefused):
 			// A partition made since the last pipeline run is not in the catalogue yet
 			l.counted.Why, l.counted.Settled, l.notRun = "not run", len(t.Partitions) == 0, true
@@ -496,7 +547,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 				return l, nil
 			}
 			// What was counted stands
-			settled, late, end := l.counted.Settled, l.later, l.stop || l.later
+			settled, late, end := l.counted.Settled, l.later, l.stop || l.ended || l.later
 			l.counted, l.refused, l.untouched, l.later = counted, false, false, false
 			if settled {
 				skip(col.Name)
@@ -534,6 +585,8 @@ type sourceRun struct {
 	source string
 	quote  func(string) string
 	budget int64
+	// byUse is set where the source tells how much each table is used. One that is slow then ends no run, and each has a time of its own.
+	byUse bool
 }
 
 // fingerprint stands for the columns of a table and their types.
