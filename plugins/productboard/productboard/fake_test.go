@@ -69,8 +69,10 @@ type fake struct {
 	entities map[string]map[string]any
 	statuses []map[string]any
 	jira     map[string][]map[string]any
-	nextID   int
-	clock    time.Time
+	// notOffered are the entity types the workspace doesn't have.
+	notOffered []string
+	nextID     int
+	clock      time.Time
 }
 
 func entityJSON(id, typ, name string, fields map[string]any, parent string, links ...string) map[string]any {
@@ -161,7 +163,7 @@ func (f *fake) configurations() []any {
 	}
 	status := field("status", "Status")
 	timeframe := field("timeframe", "Timeframe")
-	return []any{
+	return slices.DeleteFunc([]any{
 		map[string]any{"type": "product", "fields": std(field(idUnit, "Business unit"))},
 		map[string]any{"type": "component", "fields": std()},
 		map[string]any{"type": "feature", "fields": std(status, timeframe, field(idEffort, "Effort"))},
@@ -171,7 +173,7 @@ func (f *fake) configurations() []any {
 		map[string]any{"type": "releaseGroup", "fields": std()},
 		map[string]any{"type": "release", "fields": std(status, timeframe)},
 		map[string]any{"type": "note", "fields": std()},
-	}
+	}, func(c any) bool { return slices.Contains(f.notOffered, c.(map[string]any)["type"].(string)) })
 }
 
 func (f *fake) writeJSON(w http.ResponseWriter, code int, v any) {

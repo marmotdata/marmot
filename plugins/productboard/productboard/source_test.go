@@ -3,6 +3,7 @@ package productboard
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -159,6 +160,43 @@ func TestDiscoverOptions(t *testing.T) {
 	for _, e := range edges(res) {
 		assert.NotContains(t, e, "REFERENCES", "links only to catalogued entities")
 	}
+}
+
+func TestWhatIsMissingWasReadUnlessNamed(t *testing.T) {
+	assert.Contains(t, Meta().Features, "Unread Parts")
+	f := newFake(t)
+	cfg := pluginsdk.RawConfig{"token": testToken}
+	// The only feature of a component is deleted: the component is sent empty, and nothing counts as unread.
+	f.order = slices.DeleteFunc(f.order, func(id string) bool { return id == idVelocity })
+	delete(f.entities, idVelocity)
+	res, err := f.source().Discover(context.Background(), cfg)
+	require.NoError(t, err)
+	assert.Contains(t, byMRN(res), mrnOf("component", idFraud))
+	assert.NotContains(t, byMRN(res), mrnOf("feature", idVelocity))
+	assert.Empty(t, res.NotRead)
+
+	for name, c := range map[string]struct{ notOffered, unread []string }{
+		"objectives":  {[]string{"objective", "keyResult"}, []string{objectiveType, keyResultType}},
+		"subfeatures": {[]string{"subfeature"}, nil},
+		"features":    {[]string{"feature", "subfeature"}, []string{featureType}},
+	} {
+		res, err := newFakeWithout(t, c.notOffered...).source().Discover(context.Background(), cfg)
+		require.NoError(t, err, name)
+		var unread []string
+		for _, p := range res.NotRead {
+			unread = append(unread, p.Type)
+		}
+		assert.Equal(t, c.unread, unread, name)
+	}
+	res, err = newFakeWithout(t, "objective").source().Discover(context.Background(), pluginsdk.RawConfig{"token": testToken, "include_objectives": false})
+	require.NoError(t, err)
+	assert.Empty(t, res.NotRead, "what the pipeline doesn't ask for is not unread")
+}
+
+func newFakeWithout(t *testing.T, types ...string) *fake {
+	f := newFake(t)
+	f.notOffered = types
+	return f
 }
 
 func TestDiscoverProductFilter(t *testing.T) {

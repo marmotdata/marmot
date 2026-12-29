@@ -66,6 +66,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		wanted = slices.DeleteFunc(slices.Clone(wanted), func(f string) bool { return f == "description" })
 	}
 	b := newBuilder(config, configs)
+	b.result.NotRead = notOffered(configs, typesToRead(config))
 	for _, t := range typesToRead(config) {
 		cfg, ok := configs[t]
 		if !ok {
@@ -100,6 +101,22 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		Int("documentation", len(b.result.Documentation)).
 		Msg("Productboard discovery completed")
 	return b.result, nil
+}
+
+// notOffered names the asset types Productboard says nothing of, which earlier runs may have found. Subfeatures are features too, so those count as offered when either is.
+func notOffered(configs map[string]*configuration, types []string) []pluginsdk.NotRead {
+	offered := map[string]bool{}
+	for _, t := range types {
+		offered[assetTypes[t]] = offered[assetTypes[t]] || configs[t] != nil
+	}
+	var out []pluginsdk.NotRead
+	for _, t := range types {
+		if assetType := assetTypes[t]; !offered[assetType] {
+			offered[assetType] = true
+			out = append(out, pluginsdk.NotRead{Type: assetType, Reason: "Productboard doesn't offer " + strings.ToLower(assetType) + "s to this token. The workspace's plan may have changed."})
+		}
+	}
+	return out
 }
 
 // builder turns what was read into assets, edges and documentation.
