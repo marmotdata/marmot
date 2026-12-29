@@ -341,7 +341,7 @@ func (h *Handler) renewRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Batch create assets
-// @Description Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, and only until the run has ended.
+// @Description Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
 // @Tags runs
 // @Accept json
 // @Produce json
@@ -576,6 +576,12 @@ func (h *Handler) getRunEntities(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		respondRunError(w, r, "Failed to list run entities", err)
 		return
+	}
+	if !common.HasPermission(r.Context(), "ingestion", "manage") {
+		if err := h.runService.HideRemoved(r.Context(), entities); err != nil {
+			respondRunError(w, r, "Failed to list run entities", err)
+			return
+		}
 	}
 
 	response := RunEntitiesResponse{

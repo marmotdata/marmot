@@ -1316,6 +1316,13 @@ func (h *Handler) getJobRunEntities(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusInternalServerError, "Failed to list run entities")
 		return
 	}
+	if !common.HasPermission(r.Context(), "ingestion", "manage") {
+		if err := h.runService.HideRemoved(r.Context(), entities); err != nil {
+			log.Error().Err(err).Msg("Failed to look for what a run changed")
+			common.RespondError(w, http.StatusInternalServerError, "Failed to list run entities")
+			return
+		}
+	}
 
 	common.RespondJSON(w, http.StatusOK, map[string]interface{}{
 		"entities": entities,

@@ -14117,73 +14117,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/pipeline-tools/check": {
-            "post": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    },
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Say whether the person asking could switch on tools for a pipeline with these settings, and why not. Nothing is started or stored.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "pipeline-tools"
-                ],
-                "summary": "Check whether a new pipeline can have tools",
-                "operationId": "checkPipelineTools",
-                "parameters": [
-                    {
-                        "description": "The plugin and its settings",
-                        "name": "pipeline",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/CheckPipelineToolsRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/AllowedOption"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/CodedError"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "$ref": "#/definitions/CodedError"
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/pipeline-tools/{pipeline}": {
             "get": {
                 "security": [
@@ -18322,7 +18255,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect. When no name matches the search, at most five that are spelt like it are given instead, each with alike set.",
+                "description": "Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect.",
                 "produces": [
                     "application/json"
                 ],
@@ -18952,7 +18885,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, and only until the run has ended.",
+                "description": "Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, for the pipeline and source it was started for.",
                 "consumes": [
                     "application/json"
                 ],
@@ -18984,18 +18917,6 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Somebody else started the run",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "The run has ended",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -19042,7 +18963,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Complete a run with results. Only whoever started the run can complete it, with any key of the same account.",
+                "description": "Complete a run with results",
                 "consumes": [
                     "application/json"
                 ],
@@ -19074,24 +18995,6 @@ const docTemplate = `{
                                 "type": "string"
                             }
                         }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Somebody else started the run",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
-                        }
                     }
                 }
             }
@@ -19106,7 +19009,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. Only whoever started the run can, with any key of the same account. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.",
+                "description": "Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.",
                 "consumes": [
                     "application/json"
                 ],
@@ -19137,12 +19040,6 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
-                        }
-                    },
-                    "403": {
-                        "description": "Somebody else started the run",
-                        "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "404": {
@@ -19391,16 +19288,6 @@ const docTemplate = `{
                         "default": 0,
                         "description": "Offset",
                         "name": "offset",
-                        "in": "query"
-                    },
-                    {
-                        "enum": [
-                            "results",
-                            "counts"
-                        ],
-                        "type": "string",
-                        "description": "Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both",
-                        "name": "part",
                         "in": "query"
                     }
                 ],
@@ -27602,23 +27489,6 @@ const docTemplate = `{
                 }
             }
         },
-        "AssistantHeldModel": {
-            "type": "object",
-            "properties": {
-                "location": {
-                    "description": "Location is where it runs, as someone declared it, and empty when nobody has.",
-                    "type": "string",
-                    "enum": [
-                        "local",
-                        "private",
-                        "external"
-                    ]
-                },
-                "name": {
-                    "type": "string"
-                }
-            }
-        },
         "AssistantMessage": {
             "type": "object",
             "properties": {
@@ -27764,14 +27634,6 @@ const docTemplate = `{
         "AssistantStatus": {
             "type": "object",
             "properties": {
-                "agents_held": {
-                    "description": "AgentsHeld is the model agents run on by default, when it is one of them.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/AssistantHeldModel"
-                        }
-                    ]
-                },
                 "available": {
                     "description": "Available is false when no message can be answered, and Reason says why: no_model when no language model is connected, no_default when some are but none is chosen for chat, otherwise unavailable.",
                     "type": "boolean"
@@ -27781,15 +27643,6 @@ const docTemplate = `{
                 },
                 "limit_reached": {
                     "type": "boolean"
-                },
-                "location": {
-                    "description": "Location is where the model that answers runs, as someone declared it, and empty when nobody has.",
-                    "type": "string",
-                    "enum": [
-                        "local",
-                        "private",
-                        "external"
-                    ]
                 },
                 "model": {
                     "description": "Model and Connection name the model that answers and the connection it comes from, empty when there is none.",
@@ -27803,21 +27656,6 @@ const docTemplate = `{
                 },
                 "tokens_this_month": {
                     "type": "integer"
-                },
-                "tool_results_fixed": {
-                    "description": "ToolResultsFixed is set when Marmot's configuration says which models may be sent that, so nobody can allow it here.",
-                    "type": "boolean"
-                },
-                "tool_results_held": {
-                    "description": "ToolResultsHeld is set when the model that answers may not be sent what tools return, and no other takes over, so an answer that needs it stops.",
-                    "type": "boolean"
-                },
-                "tool_results_held_from": {
-                    "description": "ToolResultsHeldFrom are the ids of all model connections that may not be sent it, for an agent that runs on one of them.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
                 },
                 "turns_per_day": {
                     "type": "integer"
@@ -28650,22 +28488,6 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/ChatWorkspace"
                     }
-                }
-            }
-        },
-        "CheckPipelineToolsRequest": {
-            "type": "object",
-            "required": [
-                "plugin_id"
-            ],
-            "properties": {
-                "config": {
-                    "description": "Config is the plugin's settings. Which secrets are filled in is all that counts of them, so send any other text in place of each.",
-                    "type": "object",
-                    "additionalProperties": {}
-                },
-                "plugin_id": {
-                    "type": "string"
                 }
             }
         },
@@ -36104,22 +35926,10 @@ const docTemplate = `{
         "QuerySourceTable": {
             "type": "object",
             "properties": {
-                "alike": {
-                    "description": "Alike is set when nothing matches the search and this table's name is only spelt like it.",
-                    "type": "boolean"
-                },
                 "asset_id": {
                     "type": "string"
                 },
-                "bare": {
-                    "description": "Bare is set for the table a query reads when it gives this name without a schema or database, where the source's settings tell. Of several tables with one name, at most one has it.",
-                    "type": "boolean"
-                },
                 "description": {
-                    "type": "string"
-                },
-                "in": {
-                    "description": "In is the schema that a query may leave out or write whatever the catalog has, such as main in SQLite.",
                     "type": "string"
                 },
                 "mrn": {
@@ -37538,10 +37348,6 @@ const docTemplate = `{
                 "triggers"
             ],
             "properties": {
-                "reads_only": {
-                    "description": "ReadsOnly refuses the request when it would switch on a tool that makes changes, or switch on or change a trigger. What is on already may be sent back.",
-                    "type": "boolean"
-                },
                 "tools": {
                     "description": "Tools are the names of the tools that are on.",
                     "type": "array",
