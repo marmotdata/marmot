@@ -301,9 +301,15 @@ func (c *Checker) checkByUse(ctx context.Context, run *sourceRun, scans *scanned
 			used = append(used, w)
 		}
 	}
-	// Tables of one day keep the order of their worth
+	// Of one day those never looked at go first, and the rest keep the order of their worth
 	slices.SortStableFunc(oldest, func(a, b turn) int {
-		return a.waits.Truncate(24 * time.Hour).Compare(b.waits.Truncate(24 * time.Hour))
+		if c := a.waits.Truncate(24 * time.Hour).Compare(b.waits.Truncate(24 * time.Hour)); c != 0 || a.seen == b.seen {
+			return c
+		}
+		if a.seen {
+			return 1
+		}
+		return -1
 	})
 	slices.SortStableFunc(used, func(a, b turn) int {
 		switch {

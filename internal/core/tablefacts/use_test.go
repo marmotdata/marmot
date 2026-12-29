@@ -29,6 +29,8 @@ type counting struct {
 	own int64
 	// slow are tables whose statements are given up, each after so long.
 	slow map[string]time.Duration
+	// unplanned makes them give up before the statement runs, so that they are tried again the next day.
+	unplanned bool
 	// looked are the tables Marmot asked about, in order.
 	looked []string
 }
@@ -54,6 +56,9 @@ func (c *counting) RunCheck(ctx context.Context, source, statement string, most 
 		c.looked = append(c.looked, t.AssetID)
 		if d := c.slow[t.AssetID]; d > 0 {
 			c.b.now = c.b.now.Add(d)
+			if c.unplanned {
+				return nil, dataquery.ErrCheckUnplanned
+			}
 			return nil, dataquery.ErrCheckTimeout
 		}
 	}
@@ -452,6 +457,30 @@ func TestTablesOfOneLoginKeepNoOtherWaiting(t *testing.T) {
 			assert.Len(t, others, 300)
 		})
 	}
+}
+
+// Tables catalogued on the day the first ones were tried in vain have their turn before those are tried again.
+func TestTablesNeverLookedAtGoBeforeThoseOfTheSameDay(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	c.lots(80)
+	b.exec(`UPDATE assets SET created_at = $1`, b.now)
+	for n := range 80 {
+		id := fmt.Sprintf("t%d", n+1)
+		if c.counters[id] = 1; n < 40 {
+			c.counters[id], c.slow[id] = 1000, 10*time.Second
+		}
+	}
+	c.unplanned = true
+	reached := map[string]bool{}
+	for range 2 {
+		begun := b.now
+		for id := range c.run(time.Minute) {
+			reached[id] = true
+		}
+		b.now = begun.Add(21 * time.Hour)
+	}
+	assert.Len(t, reached, 80)
 }
 
 // Failed ones say nothing against the rest, and the run goes on.
