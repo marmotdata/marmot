@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"time"
@@ -36,11 +37,10 @@ type use struct {
 	counter int64
 	// perDay is how many scans there are a day of late.
 	perDay float64
-	// lastWeek is the Monday of the last week it was a used one, or nil.
-	lastWeek *time.Time
-	// since is when the watch began that nothing broke, and seen how many scans others made from then on. It may be more than there were and never less: see close.
-	since time.Time
-	seen  int64
+	// since is when the watch began that nothing broke, seen how many scans others made from then on, and lastRead the first day of the month of the last of them. A scan counts for the month it was read in, up to a run late.
+	since    time.Time
+	seen     int64
+	lastRead *time.Time
 	// mark is what the counter is of.
 	mark string
 }
@@ -55,38 +55,47 @@ type uses struct {
 	first bool
 }
 
-// next is what the counters say now of some open tables. What they rose by since Marmot last read them is how much others used the tables. A lower one began anew.
-func (u uses) next(open []string, counters map[string]dataquery.Scanned, now time.Time) uses {
+// next is what the counters say now of some tables. What they rose by since Marmot last read them is how much others used the tables. A lower one began anew.
+//
+// scans are the tables Marmot scanned itself meanwhile and how often at least. How often it was exactly cannot be told, as a source may share one statement out over several scans. So the rise says nothing of how much such a table is used, and all of it above that least counts as seen: no scan of others is lost, and some of Marmot's may be taken for theirs.
+func (u uses) next(tables []string, counters map[string]dataquery.Scanned, scans map[string]int64, now time.Time) uses {
 	out := uses{of: map[string]use{}, at: now, first: len(u.of) == 0}
-	gone := max(now.Sub(u.at), 0)
+	gone := max(now.Sub(u.at), time.Second)
 	keep := math.Exp2(-float64(gone) / float64(halfLife))
-	days := max(float64(gone)/float64(24*time.Hour), 1)
-	for _, id := range open {
+	days := float64(gone) / float64(24*time.Hour)
+	for _, id := range tables {
 		is, counted := counters[id]
-		counter := is.Count
 		if !counted {
 			continue
 		}
 		before, known := u.of[id]
-		next := use{counter: counter, perDay: before.perDay, lastWeek: before.lastWeek, since: now, mark: is.Mark}
-		if known && !u.unsure {
-			rose := counter - before.counter
-			if rose >= 0 && is.Mark == before.mark {
-				next.since, next.seen = before.since, before.seen+rose
+		next := use{counter: is.Count, perDay: before.perDay, since: now, mark: is.Mark}
+		if !known || u.unsure {
+			out.of[id] = next
+			continue
+		}
+		rose, least := is.Count-before.counter, int64(0)
+		own, scanned := scans[id]
+		if is.Parts == 1 {
+			// A partition may have been left out, and reads of a compressed chunk are not in the count
+			least = own
+		}
+		if rose >= 0 && is.Mark == before.mark {
+			next.since, next.seen, next.lastRead = before.since, before.seen, before.lastRead
+			if others := rose - least; others > 0 {
+				month := time.Date(now.UTC().Year(), now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
+				next.seen, next.lastRead = before.seen+others, &month
 			}
-			if rose < 0 {
-				rose = counter
-			}
-			rate := float64(rose) / days
-			if before.perDay == 0 {
-				next.perDay = rate
-			} else {
-				next.perDay = before.perDay*keep + float64(rose)/max(float64(gone)/float64(24*time.Hour), 1e-6)*(1-keep)
-			}
-			if rose > 0 && next.perDay >= usedADay {
-				monday := now.UTC().AddDate(0, 0, -(int(now.UTC().Weekday())+6)%7).Truncate(24 * time.Hour)
-				next.lastWeek = &monday
-			}
+		}
+		if rose < 0 {
+			rose = is.Count
+		}
+		switch {
+		case scanned:
+		case before.perDay == 0:
+			next.perDay = float64(rose) / max(days, 1)
+		default:
+			next.perDay = before.perDay*keep + float64(rose)/days*(1-keep)
 		}
 		out.of[id] = next
 	}
@@ -102,7 +111,7 @@ type scanned struct {
 	uses    uses
 	// read means that this run tried to read the counters, opened that it could, and asked that a statement followed.
 	read, opened, asked bool
-	// own is how often each table was scanned by Marmot in this run at least.
+	// own are the tables Marmot scanned in this run, and how often at least.
 	own map[string]int64
 }
 
@@ -127,9 +136,13 @@ func (s *scanned) RunCheck(ctx context.Context, source, statement string, maxRow
 		return nil, err
 	}
 	res, err := s.Checks.RunCheck(ctx, source, statement, maxRows, budget, tables...)
-	if err == nil && len(tables) == 1 {
-		// Of two tables that are joined one may not have been scanned at all
-		s.own[tables[0].AssetID]++
+	for _, t := range tables {
+		least := int64(0)
+		if err == nil && len(tables) == 1 {
+			// Of two tables that are joined one may not have been scanned at all, and one that failed perhaps neither
+			least = 1
+		}
+		s.own[t.AssetID] += least
 	}
 	return res, err
 }
@@ -150,7 +163,7 @@ func (s *scanned) open(ctx context.Context) bool {
 		if err != nil {
 			return err
 		}
-		next := s.uses.next(open, counters, s.checker.now())
+		next := s.uses.next(open, counters, nil, s.checker.now())
 		if err := s.checker.store.saveUses(ctx, s.source, next); err != nil {
 			return err
 		}
@@ -163,11 +176,9 @@ func (s *scanned) open(ctx context.Context) bool {
 	return err == nil
 }
 
-// close reads the counters after the last statement, once they have Marmot's own scans in them. Without it the next reading counts nothing as use.
-//
-// What rose since the first statement is Marmot's or somebody else's. A statement of Marmot's on one table scans it once at least and more often where the source shares the work out, so that all above once counts as seen. No scan of others is lost by that, and some of Marmot's may be taken for theirs.
+// close reads the counters after the last statement, once they have Marmot's own scans in them. What others read meanwhile counts, such as a job that runs every night beside the pipeline. Without it the next reading counts nothing as use.
 func (s *scanned) close(ctx context.Context) {
-	if !s.asked || len(s.uses.of) == 0 {
+	if !s.asked || !s.opened {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
@@ -186,7 +197,7 @@ func (s *scanned) close(ctx context.Context) {
 		if err != nil {
 			return err
 		}
-		return s.checker.store.saveCounters(ctx, s.source, counters, s.own, s.opened, s.checker.now())
+		return s.checker.store.saveUses(ctx, s.source, s.uses.next(slices.Collect(maps.Keys(s.uses.of)), counters, s.own, s.checker.now()))
 	})
 	if err != nil {
 		sayUnread(ctx, s.source, err)
@@ -380,13 +391,13 @@ func (s store) catalogued(ctx context.Context, assetIDs []string) (map[string]ti
 // uses is what was last read of a source.
 func (s store) uses(ctx context.Context, source string) (uses, error) {
 	out := uses{of: map[string]use{}}
-	rows, err := s.db.Query(ctx, `SELECT u.asset_id, u.counter, u.per_day, u.last_week, u.read_at, u.unsure, u.since, u.seen, u.mark FROM asset_use u JOIN ingestion_schedules s ON s.id = u.schedule_id WHERE s.name = $1`, source)
+	rows, err := s.db.Query(ctx, `SELECT u.asset_id, u.counter, u.per_day, u.last_read, u.read_at, u.unsure, u.since, u.seen, u.mark FROM asset_use u JOIN ingestion_schedules s ON s.id = u.schedule_id WHERE s.name = $1`, source)
 	if err != nil {
 		return out, fmt.Errorf("reading how much tables are used: %w", err)
 	}
 	var id string
 	var u use
-	_, err = pgx.ForEachRow(rows, []any{&id, &u.counter, &u.perDay, &u.lastWeek, &out.at, &out.unsure, &u.since, &u.seen, &u.mark}, func() error { out.of[id] = u; return nil })
+	_, err = pgx.ForEachRow(rows, []any{&id, &u.counter, &u.perDay, &u.lastRead, &out.at, &out.unsure, &u.since, &u.seen, &u.mark}, func() error { out.of[id] = u; return nil })
 	return out, err
 }
 
@@ -395,12 +406,12 @@ func (s store) saveUses(ctx context.Context, source string, u uses) error {
 	var ids []string
 	var counters []int64
 	var perDay []float64
-	var weeks []*time.Time
+	var months []*time.Time
 	var since []time.Time
 	var seen []int64
 	var marks []string
 	for id, is := range u.of {
-		ids, counters, perDay, weeks = append(ids, id), append(counters, is.counter), append(perDay, is.perDay), append(weeks, is.lastWeek)
+		ids, counters, perDay, months = append(ids, id), append(counters, is.counter), append(perDay, is.perDay), append(months, is.lastRead)
 		since, seen, marks = append(since, is.since), append(seen, is.seen), append(marks, is.mark)
 	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
@@ -408,10 +419,10 @@ func (s store) saveUses(ctx context.Context, source string, u uses) error {
 			return err
 		}
 		_, err := tx.Exec(ctx, `
-			INSERT INTO asset_use (schedule_id, asset_id, counter, per_day, last_week, read_at, since, seen, mark)
-			SELECT s.id, a.id, n.counter, n.per_day, n.last_week, $6, n.since, n.seen, n.mark
-			FROM unnest($2::text[], $3::bigint[], $4::float8[], $5::date[], $7::timestamptz[], $8::bigint[], $9::text[]) n(id, counter, per_day, last_week, since, seen, mark) JOIN assets a ON a.id = n.id JOIN ingestion_schedules s ON s.name = $1`,
-			source, ids, counters, perDay, weeks, u.at, since, seen, marks)
+			INSERT INTO asset_use (schedule_id, asset_id, counter, per_day, last_read, read_at, since, seen, mark)
+			SELECT s.id, a.id, n.counter, n.per_day, n.last_read, $6, n.since, n.seen, n.mark
+			FROM unnest($2::text[], $3::bigint[], $4::float8[], $5::date[], $7::timestamptz[], $8::bigint[], $9::text[]) n(id, counter, per_day, last_read, since, seen, mark) JOIN assets a ON a.id = n.id JOIN ingestion_schedules s ON s.name = $1`,
+			source, ids, counters, perDay, months, u.at, since, seen, marks)
 		return err
 	})
 }
@@ -423,30 +434,4 @@ func (s store) unsure(ctx context.Context, source string) error {
 		return fmt.Errorf("keeping that Marmot reads tables itself: %w", err)
 	}
 	return nil
-}
-
-// saveCounters keeps where the counters stand after Marmot's own scans, from where the next reading goes on. own is how many of them were at least Marmot's. Unless opened, nothing says where they stood before, and the watch begins anew.
-func (s store) saveCounters(ctx context.Context, source string, counters map[string]dataquery.Scanned, own map[string]int64, opened bool, at time.Time) error {
-	var ids, marks []string
-	var list, owns []int64
-	for id, is := range counters {
-		mine := own[id]
-		if is.Parts != 1 {
-			// A partition may have been left out, and reads of a compressed chunk are not in the count
-			mine = 0
-		}
-		ids, marks, list, owns = append(ids, id), append(marks, is.Mark), append(list, is.Count), append(owns, mine)
-	}
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		// One without a counter now has to begin anew
-		if _, err := tx.Exec(ctx, `DELETE FROM asset_use u USING ingestion_schedules s WHERE s.id = u.schedule_id AND s.name = $1 AND u.asset_id <> ALL($2::text[])`, source, ids); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `
-			UPDATE asset_use u SET counter = n.counter, mark = n.mark, read_at = $4, unsure = false,
-				since = CASE WHEN $7 AND n.mark = u.mark AND n.counter >= u.counter THEN u.since ELSE $4 END,
-				seen = CASE WHEN $7 AND n.mark = u.mark AND n.counter >= u.counter THEN u.seen + greatest(n.counter - u.counter - n.own, 0) ELSE 0 END
-			FROM unnest($2::text[], $3::bigint[], $5::text[], $6::bigint[]) n(id, counter, mark, own), ingestion_schedules s WHERE s.id = u.schedule_id AND s.name = $1 AND u.asset_id = n.id`, source, ids, list, at, marks, owns, opened)
-		return err
-	})
 }

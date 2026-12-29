@@ -111,7 +111,7 @@ func (c *counting) run(later time.Duration) map[string]bool {
 type usedRow struct {
 	counter int64
 	perDay  float64
-	week    *time.Time
+	last    *time.Time
 	unsure  bool
 	since   time.Time
 	seen    int64
@@ -119,14 +119,14 @@ type usedRow struct {
 
 func (b *bench) uses() map[string]usedRow {
 	b.Helper()
-	rows, err := b.db.Query(context.Background(), "SELECT asset_id, counter, per_day, last_week, unsure, since, seen FROM asset_use")
+	rows, err := b.db.Query(context.Background(), "SELECT asset_id, counter, per_day, last_read, unsure, since, seen FROM asset_use")
 	require.NoError(b, err)
 	defer rows.Close()
 	out := map[string]usedRow{}
 	for rows.Next() {
 		var id string
 		var u usedRow
-		require.NoError(b, rows.Scan(&id, &u.counter, &u.perDay, &u.week, &u.unsure, &u.since, &u.seen))
+		require.NoError(b, rows.Scan(&id, &u.counter, &u.perDay, &u.last, &u.unsure, &u.since, &u.seen))
 		out[id] = u
 	}
 	require.NoError(b, rows.Err())
@@ -138,6 +138,7 @@ const day = 24 * time.Hour
 func TestWhatMarmotScansIsNobodysUse(t *testing.T) {
 	t.Parallel()
 	b, c := newCounting(t)
+	c.own = 1
 	busy, idle, backedUp := c.counted("orders", 1000), c.counted("parcels", 0), c.counted("depots", 40)
 	for range 10 {
 		c.run(day)
@@ -148,9 +149,12 @@ func TestWhatMarmotScansIsNobodysUse(t *testing.T) {
 	assert.InDelta(t, 50, uses[busy.ID].perDay, 0.01)
 	assert.Zero(t, uses[idle.ID].perDay, "Marmot looked at it, and nobody else did")
 	assert.InDelta(t, 1, uses[backedUp.ID].perDay, 0.01)
-	assert.Nil(t, uses[backedUp.ID].week, "a backup every night is no use")
-	require.NotNil(t, uses[busy.ID].week)
-	assert.Equal(t, time.Monday, uses[busy.ID].week.Weekday())
+	assert.Nil(t, uses[idle.ID].last)
+	for _, a := range []*asset.Asset{busy, backedUp} {
+		require.NotNil(t, uses[a.ID].last)
+		assert.Equal(t, 1, uses[a.ID].last.Day(), "told as a month only")
+		assert.Equal(t, b.now.UTC().Month(), uses[a.ID].last.Month())
+	}
 	for id, u := range uses {
 		assert.False(t, u.unsure, id)
 	}
@@ -355,6 +359,33 @@ func TestOthersWhoReadBesideMarmotAreSeen(t *testing.T) {
 			assert.LessOrEqual(t, b.uses()[a.ID].seen, c1.most*statements)
 		})
 	}
+}
+
+// A job that runs every night beside the pipeline reads a table only while Marmot reads others, and never otherwise.
+func TestAJobBesideThePipelineIsSeen(t *testing.T) {
+	t.Parallel()
+	b, c := newCounting(t)
+	c.own = 1
+	daily, theirs, still := c.counted("depots", 0), c.counted("orders", 0), c.counted("parcels", 0)
+	c.tables[0].Queries = 1
+	c.answer = func(statement string) error {
+		if strings.HasPrefix(statement, "SELECT count(*)") && strings.Contains(statement, "shop.depots") {
+			c.counters[theirs.ID] += 5
+		}
+		return nil
+	}
+	const nights = 25
+	for range nights {
+		assert.True(t, c.run(day)[daily.ID])
+	}
+	uses := b.uses()
+	assert.Equal(t, int64(5*nights), uses[theirs.ID].seen, "every one of them, also in the runs that measured the table")
+	assert.InDelta(t, 5, uses[theirs.ID].perDay, 1)
+	require.NotNil(t, uses[theirs.ID].last)
+	assert.Zero(t, uses[still.ID].seen)
+	assert.Zero(t, uses[still.ID].perDay)
+	assert.Nil(t, uses[still.ID].last)
+	assert.Zero(t, uses[daily.ID].perDay, "Marmot's own")
 }
 
 func TestUseIsToldNobody(t *testing.T) {

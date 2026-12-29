@@ -4,12 +4,12 @@ CREATE TABLE IF NOT EXISTS asset_use (
     asset_id    VARCHAR(255)     NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
     counter     BIGINT           NOT NULL,
     per_day     DOUBLE PRECISION NOT NULL DEFAULT 0,
-    last_week   DATE,
     read_at     TIMESTAMPTZ      NOT NULL,
     unsure      BOOLEAN          NOT NULL DEFAULT false,
-    -- since is when the watch began that nothing broke, and seen how many scans others made from then on. mark is what the counter is of, and another one breaks the watch.
+    -- since is when the watch began that nothing broke, seen how many scans others made from then on and last_read the first day of the month of the last of them. mark is what the counter is of, and another one breaks the watch.
     since       TIMESTAMPTZ      NOT NULL,
     seen        BIGINT           NOT NULL DEFAULT 0,
+    last_read   DATE,
     mark        TEXT             NOT NULL,
     PRIMARY KEY (schedule_id, asset_id)
 );
