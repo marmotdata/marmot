@@ -501,12 +501,23 @@ func (d *discovery) discoverFolders(ctx context.Context) error {
 		links := []pluginsdk.AssetExternalLink{{Name: "Open in Looker", URL: d.config.BaseURL + "/folders/" + url.PathEscape(f.ID)}}
 		d.addAsset(fm, folderType, f.Name, nil, m, nil, links)
 	}
+	var personal []string
+	for _, f := range folders {
+		if d.leavesOutPersonal(f) {
+			personal = append(personal, d.folderMRN(f.ID))
+		}
+	}
+	letGo(ctx, d.result, personal)
 	for _, f := range folders {
 		if d.inScope[f.ID] && d.inScope[f.ParentID] {
 			d.link(d.folderMRN(f.ParentID), d.folderMRN(f.ID), "CONTAINS")
 		}
 	}
 	return nil
+}
+
+func (d *discovery) leavesOutPersonal(f folder) bool {
+	return !d.config.IncludePersonalFolders && (f.IsPersonal || f.IsPersonalDescendant || f.IsUsersRoot)
 }
 
 // folderInScope reports whether content in a folder is catalogued: personal and embed folders only on request, and with a folders setting only the named folders and those inside them.
@@ -518,7 +529,7 @@ func (d *discovery) folderInScope(id string) bool {
 	if f.IsEmbed || f.IsEmbedSharedRoot || f.IsEmbedUsersRoot {
 		return false
 	}
-	if !d.config.IncludePersonalFolders && (f.IsPersonal || f.IsPersonalDescendant || f.IsUsersRoot) {
+	if d.leavesOutPersonal(f) {
 		return false
 	}
 	if len(d.config.Folders) == 0 {
