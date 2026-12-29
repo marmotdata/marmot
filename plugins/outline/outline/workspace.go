@@ -101,6 +101,8 @@ type workspace struct {
 	private int
 	// cut holds the MRNs of the collections with documents past max_documents.
 	cut []string
+	// unpublished holds the MRNs of the documents left out because they are not published.
+	unpublished []string
 }
 
 // read lists the collections, their published documents and the groups. A configured collection the key cannot see fails the run.
@@ -148,14 +150,23 @@ func (w *workspace) read(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("listing the documents of collection %s: %w", oneLine(c.Name), err)
 		}
+		full := false
 		for _, d := range docs {
-			if !d.published() || d.CollectionID != c.ID {
+			if d.CollectionID != c.ID {
+				continue
+			}
+			if !d.published() {
+				w.unpublished = append(w.unpublished, w.config.AssetMRN(documentType, provider, d.ID))
+				continue
+			}
+			if full {
 				continue
 			}
 			if len(w.documents) >= w.config.MaxDocuments {
 				w.cut = append(w.cut, w.config.AssetMRN(collectionType, provider, c.ID))
 				log.Warn().Int("max_documents", w.config.MaxDocuments).Msg("Reached max_documents; the remaining documents are not catalogued")
-				break
+				full = true
+				continue
 			}
 			w.documents = append(w.documents, d)
 		}
