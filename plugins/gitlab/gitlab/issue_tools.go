@@ -26,15 +26,16 @@ const (
 
 // toolIssue is an issue as the tools read it.
 type toolIssue struct {
-	IID         int64  `json:"iid"`
-	ProjectID   int64  `json:"project_id"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	State       string `json:"state"`
-	WebURL      string `json:"web_url"`
-	UpdatedAt   string `json:"updated_at"`
-	Locked      bool   `json:"discussion_locked"`
-	Author      struct {
+	IID          int64  `json:"iid"`
+	ProjectID    int64  `json:"project_id"`
+	Title        string `json:"title"`
+	Description  string `json:"description"`
+	State        string `json:"state"`
+	WebURL       string `json:"web_url"`
+	UpdatedAt    string `json:"updated_at"`
+	Locked       bool   `json:"discussion_locked"`
+	Confidential *bool  `json:"confidential"`
+	Author       struct {
 		ID       int64  `json:"id"`
 		Username string `json:"username"`
 	} `json:"author"`
@@ -56,10 +57,13 @@ type note struct {
 
 func projectPath(p *project) string { return "/projects/" + strconv.Itoa(p.ID) }
 
+// getIssue reads an issue. A confidential one is refused in the words for one that is not there.
 func (e *engine) getIssue(ctx context.Context, p *project, iid int64) (*toolIssue, error) {
 	var is toolIssue
-	if err := e.client.do(ctx, http.MethodGet, projectPath(p)+"/issues/"+strconv.FormatInt(iid, 10), nil, nil, &is); err != nil {
+	if err := e.client.do(ctx, http.MethodGet, projectPath(p)+"/issues/"+strconv.FormatInt(iid, 10), nil, nil, &is); err != nil && statusOf(err) != http.StatusNotFound {
 		return nil, fmt.Errorf("reading issue %s#%d: %w", p.PathWithNamespace, iid, err)
+	} else if err != nil || confidential(is.Confidential) {
+		return nil, fmt.Errorf("issue %s#%d: %w", p.PathWithNamespace, iid, ErrNotFound)
 	}
 	return &is, nil
 }
@@ -100,6 +104,10 @@ func (e *engine) openIssue(ctx context.Context, p *project, req pluginsdk.ToolRe
 		is := &own[i]
 		if is.Author.ID != me.ID || !strings.Contains(is.Description, commentMarker) || !strings.Contains(is.Description, marker) {
 			continue
+		}
+		if confidential(is.Confidential) {
+			// Reporting it again would open to everyone what somebody made confidential.
+			return nil, fmt.Errorf("an issue for this cannot be opened through Marmot; open it in GitLab")
 		}
 		target := fmt.Sprintf("%s#%d", p.PathWithNamespace, is.IID)
 		if is.State != "opened" {

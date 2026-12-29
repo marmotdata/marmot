@@ -67,7 +67,7 @@ func TestOpenIssueBreaksMentionsAddsAFooterAndReturnsAReceiptedUndo(t *testing.T
 	s := newStub(t)
 	s.raw("GET /api/v4/user", 200, `{"id": 99, "username": "marmot-bot"}`)
 	s.raw("GET /api/v4/projects/7/issues", 200, `[]`)
-	s.raw("POST /api/v4/projects/7/issues", 201, `{"iid": 12, "project_id": 7, "title": "Stale orders", "state": "opened", "web_url": "https://gitlab.example.com/acme/data/pipelines/-/issues/12", "updated_at": "2026-12-01T10:00:00.000Z"}`)
+	s.raw("POST /api/v4/projects/7/issues", 201, `{"iid": 12, "confidential": false, "project_id": 7, "title": "Stale orders", "state": "opened", "web_url": "https://gitlab.example.com/acme/data/pipelines/-/issues/12", "updated_at": "2026-12-01T10:00:00.000Z"}`)
 	e := s.engine(t, allowAll)
 
 	plan, result := planAndExecute(t, s, e, request(toolOpenIssue, map[string]any{"project": "acme/data/pipelines", "title": "Stale orders @all", "description": "cc @ada", "fingerprint": "orders-stale-1"}))
@@ -87,8 +87,8 @@ func TestOpenIssueBreaksMentionsAddsAFooterAndReturnsAReceiptedUndo(t *testing.T
 	assert.Equal(t, receipt(testToken, e.host, 7, 12), result.Undo.Params["receipt"])
 
 	// Closing through the undo.
-	s.raw("GET /api/v4/projects/7/issues/12", 200, `{"iid": 12, "project_id": 7, "state": "opened", "updated_at": "2026-12-01T10:00:00.000Z"}`)
-	s.raw("PUT /api/v4/projects/7/issues/12", 200, `{"iid": 12, "state": "closed"}`)
+	s.raw("GET /api/v4/projects/7/issues/12", 200, `{"iid": 12, "confidential": false, "project_id": 7, "state": "opened", "updated_at": "2026-12-01T10:00:00.000Z"}`)
+	s.raw("PUT /api/v4/projects/7/issues/12", 200, `{"iid": 12, "confidential": false, "state": "closed"}`)
 	closePlan, closed := planAndExecute(t, s, e, request(result.Undo.Tool, result.Undo.Params))
 	assert.Equal(t, "opened@2026-12-01T10:00:00.000Z", closePlan.Precondition)
 	assert.JSONEq(t, `{"state_event": "close"}`, s.body("PUT /api/v4/projects/7/issues/12"))
@@ -99,7 +99,7 @@ func TestOpenIssueBreaksMentionsAddsAFooterAndReturnsAReceiptedUndo(t *testing.T
 func TestOpenIssueReturnsTheOpenIssueForTheSameFingerprint(t *testing.T) {
 	s := newStub(t)
 	s.raw("GET /api/v4/user", 200, `{"id": 99}`)
-	s.raw("GET /api/v4/projects/7/issues", 200, `[{"iid": 4, "state": "opened", "author": {"id": 99}, "description": "x\n<!-- created-by: marmot -->\n<!-- marmot-issue: orders-stale-1 -->"}]`)
+	s.raw("GET /api/v4/projects/7/issues", 200, `[{"iid": 4, "confidential": false, "state": "opened", "author": {"id": 99}, "description": "x\n<!-- created-by: marmot -->\n<!-- marmot-issue: orders-stale-1 -->"}]`)
 	e := s.engine(t, allowAll)
 	plan, result := planAndExecute(t, s, e, request(toolOpenIssue, map[string]any{"project": "acme/data/pipelines", "title": "t", "fingerprint": "orders-stale-1"}))
 	assert.Equal(t, "open#4", plan.Precondition)
@@ -107,7 +107,7 @@ func TestOpenIssueReturnsTheOpenIssueForTheSameFingerprint(t *testing.T) {
 	assert.False(t, s.called("POST /api/v4/projects/7/issues"))
 
 	// One someone else wrote with the same marker is not the plugin's.
-	s.raw("GET /api/v4/projects/7/issues", 200, `[{"iid": 4, "state": "opened", "author": {"id": 5}, "description": "<!-- created-by: marmot -->\n<!-- marmot-issue: orders-stale-1 -->"}]`)
+	s.raw("GET /api/v4/projects/7/issues", 200, `[{"iid": 4, "confidential": false, "state": "opened", "author": {"id": 5}, "description": "<!-- created-by: marmot -->\n<!-- marmot-issue: orders-stale-1 -->"}]`)
 	plan, err := e.Plan(context.Background(), request(toolOpenIssue, map[string]any{"project": "acme/data/pipelines", "title": "t", "fingerprint": "orders-stale-1"}))
 	require.NoError(t, err)
 	assert.Equal(t, "new:orders-stale-1", plan.Precondition)
@@ -133,7 +133,7 @@ func TestReceiptsFollowTheConnection(t *testing.T) {
 
 func TestCommentOnIssueIsIrreversibleAndChecksState(t *testing.T) {
 	s := newStub(t)
-	s.raw("GET /api/v4/projects/7/issues/3", 200, `{"iid": 3, "state": "opened", "updated_at": "2026-12-01T10:00:00.000Z", "web_url": "https://gitlab.example.com/acme/data/pipelines/-/issues/3"}`)
+	s.raw("GET /api/v4/projects/7/issues/3", 200, `{"iid": 3, "confidential": false, "state": "opened", "updated_at": "2026-12-01T10:00:00.000Z", "web_url": "https://gitlab.example.com/acme/data/pipelines/-/issues/3"}`)
 	s.raw("POST /api/v4/projects/7/issues/3/notes", 201, `{"id": 501}`)
 	e := s.engine(t, allowAll)
 	plan, result := planAndExecute(t, s, e, request(toolCommentIssue, map[string]any{"project": "acme/data/pipelines", "iid": int64(3), "body": "Ping @data-team"}))
@@ -148,7 +148,7 @@ func TestCommentOnIssueIsIrreversibleAndChecksState(t *testing.T) {
 	_, err := e.Execute(context.Background(), req)
 	assert.Equal(t, codes.FailedPrecondition, codeOf(err))
 
-	s.raw("GET /api/v4/projects/7/issues/3", 200, `{"iid": 3, "state": "opened", "discussion_locked": true}`)
+	s.raw("GET /api/v4/projects/7/issues/3", 200, `{"iid": 3, "confidential": false, "state": "opened", "discussion_locked": true}`)
 	_, err = e.Plan(context.Background(), request(toolCommentIssue, map[string]any{"project": "acme/data/pipelines", "iid": int64(3), "body": "x"}))
 	assert.ErrorContains(t, err, "locked")
 }

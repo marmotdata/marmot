@@ -300,6 +300,8 @@ var (
 	ErrOutOfScope = errors.New("outside the tools scope")
 	// ErrNotOurs is returned for an issue the tools did not open.
 	ErrNotOurs = errors.New("not opened by this plugin")
+	// ErrNotFound is returned for an issue GitLab does not return and for a confidential one alike.
+	ErrNotFound = errors.New("not there to be read through Marmot")
 	// ErrCIPath refuses an edit to the project's CI definitions.
 	ErrCIPath = errors.New("a CI definition")
 	// ErrBadPath refuses a path that could leave the repository's tree or
@@ -321,6 +323,8 @@ func wireError(err error) error {
 		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, ErrOutOfScope), errors.Is(err, ErrNotOurs), errors.Is(err, ErrCIPath):
 		return status.Error(codes.PermissionDenied, err.Error())
+	case errors.Is(err, ErrNotFound):
+		return status.Error(codes.NotFound, err.Error())
 	case errors.Is(err, ErrBadPath):
 		return status.Error(codes.InvalidArgument, err.Error())
 	}

@@ -288,14 +288,16 @@ func (b *builder) children(ctx context.Context, p *project, parent string) {
 		issues, err := getPaged[issue](ctx, b.client, base+"/issues", shared, maxChildren)
 		b.warn(err, p, parent, issueType, "issues")
 		for i := range issues {
-			// Only some of a project's members may read a confidential issue, so one has to say that it is not.
-			if c := issues[i].Confidential; c == nil || *c {
+			if confidential(issues[i].Confidential) {
 				continue
 			}
 			b.addIssue(p, parent, &issues[i])
 		}
 	}
 }
+
+// confidential reports whether only some of a project's members may read an issue. One that does not say counts as confidential.
+func confidential(c *bool) bool { return c == nil || *c }
 
 // warn notes how listing something of a project went. What a project refuses for good is not unread, or Marmot would keep that of projects gone out of sight for as long.
 func (b *builder) warn(err error, p *project, parent, assetType, what string) {
