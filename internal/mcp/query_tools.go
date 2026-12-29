@@ -48,9 +48,12 @@ func mayNotQuery() *mcpsdk.CallToolResult {
 // mayNotQueryLine tells a client at the start that there is data to query and that its user may not, so it doesn't look for another way to it.
 const mayNotQueryLine = "This user may not query data through Marmot. An administrator can give them the analyst role. Don't work round it."
 
-// withQueryRefusal adds mayNotQueryLine to the instructions when a source answers queries. It looks only as they are read, because a server is made for every request.
+// withQueryRefusal answers a caller who may not query: a call to a query tool, which they are not offered but may know of, with mayNotQuery, and the instructions with mayNotQueryLine when a source answers queries. It looks for one only as they are read, because a server is made for every request.
 func (tc *ToolContext) withQueryRefusal(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+		if call, ok := req.(*mcpsdk.CallToolRequest); ok && (call.Params.Name == "query_data" || call.Params.Name == "list_queryable_sources") {
+			return mayNotQuery(), nil
+		}
 		res, err := next(ctx, method, req)
 		var instructions *string
 		switch r := res.(type) {

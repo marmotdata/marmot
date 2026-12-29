@@ -38,6 +38,20 @@ func TestQueryDataRefusesWithoutPermission(t *testing.T) {
 	}
 }
 
+func TestAQueryToolThatIsNotOfferedIsRefusedByName(t *testing.T) {
+	s := NewServer(nil, nil, nil, nil, nil, nil, nil, stubQuery{ran: func(string) { t.Error("the query ran") }}, &config.Config{}, nil, nil, nil)
+	session := connect(t, s, stubPrincipal{})
+	for name, args := range map[string]map[string]any{
+		"query_data":             {"source": "warehouse", "statement": "SELECT 1"},
+		"list_queryable_sources": {},
+	} {
+		res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: name, Arguments: args})
+		require.NoError(t, err, name)
+		assert.True(t, res.IsError, name)
+		assert.Contains(t, res.Content[0].(*mcpsdk.TextContent).Text, "an administrator can give them the analyst role", name)
+	}
+}
+
 func TestInstructionsSayWhenTheUserMayNotQuery(t *testing.T) {
 	const line = "This user may not query data through Marmot. An administrator can give them the analyst role. Don't work round it."
 	analyst := stubPrincipal{permissions: map[string]bool{"assets:query": true}}
