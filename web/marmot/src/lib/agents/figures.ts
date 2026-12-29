@@ -14,15 +14,17 @@ const COUNTS =
 	/^(?!.*[_ ](?:id|code|date)$)(?:(?:count|total|sum|quantity|qty)(?:$|[_( ])|.*[_ ](?:count|total|sum|quantity|qty)$)|^(?:num|n|no|number)[_ ]of[_ ]|^(?:num|n)[_ ].*[a-z](?<![siu])s$/i;
 /** A column named for things nobody numbers, so its figure is how many there are. Any other plural, such as eans, pins or accounts, may hold codes and stays plain: a split code misleads more than a missing separator. */
 const THINGS =
-	/(?:^|[_ ])(?:albums|animals|books|bricks|cases|characters|children|clicks|clients|colou?rs|columns|comments|contacts|customers|deaths|births|deliveries|documents|downloads|employees|errors|events|failures|files|films|followers|games|goals|hits|homes|hours|households|houses|inhabitants|installs|items|jobs|kilometers|kilometres|likes|lines|members|messages|miles|minifigs|minutes|movies|orders|pages|parts|passengers|patients|payments|people|pieces|players|plays|points|posts|products|purchases|queries|records|refunds|requests|residents|returns|reviews|rows|sales|seconds|sessions|sets|shipments|shops|signups|songs|steps|stores|streams|students|subscribers|tables|tests|themes|tokens|tracks|transactions|trees|trips|units|users|views|visitors|visits|votes|words)$/i;
-/** Seconds and the like since a start are a time */
+	/(?:^|[_ ])(?:albums|animals|bookings|books|assets|bricks|cases|characters|children|clicks|clients|colou?rs|columns|comments|companies|contacts|customers|deaths|births|deliveries|documents|downloads|employees|errors|events|failures|files|films|followers|games|goals|hits|homes|hours|households|houses|inhabitants|installs|invoices|issues|items|jobs|kilometers|kilometres|likes|lines|members|messages|miles|minifigs|minutes|movies|orders|pages|parts|passengers|patients|payments|people|pieces|pipelines|players|plays|points|posts|products|purchases|queries|records|refunds|requests|residents|returns|reviews|rows|runs|sales|seconds|sessions|sets|shipments|shops|signups|songs|steps|stores|streams|students|subscribers|subscriptions|tables|tests|themes|tickets|tokens|tracks|transactions|trees|trips|units|users|views|visitors|visits|votes|words)$/i;
+/** Seconds since a start are a time, which the column says or a figure of nine or ten digits looks like */
 const TIME = /epoch|unix|timestamp/i;
+const isTime = (text: string, column: string) =>
+	TIME.test(column) || (/seconds$/i.test(column) && /^\d{9,10}$/.test(text));
 
 /** One figure on its own, as a result names it, a count or a sum as tables write it. Anything that is not a number stays as it is. */
 export function figureText(text: string, column?: string): string {
 	if (CENTS.test(text)) return formatCell(text, getLocale(), { format: 'currency' });
 	const name = column ?? '';
-	const howMany = COUNTS.test(name) || (THINGS.test(name) && !TIME.test(name));
+	const howMany = COUNTS.test(name) || (THINGS.test(name) && !isTime(text, name));
 	return WHOLE.test(text) && howMany ? formatCell(text, getLocale(), { column }) : text;
 }
 

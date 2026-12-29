@@ -52,7 +52,17 @@ test('a count or a sum has its thousands apart, and what may be an id, a code or
 		['11673', 'number of cards', '11,673'],
 		['11673', 'account_count', '11,673'],
 		['11673', 'total_accounts', '11,673'],
-		['11673', 'n_users', '11,673']
+		['11673', 'n_users', '11,673'],
+		['86400', 'duration_seconds', '86,400'],
+		['11673', 'tickets', '11,673'],
+		['11673', 'invoices', '11,673'],
+		['11673', 'subscriptions', '11,673'],
+		['11673', 'companies', '11,673'],
+		['11673', 'issues', '11,673'],
+		['11673', 'bookings', '11,673'],
+		['11673', 'assets', '11,673'],
+		['11673', 'pipelines', '11,673'],
+		['11673', 'runs', '11,673']
 	] as const)
 		assert.equal(figureText(raw, column), want, raw);
 });
@@ -81,7 +91,14 @@ test('a plural of what may be a code is as plain as its singular', () => {
 			`shop_${singular}s`
 		])
 			assert.equal(figureText(raw, column), raw, column);
-	for (const column of ['epoch_seconds', 'epoch', 'unix_seconds', 'unix_time', 'timestamp_seconds'])
+	for (const column of [
+		'epoch_seconds',
+		'epoch',
+		'unix_seconds',
+		'unix_time',
+		'timestamp_seconds',
+		'created_seconds'
+	])
 		assert.equal(figureText('1798564988', column), '1798564988', column);
 });
 
