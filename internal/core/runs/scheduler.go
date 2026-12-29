@@ -788,7 +788,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	if w.watchInterval > 0 {
 		go w.watchRun(runCtx, stopRun, run.ID)
 	}
-	result, err := source.Discover(plugin.WithRun(pluginsdk.AcceptNotRead(discoverCtx), schedule.Name, pluginRun.RunID), validatedConfig)
+	result, err := source.Discover(plugin.WithRun(pluginsdk.AcceptNotRead(discoverCtx), schedule.Name, run.ID), validatedConfig)
 	if errors.Is(context.Cause(runCtx), errJobRunStopped) {
 		w.abandonRun(server, run.ID, pluginRun.RunID)
 		return nil
