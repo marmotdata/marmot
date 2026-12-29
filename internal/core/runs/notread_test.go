@@ -614,3 +614,53 @@ func TestAKindThePipelineNeverHadBringsNoWarning(t *testing.T) {
 	assert.Equal(t, []string{"The pools could not be listed. Marmot kept the asset it already had from there."}, r.Warnings)
 	assert.True(t, e.has(t, labMRN("pool", "a")))
 }
+
+// A run names what only some people may see from now on, so that it goes with what only it held, whatever is unread.
+func TestWhatARunNamesAsClosedGoesWhateverIsUnread(t *testing.T) {
+	t.Parallel()
+	closed := labMRN("vm", "101")
+	for _, part := range []NotReadInput{
+		{Type: "disk", Reason: "The disks could not be listed."},
+		{Type: "vm", Reason: "The guests could not be listed."},
+		{Under: pve2, Type: "disk", Reason: "The disks of pve2 could not be listed."},
+		{Under: labMRN("folder", "other"), Reason: "A folder could not be listed."},
+	} {
+		e := newNotReadEnv(t)
+		e.harvest(t, homelab())
+		h := pve1Only()
+		h.assets = append(h.assets, lab("node", "pve2"), CreateAssetInput{MRN: &closed, Type: "vm", Providers: []string{"Proxmox"}, AttachOnly: true})
+		r := e.harvest(t, h, part)
+		assert.ElementsMatch(t, []string{vm101, disk}, r.StaleEntitiesRemoved, part.Reason)
+	}
+}
+
+// What a container held is kept when a plugin that does not say it reads in full finds the container empty, but not when it names it as closed.
+func TestWhatARunNamesAsClosedIsNotTakenForEmpty(t *testing.T) {
+	t.Parallel()
+	e := newNotReadEnv(t)
+	e.harvest(t, homelab())
+	h := pve1Only()
+	h.assets = append(h.assets, CreateAssetInput{MRN: &pve2, Type: "node", Providers: []string{"Proxmox"}, AttachOnly: true})
+	run, err := e.service.StartRunAs(t.Context(), e.pipeline, "proxmox", "tester", e.owner, plugin.RawPluginConfig{})
+	require.NoError(t, err)
+	r, err := e.service.ProcessEntities(t.Context(), run.RunID, h.assets, h.edges, nil, nil, nil, e.pipeline, "proxmox", NotReadInput{Type: "disk", Reason: "The disks could not be listed."})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{pve2, vm101, disk}, r.StaleEntitiesRemoved)
+}
+
+// A folder that holds folders is named with their type, and what was in a folder the run sent has been read all the same.
+func TestWhatWasInAnAssetTheRunSentWasRead(t *testing.T) {
+	t.Parallel()
+	e := newNotReadEnv(t)
+	top, open, other := labMRN("folder", "top"), labMRN("folder", "open"), labMRN("folder", "other")
+	doc, kept := labMRN("doc", "secret"), labMRN("doc", "kept")
+	h := harvest{
+		assets: []CreateAssetInput{lab("folder", "top"), lab("folder", "open"), lab("folder", "other"), lab("doc", "secret"), lab("doc", "kept")},
+		edges:  []LineageInput{edge("CONTAINS", top, open), edge("CONTAINS", top, other), edge("CONTAINS", open, doc), edge("CONTAINS", other, kept)},
+	}
+	e.harvest(t, h)
+	r := e.harvest(t, harvest{assets: h.assets[:2], edges: h.edges[:1]}, NotReadInput{Under: top, Type: "folder", Reason: "The folders of some folders could not be listed."})
+	assert.Equal(t, []string{doc}, r.StaleEntitiesRemoved)
+	assert.True(t, e.has(t, other))
+	assert.True(t, e.has(t, kept))
+}

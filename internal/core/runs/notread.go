@@ -131,6 +131,17 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 		return nil, fmt.Errorf("reading the assets of unread parts: %w", err)
 	}
 
+	// closed are the ones left and what was only inside them, which goes with them whatever part is unread.
+	closed := maps.Clone(left)
+	for more := true; more; {
+		more = false
+		for m, in := range holders {
+			if !closed[m] && !sent[m] && !slices.ContainsFunc(in, func(h string) bool { return !closed[h] }) {
+				closed[m], more = true, true
+			}
+		}
+	}
+
 	ofType := func(mrns []string, assetType string) []string {
 		segment := mrn.Asset(assetType, "", "").Type
 		return slices.DeleteFunc(slices.Clone(mrns), func(m string) bool {
@@ -141,6 +152,17 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			parsed, err := mrn.ParseMRN(m)
 			return err != nil || parsed.Type != segment
 		})
+	}
+
+	// insideOf lists the assets of a type and what is inside them. What was in an asset the run sent has been read, unless the part is under that one.
+	unreadChildren := maps.Clone(children)
+	maps.DeleteFunc(unreadChildren, func(m string, _ []string) bool { return sent[m] })
+	insideOf := func(mrns []string, assetType, under string) []string {
+		if sent[under] {
+			unreadChildren[under] = children[under]
+			defer delete(unreadChildren, under)
+		}
+		return below(unreadChildren, ofType(mrns, assetType))
 	}
 
 	// Parts with the same reason read as one line. An asset kept for one of them is true when it is known to be in the part and false when it is a guess.
@@ -156,7 +178,7 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 	keep := func(reason string, mrns []string, isKnown bool) {
 		for _, m := range mrns {
 			cp := assetBaseline[m]
-			if cp != nil && cp.Operation != StatusDeleted && !sent[m] && stored[m] != nil {
+			if cp != nil && cp.Operation != StatusDeleted && !sent[m] && !closed[m] && stored[m] != nil {
 				k.assets[m] = true
 				keptFor[reason][m] = keptFor[reason][m] || isKnown
 			}
@@ -178,7 +200,7 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			keptFor[part.Reason] = map[string]bool{}
 		}
 		if part.Under == "" {
-			keep(part.Reason, below(children, ofType(unread, part.Type)), true)
+			keep(part.Reason, insideOf(unread, part.Type, ""), true)
 			continue
 		}
 		under, err := s.knownParent(ctx, part.Under, func(m string) bool { return sent[m] || known[m] })
@@ -188,7 +210,7 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 		if under != "" {
 			inside := below(children, []string{under})
 			if part.Type != "" {
-				inside = below(children, ofType(inside, part.Type))
+				inside = insideOf(inside, part.Type, under)
 			} else {
 				k.under[under] = true
 			}
@@ -208,7 +230,7 @@ func (s *service) planKept(ctx context.Context, parts []NotReadInput, baseline, 
 			}
 		}
 		if part.Type != "" {
-			maybe = below(children, ofType(maybe, part.Type))
+			maybe = insideOf(maybe, part.Type, holder)
 		}
 		keep(part.Reason, maybe, false)
 		// What holds the part stays too, but is not counted as something that may belong to it.

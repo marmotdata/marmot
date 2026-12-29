@@ -58,7 +58,7 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 		return kept, false, nil
 	}
 	nothing := noAssets && noOther
-	found, created := map[string]bool{}, map[string]bool{}
+	found, created, closed := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	sent := map[string]bool{}
 	for _, a := range response.Assets {
 		if a.MRN == "" {
@@ -67,6 +67,8 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 		found[a.MRN] = true
 		sent[a.MRN] = a.Status != StatusFailed
 		created[a.MRN] = a.Status == StatusCreated
+		// One the run named only to add to, and that no other source has, was not found empty: it goes with what it held.
+		closed[a.MRN] = a.Status == StatusSkipped
 	}
 	inBaseline := func(m string) bool { cp := assetBaseline[m]; return cp != nil && cp.Operation != StatusDeleted }
 	var missing []string
@@ -144,7 +146,7 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 	} else {
 		holders := make([]string, 0, len(children))
 		for holder := range children {
-			if found[holder] && inBaseline(holder) && !holds[holder] && !deleted(holder) {
+			if found[holder] && !closed[holder] && inBaseline(holder) && !holds[holder] && !deleted(holder) {
 				holders = append(holders, holder)
 			}
 		}
