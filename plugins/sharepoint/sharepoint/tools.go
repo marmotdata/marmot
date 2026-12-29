@@ -160,7 +160,7 @@ var (
 	// ErrUnsupported is returned for a file a read cannot turn into text.
 	ErrUnsupported = errors.New("not a file this tool reads")
 	// ErrNotFound is returned for a page or channel that Graph does not return and, in the same words, for one that discovery leaves out.
-	ErrNotFound = errors.New("not there to be read through Marmot")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Microsoft 365, the connection may lack a permission: it needs Sites.Read.All for files and pages, or Sites.Selected with access to the site, and Channel.ReadBasic.All for channels")
 )
 
 // Tools returns the plugin's tool manifest.

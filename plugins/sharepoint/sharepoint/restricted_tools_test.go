@@ -15,6 +15,7 @@ func sameRefusal(t *testing.T, hidden, absent error, hiddenID, absentID string) 
 	t.Helper()
 	require.Error(t, hidden)
 	require.Error(t, absent)
+	assert.ErrorContains(t, hidden, "the connection may lack a permission")
 	assert.Equal(t, codes.NotFound, code(hidden))
 	assert.Equal(t, strings.ReplaceAll(absent.Error(), absentID, "X"), strings.ReplaceAll(hidden.Error(), hiddenID, "X"))
 }
