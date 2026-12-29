@@ -173,9 +173,9 @@ type discovery struct {
 	inScope     map[string]bool
 	explores    map[string]string
 	looks       map[string]string
-	// left names the personal folders left out with the Looks and dashboards in them, and personal holds the IDs of those dashboards.
+	// left names the personal folders left out with the Looks and dashboards in them, and personal holds those dashboards.
 	left     []leftOut
-	personal []string
+	personal []dashboard
 }
 
 // Discover catalogues the instance's LookML, connections, folders, Looks and dashboards.
@@ -537,12 +537,24 @@ func (e *dashboardElement) isTile() bool {
 	return e.query() != nil || e.LookID != "" || e.MergeResultID != ""
 }
 
+// maxPersonalRead bounds the personal dashboards one run reads for their tiles, those in folders the config names first.
+const maxPersonalRead = 200
+
 // leaveTiles names the tiles of the dashboards left out. A tile feeds its dashboard and is in nothing, so it doesn't go with the folder, and the list of dashboards has no tiles.
 func (d *discovery) leaveTiles(ctx context.Context) error {
-	if !mustLetGo(ctx, d.result) {
+	// Once a run sends something, tiles go by not being sent. A name in the config that Looker doesn't have is no reason to read every personal dashboard.
+	if len(d.result.Assets) > 0 || !pluginsdk.AcceptsNotRead(ctx) {
 		return nil
 	}
-	for _, id := range d.personal {
+	sort.SliceStable(d.personal, func(i, j int) bool {
+		return d.inNamedFolder(d.personal[i].folderID()) && !d.inNamedFolder(d.personal[j].folderID())
+	})
+	if n := len(d.personal); n > maxPersonalRead {
+		log.Warn().Int("dashboards", n).Int("read", maxPersonalRead).Msg("Did not read every dashboard in a personal folder, so the tiles of the others stay if Marmot has them")
+		d.personal = d.personal[:maxPersonalRead]
+	}
+	for _, listed := range d.personal {
+		id := listed.ID
 		db, err := d.c.getDashboard(ctx, id)
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -573,9 +585,12 @@ func (d *discovery) folderInScope(id string) bool {
 	if d.leavesOutPersonal(f) {
 		return false
 	}
-	if len(d.config.Folders) == 0 {
-		return true
-	}
+	return len(d.config.Folders) == 0 || d.inNamedFolder(id)
+}
+
+// inNamedFolder reports whether a folder is one the config names or inside one.
+func (d *discovery) inNamedFolder(id string) bool {
+	f := d.folders[id]
 	seen := map[string]bool{}
 	for cur, ok := f, true; ok && !seen[cur.ID]; cur, ok = d.folders[cur.ParentID] {
 		seen[cur.ID] = true
@@ -635,7 +650,7 @@ func (d *discovery) discoverDashboards(ctx context.Context) error {
 	for _, listed := range dashboards {
 		if !strings.Contains(listed.ID, "::") && d.inPersonal(listed.folderID()) {
 			d.left = append(d.left, leftOut{d.config.AssetMRN(dashboardType, provider, listed.ID), dashboardType})
-			d.personal = append(d.personal, listed.ID)
+			d.personal = append(d.personal, listed)
 		}
 		// LookML dashboards have model::name IDs and live in the project's files, not in a folder.
 		if strings.Contains(listed.ID, "::") || listed.Deleted || !d.inScope[listed.folderID()] {
