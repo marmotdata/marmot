@@ -185,7 +185,7 @@ type Config struct {
 		SetupLink *bool `mapstructure:"setup_link"`
 		// SetupLinkCommand is what people are told to run for a link, as only whoever starts Marmot knows how to reach its command.
 		SetupLinkCommand string `mapstructure:"setup_link_command"`
-		// AdminPasswordFile holds the first administrator's password. It counts only while the first administrator has none and nobody else is an administrator.
+		// AdminPasswordFile holds the first administrator's password. It counts only while the first administrator still has the documented one, or has none and nobody else is an administrator.
 		AdminPasswordFile string `mapstructure:"admin_password_file"`
 		// AdminPassword is that password itself, for an environment variable. Nothing may print, log or return it.
 		AdminPassword string `mapstructure:"admin_password"`

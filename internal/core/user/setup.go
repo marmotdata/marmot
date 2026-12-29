@@ -137,7 +137,7 @@ func (s *Setup) ClaimOpen(ctx context.Context, password string) (string, error) 
 		if spent.RowsAffected() == 0 {
 			return ErrSetupClosed
 		}
-		id, err = setFirstPassword(ctx, tx, hash, ` AND NOT EXISTS (`+otherAdmin+`)`)
+		id, err = setFirstPassword(ctx, tx, hash, waitingAdmin+` AND NOT EXISTS (`+otherAdmin+`)`)
 		return err
 	})
 	// Whether somebody chose the password meanwhile or came in as another administrator
@@ -172,35 +172,77 @@ func (s *Setup) whyNotOpen(ctx context.Context) error {
 	return ErrSetupDone
 }
 
-// SetGiven sets the password that whoever runs Marmot gave, whose hash is asked for only when it counts: while the first administrator waits for one and nobody else is an administrator. It reports whether it did.
-func (s *Setup) SetGiven(ctx context.Context, hash func() (string, error)) (bool, error) {
-	missing, err := s.AdminMissing(ctx)
-	if err != nil || !missing {
-		return false, err
+// givenCounts is a first administrator whose password whoever runs Marmot may still give: one with the documented password, which everybody knows, or one without any while nobody else is an administrator.
+const givenCounts = `username = '` + setupUsername + `' AND active AND (password_hash = '` + seededPasswordHash + `' OR (` + waitingAdmin + ` AND NOT EXISTS (` + otherAdmin + `)))`
+
+// Given is what became of the password that whoever runs Marmot gave.
+type Given int
+
+const (
+	// GivenSet means that the first administrator had no password.
+	GivenSet Given = iota + 1
+	// GivenOverDocumented means that they still had the one in the docs.
+	GivenOverDocumented
+	// GivenHasPassword means that it was left out, because somebody chose one.
+	GivenHasPassword
+	// GivenOtherAdmin means that it was left out, because somebody else is an administrator.
+	GivenOtherAdmin
+	// GivenNoAccount means that it was left out, because there is no active account of that name.
+	GivenNoAccount
+)
+
+// SetGiven sets the password that whoever runs Marmot gave, whose hash is asked for only when it counts, which it never does over a password somebody chose.
+func (s *Setup) SetGiven(ctx context.Context, hash func() (string, error)) (Given, error) {
+	var documented bool
+	err := s.db.QueryRow(ctx, `SELECT COALESCE(password_hash, '') <> '' FROM users WHERE `+givenCounts).Scan(&documented)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return s.whyNotGiven(ctx)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("checking for the first administrator: %w", err)
 	}
 	given, err := hash()
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// Before the account, as ClaimOpen does.
 		if _, err := tx.Exec(ctx, `DELETE FROM system_secrets WHERE key = $1`, postgres.SetupOpenKey); err != nil {
 			return fmt.Errorf("closing the setup page: %w", err)
 		}
-		_, err := setFirstPassword(ctx, tx, given, ` AND NOT EXISTS (`+otherAdmin+`)`)
+		_, err := setFirstPassword(ctx, tx, given, givenCounts)
 		return err
 	})
-	if errors.Is(err, ErrSetupDone) {
-		return false, nil
+	switch {
+	case errors.Is(err, ErrSetupDone):
+		return s.whyNotGiven(ctx)
+	case err != nil:
+		return 0, err
+	case documented:
+		return GivenOverDocumented, nil
 	}
-	return err == nil, err
+	return GivenSet, nil
 }
 
-// setFirstPassword gives the waiting administrator a password, on the further condition and, and returns their id.
-func setFirstPassword(ctx context.Context, tx pgx.Tx, hash, and string) (string, error) {
+func (s *Setup) whyNotGiven(ctx context.Context) (Given, error) {
+	var hasPassword bool
+	err := s.db.QueryRow(ctx, `SELECT COALESCE(password_hash, '') <> '' FROM users WHERE username = $1 AND active`, setupUsername).Scan(&hasPassword)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return GivenNoAccount, nil
+	case err != nil:
+		return 0, fmt.Errorf("checking for the first administrator: %w", err)
+	case hasPassword:
+		return GivenHasPassword, nil
+	}
+	return GivenOtherAdmin, nil
+}
+
+// setFirstPassword gives the first administrator a password if they still match where, and returns their id.
+func setFirstPassword(ctx context.Context, tx pgx.Tx, hash, where string) (string, error) {
 	var id string
 	err := tx.QueryRow(ctx, `UPDATE users SET password_hash = $1, must_change_password = false, sessions_invalidated_at = $2, updated_at = $2
-		WHERE `+waitingAdmin+and+` RETURNING id`, hash, time.Now()).Scan(&id)
+		WHERE `+where+` RETURNING id`, hash, time.Now()).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrSetupDone
 	}
@@ -271,7 +313,7 @@ func (s *Setup) Claim(ctx context.Context, code, password string) (string, error
 		if _, err := tx.Exec(ctx, `DELETE FROM system_secrets WHERE key = $1`, postgres.SetupOpenKey); err != nil {
 			return fmt.Errorf("closing the setup page: %w", err)
 		}
-		id, err = setFirstPassword(ctx, tx, hash, "")
+		id, err = setFirstPassword(ctx, tx, hash, waitingAdmin)
 		return err
 	})
 	return id, err

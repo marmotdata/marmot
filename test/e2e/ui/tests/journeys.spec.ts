@@ -220,8 +220,11 @@ test('a password that is too short is said once', async ({ browser }) => {
 	await expect(page.getByText(/at least 8 characters/i)).toHaveCount(1);
 	await password.fill('short');
 	await password.press('Enter');
-	await expect(page.getByText('Use at least 8 characters.')).toBeVisible();
-	await expect(page.getByText(/at least 8 characters/i)).toHaveCount(1);
+	await expect(page.locator('mm-text-field').getByText('Use at least 8 characters.')).toBeVisible();
+	await expect(page.locator('mm-text-field').getByText(/at least 8 characters/i)).toHaveCount(1);
+	// Said once more to a screen reader, and shown nowhere else.
+	await expect(page.getByRole('alert')).toHaveText('Use at least 8 characters.');
+	await expect(page.locator('mm-callout')).toHaveCount(0);
 	expect(sent).toEqual([]);
 	await page.context().close();
 });

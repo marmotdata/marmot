@@ -69,7 +69,7 @@ POSTGRES_PASSWORD=<database-password>
 MARMOT_ADMIN_PASSWORD='<admin-password>'
 ```
 
-The second is the password you sign in with, of at least 8 characters. Marmot reads it only when its database is empty, so changing it here later doesn't change your password.
+The second is the password you sign in with, of at least 8 characters. Once `admin` has a password of its own, changing it here doesn't change it.
 
 </Step>
 <Step title="Start Marmot">

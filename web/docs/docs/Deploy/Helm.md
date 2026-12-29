@@ -44,7 +44,7 @@ For the first 30 minutes, whoever opens a new Marmot first can choose that passw
 kubectl exec deploy/marmot -- marmot setup-link --config /etc/marmot/config.yaml
 ```
 
-`helm status marmot` shows both commands with the names of your own release.
+After the install, `helm status marmot` shows both commands with the names of your own release. After an upgrade it shows only the first.
 
   </Step>
 </Steps>

@@ -25,6 +25,7 @@
 	let password = $state('');
 	let error = $state('');
 	let refused = $state('');
+	let refusals = $state(0);
 	let saving = $state(false);
 	let taken = $state(false);
 	let otherAdmin = $state(false);
@@ -64,10 +65,12 @@
 		error = refused = '';
 		if ([...password].length < 8) {
 			refused = m.setup_password_short();
+			refusals++;
 			return;
 		}
 		if (new TextEncoder().encode(password).length > 72) {
 			refused = m.setup_password_long();
+			refusals++;
 			return;
 		}
 		saving = true;
@@ -169,6 +172,10 @@
 					value={password}
 					oninput={(e: Event) => (password = (e.target as HTMLInputElement).value)}
 				></mm-text-field>
+				<!-- The field shows it but does not announce it. Drawn anew each time, so that pressing the button again says it again -->
+				{#key refusals}
+					<span class="sr-only" role="alert">{refused}</span>
+				{/key}
 				<mm-button class="block" variant="primary" type="submit" disabled={saving}>
 					{m.setup_button()}
 				</mm-button>

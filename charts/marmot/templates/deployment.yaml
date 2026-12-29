@@ -245,7 +245,7 @@ spec:
         - name: admin-password
           secret:
             secretName: {{ .name | quote }}
-            # Marmot reads it only for a new database, and then says when it is missing, so a Secret deleted later keeps no pod from starting
+            # Marmot reads it only while it still counts, and then says when it is missing, so a Secret deleted once admin has a password keeps no pod from starting
             optional: true
             items:
               - key: {{ .key | quote }}

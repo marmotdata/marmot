@@ -84,8 +84,12 @@ func setupLink(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) (strin
 	return "Open this link to choose your password: " + address + "/setup#" + code, nil
 }
 
-// passwordUnused follows the name of the setting.
-const passwordUnused = " was not used, because it counts only while admin has no password and nobody else is an administrator" //nolint:gosec // G101: a sentence, not a credential
+// These follow the name of the setting.
+const (
+	passwordUnusedHas   = " was not used, because admin already has a password"                          //nolint:gosec // G101: a sentence, not a credential
+	passwordUnusedOther = " was not used, because somebody else is an administrator already"             //nolint:gosec // G101: a sentence, not a credential
+	passwordUnusedNone  = " was not used, because there is no active user admin to give the password to" //nolint:gosec // G101: a sentence, not a credential
+)
 
 const setupTurnedOff = "admin has no password, because auth.setup_link was turned off before anyone chose one. Turn it on again and restart Marmot"
 
@@ -121,22 +125,23 @@ func newSetupCode(ctx context.Context, setup *user.Setup, prepare bool) (string,
 }
 
 // setGivenPassword takes a password that was given only after the database was made. setting names it in the log.
-func setGivenPassword(ctx context.Context, cfg *config.Config, db *pgxpool.Pool, setting string, hash func() (string, error)) error {
-	setup := user.NewSetup(db)
-	if cfg.Auth.SetupLink != nil && *cfg.Auth.SetupLink {
-		if err := setup.Prepare(ctx); err != nil {
-			return err
-		}
-	}
-	set, err := setup.SetGiven(ctx, hash)
+func setGivenPassword(ctx context.Context, db *pgxpool.Pool, setting string, hash func() (string, error)) error {
+	given, err := user.NewSetup(db).SetGiven(ctx, hash)
 	if err != nil {
 		return err
 	}
-	if set {
+	switch given {
+	case user.GivenOverDocumented:
+		log.Warn().Msg("admin still had the password from the documentation and now has the one in " + setting + ". Whoever was signed in as admin has to sign in again")
+	case user.GivenSet:
 		log.Info().Msg("admin had no password yet and now has the one in " + setting)
-		return nil
+	case user.GivenHasPassword:
+		log.Info().Msg(setting + passwordUnusedHas)
+	case user.GivenOtherAdmin:
+		log.Info().Msg(setting + passwordUnusedOther)
+	case user.GivenNoAccount:
+		log.Info().Msg(setting + passwordUnusedNone)
 	}
-	log.Info().Msg(setting + passwordUnused)
 	return nil
 }
 

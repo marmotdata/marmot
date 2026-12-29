@@ -219,61 +219,92 @@ func TestAGivenPasswordCountsUntilSomeoneAdministersMarmot(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			db := newDatabase(t)
 			late(db)
-			set, err := user.NewSetup(db).SetGiven(t.Context(), hash)
+			given, err := user.NewSetup(db).SetGiven(t.Context(), hash)
 			require.NoError(t, err)
-			assert.True(t, set)
+			assert.Equal(t, user.GivenSet, given)
 			require.NoError(t, signIn(t, db, chosen))
 			_, known := openFor(t, db)
 			assert.False(t, known)
-			set, err = user.NewSetup(db).SetGiven(t.Context(), never)
+			given, err = user.NewSetup(db).SetGiven(t.Context(), never)
 			require.NoError(t, err)
-			assert.False(t, set, "only once")
+			assert.Equal(t, user.GivenHasPassword, given, "only once")
 		})
 	}
 
-	for name, make := range map[string]func() *pgxpool.Pool{
-		"a chosen password": func() *pgxpool.Pool {
+	for name, c := range map[string]struct {
+		why  user.Given
+		make func() *pgxpool.Pool
+	}{
+		"a chosen password": {user.GivenHasPassword, func() *pgxpool.Pool {
 			db := newDatabase(t)
 			_, err := user.NewSetup(db).ClaimOpen(t.Context(), "a password of my own")
 			require.NoError(t, err)
 			return db
-		},
-		"an administrator from single sign-on": func() *pgxpool.Pool {
+		}},
+		"an administrator from single sign-on": {user.GivenOtherAdmin, func() *pgxpool.Pool {
 			db := newDatabase(t)
 			addAdmin(t, db)
 			return db
-		},
-		// One that 0.16.3 made still has its first password, which a script may sign in with.
-		"an older database": func() *pgxpool.Pool { return seeded(pgtest.TempDB(t)) },
-		"an older database with a chosen password": func() *pgxpool.Pool {
+		}},
+		"an older database whose first administrator was switched off": {user.GivenNoAccount, func() *pgxpool.Pool {
+			db := pgtest.TempDB(t)
+			exec(db, `UPDATE users SET active = false WHERE username = 'admin'`)
+			return seeded(db)
+		}},
+		"an older database with a chosen password": {user.GivenHasPassword, func() *pgxpool.Pool {
 			db := pgtest.TempDB(t)
 			exec(db, `UPDATE users SET password_hash = 'chosen', must_change_password = false WHERE username = 'admin'`)
 			return seeded(db)
-		},
-		"an older database with an administrator from single sign-on": func() *pgxpool.Pool {
+		}},
+		"an older database whose first password was taken away, with an administrator from single sign-on": {user.GivenOtherAdmin, func() *pgxpool.Pool {
 			db := pgtest.TempDB(t)
 			addAdmin(t, db)
 			start(t, db)
 			return db
-		},
-		"a password that was reset": func() *pgxpool.Pool {
+		}},
+		"a password that was reset": {user.GivenHasPassword, func() *pgxpool.Pool {
 			db := newDatabase(t)
 			exec(db, `UPDATE users SET password_hash = 'chosen' WHERE username = 'admin'`)
 			return db
-		},
-		"an administrator who was switched off": func() *pgxpool.Pool {
+		}},
+		"an administrator who was switched off": {user.GivenNoAccount, func() *pgxpool.Pool {
 			db := newDatabase(t)
 			exec(db, `UPDATE users SET active = false WHERE username = 'admin'`)
 			return db
-		},
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			db := make()
+			db := c.make()
 			before := stored(db)
-			set, err := user.NewSetup(db).SetGiven(t.Context(), never)
+			given, err := user.NewSetup(db).SetGiven(t.Context(), never)
 			require.NoError(t, err)
-			assert.False(t, set)
+			assert.Equal(t, c.why, given)
 			assert.Equal(t, before, stored(db))
+		})
+	}
+}
+
+// The password that every release up to 0.16 gave admin is in the docs, so the given one replaces it wherever it is left.
+func TestAGivenPasswordReplacesTheDocumentedOne(t *testing.T) {
+	for name, more := range map[string]string{
+		"alone":                       `SELECT 1`,
+		"no longer asked to change":   `UPDATE users SET must_change_password = false WHERE username = 'admin'`,
+		"beside other administrators": `WITH u AS (INSERT INTO users (username, name) VALUES ('mary', 'Mary') RETURNING id) INSERT INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM u, roles r WHERE r.name = 'admin'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := pgtest.TempDB(t)
+			require.NoError(t, signIn(t, db, "admin"))
+			_, err := db.Exec(t.Context(), more)
+			require.NoError(t, err)
+			given, err := user.NewSetup(db).SetGiven(t.Context(), func() (string, error) { return user.HashFirstPassword(chosen) })
+			require.NoError(t, err)
+			assert.Equal(t, user.GivenOverDocumented, given)
+			require.NoError(t, signIn(t, db, chosen))
+			require.Error(t, signIn(t, db, "admin"))
+			var change, invalidated bool
+			require.NoError(t, db.QueryRow(t.Context(), `SELECT must_change_password, sessions_invalidated_at IS NOT NULL FROM users WHERE username = 'admin'`).Scan(&change, &invalidated))
+			assert.False(t, change)
+			assert.True(t, invalidated, "whoever came in with the known password is out")
 		})
 	}
 }

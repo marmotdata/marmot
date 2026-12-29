@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -181,7 +182,7 @@ func TestAPasswordFileTheDatabaseDoesNotNeedIsSaid(t *testing.T) {
 		pool.Close()
 		return said.String()
 	}
-	const unused = "auth.admin_password_file" + passwordUnused
+	const unused = "auth.admin_password_file" + passwordUnusedHas
 	assert.NotContains(t, start(), unused)
 	assert.Equal(t, 1, strings.Count(start(), unused))
 	cfg.Auth.AdminPasswordFile = ""
@@ -189,7 +190,7 @@ func TestAPasswordFileTheDatabaseDoesNotNeedIsSaid(t *testing.T) {
 
 	cfg.Auth.AdminPassword = "another password of mine"
 	said := start()
-	assert.Equal(t, 1, strings.Count(said, "auth.admin_password"+passwordUnused))
+	assert.Equal(t, 1, strings.Count(said, "auth.admin_password"+passwordUnusedHas))
 	assert.NotContains(t, said, cfg.Auth.AdminPassword)
 	var hash string
 	require.NoError(t, db.QueryRow(t.Context(), `SELECT password_hash FROM users WHERE username = 'admin'`).Scan(&hash))
@@ -296,26 +297,49 @@ func TestAPasswordGivenAfterTheFirstStartCounts(t *testing.T) {
 	assert.False(t, pending)
 	said, err = start()
 	require.NoError(t, err)
-	assert.Contains(t, said, "auth.admin_password"+passwordUnused)
+	assert.Contains(t, said, "auth.admin_password"+passwordUnusedHas)
 }
 
-// A Marmot that 0.16.3 made keeps the password admin, unless it is told to use setup links.
-func TestAGivenPasswordReplacesTheKnownOneOnlyWhenAsked(t *testing.T) {
-	db := pgtest.TempDB(t)
-	cfg := &config.Config{}
-	cfg.Auth.AdminPassword = "chosen by a person"
-	setting, hash := firstPassword(cfg)
-	stored := func() (is string) {
-		require.NoError(t, db.QueryRow(t.Context(), `SELECT password_hash FROM users WHERE username = 'admin'`).Scan(&is))
-		return is
+// A Marmot that 0.16.3 made has the password admin, which the operator who gives another one takes to be gone.
+func TestAGivenPasswordReplacesTheDocumentedOneWhateverSetupLinkSays(t *testing.T) {
+	for name, link := range map[string]*bool{"unset": nil, "on": new(true), "off": new(false)} {
+		t.Run(name, func(t *testing.T) {
+			db := pgtest.TempDB(t)
+			cfg := &config.Config{}
+			cfg.Auth.SetupLink = link
+			cfg.Auth.AdminPassword = "chosen by a person"
+			before := log.Logger
+			t.Cleanup(func() { log.Logger = before })
+			var said bytes.Buffer
+			log.Logger = zerolog.New(&said)
+			setting, hash := firstPassword(cfg)
+			require.NoError(t, setGivenPassword(t.Context(), db, setting, hash))
+			require.NoError(t, prepareSetup(t.Context(), cfg, db))
+			var stored string
+			require.NoError(t, db.QueryRow(t.Context(), `SELECT password_hash FROM users WHERE username = 'admin'`).Scan(&stored))
+			require.NoError(t, bcrypt.CompareHashAndPassword([]byte(stored), []byte("chosen by a person")))
+			assert.Contains(t, said.String(), "admin still had the password from the documentation and now has the one in auth.admin_password")
+			assert.NotContains(t, said.String(), cfg.Auth.AdminPassword)
+		})
 	}
-	known := stored()
-	require.NoError(t, setGivenPassword(t.Context(), cfg, db, setting, hash))
-	assert.Equal(t, known, stored())
-	cfg.Auth.SetupLink = new(false)
-	require.NoError(t, setGivenPassword(t.Context(), cfg, db, setting, hash))
-	assert.Equal(t, known, stored())
-	cfg.Auth.SetupLink = new(true)
-	require.NoError(t, setGivenPassword(t.Context(), cfg, db, setting, hash))
-	require.NoError(t, bcrypt.CompareHashAndPassword([]byte(stored()), []byte("chosen by a person")))
+}
+
+func TestAnUnusedPasswordSaysWhichReasonItWas(t *testing.T) {
+	db := pgtest.EmptyDB(t)
+	require.NoError(t, postgres.NewSetup(db).WithoutFirstPassword().Initialize(t.Context()))
+	before := log.Logger
+	t.Cleanup(func() { log.Logger = before })
+	never := func() (string, error) { return "", errors.New("the password was asked for") }
+	for _, step := range []struct{ change, said string }{
+		{`WITH u AS (INSERT INTO users (username, name) VALUES ('mary', 'Mary') RETURNING id) INSERT INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM u, roles r WHERE r.name = 'admin'`, passwordUnusedOther},
+		{`UPDATE users SET password_hash = 'chosen' WHERE username = 'admin'`, passwordUnusedHas},
+		{`UPDATE users SET active = false WHERE username = 'admin'`, passwordUnusedNone},
+	} {
+		_, err := db.Exec(t.Context(), step.change)
+		require.NoError(t, err)
+		var said bytes.Buffer
+		log.Logger = zerolog.New(&said)
+		require.NoError(t, setGivenPassword(t.Context(), db, "auth.admin_password", never))
+		assert.Contains(t, said.String(), "auth.admin_password"+step.said)
+	}
 }

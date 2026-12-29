@@ -28,7 +28,7 @@ test('a setup link takes one field to a signed-in Home', async ({ page }) => {
 	await checkA11y(page, '/setup');
 	await password.fill('short');
 	await password.press('Enter');
-	await expect(page.getByText('Use at least 8 characters.')).toBeVisible();
+	await expect(page.locator('mm-text-field').getByText('Use at least 8 characters.')).toBeVisible();
 	await password.fill('a password of my own');
 	await password.press('Enter');
 	await expect(page.getByRole('button', { name: /^Account menu for / })).toBeVisible();
