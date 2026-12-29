@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -204,4 +205,72 @@ func TestSearchSaysThatItStoppedEarly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{stoppedEarly}, res.Warnings)
 	assert.Equal(t, maxSearchPages, calls)
+}
+
+// Every hit is in a folder of its own, two below a folder they share, inside a shared folder the list does not hold.
+func TestSearchLooksFoldersUpAFewAtATime(t *testing.T) {
+	f := newFake(t)
+	f.account()
+	const hits = 40
+	var all, want []string
+	for i := range hits {
+		all = append(all, fmt.Sprintf(`{"metadata":{"metadata":{".tag":"file","name":"r%[1]d.md","path_lower":"/policies/deep/d%[1]d/r%[1]d.md","path_display":"/Policies/Deep/d%[1]d/r%[1]d.md","id":"id:deep%[1]d","rev":"a1","size":1,"sharing_info":{"parent_shared_folder_id":"999"}}}}`, i))
+		if i != 1 {
+			want = append(want, fmt.Sprintf("id:deep%d", i))
+		}
+	}
+	f.handle = func(w http.ResponseWriter, route, body string, _ http.Header) bool {
+		switch {
+		case strings.HasPrefix(route, "files/search"):
+			writeJSON(w, 200, fmt.Sprintf(`{"matches":[%s],"has_more":false}`, strings.Join(all, ",")))
+		case route == "files/get_metadata" && strings.Contains(body, "/policies/deep"):
+			var arg struct {
+				Path string `json:"path"`
+			}
+			assert.NoError(t, json.Unmarshal([]byte(body), &arg))
+			sharing := ""
+			if arg.Path == "/policies/deep/d1" {
+				sharing = `,"sharing_info":{"shared_folder_id":"998"}`
+			}
+			writeJSON(w, 200, fmt.Sprintf(`{".tag":"folder","name":"x","path_lower":%[1]q,"path_display":%[1]q,"id":"id:x"%[2]s}`, arg.Path, sharing))
+		default:
+			return false
+		}
+		return true
+	}
+	var mu sync.Mutex
+	now, most := 0, 0
+	next := f.srv.Config.Handler
+	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		now++
+		most = max(most, now)
+		mu.Unlock()
+		time.Sleep(5 * time.Millisecond)
+		next.ServeHTTP(w, r)
+		mu.Lock()
+		now--
+		mu.Unlock()
+	})
+	search := func(limit int64) []string {
+		res, err := f.source().ExecuteTool(t.Context(), toolConfig("/Policies"), toolReq(toolSearchFiles, map[string]any{"query": "r", "limit": limit}))
+		require.NoError(t, err)
+		var out struct {
+			Files []match `json:"files"`
+		}
+		require.NoError(t, json.Unmarshal(res.Output, &out))
+		var ids []string
+		for _, m := range out.Files {
+			ids = append(ids, m.ID)
+		}
+		return ids
+	}
+	assert.Equal(t, want, search(50), "in the order Dropbox gave them, without the one in a folder of its own")
+	assert.Len(t, f.callsTo("files/get_metadata"), hits+1, "each folder is read once")
+	assert.LessOrEqual(t, most, 4)
+	assert.Greater(t, most, 1)
+
+	before := len(f.callsTo("files/get_metadata"))
+	assert.Equal(t, want[:4], search(4))
+	assert.LessOrEqual(t, len(f.callsTo("files/get_metadata"))-before, 1+4+8, "no more than the places left need, then twice as many")
 }

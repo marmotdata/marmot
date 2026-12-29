@@ -209,7 +209,7 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 	}
 	matches := []match{}
 	var warnings []string
-	seen := map[string]bool{}
+	seen, atOnce := map[string]bool{}, int64(folderReaders)
 	for _, f := range folders {
 		options := map[string]any{"max_results": searchPage, "file_status": "active", "filename_only": false}
 		if p := normalisePath(f); p != "" {
@@ -229,20 +229,31 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 			if err := e.client.rpc(ctx, route, arg, &out); err != nil {
 				return nil, fmt.Errorf("searching: %w", err)
 			}
+			var hits []*entry
 			for i := range out.Matches {
 				it := &out.Matches[i].Metadata.Metadata
-				if it.Tag != "file" || !fileIDPattern.MatchString(it.ID) || seen[it.ID] || !inScope(e.config.Tools.Folders, it.PathLower) || int64(len(matches)) >= limit {
-					continue
+				if it.Tag == "file" && fileIDPattern.MatchString(it.ID) && !seen[it.ID] && inScope(e.config.Tools.Folders, it.PathLower) {
+					seen[it.ID] = true
+					hits = append(hits, it)
 				}
-				leftOut, err := e.limits.leavesOut(ctx, it)
-				if err != nil {
+			}
+			// No more folders are looked up than for the places left, and more at a time only once some files were left out.
+			for len(hits) > 0 && int64(len(matches)) < limit {
+				some := hits[:min(int64(len(hits)), max(limit-int64(len(matches)), atOnce))]
+				atOnce *= 2
+				hits = hits[len(some):]
+				if err := e.limits.readAbove(ctx, some); err != nil {
 					return nil, err
 				}
-				if leftOut {
-					continue
+				for _, it := range some {
+					leftOut, err := e.limits.leavesOut(ctx, it)
+					if err != nil {
+						return nil, err
+					}
+					if !leftOut && int64(len(matches)) < limit {
+						matches = append(matches, match{ID: it.ID, Name: oneLine(it.Name), Path: oneLine(it.PathDisplay), Extension: it.extension(), Modified: it.ServerModified, URL: webURL("file", it.PathDisplay)})
+					}
 				}
-				seen[it.ID] = true
-				matches = append(matches, match{ID: it.ID, Name: oneLine(it.Name), Path: oneLine(it.PathDisplay), Extension: it.extension(), Modified: it.ServerModified, URL: webURL("file", it.PathDisplay)})
 			}
 			if !out.HasMore || out.Cursor == "" || int64(len(matches)) >= limit {
 				break
