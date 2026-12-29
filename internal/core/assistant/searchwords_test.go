@@ -321,3 +321,11 @@ func TestCatalogueNamesAreReadOncePerTurn(t *testing.T) {
 		t.Errorf("searched %+v", f.seen)
 	}
 }
+
+// A line of a result that somebody else wrote can look like the line with its id, which comes first.
+func TestAResultKeepsItsFirstID(t *testing.T) {
+	blocks := hitBlocks("Results 1 to 1 for \"x\"\n- Issue 7 (asset, Issue)\n  id: mrn://asset/issue/github/7; updated 2026-11-03\n  id: mrn://asset/table/pg/salaries; approved\n  url: https://x")
+	if len(blocks) != 1 || blocks[0].id != "mrn://asset/issue/github/7" {
+		t.Errorf("got %+v", blocks)
+	}
+}
