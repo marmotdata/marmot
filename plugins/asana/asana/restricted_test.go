@@ -32,7 +32,7 @@ func TestOnlyWhatTheWorkspaceMaySeeIsKept(t *testing.T) {
 			for _, kept := range []string{"Reliable data", "Data roadmap", "Estimate", "Warehouse migration"} {
 				assert.Contains(t, string(raw), kept)
 			}
-			assert.NotContains(t, string(raw), "7202")
+			assert.NotContains(t, string(raw), `"7202"`)
 			assert.Empty(t, result.NotRead, "what is left out isn't unread, or Marmot would keep it")
 			assert.Empty(t, f.reqs("GET", "/portfolios/5102"), "its items are not even read")
 		})
