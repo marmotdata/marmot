@@ -139,14 +139,14 @@ func TestARunThatCouldNotReadATableTakesNoDescription(t *testing.T) {
 	assert.Equal(t, comment, e.shows(t, shopOrders))
 }
 
-// The table is dropped, but someone wrote on its asset, so it stays as the source left it, also when they go on to edit it.
+// An asset that only what people wrote keeps stays as the source left it, also when they go on to edit it.
 func TestAnAssetOnlyPeopleKeepKeepsItsDescription(t *testing.T) {
 	e, db := newWrittenEnv(t)
 	e.shop(t, "wh", ordersNow(comment))
 	id := e.find(t, shopOrders).ID
 	_, err := db.Exec(t.Context(), `UPDATE assets SET user_description = 'Ask finance first' WHERE id = $1`, id)
 	require.NoError(t, err)
-	e.shop(t, "wh", shopTable("marts", "sales", "", false))
+	keptByWordsAlone(t, db, e.assets, shopOrders)
 	assert.Equal(t, comment, e.shows(t, shopOrders))
 	e.wrote(t, id, person, asset.ContributionFields{Tags: []string{"finance"}})
 	e.wrote(t, id, person, asset.ContributionFields{Tags: []string{}})

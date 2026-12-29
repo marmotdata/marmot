@@ -204,6 +204,7 @@ type Service interface {
 	ListRunsWithFilters(ctx context.Context, pipelines, statuses []string, limit, offset int) ([]*plugin.Run, int, []string, error)
 	GetRun(ctx context.Context, id string) (*plugin.Run, error)
 	GetByRunID(ctx context.Context, runID string) (*plugin.Run, error)
+	HideRemoved(ctx context.Context, entities []*RunEntity) error
 	ListRunEntities(ctx context.Context, runID, entityType, status string, limit, offset int) ([]*RunEntity, int, error)
 	SetCompletionObserver(observer RunCompletionObserver)
 	// SetFinishObserver registers what hears of every run that ends. Call it before any run can.
@@ -375,6 +376,12 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		// Another may have run since, and what this one read earlier would undo what that one found.
 		return nil, fmt.Errorf("%w: this run has already ended. Run it again", ErrInvalidStatus)
 	}
+	if run.PipelineName != pipelineName || run.SourceName != sourceName {
+		// Who sends an asset decides whether it gets back what people wrote on it.
+		if !plugin.IsCommunityID(run.SourceName) && !plugin.IsCommunityID(sourceName) {
+			return nil, fmt.Errorf("%w: the run was started for pipeline %s and plugin %s, not pipeline %s and plugin %s", ErrInvalidInput, run.PipelineName, run.SourceName, pipelineName, sourceName)
+		}
+	}
 	community, err := s.communityPolicy(ctx, run, pipelineName, sourceName)
 	if err != nil {
 		return nil, err
@@ -446,6 +453,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	if community != nil {
 		mayTake = func(r asset.Removed) bool { return r.Writer == writer || r.Writer == legacyWriter }
 	}
+	s.findPutAway(ctx, assets, identities, writer, legacyWriter)
 	s.findRemoved(ctx, assets, identities, mayTake)
 
 	// Checkpoints name assets by the MRN they had when written, which may be a legacy MRN or one the asset has since moved from, so they are compared by the asset's MRN today.
@@ -471,6 +479,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 
 	currentMRNs := make([]string, 0, len(assets))
 	found := make([]string, 0, len(assets))
+	marked := 0
 	for i, ast := range assets {
 		// Each one is written with its checkpoint or not at all, so that the next run knows of everything a run that was cut short wrote.
 		if err := ctx.Err(); err != nil {
@@ -580,6 +589,10 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			created, err := s.assetService.Create(ctx, createInput)
 			if created != nil {
 				assetID = created.ID
+			}
+
+			if err == nil && id.was != nil && id.was.Marks {
+				marked++
 			}
 
 			// The asset can already exist even though this pipeline has
@@ -699,7 +712,8 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	}
 
 	// Every asset the run found is asked for, so that what an earlier run could not give back is given now.
-	s.assetService.GiveBack(ctx, found)
+	s.assetService.GiveBack(ctx, found, writer, legacyWriter)
+	response.Warnings = append(response.Warnings, awayWarnings(0, 0, marked)...)
 
 	keepFrom, keepAssetsFrom := lastCheckpoints, assetCheckpoints
 	if inheritedBaseline && !mayTakeOver(baselineOwner) {
@@ -1255,7 +1269,7 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 	if err != nil {
 		return nil, fmt.Errorf("listing the pipeline's assets: %w", err)
 	}
-	var written []*asset.Asset
+	away := 0
 	for _, assetID := range assetIDs {
 		a, err := s.assetService.Get(ctx, assetID)
 		if err != nil {
@@ -1271,15 +1285,15 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 			if !strings.HasPrefix(c.Writer, writerPrefix(pipelineName)) || asset.ParseWriter(c.Writer).Pipeline != pipelineName {
 				continue
 			}
-			left, err = s.assetService.Withdraw(ctx, assetID, c.Writer)
+			left, err = s.assetService.WithdrawPipeline(ctx, assetID, c.Writer)
 			if err != nil {
 				log.Error().Err(err).Str("asset_id", assetID).Msg("Failed to withdraw the pipeline's contribution")
 				track("asset", *a.MRN, StatusFailed, err.Error())
 				break
 			}
 		}
-		if left.Written {
-			written = append(written, a)
+		if left.PutAway {
+			away++
 		}
 		if left.Deleted() {
 			response.AssetsDeleted++
@@ -1298,7 +1312,9 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 		}
 	}
 
-	response.Warnings = writtenWarning(written)
+	if away > 0 {
+		response.Warnings = []string{fmt.Sprintf("People had written on %s of this pipeline. What they wrote left Marmot with it and comes back when a pipeline of the same name and plugin sends it again. marmot put-away lists what is away", countItems(away))}
+	}
 	completedAt := time.Now()
 	destroyRun.Status = plugin.StatusCompleted
 	destroyRun.CompletedAt = &completedAt
@@ -1472,6 +1488,33 @@ func (s *service) ListRunEntities(ctx context.Context, runID, entityType, status
 	}
 
 	return s.repo.ListRunEntities(ctx, run.ID, entityType, status, limit, offset)
+}
+
+// HideRemoved takes the name, MRN and error out of the entities that are not in the catalog any more, or never were, for those who do not run pipelines. The source may have closed them since.
+func (s *service) HideRemoved(ctx context.Context, entities []*RunEntity) error {
+	about := func(e *RunEntity) []string {
+		if _, source, target, ok := parseLineageCheckpointKey(e.EntityMRN); ok {
+			return []string{source, target}
+		}
+		if _, assetMRN, ok := parseDocumentationCheckpointKey(e.EntityMRN); ok {
+			return []string{assetMRN}
+		}
+		return []string{e.EntityMRN}
+	}
+	var mrns []string
+	for _, e := range entities {
+		mrns = append(mrns, about(e)...)
+	}
+	found, err := s.assetService.GetByMRNs(ctx, mrns)
+	if err != nil {
+		return fmt.Errorf("looking for what a run changed: %w", err)
+	}
+	for _, e := range entities {
+		if slices.ContainsFunc(about(e), func(m string) bool { return found[m] == nil }) {
+			e.EntityMRN, e.EntityName, e.ErrorMessage = "", "", ""
+		}
+	}
+	return nil
 }
 
 // daysAfter parts an asset's hash from that of the days its tests last passed, which are stored but say of no change to it.

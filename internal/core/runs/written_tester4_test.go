@@ -82,7 +82,7 @@ func TestTester4_AKeptAssetStillTakesTagsOffAndOn(t *testing.T) {
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, taggedTable("old", "raw"), whTable("new"))
 	id := e.describe(*whTable("old").MRN)
-	e.run(wordsRun{}, whTable("new"))
+	keptByWordsAlone(t, e.db, e.assets, *whTable("old").MRN)
 	for _, step := range []struct {
 		do   func(string) error
 		want []string

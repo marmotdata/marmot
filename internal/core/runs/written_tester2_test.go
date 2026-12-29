@@ -28,7 +28,7 @@ func TestTester2_AnAttachOnlyPipelineLeavesAKeptAssetAlone(t *testing.T) {
 			e.run(wordsRun{}, whTable("old"), whTable("new"))
 			a := e.find(*whTable("old").MRN)
 			require.NoError(t, w.write(e, a))
-			e.run(wordsRun{}, whTable("new"))
+			keptByWordsAlone(t, e.db, e.assets, *whTable("old").MRN)
 			contract := whTable("old")
 			contract.AttachOnly = true
 			e.run(wordsRun{pipeline: "contracts"}, contract)
@@ -44,7 +44,7 @@ func TestTester2_ASourcesTagsDoNotBecomeAPersons(t *testing.T) {
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, tagged, whTable("new"))
 	id := e.describe(*tagged.MRN)
-	e.run(wordsRun{}, whTable("new"))
+	keptByWordsAlone(t, e.db, e.assets, *tagged.MRN)
 	_, err := e.assets.AddTag(t.Context(), id, "x")
 	require.NoError(t, err)
 	_, err = e.assets.RemoveTag(t.Context(), id, "x")
@@ -79,7 +79,9 @@ func TestTester2_AKeptAssetTakesAnyNewSource(t *testing.T) {
 				require.NoError(t, w.write(e, a))
 				ids[w.name] = a.ID
 			}
-			e.run(wordsRun{}, whTable("stays"))
+			for _, w := range humanWords {
+				keptByWordsAlone(t, e.db, e.assets, *whTable(w.name).MRN)
+			}
 			e.exec(`UPDATE assets SET mrn = 'mrn://asset/table/postgresql/wh.raw.old' WHERE id = $1`, ids["description"])
 			send(e, ids["description"])
 			a := e.find(*whTable("old").MRN)
@@ -112,7 +114,7 @@ func (s savesMeanwhile) OnAssetDeleted(ctx context.Context, a *asset.Asset) {
 	_, _ = s.e.assets.Update(ctx, a.ID, asset.UpdateInput{UserDescription: ptr("Refunds are left out"), SkipNotification: true})
 }
 
-func TestTester2_NobodyHearsOfADeletionThatDoesNotHappen(t *testing.T) {
+func TestTester2_WhatIsSavedWhileTheAssetGoesGoesWithIt(t *testing.T) {
 	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("gone"), whTable("new"))
@@ -121,8 +123,9 @@ func TestTester2_NobodyHearsOfADeletionThatDoesNotHappen(t *testing.T) {
 	e.assets.SetMembershipObserver(h)
 	e.assets.SetNotificationObserver(savesMeanwhile{e})
 	e.run(wordsRun{}, whTable("gone"), whTable("new"))
-	require.NotNil(t, e.find(*whTable("old").MRN), "kept on the second look")
-	assert.NotContains(t, h.deleted, old, "it stays, but it leaves the search index, its rules' terms and its data products, also those a person put it in")
+	require.Nil(t, e.find(*whTable("old").MRN))
+	assert.Equal(t, []string{old}, h.deleted, "it leaves the search index, its rules' terms and its data products")
+	assert.Equal(t, 1, e.count(`SELECT count(*) FROM removed_rows WHERE asset_id = $1 AND kept->>'user_description' = 'Refunds are left out'`, old), "what is seen on the second look is put away")
 }
 
 func TestTester2_EveryDeletionIsHeardOnce(t *testing.T) {
@@ -320,10 +323,11 @@ func TestTester2_DeletingAPipelineAnswersWithTheWarning(t *testing.T) {
 	id := e.describe(*whTable("old").MRN)
 	out, err := e.svc.DestroyPipeline(t.Context(), "p")
 	require.NoError(t, err)
-	assert.Equal(t, 1, out.AssetsDeleted)
+	assert.Equal(t, 2, out.AssetsDeleted)
 	require.Len(t, out.Warnings, 1)
-	assert.Contains(t, out.Warnings[0], "marmot assets merge "+id+" --into")
-	assert.False(t, slices.Contains(out.DeletedEntityMRNs, *whTable("old").MRN))
+	assert.Contains(t, out.Warnings[0], "People had written on 1 item of this pipeline")
+	assert.True(t, slices.Contains(out.DeletedEntityMRNs, *whTable("old").MRN))
+	assert.Equal(t, 1, e.count(`SELECT count(*) FROM removed_rows WHERE asset_id = $1 AND table_name = 'removed_assets'`, id))
 }
 
 // A run rewrites the whole row from what it read a moment before, so a description saved within about 2 ms of that goes without an error, and with it the reason to keep the asset. Both start at the same moment here, which is the worst case.

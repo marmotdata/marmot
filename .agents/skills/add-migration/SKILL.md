@@ -35,6 +35,9 @@ migrating. So:
 - Do not drop, rename or change the type of anything the previous release reads. Stop using it in one release,
   drop it in a later one.
 - A `NOT NULL` column on an existing table needs a default.
+- `removed_rows` holds rows of the tables in `keptTables` (`internal/core/asset/put_away.go`) as JSON. A migration
+  that renames or retypes a column of one also rewrites them there.
+- A new table with a key to `assets` is named in `keptTables` or `letGo` there, or a test fails.
 
 ## 3. Indexes on existing tables (R-DB-3)
 

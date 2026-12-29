@@ -111,8 +111,8 @@ func TestAContainerFoundEmptyKeepsWhatItHeld(t *testing.T) {
 
 			var want []string
 			for _, m := range everythingRead {
-				// What a person wrote on stays anyway, which is not what is looked at here.
-				if !contains(tc.gone, m) || m == orders {
+				// A person wrote on orders, which holds it back no more than the others.
+				if !contains(tc.gone, m) {
 					want = append(want, m)
 				}
 			}

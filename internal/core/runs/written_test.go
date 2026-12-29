@@ -42,10 +42,29 @@ var peoplesWords = map[string]string{
 	"a term":        `INSERT INTO asset_terms (asset_id, glossary_term_id, source) VALUES ($1, '00000000-0000-0000-0000-000000000002', 'user')`,
 	"a column":      `INSERT INTO asset_field_annotations (asset_id, field_path, description) VALUES ($1, 'total', 'In pence')`,
 	"a page":        `INSERT INTO doc_pages (entity_type, entity_id, title) SELECT 'asset', mrn, 'How it is made' FROM assets WHERE id = $1`,
-	"a note":        `INSERT INTO knowledge_links (entry_id, relation, target_id, kind) VALUES ('note', 'about', $1, 'note')`,
+	"a note":        `INSERT INTO knowledge_links (entry_id, relation, target_id, kind, state_rank, name_key) SELECT asset_id, 'about', $1, kind, state_rank, 'note' FROM knowledge_entries WHERE asset_id = 'note'`,
 }
 
-func TestAnAssetPeopleWroteOnOutlivesItsLastPipeline(t *testing.T) {
+// keptByWordsAlone takes the pipelines off an asset as earlier releases did: it stays for what people wrote on it, and no run looks at it again.
+func keptByWordsAlone(t *testing.T, db *pgxpool.Pool, assets asset.Service, mrns ...string) {
+	t.Helper()
+	for _, m := range mrns {
+		a, err := assets.GetByMRN(t.Context(), m)
+		require.NoError(t, err)
+		contribs, err := assets.Contributions(t.Context(), a.ID)
+		require.NoError(t, err)
+		for _, c := range contribs {
+			if strings.HasPrefix(c.Writer, "run:") {
+				_, err := assets.Withdraw(t.Context(), a.ID, c.Writer)
+				require.NoError(t, err)
+			}
+		}
+		_, err = db.Exec(t.Context(), `UPDATE run_checkpoints SET operation = 'deleted' WHERE entity_mrn = $1`, m)
+		require.NoError(t, err)
+	}
+}
+
+func TestWhatPeopleWroteOnAnAssetGoesAndComesBackWithIt(t *testing.T) {
 	t.Parallel()
 	for name, write := range peoplesWords {
 		t.Run(name, func(t *testing.T) {
@@ -58,14 +77,10 @@ func TestAnAssetPeopleWroteOnOutlivesItsLastPipeline(t *testing.T) {
 			require.NoError(t, err)
 
 			gone, _ := env.run(t, "p", []CreateAssetInput{tableAt(newTable)}, nil)
-			kept := env.find(t, oldTable)
-			require.NotNil(t, kept)
-			assert.Equal(t, id, kept.ID)
-			assert.Equal(t, "7", kept.Metadata["rows"], "it stays as the source left it")
-			assert.Empty(t, gone.StaleEntitiesRemoved)
+			assert.Nil(t, env.find(t, oldTable))
+			assert.Equal(t, []string{oldTable}, gone.StaleEntitiesRemoved)
 			require.Len(t, gone.Warnings, 1)
-			assert.Contains(t, gone.Warnings[0], oldTable)
-			assert.Contains(t, gone.Warnings[0], "marmot assets merge "+id+" --into")
+			assert.Contains(t, gone.Warnings[0], "1 item people had written on")
 
 			again, _ := env.run(t, "p", []CreateAssetInput{tableAt(newTable)}, nil)
 			assert.Empty(t, again.Warnings, "it is said once")
@@ -73,16 +88,18 @@ func TestAnAssetPeopleWroteOnOutlivesItsLastPipeline(t *testing.T) {
 			back, _ := env.run(t, "p", []CreateAssetInput{tableAt(oldTable), tableAt(newTable)}, nil)
 			assert.Empty(t, back.Warnings)
 			assert.Equal(t, id, env.find(t, oldTable).ID)
-			assert.Len(t, env.writers(t, kept), 1)
+			assert.Len(t, env.writers(t, env.find(t, oldTable)), 1)
 
 			_, err = env.service.DestroyPipeline(t.Context(), "p")
 			require.NoError(t, err)
-			assert.NotNil(t, env.find(t, oldTable))
-			assert.Nil(t, env.find(t, newTable), "nobody wrote on it")
+			assert.Nil(t, env.find(t, oldTable))
+			assert.NotEmpty(t, wordsAway(t, db))
+			assert.Nil(t, env.find(t, newTable))
 			var warnings string
 			require.NoError(t, db.QueryRow(t.Context(), `SELECT summary->>'warnings' FROM runs WHERE source_name = 'destroy'`).Scan(&warnings))
-			assert.Contains(t, warnings, oldTable)
+			assert.Contains(t, warnings, "People had written on 1 item of this pipeline")
 
+			env.run(t, "p", []CreateAssetInput{tableAt(oldTable)}, nil)
 			require.NoError(t, env.assets.Delete(t.Context(), id))
 			assert.Nil(t, env.find(t, oldTable), "a person may still delete it")
 		})
@@ -129,7 +146,7 @@ func TestAnAssetStaysWhileItCannotBeToldWhetherPeopleWroteOnIt(t *testing.T) {
 	assert.Nil(t, env.find(t, oldTable), "the next run tries again")
 }
 
-func TestTheWarningNamesAFewOfMany(t *testing.T) {
+func TestTheWarningCountsAndNamesNone(t *testing.T) {
 	t.Parallel()
 	env, db := newWrittenEnv(t)
 	var many []CreateAssetInput
@@ -141,8 +158,8 @@ func TestTheWarningNamesAFewOfMany(t *testing.T) {
 	require.NoError(t, err)
 	gone, _ := env.run(t, "p", []CreateAssetInput{tableAt(newTable)}, nil)
 	require.Len(t, gone.Warnings, 1)
-	assert.Contains(t, gone.Warnings[0], "(9): ")
-	assert.Contains(t, gone.Warnings[0], "t2 and 6 more.")
+	assert.Contains(t, gone.Warnings[0], "9 items")
+	assert.NotContains(t, gone.Warnings[0], "wh.raw")
 }
 
 func TestAMergeCarriesOverWhatPeopleWrote(t *testing.T) {
@@ -194,7 +211,7 @@ func TestAKeptAssetStaysInSearchWhenOnlyMentioned(t *testing.T) {
 	id := env.find(t, oldTable).ID
 	_, err := db.Exec(t.Context(), `UPDATE assets SET user_description = 'mine' WHERE id = $1`, id)
 	require.NoError(t, err)
-	env.run(t, "p", []CreateAssetInput{tableAt(newTable)}, nil)
+	keptByWordsAlone(t, db, env.assets, oldTable)
 	_, err = env.assets.Contribute(t.Context(), id, "openlineage", asset.RoleReference, contributionFields(tableAt(oldTable)), true)
 	require.NoError(t, err)
 	assert.False(t, env.find(t, oldTable).IsStub)
@@ -233,7 +250,7 @@ func TestAKeptAssetStaysAsItWasWhenAPersonWritesMore(t *testing.T) {
 	id := env.find(t, oldTable).ID
 	_, err := db.Exec(t.Context(), `UPDATE assets SET user_description = 'mine' WHERE id = $1`, id)
 	require.NoError(t, err)
-	env.run(t, "p", []CreateAssetInput{tableAt(newTable)}, nil)
+	keptByWordsAlone(t, db, env.assets, oldTable)
 	_, err = env.assets.AddTag(t.Context(), id, "month-end")
 	require.NoError(t, err)
 	kept := env.find(t, oldTable)

@@ -478,6 +478,7 @@ var moveWritten = []string{
 	`UPDATE asset_contributions w SET fields = ` + withoutTakenOff("w.fields", "l.fields", "false") + ` FROM asset_contributions l
 		WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.writer = w.writer AND (l.fields ?| ARRAY['tags_off', 'links_off', 'terms_off'])`,
 	`DELETE FROM asset_field_annotations WHERE asset_id = $1 AND EXISTS (SELECT 1 FROM assets WHERE id = $2)`,
+	`UPDATE removed_rows SET asset_id = $2 WHERE asset_id = $1`,
 }
 
 // Aliases lists the MRNs an asset used to have.
@@ -838,12 +839,21 @@ type Withdrawal struct {
 	Withdrawn bool
 	// Alone is set when no writer describes the asset any more, apart from people in Marmot.
 	Alone bool
-	// Written is set when the asset is alone and people wrote on it in Marmot, so it is kept.
+	// Written is set when the asset is alone and people wrote on it in Marmot. It is kept, unless a run or a whole pipeline no longer sends it.
 	Written bool
+	// Entry is set when such an asset is itself a knowledge entry people stand behind, which no run removes.
+	Entry bool
+	// PutAway is set when a run removed the asset and its words were put away.
+	PutAway bool
 }
 
 // Deleted reports whether the asset went with its last writer.
-func (w Withdrawal) Deleted() bool { return w.Alone && !w.Written }
+func (w Withdrawal) Deleted() bool { return w.Alone && (!w.Written || w.PutAway) }
+
+// leaves reports whether an asset nobody describes any more goes.
+func (w Withdrawal) leaves(remove Removal) bool {
+	return w.Alone && (!w.Written || (remove == RemovedByRun || remove == RemovedWithPipeline) && !w.Entry)
+}
 
 // uiWriter is the contribution people make through Marmot itself, such as tags added on the asset page, which older versions wrote.
 const uiWriter = "ui"
@@ -858,7 +868,7 @@ func isEdit(writer string, fields ContributionFields) bool {
 // Edited reports whether a contribution is only what a person changed on an asset others describe.
 func (c Contribution) Edited() bool { return isEdit(c.Writer, c.Fields) }
 
-// writtenByPeople is whether an asset holds what people wrote in Marmot: a description, an owner, a glossary term, tags and other edits, markers on its columns, pages, or a knowledge entry about it or that it is itself. Terms that a rule, a pipeline or a service account linked, facts nobody confirmed, views, stars and data products are not. A description the same as the source's own was copied from it when the two were split, and the asset page sends the source's tags, $2, along with a person's.
+// writtenByPeople is whether an asset holds what people wrote in Marmot: a description, an owner, a glossary term, tags and other edits, markers on its columns, pages, a document that no run sent, or a knowledge entry about it or that it is itself. Terms that a rule, a pipeline or a service account linked, facts nobody confirmed, views, stars and data products are not. A description the same as the source's own was copied from it when the two were split, and the asset page sends the source's tags, $2, along with a person's.
 const writtenByPeople = `
 	SELECT (a.user_description ~ '\S' AND a.user_description IS DISTINCT FROM a.description) IS TRUE
 		OR EXISTS (SELECT 1 FROM asset_owners WHERE asset_id = a.id)
@@ -869,6 +879,7 @@ const writtenByPeople = `
 			OR EXISTS (SELECT 1 FROM asset_field_terms t JOIN glossary_terms g ON g.id = t.glossary_term_id
 				WHERE t.asset_id = f.asset_id AND t.schema_name = f.schema_name AND t.field_path = f.field_path AND g.deleted_at IS NULL)))
 		OR EXISTS (SELECT 1 FROM doc_pages WHERE entity_type = 'asset' AND entity_id = a.mrn)
+		OR EXISTS (SELECT 1 FROM documentation WHERE mrn = a.mrn AND NOT starts_with(source, 'run:'))
 		OR EXISTS (SELECT 1 FROM knowledge_links l JOIN knowledge_entries k ON k.asset_id = l.entry_id WHERE l.target_id = a.id AND k.confirm_by IS NULL)
 		OR EXISTS (SELECT 1 FROM knowledge_entries WHERE asset_id = a.id AND confirm_by IS NULL)
 	FROM assets a WHERE a.id = $1`
@@ -876,7 +887,7 @@ const writtenByPeople = `
 // errOnlyLooked undoes a withdrawal that was made to see what it leaves.
 var errOnlyLooked = errors.New("only looked")
 
-// Withdraw takes a writer's contribution off an asset and reports what that leaves. An asset nobody says anything of any more goes in the same step when remove says so, and is left untouched when it doesn't, so a caller can tell first who follows it. When it can't tell whether people wrote on the asset, the contribution stays.
+// Withdraw takes a writer's contribution off an asset and reports what that leaves. An asset nobody says anything of any more goes in the same step when remove says so, and is left untouched when it doesn't, so a caller can tell first who follows it. What people wrote on one that a run removes is put away. When it can't tell whether people wrote on the asset, the contribution stays.
 func (r *PostgresRepository) Withdraw(ctx context.Context, assetID, writer string, remove Removal) (Withdrawal, error) {
 	var w Withdrawal
 	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
@@ -911,16 +922,33 @@ func (r *PostgresRepository) Withdraw(ctx context.Context, assetID, writer strin
 		if err := tx.QueryRow(ctx, writtenByPeople, assetID, tags).Scan(&w.Written); err != nil {
 			return fmt.Errorf("looking for what people wrote: %w", err)
 		}
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM knowledge_entries WHERE asset_id = $1 AND confirm_by IS NULL)`, assetID).Scan(&w.Entry); err != nil {
+			return fmt.Errorf("looking for what people wrote: %w", err)
+		}
 		switch {
-		case w.Written:
+		case !w.leaves(remove):
 			return nil
-		case remove == RemovedByRun:
+		case remove == RemovedByRun || w.Written && remove == RemovedWithPipeline:
 			mrn, err := noteRemoval(ctx, tx, assetID, writer, off)
 			if err != nil {
 				return fmt.Errorf("noting what the asset loses: %w", err)
 			}
+			for _, q := range nameless {
+				if _, err := tx.Exec(ctx, q, assetID); err != nil {
+					return fmt.Errorf("taking the asset's name out of what stays: %w", err)
+				}
+			}
+			if w.Written {
+				err = putAway(ctx, tx, assetID, writer)
+			} else {
+				_, err = tx.Exec(ctx, `DELETE FROM removed_rows WHERE asset_id = $1 AND NOT `+hasRecord("$1"), assetID)
+			}
+			if err != nil {
+				return err
+			}
+			w.PutAway = w.Written
 			return deleteAsset(ctx, tx, assetID, mrn)
-		case remove == RemovedForGood:
+		case remove != NoRemoval:
 			return deleteForGood(ctx, tx, assetID)
 		default:
 			return errOnlyLooked
@@ -1275,9 +1303,14 @@ func (s *service) Withdraw(ctx context.Context, assetID, writer string) (Withdra
 	return s.withdraw(ctx, assetID, writer, RemovedForGood)
 }
 
-// WithdrawByRun is Withdraw for a run that no longer finds the asset. One that goes comes back as it was when a run finds it again within 90 days.
+// WithdrawByRun is Withdraw for a run that no longer finds the asset. It goes whether or not people wrote on it. One nobody wrote on comes back as it was when a run finds it again within 90 days, and what people wrote waits for as long as it takes.
 func (s *service) WithdrawByRun(ctx context.Context, assetID, writer string) (Withdrawal, error) {
 	return s.withdraw(ctx, assetID, writer, RemovedByRun)
+}
+
+// WithdrawPipeline is Withdraw for a pipeline that is deleted with everything it sent. What people wrote on an asset is put away with it, as when a run no longer finds it.
+func (s *service) WithdrawPipeline(ctx context.Context, assetID, writer string) (Withdrawal, error) {
+	return s.withdraw(ctx, assetID, writer, RemovedWithPipeline)
 }
 
 func (s *service) withdraw(ctx context.Context, assetID, writer string, remove Removal) (Withdrawal, error) {
@@ -1294,6 +1327,11 @@ func (s *service) withdraw(ctx context.Context, assetID, writer string, remove R
 		}
 		if left.Alone {
 			return nil, errOnlyLooked
+		}
+		if (remove == RemovedByRun || remove == RemovedWithPipeline) && left.Withdrawn {
+			if err := repo.NoteWriter(ctx, assetID, writer); err != nil {
+				return nil, err
+			}
 		}
 		if successor && !leavesOutOnlyWhatIsGone(writer) {
 			return nil, nil
@@ -1316,12 +1354,12 @@ func (s *service) withdraw(ctx context.Context, assetID, writer string, remove R
 		return left, nil
 	}
 	err = nil
-	if !left.Deleted() {
+	if !left.leaves(remove) {
 		// People wrote on it, so it stays as this writer leaves it, unless they take that back meanwhile.
 		left, err = s.repo.Withdraw(ctx, assetID, writer, NoRemoval)
 	}
-	if err == nil && left.Deleted() {
-		left, err = s.withdrawLast(ctx, assetID, writer, remove)
+	if err == nil && left.leaves(remove) {
+		left, err = s.withdrawLast(ctx, assetID, writer, remove, left.Written)
 	}
 	if errors.Is(err, ErrNotFound) {
 		return Withdrawal{Alone: true}, nil
@@ -1343,8 +1381,8 @@ func handsOver(contribs []Contribution, writer string) bool {
 	})
 }
 
-// withdrawLast deletes an asset with its last writer's contribution, unless someone has written on it since that was found.
-func (s *service) withdrawLast(ctx context.Context, assetID, writer string, remove Removal) (Withdrawal, error) {
+// withdrawLast deletes an asset with its last writer's contribution, unless someone has written on it since that was found. Of one that goes quietly nobody is told by name, as the source may have closed it to them.
+func (s *service) withdrawLast(ctx context.Context, assetID, writer string, remove Removal, quietly bool) (Withdrawal, error) {
 	a, err := s.repo.Get(ctx, assetID)
 	if errors.Is(err, ErrNotFound) {
 		return Withdrawal{Alone: true}, nil
@@ -1353,7 +1391,7 @@ func (s *service) withdrawLast(ctx context.Context, assetID, writer string, remo
 		return Withdrawal{}, fmt.Errorf("fetching asset before deletion: %w", err)
 	}
 	// Who follows the asset goes with it, so they are told first.
-	if s.notificationObserver != nil {
+	if s.notificationObserver != nil && !quietly {
 		telling(a.ID, func() { s.notificationObserver.OnAssetDeleted(ctx, a) })
 	}
 	left, err := s.repo.Withdraw(ctx, assetID, writer, remove)
@@ -1364,7 +1402,7 @@ func (s *service) withdrawLast(ctx context.Context, assetID, writer string, remo
 		return left, err
 	}
 	s.dropMemberships(ctx, assetID)
-	s.deleted(ctx, a)
+	s.deleted(ctx, a, quietly || left.PutAway)
 	return left, nil
 }
 

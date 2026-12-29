@@ -91,8 +91,11 @@ type Repository interface {
 	SettleSQL(ctx context.Context, assetID string) error
 	Withdraw(ctx context.Context, assetID, writer string, remove Removal) (Withdrawal, error)
 	ListRemoved(ctx context.Context, mrns []string) ([]Removed, error)
-	CreateAgain(ctx context.Context, a *Asset, was Removed, writer, role string) error
-	GiveBack(ctx context.Context, ids []string) error
+	ListPutAway(ctx context.Context, mrns, writers []string) ([]Removed, error)
+	NoteWriter(ctx context.Context, assetID, writer string) error
+	CreateAgain(ctx context.Context, a *Asset, was Removed, writer, role string, then func(Repository) error) error
+	GiveBack(ctx context.Context, ids []string, writers ...string) ([]string, error)
+	GiveTo(ctx context.Context, from, to string) error
 	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
 	KeptByPeople(ctx context.Context, assetID string) (bool, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
@@ -354,7 +357,7 @@ func (r *PostgresRepository) Delete(ctx context.Context, id string) error {
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error { return deleteForGood(ctx, tx, id) })
 }
 
-// deleteForGood deletes an asset that nothing brings back, neither as it is now nor as a run removed it once.
+// deleteForGood deletes an asset that nothing brings back, neither as it is now nor as a run removed it once. What people wrote on another that had its MRN stays put away.
 func deleteForGood(ctx context.Context, tx pgx.Tx, id string) error {
 	var mrn string
 	// The lock comes before the edges go, or one that a run writes meanwhile fails the deletion.
@@ -364,7 +367,8 @@ func deleteForGood(ctx context.Context, tx pgx.Tx, id string) error {
 		}
 		return fmt.Errorf("getting asset MRN: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `WITH kept AS (DELETE FROM removed_assets WHERE asset_id = $1 OR mrn = $2 RETURNING asset_id)
+	if _, err := tx.Exec(ctx, `WITH words AS (DELETE FROM removed_rows WHERE asset_id = $1),
+		kept AS (DELETE FROM removed_assets r WHERE asset_id = $1 OR mrn = $2 AND NOT `+hasRecord("r.asset_id")+` RETURNING asset_id)
 		DELETE FROM removed_lineage WHERE source_id = $1 OR target_id = $1 OR source_id IN (SELECT asset_id FROM kept) OR target_id IN (SELECT asset_id FROM kept)`, id, mrn); err != nil {
 		return fmt.Errorf("forgetting the asset: %w", err)
 	}

@@ -181,25 +181,27 @@ func TestTester_WordsOutliveEveryWayOfWithdrawing(t *testing.T) {
 	send := func(r wordsRun) func(*wordsEnv) { return func(e *wordsEnv) { e.run(r, allTables()...) } }
 	for name, route := range map[string]struct {
 		first, gone func(*wordsEnv)
+		// again is the run that finds them again, by a source that had sent them.
+		again wordsRun
 	}{
-		"a run that no longer finds them": {send(wordsRun{}), func(e *wordsEnv) { e.run(wordsRun{}, stays) }},
-		"an empty run":                    {send(wordsRun{owner: "user:1/home"}), func(e *wordsEnv) { e.run(wordsRun{owner: "user:1/home"}) }},
+		"a run that no longer finds them": {send(wordsRun{}), func(e *wordsEnv) { e.run(wordsRun{}, stays) }, wordsRun{}},
+		"an empty run":                    {send(wordsRun{owner: "user:1/home"}), func(e *wordsEnv) { e.run(wordsRun{owner: "user:1/home"}) }, wordsRun{owner: "user:1/home"}},
 		"a failed run, then a good one": {send(wordsRun{}), func(e *wordsEnv) {
 			e.run(wordsRun{status: plugin.StatusFailed}, stays)
 			e.run(wordsRun{}, stays)
-		}},
+		}, wordsRun{}},
 		"a cancelled run, then a good one": {send(wordsRun{}), func(e *wordsEnv) {
 			e.run(wordsRun{status: plugin.StatusCancelled}, stays)
 			e.run(wordsRun{}, stays)
-		}},
+		}, wordsRun{}},
 		"a part unread, then read": {send(wordsRun{}), func(e *wordsEnv) {
 			e.run(wordsRun{notRead: []NotReadInput{{Type: "table", Reason: "No access."}}}, stays)
 			e.run(wordsRun{}, stays)
-		}},
+		}, wordsRun{}},
 		"a deleted pipeline": {send(wordsRun{}), func(e *wordsEnv) {
 			_, err := e.svc.DestroyPipeline(e.t.Context(), "p")
 			require.NoError(e.t, err)
-		}},
+		}, wordsRun{}},
 		"a pipeline deleted with two owners and two sources": {func(e *wordsEnv) {
 			e.run(wordsRun{owner: "user:1"}, allTables()...)
 			e.run(wordsRun{owner: "user:2"}, allTables()...)
@@ -207,30 +209,30 @@ func TestTester_WordsOutliveEveryWayOfWithdrawing(t *testing.T) {
 		}, func(e *wordsEnv) {
 			_, err := e.svc.DestroyPipeline(e.t.Context(), "p")
 			require.NoError(e.t, err)
-		}},
+		}, wordsRun{owner: "user:1"}},
 		"two pipelines, one after the other": {func(e *wordsEnv) {
 			e.run(wordsRun{}, allTables()...)
 			e.run(wordsRun{pipeline: "q"}, allTables()...)
 		}, func(e *wordsEnv) {
 			e.run(wordsRun{}, stays)
 			e.run(wordsRun{pipeline: "q"}, stays)
-		}},
+		}, wordsRun{}},
 		"an owner that takes over ownerless runs": {send(wordsRun{}), func(e *wordsEnv) {
 			e.run(wordsRun{owner: "schedule:1"}, allTables()...)
 			e.run(wordsRun{owner: "schedule:1"}, stays)
-		}},
+		}, wordsRun{owner: "schedule:1"}},
 		"an owner that gets a zone": {send(wordsRun{owner: "user:1"}), func(e *wordsEnv) {
 			e.run(wordsRun{owner: "user:1/home"}, allTables()...)
 			e.run(wordsRun{owner: "user:1/home"}, stays)
 			e.run(wordsRun{owner: "user:1"}, stays)
-		}},
+		}, wordsRun{owner: "user:1/home"}},
 		"an attach-only pipeline left alone": {func(e *wordsEnv) {
 			e.run(wordsRun{}, allTables()...)
 			e.run(wordsRun{pipeline: "contracts"}, allTables(func(a *CreateAssetInput) { a.AttachOnly = true })...)
 		}, func(e *wordsEnv) {
 			e.run(wordsRun{}, stays)
 			e.run(wordsRun{pipeline: "contracts"}, allTables(func(a *CreateAssetInput) { a.AttachOnly = true })...)
-		}},
+		}, wordsRun{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -245,12 +247,13 @@ func TestTester_WordsOutliveEveryWayOfWithdrawing(t *testing.T) {
 			}
 			route.gone(e)
 			for _, w := range humanWords {
-				assert.Equal(t, 1, e.count(w.held, ids[w.name]), "what was written as a %s is gone", w.name)
+				assert.Nil(t, e.find(*whTable(w.name).MRN), w.name)
+				assert.Zero(t, e.count(w.held, ids[w.name]), "what was written as a %s is still in sight", w.name)
 			}
 			assert.Nil(t, e.find(*whTable("plain").MRN), "nobody wrote on it")
 
 			// The pipeline finds them again.
-			e.run(wordsRun{}, allTables()...)
+			e.run(route.again, allTables()...)
 			for _, w := range humanWords {
 				a := e.find(*whTable(w.name).MRN)
 				require.NotNil(t, a)
@@ -278,10 +281,13 @@ func TestTester_WordsOutliveACommunityPlugin(t *testing.T) {
 	}
 	e.run(acme, whTable("stays"))
 	for _, w := range humanWords {
-		assert.Equal(t, 1, e.count(w.held, ids[w.name]), w.name)
+		assert.Zero(t, e.count(w.held, ids[w.name]), w.name)
 	}
 	for _, r := range e.run(acme, append(allTables(), whTable("stays"))...).Assets {
 		assert.Empty(t, r.Error, r.MRN)
+	}
+	for _, w := range humanWords {
+		assert.Equal(t, 1, e.count(w.held, ids[w.name]), w.name)
 	}
 }
 
@@ -302,7 +308,7 @@ func TestTester_ACommunityPluginGetsATaggedAssetBack(t *testing.T) {
 // --- the warning ---
 
 func keptWarnings(r *ProcessAssetsResponse) int {
-	return len(slices.DeleteFunc(slices.Clone(r.Warnings), func(w string) bool { return !strings.Contains(w, "kept because people wrote on them") }))
+	return len(slices.DeleteFunc(slices.Clone(r.Warnings), func(w string) bool { return !strings.Contains(w, "people had written on") }))
 }
 
 func (e *wordsEnv) describe(m string) string {
@@ -355,13 +361,13 @@ func TestTester_TheWarningComesWhenAPersonAlsoTagged(t *testing.T) {
 	assert.Equal(t, 1, keptWarnings(e.run(wordsRun{}, whTable("new"))), "no source describes it and people wrote on it, but nobody is told")
 }
 
-func TestTester_ARunDoesNotListAKeptAssetAsDeleted(t *testing.T) {
+func TestTester_ARunListsAnAssetPeopleWroteOnAsDeleted(t *testing.T) {
 	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("new"))
 	e.describe(*whTable("old").MRN)
 	e.run(wordsRun{}, whTable("new"))
-	assert.Zero(t, e.count(`SELECT count(*) FROM run_entities WHERE entity_mrn = $1 AND status = 'deleted'`, *whTable("old").MRN), "the run's page says it was deleted")
+	assert.Equal(t, 1, e.count(`SELECT count(*) FROM run_entities WHERE entity_mrn = $1 AND status = 'deleted'`, *whTable("old").MRN), "it left like any other")
 }
 
 // --- entries nobody wrote on ---
@@ -454,7 +460,10 @@ func TestTester_WordsSavedWhileTheRunDeletes(t *testing.T) {
 	e.run(wordsRun{}, whTable("old"), whTable("new"))
 	e.assets.SetNotificationObserver(savesMeanwhile{e})
 	e.run(wordsRun{}, whTable("new"))
-	assert.NotNil(t, e.find(*whTable("old").MRN), "the person was told it was saved")
+	assert.Nil(t, e.find(*whTable("old").MRN))
+	e.assets.SetNotificationObserver(nil)
+	e.run(wordsRun{}, whTable("old"), whTable("new"))
+	assert.Equal(t, "Refunds are left out", *e.find(*whTable("old").MRN).UserDescription, "the person was told it was saved")
 }
 
 // --- merging ---
@@ -509,7 +518,7 @@ func TestTester_AMergeEitherWayAndTheRunsAfterIt(t *testing.T) {
 			for _, w := range humanWords {
 				require.NoError(t, w.write(e, old), w.name)
 			}
-			e.run(wordsRun{}, whTable("new"))
+			keptByWordsAlone(t, e.db, e.assets, *whTable("old").MRN)
 			from, into := old.ID, e.find(*whTable("new").MRN).ID
 			if way == "new into old" {
 				from, into = into, from
@@ -553,7 +562,7 @@ func TestTester_AMergeThatFailsChangesNothing(t *testing.T) {
 
 // --- moves ---
 
-func TestTester_AKeptAssetGoesAlongWhenItsPluginRenamesIt(t *testing.T) {
+func TestTester_WhatIsPutAwayWaitsWhenItsPluginRenamesTheAsset(t *testing.T) {
 	t.Parallel()
 	e := newWordsEnv(t)
 	e.run(wordsRun{}, whTable("old"), whTable("stays"))
@@ -564,12 +573,15 @@ func TestTester_AKeptAssetGoesAlongWhenItsPluginRenamesIt(t *testing.T) {
 	e.run(wordsRun{}, whTable("stays"))
 	renamed := whTable("new")
 	renamed.PreviousMRNs = []string{*whTable("old").MRN}
-	e.run(wordsRun{}, renamed, whTable("stays"))
+	r := e.run(wordsRun{}, renamed, whTable("stays"))
 	got := e.find(*whTable("new").MRN)
 	require.NotNil(t, got)
-	assert.Equal(t, old.ID, got.ID)
-	e.run(wordsRun{}, whTable("stays"))
+	assert.NotEqual(t, old.ID, got.ID, "a plugin's word for what an asset was before gives it the marks alone")
+	require.Len(t, r.Warnings, 1)
+	assert.Contains(t, r.Warnings[0], "put away")
+	assert.Empty(t, got.UserDescription)
+	require.NoError(t, e.assets.GiveTo(t.Context(), old.ID, got.ID))
 	for _, w := range humanWords {
-		assert.NotZero(t, e.count(w.held, old.ID), w.name)
+		assert.NotZero(t, e.count(w.held, got.ID), w.name)
 	}
 }

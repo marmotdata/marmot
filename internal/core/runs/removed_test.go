@@ -265,8 +265,8 @@ func TestTwoRunsThatBringAnAssetBackAtOnceBothWriteToIt(t *testing.T) {
 	assert.Equal(t, 2, rowsOf(t, db, was.ID).followers)
 }
 
-// A mark that holds data back, or a fact somebody confirmed, must never go with the asset: a table that came back without it would be open.
-func TestWhatPeopleSaidOfAColumnOrConfirmedKeepsTheAsset(t *testing.T) {
+// A mark that holds data back, or a fact somebody confirmed, comes back in the same step as the asset: a table that came back without it would be open.
+func TestWhatPeopleSaidOfAColumnOrConfirmedComesBackWithTheAsset(t *testing.T) {
 	t.Parallel()
 	for name, say := range map[string]string{
 		"personal":         `INSERT INTO asset_field_annotations (asset_id, field_path, pii) VALUES ($1, 'email', true)`,
@@ -282,8 +282,18 @@ func TestWhatPeopleSaidOfAColumnOrConfirmedKeepsTheAsset(t *testing.T) {
 			id := env.find(t, oldTable).ID
 			_, err = db.Exec(t.Context(), say, id)
 			require.NoError(t, err)
+			said := func() []string {
+				return stringsOf(t, db, `SELECT concat_ws(' ', field_path, pii, certified, (SELECT count(*) FROM asset_field_terms t WHERE t.asset_id = f.asset_id)) FROM asset_field_annotations f WHERE asset_id = '`+id+`'
+					UNION ALL SELECT entry_id || ' ' || relation FROM knowledge_links WHERE target_id = '`+id+`'`)
+			}
+			before := said()
+			require.Len(t, before, 1)
 			env.run(t, "p", []CreateAssetInput{tableAt(newTable)}, nil)
-			require.NotNil(t, env.find(t, oldTable))
+			require.Nil(t, env.find(t, oldTable))
+			assert.Empty(t, said())
+			env.run(t, "p", []CreateAssetInput{tableAt(oldTable), tableAt(newTable)}, nil)
+			require.Equal(t, id, env.find(t, oldTable).ID)
+			assert.Equal(t, before, said())
 			assert.Zero(t, rowsOf(t, db, id).rows)
 		})
 	}

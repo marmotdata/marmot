@@ -82,18 +82,25 @@ func TestTester_DropsBeforeAndAfterThePipeline(t *testing.T) {
 	h.pluginRun("p", "postgresql", plugged("kept", "plain", "stays"), nil)
 	id := h.writeAll("kept")
 	for i, step := range []func(){
-		func() { h.pluginRun("p", "postgresql", plugged("stays"), nil) },
-		func() { run(h, "r1", "drop", nil, []ds{olDrop("kept"), olDrop("plain")}) },
+		func() { run(h, "r1", "drop", nil, []ds{olDrop("kept")}) },
 		func() { run(h, "r2", "load", nil, []ds{pgTable("kept")}) },
 		func() { run(h, "r3", "drop", nil, []ds{olDrop("kept")}) },
-		func() { run(h, "r4", "drop", nil, []ds{olDrop("kept")}) },
-		func() { h.pluginRun("p", "postgresql", plugged("stays"), nil) },
 	} {
 		step()
 		h.holds(id, "kept")
 		assert.False(t, h.asset(pgMRN("kept")).IsStub, "step %d hides it from search", i)
+	}
+	// Events describe it too, so it goes with the last of the two.
+	_, err := h.assets.Withdraw(h.ctx, id, "openlineage")
+	require.NoError(t, err)
+	h.pluginRun("p", "postgresql", plugged("stays"), nil)
+	for _, drop := range []string{"r4", "r5"} {
+		run(h, drop, "drop", nil, []ds{olDrop("kept"), olDrop("plain")})
+		assert.NotContains(t, h.allMRNs(), pgMRN("kept"))
 		assert.NotContains(t, h.allMRNs(), pgMRN("plain"))
 	}
+	h.pluginRun("p", "postgresql", plugged("kept", "stays"), nil)
+	h.holds(id, "kept")
 }
 
 func TestTester_RepeatedDropsLeaveNothingNobodyWroteOn(t *testing.T) {

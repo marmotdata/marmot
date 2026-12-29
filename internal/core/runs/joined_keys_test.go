@@ -32,7 +32,7 @@ func (e *attachEnv) keys(t *testing.T) []string {
 
 func TestForeignKeysOfTheWarehouseAndDbtStandTogether(t *testing.T) {
 	t.Parallel()
-	env, _ := newWrittenEnv(t)
+	env, db := newWrittenEnv(t)
 	warehouse := func(keys ...any) []CreateAssetInput {
 		in := warehouseTable("Closed each night")
 		in.Metadata["foreign_keys"] = keys
@@ -78,9 +78,7 @@ func TestForeignKeysOfTheWarehouseAndDbtStandTogether(t *testing.T) {
 	assert.Equal(t, []string{"country -> marts.places"}, env.keys(t), "a person's list is the only one")
 
 	// Neither source lists the table any more
-	other := []CreateAssetInput{tableAt(oldTable)}
-	env.run(t, "shop", other, nil)
-	env.run(t, "warehouse", other, nil)
+	keptByWordsAlone(t, db, env.assets, warehouseOrders)
 	require.Equal(t, []string{anaWrites}, env.writers(t, env.find(t, warehouseOrders)))
 	assert.Equal(t, []string{"country -> marts.places"}, env.keys(t))
 	_, err = env.assets.Contribute(t.Context(), now.ID, anaWrites, asset.RoleManual, asset.ContributionFields{Metadata: map[string]any{"foreign_keys": []any{pointsTo("country_id -> marts.places", "")}}}, true)

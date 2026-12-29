@@ -270,9 +270,12 @@ type Service interface {
 	StoreSQL(ctx context.Context, assetID, writer string, query, language *string) (bool, error)
 	SQLOnRecord(ctx context.Context, assetIDs []string, writer string) (map[string]string, error)
 	Withdraw(ctx context.Context, assetID, writer string) (Withdrawal, error)
+	WithdrawPipeline(ctx context.Context, assetID, writer string) (Withdrawal, error)
 	WithdrawByRun(ctx context.Context, assetID, writer string) (Withdrawal, error)
 	Removed(ctx context.Context, mrns []string) ([]Removed, error)
-	GiveBack(ctx context.Context, ids []string)
+	PutAway(ctx context.Context, mrns []string, writers ...string) ([]Removed, error)
+	GiveBack(ctx context.Context, ids []string, writers ...string)
+	GiveTo(ctx context.Context, from, to string) error
 	WrittenByPeople(ctx context.Context, assetID string) (bool, error)
 	KeptByPeople(ctx context.Context, assetID string) (bool, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
@@ -658,7 +661,7 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 
 	if input.Was != nil {
 		var again *Asset
-		if again, err = s.createAgain(ctx, asset, *input.Was, writer, role); again != nil {
+		if again, err = s.createAgain(ctx, asset, *input.Was, writer, role, fields); again != nil {
 			asset = again
 		}
 	} else {
@@ -1103,7 +1106,7 @@ func (s *service) Delete(ctx context.Context, id string) error {
 		}
 		return fmt.Errorf("failed to delete asset: %w", err)
 	}
-	s.deleted(ctx, asset)
+	s.deleted(ctx, asset, false)
 
 	return nil
 }
@@ -1122,9 +1125,9 @@ func (s *service) dropMemberships(ctx context.Context, id string) {
 	}
 }
 
-// deleted tells the change observers and the search index of an asset that is gone.
-func (s *service) deleted(ctx context.Context, a *Asset) {
-	if !a.IsStub {
+// deleted tells the change observers, unless it went quietly, and the search index of an asset that is gone.
+func (s *service) deleted(ctx context.Context, a *Asset, quietly bool) {
+	if !a.IsStub && !quietly {
 		s.changeObservers.AssetDeleted(ctx, a)
 	}
 	s.searchDeleted(ctx, a.ID)

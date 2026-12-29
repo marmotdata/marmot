@@ -22,6 +22,8 @@ const (
 	RemovedForGood
 	// RemovedByRun is a run no longer sending the asset, which may be a right its login lost or a filter, so what sending it again would not bring back is noted for a while.
 	RemovedByRun
+	// RemovedWithPipeline is somebody deleting a pipeline with everything it sent. What people wrote is put away all the same, for a pipeline that sends the asset again.
+	RemovedWithPipeline
 )
 
 // KeptAfterRemoval is, in SQL, for how long a removed asset can come back as it was.
@@ -38,6 +40,10 @@ type Removed struct {
 	CreatedAt time.Time
 	// Off is what its last writer had noted of what people took off it, as JSON.
 	Off string
+	// Words is set when people had written on it, which is put away and comes back with it.
+	Words bool
+	// Marks is set when people had written on it and whoever asks had not sent it. Then what is created is another asset with its marks alone.
+	Marks bool
 }
 
 // leaveOff takes the tags and links off an asset that people had taken off it before a run removed it.
@@ -78,7 +84,7 @@ func noteRemoval(ctx context.Context, tx pgx.Tx, id, writer, off string) (string
 	return mrn, err
 }
 
-// ListRemoved lists the assets runs removed lately that had one of the MRNs, now or before, and of several that had the same one last the latest. One whose MRN another asset has now is left out, so nothing of it ends up on an asset that isn't it.
+// ListRemoved lists the assets runs removed lately that had one of the MRNs, now or before, and of several that had the same one last the latest, but for those with words, which PutAway lists. One whose MRN another asset has now is left out, so nothing of it ends up on an asset that isn't it.
 func (r *PostgresRepository) ListRemoved(ctx context.Context, mrns []string) ([]Removed, error) {
 	if len(mrns) == 0 {
 		return nil, nil
@@ -87,8 +93,8 @@ func (r *PostgresRepository) ListRemoved(ctx context.Context, mrns []string) ([]
 		WITH asked AS (SELECT DISTINCT m FROM unnest($1::text[]) m),
 		found AS (SELECT asset_id FROM removed_assets JOIN asked ON mrn = m
 			UNION SELECT asset_id FROM (SELECT asset_id, unnest(old_mrns) AS old FROM removed_assets WHERE old_mrns <> '{}') o JOIN asked ON old = m)
-		SELECT DISTINCT ON (r.mrn) r.asset_id, r.mrn, r.old_mrns, r.writer, r.created_at, COALESCE(r.kept->>'off', '{}') FROM removed_assets r JOIN found USING (asset_id)
-		WHERE r.removed_at > NOW() - `+KeptAfterRemoval+` AND NOT EXISTS (SELECT 1 FROM assets a WHERE a.mrn = r.mrn) AND NOT EXISTS (SELECT 1 FROM assets a WHERE a.id = r.asset_id)
+		SELECT DISTINCT ON (r.mrn) r.asset_id, r.mrn, r.old_mrns, r.writer, r.created_at, COALESCE(r.kept->>'off', '{}'), false, false FROM removed_assets r JOIN found USING (asset_id)
+		WHERE NOT `+hasRecord("r.asset_id")+` AND r.removed_at > NOW() - `+KeptAfterRemoval+` AND NOT EXISTS (SELECT 1 FROM assets a WHERE a.mrn = r.mrn) AND NOT EXISTS (SELECT 1 FROM assets a WHERE a.id = r.asset_id)
 		ORDER BY r.mrn, r.removed_at DESC`, mrns)
 	if err != nil {
 		return nil, fmt.Errorf("listing removed assets: %w", err)
@@ -100,16 +106,29 @@ func (r *PostgresRepository) ListRemoved(ctx context.Context, mrns []string) ([]
 	return removed, nil
 }
 
-// CreateAgain creates an asset a run removed under the id it had, with the note of what people took off it, so that the writer's own words, which are written next, leave that off.
-func (r *PostgresRepository) CreateAgain(ctx context.Context, a *Asset, was Removed, writer, role string) error {
+// CreateAgain creates an asset a run removed under the id it had, with the note of what people took off it, so that the writer's own words, which are written next, leave that off. What people had written on it is there in the same step, and then what then does.
+func (r *PostgresRepository) CreateAgain(ctx context.Context, a *Asset, was Removed, writer, role string, then func(Repository) error) error {
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		if err := (&PostgresRepository{db: tx, recorder: r.recorder}).Create(ctx, a); err != nil {
+		again := &PostgresRepository{db: tx, recorder: r.recorder}
+		if err := again.Create(ctx, a); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO asset_contributions (asset_id, writer, role, fields) SELECT $1, $2, $3, $4::jsonb WHERE $4::jsonb <> '{}'`, a.ID, writer, role, was.Off); err != nil {
 			return fmt.Errorf("noting what people took off: %w", err)
 		}
-		return nil
+		var err error
+		switch {
+		case was.Words:
+			err = giveWords(ctx, tx, []string{a.ID})
+		case was.Marks:
+			err = giveMarks(ctx, tx, was.ID, a.ID)
+		default:
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return then(again)
 	})
 }
 
@@ -148,11 +167,12 @@ const lineageBack = endsNow + `,
 // atOnce is how many assets are given back what is kept of them in one transaction.
 const atOnce = 500
 
-// GiveBack gives those of the assets a run removed before what is kept of them: first all assets by id, then the lineage between them. Both hold the assets first and what is kept next, as a removal does, so nobody waits in a circle. What cannot be given back stays kept for the next time.
-func (r *PostgresRepository) GiveBack(ctx context.Context, ids []string) error {
-	kept, err := r.strings(ctx, `SELECT r.asset_id FROM removed_assets r WHERE r.asset_id = ANY($1) AND EXISTS (SELECT 1 FROM assets a WHERE a.id = r.asset_id) ORDER BY r.asset_id`, ids)
+// GiveBack gives those of the assets a run removed before what is kept of them: first all assets by id, then the lineage between them. Both hold the assets first and what is kept next, as a removal does, so nobody waits in a circle. What cannot be given back stays kept for the next time. Of one that people had written on nothing is given unless one of the writers had sent it. It returns the assets that got such words back only now.
+func (r *PostgresRepository) GiveBack(ctx context.Context, ids []string, writers ...string) ([]string, error) {
+	given, late := r.giveBackWords(ctx, ids, writers)
+	kept, err := r.strings(ctx, `SELECT r.asset_id FROM removed_assets r WHERE r.asset_id = ANY($1) AND NOT `+hasRecord("r.asset_id")+` AND EXISTS (SELECT 1 FROM assets a WHERE a.id = r.asset_id) ORDER BY r.asset_id`, ids)
 	if err != nil {
-		return fmt.Errorf("looking for what is kept: %w", err)
+		return given, errors.Join(late, fmt.Errorf("looking for what is kept: %w", err))
 	}
 	failed := inParts(kept, func(part []string) error {
 		return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
@@ -172,12 +192,16 @@ func (r *PostgresRepository) GiveBack(ctx context.Context, ids []string) error {
 			return nil
 		})
 	})
+	return given, errors.Join(late, failed, r.giveLineage(ctx, ids))
+}
 
-	lines, err := r.strings(ctx, `SELECT l.id::text FROM removed_lineage l WHERE l.source_id = ANY($1) OR l.target_id = ANY($1) ORDER BY l.id`, ids)
+// giveLineage draws again the lineage that is kept to or from the assets, but for that of one whose words are still away.
+func (r *PostgresRepository) giveLineage(ctx context.Context, ids []string) error {
+	lines, err := r.strings(ctx, `SELECT l.id::text FROM removed_lineage l WHERE (l.source_id = ANY($1) OR l.target_id = ANY($1)) AND NOT `+hasRecord("l.source_id")+` AND NOT `+hasRecord("l.target_id")+` ORDER BY l.id`, ids)
 	if err != nil {
-		return errors.Join(failed, fmt.Errorf("looking for lineage that is kept: %w", err))
+		return fmt.Errorf("looking for lineage that is kept: %w", err)
 	}
-	return errors.Join(failed, inParts(lines, func(part []string) error {
+	return inParts(lines, func(part []string) error {
 		return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 			for _, q := range []string{
 				holdPairs,
@@ -191,7 +215,7 @@ func (r *PostgresRepository) GiveBack(ctx context.Context, ids []string) error {
 			}
 			return nil
 		})
-	}))
+	})
 }
 
 func (r *PostgresRepository) strings(ctx context.Context, query string, args ...any) ([]string, error) {
@@ -223,25 +247,49 @@ func (s *service) Removed(ctx context.Context, mrns []string) ([]Removed, error)
 	return s.repo.ListRemoved(ctx, mrns)
 }
 
-// GiveBack gives those of the assets that a run removed before, and that are there again, what people had added to them. What fails is logged and tried again the next time.
-func (s *service) GiveBack(ctx context.Context, ids []string) {
+// GiveBack gives those of the assets that a run removed before, and that are there again, what people had added to them, and what they had written on them when one of the writers had sent it. What fails is logged and tried again the next time.
+func (s *service) GiveBack(ctx context.Context, ids []string, writers ...string) {
 	if len(ids) == 0 {
 		return
 	}
-	if err := s.repo.GiveBack(ctx, ids); err != nil {
+	given, err := s.repo.GiveBack(ctx, ids, writers...)
+	s.wordsCameBack(ctx, given)
+	if err != nil {
 		log.Warn().Err(err).Msg("Could not give an asset back everything people had added to it, so the next run tries again")
 	}
 }
 
-// createAgain creates an asset a run removed as the one it was. Only when its id is another asset's by now does it get a new one, and then what is kept stays unused.
-func (s *service) createAgain(ctx context.Context, a *Asset, was Removed, writer, role string) (*Asset, error) {
+var errWordsStayAway = errors.New("what people had written on it could not be given back, so the next run tries again")
+
+// createAgain creates an asset a run removed as the one it was. Only when its id is another asset's by now does it get a new one, and then what is kept stays unused. One that people had written on is created with their words, or for another source with their marks, or not at all, as the marks may be what keeps it from a model.
+func (s *service) createAgain(ctx context.Context, a *Asset, was Removed, writer, role string, fields ContributionFields) (*Asset, error) {
 	again := *a
-	again.ID, again.CreatedAt = was.ID, was.CreatedAt
+	if !was.Marks {
+		again.ID, again.CreatedAt = was.ID, was.CreatedAt
+	}
 	err := was.leaveOff(&again)
 	if err == nil {
-		if err = s.repo.CreateAgain(ctx, &again, was, writer, role); err == nil {
+		err = s.repo.CreateAgain(ctx, &again, was, writer, role, func(repo Repository) error {
+			if err := repo.UpsertContribution(ctx, Contribution{AssetID: again.ID, Writer: writer, Role: role, Fields: fields}); err != nil {
+				return err
+			}
+			// Nobody hears of it yet, as it isn't there until all of this is stored.
+			whole, err := (&service{repo: repo, validator: s.validator}).recompute(ctx, again.ID, true)
+			if err == nil {
+				again = *whole
+			}
+			return err
+		})
+		if err == nil {
 			return &again, nil
 		}
+	}
+	if was.Words || was.Marks {
+		if !errors.Is(err, ErrConflict) {
+			log.Error().Err(err).Str("asset_id", was.ID).Msg("Could not give an asset back what people had written on it, so it is not created")
+			err = errWordsStayAway
+		}
+		return nil, err
 	}
 	if !errors.Is(err, ErrConflict) {
 		log.Warn().Err(err).Str("asset_mrn", *a.MRN).Msg("Could not keep off an asset what people had taken off it")

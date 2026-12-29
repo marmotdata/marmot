@@ -180,7 +180,7 @@ func TestProcessEntities_KeepsDocumentationAnotherOwnerStillSends(t *testing.T) 
 
 func TestProcessEntities_NeverTouchesHandWrittenDocumentation(t *testing.T) {
 	t.Parallel()
-	// A person's document on the same asset, even under a source spelt like the run's document type, survives the run creating, changing and withdrawing its own document and the pipeline being destroyed.
+	// A person's document on the same asset, even under a source spelt like the run's document type, survives the run creating, changing and withdrawing its own document. It is put away when the pipeline is destroyed and comes back with the asset.
 	e := newDocsTestEnv(t)
 	ctx := context.Background()
 	require.NoError(t, e.docs.Create(ctx, assetdocs.Documentation{MRN: ordersMRN, Source: "readme", Content: "Written by hand"}))
@@ -192,12 +192,15 @@ func TestProcessEntities_NeverTouchesHandWrittenDocumentation(t *testing.T) {
 	docs[0].Content = "# Orders v2"
 	e.run(t, e.pipeline, "", docAssets, nil, docs)
 	e.run(t, e.pipeline, "", docAssets, nil, nil)
-	_, err := e.service.DestroyPipeline(ctx, e.pipeline)
-	require.NoError(t, err)
-
 	got := e.stored(t, ordersMRN)
 	require.Len(t, got, 1)
 	assert.Equal(t, "Written by hand", got["readme"].Content)
+
+	_, err := e.service.DestroyPipeline(ctx, e.pipeline)
+	require.NoError(t, err)
+	assert.Empty(t, e.stored(t, ordersMRN))
+	e.run(t, e.pipeline, "", docAssets, nil, nil)
+	assert.Equal(t, got, e.stored(t, ordersMRN))
 }
 
 func TestDestroyPipeline_DeletesTheDocumentationItsRunsStored(t *testing.T) {
@@ -211,11 +214,16 @@ func TestDestroyPipeline_DeletesTheDocumentationItsRunsStored(t *testing.T) {
 	}
 	e.run(t, e.pipeline, "", docAssets, nil, docs)
 
+	wiki := e.stored(t, customersMRN)["wiki"]
 	response, err := e.service.DestroyPipeline(ctx, e.pipeline)
 	require.NoError(t, err)
 	assert.Equal(t, 2, response.DocumentationDeleted)
 	assert.Empty(t, e.stored(t, ordersMRN))
-	assert.Equal(t, map[string]assetdocs.Documentation{"wiki": e.stored(t, customersMRN)["wiki"]}, e.stored(t, customersMRN))
+	assert.Empty(t, e.stored(t, customersMRN))
+	defer func() {
+		e.run(t, e.pipeline, "", docAssets, nil, nil)
+		assert.Equal(t, map[string]assetdocs.Documentation{"wiki": wiki}, e.stored(t, customersMRN), "what a person wrote is put away, not deleted")
+	}()
 
 	runs, _, err := e.service.ListRuns(ctx, e.pipeline, 10, 0)
 	require.NoError(t, err)

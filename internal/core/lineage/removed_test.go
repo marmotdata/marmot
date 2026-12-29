@@ -41,3 +41,24 @@ func TestAnEventBringsBackTheAssetARunRemoved(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, was.ID, now.ID)
 }
+
+// The marks may be what keeps an asset from a model, so an event that makes it anew does not make it without them. What else people wrote waits for the pipeline.
+func TestAnEventGetsOnlyTheMarksOfWhatPeopleWrote(t *testing.T) {
+	h := newHarness(t)
+	h.pluginRun("p", "postgresql", plugged("orders", "stays"), nil)
+	id := h.writeAll("orders")
+	h.exec(`INSERT INTO asset_field_annotations (asset_id, field_path, pii) VALUES ($1, 'email', true)`, id)
+	h.pluginRun("p", "postgresql", plugged("stays"), nil)
+	require.NotContains(t, h.allMRNs(), pgMRN("orders"))
+
+	run(h, "r1", "load", nil, []ds{pgTable("orders")})
+	made := h.asset(pgMRN("orders"))
+	assert.NotEqual(t, id, made.ID)
+	assert.Empty(t, made.UserDescription)
+	assert.Len(t, h.query(`SELECT 1 FROM asset_field_annotations WHERE asset_id = $1 AND field_path = 'email' AND pii`, made.ID), 1)
+	assert.Empty(t, h.query(`SELECT 1 FROM asset_field_annotations WHERE asset_id = $1 AND description IS NOT NULL`, made.ID))
+	assert.Empty(t, h.query(`SELECT 1 FROM doc_pages`))
+
+	h.pluginRun("p", "postgresql", plugged("orders", "stays"), nil)
+	h.holds(h.asset(pgMRN("orders")).ID, "orders")
+}

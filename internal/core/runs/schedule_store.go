@@ -246,7 +246,7 @@ type ScheduleRepository interface {
 	RenewJobRun(ctx context.Context, id string) error
 	// RenewIngest says that whoever does a run from outside is still there. The first sign it sends of its own accord makes the run one that ends when they stop.
 	RenewIngest(ctx context.Context, runID string, ownAccord bool) error
-	// ForgetRemovedAssets clears what is kept of assets that runs removed too long ago to bring back.
+	// ForgetRemovedAssets clears what is kept of assets that runs removed too long ago to bring back. What people wrote has no clock.
 	ForgetRemovedAssets(ctx context.Context) error
 	// AbandonedJobRuns lists the runs whose server has not said for as long as expiry that it is still there, and those from outside of which nothing was heard for silentIngest.
 	AbandonedJobRuns(ctx context.Context, expiry time.Duration) ([]string, error)
@@ -1611,8 +1611,9 @@ func (r *SchedulePostgresRepository) RenewIngest(ctx context.Context, runID stri
 }
 
 func (r *SchedulePostgresRepository) ForgetRemovedAssets(ctx context.Context) error {
-	if _, err := r.db.Exec(ctx, `WITH lineage AS (DELETE FROM removed_lineage WHERE removed_at < NOW() - `+asset.KeptAfterRemoval+`)
-		DELETE FROM removed_assets WHERE removed_at < NOW() - `+asset.KeptAfterRemoval); err != nil {
+	if _, err := r.db.Exec(ctx, `WITH away AS (SELECT asset_id FROM removed_rows WHERE table_name = 'removed_assets'),
+		lineage AS (DELETE FROM removed_lineage WHERE removed_at < NOW() - `+asset.KeptAfterRemoval+` AND NOT EXISTS (SELECT 1 FROM away WHERE asset_id IN (source_id, target_id)))
+		DELETE FROM removed_assets r WHERE removed_at < NOW() - `+asset.KeptAfterRemoval+` AND NOT EXISTS (SELECT 1 FROM away WHERE away.asset_id = r.asset_id)`); err != nil {
 		return fmt.Errorf("forgetting removed assets: %w", err)
 	}
 	return nil

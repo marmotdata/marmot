@@ -237,7 +237,7 @@ func (s *service) findRemoved(ctx context.Context, assets []CreateAssetInput, id
 			continue
 		}
 		sent[ids[i].mrn] = true
-		if ids[i].existing != nil || ast.AttachOnly {
+		if ids[i].existing != nil || ids[i].was != nil || ast.AttachOnly {
 			continue
 		}
 		previous[i] = previousMRNs(ast, ids[i].mrn)
@@ -290,6 +290,67 @@ func (s *service) findRemoved(ctx context.Context, assets []CreateAssetInput, id
 			// An MRN another asset of the run has now is that one's.
 			was.OldMRNs = slices.DeleteFunc(append(slices.Clone(was.OldMRNs), was.MRN), func(m string) bool { return sent[m] })
 			ids[claimants[0]].was = &was
+		}
+	}
+}
+
+// errAwayUnread fails what a run is about to create when it can't tell whether people had written on it, as among that may be the marks that keep it from a model.
+const errAwayUnread = "could not check what people had written on it before, so the next run tries again"
+
+// findPutAway works out which assets the run is about to create had been written on when a run removed them: by the MRN they had, one they had before or the same without a zone. What the plugin says the asset was before gives it the marks alone. An MRN guessed from a name counts for nothing, as anybody can name an item so.
+func (s *service) findPutAway(ctx context.Context, assets []CreateAssetInput, ids []assetIdentity, writers ...string) {
+	before := map[int][]string{}
+	var asked []string
+	for i, ast := range assets {
+		if ids[i].err != "" || ids[i].mrn == "" || ids[i].existing != nil || ast.AttachOnly {
+			continue
+		}
+		before[i] = []string{ids[i].mrn}
+		for _, m := range previousMRNs(ast, ids[i].mrn) {
+			if withoutZone(ids[i].mrn) == m || isDeclared(ast, m) {
+				before[i] = append(before[i], m)
+			}
+		}
+		asked = append(asked, before[i]...)
+	}
+	if len(asked) == 0 {
+		return
+	}
+	away, err := s.assetService.PutAway(ctx, asked, writers...)
+	if err != nil {
+		log.Error().Err(err).Msg("Could not look for what people wrote on removed assets, so this run creates nothing")
+		for i := range before {
+			ids[i].err = errAwayUnread
+		}
+		return
+	}
+	if len(away) == 0 {
+		return
+	}
+	now, old := map[string]int{}, map[string]int{}
+	for k, r := range away {
+		now[r.MRN] = k
+		for _, m := range r.OldMRNs {
+			if _, taken := old[m]; !taken {
+				old[m] = k
+			}
+		}
+	}
+	taken := map[int]bool{}
+	for _, had := range []map[string]int{now, old} {
+		for i := range assets {
+			for _, m := range before[i] {
+				k, is := had[m]
+				if !is || ids[i].was != nil {
+					continue
+				}
+				was := away[k]
+				if was.Words && (taken[k] || m != ids[i].mrn && m != withoutZone(ids[i].mrn)) {
+					was.Words, was.Marks, was.Off = false, true, "{}"
+				}
+				taken[k] = taken[k] || was.Words
+				ids[i].was = &was
+			}
 		}
 	}
 }
@@ -443,7 +504,7 @@ func (s *service) currentAssetCheckpoints(ctx context.Context, checkpoints map[s
 	return out, nil
 }
 
-// removeStale withdraws this run's contribution from every asset its baseline had and this run did not find. An asset is deleted only when no other writer still contributes to it: another pipeline, an import, a person or Terraform.
+// removeStale withdraws this run's contribution from every asset its baseline had and this run did not find. An asset is deleted only when no other writer still contributes to it: another pipeline, an import, a person or Terraform. What people wrote on it is put away.
 func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, writer string, baseline map[string]*plugin.RunCheckpoint, current []string, keep map[string]bool, response *ProcessAssetsResponse) {
 	seen := make(map[string]bool, len(current))
 	for _, m := range current {
@@ -478,7 +539,7 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 		return
 	}
 
-	var written []*asset.Asset
+	away, stuck := 0, 0
 	for _, staleMRN := range stale {
 		kept := false
 		if a := found[staleMRN]; a != nil {
@@ -486,16 +547,16 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 			switch {
 			case err != nil:
 				log.Error().Err(err).Str("asset_mrn", staleMRN).Msg("Failed to withdraw stale asset, keeping it for the next run")
+				stuck++
 				s.keepInBaseline(ctx, run, baseline[staleMRN], staleMRN)
 				continue
-			case left.Written:
-				kept = true
-				// While runs fail the baseline stays, and with it what is stale, but only the first of them withdraws.
-				if left.Withdrawn {
-					written = append(written, a)
-				}
 			case left.Deleted():
+				if left.PutAway {
+					away++
+				}
 				response.StaleEntitiesRemoved = append(response.StaleEntitiesRemoved, staleMRN)
+			case left.Entry:
+				kept = true
 			default:
 				response.StaleContributionsWithdrawn = append(response.StaleContributionsWithdrawn, staleMRN)
 			}
@@ -509,7 +570,7 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 			Status:     StatusDeleted,
 			CreatedAt:  time.Now(),
 		}
-		// What stays for people is not among what the run deleted.
+		// A knowledge entry people stand behind stays, and is not among what the run deleted.
 		if !kept {
 			if err := s.repo.AddRunEntity(ctx, run.ID, entity); err != nil {
 				log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", staleMRN).Msg("Failed to add deleted run entity")
@@ -519,26 +580,29 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", staleMRN).Msg("Failed to add deleted checkpoint")
 		}
 	}
-	response.Warnings = append(response.Warnings, writtenWarning(written)...)
+	response.Warnings = append(response.Warnings, awayWarnings(away, stuck, 0)...)
 }
 
-// maxNamedWritten is how many of the assets kept for what people wrote a run's warning names.
-const maxNamedWritten = 3
+// awayWarnings says how many of the assets this run no longer sent left with what people wrote on them, how many could not, and how many people had written on while another source sent them. It names none, as the source may have closed them to those who read the run.
+func awayWarnings(away, stuck, marked int) []string {
+	var out []string
+	if away > 0 {
+		out = append(out, fmt.Sprintf("The source no longer sends %s people had written on. What they wrote left Marmot with it and comes back with it. Check the login and filter of the pipeline if that was not meant. marmot put-away lists what is away", countItems(away)))
+	}
+	if stuck > 0 {
+		out = append(out, fmt.Sprintf("%s the source no longer sends could not be removed. The next run tries again", countItems(stuck)))
+	}
+	if marked > 0 {
+		out = append(out, fmt.Sprintf("People had written on %s while another pipeline sent them. They have their tags, terms and column marks again, and the rest stays put away until an administrator gives it back: marmot put-away", countItems(marked)))
+	}
+	return out
+}
 
-// writtenWarning says which assets no source describes any more were kept because people wrote on them, and what to do with them. It comes once, on the run that withdrew from them.
-func writtenWarning(kept []*asset.Asset) []string {
-	if len(kept) == 0 {
-		return nil
+func countItems(n int) string {
+	if n == 1 {
+		return "1 item"
 	}
-	var names []string
-	for _, a := range kept[:min(len(kept), maxNamedWritten)] {
-		names = append(names, *a.MRN)
-	}
-	list := strings.Join(names, ", ")
-	if more := len(kept) - len(names); more > 0 {
-		list += fmt.Sprintf(" and %d more", more)
-	}
-	return []string{fmt.Sprintf("No source describes these assets any more, and they were kept because people wrote on them (%d): %s. If a new asset took the place of one, merge the old one into it: marmot assets merge %s --into <new asset ID>, which is for the first; marmot mrn resolve <mrn> prints an asset's ID. If not, delete it", len(kept), list, kept[0].ID)}
+	return fmt.Sprintf("%d items", n)
 }
 
 // lineageCheckpointKey names an edge in a run's checkpoints. MRNs never hold whitespace, so " -> " cannot occur inside either end and the key splits back cleanly.

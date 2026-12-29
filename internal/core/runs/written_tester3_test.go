@@ -98,7 +98,7 @@ func TestTester3_AMergeOfTwoKeptAssetsKeepsBothPeoplesWords(t *testing.T) {
 	one, two := e.describe(*whTable("one").MRN), e.describe(*whTable("two").MRN)
 	e.pageTags(one, "raw", "from-one")
 	e.pageTags(two, "raw", "from-two")
-	require.Equal(t, 1, keptWarnings(e.run(wordsRun{}, whTable("stays"))))
+	keptByWordsAlone(t, e.db, e.assets, *whTable("one").MRN, *whTable("two").MRN)
 	merged, err := e.assets.Merge(t.Context(), one, two)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"raw", "from-one", "from-two"}, merged.Tags)
@@ -106,7 +106,7 @@ func TestTester3_AMergeOfTwoKeptAssetsKeepsBothPeoplesWords(t *testing.T) {
 
 	// Its pipeline sends the one it became again, and stops again.
 	e.run(wordsRun{}, taggedTable("two", "raw"), whTable("stays"))
-	e.run(wordsRun{}, whTable("stays"))
+	keptByWordsAlone(t, e.db, e.assets, *whTable("two").MRN)
 	a := e.find(*whTable("two").MRN)
 	require.NotNil(t, a)
 	assert.ElementsMatch(t, []string{"raw", "from-one", "from-two"}, a.Tags)

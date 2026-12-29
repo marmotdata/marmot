@@ -180,6 +180,15 @@ func leavesTheCatalog(t *testing.T, file string, config map[string]any, pipeline
 	for m := range was {
 		require.True(t, e.has(t, m), m)
 	}
+	// People wrote on everything, which holds nothing back.
+	_, err = e.pool.Exec(ctx, `
+		INSERT INTO users (id, username, name) VALUES ('00000000-0000-0000-0000-000000000001', 'ana', 'Ana') ON CONFLICT DO NOTHING;
+		UPDATE assets SET user_description = 'zebrawords'; INSERT INTO asset_owners (asset_id, user_id) SELECT id, '00000000-0000-0000-0000-000000000001' FROM assets`)
+	require.NoError(t, err)
+	written := func() []string {
+		return stringsOf(t, e.pool, `SELECT a.id || ' ' || a.mrn || ' ' || a.user_description FROM assets a JOIN asset_owners o ON o.asset_id = a.id ORDER BY a.mrn`)
+	}
+	before := written()
 	source.result = recorded.After
 	run(2)
 	left := 0
@@ -202,5 +211,8 @@ func leavesTheCatalog(t *testing.T, file string, config map[string]any, pipeline
 			emptied = true
 		}
 	}
+	source.result = recorded.Before
+	run(3)
+	assert.Equal(t, before, written(), "what is open again comes back whole")
 	return emptied, len(recorded.After.NotRead) > 0
 }
