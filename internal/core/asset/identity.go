@@ -337,8 +337,14 @@ func (r *PostgresRepository) MoveMRN(ctx context.Context, assetID, newMRN, reaso
 		return fmt.Errorf("locking the links: %w", err)
 	}
 	// Saving a document locks it and then its asset in the search index, so the documents are locked before the asset changes there.
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM documentation WHERE mrn = $1 ORDER BY id FOR UPDATE`, oldMRN); err != nil {
-		return fmt.Errorf("locking the documents: %w", err)
+	for _, lock := range []string{
+		// New documents have no row to lock yet
+		`SELECT pg_advisory_xact_lock(document_lock($1))`,
+		`SELECT 1 FROM documentation WHERE mrn = $1 ORDER BY id FOR UPDATE`,
+	} {
+		if _, err := tx.Exec(ctx, lock, oldMRN); err != nil {
+			return fmt.Errorf("locking the documents: %w", err)
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE assets SET mrn = $2, updated_at = NOW() WHERE id = $1`, assetID, newMRN); err != nil {
 		if isUniqueViolation(err) {

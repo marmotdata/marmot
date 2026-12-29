@@ -2,6 +2,7 @@ package asset
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -61,4 +62,58 @@ func TestADocumentIsSavedWhileItsAssetIsRenamedOrMerged(t *testing.T) {
 			assert.NoError(t, <-saved)
 		})
 	}
+}
+
+// A rename has locked the documents that are there when a new one is saved and withdrawn again. Somebody has the new MRN for a moment, which holds the rename at that point.
+func TestANewDocumentIsWithdrawnWhileItsAssetIsRenamed(t *testing.T) {
+	t.Parallel()
+	const old, next = "mrn://asset/issue/github/old", "mrn://asset/issue/github/next"
+	const add = `INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by) VALUES ($1, 'Issue', $2, 'Issue', '{GitHub}', '{}', '{}', '{}', 'test')`
+	db := pgtest.TempDB(t)
+	_, err := db.Exec(t.Context(), add, "a", old)
+	require.NoError(t, err)
+	hold := func(sql string, args ...any) func() {
+		tx, err := db.Begin(t.Context())
+		require.NoError(t, err)
+		_, err = tx.Exec(t.Context(), sql, args...)
+		require.NoError(t, err)
+		return func() { _ = tx.Rollback(context.Background()) }
+	}
+	var running atomic.Int32
+	// start goes on once everything started has ended or waits for a lock
+	start := func(run func(context.Context) error) chan error {
+		done := make(chan error, 1)
+		running.Add(1)
+		go func() {
+			done <- run(context.Background())
+			running.Add(-1)
+		}()
+		require.Eventually(t, func() bool {
+			var waiting int32
+			err := db.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting)
+			return err == nil && waiting == running.Load()
+		}, 10*time.Second, 5*time.Millisecond)
+		return done
+	}
+	exec := func(sql string) func(context.Context) error {
+		return func(ctx context.Context) error {
+			_, err := db.Exec(ctx, sql, old)
+			return err
+		}
+	}
+
+	freeMRN := hold(add, "b", next)
+	defer freeMRN()
+	renamed := start(func(ctx context.Context) error {
+		return NewPostgresRepository(db, quietRecorder{}).MoveMRN(ctx, "a", next, "renamed")
+	})
+	saved := start(exec(`INSERT INTO documentation (mrn, source, content) VALUES ($1, 'handbook', 'new')`))
+	freeIndex := hold(`SELECT 1 FROM search_index WHERE entity_id = 'a' FOR UPDATE`)
+	defer freeIndex()
+	freeMRN()
+	withdrawn := start(exec(`DELETE FROM documentation WHERE mrn = $1`))
+	freeIndex()
+	assert.NoError(t, <-renamed)
+	assert.NoError(t, <-saved)
+	assert.NoError(t, <-withdrawn)
 }
