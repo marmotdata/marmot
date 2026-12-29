@@ -123,6 +123,11 @@ func (r *reader) leaveOutOf(orgID string, orgRole defaultLevel) (int, bool) {
 		}
 		return collectionClosed(s.Parent, 0)
 	}
+	// An empty list of collections doesn't tell which are closed.
+	noCollections := !slices.ContainsFunc(r.collections, func(c collection) bool { return inOrg(c.Organization) })
+	unplaced := func(s space) bool {
+		return noCollections && s.Parent != "" && s.DefaultLevel.value == inheritLevel && !inClosedSite[s.ID] && !inOpenSite[s.ID]
+	}
 
 	closedCollections := map[string]bool{}
 	for _, c := range r.collections {
@@ -148,7 +153,12 @@ func (r *reader) leaveOutOf(orgID string, orgRole defaultLevel) (int, bool) {
 			log.Warn().Str("organization", orgID).Msg("GitBook names no default role for this organization, so what takes its access from it is catalogued; use a token that sees only what everyone may")
 		}
 		for _, s := range r.spaces {
-			if inOrg(s.Organization) && spaceClosed(s) {
+			if !inOrg(s.Organization) || !spaceClosed(s) {
+				continue
+			}
+			if unplaced(s) {
+				r.unplaced = append(r.unplaced, s.ID)
+			} else {
 				r.closed = append(r.closed, s.ID)
 			}
 		}

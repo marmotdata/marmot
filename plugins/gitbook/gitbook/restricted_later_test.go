@@ -47,4 +47,16 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	}, func() {
 		extra["max_pages"] = 1
 	})
+
+	// Only its collection tells who may open On-call.
+	f = newFake(t)
+	board := map[string]any{"object": "space", "id": "sp4", "title": "Board", "visibility": "private", "organization": "org1", "defaultLevel": "read"}
+	spaces := f.routes[secondSpaces].(map[string]any)
+	spaces["items"] = append(spaces["items"].([]any), board)
+	f.routes["/spaces/sp4/content"] = map[string]any{"object": "revision", "id": "rev-sp4-1", "pages": []any{}}
+	recordRuns(t, "a space while no collection is listed", run, func() {
+		f.item(secondSpaces, "sp4")["defaultLevel"] = nil
+	}, func() {
+		f.routes[collectionsRoute] = map[string]any{"items": []any{}}
+	})
 }

@@ -130,6 +130,8 @@ type reader struct {
 	unread []string
 	// closed are the IDs of the spaces left out because not every member may open them.
 	closed []string
+	// unplaced are the IDs of those left out because GitBook listed no collection, though the space is in one and takes its access from it.
+	unplaced []string
 }
 
 func (r *reader) read(ctx context.Context) error {
@@ -366,9 +368,16 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 	for _, id := range r.unread {
 		result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: cfg.AssetMRN(spaceType, provider, id), Type: pageType, Reason: fmt.Sprintf("The run stopped at %d pages, the pipeline's max_pages. Raise it to read the rest.", cfg.MaxPages)})
 	}
-	// While pages are unread, Marmot keeps what may belong to them, unless the run names what held it.
+	const noCollections = "GitBook listed no collection, though some spaces are in one, so who may open those is not known. The token's user may have lost its access to the collections."
+	if len(r.unplaced) > 0 {
+		result.NotRead = append(result.NotRead, pluginsdk.NotRead{Type: collectionType, Reason: noCollections})
+	}
+	for _, id := range r.unplaced {
+		result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: cfg.AssetMRN(spaceType, provider, id), Reason: noCollections})
+	}
+	// While something is unread, Marmot keeps what may belong to it, unless the run names what held it.
 	for _, id := range r.closed {
-		if mrn := cfg.AssetMRN(spaceType, provider, id); len(r.unread) > 0 {
+		if mrn := cfg.AssetMRN(spaceType, provider, id); len(result.NotRead) > 0 {
 			result.Assets = append(result.Assets, pluginsdk.Asset{MRN: &mrn, Type: spaceType, Providers: []string{provider}, AttachOnly: true})
 		}
 	}
