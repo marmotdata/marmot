@@ -390,7 +390,7 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 			datname
 	`
 
-	rows, err := s.pool.Query(ctx, query)
+	rows, err := readCatalog(ctx, s.pool, query)
 	if err != nil {
 		return nil, nil, fmt.Errorf("querying databases: %w", err)
 	}
@@ -514,7 +514,7 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
             n.nspname, c.relname
     `
 
-	rows, err := s.pool.Query(queryCtx, query, s.config.ExcludeSystemSchemas)
+	rows, err := readCatalog(queryCtx, s.pool, query, s.config.ExcludeSystemSchemas)
 	if err != nil {
 		return nil, fmt.Errorf("querying tables: %w", err)
 	}
@@ -659,21 +659,22 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
         n.nspname AS schema_name,
         c.relname AS table_name,
         a.attname AS column_name,
-        pg_catalog.format_type(a.atttypid, a.atttypmod) AS data_type,
+        ` + shown(`pg_catalog.format_type(a.atttypid, a.atttypmod)`) + ` AS data_type,
         CASE WHEN a.attnotnull THEN false ELSE true END AS is_nullable,
-        pg_catalog.pg_get_expr(d.adbin, d.adrelid) AS column_default,
+        ` + shown(`pg_catalog.pg_get_expr(d.adbin, d.adrelid)`) + ` AS column_default,
         CASE WHEN EXISTS (
             SELECT 1 FROM pg_catalog.pg_constraint con
             WHERE con.conrelid = a.attrelid
             AND a.attnum = ANY(con.conkey)
             AND con.contype = 'p'
         ) THEN true ELSE false END AS is_primary_key,
-        col_description(a.attrelid, a.attnum) AS comment,
+        (SELECT said.description FROM pg_catalog.pg_description said
+         WHERE said.objoid = a.attrelid AND said.classoid = 'pg_catalog.pg_class'::regclass AND said.objsubid = a.attnum) AS comment,
         ARRAY(SELECT e.enumlabel::text FROM pg_catalog.pg_enum e WHERE e.enumtypid = a.atttypid ORDER BY e.enumsortorder) AS labels,
-        ARRAY(SELECT pg_catalog.pg_get_constraintdef(con.oid) FROM pg_catalog.pg_constraint con
+        ARRAY(SELECT ` + shown(`pg_catalog.pg_get_constraintdef(con.oid)`) + ` FROM pg_catalog.pg_constraint con
               WHERE con.conrelid = a.attrelid AND con.contype = 'c' AND con.convalidated AND con.conkey = ARRAY[a.attnum]
               -- Under some collations a list with 'a' allows 'A' too, and PostgreSQL checks nothing in a foreign table
-              AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_collation col WHERE col.oid = a.attcollation AND to_jsonb(col)->>'collisdeterministic' = 'false')
+              AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_collation col WHERE col.oid = a.attcollation AND pg_catalog.to_jsonb(col)->>'collisdeterministic' = 'false')
               AND c.relkind <> 'f'
               AND NOT (c.relhassubclass AND EXISTS (
                   WITH RECURSIVE part AS (
@@ -703,7 +704,7 @@ func (s *Source) getBulkColumnInfo(ctx context.Context, schemaTables []struct {
 
 	query += strings.Join(placeholders, ", ") + ") ORDER BY n.nspname, c.relname, a.attnum"
 
-	rows, err := s.pool.Query(queryCtx, query, params...)
+	rows, err := readCatalog(queryCtx, s.pool, query, params...)
 	if err != nil {
 		return nil, fmt.Errorf("querying bulk column information: %w", err)
 	}
@@ -781,14 +782,14 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
         tn.nspname AS target_schema,
         tc.relname AS target_table,
         con.conname AS name,
-        ARRAY(SELECT a.attname::text FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, position)
+        ARRAY(SELECT a.attname::text FROM pg_catalog.unnest(con.conkey) WITH ORDINALITY AS k(attnum, position)
               JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
               ORDER BY k.position) AS source_columns,
-        ARRAY(SELECT a.attname::text FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, position)
+        ARRAY(SELECT a.attname::text FROM pg_catalog.unnest(con.confkey) WITH ORDINALITY AS k(attnum, position)
               JOIN pg_catalog.pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
               ORDER BY k.position) AS target_columns,
         EXISTS (SELECT 1 FROM pg_catalog.pg_constraint original
-                WHERE original.oid = (to_jsonb(con)->>'conparentid')::oid AND original.conrelid = con.conrelid) AS is_copy
+                WHERE original.oid = (pg_catalog.to_jsonb(con)->>'conparentid')::oid AND original.conrelid = con.conrelid) AS is_copy
     FROM
         pg_catalog.pg_constraint con
         JOIN pg_catalog.pg_class sc ON sc.oid = con.conrelid
@@ -802,7 +803,7 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
     ORDER BY 1, 2, 3, 4, 5
 `
 
-	rows, err := s.pool.Query(queryCtx, query, s.config.ExcludeSystemSchemas)
+	rows, err := readCatalog(queryCtx, s.pool, query, s.config.ExcludeSystemSchemas)
 	if err != nil {
 		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
@@ -859,9 +860,9 @@ func (s *Source) collectTableStatistics(ctx context.Context, dbName string, asse
 		SELECT
 			n.nspname || '.' || c.relname as table_name,
 			c.reltuples::bigint as row_count,
-			(SELECT COUNT(*) FROM information_schema.columns
+			(SELECT pg_catalog.count(*) FROM information_schema.columns
 			 WHERE table_schema = n.nspname AND table_name = c.relname) as column_count,
-			pg_total_relation_size(c.oid) as total_size_bytes,
+			pg_catalog.pg_total_relation_size(c.oid) as total_size_bytes,
 			c.relkind = 'p' as is_partitioned
 		FROM pg_catalog.pg_class c
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -874,7 +875,7 @@ func (s *Source) collectTableStatistics(ctx context.Context, dbName string, asse
 		log.Warn().Err(err).Msg("Failed to read partitions, so partitioned tables have no row count or size")
 	}
 
-	rows, err := s.pool.Query(ctx, query)
+	rows, err := readCatalog(ctx, s.pool, query)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to collect table statistics")
 		return statistics

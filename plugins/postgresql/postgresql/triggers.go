@@ -110,6 +110,9 @@ func (r connShapeReader) shapes(ctx context.Context, database string, schemas []
 	defer pool.Close()
 	out := map[tableKey]tableShape{}
 	err = readOnly(ctx, pool, func(tx pgx.Tx) error {
+		if err := useOwnNames(ctx, tx); err != nil {
+			return err
+		}
 		rows, err := tx.Query(ctx, shapeColumnsQuery, schemas)
 		if err != nil {
 			return fmt.Errorf("reading columns: %w", err)

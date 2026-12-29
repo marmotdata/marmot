@@ -21,20 +21,20 @@ func (s *Source) readPartitioned(ctx context.Context) (map[string]*partitionedTa
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	rows, err := s.pool.Query(queryCtx, `
+	rows, err := readCatalog(queryCtx, s.pool, `
 		WITH RECURSIVE tree AS (
 			SELECT oid AS root, oid AS member FROM pg_catalog.pg_class WHERE relkind = 'p'
 			UNION ALL
 			SELECT tree.root, i.inhrelid FROM tree JOIN pg_catalog.pg_inherits i ON i.inhparent = tree.member
 		), held AS (
 			SELECT tree.root,
-				COALESCE(sum(l.reltuples::float8) FILTER (WHERE l.reltuples >= 0), -1) AS row_count,
-				sum(pg_catalog.pg_total_relation_size(l.oid)) AS size_bytes
+				COALESCE(pg_catalog.sum(l.reltuples::float8) FILTER (WHERE l.reltuples >= 0), -1) AS row_count,
+				pg_catalog.sum(pg_catalog.pg_total_relation_size(l.oid)) AS size_bytes
 			FROM tree JOIN pg_catalog.pg_class l ON l.oid = tree.member
 			WHERE l.relkind <> 'p'
 			GROUP BY tree.root
 		)
-		SELECT pn.nspname, p.relname, pg_catalog.pg_get_partkeydef(p.oid),
+		SELECT pn.nspname, p.relname, `+shown(`pg_catalog.pg_get_partkeydef(p.oid)`)+`,
 			COALESCE(held.row_count, 0)::bigint, COALESCE(held.size_bytes, 0)::bigint,
 			COALESCE(cn.nspname, ''), COALESCE(c.relname, '')
 		FROM pg_catalog.pg_class p

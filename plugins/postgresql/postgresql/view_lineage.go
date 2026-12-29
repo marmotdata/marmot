@@ -156,13 +156,13 @@ func (s *Source) fetchViewDefinitions(ctx context.Context) (map[schemaTable]stri
 	defer cancel()
 
 	query := `
-        SELECT schemaname, viewname, definition FROM pg_catalog.pg_views
+        SELECT schemaname, viewname, ` + shown(`definition`) + ` FROM pg_catalog.pg_views
         WHERE (schemaname !~ '^pg_' OR NOT $1) AND schemaname != 'information_schema'
         UNION ALL
-        SELECT schemaname, matviewname, definition FROM pg_catalog.pg_matviews
+        SELECT schemaname, matviewname, ` + shown(`definition`) + ` FROM pg_catalog.pg_matviews
         WHERE (schemaname !~ '^pg_' OR NOT $1) AND schemaname != 'information_schema'`
 
-	rows, err := s.pool.Query(ctx, query, s.config.ExcludeSystemSchemas)
+	rows, err := readCatalog(ctx, s.pool, query, s.config.ExcludeSystemSchemas)
 	if err != nil {
 		return nil, fmt.Errorf("querying view definitions: %w", err)
 	}

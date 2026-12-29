@@ -392,16 +392,23 @@ func TestDroppedTesterAtEveryStatement(t *testing.T) {
 				var mu sync.Mutex
 				asked := 0
 				var did error
-				s.proxy.set(func(string, string) *pgproto3.ErrorResponse {
+				var doing sync.WaitGroup
+				s.proxy.set(func(_, sql string) *pgproto3.ErrorResponse {
 					mu.Lock()
 					defer mu.Unlock()
 					if asked++; asked == n+1 {
-						did = tc.do()
+						if sql == "rollback" {
+							// The change may need a lock that the transaction has until this very statement, so it can't be waited for here.
+							doing.Go(func() { did = tc.do() })
+						} else {
+							did = tc.do()
+						}
 					}
 					return nil
 				}, nil)
 				got := look(raw)
 				s.proxy.set(nil, nil)
+				doing.Wait()
 				if !assert.NoError(t, did, step) || !assert.NoError(t, got.err, step) {
 					continue
 				}
