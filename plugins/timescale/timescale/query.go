@@ -148,12 +148,12 @@ func readOnly(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) er
 	return fn(tx)
 }
 
-// nameCounting gives the connection a name of its own for the statements Marmot starts by itself, so that whoever watches the database knows them. It ends with the transaction.
+// nameCounting gives the connection a name of its own for the statements Marmot starts by itself, so that whoever watches the database knows them, and sets ownNames for them. Both end with the transaction.
 func nameCounting(ctx context.Context, tx pgx.Tx, identity string) error {
 	if identity != "marmot" {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, "SET LOCAL application_name = 'marmot-counting'"); err != nil {
+	if _, err := tx.Exec(ctx, "SET LOCAL application_name = 'marmot-counting'; "+ownNames); err != nil {
 		return fmt.Errorf("naming the connection: %w", err)
 	}
 	return nil
@@ -275,6 +275,9 @@ func resolveChunks(ctx context.Context, tx pgx.Tx, chunks []relation) (map[relat
 		return nil, nil
 	}
 
+	if _, err := tx.Exec(ctx, ownNames); err != nil {
+		return nil, fmt.Errorf("querying chunks: %w", err)
+	}
 	schemas := make([]string, len(chunks))
 	names := make([]string, len(chunks))
 	for i, c := range chunks {
@@ -294,13 +297,13 @@ func resolveChunks(ctx context.Context, tx pgx.Tx, chunks []relation) (map[relat
 			ON ca.materialization_hypertable_schema = c.hypertable_schema
 			AND ca.materialization_hypertable_name = c.hypertable_name
 		WHERE (c.chunk_schema, c.chunk_name) IN (
-			SELECT * FROM unnest($1::text[], $2::text[])
+			SELECT * FROM ROWS FROM (pg_catalog.unnest($1::text[]), pg_catalog.unnest($2::text[]))
 		)
 		UNION ALL
 		SELECT materialization_hypertable_schema, materialization_hypertable_name, view_schema, view_name, true
 		FROM timescaledb_information.continuous_aggregates
 		WHERE (materialization_hypertable_schema, materialization_hypertable_name) IN (
-			SELECT * FROM unnest($1::text[], $2::text[])
+			SELECT * FROM ROWS FROM (pg_catalog.unnest($1::text[]), pg_catalog.unnest($2::text[]))
 		)`, schemas, names)
 	if err != nil {
 		return nil, fmt.Errorf("querying chunks: %w", err)

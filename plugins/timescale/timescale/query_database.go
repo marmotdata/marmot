@@ -134,7 +134,7 @@ func listQueryDatabases(ctx context.Context, config *Config) ([]string, error) {
 		return nil, err
 	}
 	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
-	rows, err := conn.Query(ctx, `
+	rows, err := readCatalog(ctx, conn, `
 		SELECT datname::text FROM pg_catalog.pg_database
 		WHERE NOT datistemplate AND datallowconn AND pg_catalog.has_database_privilege(oid, 'CONNECT')
 		  AND datname NOT IN ('azure_maintenance', 'azure_sys', 'cloudsqladmin', 'rdsadmin')
@@ -156,7 +156,7 @@ func hasTables(ctx context.Context, config *Config, database string) (bool, erro
 		return false, err
 	}
 	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
-	rows, err := conn.Query(ctx, `
+	rows, err := readCatalog(ctx, conn, `
 		SELECT c.relname::text
 		FROM pg_catalog.pg_class c
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace

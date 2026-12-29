@@ -24,8 +24,11 @@ type named struct {
 	opaque []string
 }
 
-// readNamed lists what the statement just planned in this transaction could read. PostgreSQL locks every relation a statement or a view in it names before it works out which of them it needs, and keeps the locks until the transaction ends, so nothing else may be asked of a table before this.
+// readNamed lists what the statement just planned in this transaction could read. PostgreSQL locks every relation a statement or a view in it names before it works out which of them it needs, and keeps the locks until the transaction ends, so nothing else may be asked of a table before this. The statements that show a definition come with ownNames after them where they gave one.
 func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error) {
+	if err := useOwnNames(ctx, tx); err != nil {
+		return nil, err
+	}
 	var locked []uint32
 	rows, err := tx.Query(ctx, `SELECT relation::oid FROM pg_catalog.pg_locks WHERE locktype = 'relation' AND pid = pg_catalog.pg_backend_pid()`)
 	if err == nil {
@@ -38,11 +41,11 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	// A partition or a child table is locked only when the plan needs it, so all of them are looked up. A partitioned table has no rows of its own, and TimescaleDB's chunks are the rows of a table that is named already.
 	rows, err = tx.Query(ctx, `
 		WITH RECURSIVE tree AS (
-			(SELECT unnest($1::oid[]) AS oid UNION SELECT oid FROM pg_catalog.pg_class WHERE reltoastrelid = ANY ($1::oid[]))
+			(SELECT pg_catalog.unnest($1::oid[]) AS oid UNION SELECT oid FROM pg_catalog.pg_class WHERE reltoastrelid = ANY ($1::oid[]))
 			UNION
 			SELECT i.inhrelid FROM tree JOIN pg_catalog.pg_inherits i ON i.inhparent = tree.oid
 		)
-		SELECT n.nspname, c.relname, c.relkind::text, CASE WHEN c.relkind = 'v' THEN pg_catalog.pg_get_viewdef(c.oid) ELSE '' END
+		SELECT n.nspname, c.relname, c.relkind::text, CASE WHEN c.relkind = 'v' THEN `+shown(`pg_catalog.pg_get_viewdef(c.oid)`)+` ELSE '' END
 		FROM tree
 		JOIN pg_catalog.pg_class c ON c.oid = tree.oid
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -73,9 +76,15 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 		return nil, fmt.Errorf("reading what the statement names: %w", err)
 	}
 
+	if len(texts) > 1 {
+		if _, err := tx.Exec(ctx, ownNames); err != nil {
+			return nil, fmt.Errorf("reading what the statement names: %w", err)
+		}
+	}
+
 	// A policy decides by its own expressions which rows of its table show. In a view it holds for the view's owner, whoever asks.
 	rows, err = tx.Query(ctx, `
-		SELECT concat_ws(' ', pg_catalog.pg_get_expr(polqual, polrelid), pg_catalog.pg_get_expr(polwithcheck, polrelid))
+		SELECT `+shown(`pg_catalog.concat_ws(' ', pg_catalog.pg_get_expr(polqual, polrelid), pg_catalog.pg_get_expr(polwithcheck, polrelid))`)+`
 		FROM pg_catalog.pg_policy JOIN pg_catalog.pg_class c ON c.oid = polrelid
 		WHERE polrelid = ANY ($1::oid[]) AND c.relrowsecurity
 			AND (pg_catalog.row_security_active(polrelid) OR EXISTS (SELECT FROM pg_catalog.pg_class v WHERE v.oid = ANY ($1::oid[]) AND v.relkind = 'v'))`, locked)
@@ -85,6 +94,11 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	policies, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return nil, fmt.Errorf("reading the policies of the tables: %w", err)
+	}
+	if len(policies) > 0 {
+		if _, err := tx.Exec(ctx, ownNames); err != nil {
+			return nil, fmt.Errorf("reading the policies of the tables: %w", err)
+		}
 	}
 	texts = append(texts, policies...)
 
@@ -114,7 +128,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 
 	// A domain runs its checks on every value of it, and those are read like the statement. One that uses something else someone made is not followed further.
 	rows, err = tx.Query(ctx, `WITH RECURSIVE `+usedTypes+`
-		SELECT pg_catalog.pg_get_constraintdef(k.oid), EXISTS (
+		SELECT `+shown(`pg_catalog.pg_get_constraintdef(k.oid)`)+`, EXISTS (
 			SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_constraint'::regclass AND d.objid = k.oid AND d.refobjid >= 16384 AND d.refobjid <> k.contypid)
 		FROM pg_catalog.pg_constraint k WHERE k.contypid IN (SELECT oid FROM used)`, every, locked)
 	if err != nil {
@@ -133,27 +147,12 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 	if err != nil {
 		return nil, fmt.Errorf("reading the checks of the domains: %w", err)
 	}
+	if len(checks) > 0 {
+		if _, err := tx.Exec(ctx, ownNames); err != nil {
+			return nil, fmt.Errorf("reading the checks of the domains: %w", err)
+		}
+	}
 	add(checks)
-
-	// Many of these are keywords and aliases, which only the catalog can tell from functions. A function someone made can share the name of a safe one, and any that takes one argument can be written like a column.
-	rows, err = tx.Query(ctx, `
-		SELECT DISTINCT p.proname::text
-		FROM pg_catalog.pg_proc p
-		JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-		WHERE p.proname = ANY ($1::text[]) AND NOT (n.nspname = 'pg_catalog' AND p.provolatile = 'i')
-			OR p.proname = ANY ($2::text[]) AND n.nspname <> 'pg_catalog' AND pg_catalog.pg_function_is_visible(p.oid)
-				AND NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
-			OR p.proname = ANY ($3::text[]) AND p.pronargs > 0 AND p.pronargs - p.pronargdefaults <= 1 AND p.proargtypes[0] <> 'internal'::regtype
-				AND NOT (n.nspname = 'pg_catalog' AND (p.provolatile = 'i' OR p.proname = ANY ($4::text[])))
-				AND NOT (p.provolatile = 'i' AND EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'))`, unknown, safe, dotted, slices.Collect(maps.Keys(safeFunctions)))
-	if err != nil {
-		return nil, fmt.Errorf("reading which functions the statement calls: %w", err)
-	}
-	functions, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, fmt.Errorf("reading which functions the statement calls: %w", err)
-	}
-	out.opaque = append(out.opaque, functions...)
 
 	// Operators, casts, sorting and ranges run functions that no name in a statement gives away. LIKE, IN, BETWEEN, DISTINCT and a join on columns of one name run operators that it does not show either. So whatever someone made for a type the statement can meet counts as run. Any other operator counts when its sign is written, whatever its types. Types below 16384 came with PostgreSQL, and it makes the constructors of a range itself, in its internal language, 12. An extension is trusted when it says a function works on its arguments alone; those of pg_trgm only read a setting as well. Sorting and grouping use the classes of btree and hash, 403 and 405, and an extension's other classes serve its own indexes.
 	rows, err = tx.Query(ctx, `
@@ -166,12 +165,12 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 			SELECT oprcode::oid AS oid, oprleft AS one, oprright AS other, false AS written FROM pg_catalog.pg_operator
 			WHERE oprname IN ('=', '<>', '<', '>', '<=', '>=', '~', '!~', '~~', '!~~', '~~*', '!~~*')
 			UNION ALL SELECT oprcode::oid, oprleft, oprright, true FROM pg_catalog.pg_operator
-			WHERE strpos($3, oprname) > 0 AND oprname NOT IN ('=', '<>', '<', '>', '<=', '>=', '~', '!~', '~~', '!~~', '~~*', '!~~*')
+			WHERE pg_catalog.strpos($3, oprname) > 0 AND oprname NOT IN ('=', '<>', '<', '>', '<=', '>=', '~', '!~', '~~', '!~~', '~~*', '!~~*')
 			UNION ALL SELECT castfunc, castsource, casttarget, false FROM pg_catalog.pg_cast
 			UNION ALL SELECT o.oprcode::oid, a.amoplefttype, a.amoprighttype, false FROM pg_catalog.pg_amop a JOIN pg_catalog.pg_operator o ON o.oid = a.amopopr WHERE a.amopmethod IN (403, 405)
 			UNION ALL SELECT amproc::oid, amproclefttype, amprocrighttype, false FROM pg_catalog.pg_amproc JOIN pg_catalog.pg_opfamily f ON f.oid = amprocfamily
 				WHERE f.opfmethod IN (403, 405) OR NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = amproc AND d.deptype = 'e')
-			UNION ALL SELECT unnest(ARRAY[rngcanonical::oid, rngsubdiff::oid]), rngtypid, rngtypid, false FROM pg_catalog.pg_range
+			UNION ALL SELECT pg_catalog.unnest(ARRAY[rngcanonical::oid, rngsubdiff::oid]), rngtypid, rngtypid, false FROM pg_catalog.pg_range
 		)
 		SELECT DISTINCT made.name FROM made JOIN hidden USING (oid)
 		WHERE greatest(one, other) < 16384 OR written OR EXISTS (SELECT FROM used WHERE used.oid >= 16384 AND used.oid IN (one, other))`, every, locked, strings.Join(codes, " "))
@@ -183,6 +182,26 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 		return nil, fmt.Errorf("reading which functions run without a call: %w", err)
 	}
 	out.opaque = append(out.opaque, unseen...)
+
+	// Many of these are keywords and aliases, which only the catalog can tell from functions. A function someone made can share the name of a safe one, and any that takes one argument can be written like a column.
+	rows, err = tx.Query(ctx, `
+		SELECT DISTINCT p.proname::text
+		FROM pg_catalog.pg_proc p
+		JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+		WHERE p.proname = ANY ($1::text[]) AND NOT (n.nspname = 'pg_catalog' AND p.provolatile = 'i')
+			OR p.proname = ANY ($2::text[]) AND n.nspname <> 'pg_catalog' AND `+shown(`pg_catalog.pg_function_is_visible(p.oid)`)+`
+				AND NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+			OR p.proname = ANY ($3::text[]) AND p.pronargs > 0 AND p.pronargs - p.pronargdefaults <= 1 AND p.proargtypes[0] <> 'internal'::regtype
+				AND NOT (n.nspname = 'pg_catalog' AND (p.provolatile = 'i' OR p.proname = ANY ($4::text[])))
+				AND NOT (p.provolatile = 'i' AND EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'))`, unknown, safe, dotted, slices.Collect(maps.Keys(safeFunctions)))
+	if err != nil {
+		return nil, fmt.Errorf("reading which functions the statement calls: %w", err)
+	}
+	functions, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading which functions the statement calls: %w", err)
+	}
+	out.opaque = append(out.opaque, functions...)
 	return out, nil
 }
 
@@ -195,7 +214,7 @@ const usedTypes = `used AS (
 			UNION
 			SELECT x.oid FROM used JOIN pg_catalog.pg_type t ON t.oid = used.oid
 			CROSS JOIN LATERAL (
-				SELECT unnest(ARRAY[t.typarray, t.typelem, t.typbasetype]) AS oid
+				SELECT pg_catalog.unnest(ARRAY[t.typarray, t.typelem, t.typbasetype]) AS oid
 				UNION ALL SELECT a.atttypid FROM pg_catalog.pg_attribute a WHERE a.attrelid = t.typrelid AND t.typrelid <> 0
 				UNION ALL SELECT r.rngsubtype FROM pg_catalog.pg_range r WHERE r.rngtypid = t.oid
 				UNION ALL SELECT c.castsource FROM pg_catalog.pg_cast c JOIN pg_catalog.pg_range r ON r.rngtypid = c.castsource WHERE c.casttarget = t.oid

@@ -193,7 +193,7 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pl
 		ORDER BY d.datname
 	`
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
 		return nil, nil, fmt.Errorf("querying databases: %w", err)
 	}
@@ -308,10 +308,11 @@ func (s *Source) discoverObjects(ctx context.Context, dbName string) ([]object, 
 			END AS object_type,
 			pg_catalog.pg_get_userbyid(c.relowner) AS owner,
 			c.reltuples::bigint AS row_estimate,
-			COALESCE(pg_catalog.obj_description(c.oid, 'pg_class'), '') AS comment,
+			COALESCE((SELECT said.description FROM pg_catalog.pg_description said
+			          WHERE said.objoid = c.oid AND said.classoid = 'pg_catalog.pg_class'::regclass AND said.objsubid = 0), '') AS comment,
 			pg_catalog.pg_total_relation_size(c.oid) AS size_bytes,
 			CASE WHEN c.relkind IN ('v', 'm')
-			     THEN COALESCE(pg_catalog.pg_get_viewdef(c.oid, true), '')
+			     THEN COALESCE(` + shown(`pg_catalog.pg_get_viewdef(c.oid, true)`) + `, '')
 			     ELSE '' END AS definition
 		FROM pg_catalog.pg_class c
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -324,7 +325,7 @@ func (s *Source) discoverObjects(ctx context.Context, dbName string) ([]object, 
 	}
 	query += " ORDER BY n.nspname, c.relname"
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
 		return nil, fmt.Errorf("querying tables and views: %w", err)
 	}
@@ -390,11 +391,12 @@ func (s *Source) discoverColumns(ctx context.Context) (map[string][]column, erro
 			n.nspname,
 			c.relname,
 			a.attname,
-			pg_catalog.format_type(a.atttypid, a.atttypmod) AS data_type,
+			` + shown(`pg_catalog.format_type(a.atttypid, a.atttypmod)`) + ` AS data_type,
 			NOT a.attnotnull AS is_nullable,
-			COALESCE(pg_catalog.pg_get_expr(ad.adbin, ad.adrelid), '') AS column_default,
+			COALESCE(` + shown(`pg_catalog.pg_get_expr(ad.adbin, ad.adrelid)`) + `, '') AS column_default,
 			COALESCE(pk.is_primary_key, false) AS is_primary_key,
-			COALESCE(pg_catalog.col_description(a.attrelid, a.attnum), '') AS comment,
+			COALESCE((SELECT said.description FROM pg_catalog.pg_description said
+			          WHERE said.objoid = a.attrelid AND said.classoid = 'pg_catalog.pg_class'::regclass AND said.objsubid = a.attnum), '') AS comment,
 			a.attidentity::text AS identity,
 			a.attgenerated::text AS generated
 		FROM pg_catalog.pg_attribute a
@@ -419,7 +421,7 @@ func (s *Source) discoverColumns(ctx context.Context) (map[string][]column, erro
 	}
 	query += " ORDER BY n.nspname, c.relname, a.attnum"
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
 		return nil, fmt.Errorf("querying columns: %w", err)
 	}
@@ -478,14 +480,14 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 			tn.nspname AS target_schema,
 			tc.relname AS target_table,
 			con.conname AS name,
-			ARRAY(SELECT a.attname::text FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, position)
+			ARRAY(SELECT a.attname::text FROM pg_catalog.unnest(con.conkey) WITH ORDINALITY AS k(attnum, position)
 			      JOIN pg_catalog.pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
 			      ORDER BY k.position) AS source_columns,
-			ARRAY(SELECT a.attname::text FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, position)
+			ARRAY(SELECT a.attname::text FROM pg_catalog.unnest(con.confkey) WITH ORDINALITY AS k(attnum, position)
 			      JOIN pg_catalog.pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
 			      ORDER BY k.position) AS target_columns,
 			EXISTS (SELECT 1 FROM pg_catalog.pg_constraint original
-			        WHERE original.oid = (to_jsonb(con)->>'conparentid')::oid AND original.conrelid = con.conrelid) AS is_copy
+			        WHERE original.oid = (pg_catalog.to_jsonb(con)->>'conparentid')::oid AND original.conrelid = con.conrelid) AS is_copy
 		FROM pg_catalog.pg_constraint con
 		JOIN pg_catalog.pg_class sc ON sc.oid = con.conrelid
 		JOIN pg_catalog.pg_namespace sn ON sn.oid = sc.relnamespace
@@ -499,7 +501,7 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 	}
 	query += " ORDER BY con.conname, 1, 2, 3, 4"
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
 		return nil, nil, fmt.Errorf("querying foreign keys: %w", err)
 	}
@@ -563,7 +565,7 @@ func (s *Source) columnCounts(ctx context.Context) map[string]int64 {
 	defer cancel()
 
 	query := `
-		SELECT n.nspname, c.relname, count(*)
+		SELECT n.nspname, c.relname, pg_catalog.count(*)
 		FROM pg_catalog.pg_attribute a
 		JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -580,7 +582,7 @@ func (s *Source) columnCounts(ctx context.Context) map[string]int64 {
 
 	counts := make(map[string]int64)
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to count columns")
 		return counts

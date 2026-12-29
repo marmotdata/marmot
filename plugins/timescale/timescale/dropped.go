@@ -14,10 +14,9 @@ import (
 
 // databaseSize returns the size of one database, nil where the login may not connect to it, and whether the database was dropped after it was listed. Each is asked for on its own, since pg_database_size fails for a dropped one and would take the whole list with it.
 func (s *Source) databaseSize(ctx context.Context, name string) (*int64, bool, error) {
-	var size *int64
-	err := s.pool.QueryRow(ctx, `
+	size, err := readOne[*int64](ctx, s.pool, `
 		SELECT pg_catalog.pg_database_size(oid) FROM pg_catalog.pg_database
-		WHERE datname = $1 AND pg_catalog.has_database_privilege(oid, 'CONNECT')`, name).Scan(&size)
+		WHERE datname = $1 AND pg_catalog.has_database_privilege(oid, 'CONNECT')`, name)
 	var refused *pgconn.PgError
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -32,8 +31,7 @@ func (s *Source) databaseSize(ctx context.Context, name string) (*int64, bool, e
 
 // isGone reports whether the server no longer lists a database. An error on its own doesn't say so: its code differs between PostgreSQL versions, and a connection pooler that refuses a new connection says the same.
 func (s *Source) isGone(ctx context.Context, name string) bool {
-	var listed bool
-	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1)`, name).Scan(&listed)
+	listed, err := readOne[bool](ctx, s.pool, `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1)`, name)
 	return err == nil && !listed
 }
 
@@ -61,7 +59,7 @@ func (s *Source) databaseNames(ctx context.Context, bootstrap string) ([]string,
 	if err := s.connect(ctx, bootstrap); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT datname::text FROM pg_catalog.pg_database`)
+	rows, err := readCatalog(ctx, s.pool, `SELECT datname::text FROM pg_catalog.pg_database`)
 	if err != nil {
 		return nil, fmt.Errorf("listing databases: %w", err)
 	}

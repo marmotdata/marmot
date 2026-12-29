@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	sqllineage "github.com/marmotdata/plugin-sdk/lineage/sql"
 	_ "github.com/marmotdata/plugin-sdk/lineage/sql/postgres"
@@ -19,7 +20,9 @@ import (
 // timescaleInfo is everything the TimescaleDB catalog knows about one
 // database, keyed by schema-qualified object name.
 type timescaleInfo struct {
-	Version     string
+	Version string
+	// schema is where the extension keeps the functions it gives people.
+	schema      string
 	hypertables map[string]*hypertable
 	aggregates  map[string]*aggregate
 	sizes       map[string]objectSize
@@ -91,7 +94,7 @@ type objectSize struct {
 // readTimescale reads the TimescaleDB catalog of the connected database, or
 // returns nil when the extension is not installed there.
 func (s *Source) readTimescale(ctx context.Context) (*timescaleInfo, error) {
-	version, err := s.extensionVersion(ctx)
+	version, schema, err := s.extensionVersion(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("checking for the timescaledb extension: %w", err)
 	}
@@ -104,6 +107,7 @@ func (s *Source) readTimescale(ctx context.Context) (*timescaleInfo, error) {
 
 	ts := &timescaleInfo{
 		Version:     version,
+		schema:      schema,
 		hypertables: make(map[string]*hypertable),
 		aggregates:  make(map[string]*aggregate),
 		sizes:       make(map[string]objectSize),
@@ -132,23 +136,22 @@ func (s *Source) readTimescale(ctx context.Context) (*timescaleInfo, error) {
 	return ts, nil
 }
 
-func (s *Source) extensionVersion(ctx context.Context) (string, error) {
+func (s *Source) extensionVersion(ctx context.Context) (version, schema string, err error) {
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	rows, err := s.pool.Query(queryCtx, `SELECT extversion FROM pg_catalog.pg_extension WHERE extname = 'timescaledb'`)
+	rows, err := readCatalog(queryCtx, s.pool, `SELECT e.extversion, n.nspname FROM pg_catalog.pg_extension e JOIN pg_catalog.pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'timescaledb'`)
 	if err != nil {
-		return "", fmt.Errorf("querying pg_extension: %w", err)
+		return "", "", fmt.Errorf("querying pg_extension: %w", err)
 	}
 	defer rows.Close()
 
-	var version string
 	for rows.Next() {
-		if err := rows.Scan(&version); err != nil {
-			return "", fmt.Errorf("scanning extension version: %w", err)
+		if err := rows.Scan(&version, &schema); err != nil {
+			return "", "", fmt.Errorf("scanning extension version: %w", err)
 		}
 	}
-	return version, rows.Err()
+	return version, schema, rows.Err()
 }
 
 // catalogColumns lists the columns of every timescaledb_information view.
@@ -161,7 +164,7 @@ func (s *Source) catalogColumns(ctx context.Context) map[string]map[string]bool 
 
 	result := make(map[string]map[string]bool)
 
-	rows, err := s.pool.Query(queryCtx, `
+	rows, err := readCatalog(queryCtx, s.pool, `
 		SELECT table_name, column_name
 		FROM information_schema.columns
 		WHERE table_schema = 'timescaledb_information'
@@ -209,13 +212,13 @@ func (s *Source) readHypertables(ctx context.Context, ts *timescaleInfo, columns
 			num_dimensions::int,
 			num_chunks::bigint,
 			compression_enabled,
-			COALESCE(array_to_string(tablespaces, ','), '') AS tablespaces,
+			COALESCE(pg_catalog.array_to_string(tablespaces, ','), '') AS tablespaces,
 			%s AS is_distributed
 		FROM timescaledb_information.hypertables
 		ORDER BY hypertable_schema, hypertable_name
 	`, optionalColumn(columns, "hypertables", "is_distributed", "boolean"))
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
 		return fmt.Errorf("querying hypertables: %w", err)
 	}
@@ -278,13 +281,13 @@ func (s *Source) readDimensions(ctx context.Context, ts *timescaleInfo) {
 
 	// The interval is reduced to seconds so it can be rendered the same way
 	// whatever units it was declared in.
-	rows, err := s.pool.Query(queryCtx, `
+	rows, err := readCatalog(queryCtx, s.pool, `
 		SELECT
 			hypertable_schema,
 			hypertable_name,
 			dimension_number,
 			column_name,
-			column_type::text,
+			`+shown(`column_type::text`)+`,
 			COALESCE(dimension_type, '') AS dimension_type,
 			EXTRACT(EPOCH FROM time_interval)::bigint AS interval_seconds,
 			integer_interval,
@@ -325,7 +328,7 @@ func (s *Source) readCompression(ctx context.Context, ts *timescaleInfo) {
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	rows, err := s.pool.Query(queryCtx, `
+	rows, err := readCatalog(queryCtx, s.pool, `
 		SELECT
 			hypertable_schema,
 			hypertable_name,
@@ -375,12 +378,12 @@ func (s *Source) readChunkRanges(ctx context.Context, ts *timescaleInfo) {
 
 	// A hypertable partitioned on an integer column reports its range in
 	// range_start_integer instead of range_start.
-	rows, err := s.pool.Query(queryCtx, `
+	rows, err := readCatalog(queryCtx, s.pool, `
 		SELECT
 			hypertable_schema,
 			hypertable_name,
-			COALESCE(min(range_start)::text, min(range_start_integer)::text, '') AS oldest,
-			COALESCE(max(range_end)::text, max(range_end_integer)::text, '') AS newest
+			COALESCE(pg_catalog.min(range_start)::text, pg_catalog.min(range_start_integer)::text, '') AS oldest,
+			COALESCE(pg_catalog.max(range_end)::text, pg_catalog.max(range_end_integer)::text, '') AS newest
 		FROM timescaledb_information.chunks
 		GROUP BY 1, 2
 	`)
@@ -412,12 +415,13 @@ func (s *Source) readSizes(ctx context.Context, ts *timescaleInfo) (map[string]o
 	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	rows, err := s.pool.Query(queryCtx, `
+	functions := pgx.Identifier{ts.schema}.Sanitize()
+	rows, err := readCatalog(queryCtx, s.pool, `
 		SELECT
 			h.hypertable_schema,
 			h.hypertable_name,
-			approximate_row_count(format('%I.%I', h.hypertable_schema, h.hypertable_name)::regclass)::bigint AS rows,
-			hypertable_size(format('%I.%I', h.hypertable_schema, h.hypertable_name)::regclass)::bigint AS bytes
+			`+functions+`.approximate_row_count(pg_catalog.format('%I.%I', h.hypertable_schema, h.hypertable_name)::regclass)::bigint AS rows,
+			`+functions+`.hypertable_size(pg_catalog.format('%I.%I', h.hypertable_schema, h.hypertable_name)::regclass)::bigint AS bytes
 		FROM timescaledb_information.hypertables h
 	`)
 	if err != nil {
@@ -455,7 +459,7 @@ func (s *Source) readPolicies(ctx context.Context) map[string][]map[string]inter
 
 	// config is jsonb; reading it as text and decoding here avoids depending
 	// on jsonb decoding over the simple protocol.
-	rows, err := s.pool.Query(queryCtx, `
+	rows, err := readCatalog(queryCtx, s.pool, `
 		SELECT
 			job_id,
 			application_name,
@@ -526,7 +530,7 @@ func (s *Source) readAggregates(ctx context.Context, ts *timescaleInfo, columns 
 			view_name,
 			materialization_hypertable_schema,
 			materialization_hypertable_name,
-			COALESCE(view_definition, '') AS view_definition,
+			COALESCE(`+shown(`view_definition`)+`, '') AS view_definition,
 			compression_enabled,
 			materialized_only,
 			hypertable_schema,
@@ -536,7 +540,7 @@ func (s *Source) readAggregates(ctx context.Context, ts *timescaleInfo, columns 
 		ORDER BY view_schema, view_name
 	`, optionalColumn(columns, "continuous_aggregates", "finalized", "boolean"))
 
-	rows, err := s.pool.Query(queryCtx, query)
+	rows, err := readCatalog(queryCtx, s.pool, query)
 	if err != nil {
 		return fmt.Errorf("querying continuous aggregates: %w", err)
 	}
