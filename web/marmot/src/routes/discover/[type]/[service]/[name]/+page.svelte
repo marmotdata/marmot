@@ -394,18 +394,36 @@
 	}
 
 	// One tag at a time, as saving the whole list would leave on what a source sends and undo what others changed since the page was opened
-	async function changeTag(method: 'POST' | 'DELETE', tag: string): Promise<boolean> {
-		if (!asset?.id) return false;
-		const response = await fetchApi(`/assets/tags/${asset.id}`, {
-			method,
-			body: JSON.stringify({ tag })
-		});
-		if (!response.ok) {
+	let tagChanges: Promise<unknown> = Promise.resolve();
+
+	// Each waits for the one before it, so the list shown is the one the last change left
+	function changeTag(method: 'POST' | 'DELETE', tag: string): Promise<boolean> {
+		const id = asset?.id;
+		const change = tagChanges.then(() => sendTag(id, method, tag));
+		tagChanges = change;
+		return change;
+	}
+
+	async function sendTag(
+		id: string | undefined,
+		method: 'POST' | 'DELETE',
+		tag: string
+	): Promise<boolean> {
+		if (!id) return false;
+		try {
+			const response = await fetchApi(`/assets/tags/${id}`, {
+				method,
+				body: JSON.stringify({ tag })
+			});
+			if (!response.ok) throw new Error(String(response.status));
+			const tags = (await response.json()).tags ?? [];
+			// Another asset may be open by now
+			if (asset?.id === id) asset.tags = tags;
+			return true;
+		} catch {
 			toasts.error(m.asset_page_tags_save_error());
 			return false;
 		}
-		asset.tags = (await response.json()).tags ?? [];
-		return true;
 	}
 
 	async function addTag(e: SubmitEvent) {
