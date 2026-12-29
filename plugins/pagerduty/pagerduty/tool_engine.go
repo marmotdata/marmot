@@ -224,11 +224,19 @@ func (e *engine) mayRead(ctx context.Context, serviceID string) (bool, error) {
 		}
 		return false, fmt.Errorf("reading who may see it: %w", err)
 	}
-	if out.Service.ID == "" || len(out.Service.Teams) == 0 {
-		return out.Service.ID != "", nil
+	if out.Service.ID == "" {
+		return false, nil
+	}
+	return e.openTo(ctx, out.Service.Teams)
+}
+
+// openTo reports whether something that belongs to these teams is open to everyone.
+func (e *engine) openTo(ctx context.Context, teams []ref) (bool, error) {
+	if len(teams) == 0 {
+		return true, nil
 	}
 	_, access, err := readTeams(ctx, e.c, func(id string) bool {
-		return slices.ContainsFunc(out.Service.Teams, func(t ref) bool { return t.ID == id })
+		return slices.ContainsFunc(teams, func(t ref) bool { return t.ID == id })
 	})
 	if err != nil {
 		if refused(err) {
@@ -236,7 +244,36 @@ func (e *engine) mayRead(ctx context.Context, serviceID string) (bool, error) {
 		}
 		return false, fmt.Errorf("reading who may see it: %w", err)
 	}
-	return !access.hidden(out.Service.Teams), nil
+	return !access.hidden(teams), nil
+}
+
+// withoutPrivatePolicies takes from incidents the escalation policies that belong only to private teams. An incident on a service the settings name keeps its own.
+func (e *engine) withoutPrivatePolicies(ctx context.Context, incidents []*incident) error {
+	open := map[string]bool{}
+	for _, inc := range incidents {
+		if inc.EscalationPolicy == nil || slices.Contains(e.config.Tools.Services, inc.Service.ID) {
+			continue
+		}
+		id := inc.EscalationPolicy.ID
+		ok, known := open[id]
+		if !known {
+			var out struct {
+				Policy escalationPolicy `json:"escalation_policy"`
+			}
+			err := e.c.get(ctx, "/escalation_policies/"+url.PathEscape(id), nil, &out)
+			if err == nil && out.Policy.ID != "" {
+				ok, err = e.openTo(ctx, out.Policy.Teams)
+			}
+			if err != nil && !refused(err) {
+				return fmt.Errorf("reading who may see an escalation policy: %w", err)
+			}
+			open[id] = ok
+		}
+		if !ok {
+			inc.EscalationPolicy = nil
+		}
+	}
+	return nil
 }
 
 // outOfScope refuses something on a service tools may not change. What is on a private team's service is answered for as if it weren't there.
@@ -669,6 +706,13 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if err := e.c.get(ctx, "/incidents", q, &page); err != nil {
 			return nil, unread("service "+serviceID, err)
 		}
+		found := make([]*incident, len(page.Incidents))
+		for i := range page.Incidents {
+			found[i] = &page.Incidents[i]
+		}
+		if err := e.withoutPrivatePolicies(ctx, found); err != nil {
+			return nil, fmt.Errorf("service %s: %w", serviceID, err)
+		}
 		list := make([]incidentSummary, 0, len(page.Incidents))
 		for i := range page.Incidents {
 			list = append(list, summarise(&page.Incidents[i]))
@@ -684,6 +728,9 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 			return nil, fmt.Errorf("incident %s: %w", req.StringParam("incident_id"), err)
 		} else if !ok {
 			return nil, fmt.Errorf("incident %s: %w", req.StringParam("incident_id"), ErrNotFound)
+		}
+		if err := e.withoutPrivatePolicies(ctx, []*incident{inc}); err != nil {
+			return nil, fmt.Errorf("incident %s: %w", inc.ID, err)
 		}
 		timeline, more, err := e.timeline(ctx, inc.ID)
 		if err != nil {

@@ -70,7 +70,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "pagerduty",
 		Category:      "communication",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Unread Parts"},
 		ConfigSpec:    pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(ServiceFields{}, serviceType, "PagerDuty service metadata fields"),
@@ -321,7 +321,7 @@ func readAccount(ctx context.Context, c *client, config *Config) (*account, erro
 		}
 		return r, nil
 	}
-	access.restrict(r)
+	access.restrict(r, config)
 	return r, nil
 }
 

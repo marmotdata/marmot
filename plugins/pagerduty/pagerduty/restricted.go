@@ -7,12 +7,17 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 )
 
 // publicTeam is the default role of a team whose objects everyone in the account can see. A private team's is "none".
 const publicTeam = "manager"
+
+// teamReaders is how many teams are read at once.
+const teamReaders = 4
 
 // errTeamsUnread is why a run that needs to know which teams are private cannot go on.
 var errTeamsUnread = errors.New("telling a private team's objects apart needs a key that may read teams")
@@ -30,33 +35,57 @@ func readTeams(ctx context.Context, c *client, wanted func(id string) bool) ([]t
 	if err != nil {
 		return nil, nil, fmt.Errorf("listing PagerDuty teams: %w", err)
 	}
-	access := &teamAccess{public: map[string]bool{}}
-	told := slices.ContainsFunc(teams, func(t team) bool { return t.DefaultRole != "" })
-	for _, t := range teams {
-		role := t.DefaultRole
-		if role == "" && wanted(t.ID) {
+	var unsaid []int
+	told := false
+	for i, t := range teams {
+		if t.DefaultRole != "" {
+			told = true
+		} else if wanted(t.ID) {
+			unsaid = append(unsaid, i)
+		}
+	}
+	roles, errs := make([]string, len(unsaid)), make([]error, len(unsaid))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, teamReaders)
+	for n, i := range unsaid {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
 			var out struct {
 				Team team `json:"team"`
 			}
-			if err := c.get(ctx, "/teams/"+url.PathEscape(t.ID), nil, &out); err != nil && !refused(err) {
-				return nil, nil, fmt.Errorf("reading PagerDuty team %s: %w", t.ID, err)
-			} else if err == nil && out.Team.DefaultRole == "" && !told {
-				// Neither the list nor the team itself carries a role, so no other team will either.
-				access.untold = true
-				return teams, access, nil
-			}
-			role = out.Team.DefaultRole
-			told = told || role != ""
-		}
-		access.public[t.ID] = role == publicTeam
+			errs[n] = c.get(ctx, "/teams/"+url.PathEscape(teams[i].ID), nil, &out)
+			roles[n] = out.Team.DefaultRole
+		}()
 	}
+	wg.Wait()
+	access := &teamAccess{public: map[string]bool{}}
+	for _, t := range teams {
+		access.public[t.ID] = t.DefaultRole == publicTeam
+	}
+	read := false
+	for n, i := range unsaid {
+		if err := errs[n]; err != nil {
+			if !refused(err) {
+				return nil, nil, fmt.Errorf("reading PagerDuty team %s: %w", teams[i].ID, err)
+			}
+			continue
+		}
+		read = true
+		told = told || roles[n] != ""
+		// PagerDuty documents a public team as the default.
+		access.public[teams[i].ID] = roles[n] == publicTeam || roles[n] == ""
+	}
+	access.untold = read && !told
 	return teams, access, nil
 }
 
-// refused reports whether PagerDuty has nothing by an ID that the key may read.
+// refused reports whether PagerDuty has nothing by an ID that the key may read, or the account's plan has no such thing.
 func refused(err error) bool {
 	s := statusOf(err)
-	return s == http.StatusNotFound || s == http.StatusForbidden
+	return s == http.StatusNotFound || s == http.StatusForbidden || s == http.StatusPaymentRequired
 }
 
 func (a *teamAccess) hidden(teams []ref) bool {
@@ -64,7 +93,7 @@ func (a *teamAccess) hidden(teams []ref) bool {
 }
 
 // restrict drops what belongs only to private teams from what a run read, and the names of what it dropped from the rest.
-func (a *teamAccess) restrict(r *account) {
+func (a *teamAccess) restrict(r *account, config *Config) {
 	if a.untold {
 		if len(r.teams) > 0 {
 			log.Warn().Msg("PagerDuty does not say which teams are private, so nothing is left out; use a key that sees only what everyone may")
@@ -93,7 +122,10 @@ func (a *teamAccess) restrict(r *account) {
 	}
 	log.Warn().Int("left_out", len(gone)).Msg("Left out PagerDuty's private teams and what belongs only to them")
 
-	isGone := func(o ref) bool { return gone[o.ID] }
+	// Of a kind that was not read, nothing says which belong to a private team.
+	isGone := func(o ref) bool {
+		return gone[o.ID] || !config.IncludeSchedules && strings.HasPrefix(o.Type, "schedule") || !config.IncludeEscalationPolicies && strings.HasPrefix(o.Type, "escalation_policy")
+	}
 	for i := range r.policies {
 		for j := range r.policies[i].EscalationRules {
 			rule := &r.policies[i].EscalationRules[j]
@@ -104,7 +136,7 @@ func (a *teamAccess) restrict(r *account) {
 		r.schedules[i].EscalationPolicies = slices.DeleteFunc(r.schedules[i].EscalationPolicies, isGone)
 	}
 	for i := range r.services {
-		if p := r.services[i].EscalationPolicy; p != nil && gone[p.ID] {
+		if p := r.services[i].EscalationPolicy; p != nil && isGone(*p) {
 			r.services[i].EscalationPolicy = nil
 		}
 	}

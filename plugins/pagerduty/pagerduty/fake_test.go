@@ -262,6 +262,14 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		f.errorReply(w, 404, "Not Found")
 	case r.URL.Path == "/escalation_policies":
 		f.list(w, r, "escalation_policies", f.policies)
+	case len(parts) == 2 && parts[0] == "escalation_policies":
+		for _, p := range f.policies {
+			if p["id"] == parts[1] {
+				f.reply(w, 200, map[string]any{"escalation_policy": p})
+				return
+			}
+		}
+		f.errorReply(w, 404, "Not Found")
 	case r.URL.Path == "/schedules":
 		f.list(w, r, "schedules", f.schedules)
 	case r.URL.Path == "/services":

@@ -2,10 +2,13 @@ package pagerduty
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
@@ -72,10 +75,15 @@ func assetNames(r *pluginsdk.DiscoveryResult) []string {
 func TestDiscoverLeavesOutPrivateTeams(t *testing.T) {
 	public, _ := catalogue(t, newFake(t), nil)
 	for name, change := range map[string]func(*fake){
-		"private":                        func(*fake) {},
-		"a role not known here":          func(f *fake) { securityListedAs(f, "observer") },
-		"private once read by itself":    func(f *fake) { securityListedAs(f, nil); f.roles = map[string]any{"PTEAM09": "none"} },
-		"a role nowhere":                 func(f *fake) { securityListedAs(f, nil) },
+		"private":                     func(*fake) {},
+		"a role not known here":       func(f *fake) { securityListedAs(f, "observer") },
+		"private once read by itself": func(f *fake) { securityListedAs(f, nil); f.roles = map[string]any{"PTEAM09": "none"} },
+		"the only role, once every team is read": func(f *fake) {
+			for _, team := range f.teams {
+				delete(team, "default_role")
+			}
+			f.roles = map[string]any{"PTEAM09": "none"}
+		},
 		"a team the key may not read":    func(f *fake) { securityListedAs(f, nil); f.fail["/teams/PTEAM09"] = http.StatusForbidden },
 		"a team that is not in the list": func(f *fake) { f.teams = f.teams[:2] },
 	} {
@@ -105,11 +113,18 @@ func TestDiscoverKeepsWhatPagerDutyDoesNotTellApart(t *testing.T) {
 	}
 	result, _ := catalogue(t, f, nil)
 	assert.Contains(t, assetNames(result), "Breach desk")
-	assert.Len(t, f.reqs(http.MethodGet, "/teams/"), 1, "one team without a role answers for all")
+	assert.Len(t, f.reqs(http.MethodGet, "/teams/"), len(f.teams), "a role may yet come with the last team")
 
 	f = newFakeWithSecurity(t)
 	securityListedAs(f, nil)
 	f.roles = map[string]any{"PTEAM09": "manager"}
+	result, _ = catalogue(t, f, nil)
+	assert.Contains(t, assetNames(result), "Breach desk")
+
+	// PagerDuty documents a public team as the default of a role that is not sent.
+	f = newFakeWithSecurity(t)
+	f.teams[0]["default_role"] = "manager"
+	securityListedAs(f, nil)
 	result, _ = catalogue(t, f, nil)
 	assert.Contains(t, assetNames(result), "Breach desk")
 }
@@ -134,7 +149,7 @@ func TestDiscoverWithoutTheTeamsPermission(t *testing.T) {
 
 func TestToolsAnswerForAPrivateTeamAsForNone(t *testing.T) {
 	const absent = "PNONE99"
-	for name, role := range map[string]any{"private": "none", "not sent": nil, "not known here": "observer"} {
+	for name, role := range map[string]any{"private": "none", "not known here": "observer"} {
 		t.Run(name, func(t *testing.T) {
 			f := newFakeWithSecurity(t)
 			securityListedAs(f, role)
@@ -194,5 +209,78 @@ func TestAReadPagerDutyRefusesIsAnsweredForAsForNone(t *testing.T) {
 		_, err := newToolSource(f).ExecuteTool(t.Context(), toolConfig(), toolReq(toolGetIncident, map[string]any{"incident_id": "PINC001"}))
 		assert.Equal(t, codes.NotFound, codeOf(err), path)
 		assert.EqualError(t, err, "rpc error: code = NotFound desc = incident PINC001: not there to be read through Marmot. If you can open it in PagerDuty, the connection may lack a permission: it needs a key that may read incidents, services and teams. Marmot also leaves out what only some people may see", path)
+	}
+}
+
+func TestDiscoverDropsNamesOfKindsItDidNotRead(t *testing.T) {
+	for _, off := range [][]string{{"include_schedules"}, {"include_escalation_policies"}, {"include_schedules", "include_escalation_policies"}} {
+		extra := map[string]any{}
+		for _, o := range off {
+			extra[o] = false
+		}
+		_, raw := catalogue(t, newFakeWithSecurity(t), extra)
+		assert.NotContains(t, raw, "Security")
+		assert.NotContains(t, raw, "PEP0009")
+	}
+	_, raw := catalogue(t, newFake(t), map[string]any{"include_escalation_policies": false})
+	assert.Contains(t, raw, "Payments on-call", "without a private team a service keeps the name of its policy")
+}
+
+func TestDiscoverReadsTeamsAFewAtATime(t *testing.T) {
+	f := newFake(t)
+	for i := range 30 {
+		f.teams = append(f.teams, map[string]any{"id": fmt.Sprintf("PMANY%d", i), "type": "team", "name": "Many"})
+	}
+	var mu sync.Mutex
+	now, most := 0, 0
+	next := f.srv.Config.Handler
+	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		now++
+		most = max(most, now)
+		mu.Unlock()
+		time.Sleep(5 * time.Millisecond)
+		next.ServeHTTP(w, r)
+		mu.Lock()
+		now--
+		mu.Unlock()
+	})
+	catalogue(t, f, map[string]any{"include_dependencies": false})
+	assert.Greater(t, most, 1)
+	assert.LessOrEqual(t, most, 4)
+}
+
+// The smallest plan has no teams, business services or dependencies.
+func TestTheSmallestPlanWithTheRestTurnedOff(t *testing.T) {
+	f := newFake(t)
+	for _, objects := range [][]map[string]any{f.policies, f.schedules, f.services} {
+		for _, o := range objects {
+			o["teams"] = []any{}
+		}
+	}
+	for _, path := range []string{"/teams", "/business_services", "/escalation_policies", "/schedules"} {
+		f.fail[path] = http.StatusPaymentRequired
+	}
+	result, _ := catalogue(t, f, map[string]any{
+		"include_teams": false, "include_business_services": false, "include_dependencies": false,
+		"include_escalation_policies": false, "include_schedules": false, "include_integrations": false,
+	})
+	assert.Equal(t, []string{"Checkout API", "Payments DB"}, assetNames(result))
+	_, err := newToolSource(f).ExecuteTool(t.Context(), toolConfig(), toolReq(toolGetIncident, map[string]any{"incident_id": "PINC001"}))
+	assert.NoError(t, err)
+}
+
+func TestReadsLeaveOutAPrivateTeamsEscalationPolicy(t *testing.T) {
+	for policy, stays := range map[string]bool{"PEP0009": false, "PEP0001": true} {
+		f := newFakeWithSecurity(t)
+		f.incidents["PINC002"]["escalation_policy"] = pdRef(policy, "escalation_policy_reference", "The policy")
+		for _, req := range []pluginsdk.ToolRequest{
+			toolReq(toolGetIncident, map[string]any{"incident_id": "PINC002"}),
+			toolReq(toolListOpenIncidents, map[string]any{"service_id": "PSVC002"}),
+		} {
+			res, err := newToolSource(f).ExecuteTool(t.Context(), toolConfig("PSVC001"), req)
+			require.NoError(t, err)
+			assert.Equal(t, stays, strings.Contains(string(res.Output), "The policy"), "%s %s", req.Tool, policy)
+		}
 	}
 }
