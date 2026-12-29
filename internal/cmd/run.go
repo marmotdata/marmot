@@ -417,17 +417,18 @@ func initializeDatabase(ctx context.Context, cfg *config.Config) (*pgxpool.Pool,
 	}
 
 	setup := postgres.NewSetup(pool)
-	file, fileUsed := cfg.Auth.AdminPasswordFile, false
-	if file != "" {
-		setup.WithFirstPassword(func() (string, error) { fileUsed = true; return hashAdminPassword(file) })
+	given, hash := firstPassword(cfg)
+	used := false
+	if hash != nil {
+		setup.WithFirstPassword(func() (string, error) { used = true; return hash() })
 	} else if cfg.SetupLinks() {
 		setup.WithoutFirstPassword()
 	}
 	if err := setup.Initialize(ctx); err != nil {
 		return nil, fmt.Errorf("initializing database: %w", err)
 	}
-	if file != "" && !fileUsed {
-		log.Info().Msg(adminFileUnused)
+	if hash != nil && !used {
+		log.Info().Msg(given + passwordUnused)
 	}
 
 	return pool, nil

@@ -8397,7 +8397,9 @@ class UsersApi:
     @validate_call
     async def post_users_setup(
         self,
-        setup_request: Annotated[SetupRequest, Field(description="The code and the new password")],
+        setup_request: Annotated[
+            SetupRequest, Field(description="The new password, and the code if there is one")
+        ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -8408,9 +8410,9 @@ class UsersApi:
     ) -> TokenResponse:
         """Set the first password
 
-        Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. It answers 404 once the password is set.
+        Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set.
 
-        :param setup_request: The code and the new password (required)
+        :param setup_request: The new password, and the code if there is one (required)
         :type setup_request: SetupRequest
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -8445,6 +8447,7 @@ class UsersApi:
         _response_types_map: dict[str, str | None] = {
             "200": "TokenResponse",
             "400": "ValidationErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
             "410": "ErrorResponse",
         }
@@ -8458,7 +8461,9 @@ class UsersApi:
     @validate_call
     async def post_users_setup_with_http_info(
         self,
-        setup_request: Annotated[SetupRequest, Field(description="The code and the new password")],
+        setup_request: Annotated[
+            SetupRequest, Field(description="The new password, and the code if there is one")
+        ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -8469,9 +8474,9 @@ class UsersApi:
     ) -> ApiResponse[TokenResponse]:
         """Set the first password
 
-        Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. It answers 404 once the password is set.
+        Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set.
 
-        :param setup_request: The code and the new password (required)
+        :param setup_request: The new password, and the code if there is one (required)
         :type setup_request: SetupRequest
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -8506,6 +8511,7 @@ class UsersApi:
         _response_types_map: dict[str, str | None] = {
             "200": "TokenResponse",
             "400": "ValidationErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
             "410": "ErrorResponse",
         }
@@ -8519,7 +8525,9 @@ class UsersApi:
     @validate_call
     async def post_users_setup_without_preload_content(
         self,
-        setup_request: Annotated[SetupRequest, Field(description="The code and the new password")],
+        setup_request: Annotated[
+            SetupRequest, Field(description="The new password, and the code if there is one")
+        ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -8530,9 +8538,9 @@ class UsersApi:
     ) -> RESTResponseType:
         """Set the first password
 
-        Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. It answers 404 once the password is set.
+        Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set.
 
-        :param setup_request: The code and the new password (required)
+        :param setup_request: The new password, and the code if there is one (required)
         :type setup_request: SetupRequest
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -8567,6 +8575,7 @@ class UsersApi:
         _response_types_map: dict[str, str | None] = {
             "200": "TokenResponse",
             "400": "ValidationErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
             "410": "ErrorResponse",
         }
@@ -8576,7 +8585,9 @@ class UsersApi:
     @validate_call
     def post_users_setup_sync(
         self,
-        setup_request: Annotated[SetupRequest, Field(description="The code and the new password")],
+        setup_request: Annotated[
+            SetupRequest, Field(description="The new password, and the code if there is one")
+        ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -8604,7 +8615,9 @@ class UsersApi:
     @validate_call
     def post_users_setup_sync_with_http_info(
         self,
-        setup_request: Annotated[SetupRequest, Field(description="The code and the new password")],
+        setup_request: Annotated[
+            SetupRequest, Field(description="The new password, and the code if there is one")
+        ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -8632,7 +8645,9 @@ class UsersApi:
     @validate_call
     def post_users_setup_sync_without_preload_content(
         self,
-        setup_request: Annotated[SetupRequest, Field(description="The code and the new password")],
+        setup_request: Annotated[
+            SetupRequest, Field(description="The new password, and the code if there is one")
+        ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,

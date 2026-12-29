@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -40,6 +40,10 @@ class UIConfigResponse(BaseModel):
         default=None,
         description="SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.",
     )
+    setup_page: StrictStr | None = Field(
+        default=None,
+        description="SetupPage is given only while admin_missing is true. It is open when the password can be set without a link, expired when the time to do so is over, and address when it cannot be at the address of this request.",
+    )
     setup_required: StrictBool | None = Field(
         default=None,
         description="SetupRequired is true when nobody at all can get in before the setup link is used.",
@@ -51,8 +55,19 @@ class UIConfigResponse(BaseModel):
         "default_language",
         "encryption_configured",
         "setup_command",
+        "setup_page",
         "setup_required",
     ]
+
+    @field_validator("setup_page")
+    def setup_page_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["open", "expired", "address"]):
+            raise ValueError("must be one of enum values ('open', 'expired', 'address')")
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -115,6 +130,7 @@ class UIConfigResponse(BaseModel):
                 "default_language": obj.get("default_language"),
                 "encryption_configured": obj.get("encryption_configured"),
                 "setup_command": obj.get("setup_command"),
+                "setup_page": obj.get("setup_page"),
                 "setup_required": obj.get("setup_required"),
             }
         )

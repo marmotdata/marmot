@@ -97,7 +97,8 @@
 				encryptionConfigured.set(data.encryption_configured ?? true);
 				allowUnencrypted.set(data.allow_unencrypted ?? false);
 				// Nobody can sign in yet, and a token kept from an earlier Marmot at this address is no use here
-				if (data.setup_required && path !== '/setup') goto(resolve('/setup'));
+				const setUpFirst = data.setup_required || (data.setup_page === 'open' && !$auth);
+				if (setUpFirst && path !== '/setup') goto(resolve('/setup'));
 			}
 		} catch (error) {
 			console.error('Failed to fetch UI config:', error);

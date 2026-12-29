@@ -44,6 +44,7 @@ class TestUIConfigResponse(unittest.TestCase):
                 default_language = '',
                 encryption_configured = True,
                 setup_command = '',
+                setup_page = 'open',
                 setup_required = True
             )
         else:

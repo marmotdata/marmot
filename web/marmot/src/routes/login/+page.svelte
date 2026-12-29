@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
@@ -81,7 +82,10 @@
 	async function checkSetup() {
 		try {
 			const response = await fetch('/api/v1/ui/config');
-			const missing = response.ok && !!(await response.json()).admin_missing;
+			const answer = response.ok ? await response.json() : {};
+			// Reached with a token from an earlier Marmot, which was cleared on the way
+			if (answer.setup_page === 'open') return goto(resolve('/setup'), { replaceState: true });
+			const missing = !!answer.admin_missing;
 			answeredLate = settled;
 			notSetUp = missing;
 		} catch {

@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"os"
 	"strings"
 	"time"
 	"unicode"
@@ -82,7 +84,8 @@ func setupLink(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) (strin
 	return "Open this link to choose your password: " + address + "/setup#" + code, nil
 }
 
-const adminFileUnused = "auth.admin_password_file was not used, because it counts only for a new database and this one is already in use"
+// passwordUnused follows the name of the setting.
+const passwordUnused = " was not used, because it counts only for a new database and this one is already in use" //nolint:gosec // G101: a sentence, not a credential
 
 const setupTurnedOff = "admin has no password, because auth.setup_link was turned off before anyone chose one. Turn it on again and restart Marmot"
 
@@ -133,10 +136,42 @@ func prepareSetup(ctx context.Context, cfg *config.Config, db *pgxpool.Pool) err
 		}
 	}
 	pending, err := setup.Pending(ctx)
-	if pending {
-		log.Info().Msg("Marmot has no password yet. For a link to choose one, run: " + cfg.Auth.SetupLinkCommand)
+	if err != nil || !pending {
+		return err
 	}
-	return err
+	if cfg.FirstVisitorSetup() {
+		left, _, err := setup.Open(ctx)
+		if err != nil {
+			return err
+		}
+		if left > 0 {
+			log.Warn().Msgf("Marmot has no password yet. For the next %d minutes whoever opens it first chooses the password of admin, without a link", int(math.Ceil(left.Minutes())))
+		}
+	}
+	log.Info().Msg("Marmot has no password yet. For a link to choose one, run: " + cfg.Auth.SetupLinkCommand)
+	return nil
+}
+
+const passwordVariable = "MARMOT_AUTH_ADMIN_PASSWORD" //nolint:gosec // G101: the name of a variable, not a credential
+
+// firstPassword is the setting that gives the first administrator's password and what hashes it, or nil when none does.
+func firstPassword(cfg *config.Config) (setting string, hash func() (string, error)) {
+	if value, set := os.LookupEnv(passwordVariable); set && strings.TrimRight(value, "\r\n") == "" {
+		log.Warn().Msg(passwordVariable + " is empty, which counts as not set")
+	}
+	if file := cfg.Auth.AdminPasswordFile; file != "" {
+		return "auth.admin_password_file", func() (string, error) { return hashAdminPassword(file) }
+	}
+	if cfg.Auth.AdminPassword != "" {
+		const setting = "auth.admin_password"
+		return setting, func() (string, error) {
+			if !plainText(cfg.Auth.AdminPassword) {
+				return "", errors.New(setting + ": the password is not plain text: put it on one line without tabs")
+			}
+			return hashChosenPassword(cfg.Auth.AdminPassword, setting+": the password")
+		}
+	}
+	return "", nil
 }
 
 // hashAdminPassword is the hash of the password in auth.admin_password_file. No error quotes the password.
@@ -148,14 +183,23 @@ func hashAdminPassword(file string) (string, error) {
 	if password == "" {
 		return "", fmt.Errorf("auth.admin_password_file: the file %s is empty: put the password for admin in it", file)
 	}
-	// What Windows PowerShell writes, for one, is not what the person would type to sign in.
-	if !utf8.ValidString(password) || strings.ContainsFunc(password, func(r rune) bool { return unicode.IsControl(r) || r == '\uFEFF' }) {
+	if !plainText(password) {
 		return "", fmt.Errorf("auth.admin_password_file: the file %s is not plain text: save the password on one line without tabs, as UTF-8 without a byte order mark", file)
 	}
+	return hashChosenPassword(password, "auth.admin_password_file: the password in "+file)
+}
+
+// plainText reports whether a password is what the person would type to sign in, which what Windows PowerShell writes to a file, for one, is not.
+func plainText(password string) bool {
+	return utf8.ValidString(password) && !strings.ContainsFunc(password, func(r rune) bool { return unicode.IsControl(r) || r == '\uFEFF' })
+}
+
+// hashChosenPassword hashes a password. what names it in an error, which never quotes it.
+func hashChosenPassword(password, what string) (string, error) {
 	hash, err := user.HashFirstPassword(password)
 	var invalid *user.InvalidInputError
 	if errors.As(err, &invalid) {
-		return "", fmt.Errorf("auth.admin_password_file: the password in %s %s", file, invalid.Fields[0].Message)
+		return "", fmt.Errorf("%s %s", what, invalid.Fields[0].Message)
 	}
 	return hash, err
 }

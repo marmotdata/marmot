@@ -14,6 +14,7 @@ import (
 func TestAPluginIsNotGivenTheServersSecrets(t *testing.T) {
 	registerFakeActor(t)
 	t.Setenv("MARMOT_SERVER_ENCRYPTION_KEY", "secret")
+	t.Setenv("MARMOT_AUTH_ADMIN_PASSWORD", "secret")
 	t.Setenv("OPENAI_API_KEY", "secret")
 	t.Setenv("EMPTY_MODEL_KEY", "")
 	t.Setenv("PLUGIN_OWN_TOKEN", "for the plugin")
@@ -30,7 +31,7 @@ func TestAPluginIsNotGivenTheServersSecrets(t *testing.T) {
 	names := strings.Split(string(data), "\n")
 	assert.Contains(t, names, "PLUGIN_OWN_TOKEN")
 	assert.Contains(t, names, "PATH")
-	for _, secret := range []string{"MARMOT_SERVER_ENCRYPTION_KEY", "OPENAI_API_KEY", "EMPTY_MODEL_KEY"} {
+	for _, secret := range []string{"MARMOT_SERVER_ENCRYPTION_KEY", "MARMOT_AUTH_ADMIN_PASSWORD", "OPENAI_API_KEY", "EMPTY_MODEL_KEY"} {
 		assert.NotContains(t, names, secret)
 	}
 }

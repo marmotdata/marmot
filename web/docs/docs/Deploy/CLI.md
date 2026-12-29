@@ -53,13 +53,13 @@ marmot run --config config.yaml
 </Step>
 <Step title="Sign in">
 
-In a second terminal, from the same directory, ask Marmot for your sign-in link:
+Open [http://localhost:8080](http://localhost:8080) and choose your password. You sign in as `admin`.
+
+For the first 30 minutes, whoever opens a new Marmot first can choose that password. If other people can reach this machine, set `MARMOT_AUTH_ADMIN_PASSWORD` before the first start instead. After the 30 minutes you need a link, which this prints from the same directory:
 
 ```bash
 marmot setup-link --config config.yaml
 ```
-
-Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one.
 
 </Step>
 </Steps>

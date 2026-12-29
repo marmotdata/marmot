@@ -34,6 +34,12 @@ func (o *PostUsersSetupReader) ReadResponse(response runtime.ClientResponse, con
 			return nil, err
 		}
 		return nil, result
+	case 403:
+		result := NewPostUsersSetupForbidden()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 404:
 		result := NewPostUsersSetupNotFound()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -178,6 +184,74 @@ func (o *PostUsersSetupBadRequest) GetPayload() *models.ValidationErrorResponse 
 func (o *PostUsersSetupBadRequest) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ValidationErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostUsersSetupForbidden creates a PostUsersSetupForbidden with default headers values
+func NewPostUsersSetupForbidden() *PostUsersSetupForbidden {
+	return &PostUsersSetupForbidden{}
+}
+
+// PostUsersSetupForbidden describes a response with status code 403, with default header values.
+//
+// Forbidden
+type PostUsersSetupForbidden struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this post users setup forbidden response has a 2xx status code
+func (o *PostUsersSetupForbidden) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post users setup forbidden response has a 3xx status code
+func (o *PostUsersSetupForbidden) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post users setup forbidden response has a 4xx status code
+func (o *PostUsersSetupForbidden) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post users setup forbidden response has a 5xx status code
+func (o *PostUsersSetupForbidden) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post users setup forbidden response a status code equal to that given
+func (o *PostUsersSetupForbidden) IsCode(code int) bool {
+	return code == 403
+}
+
+// Code gets the status code for the post users setup forbidden response
+func (o *PostUsersSetupForbidden) Code() int {
+	return 403
+}
+
+func (o *PostUsersSetupForbidden) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/users/setup][%d] postUsersSetupForbidden %s", 403, payload)
+}
+
+func (o *PostUsersSetupForbidden) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/users/setup][%d] postUsersSetupForbidden %s", 403, payload)
+}
+
+func (o *PostUsersSetupForbidden) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PostUsersSetupForbidden) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {

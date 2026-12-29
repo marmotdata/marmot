@@ -74,13 +74,13 @@ docker compose up -d
   </Step>
   <Step title="Sign in">
 
-Ask Marmot for your sign-in link:
+Open [http://localhost:8080](http://localhost:8080) and choose your password. You sign in as `admin`.
+
+For the first 30 minutes, whoever opens a new Marmot first can choose that password. If other people can reach this machine, [set the password beforehand](Deploy/Docker-Compose.md). After the 30 minutes you need a link, which this prints:
 
 ```bash
 docker compose exec marmot marmot setup-link
 ```
-
-Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one.
 
   </Step>
   <Step title="Catalog your first source">

@@ -233,3 +233,36 @@ tests:
       - template: NOTES.txt
         notMatchRegexRaw:
           pattern: "setup-link|password admin"
+
+  - it: should say that the first visitor chooses the password
+    template: NOTES.txt
+    set:
+      image.tag: 0.17.0
+    asserts:
+      - matchRegexRaw:
+          pattern: "whoever opens it first"
+      - matchRegexRaw:
+          pattern: "marmot setup-link"
+
+  - it: should go by the link alone when that is turned off
+    set:
+      image.tag: 0.17.0
+      config.auth.first_visitor_setup: false
+    asserts:
+      - template: NOTES.txt
+        matchRegexRaw:
+          pattern: "The first time, this prints a link"
+      - template: NOTES.txt
+        notMatchRegexRaw:
+          pattern: "whoever opens it first"
+      - template: configmap.yaml
+        matchRegex:
+          path: data["config.yaml"]
+          pattern: "first_visitor_setup: false"
+
+  - it: should refuse a password in the values
+    template: configmap.yaml
+    set:
+      config.auth.admin_password: chosen by a person
+    asserts:
+      - failedTemplate: {}

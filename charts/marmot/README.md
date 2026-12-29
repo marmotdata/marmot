@@ -36,11 +36,13 @@ Port-forward to access the dashboard:
 kubectl port-forward svc/marmot 8080:8080
 ```
 
-In a second terminal, ask Marmot for your sign-in link, then open it and choose your password:
+Open [http://localhost:8080](http://localhost:8080) and choose the password of the user `admin`. For the first 30 minutes whoever opens a new Marmot first can do so. After that, this prints a link to choose it:
 
 ```bash
 kubectl exec deploy/marmot -- marmot setup-link --config /etc/marmot/config.yaml
 ```
+
+If others can reach Marmot, set the password beforehand: name a Secret that holds it in `config.auth.adminPasswordSecretRef`.
 
 > Marmot 0.16 and earlier have no such link: open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password `admin`, then change it.
 

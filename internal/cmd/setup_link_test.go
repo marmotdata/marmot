@@ -181,8 +181,80 @@ func TestAPasswordFileTheDatabaseDoesNotNeedIsSaid(t *testing.T) {
 		pool.Close()
 		return said.String()
 	}
-	assert.NotContains(t, start(), adminFileUnused)
-	assert.Equal(t, 1, strings.Count(start(), adminFileUnused))
+	const unused = "auth.admin_password_file" + passwordUnused
+	assert.NotContains(t, start(), unused)
+	assert.Equal(t, 1, strings.Count(start(), unused))
 	cfg.Auth.AdminPasswordFile = ""
-	assert.NotContains(t, start(), adminFileUnused)
+	assert.NotContains(t, start(), unused)
+
+	cfg.Auth.AdminPassword = "another password of mine"
+	said := start()
+	assert.Equal(t, 1, strings.Count(said, "auth.admin_password"+passwordUnused))
+	assert.NotContains(t, said, cfg.Auth.AdminPassword)
+	var hash string
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT password_hash FROM users WHERE username = 'admin'`).Scan(&hash))
+	require.NoError(t, bcrypt.CompareHashAndPassword([]byte(hash), []byte("chosen by a machine")), "changing it later resets nothing")
+}
+
+func TestANewDatabaseTakesThePasswordFromTheEnvironment(t *testing.T) {
+	db := pgtest.EmptyDB(t)
+	cfg := &config.Config{}
+	cfg.Auth.FirstVisitorSetup = true
+	start := func() error {
+		_, hash := firstPassword(cfg)
+		return postgres.NewSetup(db).WithFirstPassword(hash).Initialize(t.Context())
+	}
+	for password, want := range map[string]string{
+		"too few":                  "auth.admin_password: the password must be at least 8 characters",
+		strings.Repeat("ab", 37):   "auth.admin_password: the password must be at most 72 bytes",
+		"on two lines\nof the one": "auth.admin_password: the password is not plain text: put it on one line without tabs",
+	} {
+		cfg.Auth.AdminPassword = password
+		require.EqualError(t, start(), want)
+	}
+	cfg.Auth.AdminPassword = "chosen by a person"
+	require.NoError(t, start())
+	var hash string
+	var change bool
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT password_hash, must_change_password FROM users WHERE username = 'admin'`).Scan(&hash, &change))
+	require.NoError(t, bcrypt.CompareHashAndPassword([]byte(hash), []byte("chosen by a person")))
+	assert.False(t, change)
+	_, known, err := user.NewSetup(db).Open(t.Context())
+	require.NoError(t, err)
+	assert.False(t, known, "there is nothing to set up")
+}
+
+func TestAnEmptyPasswordVariableIsSaid(t *testing.T) {
+	before := log.Logger
+	t.Cleanup(func() { log.Logger = before })
+	var said bytes.Buffer
+	log.Logger = zerolog.New(&said)
+	t.Setenv(passwordVariable, "a password of my own")
+	firstPassword(&config.Config{})
+	assert.Empty(t, said.String())
+	t.Setenv(passwordVariable, "")
+	_, hash := firstPassword(&config.Config{})
+	assert.Nil(t, hash)
+	assert.Contains(t, said.String(), passwordVariable+" is empty")
+}
+
+func TestAStartSaysThatTheSetupPageIsOpen(t *testing.T) {
+	db := pgtest.EmptyDB(t)
+	require.NoError(t, postgres.NewSetup(db).WithoutFirstPassword().Initialize(t.Context()))
+	cfg := &config.Config{}
+	before := log.Logger
+	t.Cleanup(func() { log.Logger = before })
+	start := func() string {
+		var said bytes.Buffer
+		log.Logger = zerolog.New(&said)
+		require.NoError(t, prepareSetup(t.Context(), cfg, db))
+		return said.String()
+	}
+	const open = "For the next 30 minutes whoever opens it first chooses the password"
+	assert.NotContains(t, start(), open)
+	cfg.Auth.FirstVisitorSetup = true
+	assert.Contains(t, start(), open)
+	_, err := db.Exec(t.Context(), `UPDATE system_secrets SET created_at = NOW() - INTERVAL '31 minutes' WHERE key = 'setup_open'`)
+	require.NoError(t, err)
+	assert.NotContains(t, start(), "whoever opens it first")
 }

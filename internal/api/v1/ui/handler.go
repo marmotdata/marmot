@@ -49,6 +49,8 @@ type UIConfigResponse struct {
 	SetupCommand string `json:"setup_command,omitempty"`
 	// SetupRequired is true when nobody at all can get in before the setup link is used.
 	SetupRequired bool `json:"setup_required,omitempty"`
+	// SetupPage is given only while admin_missing is true. It is open when the password can be set without a link, expired when the time to do so is over, and address when it cannot be at the address of this request.
+	SetupPage string `json:"setup_page,omitempty" enums:"open,expired,address"`
 	// AdminMissing is true while the first administrator has no password and nobody else is an active administrator.
 	AdminMissing bool `json:"admin_missing,omitempty"`
 } // @name UIConfigResponse
@@ -99,8 +101,28 @@ func (h *Handler) getUIConfig(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				log.Error().Err(err).Msg("Failed to check for an administrator")
 			}
+			response.SetupPage = h.setupPage(r)
 		}
 	}
 
 	common.RespondJSON(w, http.StatusOK, response)
+}
+
+func (h *Handler) setupPage(r *http.Request) string {
+	if !h.config.FirstVisitorSetup() {
+		return ""
+	}
+	left, known, err := h.setup.Open(r.Context())
+	switch {
+	case err != nil:
+		log.Error().Err(err).Msg("Failed to check whether the setup page is open")
+		return ""
+	case !known:
+		return ""
+	case left <= 0:
+		return "expired"
+	case !common.KnownAddress(r, h.config.Server.RootURL):
+		return "address"
+	}
+	return "open"
 }

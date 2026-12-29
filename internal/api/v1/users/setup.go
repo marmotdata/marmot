@@ -17,9 +17,9 @@ func (h *Handler) WithSetup(s *user.Setup) *Handler {
 	return h
 }
 
-// SetupRequest is the code of a setup link and the password it sets.
+// SetupRequest is the password to set and the code of the setup link that lets it, which a Marmot in its first minutes does without.
 type SetupRequest struct {
-	Code        string `json:"code"`
+	Code        string `json:"code,omitempty"`
 	NewPassword string `json:"new_password"`
 } // @name SetupRequest
 
@@ -28,18 +28,19 @@ func (h *Handler) setupRoute() common.Route {
 		Path:    "/api/v1/users/setup",
 		Method:  http.MethodPost,
 		Handler: h.claimSetup,
-		// Public, because nobody can sign in before it is used: the code is the credential. Tries have no limit, as 256 bits cannot be guessed and behind Docker every caller has one address, so a limit would let any page or program keep the owner out.
+		// Public, because nobody can sign in before it is used: the code is the credential, and without one Marmot has to be new and the page its own. Tries have no limit, as 256 bits cannot be guessed and behind Docker every caller has one address, so a limit would let any page or program keep the owner out.
 	}
 }
 
 // @Summary Set the first password
-// @Description Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. It answers 404 once the password is set.
+// @Description Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set.
 // @Tags users
 // @Accept json
 // @Produce json
-// @Param body body SetupRequest true "The code and the new password"
+// @Param body body SetupRequest true "The new password, and the code if there is one"
 // @Success 200 {object} TokenResponse
 // @Failure 400 {object} common.ValidationErrorResponse
+// @Failure 403 {object} common.ErrorResponse
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 410 {object} common.ErrorResponse
 // @ID postUsersSetup
@@ -55,13 +56,31 @@ func (h *Handler) claimSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	id, err := h.setup.Claim(r.Context(), req.Code, req.NewPassword)
+	address, forwardedFor := common.Origin(r)
+	var id string
+	var err error
+	switch {
+	case req.Code != "":
+		id, err = h.setup.Claim(r.Context(), req.Code, req.NewPassword)
+	case !h.config.FirstVisitorSetup():
+		err = user.ErrSetupClosed
+	default:
+		if refused := common.CheckOwnPage(r, h.config.Server.RootURL); refused != nil {
+			log.Warn().Err(refused).Str("address", address).Str("forwarded_for", forwardedFor).Msg("Refused to set the first administrator's password")
+			common.RespondError(w, http.StatusForbidden, "Marmot does not know this address as its own, so it needs a setup link. Get one with: "+h.config.Auth.SetupLinkCommand)
+			return
+		}
+		id, err = h.setup.ClaimOpen(r.Context(), req.NewPassword)
+	}
 	switch {
 	case errors.Is(err, user.ErrSetupDone):
 		common.RespondError(w, http.StatusNotFound, "Marmot is already set up. Sign in instead.")
 		return
 	case errors.Is(err, user.ErrSetupCode):
 		common.RespondError(w, http.StatusGone, "This setup link does not work any more. Get a new one with: "+h.config.Auth.SetupLinkCommand)
+		return
+	case errors.Is(err, user.ErrSetupClosed):
+		common.RespondError(w, http.StatusGone, "Setting the first password needs a setup link. Get one with: "+h.config.Auth.SetupLinkCommand)
 		return
 	case err != nil:
 		if respondUserError(w, err) {
@@ -71,7 +90,7 @@ func (h *Handler) claimSetup(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusInternalServerError, "The password could not be set")
 		return
 	}
-	log.Info().Msg("The first administrator's password was set with a setup link")
+	log.Info().Bool("setup_link", req.Code != "").Str("address", address).Str("forwarded_for", forwardedFor).Msg("The first administrator's password was set")
 	u, err := h.userService.Get(r.Context(), id)
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to read the first administrator")

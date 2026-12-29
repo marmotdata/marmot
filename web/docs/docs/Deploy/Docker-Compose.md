@@ -33,6 +33,7 @@ services:
       MARMOT_DATABASE_NAME: marmot
       MARMOT_DATABASE_SSLMODE: disable
       MARMOT_SERVER_ENCRYPTION_KEY_FILE: /var/lib/marmot/encryption.key
+      MARMOT_AUTH_ADMIN_PASSWORD: ${MARMOT_ADMIN_PASSWORD}
     depends_on:
       postgres:
         condition: service_healthy
@@ -65,7 +66,10 @@ Save this as `.env` in the same directory:
 
 ```bash
 POSTGRES_PASSWORD=<database-password>
+MARMOT_ADMIN_PASSWORD='<admin-password>'
 ```
+
+The second is the password you sign in with, of at least 8 characters. Marmot reads it only when its database is empty, so changing it here later doesn't change your password.
 
 </Step>
 <Step title="Start Marmot">
@@ -77,13 +81,9 @@ docker compose up -d
 </Step>
 <Step title="Sign in">
 
-Ask Marmot for your sign-in link:
+Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password from `.env`.
 
-```bash
-docker compose exec marmot marmot setup-link
-```
-
-Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one.
+If you left that password out, [choose it in the browser](../Configure/access-control.md#the-first-password) instead.
 
 </Step>
 </Steps>

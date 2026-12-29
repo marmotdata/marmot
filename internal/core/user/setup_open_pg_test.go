@@ -1,0 +1,179 @@
+package user_test
+
+import (
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/store/postgres"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+)
+
+// start does to the database what a server that starts does.
+func start(t *testing.T, db *pgxpool.Pool) {
+	t.Helper()
+	require.NoError(t, postgres.NewSetup(db).WithoutFirstPassword().Initialize(t.Context()))
+	require.NoError(t, user.NewSetup(db).Prepare(t.Context()))
+}
+
+func newDatabase(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	db := pgtest.EmptyDB(t)
+	start(t, db)
+	return db
+}
+
+// madeAgo has the database made longer ago.
+func madeAgo(t *testing.T, db *pgxpool.Pool, ago time.Duration) {
+	t.Helper()
+	is, err := db.Exec(t.Context(), `UPDATE system_secrets SET created_at = NOW() - make_interval(secs => $1) WHERE key = 'setup_open'`, ago.Seconds())
+	require.NoError(t, err)
+	require.Equal(t, int64(1), is.RowsAffected())
+}
+
+func openFor(t *testing.T, db *pgxpool.Pool) (time.Duration, bool) {
+	t.Helper()
+	left, known, err := user.NewSetup(db).Open(t.Context())
+	require.NoError(t, err)
+	return left, known
+}
+
+func addAdmin(t *testing.T, db *pgxpool.Pool) {
+	t.Helper()
+	_, err := db.Exec(t.Context(), `WITH u AS (INSERT INTO users (username, name) VALUES ('mary', 'Mary') RETURNING id)
+		INSERT INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM u, roles r WHERE r.name = 'admin'`)
+	require.NoError(t, err)
+}
+
+func TestTheFirstVisitorSetsThePasswordOnce(t *testing.T) {
+	db := newDatabase(t)
+	setup := user.NewSetup(db)
+	left, known := openFor(t, db)
+	assert.True(t, known)
+	assert.InDelta(t, 30*time.Minute, left, float64(time.Minute))
+
+	for _, refused := range []string{"", "short", string(make([]byte, 73))} {
+		_, err := setup.ClaimOpen(t.Context(), refused)
+		require.ErrorIs(t, err, user.ErrInvalidInput)
+	}
+	id, err := setup.ClaimOpen(t.Context(), chosen)
+	require.NoError(t, err, "a refused password leaves the page open")
+	assert.NotEmpty(t, id)
+	require.NoError(t, signIn(t, db, chosen))
+
+	_, err = setup.ClaimOpen(t.Context(), "another password")
+	require.ErrorIs(t, err, user.ErrSetupDone)
+	start(t, db)
+	_, err = setup.ClaimOpen(t.Context(), "another password")
+	require.ErrorIs(t, err, user.ErrSetupDone)
+	require.NoError(t, signIn(t, db, chosen))
+}
+
+func TestTheSetupPageClosesByTheAgeOfTheDatabase(t *testing.T) {
+	db := newDatabase(t)
+	setup := user.NewSetup(db)
+	madeAgo(t, db, 20*time.Minute)
+	start(t, db)
+	left, known := openFor(t, db)
+	assert.True(t, known)
+	assert.InDelta(t, 10*time.Minute, left, float64(time.Minute), "a restart does not prolong it")
+
+	madeAgo(t, db, 30*time.Minute)
+	start(t, db)
+	left, known = openFor(t, db)
+	assert.True(t, known)
+	assert.LessOrEqual(t, left, time.Duration(0), "a restart does not open it again")
+	_, err := setup.ClaimOpen(t.Context(), chosen)
+	require.ErrorIs(t, err, user.ErrSetupClosed)
+
+	code, err := setup.NewCode(t.Context())
+	require.NoError(t, err)
+	_, err = setup.Claim(t.Context(), code, chosen)
+	require.NoError(t, err, "the link works all the time")
+}
+
+// One an earlier release made, whether or not it is told to use setup links now.
+func TestAnOlderDatabaseNeverOpensTheSetupPage(t *testing.T) {
+	db := pgtest.TempDB(t)
+	start(t, db)
+	_, known := openFor(t, db)
+	assert.False(t, known)
+	_, err := user.NewSetup(db).ClaimOpen(t.Context(), chosen)
+	require.ErrorIs(t, err, user.ErrSetupClosed)
+}
+
+func TestAnAdministratorClosesTheSetupPageForGood(t *testing.T) {
+	db := newDatabase(t)
+	setup := user.NewSetup(db)
+	addAdmin(t, db)
+	_, err := setup.ClaimOpen(t.Context(), chosen)
+	require.ErrorIs(t, err, user.ErrSetupDone)
+	_, err = db.Exec(t.Context(), `UPDATE users SET active = false WHERE username = 'mary'`)
+	require.NoError(t, err)
+	_, known := openFor(t, db)
+	assert.False(t, known)
+	_, err = setup.ClaimOpen(t.Context(), chosen)
+	require.ErrorIs(t, err, user.ErrSetupClosed)
+}
+
+func TestALinkClosesTheSetupPage(t *testing.T) {
+	db := newDatabase(t)
+	setup := user.NewSetup(db)
+	code, err := setup.NewCode(t.Context())
+	require.NoError(t, err)
+	_, err = setup.Claim(t.Context(), code, chosen)
+	require.NoError(t, err)
+	_, err = setup.ClaimOpen(t.Context(), "another password")
+	require.ErrorIs(t, err, user.ErrSetupDone)
+	require.NoError(t, signIn(t, db, chosen))
+}
+
+func TestOneOfManyFirstVisitorsWins(t *testing.T) {
+	db := newDatabase(t)
+	setup := user.NewSetup(db)
+	code, err := setup.NewCode(t.Context())
+	require.NoError(t, err)
+	var won atomic.Pointer[string]
+	var wins atomic.Int32
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			password := chosen + strconv.Itoa(i)
+			var err error
+			if i == 0 {
+				_, err = setup.Claim(t.Context(), code, password)
+			} else {
+				_, err = setup.ClaimOpen(t.Context(), password)
+			}
+			if err != nil {
+				assert.ErrorIs(t, err, user.ErrSetupDone)
+				return
+			}
+			wins.Add(1)
+			won.Store(&password)
+		})
+	}
+	wg.Wait()
+	require.Equal(t, int32(1), wins.Load())
+	require.NoError(t, signIn(t, db, *won.Load()))
+}
+
+func TestServersThatStartTogetherOpenTheSetupPageOnce(t *testing.T) {
+	db := pgtest.EmptyDB(t)
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() {
+			assert.NoError(t, postgres.NewSetup(db).WithoutFirstPassword().Initialize(t.Context()))
+		})
+	}
+	wg.Wait()
+	_, known := openFor(t, db)
+	assert.True(t, known)
+}

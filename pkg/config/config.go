@@ -2,6 +2,7 @@ package config
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -42,6 +43,11 @@ func setupLinkCommand(dockerFile, host string) string {
 // SetupLinks reports whether a first administrator without a password gets one through a setup link, as is so unless auth.setup_link is false.
 func (c *Config) SetupLinks() bool {
 	return c.Auth.SetupLink == nil || *c.Auth.SetupLink
+}
+
+// FirstVisitorSetup reports whether whoever opens a new Marmot first may choose the first administrator's password without a setup link. A password given beforehand rules that out, also where the database was made without it.
+func (c *Config) FirstVisitorSetup() bool {
+	return c.SetupLinks() && c.Auth.FirstVisitorSetup && c.Auth.AdminPassword == "" && c.Auth.AdminPasswordFile == ""
 }
 
 type OAuthProviderConfig struct {
@@ -181,6 +187,10 @@ type Config struct {
 		SetupLinkCommand string `mapstructure:"setup_link_command"`
 		// AdminPasswordFile holds the first administrator's password. It is read only when a new database is made, so nobody needs a setup link or a known password there.
 		AdminPasswordFile string `mapstructure:"admin_password_file"`
+		// AdminPassword is that password itself, for an environment variable. Nothing may print, log or return it.
+		AdminPassword string `mapstructure:"admin_password"`
+		// FirstVisitorSetup lets whoever opens a new Marmot in its first minutes choose the first administrator's password. Use the method of this name, which knows when it does not apply.
+		FirstVisitorSetup bool `mapstructure:"first_visitor_setup"`
 		DCR               struct {
 			// AllowedRedirectHosts permits https redirect URIs on these hosts; empty keeps DCR loopback-only.
 			AllowedRedirectHosts []string `mapstructure:"allowed_redirect_hosts"`
@@ -533,6 +543,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.setup_link")
 	v.BindEnv("auth.setup_link_command")
 	v.BindEnv("auth.admin_password_file")
+	v.BindEnv("auth.admin_password")
+	v.BindEnv("auth.first_visitor_setup")
 	v.BindEnv("auth.dcr.allowed_redirect_hosts")
 
 	v.BindEnv("docker.endpoint")
@@ -634,6 +646,13 @@ func loadConfig(configPath string) error {
 		return err
 	}
 
+	// Checked here because the errors of Unmarshal repeat the value. YAML reads 0123 or 1e5 as a number, which is not what the person would type to sign in.
+	if password := v.Get("auth.admin_password"); password != nil {
+		if _, ok := password.(string); !ok {
+			return errors.New("auth.admin_password is not text: put quotes around it")
+		}
+	}
+
 	// Initialize config struct
 	config = &Config{}
 	if err := v.Unmarshal(config); err != nil {
@@ -646,6 +665,8 @@ func loadConfig(configPath string) error {
 	if v.GetString("auth.setup_link") == "" {
 		config.Auth.SetupLink = nil
 	}
+	// As a password file is read, since a Secret or a script often adds a line break.
+	config.Auth.AdminPassword = strings.TrimRight(config.Auth.AdminPassword, "\r\n")
 
 	if err := validate(config); err != nil {
 		return err
@@ -830,6 +851,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("auth.totp.required", false)
 	v.SetDefault("auth.totp.issuer", "Marmot")
 	v.SetDefault("auth.anonymous.role", "user")
+	v.SetDefault("auth.first_visitor_setup", true)
 
 	// OpenLineage defaults
 	v.SetDefault("openlineage.auth.enabled", true)
@@ -1020,6 +1042,9 @@ func validate(cfg *Config) error {
 	}
 	if cfg.Server.EncryptionKey != "" && cfg.Server.EncryptionKeyFile != "" {
 		return fmt.Errorf("server.encryption_key and server.encryption_key_file are both set: keep the one that holds the key this Marmot already uses and remove the other")
+	}
+	if cfg.Auth.AdminPassword != "" && cfg.Auth.AdminPasswordFile != "" {
+		return errors.New("auth.admin_password (MARMOT_AUTH_ADMIN_PASSWORD) and auth.admin_password_file are both set: keep one of them")
 	}
 	if cfg.Auth.TOTP.Required && cfg.Server.EncryptionKey == "" && cfg.Server.EncryptionKeyFile == "" {
 		return fmt.Errorf("auth.totp.required requires server.encryption_key")

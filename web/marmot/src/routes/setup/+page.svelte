@@ -8,12 +8,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { MmTextField } from '@marmotdata/elements/text-field.js';
 
-	// Where the link from `marmot setup-link` leads. The code is in the fragment, which stays in the browser, and pasting a new link into the same tab changes only that
+	// Where a new Marmot opens, and where the link from `marmot setup-link` leads. The code is in the fragment, which stays in the browser, and pasting a new link into the same tab changes only that
 	const code = $derived(page.url.hash.slice(1));
 	let endedCode = $state('');
 	const hasLink = $derived(!!code && code !== endedCode);
 
 	let command = $state('');
+	// open lets the first visitor choose the password without a link. Anything else is why a link is needed, if there is something to say
+	let setupPage = $state('');
 	let loading = $state(true);
 	let password = $state('');
 	let error = $state('');
@@ -25,7 +27,9 @@
 	onMount(async () => {
 		try {
 			const response = await fetch('/api/v1/ui/config');
-			if (response.ok) command = (await response.json()).setup_command ?? '';
+			const answer = response.ok ? await response.json() : {};
+			command = answer.setup_command ?? '';
+			setupPage = answer.setup_page ?? '';
 			// Set up already, or a Marmot that needs no link
 			if (response.ok && !command) return leave('/login');
 		} catch {
@@ -56,34 +60,43 @@
 			return;
 		}
 		saving = true;
-		const used = code;
 		try {
-			const response = await fetch('/api/v1/users/setup', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ code: used, new_password: password })
-			});
-			if (response.status === 404) {
-				taken = true;
-				return;
-			}
-			if (response.status === 410) {
-				endedCode = used;
-				return;
-			}
-			if (!response.ok) throw new Error(`setup answered ${response.status}`);
-			const answer = await response.json();
-			if (answer.mfa_token) {
-				enrollmentToken = answer.mfa_token;
-				return;
-			}
-			auth.setToken(answer.access_token);
-			leave('/');
+			await setPassword(hasLink ? code : '');
 		} catch {
 			error = m.setup_error();
 		} finally {
 			saving = false;
 		}
+	}
+
+	async function setPassword(used: string): Promise<void> {
+		const response = await fetch('/api/v1/users/setup', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ code: used || undefined, new_password: password })
+		});
+		if (response.status === 404) {
+			taken = true;
+			return;
+		}
+		if (response.status === 410 && used) {
+			endedCode = used;
+			// Whoever comes first needs no link, so one that has ended is no reason to stop
+			if (setupPage === 'open') return setPassword('');
+			return;
+		}
+		if (response.status === 410 || response.status === 403) {
+			setupPage = response.status === 410 ? 'expired' : 'address';
+			return;
+		}
+		if (!response.ok) throw new Error(`setup answered ${response.status}`);
+		const answer = await response.json();
+		if (answer.mfa_token) {
+			enrollmentToken = answer.mfa_token;
+			return;
+		}
+		auth.setToken(answer.access_token);
+		leave('/');
 	}
 </script>
 
@@ -104,7 +117,7 @@
 		</mm-button>
 	{:else if loading}
 		<mm-loading label={m.setup_title()}></mm-loading>
-	{:else if hasLink}
+	{:else if hasLink || setupPage === 'open'}
 		<mm-heading level={1} variant="display-title">{m.setup_heading()}</mm-heading>
 		<mm-text variant="body" tone="secondary" block>
 			{m.setup_username({ username: 'admin' })}
@@ -134,6 +147,10 @@
 		<mm-heading level={1} variant="display-title">{m.setup_link_heading()}</mm-heading>
 		{#if code}
 			<mm-callout tone="warning" compact urgent>{m.setup_link_ended()}</mm-callout>
+		{:else if setupPage === 'expired'}
+			<mm-text variant="body" block>{m.setup_link_expired()}</mm-text>
+		{:else if setupPage === 'address'}
+			<mm-text variant="body" block>{m.setup_link_address()}</mm-text>
 		{/if}
 		<mm-text variant="body" tone="secondary" block>{m.setup_link_body()}</mm-text>
 		<mm-code-sample wrap language="text" label={m.setup_command_label()} code={command}

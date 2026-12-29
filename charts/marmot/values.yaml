@@ -206,11 +206,13 @@ config:
 
   # Authentication configuration
   auth:
-    # A new Marmot gives its user admin no password: the notes after an install show the command that prints a link to choose one.
-    # To choose it beforehand, name a Secret that holds it. A Marmot in use keeps its passwords either way.
+    # Whoever opens a new Marmot first can choose the password of its user admin, for 30 minutes. After that it takes the link from the command in the notes after an install.
+    # To choose it beforehand, as any Marmot that others can reach should, name a Secret that holds it. A Marmot in use keeps its passwords either way.
     # adminPasswordSecretRef:
     #   name: marmot-admin
     #   key: password
+    # false asks for the link from the start.
+    # first_visitor_setup: false
     # false gives it the password admin instead, for scripts that sign in with it.
     # setup_link: false
 

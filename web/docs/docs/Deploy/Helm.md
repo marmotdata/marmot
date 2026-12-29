@@ -36,20 +36,22 @@ Forward the port to your machine:
 kubectl port-forward svc/marmot 8080:8080
 ```
 
-Then ask Marmot for your sign-in link in a second terminal:
+Then open [http://localhost:8080](http://localhost:8080) and choose your password. You sign in as `admin`.
+
+For the first 30 minutes, whoever opens a new Marmot first can choose that password. After that you need a link, which this prints:
 
 ```bash
 kubectl exec deploy/marmot -- marmot setup-link --config /etc/marmot/config.yaml
 ```
 
-Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one. `helm status marmot` shows both commands with the names of your own release.
+`helm status marmot` shows both commands with the names of your own release.
 
   </Step>
 </Steps>
 
 ### Choose the password beforehand
 
-To install without that step, for example from Terraform or a GitOps repository, name a Secret that holds the password for `admin`:
+If you install with an ingress or a load balancer, or from Terraform or a GitOps repository, set the password before Marmot starts. Name a Secret that holds the password for `admin`:
 
 ```yaml
 config:
@@ -59,7 +61,7 @@ config:
       key: password
 ```
 
-Marmot reads it only when its database is empty, so changing the Secret later doesn't change the password.
+Nobody can then choose it in the browser. Marmot reads it only when its database is empty, so changing the Secret later doesn't change the password.
 
 ## Database
 

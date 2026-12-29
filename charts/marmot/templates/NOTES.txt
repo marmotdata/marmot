@@ -34,13 +34,21 @@ A new Marmot starts with the user admin and the password in the Secret
 {{ $secret.name }}, under the key {{ $secret.key }}.
 {{- else }}
 
+{{ if eq (toString .Values.config.auth.first_visitor_setup) "false" -}}
 The first time, this prints a link to choose your password:
+{{- else -}}
+Open Marmot now and choose the password of its user admin. For the first 30
+minutes whoever opens it first can do so, so don't put a new Marmot on the
+internet before it is set up. To set the password beforehand, name a Secret in
+config.auth.adminPasswordSecretRef. After the 30 minutes, this prints a link:
+{{- end }}
 
   {{ include "marmot.setupLinkCommand" . }}
 {{- if and (not .Values.config.server.root_url) (or .Values.ingress.enabled (ne .Values.service.type "ClusterIP")) }}
 
 The link starts with http://127.0.0.1:{{ .Values.config.server.port }}. Put the address above in its place, or
-set config.server.root_url to that address.
+set config.server.root_url to that address. Until you set it, Marmot may ask for
+the link from the start there.
 {{- end }}
 {{- end }}
 

@@ -13,10 +13,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/marmotdata/marmot/internal/store/postgres"
 )
 
 // SetupCodeTTL is how long a setup link works.
 const SetupCodeTTL = 15 * time.Minute
+
+// SetupOpenFor is how long after its database was made a new Marmot lets whoever opens it first set the first administrator's password without a link.
+const SetupOpenFor = 30 * time.Minute
 
 const (
 	setupUsername = "admin"
@@ -26,6 +31,9 @@ const (
 	seededPasswordHash = "$2a$10$x1SOwsT4cwN5NFOnZMri3Ox2RKpdPa/zA8UHUzsFw0X5BHjHVZK22" //nolint:gosec // G101: public since the first release
 	// waitingAdmin is the first administrator nobody has set a password for since Prepare.
 	waitingAdmin = `username = '` + setupUsername + `' AND active AND must_change_password AND COALESCE(password_hash, '') = ''`
+	// otherAdmin is an active administrator who came in another way, such as single sign-on.
+	otherAdmin = `SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
+		WHERE u.active AND u.username <> '` + setupUsername + `' AND r.name = 'admin'`
 )
 
 var (
@@ -33,9 +41,11 @@ var (
 	ErrSetupDone = errors.New("Marmot is already set up") //nolint:staticcheck // ST1005: a name
 	// ErrSetupCode covers a code that is wrong, used, replaced or too old, without saying which.
 	ErrSetupCode = errors.New("the setup link does not work")
+	// ErrSetupClosed means the first password can be set only with a link, because the time to do without one is over or never was.
+	ErrSetupClosed = errors.New("the first password needs a setup link")
 )
 
-// Setup lets whoever holds a one-time link set the first administrator's password, which a new Marmot starts without unless auth.setup_link is false.
+// Setup lets whoever opens a new Marmot first, or holds a one-time link, set the first administrator's password, which it starts without unless auth.setup_link is false or a password was given.
 type Setup struct {
 	db *pgxpool.Pool
 }
@@ -75,12 +85,94 @@ func (s *Setup) Alone(ctx context.Context) (bool, error) {
 // AdminMissing reports whether nobody can administer this Marmot yet: the first administrator has no password and no other active account is an administrator.
 func (s *Setup) AdminMissing(ctx context.Context) (bool, error) {
 	var missing bool
-	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE `+waitingAdmin+`) AND NOT EXISTS (
-		SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
-		WHERE u.active AND u.username <> $1 AND r.name = 'admin')`, setupUsername).Scan(&missing); err != nil {
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE `+waitingAdmin+`) AND NOT EXISTS (`+otherAdmin+`)`).Scan(&missing); err != nil {
 		return false, fmt.Errorf("checking for an administrator: %w", err)
 	}
 	return missing, nil
+}
+
+// Open reports how much longer the first password can be set without a link, which is nothing or less once that time is over. known is false when there is no such time: the database is older than this, or somebody administers Marmot already, which ends it for good.
+func (s *Setup) Open(ctx context.Context) (left time.Duration, known bool, err error) {
+	missing, err := s.AdminMissing(ctx)
+	if err != nil {
+		return 0, false, err
+	}
+	if !missing {
+		if _, err := s.db.Exec(ctx, `DELETE FROM system_secrets WHERE key = $1`, postgres.SetupOpenKey); err != nil {
+			return 0, false, fmt.Errorf("closing the setup page: %w", err)
+		}
+		return 0, false, nil
+	}
+	var seconds float64
+	err = s.db.QueryRow(ctx, `SELECT extract(epoch FROM created_at + make_interval(secs => $2) - NOW())::float8 FROM system_secrets WHERE key = $1`,
+		postgres.SetupOpenKey, SetupOpenFor.Seconds()).Scan(&seconds)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("checking how long ago the database was made: %w", err)
+	}
+	return time.Duration(seconds * float64(time.Second)), true, nil
+}
+
+// ClaimOpen sets the first administrator's password without a link while Open has time left, and returns the administrator's id. Of two at once one gets ErrSetupDone.
+func (s *Setup) ClaimOpen(ctx context.Context, password string) (string, error) {
+	// Asked before the password is hashed, which is slow.
+	if err := s.whyNotOpen(ctx); err != nil {
+		return "", err
+	}
+	hash, err := HashFirstPassword(password)
+	if err != nil {
+		return "", err
+	}
+	var id string
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		spent, err := tx.Exec(ctx, `DELETE FROM system_secrets WHERE key = $1 AND created_at > NOW() - make_interval(secs => $2)`, postgres.SetupOpenKey, SetupOpenFor.Seconds())
+		if err != nil {
+			return fmt.Errorf("closing the setup page: %w", err)
+		}
+		if spent.RowsAffected() == 0 {
+			return ErrSetupClosed
+		}
+		id, err = setFirstPassword(ctx, tx, hash, ` AND NOT EXISTS (`+otherAdmin+`)`)
+		return err
+	})
+	if errors.Is(err, ErrSetupClosed) {
+		if why := s.whyNotOpen(ctx); why != nil {
+			return "", why
+		}
+	}
+	return id, err
+}
+
+// whyNotOpen is nil while the first password can be set without a link.
+func (s *Setup) whyNotOpen(ctx context.Context) error {
+	left, _, err := s.Open(ctx)
+	if err != nil || left > 0 {
+		return err
+	}
+	missing, err := s.AdminMissing(ctx)
+	if err != nil {
+		return err
+	}
+	if !missing {
+		return ErrSetupDone
+	}
+	return ErrSetupClosed
+}
+
+// setFirstPassword gives the waiting administrator a password, on the further condition and, and returns their id.
+func setFirstPassword(ctx context.Context, tx pgx.Tx, hash, and string) (string, error) {
+	var id string
+	err := tx.QueryRow(ctx, `UPDATE users SET password_hash = $1, must_change_password = false, sessions_invalidated_at = $2, updated_at = $2
+		WHERE `+waitingAdmin+and+` RETURNING id`, hash, time.Now()).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrSetupDone
+	}
+	if err != nil {
+		return "", fmt.Errorf("setting the first password: %w", err)
+	}
+	return id, nil
 }
 
 // NewCode makes a code that works once within SetupCodeTTL and ends the one before it. Only its hash is stored.
@@ -140,15 +232,12 @@ func (s *Setup) Claim(ctx context.Context, code, password string) (string, error
 		if spent.RowsAffected() == 0 {
 			return ErrSetupCode
 		}
-		err = tx.QueryRow(ctx, `UPDATE users SET password_hash = $1, must_change_password = false, sessions_invalidated_at = $2, updated_at = $2
-			WHERE `+waitingAdmin+` RETURNING id`, hash, time.Now()).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrSetupDone
+		// Before the account, in the order ClaimOpen takes them, so that the two cannot block each other.
+		if _, err := tx.Exec(ctx, `DELETE FROM system_secrets WHERE key = $1`, postgres.SetupOpenKey); err != nil {
+			return fmt.Errorf("closing the setup page: %w", err)
 		}
-		if err != nil {
-			return fmt.Errorf("setting the first password: %w", err)
-		}
-		return nil
+		id, err = setFirstPassword(ctx, tx, hash, "")
+		return err
 	})
 	return id, err
 }

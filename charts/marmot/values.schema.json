@@ -357,6 +357,8 @@
           "properties": {
             "setup_link": { "type": "boolean" },
             "setup_link_command": { "type": "string" },
+            "first_visitor_setup": { "type": "boolean" },
+            "admin_password": false,
             "adminPasswordSecretRef": { "$ref": "#/$defs/secretRef" },
             "anonymous": {
               "type": "object",

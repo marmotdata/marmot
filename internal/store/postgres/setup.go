@@ -25,6 +25,9 @@ const versionTable = "public.schema_version"
 // firstPassword is the hash of the password that migration 2 gives the first administrator, which the docs have named since the first release.
 const firstPassword = `'$2a$10$x1SOwsT4cwN5NFOnZMri3Ox2RKpdPa/zA8UHUzsFw0X5BHjHVZK22', true` //nolint:gosec // G101: public since the first release
 
+// SetupOpenKey is the system_secrets row that a new database gets when it has no first password. Its created_at is when the database was made, by the database's clock.
+const SetupOpenKey = "setup_open"
+
 type Setup struct {
 	db              *pgxpool.Pool
 	noFirstPassword bool
@@ -201,6 +204,8 @@ func (s *Setup) setFirstPassword(create *migrate.Migration) error {
 		password = "'" + hash + "', false"
 	case s.noFirstPassword:
 		password = "NULL, true"
+		// In the migration that only a new database runs, so no restart or upgrade writes it again.
+		create.UpSQL += "\nINSERT INTO system_secrets (key, value) VALUES ('" + SetupOpenKey + "', '');\n"
 	}
 	if !strings.Contains(create.UpSQL, firstPassword) {
 		return errors.New("migration 2 does not set the first password")

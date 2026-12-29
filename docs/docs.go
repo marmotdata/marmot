@@ -24673,7 +24673,7 @@ const docTemplate = `{
         },
         "/api/v1/users/setup": {
             "post": {
-                "description": "Sets the first administrator's password with the code of a setup link and signs them in. The code works once, for 15 minutes. It answers 404 once the password is set.",
+                "description": "Sets the first administrator's password and signs them in. It takes the code of a setup link, which works once, for 15 minutes. A new Marmot takes the password without a code for the first 30 minutes, from its own pages only. It answers 404 once the password is set.",
                 "consumes": [
                     "application/json"
                 ],
@@ -24687,7 +24687,7 @@ const docTemplate = `{
                 "operationId": "postUsersSetup",
                 "parameters": [
                     {
-                        "description": "The code and the new password",
+                        "description": "The new password, and the code if there is one",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -24707,6 +24707,12 @@ const docTemplate = `{
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/ValidationErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
                         }
                     },
                     "404": {
@@ -40922,6 +40928,15 @@ const docTemplate = `{
                 "setup_command": {
                     "description": "SetupCommand prints a setup link, and is given only while the first administrator has no password and needs one.",
                     "type": "string"
+                },
+                "setup_page": {
+                    "description": "SetupPage is given only while admin_missing is true. It is open when the password can be set without a link, expired when the time to do so is over, and address when it cannot be at the address of this request.",
+                    "type": "string",
+                    "enum": [
+                        "open",
+                        "expired",
+                        "address"
+                    ]
                 },
                 "setup_required": {
                     "description": "SetupRequired is true when nobody at all can get in before the setup link is used.",

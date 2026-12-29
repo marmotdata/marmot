@@ -1,12 +1,15 @@
 package users
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,6 +17,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/mfa"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/store/postgres"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 	"github.com/marmotdata/marmot/pkg/config"
 )
@@ -103,4 +107,50 @@ func TestSetupGivesNoSessionBeforeARequiredSecondFactor(t *testing.T) {
 	require.NoError(t, json.Unmarshal(claimed.Body.Bytes(), &answer))
 	assert.Empty(t, answer.AccessToken)
 	assert.True(t, answer.RequiresTOTPEnrollment)
+}
+
+func TestTheFirstVisitorNeedsNoLink(t *testing.T) {
+	db := pgtest.EmptyDB(t)
+	require.NoError(t, postgres.NewSetup(db).WithoutFirstPassword().Initialize(t.Context()))
+	users := user.NewService(user.NewPostgresRepository(db))
+	cfg := &config.Config{}
+	cfg.Auth.SetupLinkCommand = "the way to run setup-link"
+	h := NewHandler(users, auth.NewService(auth.NewPostgresRepository(db), users), cfg).WithSetup(user.NewSetup(db))
+	call := func(host, origin string) *httptest.ResponseRecorder {
+		t.Helper()
+		route := h.setupRoute()
+		req := httptest.NewRequestWithContext(t.Context(), route.Method, route.Path, strings.NewReader(`{"new_password":"a password of my own"}`))
+		req.Host, req.RemoteAddr = host, "198.51.100.20:1234"
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		route.Handler(rec, req)
+		return rec
+	}
+
+	off := call("127.0.0.1:8080", "http://127.0.0.1:8080")
+	assert.Equal(t, http.StatusGone, off.Code, "turned off")
+	assert.Contains(t, off.Body.String(), cfg.Auth.SetupLinkCommand)
+	cfg.Auth.FirstVisitorSetup = true
+	cfg.Auth.AdminPassword = "given beforehand"
+	assert.Equal(t, http.StatusGone, call("127.0.0.1:8080", "http://127.0.0.1:8080").Code)
+	cfg.Auth.AdminPassword = ""
+	assert.Equal(t, http.StatusForbidden, call("127.0.0.1:8080", "https://attacker.example").Code)
+	assert.Equal(t, http.StatusForbidden, call("attacker.example", "http://attacker.example").Code)
+
+	var logged bytes.Buffer
+	before := log.Logger
+	log.Logger = zerolog.New(&logged)
+	t.Cleanup(func() { log.Logger = before })
+	claimed := call("127.0.0.1:8080", "http://127.0.0.1:8080")
+	require.Equal(t, http.StatusOK, claimed.Code, claimed.Body.String())
+	var token TokenResponse
+	require.NoError(t, json.Unmarshal(claimed.Body.Bytes(), &token))
+	assert.NotEmpty(t, token.AccessToken)
+	assert.Contains(t, logged.String(), `"address":"198.51.100.20"`)
+	assert.NotContains(t, logged.String(), "a password of my own")
+
+	second := call("127.0.0.1:8080", "http://127.0.0.1:8080")
+	assert.Equal(t, http.StatusNotFound, second.Code)
+	assert.Contains(t, second.Body.String(), "already set up")
 }

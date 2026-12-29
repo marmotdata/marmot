@@ -66,7 +66,7 @@ type PostUsersSetupParams struct {
 
 	// Body.
 	//
-	// The code and the new password
+	// The new password, and the code if there is one
 	Body *models.SetupRequest
 
 	HTTPClient *http.Client

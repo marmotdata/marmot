@@ -135,6 +135,83 @@ test('a Marmot nobody administers says so beside single sign-on', async ({ brows
 	await page.context().close();
 });
 
+// Opens an address signed out, with the answers of a Marmot nobody has set up yet.
+async function notSetUp(browser: Browser, address: string, { sso = false, setup_page = 'open', claim = 0, width = 1231 }) {
+	const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width, height: 844 } });
+	const page = await context.newPage();
+	await page.route('**/auth-providers', (route) =>
+		route.fulfill({ json: sso ? { enabled_providers: ['generic_oidc'], provider_names: { generic_oidc: 'Pocket ID' } } : { enabled_providers: [] } })
+	);
+	await page.route('**/api/v1/ui/config', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, json: { ...(await response.json()), setup_command: 'the way to run setup-link', setup_required: !sso, admin_missing: true, setup_page } });
+	});
+	const sent: { code?: string }[] = [];
+	await page.route('**/api/v1/users/setup', async (route) => {
+		const body = route.request().postDataJSON();
+		sent.push(body);
+		await route.fulfill({ status: body.code ? 410 : claim, json: { error: 'no' } });
+	});
+	await page.goto(address);
+	return { page, sent };
+}
+
+test('a new Marmot opens where the password is chosen, with and without single sign-on', async ({ browser }) => {
+	for (const sso of [false, true])
+		for (const address of ['/', '/discover', '/login', '/setup'])
+			for (const width of [390, 1231]) {
+				const { page } = await notSetUp(browser, address, { sso, width });
+				await expect(page.getByRole('heading', { name: 'Choose your password', level: 1 })).toBeVisible();
+				await expect(page).toHaveURL(/\/setup$/);
+				await expect(page.getByRole('textbox', { name: 'Password' })).toBeFocused();
+				await expect(page.getByText('the way to run setup-link')).toHaveCount(0);
+				if (address === '/') await checkA11y(page, `/setup open at ${width}`);
+				await page.context().close();
+			}
+});
+
+test('the setup page says why the password was not taken', async ({ browser }) => {
+	const choose = async (claim: number, address = '/') => {
+		const { page, sent } = await notSetUp(browser, address, { sso: true, claim });
+		const password = page.getByRole('textbox', { name: 'Password' });
+		await password.fill('a password of my own');
+		await password.press('Enter');
+		return { page, sent };
+	};
+	const second = await choose(404);
+	await expect(second.page.getByRole('heading', { name: 'The password is already set' })).toBeVisible();
+	await second.page.context().close();
+
+	const late = await choose(410);
+	await expect(late.page.getByText('Marmot was installed more than 30 minutes ago, so choosing the password now needs a link.')).toBeVisible();
+	await expect(late.page.getByText('the way to run setup-link')).toBeVisible();
+	await late.page.context().close();
+
+	// The first visitor needs no link, so an old one does not stop them.
+	const old = await choose(404, '/setup#a-link-that-has-ended');
+	await expect(old.page.getByRole('heading', { name: 'The password is already set' })).toBeVisible();
+	expect(old.sent.map((body) => body.code)).toEqual(['a-link-that-has-ended', undefined]);
+	await old.page.context().close();
+});
+
+test('once the first minutes are over the setup page asks for a link', async ({ browser }) => {
+	const { page } = await notSetUp(browser, '/', { setup_page: 'expired' });
+	await expect(page.getByRole('heading', { name: 'Get your setup link', level: 1 })).toBeVisible();
+	await expect(page.getByText('Marmot was installed more than 30 minutes ago')).toBeVisible();
+	await expect(page.getByRole('textbox')).toHaveCount(0);
+	await page.goto('/setup#a-link-that-has-ended');
+	await page.reload();
+	const password = page.getByRole('textbox', { name: 'Password' });
+	await password.fill('a password of my own');
+	await password.press('Enter');
+	await expect(page.getByText('That link has been used or is too old.')).toBeVisible();
+	await page.context().close();
+
+	const elsewhere = await notSetUp(browser, '/', { setup_page: 'address' });
+	await expect(elsewhere.page.getByText("Marmot doesn't know this address as its own")).toBeVisible();
+	await elsewhere.page.context().close();
+});
+
 test('the sign-in form stays where it is when the setup check answers late or not at all', async ({ browser }) => {
 	for (const answer of ['late', 'never', 'fails'] as const) {
 		const page = await newMarmot(browser, 1231, 'Pocket ID', answer);

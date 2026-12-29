@@ -18,7 +18,7 @@ Get a new Marmot ready: people sign in with the right roles, teams own assets an
 <Steps>
   <Step title="Sign in and replace the shared admin">
 
-If you haven't yet, choose the password of `admin` through the link from [`marmot setup-link`](../cli.md#marmot-setup-link). Then add a named admin account for yourself and stop using the shared one; see [members](../Configure/access-control.md#members).
+If you haven't yet, choose [the first password](../Configure/access-control.md#the-first-password), the one of `admin`. Then add a named admin account for yourself and stop using the shared one; see [members](../Configure/access-control.md#members).
 
   </Step>
   <Step title="Create teams">

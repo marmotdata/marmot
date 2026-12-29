@@ -34,6 +34,7 @@ docker run -d \
   -p 8080:8080 \
   -v marmot_plugins:/var/lib/marmot \
   -e MARMOT_SERVER_ENCRYPTION_KEY=<encryption-key> \
+  -e MARMOT_AUTH_ADMIN_PASSWORD='<admin-password>' \
   -e MARMOT_DATABASE_HOST=<database-host> \
   -e MARMOT_DATABASE_PORT=5432 \
   -e MARMOT_DATABASE_USER=<database-user> \
@@ -43,18 +44,16 @@ docker run -d \
   ghcr.io/marmotdata/marmot:latest
 ```
 
+The admin password is the one you sign in with, of at least 8 characters. Marmot reads it only when its database is empty, so changing it here later doesn't change your password.
+
 Marmot downloads each plugin the first time it's needed and keeps it in `/var/lib/marmot/plugins`. The `marmot_plugins` volume keeps them when the container is recreated, so they aren't downloaded again. The same mount works for the Alpine and distroless images, as their default user or as root. If you upgrade from a release that kept plugins under the home directory, Marmot downloads your plugins again once. Plugins you installed manually under the home directory belong in `/var/lib/marmot/plugins` now. A host folder bind-mounted at `/var/lib/marmot` must be owned by the container's user, and a volume first used as root needs a `chown` (or a fresh volume) before the image's default user can write to it.
 
 </Step>
 <Step title="Sign in">
 
-Ask Marmot for your sign-in link:
+Open [http://localhost:8080](http://localhost:8080) and sign in as `admin` with the password you gave the container.
 
-```bash
-docker exec marmot marmot setup-link
-```
-
-Open the link it prints and choose your password. The link works once, for 15 minutes; run the command again for a new one.
+If you left that password out, [choose it in the browser](../Configure/access-control.md#the-first-password) instead.
 
 </Step>
 </Steps>
