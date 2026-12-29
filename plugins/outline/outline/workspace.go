@@ -39,6 +39,16 @@ func (c *collection) open() bool {
 	return c.Permission != nil && (*c.Permission == "read" || *c.Permission == "read_write")
 }
 
+// named reports whether a list of collection IDs holds one.
+func named(ids []string, id string) bool {
+	return slices.ContainsFunc(ids, func(n string) bool { return strings.EqualFold(n, id) })
+}
+
+// mayRead reports whether the pipeline may read a collection. A private one has members of its own, so it is read only when the pipeline names it.
+func (c *Config) mayRead(col *collection) bool {
+	return col.open() || named(c.Collections, col.ID)
+}
+
 type document struct {
 	ID               string  `json:"id"`
 	URLID            string  `json:"urlId"`
@@ -115,11 +125,10 @@ func (w *workspace) read(ctx context.Context) error {
 		if c.ArchivedAt != nil && *c.ArchivedAt != "" || c.DeletedAt != nil && *c.DeletedAt != "" {
 			continue
 		}
-		if len(w.config.Collections) > 0 && !slices.ContainsFunc(w.config.Collections, func(id string) bool { return strings.EqualFold(id, c.ID) }) {
+		if len(w.config.Collections) > 0 && !named(w.config.Collections, c.ID) {
 			continue
 		}
-		// A private collection has members of its own, so it is read only when the pipeline names it.
-		if len(w.config.Collections) == 0 && !c.open() {
+		if !w.config.mayRead(&c) {
 			w.private++
 			continue
 		}

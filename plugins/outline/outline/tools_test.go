@@ -244,7 +244,7 @@ func TestWritePlanAgainstDraftRefused(t *testing.T) {
 	f := newFake(t)
 	f.on("documents.info", doc(docDraft, "wHd1h8JZ7g", "My draft", "x", testCollection, "", false))
 	_, err := f.source().PlanTool(context.Background(), f.toolConfig(), toolReq(toolAddComment, map[string]any{"document_id": docDraft, "text": "hi"}))
-	assert.Equal(t, codes.FailedPrecondition, code(err))
+	assert.Equal(t, codes.NotFound, code(err))
 }
 
 func TestRevisionBody(t *testing.T) {
