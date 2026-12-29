@@ -86,16 +86,16 @@ type shapeReader interface {
 type connShapeReader struct{ cfg *Config }
 
 // Shapes come from pg_catalog rather than information_schema: information_schema.columns leaves out materialized views and any table the user holds no privilege on, so a changed grant would read as dropped tables, and information_schema.table_constraints leaves out tables the user may only read. A relation with no columns still appears, through the outer join. NOT NULL constraints, which PostgreSQL 18 and later list in pg_constraint, are left out because each column's shape already carries its nullability.
-const (
+var (
 	shapeColumnsQuery = `
 		SELECT n.nspname, c.relname, c.relkind::text, a.attname,
-		       pg_catalog.format_type(a.atttypid, a.atttypmod) || CASE WHEN a.attnotnull THEN ' not null' ELSE '' END
+		       ` + shown(`pg_catalog.format_type(a.atttypid, a.atttypmod)`) + ` || CASE WHEN a.attnotnull THEN ' not null' ELSE '' END
 		FROM pg_catalog.pg_class c
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 		LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
 		WHERE n.nspname = ANY($1) AND c.relkind IN ('r', 'p', 'v', 'm', 'f')`
 	shapeConstraintsQuery = `
-		SELECT n.nspname, c.relname, k.conname, k.contype::text || ' ' || pg_catalog.pg_get_constraintdef(k.oid)
+		SELECT n.nspname, c.relname, k.conname, k.contype::text || ' ' || ` + shown(`pg_catalog.pg_get_constraintdef(k.oid)`) + `
 		FROM pg_catalog.pg_constraint k
 		JOIN pg_catalog.pg_class c ON c.oid = k.conrelid
 		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -139,6 +139,9 @@ func (r connShapeReader) shapes(ctx context.Context, database string, schemas []
 			return fmt.Errorf("reading columns: %w", err)
 		}
 
+		if _, err := tx.Exec(ctx, ownNames); err != nil {
+			return fmt.Errorf("reading constraints: %w", err)
+		}
 		crows, err := tx.Query(ctx, shapeConstraintsQuery, schemas)
 		if err != nil {
 			return fmt.Errorf("reading constraints: %w", err)

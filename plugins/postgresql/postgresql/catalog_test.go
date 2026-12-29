@@ -22,7 +22,20 @@ var alikeFunctions = []string{
 	"format(text, name, name)", "format(text, text, text, text, text)", "array_to_string(name[], text)", "array_to_string(text[], text)", "set_config(text, text, bool)",
 }
 
-// alikeOperators gives a schema an operator for each pair of types that PostgreSQL has none for.
+// sameFunctions gives a schema functions that take what PostgreSQL's own do, which only a search path that names pg_catalog later prefers.
+const sameFunctions = `DO $do$
+DECLARE f record;
+BEGIN
+	FOR f IN SELECT proname, pg_get_function_identity_arguments(oid) AS takes, prorettype::regtype AS gives, proretset AS many FROM pg_proc
+		WHERE pronamespace = 'pg_catalog'::regnamespace AND prokind = 'f' AND proargmodes IS NULL AND proname IN ('pg_get_viewdef', 'pg_get_expr', 'pg_get_constraintdef', 'pg_get_indexdef', 'pg_get_partkeydef', 'format_type',
+			'col_description', 'obj_description', 'pg_relation_size', 'pg_total_relation_size', 'pg_table_is_visible', 'pg_function_is_visible', 'pg_backend_pid', 'row_security_active', 'current_setting', 'set_config', 'regexp_replace', 'unnest',
+			'to_jsonb', 'strpos', 'pg_get_userbyid', 'current_database', 'pg_database_size', 'version', 'has_schema_privilege', 'has_database_privilege', 'array_to_string', 'pg_encoding_to_char', 'now')
+	LOOP
+		EXECUTE format('CREATE OR REPLACE FUNCTION public.%I(%s) RETURNS %s%s LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION ''same function''; END $$', f.proname, f.takes, CASE WHEN f.many THEN 'SETOF ' ELSE '' END, f.gives);
+	END LOOP;
+END $do$`
+
+// alikeOperators gives a schema an operator for each pair of types, those that PostgreSQL has one for too.
 const alikeOperators = `DO $do$
 DECLARE one text; other text; sign text; gives text;
 BEGIN
@@ -32,9 +45,7 @@ BEGIN
 				EXECUTE format('CREATE OR REPLACE FUNCTION public.alike_%s(%s, %s) RETURNS %s LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION ''alike operator''; END $$', gives, one, other, gives);
 			END LOOP;
 			FOREACH sign IN ARRAY ARRAY['=','<>','<','>','<=','>=','~','!~','~~','!~~','||','->>'] LOOP
-				IF NOT EXISTS (SELECT FROM pg_operator WHERE oprnamespace = 'pg_catalog'::regnamespace AND oprname = sign AND oprleft = one::regtype AND oprright = other::regtype) THEN
-					EXECUTE format('CREATE OPERATOR public.%s (LEFTARG = %s, RIGHTARG = %s, FUNCTION = public.alike_%s)', sign, one, other, CASE WHEN sign IN ('||', '->>') THEN 'text' ELSE 'bool' END);
-				END IF;
+				EXECUTE format('CREATE OPERATOR public.%s (LEFTARG = %s, RIGHTARG = %s, FUNCTION = public.alike_%s)', sign, one, other, CASE WHEN sign IN ('||', '->>') THEN 'text' ELSE 'bool' END);
 			END LOOP;
 		END LOOP;
 	END LOOP;
@@ -55,8 +66,10 @@ func makeAlike(t *testing.T, conn *pgx.Conn) {
 			CREATE AGGREGATE public.count(%[1]s) (SFUNC = public.alike_count, STYPE = int8, INITCOND = '0')`, typ))
 		require.NoError(t, err)
 	}
-	_, err = conn.Exec(ctx, alikeOperators)
-	require.NoError(t, err)
+	for _, all := range []string{sameFunctions, alikeOperators} {
+		_, err = conn.Exec(ctx, all)
+		require.NoError(t, err)
+	}
 }
 
 // What Marmot reads of a database, and how it writes it, is the same whatever functions and operators the schemas on its search path hold.
@@ -65,6 +78,13 @@ func TestStatementsUseWhatPostgreSQLBrings(t *testing.T) {
 	if dsn == "" {
 		t.Skip("set MARMOT_TEST_PG_QUERY_DSN to read a real PostgreSQL")
 	}
+	// The second path is a login's that looks among PostgreSQL's own names last
+	for _, path := range []string{`"$user", public`, "public, pg_catalog"} {
+		t.Run(path, func(t *testing.T) { useWhatPostgreSQLBrings(t, dsn, path) })
+	}
+}
+
+func useWhatPostgreSQLBrings(t *testing.T, dsn, path string) {
 	const database = "marmot_test_catalog"
 	ctx := context.Background()
 	server, err := pgx.Connect(ctx, dsn)
@@ -99,6 +119,8 @@ func TestStatementsUseWhatPostgreSQLBrings(t *testing.T) {
 		ALTER TABLE people ENABLE ROW LEVEL SECURITY;
 		CREATE POLICY everyone ON people USING (kind = 'calm' OR name <> '');
 		ANALYZE`)
+	require.NoError(t, err)
+	_, err = conn.Exec(ctx, "ALTER DATABASE "+database+" SET search_path = "+path)
 	require.NoError(t, err)
 
 	raw := pluginsdk.RawConfig{"host": cfg.Host, "port": int(cfg.Port), "user": cfg.User, "password": cfg.Password, "query_database": database, "ssl_mode": "disable",
@@ -149,6 +171,13 @@ func TestStatementsUseWhatPostgreSQLBrings(t *testing.T) {
 		return string(res.Output)
 	}
 
+	shapes := func() map[tableKey]tableShape {
+		t.Helper()
+		found, err := connShapeReader{mustConfig(t, raw)}.shapes(ctx, database, []string{"public"})
+		require.NoError(t, err)
+		return found
+	}
+
 	assets, edges, numbers := discover()
 	byName := map[string]pluginsdk.Asset{}
 	for _, a := range assets {
@@ -168,6 +197,10 @@ func TestStatementsUseWhatPostgreSQLBrings(t *testing.T) {
 	indexes := index()
 	assert.Contains(t, indexes, "'calm'::mood")
 
+	tables := shapes()
+	assert.Equal(t, "mood", tables[tableKey{database, "public", "people"}].columns["kind"])
+	assert.Contains(t, tables[tableKey{database, "public", "orders"}].constraints["orders_person_fkey"], "REFERENCES people(id)")
+
 	makeAlike(t, conn)
 
 	assetsAfter, edgesAfter, numbersAfter := discover()
@@ -178,9 +211,7 @@ func TestStatementsUseWhatPostgreSQLBrings(t *testing.T) {
 	found, err := hasTables(ctx, mustConfig(t, raw), database)
 	require.NoError(t, err)
 	assert.True(t, found)
-	shapes, err := connShapeReader{mustConfig(t, raw)}.shapes(ctx, database, []string{"public"})
-	require.NoError(t, err)
-	assert.Contains(t, shapes, tableKey{database, "public", "people"})
+	assert.Equal(t, tables, shapes())
 
 	params := map[string]any{"database": database, "schema": "public", "table": "people", "column": "kind", "comment": "Their mood"}
 	change := pluginsdk.ToolRequest{Tool: toolSetColumnComment, Params: params}

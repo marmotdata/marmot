@@ -189,7 +189,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 		FROM pg_catalog.pg_proc p
 		JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
 		WHERE p.proname = ANY ($1::text[]) AND NOT (n.nspname = 'pg_catalog' AND p.provolatile = 'i')
-			OR p.proname = ANY ($2::text[]) AND n.nspname <> 'pg_catalog' AND `+shown(`pg_catalog.pg_function_is_visible(p.oid)`)+`
+			OR p.proname = ANY ($2::text[]) AND n.nspname <> 'pg_catalog' AND `+visible(`pg_catalog.pg_function_is_visible(p.oid)`)+`
 				AND NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
 			OR p.proname = ANY ($3::text[]) AND p.pronargs > 0 AND p.pronargs - p.pronargdefaults <= 1 AND p.proargtypes[0] <> 'internal'::regtype
 				AND NOT (n.nspname = 'pg_catalog' AND (p.provolatile = 'i' OR p.proname = ANY ($4::text[])))

@@ -12,9 +12,10 @@ import (
 // ownNames makes PostgreSQL look for every function, operator and type without a schema among its own, until the transaction ends. What a schema of the database holds, Marmot's statements name in full.
 const ownNames = `SET LOCAL search_path = pg_catalog, pg_temp`
 
-// useOwnNames does what ownNames does and keeps the search path the login has, for shown.
+// useOwnNames does what ownNames does and keeps the search path the login has, for visible, and that path with PostgreSQL's own schema first, for shown.
 func useOwnNames(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `SELECT CASE WHEN pg_catalog.set_config('marmot.search_path', pg_catalog.current_setting('search_path'), true) IS NOT NULL
+		AND pg_catalog.set_config('marmot.shown_path', pg_catalog.regexp_replace(pg_catalog.current_setting('search_path'), '^(?=.)', 'pg_catalog, '), true) IS NOT NULL
 		THEN pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true) END`)
 	if err != nil {
 		return fmt.Errorf("setting the search path: %w", err)
@@ -22,9 +23,14 @@ func useOwnNames(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
-// shown wraps a definition that PostgreSQL writes out, such as a view's or a type's, so that it leaves out the schemas on the login's own search path. By then the names in the statement itself are settled, and CASE keeps the order. A statement that follows in the same transaction needs ownNames again.
-func shown(definition string) string {
-	return `CASE WHEN pg_catalog.set_config('search_path', pg_catalog.current_setting('marmot.search_path'), true) IS NOT NULL THEN ` + definition + ` END`
+// shown wraps a definition that PostgreSQL writes out, such as a view's or a type's, so that it leaves out the schemas on the login's own search path. PostgreSQL's own schema is looked in first, since it reads its catalog with statements of its own to write some of them. By then the names in the statement itself are settled, and CASE keeps the order. A statement that follows in the same transaction needs ownNames again.
+func shown(definition string) string { return onPath("marmot.shown_path", definition) }
+
+// visible wraps a question about what a name means to the login, on exactly the search path it has. It goes the way shown does.
+func visible(question string) string { return onPath("marmot.search_path", question) }
+
+func onPath(setting, expression string) string {
+	return `CASE WHEN pg_catalog.set_config('search_path', pg_catalog.current_setting('` + setting + `'), true) IS NOT NULL THEN ` + expression + ` END`
 }
 
 // readCatalog runs a statement Marmot wrote about the catalog. The setting lasts for a transaction and not for the session, since a connection pooler may give the session to someone else. Closing the rows, or reading the last one, ends the transaction.
