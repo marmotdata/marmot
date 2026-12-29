@@ -22,7 +22,9 @@
 		creates = false,
 		found = $bindable(),
 		ontrust,
-		onlesssafe
+		onlesssafe,
+		provider = '',
+		onsteps
 	}: {
 		result: ConnectionTestResult | null;
 		error?: string;
@@ -44,6 +46,10 @@
 		ontrust?: (fingerprint: string) => void;
 		/** Changes the setting that gives up some protection and tests again. */
 		onlesssafe?: (change: LessSafeSetting) => void;
+		/** The plugin's name, as the source is called here. */
+		provider?: string;
+		/** Shows the steps to have the source trust Marmot. */
+		onsteps?: () => void;
 	} = $props();
 
 	let certificate = $derived(certificateField ? result?.certificate : undefined);
@@ -203,7 +209,11 @@
 				{@render status()}
 			</mm-callout>
 		{:else if result}
-			<mm-callout tone="danger" heading={m.pipelines_test_failed()}>
+			{@const distrusted = result.identity_refused && onsteps}
+			<mm-callout
+				tone="danger"
+				heading={distrusted ? m.signin_refused({ provider }) : m.pipelines_test_failed()}
+			>
 				<div class="mm-stack" style="--mm-gap: var(--space-3)">
 					{#if creates}
 						<span>{m.pipelines_test_failed_create()}</span>
@@ -212,6 +222,11 @@
 						<mm-text variant="mono-dense">{result.error}</mm-text>
 					{/if}
 				</div>
+				{#if distrusted}
+					<mm-button slot="actions" size="sm" variant="secondary" onclick={onsteps}>
+						{m.signin_show_steps()}
+					</mm-button>
+				{/if}
 			</mm-callout>
 		{/if}
 	</div>

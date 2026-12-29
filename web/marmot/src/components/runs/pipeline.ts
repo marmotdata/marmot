@@ -4,7 +4,7 @@ import cronstrue from 'cronstrue/i18n';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { fetchApi } from '#lib/api.ts';
-import type { SignInMethod } from '#lib/integrations/signIn.ts';
+import type { PipelineIdentity, SignInMethod } from '#lib/integrations/signIn.ts';
 import type { Run as StripRun } from '@marmotdata/elements/classes/run-strip.js';
 import { dateLocale } from '#lib/utils/dateLocale.ts';
 
@@ -78,6 +78,8 @@ export interface ConnectionTestResult {
 	certificate?: UntrustedCertificate;
 	/** The one setting that would let the connection go on with less protection. */
 	less_safe?: LessSafeSetting;
+	/** The settings sign in with Marmot's identity and the source does not trust the pipeline. */
+	identity_refused?: boolean;
 }
 
 export interface LessSafeSetting {
@@ -214,6 +216,8 @@ export interface Pipeline {
 	created_by_name?: string;
 	created_at: string;
 	updated_at: string;
+	/** What a source has to trust, on a server with an issuer. It has an audience when the settings sign in with Marmot's identity. */
+	identity?: PipelineIdentity;
 	/** The self-made certificate the pipeline was last told to trust; in_use is false once its settings no longer name it. */
 	certificate?: {
 		fingerprint: string;
@@ -249,6 +253,8 @@ export interface JobRun {
 	found_nothing?: boolean;
 	/** The run stopped because the source showed a certificate that is not trusted. */
 	certificate_not_trusted?: boolean;
+	/** The run signed in with Marmot's identity and the source does not trust the pipeline. */
+	identity_refused?: boolean;
 	assets_created: number;
 	assets_updated: number;
 	assets_deleted: number;
@@ -470,12 +476,38 @@ export function cleanConfigForSubmit(configObj: ConfigObject, fields: ConfigFiel
 	return cleaned;
 }
 
+// These say where a service is, whoever signs in to it
+const PLACES = new Set(['region', 'endpoint']);
+
+/** Takes out the keys that the server's own credentials, chosen beside them, hide from the form. */
+function withoutHiddenKeys(
+	config: ConfigObject,
+	fields: ConfigField[],
+	chosen: (path: string) => boolean
+): ConfigObject {
+	const out = { ...config };
+	for (const field of fields) {
+		const group = out[field.name];
+		if (!isGroup(group) || group.use_default !== true || !chosen(`${field.name}.use_default`))
+			continue;
+		const kept = Object.entries(group).filter(
+			([name]) => name === 'use_default' || PLACES.has(name)
+		);
+		out[field.name] = Object.fromEntries(kept);
+	}
+	return out;
+}
+
 /** The settings of a new pipeline as they are sent. An encryption switch that is off as the plugin has it is left out, as a plugin that turns it on by itself refuses a config that says off. */
 export function configToCreate(
 	config: ConfigObject,
 	fields: ConfigField[] | null | undefined
 ): ConfigObject {
-	const cleaned = cleanConfigForSubmit(config, fields ?? []);
+	const cleaned = withoutHiddenKeys(
+		cleanConfigForSubmit(config, fields ?? []),
+		fields ?? [],
+		() => true
+	);
 	for (const f of fields ?? []) {
 		if (isOffByDefault(f) && cleaned[f.name] === false) delete cleaned[f.name];
 	}
@@ -522,7 +554,9 @@ export function configToSave(
 	fields: ConfigField[]
 ): ConfigObject {
 	return keepUntouched(
-		cleanConfigForSubmit(config, fields),
+		withoutHiddenKeys(cleanConfigForSubmit(config, fields), fields, (path) =>
+			touched.includes(path)
+		),
 		cleanConfigForSubmit(shown, fields),
 		shown,
 		saved,

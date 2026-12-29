@@ -192,6 +192,8 @@ type JobRun struct {
 	FoundNothing bool `json:"found_nothing,omitempty"`
 	// CertificateNotTrusted is true when the run stopped because the source showed a certificate that is not trusted.
 	CertificateNotTrusted bool `json:"certificate_not_trusted,omitempty"`
+	// IdentityRefused is true when the run signed in with Marmot's identity and failed because the source does not trust the pipeline.
+	IdentityRefused bool `json:"identity_refused,omitempty"`
 } // @name JobRun
 
 // ValidJobStatus checks if a job status is valid
@@ -1010,7 +1012,8 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 			COALESCE(jr.created_by, u.username, '') as created_by,
 			pr.summary->'warnings' as warnings,
 			COALESCE((pr.summary->'found_nothing') = 'true', false) as found_nothing,
-			jr.certificate_not_trusted
+			jr.certificate_not_trusted,
+			COALESCE(pr.config->>'audience', '') <> '' as used_identity
 		FROM ingestion_job_runs jr
 		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
 		LEFT JOIN ingestion_schedules s ON jr.schedule_id = s.id
@@ -1019,6 +1022,7 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 
 	run := &JobRun{}
 	var configJSON []byte
+	var usedIdentity bool
 	err := r.db.QueryRow(ctx, query, id).Scan(
 		&run.ID,
 		&run.ScheduleID,
@@ -1047,6 +1051,7 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 		&run.Warnings,
 		&run.FoundNothing,
 		&run.CertificateNotTrusted,
+		&usedIdentity,
 	)
 
 	if err != nil {
@@ -1058,6 +1063,7 @@ func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (
 
 	// Set RunID same as ID for now
 	run.RunID = run.ID
+	run.markIdentityRefused(usedIdentity)
 
 	// Unmarshal config
 	if err := json.Unmarshal(configJSON, &run.Config); err != nil {
@@ -1162,7 +1168,8 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 			COALESCE(jr.created_by, u.username, '') as created_by,
 			pr.summary->'warnings' as warnings,
 			COALESCE((pr.summary->'found_nothing') = 'true', false) as found_nothing,
-			jr.certificate_not_trusted
+			jr.certificate_not_trusted,
+			COALESCE(pr.config->>'audience', '') <> '' as used_identity
 		FROM ingestion_job_runs jr
 		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
 		LEFT JOIN ingestion_schedules s ON jr.schedule_id = s.id
@@ -1190,6 +1197,7 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 	for rows.Next() {
 		run := &JobRun{}
 		var configJSON []byte
+		var usedIdentity bool
 		err := rows.Scan(
 			&run.ID,
 			&run.ScheduleID,
@@ -1218,6 +1226,7 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 			&run.Warnings,
 			&run.FoundNothing,
 			&run.CertificateNotTrusted,
+			&usedIdentity,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan job run: %w", err)
@@ -1225,6 +1234,7 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 
 		// Set RunID same as ID for now
 		run.RunID = run.ID
+		run.markIdentityRefused(usedIdentity)
 
 		// Unmarshal config
 		if err := json.Unmarshal(configJSON, &run.Config); err != nil {
@@ -1382,7 +1392,8 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 			COALESCE(jr.created_by, u.username, '') as created_by,
 			pr.summary->'warnings' as warnings,
 			COALESCE((pr.summary->'found_nothing') = 'true', false) as found_nothing,
-			jr.certificate_not_trusted
+			jr.certificate_not_trusted,
+			COALESCE(pr.config->>'audience', '') <> '' as used_identity
 		FROM ingestion_job_runs jr
 		LEFT JOIN runs pr ON pr.id = jr.plugin_run_id
 		LEFT JOIN ingestion_schedules s ON jr.schedule_id = s.id
@@ -1391,6 +1402,7 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 
 	run := &JobRun{}
 	var configJSON []byte
+	var usedIdentity bool
 	err := r.db.QueryRow(ctx, query, pluginRunID).Scan(
 		&run.ID,
 		&run.ScheduleID,
@@ -1419,6 +1431,7 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 		&run.Warnings,
 		&run.FoundNothing,
 		&run.CertificateNotTrusted,
+		&usedIdentity,
 	)
 
 	if err != nil {
@@ -1429,6 +1442,7 @@ func (r *SchedulePostgresRepository) GetJobRunByPluginRunID(ctx context.Context,
 	}
 
 	run.RunID = run.ID
+	run.markIdentityRefused(usedIdentity)
 
 	if err := json.Unmarshal(configJSON, &run.Config); err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)

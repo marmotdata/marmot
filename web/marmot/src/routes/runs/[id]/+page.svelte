@@ -437,7 +437,12 @@
 
 		<!-- A community plugin's missing allowance is the failure; its notice says so once and offers the way out -->
 		{#if latest?.status === 'failed' && !communityExplains}
-			<mm-callout tone="danger" heading={m.plugins_last_run_failed()}>
+			<mm-callout
+				tone="danger"
+				heading={latest.identity_refused
+					? m.signin_refused({ provider: pluginName })
+					: m.plugins_last_run_failed()}
+			>
 				{latest.error_message ?? ''}
 				{#if latest.certificate_not_trusted && canManage && !managed}
 					<mm-button
@@ -447,6 +452,16 @@
 						href={resolve('/pipelines/[id]/edit?test=1', { id })}
 					>
 						{m.pipelines_certificate_check()}
+					</mm-button>
+				{/if}
+				{#if latest.identity_refused && pipeline.identity?.audience && canManage && !managed}
+					<mm-button
+						slot="actions"
+						size="sm"
+						variant="primary"
+						href={resolve('/pipelines/[id]/edit?steps=1', { id })}
+					>
+						{m.signin_show_steps()}
 					</mm-button>
 				{/if}
 				<mm-button

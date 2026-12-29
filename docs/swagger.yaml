@@ -2308,6 +2308,10 @@ definitions:
         type: integer
       error:
         type: string
+      identity_refused:
+        description: IdentityRefused is set when the settings sign in with Marmot's
+          identity and the source does not trust the pipeline.
+        type: boolean
       less_safe:
         allOf:
         - $ref: '#/definitions/LessSafeSetting'
@@ -4229,6 +4233,10 @@ definitions:
         type: boolean
       id:
         type: string
+      identity_refused:
+        description: IdentityRefused is true when the run signed in with Marmot's
+          identity and failed because the source does not trust the pipeline.
+        type: boolean
       lineage_created:
         type: integer
       log:

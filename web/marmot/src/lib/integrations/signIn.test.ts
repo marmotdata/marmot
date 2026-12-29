@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import type { ConfigField, ConfigObject, ConfigValue } from '#components/runs/pipeline.ts';
@@ -26,13 +27,14 @@ const {
 	applies,
 	fillTrust,
 	firstWay,
+	foldsOthers,
 	missingFor,
 	offeredWays,
 	switchTo,
 	wayInUse,
 	waysToSignIn
 } = await import('./signIn.ts');
-const { cleanConfigForSubmit, configToSave, initializeConfigDefaults, openConfig } =
+const { cleanConfigForSubmit, configToCreate, configToSave, initializeConfigDefaults, openConfig } =
 	await import('#components/runs/pipeline.ts');
 
 const field = (name: string, more: Partial<ConfigField> = {}): ConfigField => ({
@@ -182,7 +184,7 @@ const used = (name: string, config: ConfigObject, held = ['marmot']) => {
 };
 const start = (name: string, held: string[]) => firstWay(offers(name, held))?.id;
 
-test('Marmot’s identity is offered first, and only where the server has it', () => {
+test('the way a source starts with is offered first, and Marmot’s identity only where the server has it', () => {
 	assert.deepEqual(ids(offers('grafana', ['marmot'])), ['marmot', 'token', 'token_file']);
 	assert.deepEqual(ids(offers('grafana', [])), ['token', 'token_file']);
 	assert.deepEqual(ids(offers('kubernetes', ['kubernetes'])), [
@@ -192,8 +194,18 @@ test('Marmot’s identity is offered first, and only where the server has it', (
 	]);
 });
 
+test('the form people know stays, with other ways folded, where only Marmot’s identity is offered beside it', () => {
+	assert.deepEqual(ids(offers('postgresql', ['marmot'])), ['password', 'aws']);
+	assert.equal(foldsOthers(offers('postgresql', ['marmot'])), true);
+	assert.equal(foldsOthers(offers('s3', ['marmot'])), true);
+	assert.equal(foldsOthers(offers('postgresql', ['marmot'], {}, AS_SAVED)), true);
+	assert.equal(foldsOthers(offers('grafana', ['marmot'])), false);
+	assert.equal(foldsOthers(offers('keycloak', [])), false);
+	assert.equal(foldsOthers([]), false);
+});
+
 test('credentials a plugin takes but declares no way for stay within reach', () => {
-	assert.deepEqual(ids(offers('s3', ['marmot'])), ['marmot', OTHER]);
+	assert.deepEqual(ids(offers('s3', ['marmot'])), [OTHER, 'marmot']);
 	assert.deepEqual(ids(offers('s3', [])), [], 'without an issuer there is nothing to choose');
 	assert.deepEqual(setUp('s3').ways.all[1].fields, [
 		'credentials.use_default',
@@ -209,7 +221,7 @@ test('a plugin without ways of its own offers none', () => {
 
 test('a role on AWS is offered only for a catalog on AWS', () => {
 	assert.deepEqual(ids(offers('iceberg', ['marmot'], { catalog_type: 'rest' })), []);
-	assert.deepEqual(ids(offers('iceberg', ['marmot'], { catalog_type: 'glue' })), ['marmot', OTHER]);
+	assert.deepEqual(ids(offers('iceberg', ['marmot'], { catalog_type: 'glue' })), [OTHER, 'marmot']);
 });
 
 test('a source starts with the plugin’s choice, then with Marmot’s identity where it is general', () => {
@@ -240,7 +252,12 @@ test('a saved source opens on the way it uses', () => {
 		['postgresql', { host: 'h' }, 'password'],
 		['kubernetes', { host: 'h', token: '********' }, 'token'],
 		['kubernetes', { host: 'h', audience: 'h' }, 'marmot'],
-		['kubernetes', {}, undefined]
+		['kubernetes', {}, undefined],
+		// What belongs to two ways fits none
+		['kubernetes', { kubeconfig_path: '/k', host: 'h', token: '********' }, undefined],
+		['grafana', { host: 'h', api_key: '********', token_file: '/t' }, undefined],
+		['grafana', { host: 'h', audience: 'h', api_key: '********' }, undefined],
+		['postgresql', { password: '********', aws: { role_arn: 'a', region: 'r' } }, undefined]
 	];
 	for (const [name, config, way] of cases)
 		assert.equal(used(name, config), way, `${name} ${JSON.stringify(config)}`);
@@ -315,6 +332,81 @@ test('a way’s settings that a condition hides are not sent', () => {
 	const { spec } = setUp('iceberg');
 	const config = { catalog_type: 'rest', credentials: { role_arn: 'arn' } };
 	assert.deepEqual(cleanConfigForSubmit(config, spec), { catalog_type: 'rest' });
+});
+
+test('a value cannot end the string or the command it stands in', () => {
+	const named = (name: string) => ({
+		issuer: 'https://m.example.com',
+		jwks_uri: '',
+		subject: `pipeline:${name}`,
+		audience: 'a'
+	});
+	const fill = (text: string, name: string, language: string, config: ConfigObject = {}) =>
+		fillTrust(text, named(name), config, language);
+	for (const name of ['a "b"', 'back\\slash', 'a # b; $x %(y)s `z`', "it's"]) {
+		const ini = fill('claims = {"sub": "{{subject}}"}', name, 'ini');
+		assert.deepEqual(JSON.parse(ini.slice('claims = '.length)), { sub: `pipeline:${name}` });
+		assert.doesNotMatch(ini, /[#;$%`]/, 'nothing an ini file reads for itself');
+		assert.deepEqual(JSON.parse(fill('{"sub": "{{subject}}"}', name, 'json')), {
+			sub: `pipeline:${name}`
+		});
+		for (const text of [
+			'printf %s {{subject}}',
+			'printf %s "{{subject}}"',
+			"printf %s '{{subject}}'"
+		])
+			assert.equal(
+				execFileSync('sh', ['-c', fill(text, name, 'sh')], { encoding: 'utf8' }),
+				`pipeline:${name}`
+			);
+		const json = execFileSync(
+			'sh',
+			['-c', fill(`printf %s '{"sub": "{{subject}}"}'`, name, 'sh')],
+			{ encoding: 'utf8' }
+		);
+		assert.deepEqual(JSON.parse(json), { sub: `pipeline:${name}` });
+	}
+	assert.equal(
+		fill('--sub={{subject}} {{issuer}}', 'plain', 'sh'),
+		'--sub=pipeline:plain https://m.example.com'
+	);
+	assert.equal(fill('url: {{issuer}}', 'x', 'yaml'), 'url: https://m.example.com');
+	assert.equal(
+		fill('sub: {{subject}}', 'a "b" # c', 'yaml'),
+		String.raw`sub: "pipeline:a \"b\" # c"`
+	);
+	const user = { config: { user: `O'Brien "x"` } };
+	assert.equal(
+		fill("CREATE USER {{config.user}}; SELECT f('{{config.user}}');", 'x', 'sql', user.config),
+		`CREATE USER "O'Brien ""x"""; SELECT f('O''Brien "x"');`
+	);
+	assert.equal(
+		fill('CREATE USER {{config.user}};', 'x', 'sql', { user: 'marmot' }),
+		'CREATE USER marmot;'
+	);
+	assert.equal(fill('"{{config.user}}"', 'x', 'json'), '"<user>"');
+});
+
+test('keys hidden by the server’s own credentials are not sent, unless they were saved like that', () => {
+	const { spec } = plugins.s3;
+	const typed = { credentials: { use_default: true, id: 'a', secret: 's', region: 'r' } };
+	assert.deepEqual(configToCreate(typed, spec), {
+		credentials: { use_default: true, region: 'r' }
+	});
+	const off = { credentials: { ...typed.credentials, use_default: false } };
+	assert.deepEqual(configToCreate(off, spec), off);
+
+	const { config, ...before } = openConfig(off, spec);
+	(config.credentials as ConfigObject).use_default = true;
+	assert.deepEqual(configToSave(config, before, ['credentials.use_default'], spec), {
+		credentials: { use_default: true, region: 'r' }
+	});
+	const kept = openConfig(typed, spec);
+	assert.deepEqual(configToSave(kept.config, kept, [], spec), typed);
+	(kept.config.credentials as ConfigObject).region = 'x';
+	assert.deepEqual(configToSave(kept.config, kept, ['credentials.region'], spec), {
+		credentials: { ...typed.credentials, region: 'x' }
+	});
 });
 
 test('trust steps are filled in, and what is not known yet stays to be seen', () => {

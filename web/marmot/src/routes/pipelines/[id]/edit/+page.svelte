@@ -43,7 +43,7 @@
 		type Pipeline,
 		type PluginInfo
 	} from '#components/runs/pipeline.ts';
-	import { serverIdentities } from '#lib/integrations/signIn.ts';
+	import { serverIdentities, type PipelineIdentity } from '#lib/integrations/signIn.ts';
 
 	interface EditConfig extends ConfigObject {
 		tags?: string[];
@@ -67,7 +67,8 @@
 	let owner = $state<Owner | null>(null);
 	let config = $state<EditConfig>({});
 	const answer = new ConnectionAnswer(
-		() => pluginId,
+		// A source that trusts Marmot knows the pipeline by its name
+		() => (config.audience ? `${pluginId} ${name.trim()}` : pluginId),
 		() => config
 	);
 	let testing = $derived(answer.running);
@@ -92,6 +93,17 @@
 	let signInId = $state('');
 	let signInMissing = $state('');
 	let identities = $state<string[]>([]);
+	// What the source trusts now, and whether the steps to have it trust Marmot are unfolded
+	let trusted = $state.raw<PipelineIdentity>();
+	let stepsOpen = $state(false);
+	// A new name is a new subject, which the source does not trust yet
+	let renamed = $derived(
+		trusted?.audience === undefined ||
+			trusted.subject.startsWith('pipeline-id:') ||
+			['', originalName].includes(name.trim())
+			? ''
+			: name.trim()
+	);
 	let awsStatus = $state<{ available: boolean; sources: string[]; error?: string } | null>(null);
 
 	let plugin = $derived(plugins.find((p) => p.id === pluginId) ?? null);
@@ -157,6 +169,7 @@
 			if (!res.ok) throw new Error(m.pipelines_error_load_pipeline());
 			const pipeline: Pipeline = await res.json();
 			originalName = pipeline.name;
+			trusted = pipeline.identity;
 			name = pipeline.name;
 			description = pipeline.description ?? '';
 			owner =
@@ -238,6 +251,7 @@
 			const tested = toSend();
 			const res = await testConnection(pluginId, tested, {
 				scheduleId: pipelineId,
+				name: name.trim(),
 				signal: asked.signal
 			});
 			if (!answer.belongs(asked)) return;
@@ -258,6 +272,7 @@
 				return;
 			}
 			answer.give(asked, trustedHere.show(res.result, tested, pluginId));
+			if (res.result?.identity_refused) stepsOpen = true;
 		} catch (e) {
 			if (!answer.belongs(asked)) return;
 			answer.give(asked, null, e instanceof Error ? e.message : m.pipelines_test_error());
@@ -278,6 +293,11 @@
 		onConfigEdit(CERTIFICATE_FIELD);
 		answer.keep(shown);
 		runConnectionTest(true);
+	}
+
+	function showSteps() {
+		stepsOpen = true;
+		focusField('sign_in_steps');
 	}
 
 	async function focusField(path: string) {
@@ -384,6 +404,8 @@
 		[identities] = await Promise.all([serverIdentities(), fetchPlugins()]);
 		await fetchPipeline();
 		loading = false;
+		// A run that the source turned down links here for the steps
+		if (page.url.searchParams.get('steps') === '1') showSteps();
 		if (AWS_PLUGINS.includes(pluginId)) fetchAwsStatus();
 	});
 
@@ -421,6 +443,8 @@
 		certificateField={certificateField(plugin?.config_spec, config)}
 		{testing}
 		ontrust={trustCertificate}
+		provider={plugin?.name}
+		onsteps={showSteps}
 	/>
 {/snippet}
 
@@ -488,6 +512,13 @@
 									if (nameError && name.trim()) nameError = '';
 								}}
 							></mm-text-field>
+							{#if renamed}
+								<mm-callout
+									tone="warning"
+									compact
+									heading={m.signin_renamed({ provider: plugin?.name ?? pluginId, name: renamed })}
+								></mm-callout>
+							{/if}
 							<PipelineDetailsFields bind:description bind:owner />
 						</div>
 					</mm-section>
@@ -508,8 +539,9 @@
 									{identities}
 									bind:signInId
 									bind:signInMissing
+									bind:stepsOpen
 									pluginName={plugin.name}
-									pipelineName={originalName}
+									pipelineName={name}
 									{pipelineId}
 									saved={opened.saved}
 								/>

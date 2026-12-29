@@ -21,6 +21,7 @@ import (
 	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/plugin/updates"
 	"github.com/marmotdata/marmot/pkg/config"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -305,7 +306,7 @@ func (h *Handler) validateConfig(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// TestConnectionRequest is a plugin and the settings to try. ScheduleID names the pipeline being edited, so secrets it returned masked are tested with their stored values. Name is the name a new pipeline will have, which a config signing in with Marmot's identity is tested as.
+// TestConnectionRequest is a plugin and the settings to try. ScheduleID names the pipeline being edited, so secrets it returned masked are tested with their stored values. Name is the name the pipeline will have, which a config signing in with Marmot's identity is tested as; without it a saved pipeline is tested as the name it has.
 type TestConnectionRequest struct {
 	PluginID   string                 `json:"plugin_id"`
 	Config     map[string]interface{} `json:"config"`
@@ -381,7 +382,10 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		stored = existing
-		testedAs.ID, testedAs.Name = existing.ID, existing.Name
+		testedAs.ID = existing.ID
+		if testedAs.Name == "" {
+			testedAs.Name = existing.Name
+		}
 		var previous map[string]interface{}
 		if existing.PluginID == req.PluginID {
 			var ok bool
@@ -447,6 +451,7 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 		if stored == nil && result.Certificate == nil {
 			result.LessSafe = runs.FindLessSafeSetting(result.Error, entry.Meta.ConfigSpec, req.Config)
 		}
+		result.IdentityRefused = pluginsdk.Federated(pluginsdk.RawConfig(validated)) && runs.IdentityRefused(result.Error)
 		result.Error = runs.ShortError(redact(result.Error))
 		for i, warning := range result.Warnings {
 			result.Warnings[i] = redact(warning)

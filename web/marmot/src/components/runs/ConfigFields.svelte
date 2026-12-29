@@ -55,6 +55,8 @@
 		signInId?: string;
 		// The setting still to be filled in for the way chosen, or empty
 		signInMissing?: string;
+		// Whether the steps to have the source trust Marmot are unfolded
+		stepsOpen?: boolean;
 		pluginName?: string;
 		pipelineName?: string;
 		// Of a pipeline that exists already: its id, and its settings as they were saved
@@ -75,6 +77,7 @@
 		identities = [],
 		signInId = $bindable(''),
 		signInMissing = $bindable(''),
+		stepsOpen = $bindable(false),
 		pluginName = '',
 		pipelineName = '',
 		pipelineId,
@@ -418,6 +421,7 @@
 			{pipelineName}
 			{pipelineId}
 			{config}
+			bind:stepsOpen
 		>
 			{@render fieldGrid(layout.signIn, config, '')}
 		</SignInMethods>

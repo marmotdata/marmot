@@ -163,6 +163,11 @@ func (h *Handler) listPlugins(w http.ResponseWriter, r *http.Request) {
 	plugins := make([]PluginInfo, 0, len(metas))
 	registered := map[string]bool{}
 	for _, meta := range metas {
+		if source, err := plugin.GetRegistry().GetSource(meta.ID); err == nil {
+			if community, ok := source.(*plugin.CommunitySource); ok {
+				meta.SignIn = community.OfferedSignIn()
+			}
+		}
 		info := summarise(meta)
 		info.Origin = h.origin(meta.ID)
 		plugins = append(plugins, info)

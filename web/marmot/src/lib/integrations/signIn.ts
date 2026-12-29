@@ -205,7 +205,7 @@ export function applies(method: SignInMethod, spec: ConfigField[], config: Confi
 	return shown.length === 0 || !shown.every(hidden);
 }
 
-/** The ways to offer. One that needs an identity the server lacks is left out, unless the source uses it. */
+/** The ways to offer, the one a new source starts with first. One that needs an identity the server lacks is left out, unless the source uses it. */
 export function offeredWays(
 	ways: Ways,
 	spec: ConfigField[],
@@ -217,13 +217,15 @@ export function offeredWays(
 		(method) => (canUse(method, held) || method.id === current) && applies(method, spec, config)
 	);
 	const withMarmot = offered.some((method) => method.identity === MARMOT);
-	const shown = offered.filter((method) => method.id !== OTHER || withMarmot);
+	const known = offered.filter((method) => method.id !== OTHER || withMarmot);
+	const start = firstWay(known);
+	const shown = [...known.filter((m) => m === start), ...known.filter((m) => m !== start)];
 	if (current === AS_SAVED && shown.length > 1)
 		shown.push({ id: AS_SAVED, fields: ways.settings.filter((path) => path !== AUDIENCE) });
 	return shown;
 }
 
-/** The way a config signs in, as the server reads it. */
+/** The way a config signs in, as the server reads it. A saved one that also holds what belongs to other ways fits none, as nobody can tell which of them was meant. */
 export function wayInUse(
 	ways: SignInMethod[],
 	spec: ConfigField[],
@@ -245,24 +247,28 @@ export function wayInUse(
 	const owners = (path: string) => ways.filter((method) => method.fields?.includes(path)).length;
 	const uses = (method: SignInMethod, test: (path: string) => boolean) =>
 		(method.fields ?? []).some(test);
-	return (
+	const used =
 		pool.find((method) => uses(method, (path) => owners(path) === 1 && chosen(path))) ??
 		pool.find(
 			(method) =>
 				method.required?.length && method.required.every((path) => isSet(valueAt(config, path)))
 		) ??
 		pool.find((method) => uses(method, chosen)) ??
-		(federated ? pool[0] : undefined) ??
+		(federated ? pool[0] : undefined);
+	if (!saved) return used;
+	const others = ways.flatMap((method) => method.fields ?? []);
+	if (used && others.some((path) => !used.fields?.includes(path) && chosen(path))) return undefined;
+	return (
+		used ??
 		// With nothing set it signs in the way that needs nothing
-		(saved
-			? (pool.find(
-					(method) =>
-						method.identity !== MARMOT &&
-						method.id !== OTHER &&
-						canUse(method, held) &&
-						!method.required?.length
-				) ?? pool.find((method) => method.id === OTHER))
-			: undefined)
+		pool.find(
+			(method) =>
+				method.identity !== MARMOT &&
+				method.id !== OTHER &&
+				canUse(method, held) &&
+				!method.required?.length
+		) ??
+		pool.find((method) => method.id === OTHER)
 	);
 }
 
@@ -282,6 +288,12 @@ export function firstWay(offered: SignInMethod[]): SignInMethod | undefined {
 		offered[0]
 	);
 }
+
+/** Whether the ways beside the first are all Marmot's identity. The form then stays the one people know, with those folded below it. */
+export const foldsOthers = (offered: SignInMethod[]): boolean =>
+	offered.length > 1 &&
+	offered[0].identity !== MARMOT &&
+	offered.slice(1).every((method) => method.identity === MARMOT || method.id === AS_SAVED);
 
 /** Switches a config to a way: what only other ways use is taken out, so a source never keeps a secret of a way it does not use. What is taken out goes into put aside, for whoever switches back before saving. Returns the settings that changed. */
 export function switchTo(
@@ -321,11 +333,61 @@ export const missingFor = (method: SignInMethod, config: ConfigObject): string |
 			!isSet(valueAt(config, path)) && !(path === 'token' && isSet(valueAt(config, CONNECTION)))
 	);
 
-/** A trust step's text with its placeholders filled in. What is not known yet stays to be seen, in angle brackets. */
+const inJSON = (value: string) => JSON.stringify(value).slice(1, -1);
+// In an ini file a mark of a comment ends a value and $ and % begin a variable, quoted or not, but JSON can spell them otherwise
+const inINI = (value: string) =>
+	inJSON(value).replace(/[#;$%`]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
+/** Whether text ends inside single or double quotes, and which. */
+function quoteAt(text: string, quotes: string): string {
+	let open = '';
+	for (let i = 0; i < text.length; i++) {
+		if (text[i] === '\\' && open !== "'") i++;
+		else if (open ? text[i] === open : quotes.includes(text[i])) open = open ? '' : text[i];
+	}
+	return open;
+}
+
+/** A value as it has to stand in a block of code after what comes before it there, so that nothing in it ends a string or a command. */
+function escaped(value: string, before: string, language: string | undefined): string {
+	switch (language) {
+		case 'json':
+			return inJSON(value);
+		case 'ini':
+			return quoteAt(before, '"') ? inINI(value) : value;
+		case 'yaml':
+			return quoteAt(before, '"')
+				? inJSON(value)
+				: /^[\w./:@+=-]*[\w/]$/.test(value)
+					? value
+					: JSON.stringify(value);
+		case 'sql': {
+			const quote = quoteAt(before, `'"`);
+			if (quote) return value.replaceAll(quote, quote + quote);
+			return /^[a-z_][a-z0-9_]*$/.test(value) ? value : `"${value.replaceAll('"', '""')}"`;
+		}
+		case 'sh': {
+			const quote = quoteAt(before, `'"`);
+			if (quote === '"') return value.replace(/["\\$`]/g, '\\$&');
+			if (!quote) return /^[\w./:@%+=,-]+$/.test(value) ? value : `'${closes(value)}'`;
+			// A JSON document stands in the quotes
+			const json = quoteAt(before.slice(before.lastIndexOf("'") + 1), '"');
+			return closes(json ? inJSON(value) : value);
+		}
+		default:
+			return value;
+	}
+}
+
+// A single quote in a shell's single quotes ends them, stands by itself and begins them again
+const closes = (value: string) => value.replaceAll("'", `'\\''`);
+
+/** A trust step's text with its placeholders filled in, for a block of code as its language needs them. What is not known yet stays to be seen, in angle brackets. */
 export function fillTrust(
 	text: string,
 	identity: PipelineIdentity | null,
-	config: ConfigObject
+	config: ConfigObject,
+	language?: string
 ): string {
 	const values: Record<string, ConfigValue> = {
 		issuer: identity?.issuer,
@@ -334,11 +396,12 @@ export function fillTrust(
 		subject: identity?.subject,
 		audience: identity?.audience
 	};
-	return text.replace(/\{\{\s*([^}]*?)\s*\}\}/g, (_, name: string) => {
+	return text.replace(/\{\{\s*([^}]*?)\s*\}\}/g, (_, name: string, at: number) => {
 		const value = name.startsWith('config.')
 			? valueAt(config, name.slice('config.'.length))
 			: values[name];
-		if (typeof value === 'string' && value.trim()) return value.trim();
+		if (typeof value === 'string' && value.trim())
+			return escaped(value.trim(), text.slice(0, at), language);
 		return `<${(name.split('.').at(-1) ?? name).replace(/_/g, '-')}>`;
 	});
 }

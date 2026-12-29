@@ -154,4 +154,32 @@ func TestPreviewIdentityShowsWhatToTrust(t *testing.T) {
 	req.ScheduleID = "sched-1"
 	_, got = doPreview(h, req)
 	assert.Equal(t, "pipeline-id:sched-1", got.Subject)
+
+	// Named by name, a pipeline being renamed is trusted under its new name, and without one under the name it has.
+	issuer.byID = false
+	_, got = doPreview(h, req)
+	assert.Equal(t, "pipeline:grafana-prod", got.Subject)
+	req.Name = " "
+	_, got = doPreview(h, req)
+	assert.Equal(t, "pipeline:"+storedSchedule("schedtest-probe").Name, got.Subject)
+}
+
+// A pipeline being renamed signs in under its new name, as its next run will; the source trusts that one or nothing.
+func TestTestConnectionSignsInUnderTheNameBeingSaved(t *testing.T) {
+	plugin.GetLoadState().MarkReady()
+	registerBearerPlugin(t)
+	registerProbePlugin(t)
+	h, _, _ := newTestHandler(t, storedSchedule("schedtest-marmotid"))
+	issuer := &mintingIssuer{}
+	h.SetIdentityIssuer(issuer)
+	for _, name := range []string{"renamed", ""} {
+		rec, resp := doTestConnection(h, TestConnectionRequest{PluginID: "schedtest-marmotid", ScheduleID: "sched-1", Name: name,
+			Config: map[string]interface{}{"host": "https://grafana.example.com", "audience": "marmot"}})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.NotNil(t, resp.Result, rec.Body.String())
+	}
+	require.Len(t, issuer.claims, 2)
+	assert.Equal(t, "renamed", issuer.claims[0].Pipeline)
+	assert.Equal(t, "sched-1", issuer.claims[0].PipelineID)
+	assert.Equal(t, storedSchedule("schedtest-marmotid").Name, issuer.claims[1].Pipeline)
 }

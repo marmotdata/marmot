@@ -45,6 +45,8 @@ type ConnectionTestResult struct {
 	Certificate *UntrustedCertificate `json:"certificate,omitempty"`
 	// LessSafe is set when a new pipeline's test clearly stopped at how the connection is protected and one setting would let it go on with less.
 	LessSafe *LessSafeSetting `json:"less_safe,omitempty"`
+	// IdentityRefused is set when the settings sign in with Marmot's identity and the source does not trust the pipeline.
+	IdentityRefused bool `json:"identity_refused,omitempty"`
 } // @name ConnectionTestResult
 
 // TestConnection runs a plugin's discovery against a validated config and reports what it could see, writing nothing to the catalog. The plugin process is stopped when the timeout passes, so a test never outlives its request.

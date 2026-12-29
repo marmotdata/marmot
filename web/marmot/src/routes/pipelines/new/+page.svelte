@@ -154,6 +154,10 @@
 	let signInId = $state('');
 	let signInMissing = $state('');
 	let identities = $state<string[]>([]);
+	// Whether the steps to have the source trust Marmot are unfolded
+	let stepsOpen = $state(false);
+	// Whether the person has chosen credentials, which nothing found later may change
+	let credentialsChosen = false;
 	let awsStatus = $state<{ available: boolean; sources: string[]; error?: string } | null>(null);
 	// What the link to this page filled in, for the person to check
 	let filledIn = $state<string[]>([]);
@@ -238,12 +242,13 @@
 	}
 
 	async function fetchAwsStatus() {
+		const askedFor = selectedPluginId;
 		try {
 			const res = await fetchApi('/plugins/aws/credentials/status');
 			if (!res.ok) return;
 			awsStatus = await res.json();
-			// Credentials the server already has are the simplest choice, so they start selected, unless the source signs in as Marmot by now
-			if (awsStatus?.available && !config.audience) {
+			// Credentials the server already has are the simplest choice, so they start selected, unless the person has chosen by now
+			if (awsStatus?.available && !credentialsChosen && selectedPluginId === askedFor) {
 				config = {
 					...config,
 					credentials: { ...((config.credentials as ConfigObject) ?? {}), use_default: true }
@@ -287,6 +292,8 @@
 			if (selectedPluginId !== pluginId) return false;
 		}
 		signInId = '';
+		stepsOpen = false;
+		credentialsChosen = false;
 		filledIn = [];
 		fromPaste = false;
 		addressFromLink = false;
@@ -493,6 +500,7 @@
 			delete next[path];
 			fieldErrors = next;
 		}
+		if (path === 'audience' || path.split('.')[0] === 'credentials') credentialsChosen = true;
 		configValidated = false;
 		gate.reset();
 		detectSourceType(selectedPlugin?.config_spec, config);
@@ -550,6 +558,7 @@
 				return;
 			}
 			answer.give(asked, trustedHere.show(res.result, tested, selectedPluginId));
+			if (res.result?.identity_refused) stepsOpen = true;
 		} catch (e) {
 			if (!answer.belongs(asked)) return;
 			if (e instanceof DOMException && e.name === 'TimeoutError')
@@ -651,8 +660,15 @@
 				}
 			);
 			const result = res.result;
-			if (!result?.certificate && !result?.less_safe && !refusedLogin(result)) return false;
+			if (
+				!result?.certificate &&
+				!result?.less_safe &&
+				!result?.identity_refused &&
+				!refusedLogin(result)
+			)
+				return false;
 			answer.give(asked, trustedHere.show(result, cleaned, selectedPluginId));
+			if (result?.identity_refused) stepsOpen = true;
 			bringIntoView(() => found);
 			return true;
 		} catch {
@@ -664,6 +680,11 @@
 				if (!answer.seen) answer.see(asked);
 			}
 		}
+	}
+
+	function showSteps() {
+		stepsOpen = true;
+		goToSetting('sign_in_steps');
 	}
 
 	function goToSetting(path: string) {
@@ -923,6 +944,8 @@
 		checking={checking === 'found'}
 		ontrust={trustCertificate}
 		onlesssafe={acceptLessSafe}
+		provider={selectedPlugin?.name}
+		onsteps={showSteps}
 	/>
 {/snippet}
 
@@ -1175,6 +1198,7 @@
 								{identities}
 								bind:signInId
 								bind:signInMissing
+								bind:stepsOpen
 								pluginName={selectedPlugin.name}
 								pipelineName={name}
 							/>

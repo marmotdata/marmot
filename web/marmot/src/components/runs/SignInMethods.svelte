@@ -28,17 +28,29 @@
 		pipelineName: string;
 		pipelineId?: string;
 		config: ConfigObject;
+		/** Whether the steps to have the source trust Marmot are unfolded. */
+		stepsOpen: boolean;
 		/** The settings of the way chosen. */
 		children: Snippet;
 	}
 
-	let { choice, pluginId, provider, pipelineName, pipelineId, config, children }: Props = $props();
+	let {
+		choice,
+		pluginId,
+		provider,
+		pipelineName,
+		pipelineId,
+		config,
+		stepsOpen = $bindable(),
+		children
+	}: Props = $props();
 
-	const DOCS = 'https://marmotdata.io/docs/Configure/workload-identity';
+	const DOCS = 'https://marmotdata.io/docs/workload-identity';
 
 	function named(method: SignInMethod): { label: string; description: string } {
-		if (method.id === OTHER || method.id === AS_SAVED)
-			return { label: m.signin_other(), description: m.signin_other_hint() };
+		if (method.id === AS_SAVED)
+			return { label: m.signin_saved(), description: m.signin_saved_hint() };
+		if (method.id === OTHER) return { label: m.signin_other(), description: m.signin_other_hint() };
 		const own = {
 			[MARMOT]: { label: m.signin_marmot(), description: m.signin_marmot_hint({ provider }) },
 			[KUBERNETES]: { label: m.signin_cluster(), description: m.signin_cluster_hint() }
@@ -66,6 +78,12 @@
 		};
 	});
 
+	// Unfolds with a way of its own chosen, and stays so for whoever looks around
+	let othersOpen = $state(false);
+	$effect.pre(() => {
+		if (choice.holds) othersOpen = true;
+	});
+
 	let trusts = $derived(
 		[
 			{ label: m.signin_issuer(), value: identity?.issuer },
@@ -76,8 +94,7 @@
 	);
 </script>
 
-<mm-fieldset data-field-path="sign_in">
-	<mm-heading slot="label" level={3} variant="heading-sm">{m.signin_heading()}</mm-heading>
+{#snippet ways()}
 	<mm-radio-group
 		variant="tiles"
 		label={m.signin_heading()}
@@ -90,7 +107,9 @@
 			<mm-radio value={method.id} {description}>{label}</mm-radio>
 		{/each}
 	</mm-radio-group>
+{/snippet}
 
+{#snippet settings()}
 	{@render children()}
 
 	{#if choice.unable && marmot}
@@ -98,7 +117,13 @@
 			<mm-link slot="actions" href={DOCS} external>{m.signin_unable_link()}</mm-link>
 		</mm-callout>
 	{:else if marmot}
-		<mm-disclosure summary={m.signin_trust({ provider })} heading-level={4}>
+		<mm-disclosure
+			summary={m.signin_trust({ provider })}
+			heading-level={4}
+			data-field-path="sign_in_steps"
+			open={stepsOpen}
+			onmm-toggle={(e: CustomEvent<{ open: boolean }>) => (stepsOpen = e.detail.open)}
+		>
 			<div class="mm-stack" style="--mm-gap: var(--space-5)">
 				{#if identity && !identity.subject}
 					<mm-callout tone="info" compact heading={m.signin_subject_later()}></mm-callout>
@@ -115,7 +140,7 @@
 										wrap
 										language={step.language || 'text'}
 										filename={step.filename ?? ''}
-										code={fillTrust(step.code, identity, config)}
+										code={fillTrust(step.code, identity, config, step.language)}
 									></mm-code-sample>
 								{/if}
 							</div>
@@ -128,4 +153,26 @@
 			</div>
 		</mm-disclosure>
 	{/if}
-</mm-fieldset>
+{/snippet}
+
+{#if choice.folds}
+	<div class="mm-stack" style="--mm-gap: var(--space-4)" data-field-path="sign_in">
+		<mm-disclosure
+			summary={m.signin_others()}
+			heading-level={3}
+			open={othersOpen}
+			onmm-toggle={(e: CustomEvent<{ open: boolean }>) => (othersOpen = e.detail.open)}
+		>
+			{@render ways()}
+		</mm-disclosure>
+		{#if choice.holds}
+			{@render settings()}
+		{/if}
+	</div>
+{:else}
+	<mm-fieldset data-field-path="sign_in">
+		<mm-heading slot="label" level={3} variant="heading-sm">{m.signin_heading()}</mm-heading>
+		{@render ways()}
+		{@render settings()}
+	</mm-fieldset>
+{/if}

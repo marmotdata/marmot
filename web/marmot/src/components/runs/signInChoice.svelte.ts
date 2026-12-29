@@ -4,6 +4,7 @@ import {
 	applies,
 	canUse,
 	firstWay,
+	foldsOthers,
 	missingFor,
 	offeredWays,
 	switchTo,
@@ -47,6 +48,9 @@ export class SignInChoice {
 		return offered.length > 1 ? offered : [];
 	});
 	readonly current = $derived(this.offered.find((method) => method.id === this.#form().chosen));
+
+	/** Whether the settings people know stand where they always do, with the other ways folded below them. */
+	readonly folds: boolean = $derived(foldsOthers(this.offered));
 
 	/** To be made as the form's settings appear, as it settles the way they start with. */
 	constructor(form: () => Form) {
@@ -112,11 +116,16 @@ export class SignInChoice {
 		return this.current?.required?.includes(path) ?? false;
 	}
 
+	/** Whether the settings of the way chosen stand under the choice, and not where the plugin has them. */
+	get holds(): boolean {
+		return !!this.current && !(this.folds && this.current === this.offered[0]);
+	}
+
 	/** Whether a setting of the plugin holds what some way signs in with, and so stands under the choice. */
 	places(name: string): boolean {
-		return (
-			this.offered.length > 0 && this.#ways.settings.some((path) => path.split('.')[0] === name)
-		);
+		const has = (path: string) => path.split('.')[0] === name;
+		if (!this.current || !this.#ways.settings.some(has)) return false;
+		return this.holds || !this.current.fields?.some(has);
 	}
 
 	/** Whether the credentials the server found for itself can be used. */

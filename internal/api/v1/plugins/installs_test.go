@@ -152,3 +152,20 @@ func TestCompiledInPluginIsInstalledAndCannotBeRemoved(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, rec.Code)
 	assert.Contains(t, rec.Body.String(), "compiled into Marmot")
 }
+
+// A community plugin that was not approved to sign in with Marmot's identity cannot, so the list does not offer it.
+func TestListPluginsOffersMarmotsIdentityOnlyWhereItWasApproved(t *testing.T) {
+	t.Setenv(plugin.PluginsDirEnvVar, t.TempDir())
+	_, h := newManager(t, install.Options{CacheDir: t.TempDir()})
+	for id, allowed := range map[string][]pluginsdk.Capability{"acme/approved": {pluginsdk.CapabilityWorkloadIdentity}, "acme/not-approved": nil} {
+		meta := pluginsdk.Meta{ID: id, SignIn: []pluginsdk.SignInMethod{{ID: "marmot", Identity: pluginsdk.SignInIdentityMarmot}, {ID: "token"}}}
+		source := plugin.NewCommunitySource(plugin.Binary{}, meta, plugin.CommunityOptions{Permissions: pluginsdk.Permissions{Capabilities: allowed}})
+		plugin.GetRegistry().Replace(meta, source)
+		t.Cleanup(func() { plugin.GetRegistry().RemoveCommunity(id) })
+	}
+
+	list := listFrom(t, h)
+	assert.Len(t, list["acme/approved"].SignIn, 2)
+	require.Len(t, list["acme/not-approved"].SignIn, 1)
+	assert.Equal(t, "token", list["acme/not-approved"].SignIn[0].ID)
+}

@@ -93,7 +93,8 @@ func (h *Handler) withTestIdentity(ctx context.Context, testedAs *runs.Schedule,
 }
 
 // IdentityPreviewRequest is a pipeline as the add or edit form holds it.
-// ScheduleID names a saved pipeline; Name is a new pipeline's name.
+// ScheduleID names a saved pipeline; Name is the name the pipeline will
+// have, and without it a saved pipeline is shown under the name it has.
 type IdentityPreviewRequest struct {
 	PluginID   string                 `json:"plugin_id"`
 	Config     map[string]interface{} `json:"config"`
@@ -141,7 +142,10 @@ func (h *Handler) previewIdentity(w http.ResponseWriter, r *http.Request) {
 			common.RespondError(w, http.StatusInternalServerError, "Failed to get schedule")
 			return
 		}
-		name, id = existing.Name, existing.ID
+		id = existing.ID
+		if name == "" {
+			name = existing.Name
+		}
 	}
 	common.RespondJSON(w, http.StatusOK, h.pipelineIdentity(req.PluginID, name, id, req.Config))
 }

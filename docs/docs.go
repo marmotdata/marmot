@@ -29230,6 +29230,10 @@ const docTemplate = `{
                 "error": {
                     "type": "string"
                 },
+                "identity_refused": {
+                    "description": "IdentityRefused is set when the settings sign in with Marmot's identity and the source does not trust the pipeline.",
+                    "type": "boolean"
+                },
                 "less_safe": {
                     "description": "LessSafe is set when a new pipeline's test clearly stopped at how the connection is protected and one setting would let it go on with less.",
                     "allOf": [
@@ -31943,6 +31947,10 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "identity_refused": {
+                    "description": "IdentityRefused is true when the run signed in with Marmot's identity and failed because the source does not trust the pipeline.",
+                    "type": "boolean"
                 },
                 "lineage_created": {
                     "type": "integer"

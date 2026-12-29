@@ -126,6 +126,16 @@ func (s *CommunitySource) Meta() pluginsdk.Meta {
 	return s.meta
 }
 
+// OfferedSignIn returns the ways to sign in that work with what the plugin was approved for: Marmot's identity is refused to a plugin without the capability.
+func (s *CommunitySource) OfferedSignIn() []pluginsdk.SignInMethod {
+	if s.opts.Permissions.HasCapability(pluginsdk.CapabilityWorkloadIdentity) {
+		return s.meta.SignIn
+	}
+	return slices.DeleteFunc(slices.Clone(s.meta.SignIn), func(m pluginsdk.SignInMethod) bool {
+		return m.Identity == pluginsdk.SignInIdentityMarmot
+	})
+}
+
 // CheckBinary hashes the plugin binary on disk again and refuses one that is no longer the binary approved, so a run is refused before anything starts rather than trusting a file something else could change. Every launch checks it once more as it copies the binary into memory.
 func (s *CommunitySource) CheckBinary() error {
 	f, err := os.Open(s.binary.Path)
