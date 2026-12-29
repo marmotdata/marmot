@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -30,8 +31,9 @@ type engine struct {
 	c      *client
 	config *Config
 	origin string
-	// open remembers which projects may be read.
-	open map[string]bool
+	// open remembers which projects may be read, and refused which Asana did not let the token look up.
+	open    map[string]bool
+	refused int
 }
 
 func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, origin string) (*engine, error) {
@@ -69,6 +71,7 @@ func (e *engine) Plan(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 	if _, err := pluginsdk.CheckToolRequest(ToolSpecs(), req, false); err != nil {
 		return nil, err
 	}
+	defer e.warnRefused()
 	p, err := e.prepare(ctx, req)
 	if err != nil {
 		return nil, err
@@ -94,6 +97,7 @@ func (e *engine) Execute(ctx context.Context, req pluginsdk.ToolRequest) (*plugi
 	if err != nil {
 		return nil, err
 	}
+	defer e.warnRefused()
 	if spec.ReadOnly() {
 		return e.read(ctx, req)
 	}
@@ -163,7 +167,10 @@ func (e *engine) mayRead(ctx context.Context, projectID string) (bool, error) {
 		return open, nil
 	}
 	open, err := e.openProject(ctx, projectID)
-	if s := statusOf(err); s == http.StatusNotFound || s == http.StatusForbidden {
+	if absent(err) {
+		if statusOf(err) == http.StatusForbidden {
+			e.refused++
+		}
 		open, err = false, nil
 	}
 	if err != nil {
@@ -173,14 +180,41 @@ func (e *engine) mayRead(ctx context.Context, projectID string) (bool, error) {
 	return open, nil
 }
 
+// warnRefused logs that Asana refused to say who may see any of the projects asked about, which a missing scope does to all of them.
+func (e *engine) warnRefused() {
+	if e.refused > 0 && e.refused == len(e.open) {
+		log.Warn().Int("projects", e.refused).Msg("Asana did not let the token read who may see any project a tool asked about, so nothing in them is read. The token needs projects:read and teams:read, and full permissions for private projects")
+	}
+}
+
+// absent reports whether Asana did not give something: it is not there, or the token may not read it.
+func absent(err error) bool {
+	s := statusOf(err)
+	return s == http.StatusNotFound || s == http.StatusForbidden
+}
+
 func (e *engine) openProject(ctx context.Context, id string) (bool, error) {
-	var p project
-	if err := e.c.get(ctx, "/projects/"+url.PathEscape(id), url.Values{"opt_fields": {"privacy_setting,team.name"}}, &p); err != nil {
+	var p struct {
+		project
+		Workspace *named `json:"workspace"`
+	}
+	if err := e.c.get(ctx, "/projects/"+url.PathEscape(id), url.Values{"opt_fields": {"privacy_setting,team.name,workspace.name"}}, &p); err != nil {
 		return false, err
+	}
+	if len(e.config.Workspaces) > 0 && (p.Workspace == nil || !slices.Contains(e.config.Workspaces, p.Workspace.GID)) {
+		return false, nil
+	}
+	if len(e.config.Teams) > 0 && (p.Team == nil || !e.config.names(team{GID: p.Team.GID, Name: p.Team.Name})) {
+		return false, nil
 	}
 	if p.Team != nil {
 		var t team
-		if err := e.c.get(ctx, "/teams/"+url.PathEscape(p.Team.GID), url.Values{"opt_fields": {teamFields}}, &t); err != nil {
+		err := e.c.get(ctx, "/teams/"+url.PathEscape(p.Team.GID), url.Values{"opt_fields": {teamFields}}, &t)
+		if absent(err) && p.PrivacySetting == "public_to_workspace" {
+			// The whole workspace may see the project, whatever its team, so a team the token may not read is not needed to tell.
+			return true, nil
+		}
+		if err != nil {
 			return false, err
 		}
 		if !e.config.openTeam(t) {
@@ -188,7 +222,7 @@ func (e *engine) openProject(ctx context.Context, id string) (bool, error) {
 		}
 		p.forTeam, p.teamGID = e.config.openToTeam(t), t.GID
 	}
-	return mayCatalogue(ctx, e.c, &p)
+	return mayCatalogue(ctx, e.c, &p.project)
 }
 
 func notFound(kind, id string) error { return fmt.Errorf("%s %s: %w", kind, id, ErrNotFound) }
@@ -205,7 +239,7 @@ func (e *engine) task(ctx context.Context, id string) (*task, error) {
 			break
 		}
 		if above, err = e.readTask(ctx, above.Parent.GID); err != nil {
-			if statusOf(err) == 0 && !errors.Is(err, ErrNotFound) {
+			if !errors.Is(err, ErrNotFound) {
 				return nil, err
 			}
 			return nil, notFound("task", id)
@@ -219,7 +253,7 @@ func (e *engine) task(ctx context.Context, id string) (*task, error) {
 
 func (e *engine) readTask(ctx context.Context, id string) (*task, error) {
 	var t task
-	if err := e.c.get(ctx, "/tasks/"+url.PathEscape(id), url.Values{"opt_fields": {toolTaskFields}}, &t); err != nil && statusOf(err) != http.StatusNotFound {
+	if err := e.c.get(ctx, "/tasks/"+url.PathEscape(id), url.Values{"opt_fields": {toolTaskFields}}, &t); err != nil && !absent(err) {
 		return nil, err
 	}
 	if t.GID == "" {
@@ -283,7 +317,7 @@ type sectionState struct {
 // section reads a section and its project. One in a project that may not be read is not found.
 func (e *engine) section(ctx context.Context, id string) (*sectionState, error) {
 	var s sectionState
-	if err := e.c.get(ctx, "/sections/"+url.PathEscape(id), url.Values{"opt_fields": {"name,project.name"}}, &s); err != nil && statusOf(err) != http.StatusNotFound {
+	if err := e.c.get(ctx, "/sections/"+url.PathEscape(id), url.Values{"opt_fields": {"name,project.name"}}, &s); err != nil && !absent(err) {
 		return nil, err
 	}
 	if s.GID == "" || s.Project == nil {

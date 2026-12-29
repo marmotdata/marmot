@@ -39,7 +39,18 @@ func TestToolsAnswerForAPrivateProjectAsForNone(t *testing.T) {
 			f.teams["1001"][1]["visibility"] = "request_to_join"
 			f.projects["3002"]["privacy_setting"] = "private_to_team"
 		},
-		"a team that cannot be read":    func(f *fake) { f.fail["/teams/2002"] = http.StatusForbidden },
+		"for a team that cannot be read": func(f *fake) {
+			f.projects["3002"]["privacy_setting"] = "private_to_team"
+			f.fail["/teams/2002"] = http.StatusForbidden
+		},
+		"private, its members not to be read": func(f *fake) {
+			f.projects["3002"]["privacy_setting"] = "private"
+			f.fail["/memberships"] = http.StatusForbidden
+		},
+		"a task and section that are refused": func(f *fake) {
+			f.projects["3002"]["privacy_setting"] = "private"
+			f.fail["/tasks/9003"], f.fail["/sections/4003"] = http.StatusForbidden, http.StatusForbidden
+		},
 		"a project that cannot be read": func(f *fake) { f.fail["/projects/3002"] = http.StatusForbidden },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -67,6 +78,7 @@ func TestToolsAnswerForAPrivateProjectAsForNone(t *testing.T) {
 				assert.NotContains(t, err.Error(), "3002", tool)
 			}
 
+			delete(f.fail, "/tasks/9003")
 			_, err := readTool(f, toolConfig("3002"), toolGetTask, map[string]any{"task_id": "9003"})
 			assert.NoError(t, err, "tools.projects names its project")
 		})
@@ -104,4 +116,53 @@ func TestATeamsProjectsAndSubtasksAreStillRead(t *testing.T) {
 	_, err = readTool(f, none, toolGetTask, map[string]any{"task_id": "9003"})
 	require.Error(t, err, "who may see it could not be told")
 	assert.NotContains(t, err.Error(), "launch")
+}
+
+func TestAProjectOpenToTheWorkspaceNeedsNoTeam(t *testing.T) {
+	for _, code := range []int{http.StatusForbidden, http.StatusNotFound} {
+		f := newFake(t)
+		f.fail["/teams/2002"] = code
+		out, err := readTool(f, pluginsdk.RawConfig{"token": testToken}, toolGetTask, map[string]any{"task_id": "9003"})
+		require.NoError(t, err)
+		assert.Contains(t, out, "launch copy")
+	}
+}
+
+func TestToolsKeepToTheWorkspacesAndTeamsNamed(t *testing.T) {
+	f := newFake(t)
+	f.tasks["9100"] = map[string]any{"gid": "9100", "name": "Plant roses", "memberships": []any{map[string]any{"project": ref("3004", "project", "Garden")}}}
+	acme := pluginsdk.RawConfig{"token": testToken, "workspaces": []any{"1001"}}
+	_, err := readTool(f, acme, toolGetTask, map[string]any{"task_id": "9001"})
+	require.NoError(t, err)
+	_, err = readTool(f, pluginsdk.RawConfig{"token": testToken}, toolGetTask, map[string]any{"task_id": "9100"})
+	require.NoError(t, err)
+	_, absent := readTool(f, acme, toolGetTask, map[string]any{"task_id": "9999"})
+	_, outside := readTool(f, acme, toolGetTask, map[string]any{"task_id": "9100"})
+	sameRefusal(t, outside, absent, "9100", "9999")
+
+	data := pluginsdk.RawConfig{"token": testToken, "teams": []any{"Data Platform"}}
+	_, err = readTool(f, data, toolGetTask, map[string]any{"task_id": "9001"})
+	require.NoError(t, err)
+	for _, id := range []string{"9003", "9100"} {
+		_, outside = readTool(f, data, toolGetTask, map[string]any{"task_id": id})
+		sameRefusal(t, outside, absent, id, "9999")
+	}
+}
+
+func TestAParentThatFailsIsAnError(t *testing.T) {
+	for _, code := range []int{http.StatusInternalServerError, http.StatusUnauthorized} {
+		f := newFake(t)
+		f.tasks["9004"] = map[string]any{"gid": "9004", "name": "A subtask", "memberships": []any{}, "parent": ref("9001", "task", "x")}
+		f.fail["/tasks/9001"] = code
+		_, err := readTool(f, pluginsdk.RawConfig{"token": testToken}, toolGetTask, map[string]any{"task_id": "9004"})
+		require.Error(t, err)
+		assert.NotEqual(t, codes.NotFound, status.Code(err), "Asana did not say that nothing is there")
+	}
+}
+
+func TestARefusalNamesThePermissionsThatMayBeMissing(t *testing.T) {
+	_, err := readTool(newFake(t), pluginsdk.RawConfig{"token": testToken}, toolGetTask, map[string]any{"task_id": "9999"})
+	for _, scope := range []string{"tasks:read", "projects:read", "teams:read", "full permissions"} {
+		assert.ErrorContains(t, err, scope)
+	}
 }

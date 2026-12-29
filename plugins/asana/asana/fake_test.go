@@ -82,7 +82,7 @@ func newFake(t *testing.T) *fake {
 	cfEstimate := map[string]any{"gid": "6002", "resource_type": "custom_field", "name": "Estimate", "privacy_setting": "public_with_guests", "resource_subtype": "number", "description": ""}
 	f.projects = map[string]map[string]any{
 		"3001": {
-			"gid": "3001", "privacy_setting": "public_to_workspace", "resource_type": "project", "name": "Warehouse migration", "notes": "Move the warehouse to the new cluster.\nSee the runbook.",
+			"gid": "3001", "workspace": ref("1001", "workspace", "Acme"), "privacy_setting": "public_to_workspace", "resource_type": "project", "name": "Warehouse migration", "notes": "Move the warehouse to the new cluster.\nSee the runbook.",
 			"archived": false, "permalink_url": "https://app.asana.com/0/3001/list", "created_at": "2026-01-05T10:00:00.000Z", "modified_at": "2026-12-19T10:00:00.000Z",
 			"start_on": "2026-01-10", "due_on": "2027-03-31", "owner": ada, "team": dataTeam,
 			"current_status_update": map[string]any{"gid": "7001", "resource_type": "status_update", "resource_subtype": "project_status_update", "title": "Week 50: on track"},
@@ -93,18 +93,18 @@ func newFake(t *testing.T) *fake {
 			},
 		},
 		"3002": {
-			"gid": "3002", "privacy_setting": "public_to_workspace", "resource_type": "project", "name": "Campaign Q1", "notes": "", "archived": false,
+			"gid": "3002", "workspace": ref("1001", "workspace", "Acme"), "privacy_setting": "public_to_workspace", "resource_type": "project", "name": "Campaign Q1", "notes": "", "archived": false,
 			"permalink_url": "https://app.asana.com/0/3002/list", "created_at": "2026-02-01T10:00:00.000Z", "modified_at": "2026-12-01T10:00:00.000Z",
 			"start_on": nil, "due_on": nil, "owner": nil, "team": ref("2002", "team", "Marketing"),
 			"current_status_update": nil, "created_from_template": nil, "custom_field_settings": []any{},
 		},
 		"3003": {
-			"gid": "3003", "privacy_setting": "public_to_workspace", "resource_type": "project", "name": "Old pipeline", "notes": "", "archived": true,
+			"gid": "3003", "workspace": ref("1001", "workspace", "Acme"), "privacy_setting": "public_to_workspace", "resource_type": "project", "name": "Old pipeline", "notes": "", "archived": true,
 			"permalink_url": "https://app.asana.com/0/3003/list", "created_at": "2024-02-01T10:00:00.000Z", "modified_at": "2025-01-01T10:00:00.000Z",
 			"owner": grace, "team": dataTeam, "current_status_update": nil, "created_from_template": nil, "custom_field_settings": []any{},
 		},
 		"3004": {
-			"gid": "3004", "privacy_setting": "public_to_workspace", "resource_type": "project", "name": "Garden", "notes": "", "archived": false,
+			"gid": "3004", "workspace": ref("1002", "workspace", "Side projects"), "privacy_setting": "public_to_workspace", "resource_type": "project", "name": "Garden", "notes": "", "archived": false,
 			"permalink_url": "https://app.asana.com/0/3004/list", "created_at": "2025-02-01T10:00:00.000Z", "modified_at": "2025-03-01T10:00:00.000Z",
 			"owner": grace, "team": nil, "current_status_update": nil, "created_from_template": nil, "custom_field_settings": []any{},
 		},
