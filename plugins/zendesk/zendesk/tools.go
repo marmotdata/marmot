@@ -163,7 +163,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolSearchArticles,
 			Version:     1,
 			Title:       "Search help center articles",
-			Description: "Returns the help center articles matching a query, best match first: title, link, section, labels and the matching snippet. Article text is written by people.",
+			Description: "Returns the help center articles matching a query, best match first: title, link, section, labels and the matching snippet. Something may be missing: articles limited to some readers, or for which Zendesk does not say who may read them, are left out without a word. Article text is written by people.",
 			Targets:     []pluginsdk.TargetKind{kindArticle},
 			Params: []pluginsdk.ToolParam{
 				{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 200},

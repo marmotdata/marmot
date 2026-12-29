@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -373,16 +374,21 @@ const maxSearchPages = 5
 const (
 	searchPage = 100
 	// maxLookups bounds how many articles a search reads one by one because it was not told who may read them.
-	maxLookups    = 100
-	stoppedEarly  = "The search stopped early, so there may be more. Make the query narrower to see it."
-	readersUntold = "Something may be missing, because Zendesk did not send who may read the articles found (user_segment_id), so they could not be checked."
+	maxLookups   = 100
+	stoppedEarly = "The search stopped early, so there may be more. Make the query narrower to see it."
 )
 
 // searchArticles returns up to limit published articles that everyone who opens the help center may read, and what to warn of.
 func (e *engine) searchArticles(ctx context.Context, query string, limit int) ([]searchHit, []string, error) {
 	var hits []searchHit
 	var warnings []string
-	lookups, untold := 0, false
+	lookups, untold := 0, 0
+	defer func() {
+		if untold > 0 {
+			// The answer does not say so, since that would tell of a match that is left out.
+			log.Warn().Int("articles", untold).Msg("A search left out articles, because Zendesk did not send who may read them (user_segment_id)")
+		}
+	}()
 	for page := 1; page <= maxSearchPages; page++ {
 		q := url.Values{"query": {query}, "per_page": {strconv.Itoa(searchPage)}}
 		if page > 1 {
@@ -398,7 +404,7 @@ func (e *engine) searchArticles(ctx context.Context, query string, limit int) ([
 			if r.Draft {
 				continue
 			}
-			if r.untold() && !untold {
+			if r.untold() {
 				if lookups++; lookups > maxLookups {
 					return hits, append(warnings, stoppedEarly), nil
 				}
@@ -406,9 +412,8 @@ func (e *engine) searchArticles(ctx context.Context, query string, limit int) ([
 				if err != nil {
 					return nil, nil, err
 				}
-				// Where the article itself does not say either, asking about the others would not help.
-				if untold = a.untold(); untold {
-					warnings = append(warnings, readersUntold)
+				if a.untold() {
+					untold++
 				}
 				r.audience = a
 			}

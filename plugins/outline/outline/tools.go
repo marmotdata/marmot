@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -66,7 +67,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name: toolSearchDocuments, Version: 1, Title: "Search documents",
-			Description: "Searches the published documents the key can read with Outline's own search, and returns each match's title, link and a snippet of the text around the match.",
+			Description: "Searches the published documents the key can read with Outline's own search, and returns each match's title, link and a snippet of the text around the match. Something may be missing: documents in private collections, or in ones the key may not look up, are left out without a word.",
 			Targets:     []pluginsdk.TargetKind{kindDocument},
 			Params: []pluginsdk.ToolParam{
 				{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 1000},
@@ -633,8 +634,11 @@ func (e *engine) hits(ctx context.Context, body map[string]any, collectionID str
 		}
 		if readable == nil {
 			all, err := list[collection](ctx, e.client, "collections.list", nil)
-			if err != nil {
-				return false, searchRefused(err, "collections.list", "reading who may see the matches")
+			if statusOf(err) == http.StatusForbidden {
+				// The answer does not say so, since that would tell of a match that is left out.
+				log.Warn().Msg("A search left out documents, because Outline refused to list the collections and so to tell who may see them. The API key needs the read scope, or collections.list among its scopes")
+			} else if err != nil {
+				return false, fmt.Errorf("reading who may see the matches: %w", err)
 			}
 			readable = map[string]bool{}
 			for i := range all {
@@ -648,7 +652,10 @@ func (e *engine) hits(ctx context.Context, body map[string]any, collectionID str
 		var found []hit
 		body["limit"], body["offset"] = searchPage, page*searchPage
 		if err := e.client.call(ctx, "documents.search", body, &found); err != nil {
-			return nil, false, searchRefused(err, "documents.search", "searching")
+			if statusOf(err) == http.StatusForbidden {
+				return nil, false, status.Error(codes.PermissionDenied, "searching: Outline refused it. The connection may lack a permission: it needs an API key with the read scope, or with documents.search among its scopes")
+			}
+			return nil, false, fmt.Errorf("searching: %w", err)
 		}
 		for _, h := range found {
 			if h.Document.draft() {
@@ -670,14 +677,6 @@ func (e *engine) hits(ctx context.Context, body map[string]any, collectionID str
 		}
 	}
 	return out, true, nil
-}
-
-// searchRefused names the permission when Outline refuses a method the search needs.
-func searchRefused(err error, method, doing string) error {
-	if statusOf(err) == http.StatusForbidden {
-		return status.Errorf(codes.PermissionDenied, "%s: Outline refused it. The connection may lack a permission: it needs an API key with the read scope, or with %s among its scopes", doing, method)
-	}
-	return fmt.Errorf("%s: %w", doing, err)
 }
 
 func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {

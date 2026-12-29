@@ -160,15 +160,24 @@ func TestSearchSaysThatItStoppedEarly(t *testing.T) {
 }
 
 func TestASearchOutlineRefusesNamesThePermission(t *testing.T) {
-	for _, method := range []string{"documents.search", "collections.list"} {
-		f := newFake(t)
-		f.on("documents.search", []any{map[string]any{"context": "x", "document": doc(docOther, "Q1w2E3r4T5", "Old notes", "", otherColl, "", true)}})
-		f.handle(method, func(map[string]any) (int, any) {
-			return 403, map[string]any{"ok": false, "error": "authorization_error", "message": "Authorization error"}
-		})
-		_, err := f.source().ExecuteTool(t.Context(), f.config(nil), toolReq(toolSearchDocuments, map[string]any{"query": "x"}))
-		assert.Equal(t, codes.PermissionDenied, code(err))
-		assert.ErrorContains(t, err, "The connection may lack a permission: it needs an API key with the read scope, or with "+method)
-		assert.NotContains(t, err.Error(), "Old notes")
+	refused := func(map[string]any) (int, any) {
+		return 403, map[string]any{"ok": false, "error": "authorization_error", "message": "Authorization error"}
 	}
+	f := newFake(t)
+	search := func() (*pluginsdk.ToolResult, error) {
+		return f.source().ExecuteTool(t.Context(), f.config(nil), toolReq(toolSearchDocuments, map[string]any{"query": "x"}))
+	}
+	f.on("documents.search", []any{map[string]any{"context": "x", "document": doc(docOther, "Q1w2E3r4T5", "Old notes", "", otherColl, "", true)}})
+	f.handle("collections.list", refused)
+	unchecked, err := search()
+	require.NoError(t, err)
+	f.on("documents.search", []any{})
+	none, err := search()
+	require.NoError(t, err)
+	assert.Equal(t, none, unchecked, "a match that cannot be checked is answered as no match")
+
+	f.handle("documents.search", refused)
+	_, err = search()
+	assert.Equal(t, codes.PermissionDenied, code(err))
+	assert.ErrorContains(t, err, "The connection may lack a permission: it needs an API key with the read scope, or with documents.search")
 }

@@ -164,9 +164,19 @@ func TestSearchLooksUpCardsSentWithoutTheirShareStatus(t *testing.T) {
 	assert.Empty(t, res.Warnings)
 
 	delete(f.cards[c1], "shareStatus")
-	delete(f.cards[c2], "shareStatus")
 	res = search()
-	assert.Contains(t, string(res.Output), `"matches":[]`)
+	assert.Contains(t, string(res.Output), c2, "the others are still looked up")
+	assert.NotContains(t, string(res.Output), c1)
+	delete(f.cards[c2], "shareStatus")
+	untold := search()
+	assert.Contains(t, string(untold.Output), `"matches":[]`)
+	for range maxLookups {
+		f.found = append(f.found, bare(c1))
+	}
+	f.found = f.found[:maxLookups+1]
+	res = search()
 	require.Len(t, res.Warnings, 1)
-	assert.Contains(t, res.Warnings[0], "shareStatus")
+	assert.Contains(t, res.Warnings[0], "stopped early")
+	f.found = []map[string]any{}
+	assert.Equal(t, search(), untold, "a match that cannot be checked is answered as no match")
 }

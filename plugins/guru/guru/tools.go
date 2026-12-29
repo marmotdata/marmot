@@ -53,7 +53,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name: toolSearchCards, Version: 1, Title: "Search cards",
-			Description: "Searches the cards of the collections that tools may read with Guru's own search, and returns each match's title, collection, verification state, link and the start of its text.",
+			Description: "Searches the cards of the collections that tools may read with Guru's own search, and returns each match's title, collection, verification state, link and the start of its text. Something may be missing: private cards, and cards Guru does not say who can see, are left out without a word.",
 			Targets:     []pluginsdk.TargetKind{kindCard},
 			Params: []pluginsdk.ToolParam{
 				{Name: "query", Description: "Words to search for", Type: pluginsdk.ParamString, Required: true, MaxLength: 512},
@@ -409,7 +409,7 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		})
 	}
 	var warnings []string
-	lookups, untold := 0, false
+	lookups, untold := 0, 0
 	u := e.client.endpoint("/search/query", q)
 	for page := 1; int64(len(matches)) < limit; page++ {
 		var cards []card
@@ -426,7 +426,7 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 			if c.Archived || !idPattern.MatchString(c.ID) || c.Collection == nil || !slices.Contains(e.config.Tools.Collections, c.Collection.ID) || (only != "" && c.Collection.ID != only) {
 				continue
 			}
-			if c.ShareStatus == "" && !untold {
+			if c.ShareStatus == "" {
 				if lookups++; lookups > maxLookups {
 					stopped = true
 					break
@@ -434,9 +434,8 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 				if c.ShareStatus, err = e.shareStatus(ctx, c.ID); err != nil {
 					return nil, err
 				}
-				// Where the card itself does not say either, asking about the others would not help.
-				if untold = c.ShareStatus == ""; untold {
-					warnings = append(warnings, "Something may be missing, because Guru did not send who can see the cards found (shareStatus), so they could not be checked.")
+				if c.ShareStatus == "" {
+					untold++
 				}
 			}
 			if c.shared() {
@@ -458,6 +457,10 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 			break
 		}
 		u = next
+	}
+	if untold > 0 {
+		// The answer does not say so, since that would tell of a match that is left out.
+		log.Warn().Int("cards", untold).Msg("A search left out cards, because Guru did not send who can see them (shareStatus)")
 	}
 	return &pluginsdk.ToolResult{
 		Target: "search", TargetKind: kindCard,

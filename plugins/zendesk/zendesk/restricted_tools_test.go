@@ -170,11 +170,22 @@ func TestSearchLooksUpArticlesSentWithoutTheirReaders(t *testing.T) {
 	assert.Len(t, f.calls(http.MethodGet, "/api/v2/help_center/articles/1"), 1)
 
 	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/1", Body: map[string]any{"article": bare(1, "Open one")}})
-	res = search()
-	assert.Contains(t, string(res.Output), `"articles":[]`)
-	require.Len(t, res.Warnings, 1)
-	assert.Contains(t, res.Warnings[0], "user_segment_id")
-	assert.Len(t, f.calls(http.MethodGet, "/api/v2/help_center/articles/2"), 1, "the others are not asked for when the first does not say either")
+	untold := search()
+	assert.Contains(t, string(untold.Output), `"articles":[]`)
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/search", Body: map[string]any{"results": []any{}}})
+	assert.Equal(t, search(), untold, "a match that cannot be checked is answered as no match")
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/1", Body: map[string]any{"article": bare(1, "Untold")}})
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/4", Body: map[string]any{"article": helpCenterArticle(4, 21, "Told", false)}})
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/search", Body: map[string]any{"results": []any{bare(1, "Untold"), bare(4, "Told")}}})
+	assert.Contains(t, string(search().Output), "Told", "the others are still looked up")
+	assert.NotContains(t, string(search().Output), "Untold")
+
+	many := []any{}
+	for range maxLookups + 1 {
+		many = append(many, bare(1, "Untold"))
+	}
+	f.override(route{Method: http.MethodGet, Path: "/api/v2/help_center/articles/search", Body: map[string]any{"results": many}})
+	assert.Equal(t, []string{stoppedEarly}, search().Warnings)
 }
 
 func TestSearchSaysThatItStoppedEarly(t *testing.T) {
