@@ -339,7 +339,10 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 			h := tc.hit(r)
 			if quote := tc.quote(ctx, r); quote != "" {
 				// The description is the title of an issue, so it stays, in short
-				h.Snippet = strings.TrimSpace(truncate(h.Snippet, maxQuotedTitle) + " " + quote)
+				if h.Snippet != "" {
+					quote = named(truncate(h.Snippet, maxQuotedTitle)) + " " + quote
+				}
+				h.Snippet = quote
 			}
 			out.Results = append(out.Results, h)
 		}
