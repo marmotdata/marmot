@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package plugintools takes the tools of pipelines' plugins through Marmots of its own: switching one on, a change that takes two people or one who types a name, a plan that went stale, pausing everything, a plugin too old for chat and MCP, and two servers on one database when the one that runs the tools is killed. The records are checked with `marmot ingest verify-audit-log` at the end. TestContainer does the shortest way through on the Docker image with its default storage, and TestKubernetes takes a real plugin's tools and events through a cluster.
+// Package plugintools takes the tools of pipelines' plugins through Marmots of its own: switching one on, a change that takes two people or one who types a name, a plan that went stale, pausing everything, a plugin too old for chat and MCP, and two servers on one database when the one that runs the tools is killed. The records are checked with `marmot ingest verify-audit-log` at the end. TestContainer does the shortest way through on the Docker image with its default storage, and TestKubernetes takes a real plugin's tools and events through a cluster. TestIdentity has a pipeline sign in to a Grafana with Marmot's own identity.
 //
 // It starts its own servers because a pause and the number of admins hold for a whole Marmot, which other suites share.
 package plugintools
@@ -34,6 +34,7 @@ func TestMain(m *testing.M) {
 	_ = os.Remove(kubeconfig.Name())
 	fx.Down()
 	k3s.Down()
+	graf.Down()
 	os.Exit(code)
 }
 

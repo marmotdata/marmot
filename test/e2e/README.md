@@ -36,7 +36,8 @@ default models and where sensitive data may go and puts both back, so no other s
 whole Marmot, and kills the one that runs the tools. It then runs a tool in the Docker image, which it builds from this
 checkout. Set `E2E_MARMOT_IMAGE` to test an image you already have. It also changes workloads in a k3s of its own through
 the kubernetes plugin, with the access that `charts/marmot-kubernetes-tools` gives, so it needs `helm`. It never reads your
-kubeconfig.
+kubeconfig. `TestIdentity` has a Grafana of its own trust the keys of a Marmot it starts, and makes every read in chat, over
+MCP and from an agent; its containers have no network but each other.
 
 `chat` (gate) takes the Slack app from linking an account to an undone change. It starts a Marmot of its own, because the
 way to the fake Slack is in the process's environment. It needs Linux, where a Go program reads `SSL_CERT_FILE`.

@@ -185,7 +185,7 @@ type said struct {
 	failed bool
 }
 
-// mcp calls one of Marmot's MCP tools as the person c is signed in as.
+// mcp calls one of Marmot's MCP tools as the person c is signed in as, or with its API key.
 func mcp(t *testing.T, c *harness.Client, tool string, args map[string]any) said {
 	t.Helper()
 	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}})
@@ -198,7 +198,11 @@ func mcp(t *testing.T, c *harness.Client, tool string, args map[string]any) said
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	req.Header.Set("Authorization", "Bearer "+c.Token)
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	} else {
+		req.Header.Set("X-API-Key", c.T.APIKey)
+	}
 	resp, err := (&http.Client{Timeout: time.Minute}).Do(req)
 	if err != nil {
 		t.Fatalf("MCP %s: %v", tool, err)
