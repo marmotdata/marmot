@@ -103,6 +103,16 @@ func ParseSort(v string) (Sort, bool) {
 	return "", false
 }
 
+// Part is what of its answer a listing gives. The results come from an index where the counts read every match, so whoever shows them can ask for one and then the other.
+type Part string
+
+const (
+	// PartResults leaves out the total and the facets.
+	PartResults Part = "results"
+	// PartCounts leaves out the results.
+	PartCounts Part = "counts"
+)
+
 // Filter represents search filter options
 type Filter struct {
 	Query      string       `json:"query" validate:"omitempty,max=256"` // Optional query for full-text search
@@ -114,6 +124,8 @@ type Filter struct {
 	Sort       Sort         `json:"sort,omitempty"`
 	Limit      int          `json:"limit" validate:"omitempty,gte=1,lte=100"`
 	Offset     int          `json:"offset" validate:"omitempty,gte=0"`
+	// Part has no effect on a search with words, whose results and counts come from the same matches.
+	Part Part `json:"part,omitempty" validate:"omitempty,oneof=results counts"`
 
 	// Viewer is who the search is for, set by the caller and never from the request. Without one, results leave out every type that needs a permission.
 	Viewer auth.Principal `json:"-" validate:"-"`

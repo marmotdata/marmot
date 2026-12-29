@@ -1,6 +1,7 @@
 package search
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -134,8 +135,14 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 		}
 	}
 
-	results, err := r.page(ctx, filter, parsedQuery)
-	if err == nil && slices.Contains(filter.Types, ResultTypeAsset) {
+	var results []*Result
+	listing := classifyQuery(parsedQuery.GetFreeText()) == queryTypeEmpty
+	if listing && filter.Part == PartCounts {
+		results = []*Result{}
+	} else {
+		results, err = r.page(ctx, filter, parsedQuery)
+	}
+	if err == nil && !listing && slices.Contains(filter.Types, ResultTypeAsset) {
 		// A page that is full without documents only needs their number, which is not worth waiting for
 		places := r.placesFor(parsedQuery.GetFreeText(), filter)
 		began := time.Now()
@@ -160,6 +167,10 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 		return nil, 0, nil, AllDocuments, err
 	}
 
+	if listing && filter.Part == PartResults {
+		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), true)
+		return results, 0, nil, AllDocuments, nil
+	}
 	facets, total, err := r.buildFacetsParallel(ctx, parsedQuery.GetFreeText(), filter, parsedQuery)
 	if err != nil {
 		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
@@ -633,7 +644,7 @@ func (r *PostgresRepository) buildFilterClauses(filter Filter, parsedQuery *quer
 	if len(filter.Owners) > 0 {
 		paramCount++
 		whereClauses = append(whereClauses, ownerFilterCondition(paramCount))
-		params = append(params, filter.Owners)
+		params = append(params, ownerIDs(filter.Owners))
 	}
 
 	// Add structured query conditions from the query package
@@ -755,92 +766,106 @@ func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuer
 		return r.buildWindowFacets(ctx, searchQuery, filter, parsedQuery)
 	}
 
-	facets := emptyFacets()
-
-	baseWhere, baseParams := r.buildListingFacetWhereClause(filter)
-
+	if len(filter.Owners) > 0 {
+		// What someone owns is little enough to be kept while it is counted
+		listed, params := r.listedSQL(filter)
+		return r.countMatches(ctx, "SELECT type, entity_id, asset_type, providers, tags "+listed, ownersOfMatches, params)
+	}
+	filtered := len(filter.AssetTypes)+len(filter.Providers)+len(filter.Tags) > 0
 	// Owners take as long as all the other counts together, so they are counted beside them
 	owned := make(chan []OwnerFacetValue, 1)
 	go func() {
 		owners := []OwnerFacetValue{}
 		defer func() { owned <- owners }()
 		defer fault.Caught(nil, "Counting the owners of a search failed")
-		owners = r.ownerFacets(ctx, baseWhere, baseParams)
+		owners = r.ownerFacets(ctx, filter, filtered)
 	}()
-
-	// For unfiltered empty queries, use cached facets from summary_counts
-	// This avoids expensive GROUP BY and UNNEST queries on the full table
-	if len(filter.AssetTypes) == 0 && len(filter.Providers) == 0 && len(filter.Tags) == 0 && len(filter.Owners) == 0 {
-		facets, total, err := r.buildCachedFacets(ctx, filter)
-		if err != nil {
-			return facets, total, err
-		}
-		// The cache counts every type the viewer may see, so it answers only when the search is for all of them; otherwise the counts are computed
-		if namesEveryType(filter.Types, facets.Types) {
-			facets.Owners = <-owned
-			return facets, total, nil
-		}
+	count := r.buildCachedFacets
+	if filtered {
+		count = r.countListed
 	}
-
-	// For listing queries with filters, compute facets (filtered queries are fast)
-	// Type and asset_type facets (single query, no unnest)
-	typeQuery := fmt.Sprintf(`
-		SELECT type, asset_type, COUNT(*) as cnt
-		FROM search_index
-		%s
-		GROUP BY type, asset_type
-	`, baseWhere)
-
-	rows, err := r.db.Query(ctx, typeQuery, baseParams...)
+	facets, total, err := count(ctx, filter)
+	owners := <-owned
 	if err != nil {
-		return nil, 0, fmt.Errorf("querying type facets: %w", err)
+		return nil, 0, err
 	}
-	defer rows.Close()
-
-	total := 0
-	assetTypeCounts := make(map[string]int)
-
-	for rows.Next() {
-		var t string
-		var assetType *string
-		var count int
-		if err := rows.Scan(&t, &assetType, &count); err != nil {
-			return nil, 0, fmt.Errorf("scanning type facet: %w", err)
-		}
-		facets.Types[ResultType(t)] += count
-		total += count
-		if assetType != nil && t == "asset" {
-			assetTypeCounts[*assetType] += count
-		}
-	}
-	if rows.Err() != nil {
-		return nil, 0, rows.Err()
-	}
-
-	// Convert asset type counts to sorted slice
-	for at, count := range assetTypeCounts {
-		facets.AssetTypes = append(facets.AssetTypes, FacetValue{Value: at, Count: count})
-	}
-	sortFacetValues(facets.AssetTypes)
-	if len(facets.AssetTypes) > maxFacetResults {
-		facets.AssetTypes = facets.AssetTypes[:maxFacetResults]
-	}
-
-	defer func() { facets.Owners = <-owned }()
-
-	// Provider and tag facets (with unnest, but no search filter so faster)
-	if err := r.computeArrayFacets(ctx, baseWhere, baseParams, facets); err != nil {
-		// Non-fatal: return partial facets
-		return facets, total, nil
-	}
-
+	facets.Owners = owners
 	return facets, total, nil
+}
+
+// countListed counts every row that a listing with filters holds, in all and by kind, type, provider and tag.
+func (r *PostgresRepository) countListed(ctx context.Context, filter Filter) (*Facets, int, error) {
+	facets := emptyFacets()
+	listed, params := r.listedSQL(filter)
+	rows, err := r.db.Query(ctx, "SELECT type, COALESCE(asset_type, ''), providers, COUNT(*) "+listed+" GROUP BY 1, 2, 3", params...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("counting by type and provider: %w", err)
+	}
+	var kind, assetType string
+	var providers []string
+	var n, total int
+	assetTypes, byProvider := map[string]int{}, map[string]int{}
+	if _, err := pgx.ForEachRow(rows, []any{&kind, &assetType, &providers, &n}, func() error {
+		facets.Types[ResultType(kind)] += n
+		total += n
+		if kind != string(ResultTypeAsset) {
+			return nil
+		}
+		if assetType != "" {
+			assetTypes[assetType] += n
+		}
+		for _, p := range providers {
+			byProvider[p] += n
+		}
+		return nil
+	}); err != nil {
+		return nil, 0, fmt.Errorf("reading the counts by type and provider: %w", err)
+	}
+	tags, err := r.countTags(ctx, listed, params)
+	if err != nil {
+		// The rest is worth having without them
+		log.Warn().Err(err).Msg("Failed to count the tags of a listing")
+	}
+	facets.AssetTypes, facets.Providers, facets.Tags = mostFirst(assetTypes), mostFirst(byProvider), mostFirst(tags)
+	return facets, total, nil
+}
+
+// countTags counts the rows of search_index with each tag, from the FROM and WHERE of a query.
+func (r *PostgresRepository) countTags(ctx context.Context, listed string, params []any) (map[string]int, error) {
+	rows, err := r.db.Query(ctx, "SELECT tag, COUNT(*) FROM (SELECT tags "+listed+") listed, LATERAL (SELECT DISTINCT t AS tag FROM unnest(tags) t WHERE t <> '') once GROUP BY tag", params...)
+	if err != nil {
+		return nil, fmt.Errorf("counting by tag: %w", err)
+	}
+	counts := map[string]int{}
+	var tag string
+	var n int
+	if _, err := pgx.ForEachRow(rows, []any{&tag, &n}, func() error { counts[tag] = n; return nil }); err != nil {
+		return nil, fmt.Errorf("reading the counts by tag: %w", err)
+	}
+	return counts, nil
+}
+
+// mostFirst gives the maxFacetResults values with the highest counts, those with the same count by name.
+func mostFirst(counts map[string]int) []FacetValue {
+	values := make([]FacetValue, 0, len(counts))
+	for value, n := range counts {
+		if n > 0 {
+			values = append(values, FacetValue{Value: value, Count: n})
+		}
+	}
+	slices.SortFunc(values, func(a, b FacetValue) int { return cmp.Or(b.Count-a.Count, strings.Compare(a.Value, b.Value)) })
+	return values[:min(len(values), maxFacetResults)]
 }
 
 // buildWindowFacets counts the first structuredResultWindow rows that match a search's text and filters, all in one query so that the rows are found once.
 func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery string, filter Filter, parsedQuery *query.Query) (*Facets, int, error) {
-	facets := emptyFacets()
 	matches, params := r.windowSQL("type, entity_id, asset_type, providers, tags", searchQuery, filter, parsedQuery)
+	return r.countMatches(ctx, matches, "SELECT owner_id, owner_kind, MAX(owner_name), COUNT(*) FROM matches JOIN ("+entityOwnersSQL("ARRAY(SELECT entity_id FROM matches)")+") o ON o.entity_type = matches.type AND o.entity_id = matches.entity_id GROUP BY 1, 2", params)
+}
+
+// countMatches counts the rows of a query in all and by each facet, reading them once. Owners is the query for those of its rows, which go by the name of matches, as an id, a kind, a name and a count.
+func (r *PostgresRepository) countMatches(ctx context.Context, matches, owners string, params []any) (*Facets, int, error) {
+	facets := emptyFacets()
 	batch := r.sendSteady(ctx, fmt.Sprintf(`
 		WITH matches AS (%s)
 		SELECT 'kind', type, COUNT(*), '', '' FROM matches GROUP BY type
@@ -851,10 +876,8 @@ func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery 
 		UNION ALL
 		SELECT 'tag', t, COUNT(*), '', '' FROM matches, LATERAL (SELECT DISTINCT tag FROM unnest(tags) tag WHERE tag <> '') once(t) GROUP BY t
 		UNION ALL
-		SELECT 'owner', o.owner_id, COUNT(*), o.owner_kind, MAX(o.owner_name)
-		FROM matches JOIN (%s) o ON o.entity_type = matches.type AND o.entity_id = matches.entity_id
-		GROUP BY o.owner_id, o.owner_kind
-		ORDER BY 3 DESC, 5 ASC, 2 ASC`, matches, entityOwnersSQL("ARRAY(SELECT entity_id FROM matches)")), params, 0)
+		SELECT 'owner', o.owner_id, o.n, o.owner_kind, o.owner_name FROM (%s) o(owner_id, owner_kind, owner_name, n)
+		ORDER BY 3 DESC, 5 ASC, 2 ASC`, matches, owners), params, 0)
 	defer func() { _ = batch.Close() }()
 	rows, err := batch.Query()
 	if err != nil {
@@ -893,17 +916,17 @@ func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery 
 	return facets, total, nil
 }
 
-// ownerFacets counts results per owner for the owner facet of a listing. It is best effort: on failure the facet is left empty.
-func (r *PostgresRepository) ownerFacets(ctx context.Context, whereSQL string, params []interface{}) []OwnerFacetValue {
+// ownerFacets counts the assets, terms and products of each owner in a listing without a text, which filters may narrow. It is best effort: on failure the facet is left empty.
+func (r *PostgresRepository) ownerFacets(ctx context.Context, filter Filter, filtered bool) []OwnerFacetValue {
 	owners := []OwnerFacetValue{}
-	q := fmt.Sprintf(`
-		SELECT o.owner_id, o.owner_kind, MAX(o.owner_name), COUNT(*) AS cnt
-		FROM (SELECT type, entity_id FROM search_index %s) si
-		JOIN (%s) o ON o.entity_type = si.type AND o.entity_id = si.entity_id
-		GROUP BY o.owner_id, o.owner_kind
-		ORDER BY cnt DESC, 3 ASC
-		LIMIT %d`, whereSQL, entityOwnersSQL(""), maxFacetResults)
-	rows, err := r.db.Query(ctx, q, params...)
+	sql, params := ownersOfAll(filter)
+	with := ""
+	if filtered {
+		var listed string
+		listed, params = r.listedSQL(filter)
+		with, sql = "WITH matches AS (SELECT type, entity_id "+listed+") ", ownersOfMatches
+	}
+	rows, err := r.db.Query(ctx, with+fmt.Sprintf("SELECT * FROM (%s) o(owner_id, owner_kind, owner_name, n) ORDER BY n DESC, owner_name, owner_id LIMIT %d", sql, maxFacetResults), params...)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to compute owner facets")
 		return owners
@@ -920,19 +943,8 @@ func (r *PostgresRepository) ownerFacets(ctx context.Context, whereSQL string, p
 	return owners
 }
 
-// sortFacetValues sorts facet values by count descending
-func sortFacetValues(fv []FacetValue) {
-	for i := 0; i < len(fv); i++ {
-		for j := i + 1; j < len(fv); j++ {
-			if fv[j].Count > fv[i].Count {
-				fv[i], fv[j] = fv[j], fv[i]
-			}
-		}
-	}
-}
-
-// buildListingFacetWhereClause builds WHERE clause for listing facets (no search text)
-func (r *PostgresRepository) buildListingFacetWhereClause(filter Filter) (string, []interface{}) {
+// listedSQL is the FROM and WHERE of every row that a listing without a text holds.
+func (r *PostgresRepository) listedSQL(filter Filter) (string, []any) {
 	whereClauses, params, paramCount := visibleClauses(filter, nil, 0)
 
 	if len(filter.AssetTypes) > 0 {
@@ -956,80 +968,13 @@ func (r *PostgresRepository) buildListingFacetWhereClause(filter Filter) (string
 	if len(filter.Owners) > 0 {
 		paramCount++
 		whereClauses = append(whereClauses, ownerFilterCondition(paramCount))
-		params = append(params, filter.Owners)
+		params = append(params, ownerIDs(filter.Owners))
 	}
 
 	if fold, folded := foldClause(filter.fold, params); fold != "" {
 		whereClauses, params = append(whereClauses, fold), folded
 	}
-	return "WHERE " + strings.Join(whereClauses, " AND "), params
-}
-
-// computeArrayFacets computes provider and tag facets
-func (r *PostgresRepository) computeArrayFacets(ctx context.Context, baseWhere string, baseParams []interface{}, facets *Facets) error {
-	// Provider facets
-	providerQuery := fmt.Sprintf(`
-		SELECT p, COUNT(*) as cnt
-		FROM (
-			SELECT unnest(providers) as p
-			FROM search_index
-			%s
-			AND type = 'asset' AND providers IS NOT NULL
-		) sub
-		GROUP BY p
-		ORDER BY cnt DESC
-		LIMIT %d
-	`, baseWhere, maxFacetResults)
-
-	rows, err := r.db.Query(ctx, providerQuery, baseParams...)
-	if err != nil {
-		return fmt.Errorf("querying provider facets: %w", err)
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var val string
-		var count int
-		if err := rows.Scan(&val, &count); err != nil {
-			return fmt.Errorf("scanning provider facet: %w", err)
-		}
-		facets.Providers = append(facets.Providers, FacetValue{Value: val, Count: count})
-	}
-	if rows.Err() != nil {
-		return rows.Err()
-	}
-
-	// Tag facets
-	tagQuery := fmt.Sprintf(`
-		SELECT t, COUNT(*) as cnt
-		FROM (
-			SELECT unnest(tags) as t
-			FROM search_index
-			%s
-			AND tags IS NOT NULL AND array_length(tags, 1) > 0
-		) sub
-		WHERE t <> ''
-		GROUP BY t
-		ORDER BY cnt DESC
-		LIMIT %d
-	`, baseWhere, maxFacetResults)
-
-	rows2, err := r.db.Query(ctx, tagQuery, baseParams...)
-	if err != nil {
-		return fmt.Errorf("querying tag facets: %w", err)
-	}
-	defer rows2.Close()
-
-	for rows2.Next() {
-		var val string
-		var count int
-		if err := rows2.Scan(&val, &count); err != nil {
-			return fmt.Errorf("scanning tag facet: %w", err)
-		}
-		facets.Tags = append(facets.Tags, FacetValue{Value: val, Count: count})
-	}
-
-	return rows2.Err()
+	return "FROM search_index WHERE " + strings.Join(whereClauses, " AND "), params
 }
 
 // GetMetadata fetches full metadata for a set of results by type and IDs.
@@ -1241,112 +1186,54 @@ func emptyFacets() *Facets {
 	}
 }
 
-// namesEveryType reports whether a type filter covers every type counted.
-func namesEveryType(filter []ResultType, indexed map[ResultType]int) bool {
-	named := make(map[ResultType]bool, len(filter))
-	for _, t := range filter {
-		named[t] = true
-	}
-	for t, n := range indexed {
-		if n > 0 && !named[t] {
-			return false
-		}
-	}
-	return true
-}
-
-// buildCachedFacets reads pre-computed facet counts from summary_counts table.
-// This is used for empty/browse queries where computing facets on-the-fly is expensive.
-// The summary_counts table is maintained by triggers on the source tables.
+// buildCachedFacets reads the counts of a listing without a filter from summary_counts, which triggers on the source tables keep. The table holds the tags of assets only, so those of the other kinds are counted when some kind is not asked for.
 func (r *PostgresRepository) buildCachedFacets(ctx context.Context, filter Filter) (*Facets, int, error) {
-	facets := &Facets{
-		Types:      make(map[ResultType]int),
-		AssetTypes: []FacetValue{},
-		Providers:  []FacetValue{},
-		Tags:       []FacetValue{},
-		Owners:     []OwnerFacetValue{},
-	}
-
+	facets := emptyFacets()
 	// The cache counts every asset, so what the search leaves out is taken off again.
 	hidden, err := r.hiddenAssetCounts(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
-
-	rows, err := r.db.Query(ctx, `
-		SELECT dimension, key, count
-		FROM summary_counts
-		WHERE count > 0 AND NOT (dimension = 'tag' AND key = '')
-		ORDER BY
-			CASE dimension
-				WHEN 'entity_type' THEN 1
-				WHEN 'type' THEN 2
-				WHEN 'provider' THEN 3
-				WHEN 'tag' THEN 4
-			END,
-			count DESC, key ASC
-	`)
+	rows, err := r.db.Query(ctx, `SELECT dimension, key, count FROM summary_counts WHERE count > 0 AND NOT (dimension = 'tag' AND key = '')`)
 	if err != nil {
 		return nil, 0, fmt.Errorf("querying cached facets: %w", err)
 	}
-	defer rows.Close()
-
-	visible := map[ResultType]bool{}
-	for _, t := range VisibleTypes(filter.Viewer) {
-		visible[t] = true
-	}
-	total := 0
-
-	for rows.Next() {
-		var dimension, key string
-		var count int
-		if err := rows.Scan(&dimension, &key, &count); err != nil {
-			return nil, 0, fmt.Errorf("scanning cached facet: %w", err)
-		}
+	visible := VisibleTypes(filter.Viewer)
+	total, every := 0, true
+	kept := map[string]map[string]int{"type": {}, "provider": {}, "tag": {}}
+	var dimension, key string
+	var count int
+	if _, err := pgx.ForEachRow(rows, []any{&dimension, &key, &count}, func() error {
 		if count -= hidden[asset.CountKey{Dimension: dimension, Key: key}]; count <= 0 {
-			continue
+			return nil
 		}
-
-		switch dimension {
-		case "entity_type":
-			// A type the viewer may not see is left out altogether, so that not even its count shows
-			if !visible[ResultType(key)] {
-				continue
+		switch {
+		case dimension != "entity_type":
+			if counts := kept[dimension]; counts != nil && slices.Contains(filter.Types, ResultTypeAsset) {
+				counts[key] = count
 			}
+		case slices.Contains(filter.Types, ResultType(key)):
 			facets.Types[ResultType(key)] = count
 			total += count
-		case "type":
-			// Asset types for the AssetTypes facet (table, dashboard, etc.)
-			facets.AssetTypes = append(facets.AssetTypes, FacetValue{Value: key, Count: count})
-		case "provider":
-			// Providers for the Providers facet
-			facets.Providers = append(facets.Providers, FacetValue{Value: key, Count: count})
-		case "tag":
-			facets.Tags = append(facets.Tags, FacetValue{Value: key, Count: count})
+		case slices.Contains(visible, ResultType(key)):
+			// A type the viewer may not see is left out altogether, so that not even its count shows
+			every = false
+		}
+		return nil
+	}); err != nil {
+		return nil, 0, fmt.Errorf("reading cached facets: %w", err)
+	}
+	if !every {
+		others := slices.DeleteFunc(slices.Clone(filter.Types), func(t ResultType) bool { return t == ResultTypeAsset })
+		tags, err := r.countTags(ctx, "FROM search_index WHERE type = ANY($1)", []any{resultTypesToStrings(others)})
+		if err != nil {
+			return nil, 0, err
+		}
+		for tag, n := range tags {
+			kept["tag"][tag] += n
 		}
 	}
-
-	if rows.Err() != nil {
-		return nil, 0, rows.Err()
-	}
-
-	// Taking hidden assets off can leave a count below the one after it
-	if len(hidden) > 0 {
-		for _, values := range [][]FacetValue{facets.AssetTypes, facets.Providers, facets.Tags} {
-			slices.SortStableFunc(values, func(a, b FacetValue) int { return b.Count - a.Count })
-		}
-	}
-	// Limit facet slices to maxFacetResults
-	if len(facets.AssetTypes) > maxFacetResults {
-		facets.AssetTypes = facets.AssetTypes[:maxFacetResults]
-	}
-	if len(facets.Providers) > maxFacetResults {
-		facets.Providers = facets.Providers[:maxFacetResults]
-	}
-	if len(facets.Tags) > maxFacetResults {
-		facets.Tags = facets.Tags[:maxFacetResults]
-	}
-
+	facets.AssetTypes, facets.Providers, facets.Tags = mostFirst(kept["type"]), mostFirst(kept["provider"]), mostFirst(kept["tag"])
 	return facets, total, nil
 }
 

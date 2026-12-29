@@ -143,7 +143,10 @@
 	let currentPage = $state(1);
 	let barValue = $state('');
 	let results = $state<SearchResult[]>([]);
-	let total = $state(0);
+	/** How many match, unknown while they are counted. */
+	let total = $state<number | undefined>(0);
+	/** Whether the counts beside the list are still on their way. */
+	let counting = $state(false);
 	/** Whether a document with the words searched for may be missing, as not all were looked at. */
 	let unread = $state<SearchResponse['documents_searched']>();
 	let facets = $state<Facets>({
@@ -162,6 +165,8 @@
 
 	let lastSearch: string | null = null;
 	let request = 0;
+	/** The filters that the counts shown are of. */
+	let countedFor = '';
 	let typingTimer: ReturnType<typeof setTimeout> | undefined;
 	let draftTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -260,14 +265,55 @@
 		});
 	});
 
+	function showCounts(data: SearchResponse, of: string) {
+		total = data.total ?? 0;
+		facets = {
+			types: data.facets?.types ?? {},
+			asset_types: data.facets?.asset_types ?? [],
+			providers: data.facets?.providers ?? [],
+			tags: data.facets?.tags ?? [],
+			owners: data.facets?.owners ?? []
+		};
+		countedFor = of;
+	}
+
+	/** Counts what the filters match, after the page is asked for. Without an answer the page stands and its counts stay out. */
+	async function fetchCounts(id: number, of: string) {
+		const params = searchParams(filters, 0, 1);
+		params.append('part', 'counts');
+		try {
+			const response = await fetchApi(`/search?${params}`);
+			if (response.ok && id === request) showCounts(await response.json(), of);
+		} catch (e) {
+			console.error('Error counting results:', e);
+		} finally {
+			if (id === request) counting = false;
+		}
+	}
+
 	async function fetchResults() {
 		const id = ++request;
 		loading = true;
 		error = null;
+		const params = searchParams(filters, (currentPage - 1) * PAGE_SIZE, PAGE_SIZE);
+		const of = JSON.stringify(filters);
+		// Counting what a filter matches in a large catalog takes far longer than its first page. Another page or order of the same matches has the counts already
+		const countsApart =
+			!filters.q &&
+			filters.types.length +
+				filters.providers.length +
+				filters.tags.length +
+				filters.owners.length >
+				0;
+		if (countsApart) params.append('part', 'results');
+		counting = countsApart && of !== countedFor;
+		if (counting) {
+			total = undefined;
+			countedFor = '';
+			fetchCounts(id, of);
+		}
 		try {
-			const response = await fetchApi(
-				`/search?${searchParams(filters, (currentPage - 1) * PAGE_SIZE, PAGE_SIZE)}`
-			);
+			const response = await fetchApi(`/search?${params}`);
 			if (id !== request) return;
 			if (!response.ok) {
 				const data = await response.json().catch(() => ({}));
@@ -277,15 +323,8 @@
 			const data: SearchResponse = await response.json();
 			if (id !== request) return;
 			results = data.results ?? [];
-			total = data.total ?? 0;
 			unread = data.documents_searched;
-			facets = {
-				types: data.facets?.types ?? {},
-				asset_types: data.facets?.asset_types ?? [],
-				providers: data.facets?.providers ?? [],
-				tags: data.facets?.tags ?? [],
-				owners: data.facets?.owners ?? []
-			};
+			if (!countsApart) showCounts(data, of);
 		} catch (e) {
 			if (id !== request) return;
 			error = { status: 0, message: e instanceof Error ? e.message : m.discover_error_unknown() };
@@ -521,30 +560,33 @@
 		})
 	);
 
+	/** A count as it is shown beside a filter, where one of other filters is left out until the new one is there. */
+	const shown = (count: number) => (total === undefined ? undefined : count);
+
 	let kindOptions = $derived<MmFacetOption[]>([
 		{
 			value: 'asset',
 			label: m.discover_facet_assets(),
 			icon: 'database',
-			count: facets.types.asset ?? 0
+			count: shown(facets.types.asset ?? 0)
 		},
 		{
 			value: 'data_product',
 			label: m.discover_facet_products(),
 			icon: 'package-2',
-			count: facets.types.data_product ?? 0
+			count: shown(facets.types.data_product ?? 0)
 		},
 		{
 			value: 'glossary',
 			label: m.discover_facet_terms(),
 			icon: 'menu-book',
-			count: facets.types.glossary ?? 0
+			count: shown(facets.types.glossary ?? 0)
 		},
 		{
 			value: 'team',
 			label: m.discover_facet_teams(),
 			icon: 'groups',
-			count: facets.types.team ?? 0
+			count: shown(facets.types.team ?? 0)
 		},
 		// Kinds an edition added show only once something of theirs matches, so a catalogue without any is not offered an empty filter
 		...addedSearchKinds()
@@ -553,7 +595,7 @@
 				value: k.value,
 				label: k.pluralLabel(),
 				icon: k.icon,
-				count: facets.types[k.value] ?? 0
+				count: shown(facets.types[k.value] ?? 0)
 			}))
 	]);
 	let typeOptions = $derived<MmFacetOption[]>(
@@ -562,7 +604,7 @@
 			value: f.value,
 			label: typeLabel(f.value),
 			icon: kindOfType(f.value, $knowledgeKinds)?.icon ?? typeIcon(f.value),
-			count: f.count
+			count: shown(f.count)
 		}))
 	);
 	let providerOptions = $derived<MmFacetOption[]>(
@@ -572,11 +614,11 @@
 			...(hasProviderMark(f.value)
 				? { provider: f.value.toLowerCase() }
 				: { icon: PROVIDER_ICON_FALLBACK }),
-			count: f.count
+			count: shown(f.count)
 		}))
 	);
 	let tagOptions = $derived<MmFacetOption[]>(
-		facets.tags.map((f) => ({ value: f.value, label: f.value, count: f.count }))
+		facets.tags.map((f) => ({ value: f.value, label: f.value, count: shown(f.count) }))
 	);
 	// Owners already picked stay listed even when the counts no longer return them, so they can be cleared.
 	let ownerOptions = $derived<MmFacetOption[]>([
@@ -584,7 +626,7 @@
 			value: f.value,
 			label: f.label || f.value,
 			icon: f.kind === 'team' ? 'groups' : 'person',
-			count: f.count
+			count: shown(f.count)
 		})),
 		...filters.owners
 			.filter((id) => !facets.owners.some((f) => f.value === id))
@@ -611,21 +653,21 @@
 				label={m.common_type()}
 				options={typeOptions}
 				value={filters.types}
-				collapsed={loaded && typeOptions.length === 0}
+				collapsed={loaded && !counting && typeOptions.length === 0}
 			></mm-facet>
 			<mm-facet
 				name="provider"
 				label={m.discover_field_provider()}
 				options={providerOptions}
 				value={filters.providers}
-				collapsed={loaded && providerOptions.length === 0}
+				collapsed={loaded && !counting && providerOptions.length === 0}
 			></mm-facet>
 			<mm-facet
 				name="tags"
 				label={m.common_tags()}
 				options={tagOptions}
 				value={filters.tags}
-				collapsed={loaded && tagOptions.length === 0}
+				collapsed={loaded && !counting && tagOptions.length === 0}
 			></mm-facet>
 		{/if}
 		<mm-facet
@@ -787,7 +829,11 @@
 				{:else}
 					<div class="mm-cluster mm-cluster--between">
 						<mm-text variant="dense" tone="secondary" role="status">
-							{loaded ? m.discover_results_count({ count: total }) : ''}
+							{#if loaded && counting}
+								<mm-skeleton loading shape="text" count={1} style="width: 6rem"></mm-skeleton>
+							{:else}
+								{loaded && total !== undefined ? m.discover_results_count({ count: total }) : ''}
+							{/if}
 						</mm-text>
 						<mm-select
 							label={m.discover_sort_label()}
@@ -845,9 +891,10 @@
 							{/each}
 						</mm-list>
 					</mm-skeleton>
-					{#if total > PAGE_SIZE}
+					{#if total === undefined ? currentPage > 1 || results.length === PAGE_SIZE : total > PAGE_SIZE}
 						<mm-pagination
 							{total}
+							has-next={results.length === PAGE_SIZE}
 							page-size={PAGE_SIZE}
 							page={currentPage}
 							label={m.discover_pagination_label()}

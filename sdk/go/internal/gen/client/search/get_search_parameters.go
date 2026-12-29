@@ -86,6 +86,11 @@ type GetSearchParams struct {
 	// Comma-separated user or team IDs; matches assets, glossary terms and data products they own
 	Owner *string
 
+	// Part.
+	//
+	// Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both
+	Part *string
+
 	// Providers.
 	//
 	// Comma-separated providers to filter assets by
@@ -231,6 +236,17 @@ func (o *GetSearchParams) SetOwner(owner *string) {
 	o.Owner = owner
 }
 
+// WithPart adds the part to the get search params.
+func (o *GetSearchParams) WithPart(part *string) *GetSearchParams {
+	o.SetPart(part)
+	return o
+}
+
+// SetPart adds the part to the get search params.
+func (o *GetSearchParams) SetPart(part *string) {
+	o.Part = part
+}
+
 // WithProviders adds the providers to the get search params.
 func (o *GetSearchParams) WithProviders(providers *string) *GetSearchParams {
 	o.SetProviders(providers)
@@ -356,6 +372,23 @@ func (o *GetSearchParams) WriteToRequest(r runtime.ClientRequest, reg strfmt.Reg
 		if qOwner != "" {
 
 			if err := r.SetQueryParam("owner", qOwner); err != nil {
+				return err
+			}
+		}
+	}
+
+	if o.Part != nil {
+
+		// query param part
+		var qrPart string
+
+		if o.Part != nil {
+			qrPart = *o.Part
+		}
+		qPart := qrPart
+		if qPart != "" {
+
+			if err := r.SetQueryParam("part", qPart); err != nil {
 				return err
 			}
 		}

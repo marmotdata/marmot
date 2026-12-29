@@ -60,6 +60,12 @@ class SearchApi:
         sort: Annotated[StrictStr | None, Field(description="Result order")] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
+        part: Annotated[
+            StrictStr | None,
+            Field(
+                description="Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -90,6 +96,8 @@ class SearchApi:
         :type limit: int
         :param offset: Offset
         :type offset: int
+        :param part: Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both
+        :type part: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -122,6 +130,7 @@ class SearchApi:
             sort=sort,
             limit=limit,
             offset=offset,
+            part=part,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -168,6 +177,12 @@ class SearchApi:
         sort: Annotated[StrictStr | None, Field(description="Result order")] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
+        part: Annotated[
+            StrictStr | None,
+            Field(
+                description="Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -198,6 +213,8 @@ class SearchApi:
         :type limit: int
         :param offset: Offset
         :type offset: int
+        :param part: Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both
+        :type part: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -230,6 +247,7 @@ class SearchApi:
             sort=sort,
             limit=limit,
             offset=offset,
+            part=part,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -276,6 +294,12 @@ class SearchApi:
         sort: Annotated[StrictStr | None, Field(description="Result order")] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
+        part: Annotated[
+            StrictStr | None,
+            Field(
+                description="Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -306,6 +330,8 @@ class SearchApi:
         :type limit: int
         :param offset: Offset
         :type offset: int
+        :param part: Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both
+        :type part: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -338,6 +364,7 @@ class SearchApi:
             sort=sort,
             limit=limit,
             offset=offset,
+            part=part,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -380,6 +407,12 @@ class SearchApi:
         sort: Annotated[StrictStr | None, Field(description="Result order")] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
+        part: Annotated[
+            StrictStr | None,
+            Field(
+                description="Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -404,6 +437,7 @@ class SearchApi:
                 sort=sort,
                 limit=limit,
                 offset=offset,
+                part=part,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -440,6 +474,12 @@ class SearchApi:
         sort: Annotated[StrictStr | None, Field(description="Result order")] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
+        part: Annotated[
+            StrictStr | None,
+            Field(
+                description="Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -464,6 +504,7 @@ class SearchApi:
                 sort=sort,
                 limit=limit,
                 offset=offset,
+                part=part,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -500,6 +541,12 @@ class SearchApi:
         sort: Annotated[StrictStr | None, Field(description="Result order")] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
+        part: Annotated[
+            StrictStr | None,
+            Field(
+                description="Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -524,6 +571,7 @@ class SearchApi:
                 sort=sort,
                 limit=limit,
                 offset=offset,
+                part=part,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -543,6 +591,7 @@ class SearchApi:
         sort,
         limit,
         offset,
+        part,
         _request_auth,
         _content_type,
         _headers,
@@ -590,6 +639,9 @@ class SearchApi:
 
         if offset is not None:
             _query_params.append(("offset", offset))
+
+        if part is not None:
+            _query_params.append(("part", part))
 
         # process the header parameters
         # process the form parameters

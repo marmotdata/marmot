@@ -23,6 +23,7 @@ import (
 // @Param sort query string false "Result order" Enums(relevance, popular, updated, name) default(relevance)
 // @Param limit query int false "Limit" default(20)
 // @Param offset query int false "Offset" default(0)
+// @Param part query string false "Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both" Enums(results, counts)
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 200 {object} search.Response
@@ -104,7 +105,14 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	part := search.Part(queryValues.Get("part"))
+	if part != "" && part != search.PartResults && part != search.PartCounts {
+		common.RespondError(w, http.StatusBadRequest, "part must be results or counts")
+		return
+	}
+
 	filter := search.Filter{
+		Part:       part,
 		Query:      query,
 		Types:      types,
 		AssetTypes: assetTypes,

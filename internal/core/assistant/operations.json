@@ -3163,6 +3163,12 @@
         "in": "query",
         "type": "integer",
         "description": "Offset"
+      },
+      {
+        "name": "part",
+        "in": "query",
+        "type": "string",
+        "description": "Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
       }
     ]
   },

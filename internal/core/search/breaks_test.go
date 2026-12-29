@@ -44,8 +44,9 @@ func TestCountingPartitionsThatPanicsLeavesTheResults(t *testing.T) {
 }
 
 func TestCountingOwnersThatPanicsLeavesTheSearchWhole(t *testing.T) {
-	repo := breakingRepository(t, "GROUP BY o.owner_id")
+	repo := breakingRepository(t, "JOIN asset_owners o")
 	facets, _, err := repo.buildFacetsParallel(t.Context(), "", Filter{Types: []ResultType{ResultTypeAsset}, Tags: []string{"pii"}}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []OwnerFacetValue{}, facets.Owners)
+	assert.Panics(t, func() { repo.ownerFacets(t.Context(), Filter{Types: []ResultType{ResultTypeAsset}}, true) }, "the words are those of the statement that counts owners")
 }

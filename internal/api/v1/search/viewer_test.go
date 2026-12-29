@@ -58,3 +58,18 @@ func TestAVisitorDoesNotFindWhoCreatedAnAsset(t *testing.T) {
 	assert.Contains(t, visitor, `"type":"Table"`)
 	assert.NotContains(t, visitor, `"ada"`)
 }
+
+func TestAListingIsAskedForInParts(t *testing.T) {
+	svc := &recordingSearch{}
+	h := &Handler{searchService: svc}
+	for query, code := range map[string]int{"": http.StatusOK, "part=results": http.StatusOK, "part=counts": http.StatusOK, "part=owners": http.StatusBadRequest} {
+		svc.got = search.Filter{}
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/search?"+query, nil)
+		rec := httptest.NewRecorder()
+		h.search(rec, req)
+		assert.Equal(t, code, rec.Code, query)
+		if code == http.StatusOK {
+			assert.Equal(t, search.Part(req.URL.Query().Get("part")), svc.got.Part)
+		}
+	}
+}

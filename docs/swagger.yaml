@@ -25553,6 +25553,15 @@ paths:
         in: query
         name: offset
         type: integer
+      - description: 'Answer a listing without words in two requests: results leaves
+          out the total and the facets, counts leaves out the results. A search with
+          words always gives both'
+        enum:
+        - results
+        - counts
+        in: query
+        name: part
+        type: string
       produces:
       - application/json
       responses:

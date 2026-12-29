@@ -19283,6 +19283,16 @@ const docTemplate = `{
                         "description": "Offset",
                         "name": "offset",
                         "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "results",
+                            "counts"
+                        ],
+                        "type": "string",
+                        "description": "Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both",
+                        "name": "part",
+                        "in": "query"
                     }
                 ],
                 "responses": {
