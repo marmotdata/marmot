@@ -153,10 +153,19 @@ func nameCounting(ctx context.Context, tx pgx.Tx, identity string) error {
 	if identity != "marmot" {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, "SET LOCAL application_name = 'marmot-counting'; "+ownNames); err != nil {
+	// Each statement is to see what others have made by then, whatever the login's default is
+	if _, err := tx.Exec(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED; SET LOCAL application_name = 'marmot-counting'; "+ownNames); err != nil {
 		return fmt.Errorf("naming the connection: %w", err)
 	}
 	return nil
+}
+
+// queryRows runs a statement as it was asked for, or its EXPLAIN. One of Marmot's own goes through countRows.
+func queryRows(ctx context.Context, tx pgx.Tx, req pluginsdk.QueryRequest, run string) (pgx.Rows, error) {
+	if req.Identity == "marmot" {
+		return countRows(ctx, tx, req.Statement, run)
+	}
+	return tx.Query(ctx, run, pgx.QueryExecModeExec)
 }
 
 type relation struct {
@@ -350,18 +359,16 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		if err := nameCounting(ctx, tx, req.Identity); err != nil {
 			return err
 		}
-		if req.Identity == "marmot" {
-			ok, err := countable(ctx, tx, req.Statement)
-			if err != nil {
-				return fmt.Errorf("planning statement: %w", explainMissing(err, config.QueryDatabase))
-			}
-			if !ok {
-				plan.Incomplete = true
-				return nil
-			}
-		}
 		var planJSON []byte
-		if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON, VERBOSE) "+req.Statement, pgx.QueryExecModeExec).Scan(&planJSON); err != nil {
+		rows, err := queryRows(ctx, tx, req, "EXPLAIN (FORMAT JSON, VERBOSE) "+req.Statement)
+		if err == nil {
+			planJSON, err = pgx.CollectExactlyOneRow(rows, pgx.RowTo[[]byte])
+		}
+		if errors.Is(err, errNotCounted) {
+			plan.Incomplete = true
+			return nil
+		}
+		if err != nil {
 			return fmt.Errorf("planning statement: %w", explainMissing(err, config.QueryDatabase))
 		}
 
@@ -439,20 +446,10 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 		if err := nameCounting(ctx, tx, req.Identity); err != nil {
 			return err
 		}
-		if req.Identity == "marmot" {
-			// The table may have changed since it was planned
-			ok, err := countable(ctx, tx, req.Statement)
-			if err != nil {
-				return fmt.Errorf("executing statement: %w", explainMissing(err, config.QueryDatabase))
-			}
-			if !ok {
-				return errors.New("the statement was not run: planning it runs functions somebody made")
-			}
-		}
 		// Closing the rows reads the rest of the result, so the statement has its own context to cancel first when no more rows are wanted.
 		queryCtx, stop := context.WithCancel(ctx)
 		defer stop()
-		rows, err := tx.Query(queryCtx, req.Statement, pgx.QueryExecModeExec)
+		rows, err := queryRows(queryCtx, tx, req, req.Statement)
 		if err != nil {
 			return fmt.Errorf("executing statement: %w", explainMissing(err, config.QueryDatabase))
 		}

@@ -160,7 +160,7 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 			SELECT p.oid, p.proname::text AS name FROM pg_catalog.pg_proc p
 			WHERE p.pronamespace <> 'pg_catalog'::regnamespace AND NOT (p.prolang = 12 AND p.prosrc ~ '^(multi)?range_constructor') AND NOT EXISTS (
 				SELECT FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_extension e ON e.oid = d.refobjid
-				WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e' AND (p.provolatile = 'i' OR e.extname = 'pg_trgm'))
+				WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e' AND `+ofASuperuser("p.proowner")+` AND (p.provolatile = 'i' OR e.extname = 'pg_trgm'))
 		), hidden AS (
 			SELECT oprcode::oid AS oid, oprleft AS one, oprright AS other, false AS written FROM pg_catalog.pg_operator
 			WHERE oprname IN ('=', '<>', '<', '>', '<=', '>=', '~', '!~', '~~', '!~~', '~~*', '!~~*')
@@ -168,8 +168,8 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 			WHERE pg_catalog.strpos($3, oprname) > 0 AND oprname NOT IN ('=', '<>', '<', '>', '<=', '>=', '~', '!~', '~~', '!~~', '~~*', '!~~*')
 			UNION ALL SELECT castfunc, castsource, casttarget, false FROM pg_catalog.pg_cast
 			UNION ALL SELECT o.oprcode::oid, a.amoplefttype, a.amoprighttype, false FROM pg_catalog.pg_amop a JOIN pg_catalog.pg_operator o ON o.oid = a.amopopr WHERE a.amopmethod IN (403, 405)
-			UNION ALL SELECT amproc::oid, amproclefttype, amprocrighttype, false FROM pg_catalog.pg_amproc JOIN pg_catalog.pg_opfamily f ON f.oid = amprocfamily
-				WHERE f.opfmethod IN (403, 405) OR NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = amproc AND d.deptype = 'e')
+			UNION ALL SELECT amproc::oid, amproclefttype, amprocrighttype, false FROM pg_catalog.pg_amproc JOIN pg_catalog.pg_opfamily f ON f.oid = amprocfamily JOIN pg_catalog.pg_proc g ON g.oid = amproc
+				WHERE f.opfmethod IN (403, 405) OR NOT (`+ofAnExtension("pg_catalog.pg_proc", "g.oid", "g.proowner")+`)
 			UNION ALL SELECT pg_catalog.unnest(ARRAY[rngcanonical::oid, rngsubdiff::oid]), rngtypid, rngtypid, false FROM pg_catalog.pg_range
 		)
 		SELECT DISTINCT made.name FROM made JOIN hidden USING (oid)
@@ -190,10 +190,10 @@ func readNamed(ctx context.Context, tx pgx.Tx, statement string) (*named, error)
 		JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
 		WHERE p.proname = ANY ($1::text[]) AND NOT (n.nspname = 'pg_catalog' AND p.provolatile = 'i')
 			OR p.proname = ANY ($2::text[]) AND n.nspname <> 'pg_catalog' AND `+visible(`pg_catalog.pg_function_is_visible(p.oid)`)+`
-				AND NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+				AND NOT (`+ofAnExtension("pg_catalog.pg_proc", "p.oid", "p.proowner")+`)
 			OR p.proname = ANY ($3::text[]) AND p.pronargs > 0 AND p.pronargs - p.pronargdefaults <= 1 AND p.proargtypes[0] <> 'internal'::regtype
 				AND NOT (n.nspname = 'pg_catalog' AND (p.provolatile = 'i' OR p.proname = ANY ($4::text[])))
-				AND NOT (p.provolatile = 'i' AND EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'))`, unknown, safe, dotted, slices.Collect(maps.Keys(safeFunctions)))
+				AND NOT (p.provolatile = 'i' AND `+ofAnExtension("pg_catalog.pg_proc", "p.oid", "p.proowner")+`)`, unknown, safe, dotted, slices.Collect(maps.Keys(safeFunctions)))
 	if err != nil {
 		return nil, fmt.Errorf("reading which functions the statement calls: %w", err)
 	}
