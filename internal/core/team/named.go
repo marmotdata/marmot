@@ -12,7 +12,7 @@ import (
 // maxNamed is how many of the owners a source names are looked up for one asset.
 const maxNamed = 10
 
-// OwnersNamed finds the people and teams that owners named by a source stand for, by the name given, such as @acme/data from CODEOWNERS or an address from dbt. A name nobody has, or several have, is left out, and one of somebody whose account is closed gives an owner without a name, marked Closed: it only reads, so nobody is made an owner, told of it or created.
+// OwnersNamed finds the people and teams that owners named by a source stand for, by the name given, such as @acme/data from CODEOWNERS or an address from dbt. A name nobody has, or several have, is left out: it only reads, so nobody is made an owner, told of it or created.
 func (s *Service) OwnersNamed(ctx context.Context, names []string) (map[string]*Owner, error) {
 	out := map[string]*Owner{}
 	for _, name := range names[:min(len(names), maxNamed)] {
@@ -51,7 +51,7 @@ func readHandle(name string) handle {
 	return handle{name: name, group: name}
 }
 
-// OwnersNamed lists the people and teams a handle could stand for, at most two of them. Someone whose account is closed counts, since the name may be theirs, and is given without who they are when alone.
+// OwnersNamed lists the people and teams a handle could stand for, at most two of them. Someone whose account is closed counts, since the name may be theirs, and is nobody when alone.
 func (r *PostgresRepository) OwnersNamed(ctx context.Context, h handle) ([]*Owner, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT 'user', u.id::text, u.name, u.username, NULL::text, u.profile_picture, `+ownership.ClosedSQL+`
@@ -79,7 +79,7 @@ func (r *PostgresRepository) OwnersNamed(ctx context.Context, h handle) ([]*Owne
 		out = append(out, o)
 	}
 	if len(out) == 1 && out[0].Closed {
-		return []*Owner{{Type: OwnerTypeUser, Closed: true}}, rows.Err()
+		return nil, rows.Err()
 	}
 	return out, rows.Err()
 }

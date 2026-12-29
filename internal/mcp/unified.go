@@ -567,9 +567,9 @@ func (tc *ToolContext) namedBySource(ctx context.Context, hits []SearchHit, at m
 		log.Warn().Err(err).Msg("MCP search could not read who the sources of its results name as owners")
 		return
 	}
-	for _, a := range tc.withoutClosed(ctx, assets...) {
-		if by, _ := tc.sourceOwners(ctx, a); by != "" {
-			h := &hits[at[a.ID]]
+	for i, names := range tc.namesToAsk(ctx, assets...) {
+		if len(names) > 0 {
+			h := &hits[at[assets[i].ID]]
 			h.Flags = slices.DeleteFunc(h.Flags, func(f string) bool { return f == noOwnerFlag })
 		}
 	}

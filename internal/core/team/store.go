@@ -30,7 +30,7 @@ type Repository interface {
 	GetTeam(ctx context.Context, id string) (*Team, error)
 	GetTeamByName(ctx context.Context, name string) (*Team, error)
 	TeamsNamed(ctx context.Context, name string) ([]*Team, error)
-	ClosedAmong(ctx context.Context, names []string) ownership.Accounts
+	ClosedAddresses(ctx context.Context, addresses []string) (map[string]bool, error)
 	FindSimilarTeamNames(ctx context.Context, searchTerm string, limit int) ([]string, error)
 	UpdateTeam(ctx context.Context, id string, name, description string) error
 	UpdateTeamFields(ctx context.Context, id string, name, description *string, metadata map[string]interface{}, tags []string) error
@@ -176,15 +176,14 @@ func (r *PostgresRepository) GetTeamByName(ctx context.Context, name string) (*T
 		return nil, fmt.Errorf("failed to get team: %w", err)
 	}
 
-	// As for a username, a spelling that fits two teams names neither
-	anyCase := `
+	queryILike := `
 		SELECT id, name, description, metadata, tags, created_via_sso, sso_provider, created_by, created_at, updated_at
 		FROM teams
-		WHERE lower(name) = lower($1)
-		  AND (SELECT count(*) FROM teams other WHERE lower(other.name) = lower($1)) = 1`
+		WHERE name ILIKE $1
+		LIMIT 1`
 
 	team = &Team{}
-	err = r.db.QueryRow(ctx, anyCase, name).Scan(
+	err = r.db.QueryRow(ctx, queryILike, name).Scan(
 		&team.ID,
 		&team.Name,
 		&team.Description,
@@ -223,9 +222,29 @@ func (r *PostgresRepository) TeamsNamed(ctx context.Context, name string) ([]*Te
 	})
 }
 
-// ClosedAmong are the closed accounts among names a source gives.
-func (r *PostgresRepository) ClosedAmong(ctx context.Context, names []string) ownership.Accounts {
-	return ownership.ClosedAmong(ctx, r.db, names)
+// ClosedAddresses are those of addresses, given in lower case, that closed accounts have and no open one.
+func (r *PostgresRepository) ClosedAddresses(ctx context.Context, addresses []string) (map[string]bool, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT has.address
+		FROM (
+			SELECT lower(username) AS address, id FROM users WHERE lower(username) = ANY($1)
+			UNION
+			SELECT lower(provider_email), user_id FROM user_identities WHERE lower(provider_email) = ANY($1)
+		) has JOIN users u ON u.id = has.id
+		GROUP BY has.address
+		HAVING bool_and(`+ownership.ClosedSQL+`)`, addresses)
+	if err != nil {
+		return nil, fmt.Errorf("finding closed accounts by address: %w", err)
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading closed accounts by address: %w", err)
+	}
+	out := make(map[string]bool, len(found))
+	for _, address := range found {
+		out[address] = true
+	}
+	return out, nil
 }
 
 // FindSimilarTeamNames finds team names similar to the given search term

@@ -8,7 +8,6 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
-	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/core/user"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -140,8 +139,8 @@ func (f *fakeTeamService) TeamsNamed(ctx context.Context, name string) ([]*Team,
 	return nil, nil
 }
 
-func (f *fakeTeamService) ClosedAmong(context.Context, []string) ownership.Accounts {
-	return ownership.Accounts{}
+func (f *fakeTeamService) ClosedAddresses(context.Context, []string) (map[string]bool, error) {
+	return nil, nil
 }
 
 func (f *fakeTeamService) FindSimilarTeamNames(ctx context.Context, term string, limit int) ([]string, error) {

@@ -135,69 +135,100 @@ func TestNobodyWhoseAccountIsClosedIsOfferedAsAnOwner(t *testing.T) {
 	assert.Equal(t, "Gil Gone", owners[0].Name)
 }
 
-func TestAClosedAccountASourceNamesIsNotOffered(t *testing.T) {
-	db := pgtest.TempDB(t)
-	_, err := db.Exec(t.Context(), `
-		INSERT INTO users (username, name, active) VALUES ('gwen@x.io', 'Gwen Gone', false), ('lea@x.io', 'Lea Live', true);
-		INSERT INTO assets (id, name, mrn, type, providers, created_by, metadata) VALUES
-			('a', 'left', 'mrn://asset/table/pg/left', 'Table', '{PostgreSQL}', 't', '{"owners": ["gwen@x.io"], "owners_from": "dbt"}'),
-			('b', 'mixed', 'mrn://asset/table/pg/mixed', 'Table', '{PostgreSQL}', 't', '{"owners": ["gwen@x.io", "lea@x.io"]}'),
-			('c', 'replaced', 'mrn://asset/table/pg/replaced', 'Table', '{PostgreSQL}', 't', '{"owners": ["lea@x.io"]}');
-		INSERT INTO asset_owners (asset_id, user_id) SELECT 'c', id FROM users WHERE name = 'Gwen Gone'`)
-	require.NoError(t, err)
-	ask := asked(t, db)
-	for name, want := range map[string]string{"left": "to ask", "mixed": `"lea@x.io" (the user "Lea Live" here)`, "replaced": `Named by the source: "lea@x.io"`} {
-		for tool, arg := range map[string]string{"fetch": "id", "find_ownership": "asset_id"} {
-			text := ask(tool, map[string]any{arg: "mrn://asset/table/pg/" + name})
-			assert.Contains(t, text, want, "%s of %s", tool, name)
-			assert.NotContains(t, strings.ToLower(text), "gwen", "%s of %s", tool, name)
+// toAsk is the line of an answer that says whom to ask.
+func toAsk(t *testing.T, text string) string {
+	t.Helper()
+	for line := range strings.Lines(text) {
+		if strings.HasPrefix(line, "Owners: ") || strings.Contains(line, "no owner to ask") {
+			return line
 		}
 	}
+	t.Fatalf("nobody is said to ask or not: %s", text)
+	return ""
 }
 
-func TestTheOwnerSettingsOfASourceNameNoClosedAccount(t *testing.T) {
+func TestTheLineOfWhomToAskLeavesOutOnlyTheAddressesOfClosedAccounts(t *testing.T) {
 	db := pgtest.TempDB(t)
 	_, err := db.Exec(t.Context(), `
-		INSERT INTO users (username, name, active) VALUES ('gwen', 'Gwen Gone', false), ('lea@x.io', 'Lea Live', true), ('shared@x.io', 'Sam Shared', true);
-		INSERT INTO user_identities (user_id, provider, provider_user_id, provider_email) SELECT id, 'google', 'g', 'Gwen@x.io' FROM users WHERE username = 'gwen';
-		INSERT INTO user_identities (user_id, provider, provider_user_id, provider_email) SELECT id, 'okta', 'g', 'shared@x.io' FROM users WHERE username = 'gwen';
-		INSERT INTO glossary_terms (name, definition, metadata) VALUES ('synced', 'd', '{"owners": ["gwen@x.io"], "tier": "one"}')`)
+		INSERT INTO users (username, name, active) VALUES ('gwen@x.io', 'Gwen Gone', false), ('ops', 'Olaf Ops', false), ('lea@x.io', 'Lea Live', true), ('shared@x.io', 'Sam Shared', true), ('ivo@x.io', 'Ivo Invited', false);
+		INSERT INTO user_identities (user_id, provider, provider_user_id, provider_email, provider_data) SELECT id, 'github', 'g', 'Olaf@x.io', '{"login": "gonehub"}' FROM users WHERE username = 'ops';
+		INSERT INTO user_identities (user_id, provider, provider_user_id, provider_email) SELECT id, 'okta', 'g', 'shared@x.io' FROM users WHERE username = 'gwen@x.io';
+		INSERT INTO user_invites (user_id, token_hash, email, expires_at) SELECT id, 'h', username, NOW() + interval '7 days' FROM users WHERE username = 'ivo@x.io';
+		INSERT INTO teams (name, description, tags) VALUES ('Ops', '', '{}');
+		INSERT INTO glossary_terms (name, definition, metadata) VALUES ('synced', 'd', '{"owners": ["gwen@x.io"]}')`)
 	require.NoError(t, err)
-	for name, metadata := range map[string]string{
-		"beside":  `{"owners": ["gwen@x.io", "lea@x.io"]}`,
-		"sixth":   `{"owners": ["a@y.io", "b@y.io", "c@y.io", "d@y.io", "e@y.io", "gwen"]}`,
-		"single":  `{"owner": "gwen", "owner_name": "Gwen Gone"}`,
-		"objects": `{"owners": [{"name": "Gwen", "email": "gwen@x.io"}], "owners_from": "dbt"}`,
-		"shared":  `{"owners": ["shared@x.io"]}`,
+	for _, c := range []struct{ name, owners, made, line string }{
+		{"address", `["gwen@x.io"]`, "", ""},
+		{"identity", `["OLAF@x.io "]`, "", ""},
+		{"with-name", `["Gwen Gone <gwen@x.io>"]`, "", ""},
+		{"beside", `["Gwen <gwen@x.io>", "lea@x.io"]`, "", `"lea@x.io" (the user "Lea Live" here)`},
+		{"sixth", `["gwen@x.io", "a@y.io", "b@y.io", "c@y.io", "d@y.io", "e@y.io"]`, "", `"a@y.io", "b@y.io", "c@y.io", "d@y.io", "e@y.io"`},
+		{"word", `["ops"]`, "", `"ops"`},
+		{"full-name", `["Gwen Gone"]`, "", `"Gwen Gone"`},
+		{"login", `["@gonehub"]`, "", `"@gonehub"`},
+		{"several", `["lea@x.io, gwen@x.io"]`, "", `"lea@x.io, gwen@x.io"`},
+		{"shared", `["shared@x.io"]`, "", `"shared@x.io"`},
+		{"invited", `["ivo@x.io"]`, "", `"ivo@x.io"`},
+		{"replaced", `["lea@x.io"]`, "Gwen Gone", `Named by the source: "lea@x.io"`},
+		{"live-here", `["gwen@x.io"]`, "Lea Live", "Lea Live (user)"},
+		{"roles", `{"technical": "gwen@x.io", "business": "lea@x.io"}`, "", ""},
 	} {
-		_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, created_by, metadata) VALUES ($1::text, $1::text, 'mrn://asset/table/pg/' || $1::text, 'Table', '{PostgreSQL}', 't', $2::jsonb)`, name, metadata)
+		_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, created_by, metadata) VALUES ($1::text, $1::text, 'mrn://asset/table/pg/' || $1::text, 'Table', '{GitHub}', 't', jsonb_build_object('owners', $2::jsonb))`, c.name, c.owners)
 		require.NoError(t, err)
+		_, err = db.Exec(t.Context(), `INSERT INTO asset_owners (asset_id, user_id) SELECT $1, id FROM users WHERE name = $2`, c.name, c.made)
+		require.NoError(t, err)
+		ask := asked(t, db)
+		card := ask("fetch", map[string]any{"id": c.name})
+		line := toAsk(t, card)
+		if c.line == "" {
+			assert.Contains(t, line, "none to ask about this asset", c.name)
+		} else {
+			assert.Contains(t, line, c.line, c.name)
+		}
+		if c.name != "several" {
+			assert.NotContains(t, strings.ToLower(line), "gwen@x.io", c.name)
+		}
+		assert.NotContains(t, line, "Olaf Ops", c.name)
+		if c.made != "Lea Live" {
+			assert.Equal(t, line, strings.NewReplacer("It has no owner to ask in Marmot.", "Owners: none to ask in Marmot.", "It has no owner to ask. Say so rather than guessing; the owners of what feeds it may know more.", "Owners: none to ask about this asset; say so if an answer depends on it.").Replace(toAsk(t, ask("find_ownership", map[string]any{"asset_id": c.name}))), c.name)
+		}
+		found := ask("search", map[string]any{"query": c.name, "kinds": []string{"asset"}})
+		assert.Equal(t, c.line == "", strings.Contains(found, "no owner to ask"), "search and the card of %s differ: %s", c.name, found)
+
+		// What the source says is shown as it says it
+		var inMetadata []string
+		for _, who := range []string{"gwen@x.io", "OLAF@x.io", "lea@x.io", "@gonehub"} {
+			if strings.Contains(c.owners, who) {
+				inMetadata = append(inMetadata, who)
+			}
+		}
+		for _, who := range inMetadata {
+			assert.Contains(t, strings.ReplaceAll(card, line, ""), who, "the metadata of %s", c.name)
+		}
 	}
-	_, err = db.Exec(t.Context(), `INSERT INTO asset_owners (asset_id, user_id) SELECT 'beside', id FROM users WHERE name = 'Lea Live'`)
+	assert.Contains(t, asked(t, db)("lookup_term", map[string]any{"term_id": "synced"}), "gwen@x.io")
+}
+
+func TestAPersonWithAClosedAccountIsNotAddedUnsaid(t *testing.T) {
+	db := pgtest.TempDB(t)
+	_, err := db.Exec(t.Context(), `
+		INSERT INTO users (username, name, active) VALUES ('gwen', 'Gwen Gone', false), ('lea@x.io', 'Lea Live', true), ('ivo@x.io', 'Ivo Invited', false);
+		INSERT INTO user_invites (user_id, token_hash, email, expires_at) SELECT id, 'h', username, NOW() + interval '7 days' FROM users WHERE username = 'ivo@x.io';
+		INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('a', 'thing', 'mrn://asset/table/pg/thing', 'Table', '{PostgreSQL}', 't')`)
 	require.NoError(t, err)
 	ask := asked(t, db, "assets:manage")
-	flag := func(name string) bool {
-		return strings.Contains(ask("search", map[string]any{"query": name, "kinds": []string{"asset"}}), "no owner to ask")
+	for who, closed := range map[string]bool{"gwen": true, "lea@x.io": false, "ivo@x.io": false} {
+		for tool, args := range map[string]map[string]any{
+			"manage_owners": {"id": "thing", "action": "add", "owner_type": "user", "owner": who},
+			"update_entity": {"id": "thing", "add_owners": []string{who}},
+		} {
+			text := ask(tool, args)
+			assert.Contains(t, strings.ToLower(text), "nothing has changed yet", "%s %s", tool, who)
+			assert.Equal(t, closed, strings.Contains(text, "Their account is closed"), "%s %s: %s", tool, who, text)
+		}
 	}
-	for name, unowned := range map[string]bool{"beside": false, "sixth": false, "single": true, "objects": true, "shared": false} {
-		card := ask("fetch", map[string]any{"id": name})
-		assert.NotContains(t, strings.ToLower(card), "gwen", name)
-		assert.NotContains(t, card, "owners_from", name)
-		assert.Equal(t, unowned, strings.Contains(card, "none to ask about this asset"), card)
-		assert.Equal(t, unowned, flag(name), "search and the card of %s differ", name)
-	}
-	assert.Contains(t, ask("fetch", map[string]any{"id": "shared"}), `Named by the source: "shared@x.io"`, "an address a live account has too stays")
-	term := ask("lookup_term", map[string]any{"term_id": "synced"})
-	assert.NotContains(t, term, "gwen")
-	assert.Contains(t, term, "tier: one")
 
 	// Did you mean
 	assert.NotContains(t, ask("find_ownership", map[string]any{"username": "gwe"}), `"gwen"`)
 	assert.Contains(t, ask("find_ownership", map[string]any{"username": "lea"}), "lea@x.io")
-
-	adding := func(who string) string {
-		return ask("manage_owners", map[string]any{"id": "single", "action": "add", "owner_type": "user", "owner": who})
-	}
-	assert.Contains(t, adding("gwen"), "Their account is closed")
-	assert.NotContains(t, adding("lea@x.io"), "closed")
 }

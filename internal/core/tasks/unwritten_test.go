@@ -115,7 +115,7 @@ func TestAgentsAreNotSentToSomeoneWhoseAccountIsClosed(t *testing.T) {
 	look := func(want ...string) {
 		t.Helper()
 		got, err := (&governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}).GetAsset(ctx, mrn)
-		if err == nil && (got.Metadata["owner"] != "" || got.Metadata["owner_email"] != "lea@x.io") {
+		if err == nil && (got.Metadata["owner"] != "gwen" || got.Metadata["owner_email"] != "lea@x.io") {
 			t.Errorf("the source names %v", got.Metadata)
 		}
 		if err != nil || !slices.Equal(got.Owners, want) {

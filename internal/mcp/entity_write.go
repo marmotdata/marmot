@@ -267,7 +267,11 @@ func (tc *ToolContext) planEntity(ctx context.Context, in UpdateEntityInput) (*e
 			if !owns[o.kind+":"+o.id] {
 				owns[o.kind+":"+o.id] = true
 				plan.addOwners = append(plan.addOwners, o)
-				plan.changes = append(plan.changes, fmt.Sprintf("add owner %s (%s)", oneLine(o.name), o.kind))
+				change := fmt.Sprintf("add owner %s (%s)", oneLine(o.name), o.kind)
+				if note := tc.closedNote(ctx, o); note != "" {
+					change += ". " + note
+				}
+				plan.changes = append(plan.changes, change)
 			}
 		}
 		for _, name := range in.RemoveOwners {

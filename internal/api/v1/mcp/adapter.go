@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 
-	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/mcp"
 )
@@ -96,8 +95,8 @@ func (a *teamServiceAdapter) TeamsNamed(ctx context.Context, name string) ([]*mc
 	return out, nil
 }
 
-func (a *teamServiceAdapter) ClosedAmong(ctx context.Context, names []string) ownership.Accounts {
-	return a.teamService.ClosedAmong(ctx, names)
+func (a *teamServiceAdapter) ClosedAddresses(ctx context.Context, addresses []string) (map[string]bool, error) {
+	return a.teamService.ClosedAddresses(ctx, addresses)
 }
 
 func (a *teamServiceAdapter) FindSimilarTeamNames(ctx context.Context, searchTerm string, limit int) ([]string, error) {
@@ -130,7 +129,7 @@ func (a *teamServiceAdapter) OwnersNamed(ctx context.Context, names []string) (m
 	}
 	out := make(map[string]mcp.Owner, len(owners))
 	for name, owner := range owners {
-		out[name] = mcp.Owner{Type: owner.Type, ID: owner.ID, Name: owner.Name, Closed: owner.Closed}
+		out[name] = mcp.Owner{Type: owner.Type, ID: owner.ID, Name: owner.Name}
 	}
 	return out, nil
 }

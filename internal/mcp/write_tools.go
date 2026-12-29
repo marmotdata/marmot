@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/user"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rs/zerolog/log"
 )
@@ -260,10 +261,15 @@ func (tc *ToolContext) ownersCalled(ctx context.Context, ownerType, ref string) 
 	return nil
 }
 
-// accountClosed is whether a person's account is closed. The person who adds an owner is told, unlike one who only reads.
-func (tc *ToolContext) accountClosed(ctx context.Context, id string) bool {
-	u, err := tc.userService.Get(ctx, id)
-	return err == nil && u != nil && tc.teamService.ClosedAmong(ctx, []string{strings.ToLower(u.Username)}).Has(u.Username)
+// closedNote tells the person who adds o as an owner that the account is closed, which one who only reads is not told. It is empty for anyone who can answer.
+func (tc *ToolContext) closedNote(ctx context.Context, o ownerRef) string {
+	if o.kind != "user" {
+		return ""
+	}
+	if u, err := tc.userService.GetMember(ctx, o.id); err != nil || u.Status != user.StatusDeactivated {
+		return ""
+	}
+	return "Their account is closed, so nobody would answer for the asset. Tell the user."
 }
 
 // whichOwner asks which of several owners of one name is meant.
@@ -337,8 +343,8 @@ func (tc *ToolContext) manageOwners(ctx context.Context, _ *mcpsdk.CallToolReque
 	title := fmt.Sprintf("%s %s **%s** as an owner %s **%s** (%s)",
 		capitalise(action), ownerType, escapeMarkdown(oneLine(ownerName)), preposition(action), escapeMarkdown(oneLine(deref(a.Name))), oneLine(a.Type))
 	note := ""
-	if ownerType == "user" && action == "add" && tc.accountClosed(ctx, ownerID) {
-		note = "Their account is closed, so nobody would answer for the asset. Tell the user."
+	if action == "add" {
+		note = tc.closedNote(ctx, called[0])
 	}
 	if !args.Confirm {
 		return proposal(title, note, "manage_owners", map[string]any{"id": idFor(a), "action": action, "owner_type": ownerType, "owner": ownerID, "confirm": true}), nil, nil

@@ -2,10 +2,10 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
-	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -31,8 +31,8 @@ func TestTheCardSaysWhoTheSourceNamesOnlyWhereNobodyWasMadeOwner(t *testing.T) {
 	assert.NotContains(t, card, "Named by the source", "a person's word stands")
 }
 
-func (readTeams) ClosedAmong(context.Context, []string) ownership.Accounts {
-	return ownership.Accounts{}
+func (readTeams) ClosedAddresses(context.Context, []string) (map[string]bool, error) {
+	return nil, nil
 }
 
 type askedTeams struct {
@@ -52,4 +52,17 @@ func TestAHandleIsLookedUpOnlyForGitHubAndTheRepositorysOwnOrganisation(t *testi
 		(&ToolContext{teamService: askedTeams{asked: &asked}}).sourceOwners(context.Background(), a)
 		assert.Equal(t, want, asked, provider)
 	}
+}
+
+type unreadTeams struct{ readTeams }
+
+func (unreadTeams) ClosedAddresses(context.Context, []string) (map[string]bool, error) {
+	return nil, errors.New("down")
+}
+
+func (unreadTeams) OwnersNamed(context.Context, []string) (map[string]Owner, error) { return nil, nil }
+
+func TestNoAddressASourceNamesIsOfferedWhenAccountsCannotBeRead(t *testing.T) {
+	a := &asset.Asset{ID: a1, Metadata: map[string]any{"owners": []any{"gwen@x.io", "Data team", "Lea <lea@x.io>"}}}
+	assert.Equal(t, `"Data team", according to its source`, (&ToolContext{teamService: unreadTeams{}}).sourceOwners(context.Background(), a))
 }
