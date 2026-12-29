@@ -3,6 +3,7 @@ package install
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -66,4 +67,34 @@ func answersEveryOrigin(t *testing.T, dir string) {
 			assert.Contains(t, ask(tool.Name, pluginsdk.ToolOrigin{Kind: kind, ID: "1"}.String()), "no_such_parameter", "%s from %s", tool.Name, kind)
 		}
 	}
+}
+
+// signsATask is source that words or reads a change's origin as a task run.
+var signsATask = regexp.MustCompile(`TaskRunOrigin|OriginTaskRun|\^task_run:|"[^"\n]*Marmot,? task`)
+
+// TestNoPluginSignsChatOrMCPAsATask requires every plugin that can sign a change as a task run to have a test of what it writes for the other origins.
+func TestNoPluginSignsChatOrMCPAsATask(t *testing.T) {
+	dirs, err := filepath.Glob(filepath.Join("..", "..", "..", "plugins", "*"))
+	require.NoError(t, err)
+	signing := 0
+	for _, dir := range dirs {
+		sources, err := filepath.Glob(filepath.Join(dir, "*", "*.go"))
+		require.NoError(t, err)
+		signs, chat, mcp := false, false, false
+		for _, source := range sources {
+			data, err := os.ReadFile(source)
+			require.NoError(t, err)
+			if !strings.HasSuffix(source, "_test.go") {
+				signs = signs || signsATask.Match(data)
+				continue
+			}
+			chat = chat || strings.Contains(string(data), `"chat_turn:`)
+			mcp = mcp || strings.Contains(string(data), `"mcp_call:`)
+		}
+		if signs {
+			signing++
+			assert.True(t, chat && mcp, "%s signs changes as a task run: test what it writes for chat_turn: and mcp_call: as well", filepath.Base(dir))
+		}
+	}
+	assert.NotZero(t, signing)
 }
