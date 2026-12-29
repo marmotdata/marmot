@@ -56,7 +56,13 @@
                 "board": {
                   "id": "2001",
                   "name": "Pipeline incidents",
-                  "state": "active"
+                  "state": "active",
+                  "board_kind": "public",
+                  "workspace_id": "1001",
+                  "workspace": {
+                    "id": "1001",
+                    "kind": "open"
+                  }
                 },
                 "group": {
                   "id": "topics",
