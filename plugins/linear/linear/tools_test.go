@@ -322,13 +322,14 @@ func TestSearchIssuesBuildsATypedFilter(t *testing.T) {
 		{"state":{"type":{"eq":"started"}}},
 		{"labels":{"some":{"name":{"eqIgnoreCase":"Bug"}}}},
 		{"priority":{"eq":1}},
-		{"or":[{"title":{"containsIgnoreCase":"deploy"}},{"description":{"containsIgnoreCase":"deploy"}}]}
+		{"or":[{"title":{"containsIgnoreCase":"deploy"}},{"description":{"containsIgnoreCase":"deploy"}}]},
+		{"team":{"or":[{"visibility":{"eq":"public"}}]}}
 	]}`, string(filter))
 	assert.Equal(t, float64(10), w.vars[0]["first"])
 
 	_, err = s.ExecuteTool(context.Background(), pluginsdk.RawConfig{"token": testAPIKey}, toolReq(toolSearchIssues, map[string]any{}))
 	require.NoError(t, err)
-	assert.Nil(t, w.vars[1]["filter"])
+	assert.Equal(t, map[string]any{"and": []any{map[string]any{"team": map[string]any{"or": []any{map[string]any{"visibility": map[string]any{"eq": "public"}}}}}}}, w.vars[1]["filter"])
 	assert.Equal(t, float64(defaultSearchLimit), w.vars[1]["first"])
 }
 

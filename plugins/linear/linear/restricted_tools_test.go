@@ -98,3 +98,37 @@ func TestASearchDoesNotGiveAwayIssuesOfPrivateTeams(t *testing.T) {
 		assert.False(t, more, "only issues of the private team come after")
 	}
 }
+
+func TestIssuesOfPrivateTeamsTakeNoPlacesInASearch(t *testing.T) {
+	for _, filters := range []bool{true, false} {
+		w := newWorkspace(t)
+		w.paged, w.filters = true, filters
+		w.visibility = map[string]any{"OPS": "private"}
+		hidden, open := w.issues[2], w.issues[0]
+		w.issues = nil
+		for range 1000 {
+			w.issues = append(w.issues, hidden)
+		}
+		w.issues = append(w.issues, open)
+		res, err := (&Source{endpoint: w.srv.URL}).ExecuteTool(context.Background(), pluginsdk.RawConfig{"token": testAPIKey}, toolReq(toolSearchIssues, map[string]any{"limit": 1}))
+		require.NoError(t, err)
+		assert.NotContains(t, string(res.Output), "OPS-1")
+		if filters {
+			assert.Contains(t, string(res.Output), "ENG-1")
+			assert.Contains(t, string(res.Output), `"more":false`)
+		} else {
+			assert.Contains(t, string(res.Output), `"more":true`, "a search that ends early does not say it found everything")
+		}
+	}
+}
+
+func TestASearchAsksForThePrivateTeamsNamed(t *testing.T) {
+	for how, config := range map[string]pluginsdk.RawConfig{"teams": {"token": testAPIKey, "teams": []string{"ops"}}, "tools.teams": toolConfig("OPS")} {
+		w := newWorkspace(t)
+		w.filters = true
+		w.visibility = map[string]any{"OPS": "private"}
+		res, err := (&Source{endpoint: w.srv.URL}).ExecuteTool(context.Background(), config, toolReq(toolSearchIssues, map[string]any{}))
+		require.NoError(t, err)
+		assert.Contains(t, string(res.Output), "OPS-1", how)
+	}
+}

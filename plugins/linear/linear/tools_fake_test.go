@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,6 +37,8 @@ type workspace struct {
 	visibility map[string]any
 	// paged makes a search cut its answer at what was asked for, with a cursor to the rest.
 	paged bool
+	// filters makes a search leave out what its conditions on the team leave out.
+	filters bool
 }
 
 type fakeIssue struct {
@@ -258,7 +261,7 @@ func (w *workspace) answer(op string, v map[string]any) (map[string]any, string)
 	case "SearchIssues":
 		var nodes []any
 		for _, is := range w.issues {
-			if !is.Deleted {
+			if !is.Deleted && !(w.filters && leftOutByTeam(v["filter"], w.team(is.Team))) {
 				nodes = append(nodes, w.issueJSON(is, 0))
 			}
 		}
@@ -352,4 +355,27 @@ func (w *workspace) answer(op string, v map[string]any) (map[string]any, string)
 	}
 	w.t.Errorf("the fake does not serve operation %s", op)
 	return nil, "unknown operation"
+}
+
+// leftOutByTeam applies the conditions a search sets on the team, as Linear does: any of those under "or".
+func leftOutByTeam(filter any, team map[string]any) bool {
+	f, _ := filter.(map[string]any)
+	and, _ := f["and"].([]any)
+	for _, c := range and {
+		t, _ := c.(map[string]any)["team"].(map[string]any)
+		or, _ := t["or"].([]any)
+		if len(or) == 0 {
+			continue
+		}
+		if !slices.ContainsFunc(or, func(o any) bool {
+			if v, ok := o.(map[string]any)["visibility"].(map[string]any); ok {
+				return v["eq"] == team["visibility"]
+			}
+			k, _ := o.(map[string]any)["key"].(map[string]any)
+			return strings.EqualFold(str(k["eqIgnoreCase"]), str(team["key"]))
+		}) {
+			return true
+		}
+	}
+	return false
 }

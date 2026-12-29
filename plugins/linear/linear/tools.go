@@ -312,7 +312,7 @@ var (
 	// ErrState refuses a change the target's state does not allow, such as moving an issue to the state it is in.
 	ErrState = errors.New("not in a state that allows this")
 	// ErrNotFound is returned for a state, label, user, project or issue Linear does not have, and in the same words for an issue or project of a private team the pipeline does not name.
-	ErrNotFound = errors.New("not there to be read through Marmot")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Linear, the connection may lack a permission: it needs an API key or token that can read the team")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.

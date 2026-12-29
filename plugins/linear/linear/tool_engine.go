@@ -986,8 +986,8 @@ func summarise(is *toolIssue, full bool) issueSummary {
 	return s
 }
 
-// searchFilter builds the IssueFilter for search_issues from its typed parameters; the caller never writes GraphQL.
-func searchFilter(req pluginsdk.ToolRequest) map[string]any {
+// searchFilter builds the IssueFilter for search_issues from its typed parameters; the caller never writes GraphQL. It asks only for the teams mayRead lets through, so that issues of other teams take no places in the answer.
+func (e *engine) searchFilter(req pluginsdk.ToolRequest) map[string]any {
 	var and []any
 	if v := req.StringParam("team"); v != "" {
 		and = append(and, map[string]any{"team": map[string]any{"key": map[string]any{"eqIgnoreCase": v}}})
@@ -1010,9 +1010,11 @@ func searchFilter(req pluginsdk.ToolRequest) map[string]any {
 			map[string]any{"description": map[string]any{"containsIgnoreCase": v}},
 		}})
 	}
-	if len(and) == 0 {
-		return nil
+	teams := []any{map[string]any{"visibility": map[string]any{"eq": "public"}}}
+	for _, k := range slices.Concat(e.config.Teams, e.config.Tools.Teams) {
+		teams = append(teams, map[string]any{"key": map[string]any{"eqIgnoreCase": k}})
 	}
+	and = append(and, map[string]any{"team": map[string]any{"or": teams}})
 	return map[string]any{"and": and}
 }
 
@@ -1065,7 +1067,7 @@ func (e *engine) searchIssues(ctx context.Context, filter map[string]any, limit 
 		}
 		vars["after"], vars["first"] = next.EndCursor, pageSize
 	}
-	return list, false, nil
+	return list, true, nil
 }
 
 // read answers a read tool. Titles, descriptions and comments are written by people, so the output is marked untrusted.
@@ -1092,7 +1094,7 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if !ok {
 			limit = defaultSearchLimit
 		}
-		list, more, err := e.searchIssues(ctx, searchFilter(req), int(limit))
+		list, more, err := e.searchIssues(ctx, e.searchFilter(req), int(limit))
 		if err != nil {
 			return nil, err
 		}
