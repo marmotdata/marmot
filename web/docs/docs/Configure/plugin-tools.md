@@ -19,14 +19,15 @@ Marmot comes with a runner for [plugin tools](../plugin-tools.md). It's a separa
 
 ## Which pipelines can have tools
 
-A pipeline can have tools when its plugin has them and it signs in with a stored credential, or with what the server's own environment gives it. These can't use the built-in runner:
+A pipeline can have tools when its plugin has them and it signs in with a stored credential, with [Marmot's identity](../workload-identity.md) or with what the server's own environment gives it. These can't use the built-in runner:
 
 | Pipeline | What to do |
 | --- | --- |
 | It signs in through a connection, such as a GitHub App | Use an access token |
-| It signs in with Marmot's own identity | Use a stored credential |
 | It uses a community plugin | There is no way to run its tools here |
 | A runner of your own serves it | Name its tools in that runner's policy file |
+
+A pipeline that signs in with Marmot's identity can have tools but no events, because its tokens last 5 minutes and watching needs a sign-in that lasts. Use a stored credential to watch for events.
 
 The runner serves up to 100 pipelines.
 
@@ -174,7 +175,7 @@ Marmot's own plugins run as the same user as the server. A compromised one could
 </TipBox>
 
 - On macOS and Windows, a plugin might read the environment the server was started with, including its secrets. On Linux, only a plugin running as root can.
-- The runner holds the credentials of every pipeline with a tool switched on. Give each pipeline an account that can do only what its tools need.
+- The runner holds the credentials of every pipeline with a tool switched on. Give each pipeline an account that can do only what its tools need. For a pipeline that signs in with Marmot's identity it holds none and gets a 5-minute token for each call.
 
 ### What redaction covers
 

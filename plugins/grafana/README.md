@@ -30,4 +30,6 @@ A runner with an identity of its own, such as a Kubernetes service account, can 
 
 ## Limits
 
+The alert trigger needs a stored service account token, because a token of Marmot's identity lasts 5 minutes. The tools that silence alerts or annotate dashboards work with Marmot's identity once `role_attribute_path` gives `Editor` instead of `Viewer`.
+
 The tools send the token and bring back logs, so they need `https` unless the host is `localhost`, a loopback address or a Kubernetes service name (`*.svc` or `*.svc.cluster.local`). Log lines and annotations are redacted for common credential shapes, which is a safeguard, not a guarantee.

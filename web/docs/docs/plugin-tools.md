@@ -97,7 +97,8 @@ Open **Changes**. The first change says **Undone**, and its **History** shows [w
 | --- | --- |
 | Ask Marmot says that the plugin runs its tools only for agents | Update the plugin, or [ask through an agent](#ask-through-an-agent). |
 | Ask Marmot says it can't make the change | Check that the tool is switched on for the pipeline. |
-| The switches are locked | The tab says why, such as a sign-in method that tools can't use. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
+| The switches are locked | The tab says why, such as a sign-in through a connection. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
+| Only an event's switch is locked | The pipeline signs in with Marmot's identity, whose tokens are too short-lived to watch with. Use a stored credential for events. |
 | **The runner is not connected** | Open **Settings → Plugins** and the **Tools** tab. It says what the runner needs. |
 | A message such as `tools.dags does not let tools change` | Add the DAG to the pipeline's **Tools** settings. |
 | No **Undo** on a change that ran | The change says why. See [undo a change](approve-changes.md#undo-a-change). |
