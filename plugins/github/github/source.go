@@ -304,10 +304,7 @@ func (c *Config) inScope(r *repository) bool {
 	if len(c.Repositories) > 0 && !slices.Contains(c.Repositories, r.Name) {
 		return false
 	}
-	// A connected pipeline's installation holds only the repositories
-	// someone chose to grant it, private ones included, so choosing them
-	// again with include_private is not asked for.
-	if !r.isPublic() && !c.IncludePrivate && !c.connected() {
+	if c.leavesOutPrivate(r) {
 		return false
 	}
 	if r.Archived && !c.IncludeArchived {
@@ -320,6 +317,14 @@ func (c *Config) inScope(r *repository) bool {
 		return false
 	}
 	return c.filterAllows(c.Owner + "/" + r.Name)
+}
+
+// leavesOutPrivate reports whether a repository is left out for being private.
+// A connected pipeline's installation holds only the repositories someone
+// chose to grant it, private ones included, so choosing them again with
+// include_private is not asked for.
+func (c *Config) leavesOutPrivate(r *repository) bool {
+	return !r.isPublic() && !c.IncludePrivate && !c.connected()
 }
 
 // filterAllows applies the name filter Marmot itself applies to discovered
@@ -458,6 +463,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		describeChildren(ctx, c, config, r, d, *asset.MRN, result)
 	}
 	addClues(ctx, c, config, inScope, details, metadata)
+	var private []string
+	for i := range repos {
+		if strings.EqualFold(repos[i].Owner.Login, config.Owner) && config.leavesOutPrivate(&repos[i]) {
+			private = append(private, config.AssetMRN(assetType, provider, config.Owner, repos[i].Name))
+		}
+	}
+	letGo(ctx, result, private)
 
 	log.Info().
 		Int("assets", len(result.Assets)).
