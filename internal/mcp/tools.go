@@ -700,6 +700,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	}
 
 	// Trust: who answers for it, when it last changed and anything that should make a reader careful.
+	a = tc.withoutClosed(ctx, a)[0]
 	var by string
 	var gone []string
 	owners := tc.ownerList(ctx, a.ID)
@@ -764,7 +765,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 		said, _ = asset.WithoutListedValuesIn(a.Metadata).(map[string]any)
 		sql = asset.WithoutListedValues(sql)
 	}
-	metadata := writeLongMetadata(&long, withoutOwners(said, gone))
+	metadata := writeLongMetadata(&long, ownership.WithoutNames(said, gone))
 	if facts.KeyLine() != "" {
 		delete(metadata, "primary_key")
 	}
@@ -1163,7 +1164,7 @@ func (tc *ToolContext) findAssetOwners(ctx context.Context, ref string) (*mcpsdk
 	}
 	var next []step
 	if len(owners) == 0 {
-		if by, _ := tc.sourceOwners(ctx, a); by != "" {
+		if by, _ := tc.sourceOwners(ctx, tc.withoutClosed(ctx, a)[0]); by != "" {
 			b.WriteString("\n\nIt has no owner to ask in Marmot. Named by the source: " + by + ".")
 		} else {
 			b.WriteString("\n\nIt has no owner to ask. Say so rather than guessing; the owners of what feeds it may know more.")
@@ -1444,7 +1445,8 @@ func (tc *ToolContext) getTerm(ctx context.Context, ref string, args LookupTermI
 			fmt.Fprintf(&b, "\n- %s (id %s)", oneLine(c.Name), c.ID)
 		}
 	}
-	writeMetadata(&b, writeLongMetadata(&b, term.Metadata))
+	metadata := tc.withoutClosed(ctx, &asset.Asset{Metadata: term.Metadata})[0].Metadata
+	writeMetadata(&b, writeLongMetadata(&b, metadata))
 	var next []step
 	linked, total, err := tc.assetService.GetAssetsByTerm(ctx, term.ID, limit, offset)
 	if err == nil {

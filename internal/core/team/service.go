@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/plugin-sdk/mrn"
 	"regexp"
 	"strings"
@@ -195,6 +196,14 @@ func (s *Service) GetTeam(ctx context.Context, id string) (*Team, error) {
 
 func (s *Service) GetTeamByName(ctx context.Context, name string) (*Team, error) {
 	return s.repo.GetTeamByName(ctx, name)
+}
+
+func (s *Service) TeamsNamed(ctx context.Context, name string) ([]*Team, error) {
+	return s.repo.TeamsNamed(ctx, name)
+}
+
+func (s *Service) ClosedAmong(ctx context.Context, names []string) ownership.Accounts {
+	return s.repo.ClosedAmong(ctx, names)
 }
 
 func (s *Service) FindSimilarTeamNames(ctx context.Context, searchTerm string, limit int) ([]string, error) {

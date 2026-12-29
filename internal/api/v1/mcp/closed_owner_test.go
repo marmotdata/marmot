@@ -154,3 +154,50 @@ func TestAClosedAccountASourceNamesIsNotOffered(t *testing.T) {
 		}
 	}
 }
+
+func TestTheOwnerSettingsOfASourceNameNoClosedAccount(t *testing.T) {
+	db := pgtest.TempDB(t)
+	_, err := db.Exec(t.Context(), `
+		INSERT INTO users (username, name, active) VALUES ('gwen', 'Gwen Gone', false), ('lea@x.io', 'Lea Live', true), ('shared@x.io', 'Sam Shared', true);
+		INSERT INTO user_identities (user_id, provider, provider_user_id, provider_email) SELECT id, 'google', 'g', 'Gwen@x.io' FROM users WHERE username = 'gwen';
+		INSERT INTO user_identities (user_id, provider, provider_user_id, provider_email) SELECT id, 'okta', 'g', 'shared@x.io' FROM users WHERE username = 'gwen';
+		INSERT INTO glossary_terms (name, definition, metadata) VALUES ('synced', 'd', '{"owners": ["gwen@x.io"], "tier": "one"}')`)
+	require.NoError(t, err)
+	for name, metadata := range map[string]string{
+		"beside":  `{"owners": ["gwen@x.io", "lea@x.io"]}`,
+		"sixth":   `{"owners": ["a@y.io", "b@y.io", "c@y.io", "d@y.io", "e@y.io", "gwen"]}`,
+		"single":  `{"owner": "gwen", "owner_name": "Gwen Gone"}`,
+		"objects": `{"owners": [{"name": "Gwen", "email": "gwen@x.io"}], "owners_from": "dbt"}`,
+		"shared":  `{"owners": ["shared@x.io"]}`,
+	} {
+		_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, created_by, metadata) VALUES ($1::text, $1::text, 'mrn://asset/table/pg/' || $1::text, 'Table', '{PostgreSQL}', 't', $2::jsonb)`, name, metadata)
+		require.NoError(t, err)
+	}
+	_, err = db.Exec(t.Context(), `INSERT INTO asset_owners (asset_id, user_id) SELECT 'beside', id FROM users WHERE name = 'Lea Live'`)
+	require.NoError(t, err)
+	ask := asked(t, db, "assets:manage")
+	flag := func(name string) bool {
+		return strings.Contains(ask("search", map[string]any{"query": name, "kinds": []string{"asset"}}), "no owner to ask")
+	}
+	for name, unowned := range map[string]bool{"beside": false, "sixth": false, "single": true, "objects": true, "shared": false} {
+		card := ask("fetch", map[string]any{"id": name})
+		assert.NotContains(t, strings.ToLower(card), "gwen", name)
+		assert.NotContains(t, card, "owners_from", name)
+		assert.Equal(t, unowned, strings.Contains(card, "none to ask about this asset"), card)
+		assert.Equal(t, unowned, flag(name), "search and the card of %s differ", name)
+	}
+	assert.Contains(t, ask("fetch", map[string]any{"id": "shared"}), `Named by the source: "shared@x.io"`, "an address a live account has too stays")
+	term := ask("lookup_term", map[string]any{"term_id": "synced"})
+	assert.NotContains(t, term, "gwen")
+	assert.Contains(t, term, "tier: one")
+
+	// Did you mean
+	assert.NotContains(t, ask("find_ownership", map[string]any{"username": "gwe"}), `"gwen"`)
+	assert.Contains(t, ask("find_ownership", map[string]any{"username": "lea"}), "lea@x.io")
+
+	adding := func(who string) string {
+		return ask("manage_owners", map[string]any{"id": "single", "action": "add", "owner_type": "user", "owner": who})
+	}
+	assert.Contains(t, adding("gwen"), "Their account is closed")
+	assert.NotContains(t, adding("lea@x.io"), "closed")
+}

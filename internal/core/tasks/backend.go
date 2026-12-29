@@ -252,7 +252,7 @@ func (g *governed) GetAsset(ctx context.Context, mrn string) (*agent.AssetDetail
 	if len(a.Metadata) > 0 {
 		detail.Metadata = map[string]string{}
 		hides := facts.HidesLists(a.Schema)
-		for k, v := range a.Metadata {
+		for k, v := range ownership.ClosedAmong(ctx, g.svc.store.db, ownership.NamesIn(a.Metadata)).Without(a.Metadata) {
 			if hides {
 				v = asset.WithoutListedValuesIn(v)
 			}

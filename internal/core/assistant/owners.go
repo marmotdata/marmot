@@ -279,9 +279,12 @@ func elsewhere(op *Operation, body, schema json.RawMessage) string {
 	return ". " + strings.Join(out, "; ")
 }
 
-// ownersToAsk is an answer of the API without the owners whose account is closed, as the catalog tools leave them out.
+// peopleLists are the lists of owners and members in the API's answers, with the keys an element of one gives a person's id under.
+var peopleLists = map[string][]string{"owners": {"id", "value"}, "members": {"user_id"}}
+
+// ownersToAsk is an answer of the API without the people whose account is closed, as the catalog tools leave them out. Where that can't be read it is without any owner, member or person a source names.
 func (s *Service) ownersToAsk(ctx context.Context, res *apiResult) *apiResult {
-	if res == nil || res.Status >= 400 || !bytes.Contains(res.Body, []byte(`"owners"`)) {
+	if res == nil || res.Status >= 400 || !bytes.Contains(bytes.ToLower(res.Body), []byte("owner")) && !bytes.Contains(res.Body, []byte(`"members"`)) {
 		return res
 	}
 	var body any
@@ -290,35 +293,57 @@ func (s *Service) ownersToAsk(ctx context.Context, res *apiResult) *apiResult {
 	if dec.Decode(&body) != nil {
 		return res
 	}
-	idOf := func(v any) string {
+	idOf := func(list string, v any) string {
 		o, _ := v.(map[string]any)
-		id, _ := o["id"].(string)
-		return id
-	}
-	var ids []string
-	eachObject(body, func(o map[string]any) bool {
-		owners, _ := o["owners"].([]any)
-		for _, v := range owners {
-			if id := idOf(v); uuid.Validate(id) == nil {
-				ids = append(ids, id)
+		for _, key := range peopleLists[list] {
+			if id, _ := o[key].(string); uuid.Validate(id) == nil {
+				return id
 			}
+		}
+		return ""
+	}
+	var ids, names []string
+	eachObject(body, func(o map[string]any) bool {
+		for list := range peopleLists {
+			people, _ := o[list].([]any)
+			for _, v := range people {
+				if id := idOf(list, v); id != "" {
+					ids = append(ids, id)
+				}
+			}
+		}
+		if metadata, ok := o["metadata"].(map[string]any); ok {
+			names = append(names, ownership.NamesIn(metadata)...)
 		}
 		return true
 	})
-	if len(ids) == 0 {
+	if len(ids)+len(names) == 0 {
 		return res
 	}
-	closed, err := s.store.closedAccounts(ctx, ids)
-	if err != nil {
-		log.Warn().Err(err).Msg("Could not read whether owners' accounts are closed")
+	var closed []string
+	var err error
+	if len(ids) > 0 {
+		if closed, err = s.store.closedAccounts(ctx, ids); err != nil {
+			log.Warn().Err(err).Msg("Could not read whether owners' accounts are closed, so the model is given no owners")
+		}
 	}
-	if len(closed) == 0 {
+	accounts := ownership.ClosedAmong(ctx, s.store.db, names)
+	if err == nil && len(closed) == 0 && accounts.None() {
 		return res
 	}
 	eachObject(body, func(o map[string]any) bool {
-		owners, _ := o["owners"].([]any)
-		if len(owners) > 0 {
-			o["owners"] = ownership.ToAsk(owners, func(v any) bool { return slices.Contains(closed, idOf(v)) })
+		for list := range peopleLists {
+			people, _ := o[list].([]any)
+			switch {
+			case len(people) == 0:
+			case err == nil:
+				o[list] = ownership.ToAsk(people, func(v any) bool { return slices.Contains(closed, idOf(list, v)) })
+			case slices.ContainsFunc(people, func(v any) bool { return idOf(list, v) != "" }):
+				delete(o, list)
+			}
+		}
+		if metadata, ok := o["metadata"].(map[string]any); ok {
+			o["metadata"] = accounts.Without(metadata)
 		}
 		return true
 	})

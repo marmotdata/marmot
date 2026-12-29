@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -28,6 +29,10 @@ func TestTheCardSaysWhoTheSourceNamesOnlyWhereNobodyWasMadeOwner(t *testing.T) {
 	card = (&ToolContext{assetService: &readAssets{}, teamService: teams}).assetCard(context.Background(), a, 0)
 	assert.Contains(t, card, "\nOwners: Ana (user)")
 	assert.NotContains(t, card, "Named by the source", "a person's word stands")
+}
+
+func (readTeams) ClosedAmong(context.Context, []string) ownership.Accounts {
+	return ownership.Accounts{}
 }
 
 type askedTeams struct {

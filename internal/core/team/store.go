@@ -29,6 +29,8 @@ type Repository interface {
 	CreateTeam(ctx context.Context, team *Team) error
 	GetTeam(ctx context.Context, id string) (*Team, error)
 	GetTeamByName(ctx context.Context, name string) (*Team, error)
+	TeamsNamed(ctx context.Context, name string) ([]*Team, error)
+	ClosedAmong(ctx context.Context, names []string) ownership.Accounts
 	FindSimilarTeamNames(ctx context.Context, searchTerm string, limit int) ([]string, error)
 	UpdateTeam(ctx context.Context, id string, name, description string) error
 	UpdateTeamFields(ctx context.Context, id string, name, description *string, metadata map[string]interface{}, tags []string) error
@@ -174,14 +176,15 @@ func (r *PostgresRepository) GetTeamByName(ctx context.Context, name string) (*T
 		return nil, fmt.Errorf("failed to get team: %w", err)
 	}
 
-	queryILike := `
+	// As for a username, a spelling that fits two teams names neither
+	anyCase := `
 		SELECT id, name, description, metadata, tags, created_via_sso, sso_provider, created_by, created_at, updated_at
 		FROM teams
-		WHERE name ILIKE $1
-		LIMIT 1`
+		WHERE lower(name) = lower($1)
+		  AND (SELECT count(*) FROM teams other WHERE lower(other.name) = lower($1)) = 1`
 
 	team = &Team{}
-	err = r.db.QueryRow(ctx, queryILike, name).Scan(
+	err = r.db.QueryRow(ctx, anyCase, name).Scan(
 		&team.ID,
 		&team.Name,
 		&team.Description,
@@ -206,6 +209,23 @@ func (r *PostgresRepository) GetTeamByName(ctx context.Context, name string) (*T
 	}
 
 	return team, nil
+}
+
+// TeamsNamed are the first ten teams of a name in any case, for a change that must not choose between two.
+func (r *PostgresRepository) TeamsNamed(ctx context.Context, name string) ([]*Team, error) {
+	rows, err := r.db.Query(ctx, `SELECT id::text, name FROM teams WHERE lower(name) = lower($1) ORDER BY name LIMIT 10`, name)
+	if err != nil {
+		return nil, fmt.Errorf("finding teams by name: %w", err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*Team, error) {
+		t := &Team{}
+		return t, row.Scan(&t.ID, &t.Name)
+	})
+}
+
+// ClosedAmong are the closed accounts among names a source gives.
+func (r *PostgresRepository) ClosedAmong(ctx context.Context, names []string) ownership.Accounts {
+	return ownership.ClosedAmong(ctx, r.db, names)
 }
 
 // FindSimilarTeamNames finds team names similar to the given search term

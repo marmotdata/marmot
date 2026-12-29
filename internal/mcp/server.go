@@ -13,6 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
@@ -33,6 +34,10 @@ type GlossaryService interface {
 type TeamService interface {
 	GetTeam(ctx context.Context, id string) (*Team, error)
 	GetTeamByName(ctx context.Context, name string) (*Team, error)
+	// TeamsNamed are the teams of a name in any case, for a change that must not choose between two.
+	TeamsNamed(ctx context.Context, name string) ([]*Team, error)
+	// ClosedAmong are the closed accounts among names a source gives.
+	ClosedAmong(ctx context.Context, names []string) ownership.Accounts
 	FindSimilarTeamNames(ctx context.Context, searchTerm string, limit int) ([]string, error)
 	ListAssetOwners(ctx context.Context, assetID string) ([]Owner, error)
 	// OwnersNamed finds who the owners a source names stand for, by the name given, and leaves out those nobody or several could be. Someone whose account is closed has no name.

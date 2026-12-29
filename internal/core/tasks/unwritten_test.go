@@ -111,10 +111,13 @@ func TestAgentsAreNotSentToSomeoneWhoseAccountIsClosed(t *testing.T) {
 	if _, err := db.Exec(ctx, `WITH u AS (INSERT INTO users (username, name, active) VALUES ('gwen', 'Gwen', false) RETURNING id) INSERT INTO asset_owners (asset_id, user_id) SELECT $1, id FROM u`, name); err != nil {
 		t.Fatal(err)
 	}
-	a.catalog.assets = map[string]*asset.Asset{mrn: {ID: name, MRN: &mrn, Name: &name, Type: "Table"}}
+	a.catalog.assets = map[string]*asset.Asset{mrn: {ID: name, MRN: &mrn, Name: &name, Type: "Table", Metadata: map[string]any{"owner": "gwen", "owner_email": "lea@x.io"}}}
 	look := func(want ...string) {
 		t.Helper()
 		got, err := (&governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}).GetAsset(ctx, mrn)
+		if err == nil && (got.Metadata["owner"] != "" || got.Metadata["owner_email"] != "lea@x.io") {
+			t.Errorf("the source names %v", got.Metadata)
+		}
 		if err != nil || !slices.Equal(got.Owners, want) {
 			t.Errorf("%v %+v, want %v", err, got, want)
 		}

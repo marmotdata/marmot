@@ -80,7 +80,7 @@ func (tc *ToolContext) updateEntity(ctx context.Context, _ *mcpsdk.CallToolReque
 	if plan.asset != nil {
 		title = fmt.Sprintf("%s (%s)", oneLine(deref(plan.asset.Name)), oneLine(plan.asset.Type))
 	} else if plan.term != nil {
-		title = fmt.Sprintf("the glossary term %s", oneLine(plan.term.Name))
+		title = "the glossary term " + tc.whichTerm(ctx, plan.term)
 	}
 
 	if in.PreviewID == "" {
@@ -206,7 +206,7 @@ func (tc *ToolContext) planEntity(ctx context.Context, in UpdateEntityInput) (*e
 	if denied := tc.requireManage("assets"); denied != nil {
 		return nil, denied
 	}
-	a, candidates, err := tc.findAsset(ctx, ref)
+	a, candidates, err := tc.assetCalled(ctx, ref)
 	if err != nil {
 		log.Warn().Err(err).Msg("MCP update_entity lookup failed")
 		return nil, unavailable("look that asset up")
@@ -298,7 +298,7 @@ func (tc *ToolContext) planEntity(ctx context.Context, in UpdateEntityInput) (*e
 			if !linked[t.ID] {
 				linked[t.ID] = true
 				plan.addTerms = append(plan.addTerms, termRef{t.ID, t.Name})
-				plan.changes = append(plan.changes, "link term "+t.Name)
+				plan.changes = append(plan.changes, "link term "+tc.whichTerm(ctx, t))
 			}
 		}
 		for _, name := range in.RemoveTerms {
@@ -309,7 +309,7 @@ func (tc *ToolContext) planEntity(ctx context.Context, in UpdateEntityInput) (*e
 			if linked[t.ID] {
 				delete(linked, t.ID)
 				plan.removeTerms = append(plan.removeTerms, termRef{t.ID, t.Name})
-				plan.changes = append(plan.changes, "unlink term "+t.Name)
+				plan.changes = append(plan.changes, "unlink term "+tc.whichTerm(ctx, t))
 			}
 		}
 	}
@@ -325,12 +325,10 @@ func (tc *ToolContext) ownerByName(ctx context.Context, ref string) (ownerRef, *
 	}
 	var found []ownerRef
 	for _, k := range kinds {
-		if id, name, ok := tc.resolveOwner(ctx, k, ref); ok {
-			found = append(found, ownerRef{kind: k, id: id, name: name})
-		}
+		found = append(found, tc.ownersCalled(ctx, k, ref)...)
 	}
 	if len(found) > 1 {
-		return ownerRef{}, toolError(codeAmbiguous, fmt.Sprintf("Both a team and a person are called %q. Ask which is meant, then give team:%s or user:%s.", ref, ref, ref))
+		return ownerRef{}, whichOwner(ref, found, func(o ownerRef) string { return o.kind + ":" + o.id })
 	}
 	if len(found) == 1 {
 		return found[0], nil
@@ -344,6 +342,24 @@ func (tc *ToolContext) ownerByName(ctx context.Context, ref string) (ownerRef, *
 		next = append(next, step{"list teams", "search", map[string]any{"kinds": []string{kindTeam}}})
 	}
 	return ownerRef{}, toolError(codeNotFound, fmt.Sprintf("No team or person %q. Use a team's name or a person's username.", ref), next...)
+}
+
+// termPlace is what tells a term from others of its name.
+func (tc *ToolContext) termPlace(ctx context.Context, t *glossary.GlossaryTerm) string {
+	under := "at the top"
+	if path := tc.termPath(ctx, t.ID); path != "" {
+		under = "under " + path
+	}
+	return fmt.Sprintf("%s, %s. Owners: %s", t.ID, under, termOwners(t))
+}
+
+// whichTerm is a term's name as a preview says it, with which one it is where others share the name.
+func (tc *ToolContext) whichTerm(ctx context.Context, t *glossary.GlossaryTerm) string {
+	name := oneLine(t.Name)
+	if _, total, err := tc.termsNamed(ctx, t.Name); err != nil || total > 1 {
+		return name + " (" + tc.termPlace(ctx, t) + ")"
+	}
+	return name
 }
 
 // findTerm reads the term a change names by ID or exact name. Several of one name are listed for the person to say which, unless only one of them is linked, where only a linked one can be meant.
@@ -383,11 +399,7 @@ func (tc *ToolContext) findTerm(ctx context.Context, ref string, linked map[stri
 	}
 	b.WriteString(". Nothing was changed. Ask which is meant, then give its id:")
 	for _, t := range terms {
-		under := "at the top"
-		if path := tc.termPath(ctx, t.ID); path != "" {
-			under = "under " + path
-		}
-		fmt.Fprintf(&b, "\n- %s, %s. Owners: %s", t.ID, under, termOwners(t))
+		b.WriteString("\n- " + tc.termPlace(ctx, t))
 	}
 	return nil, toolError(codeAmbiguous, b.String())
 }

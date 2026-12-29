@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/mcp"
 )
@@ -81,6 +82,22 @@ func (a *teamServiceAdapter) ListUserTeams(ctx context.Context, userID string) (
 		mcpTeams[i] = toMCPTeam(t)
 	}
 	return mcpTeams, nil
+}
+
+func (a *teamServiceAdapter) TeamsNamed(ctx context.Context, name string) ([]*mcp.Team, error) {
+	found, err := a.teamService.TeamsNamed(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*mcp.Team, len(found))
+	for i, t := range found {
+		out[i] = toMCPTeam(t)
+	}
+	return out, nil
+}
+
+func (a *teamServiceAdapter) ClosedAmong(ctx context.Context, names []string) ownership.Accounts {
+	return a.teamService.ClosedAmong(ctx, names)
 }
 
 func (a *teamServiceAdapter) FindSimilarTeamNames(ctx context.Context, searchTerm string, limit int) ([]string, error) {

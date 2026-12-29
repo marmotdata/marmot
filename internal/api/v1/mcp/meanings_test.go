@@ -65,7 +65,7 @@ func TestAWriteByNameAsksWhichOfSeveralIsMeant(t *testing.T) {
 	db := pgtest.TempDB(t)
 	_, err := db.Exec(t.Context(), `
 		INSERT INTO users (username, name) VALUES ('ana', 'Ana'), ('billing', 'Bill Ing');
-		INSERT INTO teams (name, description, tags) VALUES ('Sales team', '', '{}'), ('billing', '', '{}');
+		INSERT INTO teams (name, description, tags) VALUES ('Sales team', '', '{}'), ('billing', '', '{}'), ('Finance', '', '{}'), ('finance', '', '{}'), ('data-eng', '', '{}');
 		INSERT INTO glossary_terms (id, name, definition) VALUES ('00000000-0000-0000-0000-0000000000a0', 'Sales', 'd'), ('00000000-0000-0000-0000-0000000000b0', 'Only one', 'd');
 		INSERT INTO glossary_terms (id, name, definition, parent_term_id, created_at) VALUES
 			('00000000-0000-0000-0000-0000000000a1', 'Order', 'A sale.', '00000000-0000-0000-0000-0000000000a0', '2026-01-01'),
@@ -73,7 +73,7 @@ func TestAWriteByNameAsksWhichOfSeveralIsMeant(t *testing.T) {
 		INSERT INTO glossary_term_owners (glossary_term_id, team_id) SELECT '00000000-0000-0000-0000-0000000000a1', id FROM teams WHERE name = 'Sales team';
 		INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('t', 'lines', 'mrn://asset/table/pg/lines', 'Table', '{PostgreSQL}', 't');
 		INSERT INTO assets (id, name, mrn, type, providers, created_by) SELECT 'n' || i, 'orders archive ' || i, 'mrn://asset/table/pg/archive' || i, 'Table', '{PostgreSQL}', 't' FROM generate_series(1, 30) i;
-		INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('o1', 'orders', 'mrn://asset/table/pg/orders', 'Table', '{PostgreSQL}', 't'), ('o2', 'orders', 'mrn://asset/table/mysql/orders', 'Table', '{MySQL}', 't')`)
+		INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('o1', 'orders', 'mrn://asset/table/pg/orders', 'Table', '{PostgreSQL}', 't'), ('o2', 'orders', 'mrn://asset/table/mysql/orders', 'Table', '{MySQL}', 't'), ('m', 'acme/marmot', 'mrn://asset/repository/github/acme/marmot', 'Repository', '{GitHub}', 't')`)
 	require.NoError(t, err)
 	ask := asked(t, db, "assets:manage", "glossary:manage")
 	const sale, work = "00000000-0000-0000-0000-0000000000a1", "00000000-0000-0000-0000-0000000000a2"
@@ -91,8 +91,9 @@ func TestAWriteByNameAsksWhichOfSeveralIsMeant(t *testing.T) {
 		assert.Contains(t, text, "- "+work+", at the top. Owners: none to ask", what)
 	}
 	assert.Contains(t, update(map[string]any{"id": "term:" + work, "definition": "New"}), "Preview")
-	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_terms": []string{sale}}), "link term Order")
-	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_terms": []string{"only one"}}), "link term Only one")
+	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_terms": []string{sale}}), "link term Order ("+sale+", under Sales. Owners: Sales team (team))")
+	assert.Contains(t, update(map[string]any{"id": "term:" + work, "definition": "New"}), "the glossary term order ("+work+", at the top.")
+	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_terms": []string{"only one"}}), "- link term Only one\n")
 
 	// A term of the same name made after the preview is not taken for the one approved, nor does it let the approved one through
 	approved := map[string]any{"id": "Only one", "definition": "New"}
@@ -116,8 +117,23 @@ func TestAWriteByNameAsksWhichOfSeveralIsMeant(t *testing.T) {
 		assert.Contains(t, text, "mrn://asset/table/pg/orders")
 	}
 
-	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_owners": []string{"billing"}}), `Error (ambiguous): Both a team and a person are called "billing". Ask which is meant, then give team:billing or user:billing.`)
+	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_owners": []string{"billing"}}), `Error (ambiguous): "billing" could be any of these. Nothing was changed. Ask which is meant, then give its id:`)
 	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_owners": []string{"user:billing"}}), "add owner Bill Ing (user)")
+	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_owners": []string{"FINANCE"}}), "Error (ambiguous)")
+	assert.Contains(t, ask("manage_owners", map[string]any{"id": "mrn://asset/table/pg/lines", "action": "add", "owner_type": "team", "owner": "finance"}), "Error (ambiguous)", "two teams differ in capitals only")
+	var finance string
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT id::text FROM teams WHERE name = 'finance'`).Scan(&finance))
+	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_owners": []string{"team:" + finance}}), "add owner finance (team)")
+	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_owners": []string{"DATA-ENG"}}), "add owner data-eng (team)")
+	for _, like := range []string{"data_eng", "data%", "%"} {
+		assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_owners": []string{like}}), "Error (not_found)", like)
+	}
+
+	// marmot is only like acme/marmot, which reading takes it for and a change does not
+	assert.Contains(t, ask("fetch", map[string]any{"id": "marmot"}), "# acme/marmot")
+	assert.Contains(t, update(map[string]any{"id": "marmot", "add_tags": []string{"gold"}}), "Error (ambiguous)")
+	assert.Contains(t, ask("create_knowledge", map[string]any{"kind": "guide", "title": "How it works", "summary": "s", "writeup": "w", "applies_to": []string{"marmot"}}), `Not linked to "marmot"`)
+	assert.Contains(t, update(map[string]any{"id": "ACME/marmot", "add_tags": []string{"gold"}}), "Preview")
 
 	var definitions, tagged int
 	require.NoError(t, db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM glossary_terms WHERE definition = 'New' OR user_definition = 'New'), (SELECT count(*) FROM assets WHERE cardinality(tags) > 0)`).Scan(&definitions, &tagged))

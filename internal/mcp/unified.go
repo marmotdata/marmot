@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -93,6 +95,9 @@ type FetchInput struct {
 	// room is what each item of a batch may take, when that is less than all of it
 	room int
 }
+
+// noOwnerFlag marks a search result whose card names nobody to ask.
+const noOwnerFlag = "no owner to ask"
 
 // FetchedItem follows the shape ChatGPT's fetch contract names: id, title, text, url and metadata.
 type FetchedItem struct {
@@ -335,6 +340,7 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 	}
 	held := tc.held(ctx, entries)
 	out.Total = max(0, out.Total-len(held))
+	unowned := map[string]int{}
 	for _, r := range results {
 		if held[r.ID] == "" {
 			h := tc.hit(r)
@@ -345,8 +351,14 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 				}
 				h.Snippet = quote
 			}
+			if h.Kind == kindAsset && slices.Contains(h.Flags, noOwnerFlag) {
+				unowned[r.ID] = len(out.Results)
+			}
 			out.Results = append(out.Results, h)
 		}
+	}
+	if !countsOnly {
+		tc.namedBySource(ctx, out.Results, unowned)
 	}
 	if !countsOnly && out.HasMore && len(results) > 0 {
 		next := in
@@ -540,9 +552,27 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 		h.Stale = true
 	}
 	if (h.Kind == kindAsset || h.Kind == kindKnowledge || h.Kind == kindTerm || h.Kind == kindDataProduct) && len(h.Owners) == 0 {
-		h.Flags = append(h.Flags, "no owner to ask")
+		h.Flags = append(h.Flags, noOwnerFlag)
 	}
 	return h
+}
+
+// namedBySource takes noOwnerFlag off the hits whose card names an owner by the source's word. at is where each asset with the flag is in hits.
+func (tc *ToolContext) namedBySource(ctx context.Context, hits []SearchHit, at map[string]int) {
+	if len(at) == 0 || tc.assetService == nil {
+		return
+	}
+	assets, err := tc.assetService.GetByIDs(ctx, slices.Collect(maps.Keys(at)))
+	if err != nil {
+		log.Warn().Err(err).Msg("MCP search could not read who the sources of its results name as owners")
+		return
+	}
+	for _, a := range tc.withoutClosed(ctx, assets...) {
+		if by, _ := tc.sourceOwners(ctx, a); by != "" {
+			h := &hits[at[a.ID]]
+			h.Flags = slices.DeleteFunc(h.Flags, func(f string) bool { return f == noOwnerFlag })
+		}
+	}
 }
 
 // documentsNote says that a search did not look at the text of every document, so that nobody takes what is missing for not there.

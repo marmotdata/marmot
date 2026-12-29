@@ -127,7 +127,7 @@ func (tc *ToolContext) planKnowledge(ctx context.Context, args CreateKnowledgeIn
 	}
 
 	for _, ref := range args.AppliesTo {
-		a, candidates, err := tc.resolveAsset(ctx, ref)
+		a, candidates, err := tc.assetCalled(ctx, ref)
 		switch {
 		case err != nil:
 			problems = append(problems, fmt.Sprintf("couldn't look up %q just now; retry", ref))

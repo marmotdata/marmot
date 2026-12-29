@@ -50,6 +50,13 @@ func (s testerTeams) GetTeamByName(ctx context.Context, name string) (*Team, err
 	}
 	return &Team{ID: t.ID, Name: t.Name}, nil
 }
+func (s testerTeams) TeamsNamed(ctx context.Context, name string) ([]*Team, error) {
+	t, err := s.GetTeamByName(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	return []*Team{t}, nil
+}
 func (s testerTeams) ListAssetOwners(context.Context, string) ([]Owner, error) { return nil, nil }
 func (s testerTeams) AddAssetOwner(ctx context.Context, a, kind, id string) error {
 	return s.real.AddAssetOwner(ctx, a, kind, id)

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/core/ownership"
 	"github.com/marmotdata/marmot/internal/crypto"
 )
 
@@ -635,7 +636,7 @@ func (r *PostgresRepository) GetUserByUsername(ctx context.Context, username str
 	return scanUser(r.db.QueryRow(ctx, queryAnyCase, username))
 }
 
-// FindSimilarUsernames finds usernames similar to the given search term
+// FindSimilarUsernames finds usernames similar to the given search term, for "did you mean", so without closed accounts
 func (r *PostgresRepository) FindSimilarUsernames(ctx context.Context, searchTerm string, limit int) ([]string, error) {
 	if limit == 0 {
 		limit = 5
@@ -643,8 +644,8 @@ func (r *PostgresRepository) FindSimilarUsernames(ctx context.Context, searchTer
 
 	query := `
 		SELECT username
-		FROM users
-		WHERE username ILIKE $1
+		FROM users u
+		WHERE username ILIKE $1 AND NOT ` + ownership.ClosedSQL + `
 		ORDER BY username
 		LIMIT $2`
 

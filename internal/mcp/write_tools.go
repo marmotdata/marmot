@@ -55,7 +55,7 @@ func (tc *ToolContext) resolveWritableAsset(ctx context.Context, tool, id, mrnRe
 	if ref == "" {
 		return nil, toolError(codeInvalidArgument, "Give id: the asset's MRN, ID or exact name.")
 	}
-	a, candidates, err := tc.findAsset(ctx, ref)
+	a, candidates, err := tc.assetCalled(ctx, ref)
 	if err != nil {
 		log.Warn().Err(err).Str("tool", tool).Msg("MCP write lookup failed")
 		return nil, unavailable("look that asset up")
@@ -64,6 +64,16 @@ func (tc *ToolContext) resolveWritableAsset(ctx context.Context, tool, id, mrnRe
 		return nil, assetNotFound(tool, "id", ref, candidates)
 	}
 	return a, nil
+}
+
+// assetCalled is findAsset for a change: a name is taken only where it is an asset's whole name, never where it is only like one.
+func (tc *ToolContext) assetCalled(ctx context.Context, ref string) (*asset.Asset, []*asset.Asset, error) {
+	a, candidates, err := tc.findAsset(ctx, ref)
+	ref = strings.TrimSpace(ref)
+	if _, notID := uuid.Parse(ref); a != nil && notID != nil && !strings.Contains(ref, "://") && !strings.EqualFold(deref(a.Name), ref) {
+		return nil, []*asset.Asset{a}, err
+	}
+	return a, candidates, err
 }
 
 func escapeMarkdown(s string) string {
@@ -217,32 +227,53 @@ func (tc *ToolContext) manageTags(ctx context.Context, _ *mcpsdk.CallToolRequest
 	return applied(title, diff), nil, nil
 }
 
-// resolveOwner finds the team or user an owner change names, by ID or by name, so a preview shows who it is and an unknown owner is refused before anything is proposed.
-func (tc *ToolContext) resolveOwner(ctx context.Context, ownerType, ref string) (id, name string, found bool) {
-	_, isID := uuid.Parse(ref)
+// ownersCalled are the teams or the user an owner change can mean, by ID or by name in any case. An unknown owner is refused before anything is proposed, and where two teams share a name the person says which.
+func (tc *ToolContext) ownersCalled(ctx context.Context, ownerType, ref string) []ownerRef {
+	_, notID := uuid.Parse(ref)
 	if ownerType == "team" {
-		if isID == nil {
+		if notID == nil {
 			if t, err := tc.teamService.GetTeam(ctx, ref); err == nil && t != nil {
-				return t.ID, t.Name, true
+				return []ownerRef{{ownerType, t.ID, t.Name}}
 			}
 		}
-		if t, err := tc.teamService.GetTeamByName(ctx, ref); err == nil && t != nil {
-			return t.ID, t.Name, true
+		teams, err := tc.teamService.TeamsNamed(ctx, ref)
+		if err != nil {
+			log.Warn().Err(err).Msg("MCP owner lookup failed")
 		}
-		return "", "", false
+		out := make([]ownerRef, len(teams))
+		for i, t := range teams {
+			out[i] = ownerRef{ownerType, t.ID, t.Name}
+		}
+		return out
 	}
 	if tc.userService == nil {
-		return "", "", false
+		return nil
 	}
-	if isID == nil {
+	if notID == nil {
 		if u, err := tc.userService.Get(ctx, ref); err == nil && u != nil {
-			return u.ID, u.Name, true
+			return []ownerRef{{ownerType, u.ID, u.Name}}
 		}
 	}
 	if u, err := tc.userService.GetUserByUsername(ctx, ref); err == nil && u != nil {
-		return u.ID, u.Name, true
+		return []ownerRef{{ownerType, u.ID, u.Name}}
 	}
-	return "", "", false
+	return nil
+}
+
+// accountClosed is whether a person's account is closed. The person who adds an owner is told, unlike one who only reads.
+func (tc *ToolContext) accountClosed(ctx context.Context, id string) bool {
+	u, err := tc.userService.Get(ctx, id)
+	return err == nil && u != nil && tc.teamService.ClosedAmong(ctx, []string{strings.ToLower(u.Username)}).Has(u.Username)
+}
+
+// whichOwner asks which of several owners of one name is meant.
+func whichOwner(ref string, found []ownerRef, id func(ownerRef) string) *mcpsdk.CallToolResult {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%q could be any of these. Nothing was changed. Ask which is meant, then give its id:", ref)
+	for _, o := range found {
+		fmt.Fprintf(&b, "\n- %s, the %s %s", id(o), o.kind, named(o.name))
+	}
+	return toolError(codeAmbiguous, b.String())
 }
 
 func (tc *ToolContext) manageOwners(ctx context.Context, _ *mcpsdk.CallToolRequest, args ManageOwnersInput) (*mcpsdk.CallToolResult, any, error) {
@@ -268,8 +299,11 @@ func (tc *ToolContext) manageOwners(ctx context.Context, _ *mcpsdk.CallToolReque
 	if bad != nil {
 		return bad, nil, nil
 	}
-	ownerID, ownerName, ok := tc.resolveOwner(ctx, ownerType, ref)
-	if !ok {
+	called := tc.ownersCalled(ctx, ownerType, ref)
+	if len(called) > 1 {
+		return whichOwner(ref, called, func(o ownerRef) string { return o.id }), nil, nil
+	}
+	if len(called) == 0 {
 		next := []step{{"list teams", "explore_teams", nil}}
 		if ownerType == "team" {
 			if suggestions, _ := tc.teamService.FindSimilarTeamNames(ctx, ref, 5); len(suggestions) > 0 {
@@ -282,6 +316,7 @@ func (tc *ToolContext) manageOwners(ctx context.Context, _ *mcpsdk.CallToolReque
 		return toolError(codeNotFound, fmt.Sprintf("No %s %q.", ownerType, ref), next...), nil, nil
 	}
 
+	ownerID, ownerName := called[0].id, called[0].name
 	// A failed owner listing falls through to the write itself, which surfaces any real error.
 	if owners, err := tc.teamService.ListAssetOwners(ctx, a.ID); err == nil {
 		assigned := false
@@ -301,8 +336,12 @@ func (tc *ToolContext) manageOwners(ctx context.Context, _ *mcpsdk.CallToolReque
 
 	title := fmt.Sprintf("%s %s **%s** as an owner %s **%s** (%s)",
 		capitalise(action), ownerType, escapeMarkdown(oneLine(ownerName)), preposition(action), escapeMarkdown(oneLine(deref(a.Name))), oneLine(a.Type))
+	note := ""
+	if ownerType == "user" && action == "add" && tc.accountClosed(ctx, ownerID) {
+		note = "Their account is closed, so nobody would answer for the asset. Tell the user."
+	}
 	if !args.Confirm {
-		return proposal(title, "", "manage_owners", map[string]any{"id": idFor(a), "action": action, "owner_type": ownerType, "owner": ownerID, "confirm": true}), nil, nil
+		return proposal(title, note, "manage_owners", map[string]any{"id": idFor(a), "action": action, "owner_type": ownerType, "owner": ownerID, "confirm": true}), nil, nil
 	}
 	var err error
 	if action == "add" {
@@ -314,7 +353,7 @@ func (tc *ToolContext) manageOwners(ctx context.Context, _ *mcpsdk.CallToolReque
 		log.Warn().Err(err).Msg("MCP manage_owners failed")
 		return unavailable("change the owners"), nil, nil
 	}
-	return applied(title, ""), nil, nil
+	return applied(title, note), nil, nil
 }
 
 func preposition(action string) string {

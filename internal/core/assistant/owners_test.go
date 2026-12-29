@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -194,8 +195,29 @@ func TestAnAnswerOfTheAPIDoesNotOfferAnOwnerWhoseAccountIsClosed(t *testing.T) {
 		`{"owners":[` + alice + `], "z":1, "a":2}`:                     `{"owners":[` + alice + `], "z":1, "a":2}`,
 		`{"owners":[]}`:                       `{"owners":[]}`,
 		`{"owners":["` + h.bob.UserID + `"]}`: `{"owners":["` + h.bob.UserID + `"]}`,
+		`{"facets":{"owners":[{"value":"` + h.bob.UserID + `","label":"Bob","kind":"user","count":9}]}}`: `{"facets":{"owners":[]}}`,
+		`{"members":[{"id":"baa0a510-f6b9-40c5-aa1d-027525a43a25","user_id":"` + h.bob.UserID + `"}]}`:   `{"members":[]}`,
+		`{"assets":[{"metadata":{"owner":"bob","tier":1}}]}`:                                             `{"assets":[{"metadata":{"tier":1}}]}`,
 	} {
 		if got := string(h.svc.ownersToAsk(t.Context(), &apiResult{Status: 200, Body: []byte(body)}).Body); got != want {
+			t.Errorf("%s\nis told as %s\nwant       %s", body, got, want)
+		}
+	}
+}
+
+// An answer whose owners can't be checked is told without them.
+func TestNoOwnerIsToldUncheckedWhenAccountsCannotBeRead(t *testing.T) {
+	h := newHarness(t, PlanLimits{})
+	bob := h.bob.UserID
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for body, want := range map[string]string{
+		`{"name":"a","owners":[{"id":"` + bob + `","name":"Bob"}]}`:           `{"name":"a"}`,
+		`{"facets":{"owners":[{"value":"` + bob + `","label":"Bob"}]},"n":1}`: `{"facets":{},"n":1}`,
+		`{"members":[{"user_id":"` + bob + `","name":"Bob"}]}`:                `{}`,
+		`{"metadata":{"owners":["bob"],"tier":1}}`:                            `{"metadata":{"tier":1}}`,
+	} {
+		if got := string(h.svc.ownersToAsk(ctx, &apiResult{Status: 200, Body: []byte(body)}).Body); got != want {
 			t.Errorf("%s\nis told as %s\nwant       %s", body, got, want)
 		}
 	}
