@@ -28,6 +28,10 @@ class UIConfigResponse(BaseModel):
     UIConfigResponse
     """
 
+    admin_missing: StrictBool | None = Field(
+        default=None,
+        description="AdminMissing is true while the first administrator has no password and nobody else is an active administrator.",
+    )
     allow_unencrypted: StrictBool | None = None
     banner: BannerResponse | None = None
     default_language: StrictStr | None = None
@@ -41,6 +45,7 @@ class UIConfigResponse(BaseModel):
         description="SetupRequired is true when nobody at all can get in before the setup link is used.",
     )
     __properties: ClassVar[list[str]] = [
+        "admin_missing",
         "allow_unencrypted",
         "banner",
         "default_language",
@@ -102,6 +107,7 @@ class UIConfigResponse(BaseModel):
 
         return cls.model_validate(
             {
+                "admin_missing": obj.get("admin_missing"),
                 "allow_unencrypted": obj.get("allow_unencrypted"),
                 "banner": BannerResponse.from_dict(obj["banner"])
                 if obj.get("banner") is not None

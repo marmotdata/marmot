@@ -72,6 +72,17 @@ func (s *Setup) Alone(ctx context.Context) (bool, error) {
 	return alone, nil
 }
 
+// AdminMissing reports whether nobody can administer this Marmot yet: the first administrator has no password and no other active account is an administrator.
+func (s *Setup) AdminMissing(ctx context.Context) (bool, error) {
+	var missing bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE `+waitingAdmin+`) AND NOT EXISTS (
+		SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
+		WHERE u.active AND u.username <> $1 AND r.name = 'admin')`, setupUsername).Scan(&missing); err != nil {
+		return false, fmt.Errorf("checking for an administrator: %w", err)
+	}
+	return missing, nil
+}
+
 // NewCode makes a code that works once within SetupCodeTTL and ends the one before it. Only its hash is stored.
 func (s *Setup) NewCode(ctx context.Context) (string, error) {
 	pending, err := s.Pending(ctx)

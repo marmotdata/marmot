@@ -181,3 +181,33 @@ func TestNothingDoneToTheAccountLaterOpensSetupAgain(t *testing.T) {
 		require.ErrorIs(t, err, user.ErrSetupDone, name)
 	}
 }
+
+func TestAnAdministratorIsMissingUntilThereIsOne(t *testing.T) {
+	db := pgtest.TempDB(t)
+	setup := user.NewSetup(db)
+	missing := func() bool {
+		t.Helper()
+		is, err := setup.AdminMissing(t.Context())
+		require.NoError(t, err)
+		return is
+	}
+	assert.False(t, missing(), "the first administrator still has the seeded password")
+	require.NoError(t, setup.Prepare(t.Context()))
+	assert.True(t, missing())
+
+	_, err := db.Exec(t.Context(), `INSERT INTO users (username, name) VALUES ('mary', 'Mary')`)
+	require.NoError(t, err)
+	assert.True(t, missing(), "a member administers nothing")
+	_, err = db.Exec(t.Context(), `INSERT INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM users u, roles r WHERE u.username = 'mary' AND r.name = 'admin'`)
+	require.NoError(t, err)
+	assert.False(t, missing(), "single sign-on made Mary an administrator")
+	_, err = db.Exec(t.Context(), `UPDATE users SET active = false WHERE username = 'mary'`)
+	require.NoError(t, err)
+	assert.True(t, missing())
+
+	code, err := setup.NewCode(t.Context())
+	require.NoError(t, err)
+	_, err = setup.Claim(t.Context(), code, chosen)
+	require.NoError(t, err)
+	assert.False(t, missing())
+}

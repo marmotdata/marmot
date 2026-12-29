@@ -49,6 +49,8 @@ type UIConfigResponse struct {
 	SetupCommand string `json:"setup_command,omitempty"`
 	// SetupRequired is true when nobody at all can get in before the setup link is used.
 	SetupRequired bool `json:"setup_required,omitempty"`
+	// AdminMissing is true while the first administrator has no password and nobody else is an active administrator.
+	AdminMissing bool `json:"admin_missing,omitempty"`
 } // @name UIConfigResponse
 
 type BannerResponse struct {
@@ -93,6 +95,10 @@ func (h *Handler) getUIConfig(w http.ResponseWriter, r *http.Request) {
 				log.Error().Err(err).Msg("Failed to check for other accounts")
 			}
 			response.SetupRequired = alone && !h.otherSignIn
+			response.AdminMissing, err = h.setup.AdminMissing(r.Context())
+			if err != nil {
+				log.Error().Err(err).Msg("Failed to check for an administrator")
+			}
 		}
 	}
 

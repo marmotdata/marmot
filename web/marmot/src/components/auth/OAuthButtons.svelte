@@ -4,6 +4,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { signInProviders } from './providers';
 
+	// onready is called once it is known which buttons there are, also when that could not be read
+	let { onready }: { onready?: () => void } = $props();
+
 	let enabled = $state<string[]>([]);
 
 	// What the configuration calls a provider, where it says
@@ -25,6 +28,8 @@
 			enabled = data.enabled_providers ?? [];
 		} catch {
 			enabled = [];
+		} finally {
+			onready?.();
 		}
 	});
 

@@ -40871,6 +40871,10 @@ const docTemplate = `{
         "UIConfigResponse": {
             "type": "object",
             "properties": {
+                "admin_missing": {
+                    "description": "AdminMissing is true while the first administrator has no password and nobody else is an active administrator.",
+                    "type": "boolean"
+                },
                 "allow_unencrypted": {
                     "type": "boolean"
                 },

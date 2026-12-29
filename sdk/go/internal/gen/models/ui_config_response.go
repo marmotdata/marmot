@@ -17,6 +17,9 @@ import (
 // swagger:model UIConfigResponse
 type UIConfigResponse struct {
 
+	// AdminMissing is true while the first administrator has no password and nobody else is an active administrator.
+	AdminMissing bool `json:"admin_missing,omitempty"`
+
 	// allow unencrypted
 	AllowUnencrypted bool `json:"allow_unencrypted,omitempty"`
 

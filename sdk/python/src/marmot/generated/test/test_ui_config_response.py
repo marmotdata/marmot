@@ -33,6 +33,7 @@ class TestUIConfigResponse(unittest.TestCase):
         model = UIConfigResponse()
         if include_optional:
             return UIConfigResponse(
+                admin_missing = True,
                 allow_unencrypted = True,
                 banner = marmot.generated.models.banner_response.BannerResponse(
                     dismissible = True,

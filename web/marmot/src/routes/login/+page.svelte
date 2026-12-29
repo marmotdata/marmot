@@ -50,19 +50,30 @@
 	let usernameInput = $state<MmTextField>();
 	let newPasswordInput = $state<MmTextField>();
 
-	// The first administrator has no password yet. Where single sign-on lets people in without it, they come here and not to the setup page
+	// Nobody can administer this Marmot yet. Where single sign-on lets people in all the same, they come here and not to the setup page
 	let notSetUp = $state(false);
+	// The form shows once it is known what stands above it, or after a moment, so that it doesn't move while someone types. A later answer takes the line below the form
+	const PATIENCE = 600;
+	let settled = $state(false);
+	let answeredLate = $state(false);
+	let buttonsKnown: () => void = () => {};
+	const buttons = new Promise<void>((done) => (buttonsKnown = done));
 
 	// The OAuth callback sends people here with ?error when the identity provider sign-in failed; the text is fixed so the URL cannot put words on the page
 	const ssoFailed = page.url.searchParams.has('error');
 
 	onMount(async () => {
-		void checkSetup();
+		const settling = Promise.race([
+			Promise.all([checkSetup(), buttons]),
+			new Promise((done) => setTimeout(done, PATIENCE))
+		]).then(() => (settled = true));
 		if (page.url.searchParams.has('oauth_pending')) {
 			await loadPendingConsent();
 		}
 		if (!pendingConsent) {
+			await settling;
 			await customElements.whenDefined('mm-text-field');
+			await tick();
 			usernameInput?.focus();
 		}
 	});
@@ -70,7 +81,9 @@
 	async function checkSetup() {
 		try {
 			const response = await fetch('/api/v1/ui/config');
-			if (response.ok) notSetUp = !!(await response.json()).setup_command;
+			const missing = response.ok && !!(await response.json()).admin_missing;
+			answeredLate = settled;
+			notSetUp = missing;
 		} catch {
 			// The form stands without it
 		}
@@ -382,54 +395,67 @@
 			{m.login_back_to_login_button()}
 		</mm-button>
 	{:else}
-		<mm-heading level={1} variant="display-title">{m.login_signin_heading()}</mm-heading>
-		{#if ssoFailed}
-			<mm-callout tone="danger" heading={m.login_sso_failed_heading()}>
-				{m.login_sso_failed_body()}
-			</mm-callout>
-		{/if}
-		<OAuthButtons />
-		{#if notSetUp}
-			<mm-callout tone="info" heading={m.login_not_set_up_heading()}>
-				{m.login_not_set_up_body()}
-				<mm-button slot="actions" size="sm" href={resolve('/setup')}>
-					{m.login_not_set_up_button()}
-				</mm-button>
-			</mm-callout>
-		{/if}
-		<form class="mm-stack fields" onsubmit={handleSubmit}>
-			{#if error}
-				<mm-callout tone="danger" compact urgent>{error}</mm-callout>
+		<div class="mm-stack signin" class:settled>
+			<mm-heading level={1} variant="display-title">{m.login_signin_heading()}</mm-heading>
+			{#if ssoFailed}
+				<mm-callout tone="danger" heading={m.login_sso_failed_heading()}>
+					{m.login_sso_failed_body()}
+				</mm-callout>
 			{/if}
-			<mm-text-field
-				bind:this={usernameInput}
-				name="username"
-				label={m.login_username_label()}
-				autocomplete="username"
-				value={username}
-				required
-				oninput={(e: Event) => (username = valueOf(e))}
-			></mm-text-field>
-			<mm-text-field
-				name="password"
-				type="password"
-				label={m.login_password_label()}
-				autocomplete="current-password"
-				value={password}
-				required
-				oninput={(e: Event) => (password = valueOf(e))}
-			></mm-text-field>
-			<mm-button class="block" variant="primary" type="submit" {loading}>
-				{m.login_signin_button()}
-			</mm-button>
-		</form>
-		{#if !notSetUp}
-			<mm-text variant="caption" tone="secondary" block>{m.login_forgotten_password()}</mm-text>
-		{/if}
+			<OAuthButtons onready={buttonsKnown} />
+			{#if notSetUp && !answeredLate}
+				<mm-callout tone="info" heading={m.login_not_set_up_heading()}>
+					{m.login_not_set_up_body()}
+					<mm-button slot="actions" size="sm" href={resolve('/setup')}>
+						{m.login_not_set_up_button()}
+					</mm-button>
+				</mm-callout>
+			{/if}
+			<form class="mm-stack fields" onsubmit={handleSubmit}>
+				{#if error}
+					<mm-callout tone="danger" compact urgent>{error}</mm-callout>
+				{/if}
+				<mm-text-field
+					bind:this={usernameInput}
+					name="username"
+					label={m.login_username_label()}
+					autocomplete="username"
+					value={username}
+					required
+					oninput={(e: Event) => (username = valueOf(e))}
+				></mm-text-field>
+				<mm-text-field
+					name="password"
+					type="password"
+					label={m.login_password_label()}
+					autocomplete="current-password"
+					value={password}
+					required
+					oninput={(e: Event) => (password = valueOf(e))}
+				></mm-text-field>
+				<mm-button class="block" variant="primary" type="submit" {loading}>
+					{m.login_signin_button()}
+				</mm-button>
+			</form>
+			{#if !notSetUp}
+				<mm-text variant="caption" tone="secondary" block>{m.login_forgotten_password()}</mm-text>
+			{:else if answeredLate}
+				<mm-text variant="caption" tone="secondary" block>
+					{m.login_not_set_up_heading()}.
+					<mm-link href={resolve('/setup')}>{m.login_not_set_up_button()}</mm-link>
+				</mm-text>
+			{/if}
+		</div>
 	{/if}
 </AuthSheet>
 
 <style>
+	.signin {
+		--mm-gap: var(--space-5);
+	}
+	.signin:not(.settled) {
+		visibility: hidden;
+	}
 	.fields {
 		--mm-gap: var(--space-4);
 	}

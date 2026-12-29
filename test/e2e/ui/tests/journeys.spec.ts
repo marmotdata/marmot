@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Browser } from '@playwright/test';
 import { api, seed, call, type Catalog } from './fixtures';
 import { checkA11y } from './a11y';
 
@@ -105,25 +105,64 @@ test('a tag its source sends stays off once taken off on the page, until somebod
 	}
 });
 
-// What a new Marmot answers when single sign-on lets people in before the first administrator has a password.
-test('a Marmot nobody has set up says so beside single sign-on', async ({ browser }) => {
-	const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+// Opens the sign-in page signed out, with the answers a Marmot nobody administers yet gives when single sign-on lets people in.
+async function newMarmot(browser: Browser, width: number, name: string, answer: 'now' | 'late' | 'never' | 'fails') {
+	const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width, height: 844 } });
 	const page = await context.newPage();
 	await page.route('**/auth-providers', (route) =>
-		route.fulfill({ json: { enabled_providers: ['generic_oidc'], provider_names: { generic_oidc: 'Pocket ID' } } })
+		route.fulfill({ json: { enabled_providers: ['generic_oidc'], provider_names: { generic_oidc: name } } })
 	);
 	await page.route('**/api/v1/ui/config', async (route) => {
+		if (answer === 'never') return;
+		if (answer === 'fails') return route.abort();
 		const response = await route.fetch();
-		await route.fulfill({ response, json: { ...(await response.json()), setup_command: 'the way to run setup-link' } });
+		if (answer === 'late') await new Promise((done) => setTimeout(done, 2_500));
+		await route.fulfill({ response, json: { ...(await response.json()), setup_command: 'the way to run setup-link', admin_missing: true } });
 	});
 	await page.goto('/login');
+	return page;
+}
+
+test('a Marmot nobody administers says so beside single sign-on', async ({ browser }) => {
+	const page = await newMarmot(browser, 1231, 'Pocket ID', 'now');
 	await expect(page.getByRole('button', { name: 'Continue with Pocket ID' })).toBeVisible();
 	await expect(page.getByText("The admin password isn't set yet")).toBeVisible();
 	await expect(page.getByText('Forgotten your password?')).toHaveCount(0);
+	await expect(page.getByRole('textbox', { name: 'Username' })).toBeFocused();
 	await checkA11y(page, '/login before setup');
 	await page.getByRole('link', { name: 'Get your setup link' }).click();
 	await expect(page.getByText('the way to run setup-link')).toBeVisible();
-	await context.close();
+	await page.context().close();
+});
+
+test('the sign-in form stays where it is when the setup check answers late or not at all', async ({ browser }) => {
+	for (const answer of ['late', 'never', 'fails'] as const) {
+		const page = await newMarmot(browser, 1231, 'Pocket ID', answer);
+		const username = page.getByRole('textbox', { name: 'Username' });
+		await expect(username).toBeFocused();
+		const before = await username.boundingBox();
+		if (answer === 'late') await expect(page.getByRole('link', { name: 'Get your setup link' })).toBeVisible();
+		else await expect(page.getByText('Forgotten your password?')).toBeVisible();
+		expect(await username.boundingBox(), answer).toEqual(before);
+		await page.context().close();
+	}
+});
+
+test('a long provider name stays in its button', async ({ browser }) => {
+	for (const name of ['The Northern Regional Identity Portal', 'x'.repeat(80)])
+		for (const width of [390, 1231]) {
+			const page = await newMarmot(browser, width, name, 'now');
+			const label = page.getByRole('button', { name: `Continue with ${name}` });
+			await expect(label).toBeVisible();
+			const inside = await label.evaluate((el) => {
+				const text = el.querySelector('.label')?.getBoundingClientRect();
+				const box = el.getBoundingClientRect();
+				return !!text && text.left >= box.left && text.right <= box.right && text.top >= box.top && text.bottom <= box.bottom;
+			});
+			expect(inside, `${name} at ${width}`).toBe(true);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+			await page.context().close();
+		}
 });
 
 test('beside Ask Marmot the filters fold by the room that is left', async ({ page }) => {
