@@ -10,15 +10,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// recordRuns writes what a run finds before and after a change, for TestWhatIsRestrictedLaterLeavesTheCatalog in internal/core/runs, which runs this test.
-func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResult, error), restrict func()) {
+// recordRuns writes what a run finds before and after a change, and what it still finds when it leaves another part unread besides, for TestWhatIsRestrictedLaterLeavesTheCatalog in internal/core/runs, which runs this test.
+func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResult, error), restrict func(), unread ...func()) {
 	t.Helper()
 	before, err := run()
 	require.NoError(t, err)
 	restrict()
 	after, err := run()
 	require.NoError(t, err)
-	raw, err := json.Marshal(map[string]any{"meta": Meta(), "before": before, "after": after})
+	still := after
+	for _, u := range unread {
+		u()
+		after, err = run()
+		require.NoError(t, err)
+	}
+	raw, err := json.Marshal(map[string]any{"meta": Meta(), "before": before, "still": still, "after": after})
 	require.NoError(t, err)
 	if dir := os.Getenv("MARMOT_RECORD_RUNS"); dir != "" {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name+".json"), raw, 0o600)) //nolint:gosec // G703: the directory the check made
@@ -42,5 +48,24 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 			}
 			return 200, map[string]any{"ok": true, "data": data, "pagination": map[string]any{"offset": body["offset"], "limit": body["limit"]}}
 		})
+	})
+
+	f = workspaceFake(t)
+	f.on("collections.list", []any{collectionData(testCollection, "mqbfccA6uV", "Engineering"), archive})
+	published := true
+	f.handle("documents.list", func(body map[string]any) (int, any) {
+		data := []any{doc(docRunbooks, "G2v2O8dXUF", "Runbooks", "Top runbooks", testCollection, "", true)}
+		if body["collectionId"] == otherColl {
+			data = []any{doc(docOther, "Q1w2E3r4T5", "Old notes", "", otherColl, "", published), doc("22222222-3333-4444-8555-666666666666", "Z1w2E3r4T5", "New notes", "", otherColl, "", !published)}
+		}
+		return 200, map[string]any{"ok": true, "data": data, "pagination": map[string]any{"offset": body["offset"], "limit": body["limit"]}}
+	})
+	extra := map[string]any{}
+	recordRuns(t, "a document while max_documents leaves others unread", func() (*pluginsdk.DiscoveryResult, error) {
+		return f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), f.config(extra))
+	}, func() {
+		published = false
+	}, func() {
+		extra["max_documents"] = 1
 	})
 }

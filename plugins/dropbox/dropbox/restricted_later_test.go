@@ -10,15 +10,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// recordRuns writes what a run finds before and after a change, for TestWhatIsRestrictedLaterLeavesTheCatalog in internal/core/runs, which runs this test.
-func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResult, error), restrict func()) {
+// recordRuns writes what a run finds before and after a change, and what it still finds when it leaves another part unread besides, for TestWhatIsRestrictedLaterLeavesTheCatalog in internal/core/runs, which runs this test.
+func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResult, error), restrict func(), unread ...func()) {
 	t.Helper()
 	before, err := run()
 	require.NoError(t, err)
 	restrict()
 	after, err := run()
 	require.NoError(t, err)
-	raw, err := json.Marshal(map[string]any{"meta": Meta(), "before": before, "after": after})
+	still := after
+	for _, u := range unread {
+		u()
+		after, err = run()
+		require.NoError(t, err)
+	}
+	raw, err := json.Marshal(map[string]any{"meta": Meta(), "before": before, "still": still, "after": after})
 	require.NoError(t, err)
 	if dir := os.Getenv("MARMOT_RECORD_RUNS"); dir != "" {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name+".json"), raw, 0o600)) //nolint:gosec // G703: the directory the check made
@@ -37,4 +43,15 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 		return f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), tokenConfig(map[string]any{"folders": []any{"/Policies"}}))
 	}
 	recordRuns(t, "the only folder in a folder", run, func() { f.restrictLegal(`"access_inheritance":{".tag":"no_inherit"}`) })
+
+	f = newFake(t)
+	f.account()
+	extra := map[string]any{"folders": []any{"/Policies"}, "include_shared_folders": false}
+	recordRuns(t, "a folder while max_items leaves others unread", func() (*pluginsdk.DiscoveryResult, error) {
+		return f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), tokenConfig(extra))
+	}, func() {
+		f.restrictLegal(`"access_inheritance":{".tag":"no_inherit"}`)
+	}, func() {
+		extra["max_items"] = 1
+	})
 }

@@ -19,10 +19,13 @@ import (
 )
 
 // leavesOutRestricted are the plugins that leave out what only some of a source's people may see. Each has a TestRecordWhatIsRestrictedLater.
-var leavesOutRestricted = []string{"asana", "atlassian", "discourse", "dropbox", "freshdesk", "gitbook", "gitlab", "googledrive", "guru", "intercom", "linear", "monday", "outline", "pagerduty", "sharepoint", "trello", "zendesk"}
+var leavesOutRestricted = []string{"asana", "atlassian", "discourse", "dropbox", "freshdesk", "gitbook", "github", "gitlab", "googledrive", "guru", "intercom", "linear", "looker", "monday", "outline", "pagerduty", "sharepoint", "trello", "zendesk"}
 
 // nothingEmptied are those whose restricted things sit in nothing the plugin sends.
-var nothingEmptied = map[string]bool{"linear": true}
+var nothingEmptied = map[string]bool{"github": true, "linear": true}
+
+// namesUnread are those that name what a run could not read, so one of their cases must have an unread part. Google Drive names none while it leaves something out.
+var namesUnread = map[string]bool{"atlassian": true, "dropbox": true, "gitbook": true, "github": true, "gitlab": true, "linear": true, "looker": true, "outline": true, "sharepoint": true}
 
 // recordedSource answers with what a plugin's own test recorded.
 type recordedSource struct{ result *plugin.DiscoveryResult }
@@ -59,26 +62,33 @@ func TestWhatIsRestrictedLaterLeavesTheCatalog(t *testing.T) {
 			files, err := filepath.Glob(filepath.Join(dir, "*.json"))
 			require.NoError(t, err)
 			require.NotEmpty(t, files)
-			emptied := false
+			emptied, unread := false, false
 			for _, file := range files {
 				t.Run(strings.TrimSuffix(filepath.Base(file), ".json"), func(t *testing.T) {
-					emptied = leavesTheCatalog(t, file) || emptied
+					e, u := leavesTheCatalog(t, file)
+					emptied, unread = emptied || e, unread || u
 				})
 			}
 			assert.NotEqual(t, nothingEmptied[name], emptied, "one of the cases must restrict the last thing in what holds it")
+			assert.Equal(t, namesUnread[name], unread, "one of the cases must leave another part unread")
 		})
 	}
 }
 
-// leavesTheCatalog puts two recorded runs through the scheduler and reports whether the second sent something empty that held assets in the first.
-func leavesTheCatalog(t *testing.T, file string) bool {
+// leavesTheCatalog puts two recorded runs through the scheduler and reports whether the change emptied something that is still sent and whether it named an unread part.
+func leavesTheCatalog(t *testing.T, file string) (emptied, unread bool) {
 	raw, err := os.ReadFile(file)
 	require.NoError(t, err)
 	var recorded struct {
 		Meta          pluginsdk.Meta
 		Before, After *plugin.DiscoveryResult
+		// Still is what a run finds after the change when it reads everything. Only a plugin that names unread parts records it.
+		Still *plugin.DiscoveryResult
 	}
 	require.NoError(t, json.Unmarshal(raw, &recorded))
+	if recorded.Still == nil {
+		recorded.Still = recorded.After
+	}
 
 	e := newNotReadEnv(t)
 	ctx := t.Context()
@@ -126,8 +136,8 @@ func leavesTheCatalog(t *testing.T, file string) bool {
 		}
 		return out
 	}
-	was, is := described(recorded.Before), described(recorded.After)
-	held, holding := holds(recorded.Before), holds(recorded.After)
+	was, still := described(recorded.Before), described(recorded.Still)
+	held, holding := holds(recorded.Before), holds(recorded.Still)
 	run(1)
 	for m := range was {
 		require.True(t, e.has(t, m), m)
@@ -136,18 +146,18 @@ func leavesTheCatalog(t *testing.T, file string) bool {
 	run(2)
 	left := 0
 	for m, kind := range was {
-		if _, stays := is[m]; stays {
-			assert.True(t, e.has(t, m), "%s %s is still sent", kind, m)
+		if _, stays := still[m]; stays {
+			assert.True(t, e.has(t, m), "%s %s is as open as before", kind, m)
 			continue
 		}
 		left++
 		assert.False(t, e.has(t, m), "%s %s is restricted now", kind, m)
 	}
 	require.NotZero(t, left, "the change restricted nothing")
-	for m := range is {
+	for m := range still {
 		if held[m] && !holding[m] {
-			return true
+			emptied = true
 		}
 	}
-	return false
+	return emptied, len(recorded.After.NotRead) > 0
 }
