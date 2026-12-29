@@ -39,7 +39,7 @@ func (r *reader) leaveOutRestricted() {
 	left := 0
 	var untold []string
 	for _, o := range r.orgs {
-		n, told := r.leaveOutOf(o.ID)
+		n, told := r.leaveOutOf(o.ID, o.DefaultRole.sent && !o.DefaultRole.told())
 		if told {
 			left += n
 		} else if n > 0 {
@@ -54,8 +54,8 @@ func (r *reader) leaveOutRestricted() {
 	}
 }
 
-// leaveOutOf drops what is restricted in one organization and returns how much that is, or drops nothing when GitBook told no level in it.
-func (r *reader) leaveOutOf(orgID string) (int, bool) {
+// leaveOutOf drops what is restricted in one organization and returns how much that is, or drops nothing when GitBook told no level in it. What inherits all the way up is restricted when orgClosed is set.
+func (r *reader) leaveOutOf(orgID string, orgClosed bool) (int, bool) {
 	inOrg := func(id string) bool { return id == orgID }
 	told := slices.ContainsFunc(r.collections, func(c collection) bool { return inOrg(c.Organization) && c.DefaultLevel.told() }) ||
 		slices.ContainsFunc(r.spaces, func(s space) bool { return inOrg(s.Organization) && s.DefaultLevel.told() })
@@ -70,11 +70,21 @@ func (r *reader) leaveOutOf(orgID string) (int, bool) {
 		if !ok || depth > 100 || !c.DefaultLevel.told() {
 			return true
 		}
-		return c.DefaultLevel.value == inheritLevel && c.Parent != "" && collectionClosed(c.Parent, depth+1)
+		if c.DefaultLevel.value != inheritLevel {
+			return false
+		}
+		if c.Parent == "" {
+			return orgClosed
+		}
+		return collectionClosed(c.Parent, depth+1)
 	}
 	// A list of sites leaves the level out for a member who may only see some spaces, so such a site closes nothing. Anyone can read a public one, whatever members may do in it.
 	siteClosed := func(s catalogSite) bool {
 		return s.site.DefaultLevel.sent && !s.site.DefaultLevel.told() && (!s.site.Published || s.site.Visibility != "public")
+	}
+	// Such a site closes itself, not its spaces, which take their collection's level before the organization's.
+	siteInheritsClosed := func(s catalogSite) bool {
+		return orgClosed && s.site.DefaultLevel.value == inheritLevel && (!s.site.Published || s.site.Visibility != "public")
 	}
 	inClosedSite, inOpenSite := map[string]bool{}, map[string]bool{}
 	unsaid := 0
@@ -107,7 +117,10 @@ func (r *reader) leaveOutOf(orgID string) (int, bool) {
 		if inClosedSite[s.ID] || inOpenSite[s.ID] {
 			return inClosedSite[s.ID]
 		}
-		return s.Parent != "" && collectionClosed(s.Parent, 0)
+		if s.Parent == "" {
+			return orgClosed
+		}
+		return collectionClosed(s.Parent, 0)
 	}
 
 	closedCollections := map[string]bool{}
@@ -122,7 +135,7 @@ func (r *reader) leaveOutOf(orgID string) (int, bool) {
 	}
 	var sites []catalogSite
 	for _, s := range r.sites {
-		if !inOrg(s.org) || !siteClosed(s) {
+		if !inOrg(s.org) || !siteClosed(s) && !siteInheritsClosed(s) {
 			sites = append(sites, s)
 		}
 	}

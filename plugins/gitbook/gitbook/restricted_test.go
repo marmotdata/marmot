@@ -7,6 +7,7 @@ import (
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // item finds one entry of a list the fake serves.
@@ -126,6 +127,62 @@ func TestTheSmallestPlanWithTheRestTurnedOff(t *testing.T) {
 		result := discover(t, f, map[string]any{"include_sites": false, "include_members": false, "include_content": false, "include_links": false})
 		assert.Contains(t, names(result), "On-call")
 		assert.NotContains(t, names(result), "Partner portal")
+	}
+}
+
+// closedOrg is an organization whose members may open nothing unless something says so.
+func closedOrg(t *testing.T) *fake {
+	f := newFake(t)
+	f.item("/orgs", "org1")["defaultRole"] = nil
+	return f
+}
+
+func TestAnOrganizationWithoutADefaultRoleClosesWhatInherits(t *testing.T) {
+	everything := names(discover(t, newFake(t), nil))
+	f := closedOrg(t)
+	assert.Equal(t, everything, names(discover(t, f, nil)), "col1 lets every member read, and what is below it inherits that")
+
+	// On-call inherits from Runbooks, that from Engineering and that from the organization. Handbook is public.
+	f = closedOrg(t)
+	f.item(collectionsRoute, "col1")["defaultLevel"] = "inherit"
+	got := names(discover(t, f, nil))
+	for _, gone := range []string{"Engineering", "Runbooks", "On-call", "Escalation"} {
+		assert.NotContains(t, got, gone)
+	}
+	assert.Contains(t, got, "Handbook")
+
+	f = closedOrg(t)
+	delete(f.item(secondSpaces, "sp2"), "parent")
+	assert.NotContains(t, names(discover(t, f, nil)), "On-call", "a space in no collection takes the organization's")
+
+	f = closedOrg(t)
+	f.item(sitesRoute, "site2")["defaultLevel"] = "inherit"
+	got = names(discover(t, f, nil))
+	assert.NotContains(t, got, "Partner portal")
+	assert.Contains(t, got, "On-call", "its collection is open, which comes before the organization")
+
+	f = closedOrg(t)
+	for _, i := range [][2]string{{collectionsRoute, "col1"}, {collectionsRoute, "col2"}, {firstSpaces, "sp1"}, {secondSpaces, "sp2"}, {secondSpaces, "sp3"}} {
+		f.item(i[0], i[1])["defaultLevel"] = nil
+	}
+	assert.Equal(t, everything, names(discover(t, f, nil)), "nothing names a level, so none of it is told")
+}
+
+func TestARefusedSiteIsSkippedAlone(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		f := newFake(t)
+		f.item(sitesRoute, "site2")["defaultLevel"] = nil
+		f.fail["/orgs/org1/sites/site1/site-spaces"] = []int{http.StatusForbidden}
+		result := discover(t, f, map[string]any{"include_sites": !off})
+		got := names(result)
+		assert.NotContains(t, got, "On-call", "the other site still closes its space")
+		assert.NotContains(t, got, "Acme docs")
+		if off {
+			assert.Empty(t, result.NotRead)
+			continue
+		}
+		require.Len(t, result.NotRead, 1)
+		assert.Contains(t, result.NotRead[0].Under, "site1")
 	}
 }
 

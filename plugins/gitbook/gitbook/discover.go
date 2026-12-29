@@ -27,6 +27,8 @@ type organization struct {
 	Type      string  `json:"type"`
 	CreatedAt string  `json:"createdAt"`
 	URLs      appURLs `json:"urls"`
+	// DefaultRole is what a member may do where nothing else says so. GitBook leaves it out for someone who is not a member.
+	DefaultRole defaultLevel `json:"defaultRole"`
 }
 
 type collection struct {
@@ -112,6 +114,8 @@ type catalogSite struct {
 	site   site
 	org    string
 	spaces []string
+	// refused is set when the token may not read which spaces the site publishes.
+	refused bool
 }
 
 // reader holds what one run read.
@@ -228,7 +232,7 @@ func (r *reader) readOrganization(ctx context.Context, o *organization) error {
 		return nil
 	}
 	sites, err := r.readSites(ctx, o, base)
-	if s := statusOf(err); err != nil && !r.config.IncludeSites && (s == http.StatusForbidden || s == http.StatusNotFound || s == http.StatusPaymentRequired) {
+	if refused(err) && !r.config.IncludeSites {
 		log.Warn().Str("organization", o.ID).Msg("The token may not read this organization's sites, so a space that only a site closes is not left out; it needs site:read")
 		return nil
 	}
@@ -237,6 +241,15 @@ func (r *reader) readOrganization(ctx context.Context, o *organization) error {
 	}
 	r.sites = append(r.sites, sites...)
 	return nil
+}
+
+// refused reports whether GitBook has nothing there that the token may read, or the plan has no such thing.
+func refused(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := statusOf(err)
+	return s == http.StatusForbidden || s == http.StatusNotFound || s == http.StatusPaymentRequired
 }
 
 // readSites reads an organization's sites and the spaces each publishes.
@@ -251,6 +264,11 @@ func (r *reader) readSites(ctx context.Context, o *organization, base string) ([
 			continue
 		}
 		linked, err := list[siteSpace](ctx, r.client, base+"/sites/"+pathID(s.ID)+"/site-spaces", nil)
+		if refused(err) {
+			log.Warn().Str("site", s.ID).Msg("The token may not read this site's spaces, so a space that only this site closes is not left out")
+			out = append(out, catalogSite{site: s, org: o.ID, refused: true})
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("listing the spaces of site %s: %w", oneLine(s.Title), err)
 		}
@@ -482,6 +500,10 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 	for _, cs := range r.sites {
 		s := cs.site
 		mrn := cfg.AssetMRN(siteType, provider, s.ID)
+		if cs.refused {
+			result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: mrn, Reason: "GitBook did not let the token read the spaces of a site. It needs the site:read scope and access to the site."})
+			continue
+		}
 		metadata := map[string]any{"site_id": s.ID, "organization_id": cs.org, "published": s.Published}
 		setIf(metadata, "type", s.Type)
 		setIf(metadata, "visibility", s.Visibility)
