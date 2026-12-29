@@ -36,10 +36,15 @@ func TestMarmotHidesItsMemory(t *testing.T) {
 			require.NoError(t, cmd.Start())
 			t.Cleanup(func() { _ = in.Close(); _ = cmd.Process.Kill(); _ = cmd.Wait() })
 			dir := "/proc/" + strconv.Itoa(cmd.Process.Pid)
+			// Linux hides every process for a moment while it starts, so only one that stays hidden counts.
+			hidden := 0
 			require.Eventually(t, func() bool {
 				_, err := os.ReadFile(dir + "/environ") //nolint:gosec // G304: a process this test started
-				return os.IsPermission(err)
-			}, 10*time.Second, 10*time.Millisecond, "its environment can be read")
+				if hidden++; !os.IsPermission(err) {
+					hidden = 0
+				}
+				return hidden == 20
+			}, 20*time.Second, 10*time.Millisecond, "its environment can be read")
 			require.NoError(t, cmd.Process.Signal(syscall.Signal(0)), "it has ended")
 			_, err = os.Open(dir + "/mem") //nolint:gosec // G304: a process this test started
 			assert.ErrorIs(t, err, os.ErrPermission)
