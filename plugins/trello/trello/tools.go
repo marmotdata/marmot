@@ -170,7 +170,7 @@ var (
 	// ErrState refuses a change the target's state does not allow, such as archiving an archived card.
 	ErrState = errors.New("not in a state that allows this")
 	// ErrNotFound is returned for a card, list or board the token cannot see and, in the same words, for one on a private board, which discovery leaves out.
-	ErrNotFound = errors.New("not there to be read through Marmot")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Trello, the connection may lack a permission: it needs a token with the read scope whose user is on the board")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.

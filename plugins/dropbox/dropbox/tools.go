@@ -66,7 +66,7 @@ var (
 	// ErrOutOfScope is returned for a folder or file the tools config does not allow.
 	ErrOutOfScope = errors.New("outside the tools scope")
 	// ErrNotFound is returned for a file or folder that is not there and, in the same words, for one that discovery leaves out.
-	ErrNotFound = errors.New("not there to be read through Marmot")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Dropbox, the connection may lack a permission: it needs files.metadata.read, files.content.read and sharing.read, and an account the folder is shared with")
 	// ErrNotReady is returned when the target is not in a state the tool can act on.
 	ErrNotReady = errors.New("not in a state this tool can act on")
 )

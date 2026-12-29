@@ -134,7 +134,7 @@ var (
 	// ErrOutOfScope is returned for a collection the tools config does not list.
 	ErrOutOfScope = errors.New("outside the tools scope")
 	// ErrNotFound is returned for a document or collection the key cannot see and, in the same words, for one that discovery leaves out because only some people may see it.
-	ErrNotFound = errors.New("not there to be read through Marmot")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Outline, the connection may lack a permission: it needs an API key with the read scope whose owner may see the collection")
 	// ErrNotReady is returned when the target is not in a state the tool can act on.
 	ErrNotReady = errors.New("not in a state this tool can act on")
 )

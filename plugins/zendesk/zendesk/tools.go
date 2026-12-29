@@ -218,7 +218,7 @@ var (
 	// ErrState refuses a change the target's state does not allow, such as editing a published article.
 	ErrState = errors.New("not in a state that allows this")
 	// ErrNotFound is returned for a ticket, article or section Zendesk does not return and, in the same words, for an article that discovery leaves out because only some people may read it.
-	ErrNotFound = errors.New("not there to be read through Marmot")
+	ErrNotFound = errors.New("not there to be read through Marmot. If you can open it in Zendesk, the connection may lack a permission: it needs an agent who may see the ticket or article")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.
