@@ -92,5 +92,15 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	}, neverHad, neverHad)
 
 	f = newFake(t)
+	recordLost(t, "only a board tells of its closed workspace", run, func() {
+		f.workspaces, f.unlisted, f.boards = nil, f.workspaces[1:], []map[string]any{f.board("2003")}
+		f.unlisted[0]["kind"] = "closed"
+	}, "Marketing", "Campaign calendar")
+
+	f = newFake(t)
 	recordRuns(t, "a board while no workspace is listed", run, func() { f.board("2003")["board_kind"] = "private" }, func() { f.workspaces = nil })
+	f = newFake(t)
+	recordRuns(t, "a board while the workspace of others is not known", run, func() { f.board("2003")["board_kind"] = "private" }, func() {
+		f.board("2001")["workspace_id"], f.board("2002")["workspace_id"], f.workspaces = "1999", "1999", f.workspaces[1:]
+	})
 }

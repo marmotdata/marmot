@@ -2,6 +2,7 @@ package monday
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -50,7 +51,7 @@ const boardObjectBoard = "board"
 // The queries ask only for structure. None of them names items, column values, updates or a user's email, so discovery cannot read them.
 const (
 	workspaceFields = `id name kind description created_at`
-	boardFields     = `id name description board_kind state type workspace_id board_folder_id item_terminology url folder { id name } owners { name } groups { id title position archived deleted } columns { id title type description archived settings }`
+	boardFields     = `id name description board_kind state type workspace_id workspace { id kind } board_folder_id item_terminology url folder { id name } owners { name } groups { id title position archived deleted } columns { id title type description archived settings }`
 
 	workspacesQuery     = `query MarmotWorkspaces($page: Int!) { workspaces(limit: 100, page: $page, state: active) { ` + workspaceFields + ` } }`
 	workspacesByIDQuery = `query MarmotWorkspacesByID($ids: [ID!], $page: Int!) { workspaces(ids: $ids, limit: 100, page: $page, state: active) { ` + workspaceFields + ` } }`
@@ -84,20 +85,21 @@ type column struct {
 }
 
 type board struct {
-	ID              string   `json:"id"`
-	Name            string   `json:"name"`
-	Description     string   `json:"description"`
-	BoardKind       string   `json:"board_kind"`
-	State           string   `json:"state"`
-	Type            string   `json:"type"`
-	WorkspaceID     string   `json:"workspace_id"`
-	BoardFolderID   string   `json:"board_folder_id"`
-	ItemTerminology string   `json:"item_terminology"`
-	URL             string   `json:"url"`
-	Folder          *named   `json:"folder"`
-	Owners          []named  `json:"owners"`
-	Groups          []group  `json:"groups"`
-	Columns         []column `json:"columns"`
+	ID              string     `json:"id"`
+	Name            string     `json:"name"`
+	Description     string     `json:"description"`
+	BoardKind       string     `json:"board_kind"`
+	State           string     `json:"state"`
+	Type            string     `json:"type"`
+	WorkspaceID     string     `json:"workspace_id"`
+	BoardFolderID   string     `json:"board_folder_id"`
+	ItemTerminology string     `json:"item_terminology"`
+	URL             string     `json:"url"`
+	Workspace       *workspace `json:"workspace"`
+	Folder          *named     `json:"folder"`
+	Owners          []named    `json:"owners"`
+	Groups          []group    `json:"groups"`
+	Columns         []column   `json:"columns"`
 }
 
 type named struct {
@@ -218,9 +220,17 @@ func (c *Config) openWorkspace(w *workspace) bool {
 	return w.Kind == "open" || slices.Contains(c.Workspaces, w.ID)
 }
 
-// openBoard reports whether the whole account may see a board, given the workspace it is in when monday.com tells of it. Only its subscribers see a private or a shareable board. monday.com doesn't list the main workspace of every account, so a board whose workspace is not known goes by its own setting.
-func (c *Config) openBoard(kind string, ws *workspace) bool {
-	return kind == "public" && (ws == nil || c.openWorkspace(ws))
+// openBoard reports whether the whole account may see a board, given its workspace's ID and what monday.com tells of the workspace, if anything. Only its subscribers see a private or a shareable board.
+func (c *Config) openBoard(kind, workspaceID string, ws *workspace) bool {
+	if kind != "public" || c.unknownWorkspace(workspaceID, ws) {
+		return false
+	}
+	return ws == nil || ws.Kind == "" || c.openWorkspace(ws)
+}
+
+// unknownWorkspace reports whether monday.com does not tell who may open a board's workspace, which may be a closed one. The main workspace, which everyone is in, has no ID or mainWorkspaceID.
+func (c *Config) unknownWorkspace(workspaceID string, ws *workspace) bool {
+	return (ws == nil || ws.Kind == "") && workspaceID != "" && workspaceID != mainWorkspaceID && !slices.Contains(c.Workspaces, workspaceID)
 }
 
 // listWorkspaces reads every workspace in scope, page by page.
@@ -327,9 +337,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	unplaced := false
 	for i := range boards {
 		bd := &boards[i]
-		unplaced = unplaced || len(workspaces) == 0 && bd.WorkspaceID != "" && (b.private[bd.ID] || b.byID[bd.ID] != nil)
-		if b.private[bd.ID] {
+		unplaced = unplaced || b.unknown[bd.ID] || len(workspaces) == 0 && bd.WorkspaceID != "" && b.byID[bd.ID] != nil
+		if b.private[bd.ID] && !b.unknown[bd.ID] {
 			left = append(left, leftOut{b.boardMRN(bd.ID), boardType})
+		}
+		// Only a board tells of a closed workspace the token's user is not in.
+		if ws := bd.Workspace; ws != nil && ws.Kind != "" && !config.openWorkspace(ws) {
+			left = append(left, leftOut{b.workspaceMRN(ws.ID), workspaceType})
 		}
 	}
 	for i := range workspaces {
@@ -338,7 +352,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 	if unplaced {
-		b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Type: workspaceType, Reason: "monday.com listed boards but none of the workspaces they are in. The token's user may have lost its access to the workspaces."})
+		types := []string{workspaceType}
+		if len(b.unknown) > 0 {
+			types = append(types, boardType)
+		}
+		for _, t := range types {
+			b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Type: t, Reason: "monday.com listed boards but not the workspaces that some of them are in. The token's user may have lost its access to the workspaces."})
+		}
 	}
 	letGo(ctx, b.result, left)
 	log.Info().
@@ -358,6 +378,8 @@ type builder struct {
 	byID       map[string]*board
 	// private holds the boards left out because only some of the account may see them.
 	private map[string]bool
+	// unknown holds those of them that are public in a workspace nothing is known of, so they count as unread, not as closed.
+	unknown map[string]bool
 	result  *pluginsdk.DiscoveryResult
 	seen    map[string]bool
 	// edges maps each edge's key to its index in result.Lineage.
@@ -367,7 +389,7 @@ type builder struct {
 func newBuilder(config *Config, workspaces []workspace, boards []board) *builder {
 	b := &builder{
 		config: config, workspaces: workspaces, wsByID: map[string]*workspace{},
-		result: &pluginsdk.DiscoveryResult{}, seen: map[string]bool{}, edges: map[string]int{}, byID: map[string]*board{}, private: map[string]bool{},
+		result: &pluginsdk.DiscoveryResult{}, seen: map[string]bool{}, edges: map[string]int{}, byID: map[string]*board{}, private: map[string]bool{}, unknown: map[string]bool{},
 	}
 	// A workspace that isn't open to the account is catalogued only when the pipeline names it.
 	b.workspaces = slices.DeleteFunc(slices.Clone(b.workspaces), func(w workspace) bool { return !config.openWorkspace(&w) })
@@ -382,8 +404,12 @@ func newBuilder(config *Config, workspaces []workspace, boards []board) *builder
 		if bd.Type != "" && bd.Type != boardObjectBoard {
 			continue
 		}
-		if !config.openBoard(bd.BoardKind, listed[bd.WorkspaceID]) {
+		ws := cmp.Or(listed[bd.WorkspaceID], bd.Workspace)
+		if !config.openBoard(bd.BoardKind, bd.WorkspaceID, ws) {
 			b.private[bd.ID] = true
+			if bd.BoardKind == "public" && config.unknownWorkspace(bd.WorkspaceID, ws) {
+				b.unknown[bd.ID] = true
+			}
 			continue
 		}
 		b.boards = append(b.boards, bd)

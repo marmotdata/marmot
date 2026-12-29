@@ -42,14 +42,19 @@ func TestAWorkspaceThatIsNotOpenIsReadOnlyWhenNamed(t *testing.T) {
 }
 
 // mainWorkspaces are what monday.com sends as the main workspace's ID while it doesn't list that workspace.
-var mainWorkspaces = map[string]any{"no ID": nil, "-1": "-1", "an ID": "1999"}
+var mainWorkspaces = map[string]any{"no ID": nil, "-1": "-1", "an ID": "1500"}
+
+// mainWorkspace is what a board of the main workspace says of it where that one has an ID.
+func mainWorkspace() []map[string]any {
+	return []map[string]any{{"id": "1500", "name": "Main workspace", "kind": "open"}}
+}
 
 func TestABoardOfTheMainWorkspaceIsKept(t *testing.T) {
 	config := pluginsdk.RawConfig{"token": testToken}
 	for name, id := range mainWorkspaces {
 		t.Run(name+" alone", func(t *testing.T) {
 			f := newFake(t)
-			f.workspaces = nil
+			f.workspaces, f.unlisted = nil, mainWorkspace()
 			for _, b := range f.boards {
 				b["workspace_id"] = id
 			}
@@ -65,6 +70,7 @@ func TestABoardOfTheMainWorkspaceIsKept(t *testing.T) {
 		})
 		t.Run(name+" beside another", func(t *testing.T) {
 			f := newFake(t)
+			f.unlisted = mainWorkspace()
 			f.board("2002")["workspace_id"] = id
 			r := discover(t, f, config)
 			require.Len(t, r.Assets, 5)
@@ -72,4 +78,24 @@ func TestABoardOfTheMainWorkspaceIsKept(t *testing.T) {
 			assert.Empty(t, r.NotRead)
 		})
 	}
+}
+
+// A subscriber of one board of a closed workspace is shown that board, but not the workspace.
+func TestABoardOfAWorkspaceNothingIsKnownOfCountsAsUnread(t *testing.T) {
+	f := newFake(t)
+	f.board("2002")["workspace_id"] = "1999"
+	r := discover(t, f, pluginsdk.RawConfig{"token": testToken})
+	require.Len(t, r.Assets, 4, "the other boards and both workspaces")
+	raw, err := json.Marshal(r.Assets)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "2002")
+	require.Len(t, r.NotRead, 2)
+	assert.Equal(t, boardType, r.NotRead[1].Type)
+	assert.Contains(t, f.last("MarmotBoards").Query, "workspace { id kind }")
+
+	// What the board itself says of its workspace is enough.
+	f.unlisted = []map[string]any{{"id": "1999", "name": "Board room", "kind": "closed"}}
+	r = discover(t, f, pluginsdk.RawConfig{"token": testToken})
+	assert.Len(t, r.Assets, 4)
+	assert.Empty(t, r.NotRead)
 }

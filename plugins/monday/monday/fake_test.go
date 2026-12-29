@@ -48,9 +48,11 @@ type fake struct {
 	legacyBudget bool
 
 	workspaces []map[string]any
-	boards     []map[string]any
-	items      map[string]map[string]any
-	meID       string
+	// unlisted are workspaces that only a board in them tells of.
+	unlisted []map[string]any
+	boards   []map[string]any
+	items    map[string]map[string]any
+	meID     string
 	// activity holds each board's activity log, newest first.
 	activity map[string][]map[string]any
 	nextID   int
@@ -157,7 +159,7 @@ func (f *fake) board(id string) map[string]any {
 func (f *fake) withWorkspace(b map[string]any) map[string]any {
 	out := maps.Clone(b)
 	out["workspace"] = nil
-	for _, w := range f.workspaces {
+	for _, w := range append(slices.Clone(f.workspaces), f.unlisted...) {
 		if w["id"] == b["workspace_id"] {
 			out["workspace"] = w
 		}
@@ -284,7 +286,11 @@ func (f *fake) answer(op string, vars map[string]any) (any, error) {
 				}
 			}
 		}
-		return map[string]any{"boards": pageOf(list, page, boardPageSize)}, nil
+		withWorkspaces := make([]map[string]any, len(list))
+		for i, b := range list {
+			withWorkspaces[i] = f.withWorkspace(b)
+		}
+		return map[string]any{"boards": pageOf(withWorkspaces, page, boardPageSize)}, nil
 	case "MarmotPreviewColumns", "MarmotToolBoard", "MarmotLinkedBoards":
 		var out []any
 		for _, id := range append(strs(vars["board"]), strs(vars["ids"])...) {

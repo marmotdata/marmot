@@ -24,12 +24,6 @@ const (
 // previewSkipped are column types the preview leaves out: personal contact details, which a preview has no need to show. The item name comes from the item itself.
 var previewSkipped = map[string]bool{"email": true, "phone": true, "location": true, "name": true}
 
-// previewBoard is a board with the workspace it is in, as the preview reads it.
-type previewBoard struct {
-	board
-	Workspace *workspace `json:"workspace"`
-}
-
 // linkedBoards returns the boards whose items a connect boards or mirror column shows.
 func (b *board) linkedBoards(col *column) []string {
 	if col.Type == colBoardRelation {
@@ -58,13 +52,13 @@ func (c *Config) hiddenColumns(ctx context.Context, api *client, b *board) (map[
 	open := map[string]bool{}
 	if len(ids) > 0 {
 		var out struct {
-			Boards []previewBoard `json:"boards"`
+			Boards []board `json:"boards"`
 		}
 		if err := api.query(ctx, linkedBoardsQuery, map[string]any{"ids": ids}, &out); err != nil {
 			return nil, fmt.Errorf("reading who may see the boards that monday.com board %s links to: %w", b.ID, err)
 		}
 		for _, l := range out.Boards {
-			open[l.ID] = c.openBoard(l.BoardKind, l.Workspace)
+			open[l.ID] = c.openBoard(l.BoardKind, l.WorkspaceID, l.Workspace)
 		}
 	}
 	hidden := map[string]bool{}
@@ -96,7 +90,7 @@ func (s *Source) FetchSampleData(ctx context.Context, rawConfig pluginsdk.RawCon
 	}
 
 	var structure struct {
-		Boards []previewBoard `json:"boards"`
+		Boards []board `json:"boards"`
 	}
 	missing := status.Errorf(codes.NotFound, "board %s: %s", boardID, ErrNotFound)
 	if err := c.query(ctx, previewColumnsQuery, map[string]any{"board": []string{boardID}}, &structure); err != nil {
@@ -106,14 +100,14 @@ func (s *Source) FetchSampleData(ctx context.Context, rawConfig pluginsdk.RawCon
 		return nil, nil, missing
 	}
 	bd := structure.Boards[0]
-	if !config.openBoard(bd.BoardKind, bd.Workspace) {
+	if !config.openBoard(bd.BoardKind, bd.WorkspaceID, bd.Workspace) {
 		return nil, nil, missing
 	}
 	if len(config.Workspaces) > 0 && !slices.Contains(config.Workspaces, bd.WorkspaceID) {
 		return nil, nil, status.Errorf(codes.PermissionDenied, "board %s is not in a workspace this pipeline catalogs", boardID)
 	}
 
-	hidden, err := config.hiddenColumns(ctx, c, &bd.board)
+	hidden, err := config.hiddenColumns(ctx, c, &bd)
 	if err != nil {
 		return nil, nil, err
 	}

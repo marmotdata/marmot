@@ -15,6 +15,7 @@ var hides = map[string]func(f *fake, id string){
 	"shareable":                    func(f *fake, id string) { f.board(id)["board_kind"] = "share" },
 	"not sent":                     func(f *fake, id string) { delete(f.board(id), "board_kind") },
 	"closed workspace":             func(f *fake, id string) { f.board(id)["workspace_id"] = "1002"; f.workspaces[1]["kind"] = "closed" },
+	"workspace not sent":           func(f *fake, id string) { f.board(id)["workspace_id"] = "1999" },
 	"workspace of an unknown kind": func(f *fake, id string) { f.board(id)["workspace_id"] = "1002"; delete(f.workspaces[1], "kind") },
 }
 
@@ -42,10 +43,11 @@ func TestToolsAnswerForAnItemOnAHiddenBoardAsForNone(t *testing.T) {
 	}
 }
 
-func TestToolsAndPreviewReadABoardWhoseWorkspaceIsNotKnown(t *testing.T) {
+func TestToolsAndPreviewReadABoardOfTheMainWorkspace(t *testing.T) {
 	for name, id := range mainWorkspaces {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
+			f.unlisted = mainWorkspace()
 			f.board("2001")["workspace_id"], f.board("2002")["workspace_id"] = id, id
 			_, err := f.source().PlanTool(t.Context(), toolsConfig, req(toolAddUpdate, map[string]any{"item_id": "5001", "body": "x"}, ""))
 			require.NoError(t, err)
