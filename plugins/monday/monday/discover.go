@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -318,17 +317,34 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if err := b.build(); err != nil {
 		return nil, err
 	}
-	var closedBoards, closedWorkspaces []string
-	for _, id := range slices.Sorted(maps.Keys(b.private)) {
-		closedBoards = append(closedBoards, b.boardMRN(id))
+	var left []leftOut
+	unplaced := false
+	listed := func(id string) bool {
+		return slices.ContainsFunc(workspaces, func(w workspace) bool { return w.ID == id })
+	}
+	for i := range boards {
+		bd := &boards[i]
+		if !b.private[bd.ID] {
+			continue
+		}
+		// A public board of a workspace that is not listed is left out, but nothing says that it is closed.
+		if openBoard(bd.BoardKind, "", nil) && !listed(bd.WorkspaceID) {
+			unplaced = unplaced || len(workspaces) == 0
+			continue
+		}
+		left = append(left, leftOut{b.boardMRN(bd.ID), boardType})
 	}
 	for i := range workspaces {
 		if !config.openWorkspace(&workspaces[i]) {
-			closedWorkspaces = append(closedWorkspaces, b.workspaceMRN(workspaces[i].ID))
+			left = append(left, leftOut{b.workspaceMRN(workspaces[i].ID), workspaceType})
 		}
 	}
-	letGo(ctx, b.result, boardType, closedBoards)
-	letGo(ctx, b.result, workspaceType, closedWorkspaces)
+	if unplaced {
+		for _, t := range []string{workspaceType, boardType} {
+			b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Type: t, Reason: "monday.com listed boards but none of the workspaces they are in. The token's user may have lost its access to the workspaces."})
+		}
+	}
+	letGo(ctx, b.result, left)
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).
@@ -358,7 +374,7 @@ func newBuilder(config *Config, workspaces []workspace, boards []board) *builder
 		result: &pluginsdk.DiscoveryResult{}, seen: map[string]bool{}, edges: map[string]int{}, byID: map[string]*board{}, private: map[string]bool{},
 	}
 	// A workspace that isn't open to the account is catalogued only when the pipeline names it.
-	b.workspaces = slices.DeleteFunc(b.workspaces, func(w workspace) bool { return !config.openWorkspace(&w) })
+	b.workspaces = slices.DeleteFunc(slices.Clone(b.workspaces), func(w workspace) bool { return !config.openWorkspace(&w) })
 	for i := range b.workspaces {
 		b.wsByID[b.workspaces[i].ID] = &b.workspaces[i]
 	}
