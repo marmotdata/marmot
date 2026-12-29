@@ -11,7 +11,6 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
-	"github.com/rs/zerolog/log"
 )
 
 // batchSize is how many pages one request reads with their text: the most MediaWiki returns content for without the apihighlimits right.
@@ -185,6 +184,8 @@ type wiki struct {
 	categories map[string]*page
 	// categoryOrder keeps categories in the order they were found.
 	categoryOrder []string
+	// notRead names what a limit left unread.
+	notRead []pluginsdk.NotRead
 }
 
 // pageProps are the props a run reads for every page.
@@ -229,6 +230,7 @@ func (w *wiki) read(ctx context.Context) error {
 	}
 	for _, id := range w.config.Namespaces {
 		if len(w.pages) >= w.config.MaxPages {
+			w.stoppedAtMaxPages()
 			break
 		}
 		if err := w.readNamespace(ctx, id); err != nil {
@@ -236,6 +238,12 @@ func (w *wiki) read(ctx context.Context) error {
 		}
 	}
 	return w.readCategories(ctx)
+}
+
+// stoppedAtMaxPages names the pages past max_pages as not read, with the categories that only those may be in.
+func (w *wiki) stoppedAtMaxPages() {
+	reason := fmt.Sprintf("The run stopped at %d pages, the pipeline's max_pages. Raise it to read the rest.", w.config.MaxPages)
+	w.notRead = []pluginsdk.NotRead{{Type: pageType, Reason: reason}, {Type: categoryType, Reason: reason}}
 }
 
 func (w *wiki) readNamespace(ctx context.Context, id int) error {
@@ -264,7 +272,7 @@ func (w *wiki) readNamespace(ctx context.Context, id int) error {
 			continue
 		}
 		if len(w.pages) >= w.config.MaxPages {
-			log.Warn().Int("max_pages", w.config.MaxPages).Msg("Reached max_pages; the remaining pages are not catalogued")
+			w.stoppedAtMaxPages()
 			break
 		}
 		w.pages = append(w.pages, p)
@@ -276,13 +284,18 @@ func (w *wiki) readNamespace(ctx context.Context, id int) error {
 func (w *wiki) readCategories(ctx context.Context) error {
 	w.categories = map[string]*page{}
 	var queue []string
+	stopped := false
 	enqueue := func(refs []titleRef) {
 		for _, c := range refs {
 			if c.Hidden {
 				continue
 			}
 			name := w.site.categoryName(c.Title)
-			if _, seen := w.categories[name]; seen || name == "" || len(w.categoryOrder) >= maxCategories {
+			if _, seen := w.categories[name]; seen || name == "" {
+				continue
+			}
+			if len(w.categoryOrder) >= maxCategories {
+				stopped = true
 				continue
 			}
 			w.categories[name] = nil
@@ -323,6 +336,9 @@ func (w *wiki) readCategories(ctx context.Context) error {
 			enqueue(c.Categories)
 		}
 	}
+	if stopped {
+		w.notRead = append(w.notRead, pluginsdk.NotRead{Type: categoryType, Reason: fmt.Sprintf("The wiki has more than %d categories, the most a run reads.", maxCategories)})
+	}
 	return nil
 }
 
@@ -332,7 +348,7 @@ func (w *wiki) mrn(assetType string, parts ...string) string {
 
 func (w *wiki) build() *pluginsdk.DiscoveryResult {
 	cfg, s := w.config, w.site
-	result := &pluginsdk.DiscoveryResult{}
+	result := &pluginsdk.DiscoveryResult{NotRead: w.notRead}
 	edge := func(source, target, kind string) {
 		if source != "" && target != "" && source != target {
 			result.Lineage = append(result.Lineage, pluginsdk.LineageEdge{Source: source, Target: target, Type: kind})

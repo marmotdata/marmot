@@ -41,14 +41,14 @@ const (
 func Meta() pluginsdk.Meta {
 	return pluginsdk.Meta{
 		ID:            "mediawiki",
-		MarmotVersion: ">=0.13.0",
+		MarmotVersion: ">=0.17.0",
 		IdentityScope: pluginsdk.IdentityScopeAccount,
 		Name:          "MediaWiki",
 		Description:   "Discover namespaces, categories and pages from a MediaWiki wiki, with page text as documentation",
 		Icon:          "mediawiki",
 		Category:      "knowledge",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Unread Parts"},
 		// A namespace's pages are read 50 at a time with their text.
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),

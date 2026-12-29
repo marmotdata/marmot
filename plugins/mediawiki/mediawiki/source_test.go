@@ -155,6 +155,10 @@ func TestDiscoverMaxPages(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 2, pages)
+	reason := "The run stopped at 2 pages, the pipeline's max_pages. Raise it to read the rest."
+	assert.Equal(t, []pluginsdk.NotRead{{Type: pageType, Reason: reason}, {Type: categoryType, Reason: reason}}, r.NotRead)
+	assert.Empty(t, discover(t, f, nil).NotRead)
+	assert.Contains(t, Meta().Features, "Unread Parts")
 }
 
 func TestDiscoverIsIdempotent(t *testing.T) {
