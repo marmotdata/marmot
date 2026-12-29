@@ -56,7 +56,7 @@ func TestWhatWasCountedGoesWithTheSwitch(t *testing.T) {
 			require.NoError(t, err)
 			_, err = repo.db.Exec(ctx, `INSERT INTO asset_facts (asset_id, field_path, kind, fact, source) VALUES ($1, 'status', 'counts', '{}', $2), ($1, 'status', 'counts', '{}', 'other'), ($1, '', 'refused', '{}', $2)`, asset, source)
 			require.NoError(t, err)
-			_, err = repo.db.Exec(ctx, `INSERT INTO asset_use (schedule_id, asset_id, counter, read_at, since, mark) VALUES ($1, $2, 5, now(), now(), '')`, s.ID, asset)
+			_, err = repo.db.Exec(ctx, `INSERT INTO asset_use (schedule_id, asset_id, counter, read_at, since, clean_at, mark) VALUES ($1, $2, 5, now(), now(), now(), '')`, s.ID, asset)
 			require.NoError(t, err)
 
 			require.NoError(t, c.change(s))

@@ -77,19 +77,21 @@ func (c *counting) RunCheck(ctx context.Context, source, statement string, most 
 		if c.unrun != nil {
 			continue
 		}
+		// One that was refused at its plan or for a lock scanned nothing
+		if c.changing[t.AssetID] {
+			return nil, dataquery.ErrCheckTableBusy
+		}
+		if d := c.slow[t.AssetID]; d > 0 && c.unplanned {
+			c.b.now = c.b.now.Add(d)
+			return nil, dataquery.ErrCheckUnplanned
+		}
 		if c.late > 0 {
 			c.pending = append(c.pending, lateScan{t.AssetID, time.Now()})
 		} else {
 			c.counters[t.AssetID] += c.own
 		}
-		if c.changing[t.AssetID] {
-			return nil, dataquery.ErrCheckTableBusy
-		}
 		if d := c.slow[t.AssetID]; d > 0 {
 			c.b.now = c.b.now.Add(d)
-			if c.unplanned {
-				return nil, dataquery.ErrCheckUnplanned
-			}
 			return nil, dataquery.RanError{Err: dataquery.ErrCheckTimeout}
 		}
 	}
