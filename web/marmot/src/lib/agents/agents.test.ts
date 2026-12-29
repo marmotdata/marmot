@@ -257,11 +257,11 @@ test('only what another system sent is said to be', () => {
 	);
 });
 
-test('a cost is an estimate, a free model costs nothing and no price says nothing', () => {
+test('a cost is an estimate, and a free model or one with no price says nothing', () => {
 	assert.equal(costWords(0.0099), 'About $0.01');
 	assert.equal(costWords(1.234), 'About $1.23');
 	assert.equal(costWords(0.0002), 'Under $0.01');
-	assert.equal(costWords(0), 'About $0.00');
+	assert.equal(costWords(0), '');
 	assert.equal(costWords(undefined), '');
 });
 
