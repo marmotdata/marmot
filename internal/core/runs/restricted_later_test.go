@@ -1,0 +1,150 @@
+package runs
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/plugin"
+)
+
+// leavesOutRestricted are the plugins that leave out what only some of a source's people may see. Each has a TestRecordWhatIsRestrictedLater.
+var leavesOutRestricted = []string{"asana", "atlassian", "discourse", "dropbox", "freshdesk", "gitbook", "gitlab", "googledrive", "guru", "intercom", "linear", "monday", "outline", "pagerduty", "sharepoint", "trello", "zendesk"}
+
+// nothingEmptied are those whose restricted things sit in nothing the plugin sends.
+var nothingEmptied = map[string]bool{"linear": true}
+
+// recordedSource answers with what a plugin's own test recorded.
+type recordedSource struct{ result *plugin.DiscoveryResult }
+
+func (s *recordedSource) Validate(raw plugin.RawPluginConfig) (plugin.RawPluginConfig, error) {
+	return raw, nil
+}
+
+func (s *recordedSource) Discover(context.Context, plugin.RawPluginConfig) (*plugin.DiscoveryResult, error) {
+	return s.result, nil
+}
+
+// MARMOT_TEST_PLUGINS names the plugins to build and run, or all of them, as make verify-plugin does for its own.
+func TestWhatIsRestrictedLaterLeavesTheCatalog(t *testing.T) {
+	chosen := strings.Split(os.Getenv("MARMOT_TEST_PLUGINS"), ",")
+	root, err := filepath.Abs("../../../plugins")
+	require.NoError(t, err)
+	for _, name := range leavesOutRestricted {
+		test := filepath.Join(root, name, name, "restricted_later_test.go")
+		require.FileExists(t, test)
+		if chosen[0] != "all" && !slices.Contains(chosen, name) {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			cmd := exec.CommandContext(t.Context(), "go", "test", "-count=1", "-run", "^TestRecordWhatIsRestrictedLater$", "./"+name) //nolint:gosec // G204: the names above
+			cmd.Dir = filepath.Join(root, name)
+			cmd.Env = append(os.Environ(), "GOWORK=off", "MARMOT_RECORD_RUNS="+dir)
+			out, err := cmd.CombinedOutput()
+			require.NoError(t, err, string(out))
+			files, err := filepath.Glob(filepath.Join(dir, "*.json"))
+			require.NoError(t, err)
+			require.NotEmpty(t, files)
+			emptied := false
+			for _, file := range files {
+				t.Run(strings.TrimSuffix(filepath.Base(file), ".json"), func(t *testing.T) {
+					emptied = leavesTheCatalog(t, file) || emptied
+				})
+			}
+			assert.NotEqual(t, nothingEmptied[name], emptied, "one of the cases must restrict the last thing in what holds it")
+		})
+	}
+}
+
+// leavesTheCatalog puts two recorded runs through the scheduler and reports whether the second sent something empty that held assets in the first.
+func leavesTheCatalog(t *testing.T, file string) bool {
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	var recorded struct {
+		Meta          pluginsdk.Meta
+		Before, After *plugin.DiscoveryResult
+	}
+	require.NoError(t, json.Unmarshal(raw, &recorded))
+
+	e := newNotReadEnv(t)
+	ctx := t.Context()
+	svc := NewScheduleService(NewSchedulePostgresRepository(e.pool))
+	source := &recordedSource{result: recorded.Before}
+	// The database of its own has no plugins, so the test's name for one never meets the real one.
+	recorded.Meta.ID = "test-recorded-" + recorded.Meta.ID
+	plugin.GetRegistry().Replace(recorded.Meta, source)
+	plugin.GetLoadState().MarkReady()
+	s := NewScheduler(svc, e.service, nil, plugin.GetRegistry(), nil, &SchedulerConfig{DB: e.pool, SchedulerInterval: 50 * time.Millisecond})
+	require.NoError(t, s.Start(context.WithoutCancel(ctx)))
+	defer s.Stop()
+	p, err := svc.CreateSchedule(ctx, "recorded", recorded.Meta.ID, map[string]any{}, "0 2 * * *", true, false, false, nil)
+	require.NoError(t, err)
+	run := func(n int) {
+		require.NoError(t, svc.UpdateScheduleNextRun(ctx, p.ID, time.Now().Add(-time.Second)))
+		require.Eventually(t, func() bool {
+			all, _, err := svc.ListJobRuns(ctx, &p.ID, nil, 10, 0)
+			if err != nil || len(all) < n {
+				return false
+			}
+			for _, r := range all {
+				if r.Status != JobStatusSucceeded {
+					require.NotEqual(t, JobStatusFailed, r.Status, "%v", r.ErrorMessage)
+					return false
+				}
+			}
+			return true
+		}, 20*time.Second, 20*time.Millisecond)
+	}
+
+	described := func(r *plugin.DiscoveryResult) map[string]string {
+		out := map[string]string{}
+		for _, a := range r.Assets {
+			if !a.AttachOnly {
+				out[*a.MRN] = a.Type
+			}
+		}
+		return out
+	}
+	holds := func(r *plugin.DiscoveryResult) map[string]bool {
+		out := map[string]bool{}
+		for _, l := range r.Lineage {
+			out[l.Source] = out[l.Source] || l.Type == "CONTAINS"
+		}
+		return out
+	}
+	was, is := described(recorded.Before), described(recorded.After)
+	held, holding := holds(recorded.Before), holds(recorded.After)
+	run(1)
+	for m := range was {
+		require.True(t, e.has(t, m), m)
+	}
+	source.result = recorded.After
+	run(2)
+	left := 0
+	for m, kind := range was {
+		if _, stays := is[m]; stays {
+			assert.True(t, e.has(t, m), "%s %s is still sent", kind, m)
+			continue
+		}
+		left++
+		assert.False(t, e.has(t, m), "%s %s is restricted now", kind, m)
+	}
+	require.NotZero(t, left, "the change restricted nothing")
+	for m := range is {
+		if held[m] && !holding[m] {
+			return true
+		}
+	}
+	return false
+}

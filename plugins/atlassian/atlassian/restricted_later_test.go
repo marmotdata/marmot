@@ -1,0 +1,43 @@
+package atlassian
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/require"
+)
+
+// recordRuns writes what a run finds before and after a change, for TestWhatIsRestrictedLaterLeavesTheCatalog in internal/core/runs, which runs this test.
+func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResult, error), restrict func()) {
+	t.Helper()
+	before, err := run()
+	require.NoError(t, err)
+	restrict()
+	after, err := run()
+	require.NoError(t, err)
+	raw, err := json.Marshal(map[string]any{"meta": Meta(), "before": before, "after": after})
+	require.NoError(t, err)
+	if dir := os.Getenv("MARMOT_RECORD_RUNS"); dir != "" {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name+".json"), raw, 0o600))
+	}
+}
+
+func TestRecordWhatIsRestrictedLater(t *testing.T) {
+	f := newFake(t)
+	run := func() (*pluginsdk.DiscoveryResult, error) { return f.discoverUnread(t, nil), nil }
+	recordRuns(t, "a page beside others", run, func() { f.states = map[string]string{"pages/p-run": "VIEW_RESTRICTED"} })
+	recordRuns(t, "the page above all others of a space", run, func() { f.states = map[string]string{"pages/p-home": "VIEW_RESTRICTED"} })
+	recordRuns(t, "every issue of a project", run, func() {
+		f.answer(func(r *http.Request) bool {
+			return r.URL.Path == "/rest/api/3/search/jql" && strings.Contains(r.URL.Query().Get("jql"), `"ENG"`)
+		}, map[string]any{"isLast": true, "issues": []any{
+			map[string]any{"id": "ENG-2", "key": "ENG-2", "fields": map[string]any{"summary": "Flaky deploys", "security": map[string]any{"id": "1"}}},
+			map[string]any{"id": "ENG-3", "key": "ENG-3", "fields": map[string]any{"summary": "Slow builds", "security": map[string]any{"id": "1"}}},
+		}})
+	})
+}
