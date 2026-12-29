@@ -21,6 +21,10 @@ func TestKnownAddress(t *testing.T) {
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
 	r.Host = "marmot.example.com"
 	assert.False(t, KnownAddress(r, ""))
+	r.Header.Set("Sec-Fetch-Site", "cross-site")
+	assert.False(t, KnownAddress(r, ""))
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	assert.True(t, KnownAddress(r, ""), "a browser says this only over https and to this machine")
 }
 
 func TestCheckOwnPage(t *testing.T) {
@@ -38,7 +42,8 @@ func TestCheckOwnPage(t *testing.T) {
 		"another port of this machine":       {"127.0.0.1:8080", "http://127.0.0.1:3000", "same-site", json, false},
 		"a page without an origin":           {"127.0.0.1:8080", "null", "", json, false},
 		"a form":                             {"127.0.0.1:8080", "", "", "text/plain", false},
-		"a page whose name leads here":       {"attacker.example:8080", "http://attacker.example:8080", "same-origin", json, false},
+		"a page whose name leads here":       {"attacker.example:8080", "http://attacker.example:8080", "", json, false},
+		"a public name over https":           {"catalog.example.com", "https://catalog.example.com", "same-origin", json, true},
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
 		r.Host = c.host

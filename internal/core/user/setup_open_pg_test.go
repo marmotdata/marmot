@@ -99,6 +99,17 @@ func TestTheSetupPageClosesByTheAgeOfTheDatabase(t *testing.T) {
 	require.NoError(t, err, "the link works all the time")
 }
 
+func TestAClockThatWasAheadDoesNotKeepTheSetupPageOpen(t *testing.T) {
+	db := newDatabase(t)
+	setup := user.NewSetup(db)
+	madeAgo(t, db, -48*time.Hour)
+	left, known := openFor(t, db)
+	assert.True(t, known)
+	assert.LessOrEqual(t, left, time.Duration(0))
+	_, err := setup.ClaimOpen(t.Context(), chosen)
+	require.ErrorIs(t, err, user.ErrSetupClosed)
+}
+
 // One an earlier release made, whether or not it is told to use setup links now.
 func TestAnOlderDatabaseNeverOpensTheSetupPage(t *testing.T) {
 	db := pgtest.TempDB(t)

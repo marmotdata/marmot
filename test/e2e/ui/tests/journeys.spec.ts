@@ -165,9 +165,21 @@ test('a new Marmot opens where the password is chosen, with and without single s
 				await expect(page).toHaveURL(/\/setup$/);
 				await expect(page.getByRole('textbox', { name: 'Password' })).toBeFocused();
 				await expect(page.getByText('the way to run setup-link')).toHaveCount(0);
+				await expect(page.getByRole('button', { name: 'Sign in with Pocket ID instead' })).toHaveCount(sso ? 1 : 0);
 				if (address === '/') await checkA11y(page, `/setup open at ${width}`);
 				await page.context().close();
 			}
+});
+
+test('a colleague can leave the setup page for single sign-on', async ({ browser }) => {
+	const { page } = await notSetUp(browser, '/', { sso: true });
+	await page.route('**/auth/generic_oidc/login', (route) => route.fulfill({ body: 'the identity provider' }));
+	await page.getByRole('button', { name: 'Sign in with Pocket ID instead' }).click();
+	await expect(page.getByText('the identity provider')).toBeVisible();
+	await page.goto('/login?error=failed');
+	await expect(page.getByRole('heading', { name: 'Choose your password', level: 1 })).toBeVisible();
+	await expect(page.getByText('Sign-in with your identity provider failed.')).toBeVisible();
+	await page.context().close();
 });
 
 test('the setup page says why the password was not taken', async ({ browser }) => {

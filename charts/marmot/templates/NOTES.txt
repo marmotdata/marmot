@@ -47,8 +47,8 @@ config.auth.adminPasswordSecretRef. After the 30 minutes, this prints a link:
 {{- if and (not .Values.config.server.root_url) (or .Values.ingress.enabled (ne .Values.service.type "ClusterIP")) }}
 
 The link starts with http://127.0.0.1:{{ .Values.config.server.port }}. Put the address above in its place, or
-set config.server.root_url to that address. Until you set it, Marmot may ask for
-the link from the start there.
+set config.server.root_url to that address. Until you set it, Marmot asks for
+the link from the start at a public name without TLS.
 {{- end }}
 {{- end }}
 

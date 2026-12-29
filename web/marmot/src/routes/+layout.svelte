@@ -98,7 +98,9 @@
 				allowUnencrypted.set(data.allow_unencrypted ?? false);
 				// Nobody can sign in yet, and a token kept from an earlier Marmot at this address is no use here
 				const setUpFirst = data.setup_required || (data.setup_page === 'open' && !$auth);
-				if (setUpFirst && path !== '/setup') goto(resolve('/setup'));
+				// Sign-in at an identity provider that failed comes back to /login?error, which the setup page says too
+				const failed = path === '/login' && page.url.searchParams.has('error');
+				if (setUpFirst && path !== '/setup') goto(resolve(failed ? '/setup?error' : '/setup'));
 			}
 		} catch (error) {
 			console.error('Failed to fetch UI config:', error);

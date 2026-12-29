@@ -103,8 +103,9 @@ func (s *Setup) Open(ctx context.Context) (left time.Duration, known bool, err e
 		}
 		return 0, false, nil
 	}
+	// A time that is still to come was written by a clock that ran ahead, which would keep the page open until then.
 	var seconds float64
-	err = s.db.QueryRow(ctx, `SELECT extract(epoch FROM created_at + make_interval(secs => $2) - NOW())::float8 FROM system_secrets WHERE key = $1`,
+	err = s.db.QueryRow(ctx, `SELECT CASE WHEN created_at <= NOW() THEN extract(epoch FROM created_at + make_interval(secs => $2) - NOW())::float8 ELSE 0 END FROM system_secrets WHERE key = $1`,
 		postgres.SetupOpenKey, SetupOpenFor.Seconds()).Scan(&seconds)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil
@@ -127,7 +128,7 @@ func (s *Setup) ClaimOpen(ctx context.Context, password string) (string, error) 
 	}
 	var id string
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		spent, err := tx.Exec(ctx, `DELETE FROM system_secrets WHERE key = $1 AND created_at > NOW() - make_interval(secs => $2)`, postgres.SetupOpenKey, SetupOpenFor.Seconds())
+		spent, err := tx.Exec(ctx, `DELETE FROM system_secrets WHERE key = $1 AND created_at <= NOW() AND created_at > NOW() - make_interval(secs => $2)`, postgres.SetupOpenKey, SetupOpenFor.Seconds())
 		if err != nil {
 			return fmt.Errorf("closing the setup page: %w", err)
 		}

@@ -12,8 +12,12 @@ import (
 // privateNames end host names that nobody can register, so that no page on the internet can have one.
 var privateNames = []string{".localhost", ".local", ".lan", ".home", ".internal", ".home.arpa"}
 
-// KnownAddress reports whether a request was made to an address that must be this Marmot's own: the root URL's host, an IP address, or a name that nobody can register. Any other name may be of a page elsewhere that had its name lead here, which the browser then takes for Marmot itself.
+// KnownAddress reports whether a request was made to an address that must be this Marmot's own: the root URL's host, an IP address, a name that nobody can register, or any name a browser calls the page's own, which it does only over https and to this machine. Another name over plain http may be of a page elsewhere that had its name lead here, which the browser then takes for Marmot itself.
 func KnownAddress(r *http.Request, rootURL string) bool {
+	// No page can set this header itself.
+	if r.Header.Get("Sec-Fetch-Site") == "same-origin" {
+		return true
+	}
 	u, err := url.Parse("//" + r.Host)
 	if err != nil || u.Hostname() == "" {
 		return false

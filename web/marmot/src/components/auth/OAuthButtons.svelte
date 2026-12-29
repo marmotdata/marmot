@@ -5,7 +5,8 @@
 	import { signInProviders } from './providers';
 
 	// onready is called once it is known which buttons there are, also when that could not be read
-	let { onready }: { onready?: () => void } = $props();
+	// instead shows them quietly, for a page whose own way in comes first
+	let { onready, instead = false }: { onready?: () => void; instead?: boolean } = $props();
 
 	let enabled = $state<string[]>([]);
 
@@ -38,7 +39,13 @@
 	}
 </script>
 
-{#if providers.length}
+{#if instead}
+	{#each providers as p (p.id)}
+		<mm-button class="block" variant="ghost" onclick={() => signInWith(p.id)}>
+			{p.name ? m.oauth_instead_with({ provider: p.name }) : m.oauth_instead_sso()}
+		</mm-button>
+	{/each}
+{:else if providers.length}
 	<div class="mm-stack" style="--mm-gap: var(--space-2)">
 		{#each providers as p (p.id)}
 			<mm-button class="block" onclick={() => signInWith(p.id)}>

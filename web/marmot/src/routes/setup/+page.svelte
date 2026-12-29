@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import AuthSheet from '#components/auth/AuthSheet.svelte';
+	import OAuthButtons from '#components/auth/OAuthButtons.svelte';
 	import TOTPSettings from '#components/auth/TOTPSettings.svelte';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -17,6 +18,10 @@
 	// open lets the first visitor choose the password without a link. Anything else is why a link is needed, if there is something to say
 	let setupPage = $state('');
 	let loading = $state(true);
+	const ssoFailed = page.url.searchParams.has('error');
+	// The form shows once it is known which other ways in stand below it, so that it does not move, or after this many milliseconds
+	const PATIENCE = 600;
+	let settled = $state(false);
 	let password = $state('');
 	let error = $state('');
 	let saving = $state(false);
@@ -36,10 +41,13 @@
 			// Setting the password says what is wrong
 		}
 		loading = false;
+		if (setupPage === 'open') setTimeout(() => (settled = true), PATIENCE);
+		else settled = true;
 	});
 
 	$effect(() => {
-		if (field) void customElements.whenDefined('mm-text-field').then(() => field?.focus());
+		if (field && settled)
+			void customElements.whenDefined('mm-text-field').then(() => field?.focus());
 	});
 
 	// Replaces this page, so Back does not lead to a link that has been used
@@ -118,31 +126,39 @@
 	{:else if loading}
 		<mm-loading label={m.setup_title()}></mm-loading>
 	{:else if hasLink || setupPage === 'open'}
-		<mm-heading level={1} variant="display-title">{m.setup_heading()}</mm-heading>
-		<mm-text variant="body" tone="secondary" block>
-			{m.setup_username({ username: 'admin' })}
-		</mm-text>
-		<form class="mm-stack fields" onsubmit={handleSubmit}>
-			{#if error}
-				<mm-callout tone="danger" compact urgent>{error}</mm-callout>
+		<div class="mm-stack choose" class:settled>
+			<mm-heading level={1} variant="display-title">{m.setup_heading()}</mm-heading>
+			{#if ssoFailed}
+				<mm-callout tone="danger" compact>{m.login_sso_failed_heading()}</mm-callout>
 			{/if}
-			<!-- Tells password managers whose password this is, and is never shown -->
-			<!-- eslint-disable-next-line svelte/no-restricted-html-elements -->
-			<input type="text" name="username" autocomplete="username" value="admin" readonly hidden />
-			<mm-text-field
-				bind:this={field}
-				name="new-password"
-				type="password"
-				label={m.login_password_label()}
-				autocomplete="new-password"
-				help={m.login_new_password_help()}
-				value={password}
-				oninput={(e: Event) => (password = (e.target as HTMLInputElement).value)}
-			></mm-text-field>
-			<mm-button class="block" variant="primary" type="submit" disabled={saving}>
-				{m.setup_button()}
-			</mm-button>
-		</form>
+			<mm-text variant="body" tone="secondary" block>
+				{m.setup_username({ username: 'admin' })}
+			</mm-text>
+			<form class="mm-stack fields" onsubmit={handleSubmit}>
+				{#if error}
+					<mm-callout tone="danger" compact urgent>{error}</mm-callout>
+				{/if}
+				<!-- Tells password managers whose password this is, and is never shown -->
+				<!-- eslint-disable-next-line svelte/no-restricted-html-elements -->
+				<input type="text" name="username" autocomplete="username" value="admin" readonly hidden />
+				<mm-text-field
+					bind:this={field}
+					name="new-password"
+					type="password"
+					label={m.login_password_label()}
+					autocomplete="new-password"
+					help={m.login_new_password_help()}
+					value={password}
+					oninput={(e: Event) => (password = (e.target as HTMLInputElement).value)}
+				></mm-text-field>
+				<mm-button class="block" variant="primary" type="submit" disabled={saving}>
+					{m.setup_button()}
+				</mm-button>
+			</form>
+			{#if setupPage === 'open'}
+				<OAuthButtons instead onready={() => (settled = true)} />
+			{/if}
+		</div>
 	{:else}
 		<mm-heading level={1} variant="display-title">{m.setup_link_heading()}</mm-heading>
 		{#if code}
@@ -159,6 +175,12 @@
 </AuthSheet>
 
 <style>
+	.choose {
+		--mm-gap: var(--space-5);
+	}
+	.choose:not(.settled) {
+		visibility: hidden;
+	}
 	.fields {
 		--mm-gap: var(--space-4);
 	}

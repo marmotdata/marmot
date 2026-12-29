@@ -4170,6 +4170,8 @@
 	"notifpref_upstream_schema_change_label": "Upstream schema changes",
 	"oauth_continue_with": "Or use your username",
 	"oauth_fetch_config_error": "Failed to fetch auth configuration",
+	"oauth_instead_sso": "Sign in with single sign-on instead",
+	"oauth_instead_with": "Sign in with {provider} instead",
 	"oauth_load_error": "Failed to load OAuth providers",
 	"oauth_signin_sso": "Continue with single sign-on",
 	"oauth_signin_with": "Continue with {provider}",

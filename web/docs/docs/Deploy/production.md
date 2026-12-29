@@ -101,7 +101,7 @@ pg_dump --format=custom --file=marmot.dump \
   "postgres://marmot@db.internal:5432/marmot?sslmode=require"
 ```
 
-To restore, stop Marmot, restore into an empty database and start Marmot with the same encryption key:
+To restore, stop Marmot, restore into an empty database, not one a new Marmot has already started on, and start Marmot with the same encryption key:
 
 ```bash
 pg_restore --no-owner --dbname=marmot marmot.dump
@@ -176,6 +176,8 @@ Marmot runs its database migrations when it starts, so to upgrade, replace the b
 1. Read the release notes, and any upgrade page such as [Upgrade to 0.13](upgrade-0.13.md).
 2. Take a backup, because some upgrades rewrite data that an older release can't read.
 3. If the release is the first to encrypt the [session signing key](../Configure/index.md#session-signing-key), stop every old replica at once, because the two reject each other's sessions. With Helm, set the update strategy for that upgrade; see [Helm](Helm.md#upgrades).
+
+A server pointed at an empty database, for example because a volume was lost, counts as a new Marmot. Keep `MARMOT_AUTH_ADMIN_PASSWORD` set and no stranger can choose the password there.
 
 Migrations only add to the schema, so the previous release still runs against an upgraded database. You can roll back the image without a restore, unless the release notes say otherwise.
 

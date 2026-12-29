@@ -84,7 +84,8 @@
 			const response = await fetch('/api/v1/ui/config');
 			const answer = response.ok ? await response.json() : {};
 			// Reached with a token from an earlier Marmot, which was cleared on the way
-			if (answer.setup_page === 'open') return goto(resolve('/setup'), { replaceState: true });
+			if (answer.setup_page === 'open')
+				return goto(resolve(ssoFailed ? '/setup?error' : '/setup'), { replaceState: true });
 			const missing = !!answer.admin_missing;
 			answeredLate = settled;
 			notSetUp = missing;

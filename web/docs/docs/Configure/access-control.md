@@ -21,7 +21,7 @@ There are 3 ways to set the password of `admin` in a new Marmot. It needs at lea
 
 **Before it starts.** Use this for any Marmot that other people can reach. In Docker, set `MARMOT_AUTH_ADMIN_PASSWORD`. In Kubernetes, [name a Secret](../Deploy/Helm.md#choose-the-password-beforehand). Or put the password in a file and set `auth.admin_password_file` to its path. Marmot reads the password only when its database is empty, so changing it there later never changes who can sign in.
 
-**In the browser.** Open Marmot and choose the password. This works for the first 30 minutes after Marmot made its database, for whoever comes first, so don't put a new Marmot on the internet before it is set up. It ends as soon as there is a password or an administrator who came in through single sign-on. Restarting or upgrading Marmot doesn't start the time again. Marmot has to know the address you open: `server.root_url`, an IP address, `localhost` or a name inside your network such as `marmot.lan`.
+**In the browser.** Open Marmot and choose the password. This works for the first 30 minutes after Marmot made its database, for whoever comes first, so don't put a new Marmot on the internet before it is set up. It ends as soon as there is a password or an administrator who came in through single sign-on. Restarting or upgrading Marmot doesn't start the time again. If single sign-on is set up, people can use that instead. At a public name over plain HTTP, Marmot asks for a link unless `server.root_url` is set.
 
 **With a link.** After the 30 minutes, run [`marmot setup-link`](../cli.md#marmot-setup-link) where the server runs and open the link it prints. To have a new Marmot ask for a link from the start, set `auth.first_visitor_setup` to `false`.
 
