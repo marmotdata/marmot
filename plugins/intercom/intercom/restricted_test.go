@@ -144,7 +144,7 @@ func TestSearchReadsOnToItsLimit(t *testing.T) {
 func TestDiscoverWarnsWhenNoArticleCarriesAnAudience(t *testing.T) {
 	old := log.Logger
 	t.Cleanup(func() { log.Logger = old })
-	for name, audience := range map[string]map[string]any{"none": nil, "one": {"202": "everyone"}} {
+	for name, audience := range map[string]map[string]any{"none": nil, "one": {"202": "everyone"}, "one on a draft": {"203": "everyone"}} {
 		var out bytes.Buffer
 		log.Logger = zerolog.New(&out)
 		f := newFake(t)

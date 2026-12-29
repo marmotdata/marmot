@@ -549,10 +549,10 @@ func (b *builder) readHelpCenters(ctx context.Context, c *client, names map[flex
 
 	restricted, told := 0, false
 	for _, a := range articles {
+		told = told || str(a.HelpCenterAudience) != ""
 		if a.ID == "" || (a.State != "published" && !b.config.IncludeDrafts) {
 			continue
 		}
-		told = told || str(a.HelpCenterAudience) != ""
 		if a.restricted() {
 			restricted++
 			continue
