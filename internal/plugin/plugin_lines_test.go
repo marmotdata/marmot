@@ -167,6 +167,20 @@ func TestAFieldOfAPluginIsCutAndCannotPassForMarmots(t *testing.T) {
 	assert.Less(t, strings.Index(out.String(), `"message"`), strings.Index(out.String(), `"rows"`))
 }
 
+func TestALineOfAPluginHasOnlySoManyFields(t *testing.T) {
+	out, l := newLines(t)
+	line := `{"level":"warn","message":"wide"`
+	for i := range 10 * maxFields {
+		line += fmt.Sprintf(`,"field_%d":%d`, i, i)
+	}
+	l.Debug(line + "}")
+	all := out.parsed(t)
+	require.Len(t, all, 1)
+	assert.Contains(t, all[0], fmt.Sprintf("field_%d", maxFields-1))
+	assert.NotContains(t, all[0], fmt.Sprintf("field_%d", maxFields))
+	assert.EqualValues(t, 9*maxFields, all[0]["fields_left_out"])
+}
+
 func TestWhatGoPluginSaysOfItsProcessesIsNotCounted(t *testing.T) {
 	out := logged(t, false)
 	l := pluginLogger.of(t.Context(), "one")

@@ -37,10 +37,12 @@ const (
 	messageStart   = 200
 	// fieldLength is how many bytes of a message or a field are shown.
 	fieldLength = 1000
+	// maxFields is how many fields of a line are shown.
+	maxFields = 30
 )
 
 // ownFields are the names Marmot gives a line itself, so that a plugin's field of the same name can't pass for one.
-var ownFields = []string{zerolog.LevelFieldName, zerolog.MessageFieldName, zerolog.TimestampFieldName, "plugin", "pipeline", "run"}
+var ownFields = []string{zerolog.LevelFieldName, zerolog.MessageFieldName, zerolog.TimestampFieldName, "plugin", "pipeline", "run", "fields_left_out"}
 
 // addressQuery matches what follows the "?" of an address, which in a signed link holds the signature. In JSON within a text a quote ends it as \".
 var addressQuery = regexp.MustCompile(`(://[^\s"?]*)\?(?:[^\s"\\]|\\[^\s"])*`)
@@ -185,6 +187,10 @@ func (l *pluginLines) write(level hclog.Level, message string, fields []lineFiel
 		e = e.Str("run", l.names.run)
 	}
 	e = e.Str(zerolog.MessageFieldName, shorten(message))
+	if more := len(fields) - maxFields; more > 0 {
+		e = e.Int("fields_left_out", more)
+		fields = fields[:maxFields]
+	}
 	written := map[string]bool{}
 	for _, f := range fields {
 		name := cut(shownText(f.name), messageStart)
