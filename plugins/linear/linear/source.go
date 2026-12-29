@@ -151,6 +151,11 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	return rawConfig, nil
 }
 
+// openTeam reports whether what a team holds may be read through Marmot. Only its members see a private team, or a team inside one, so the pipeline has to name it.
+func (c *Config) openTeam(key, visibility string) bool {
+	return visibility == "public" || slices.ContainsFunc(c.Teams, func(k string) bool { return strings.EqualFold(k, key) })
+}
+
 // Discover catalogues the workspace's teams and what they hold.
 func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
 	config, err := loadConfig(rawConfig)
@@ -188,8 +193,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	private := 0
 	var left []leftOut
 	for _, t := range teams {
-		// Only its members see a private team, or a team inside one.
-		if len(config.Teams) == 0 && t.Visibility != "public" {
+		if len(config.Teams) == 0 && !config.openTeam(t.Key, t.Visibility) {
 			private++
 			left = append(left, leftOut{config.AssetMRN(teamType, provider, t.Key), teamType, provider})
 			continue

@@ -311,8 +311,8 @@ var (
 	ErrNotOurs = errors.New("not created by this plugin")
 	// ErrState refuses a change the target's state does not allow, such as moving an issue to the state it is in.
 	ErrState = errors.New("not in a state that allows this")
-	// ErrNotFound is returned for a state, label, user, project or issue Linear does not have.
-	ErrNotFound = errors.New("not found")
+	// ErrNotFound is returned for a state, label, user, project or issue Linear does not have, and in the same words for an issue or project of a private team the pipeline does not name.
+	ErrNotFound = errors.New("not there to be read through Marmot")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.
@@ -336,13 +336,19 @@ func wireError(err error) error {
 		switch {
 		case ae.Code == "AUTHENTICATION_ERROR" || ae.Code == "FORBIDDEN" || ae.Status == http.StatusUnauthorized || ae.Status == http.StatusForbidden:
 			return status.Error(codes.PermissionDenied, err.Error())
-		case strings.HasPrefix(ae.Message, "Entity not found") || ae.Status == http.StatusNotFound:
+		case absent(err):
 			return status.Error(codes.NotFound, err.Error())
 		case ae.Code == "INVALID_INPUT" || ae.Status == http.StatusBadRequest:
 			return status.Error(codes.FailedPrecondition, err.Error())
 		}
 	}
 	return err
+}
+
+// absent reports whether an error says that Linear has nothing by the ID asked for.
+func absent(err error) bool {
+	var ae *apiError
+	return errors.As(err, &ae) && (strings.HasPrefix(ae.Message, "Entity not found") || ae.Status == http.StatusNotFound)
 }
 
 // deniedAccess reports whether an error says the token may not do what was asked, which ends a watch rather than being retried.

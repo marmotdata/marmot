@@ -182,12 +182,19 @@ type toolState struct {
 	Type string `json:"type"`
 }
 
+type toolTeam struct {
+	ID         string `json:"id"`
+	Key        string `json:"key"`
+	Visibility string `json:"visibility"`
+}
+
 type relation struct {
 	ID           string `json:"id"`
 	Type         string `json:"type"`
 	RelatedIssue *struct {
-		ID         string `json:"id"`
-		Identifier string `json:"identifier"`
+		ID         string   `json:"id"`
+		Identifier string   `json:"identifier"`
+		Team       toolTeam `json:"team"`
 	} `json:"relatedIssue"`
 }
 
@@ -199,22 +206,19 @@ type toolComment struct {
 }
 
 type toolIssue struct {
-	ID          string  `json:"id"`
-	Identifier  string  `json:"identifier"`
-	Title       string  `json:"title"`
-	Description string  `json:"description"`
-	URL         string  `json:"url"`
-	Priority    float64 `json:"priority"`
-	CreatedAt   string  `json:"createdAt"`
-	UpdatedAt   string  `json:"updatedAt"`
-	Team        struct {
-		ID  string `json:"id"`
-		Key string `json:"key"`
-	} `json:"team"`
-	State    toolState `json:"state"`
-	Assignee *toolUser `json:"assignee"`
-	Project  *idName   `json:"project"`
-	Labels   struct {
+	ID          string    `json:"id"`
+	Identifier  string    `json:"identifier"`
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	URL         string    `json:"url"`
+	Priority    float64   `json:"priority"`
+	CreatedAt   string    `json:"createdAt"`
+	UpdatedAt   string    `json:"updatedAt"`
+	Team        toolTeam  `json:"team"`
+	State       toolState `json:"state"`
+	Assignee    *toolUser `json:"assignee"`
+	Project     *idName   `json:"project"`
+	Labels      struct {
 		Nodes []idName `json:"nodes"`
 	} `json:"labels"`
 	Relations struct {
@@ -227,12 +231,12 @@ type toolIssue struct {
 
 const toolIssueFields = `
     id identifier title description url priority createdAt updatedAt
-    team { id key }
+    team { id key visibility }
     state { id name type }
     assignee { id name displayName }
     project { id name }
     labels(first: 50) { nodes { id name } }
-    relations(first: 50) { nodes { id type relatedIssue { id identifier } } }`
+    relations(first: 50) { nodes { id type relatedIssue { id identifier team { id key visibility } } } }`
 
 const toolIssueQuery = `query ToolIssue($id: String!) {
   issue(id: $id) {` + toolIssueFields + `
@@ -245,16 +249,29 @@ const getIssueQuery = `query GetIssue($id: String!, $comments: Int!) {
   }
 }`
 
+// mayRead reports whether a team's issues may be read: what discovery may read, and the teams the tools' own settings name.
+func (e *engine) mayRead(t toolTeam) bool {
+	return e.config.openTeam(t.Key, t.Visibility) || e.config.Tools.writable(t.Key)
+}
+
 func (e *engine) issue(ctx context.Context, id string) (*toolIssue, error) {
+	return e.queryIssue(ctx, toolIssueQuery, id, map[string]any{"id": id})
+}
+
+// queryIssue reads one issue. One of a private team the pipeline does not name is not found, and neither it nor its relations to such issues are told of.
+func (e *engine) queryIssue(ctx context.Context, query, id string, vars map[string]any) (*toolIssue, error) {
 	var out struct {
 		Issue *toolIssue `json:"issue"`
 	}
-	if err := e.c.query(ctx, toolIssueQuery, map[string]any{"id": id}, &out); err != nil {
+	if err := e.c.query(ctx, query, vars, &out); err != nil && !absent(err) {
 		return nil, err
 	}
-	if out.Issue == nil || out.Issue.ID == "" {
+	if out.Issue == nil || out.Issue.ID == "" || !e.mayRead(out.Issue.Team) {
 		return nil, fmt.Errorf("issue %s: %w", id, ErrNotFound)
 	}
+	out.Issue.Relations.Nodes = slices.DeleteFunc(out.Issue.Relations.Nodes, func(r relation) bool {
+		return r.RelatedIssue != nil && !e.mayRead(r.RelatedIssue.Team)
+	})
 	return out.Issue, nil
 }
 
@@ -455,18 +472,17 @@ func (e *engine) project(ctx context.Context, id, teamID string) (*idName, error
 			ID    string `json:"id"`
 			Name  string `json:"name"`
 			Teams struct {
-				Nodes []struct {
-					ID string `json:"id"`
-				} `json:"nodes"`
+				Nodes []toolTeam `json:"nodes"`
 			} `json:"teams"`
 		} `json:"project"`
 	}
 	if err := e.c.query(ctx, `query ToolProject($id: String!) {
-  project(id: $id) { id name teams(first: 50) { nodes { id } } }
-}`, map[string]any{"id": id}, &out); err != nil {
+  project(id: $id) { id name teams(first: 50) { nodes { id key visibility } } }
+}`, map[string]any{"id": id}, &out); err != nil && !absent(err) {
 		return nil, err
 	}
-	if out.Project == nil || out.Project.ID == "" {
+	// As in discovery, a project is there to be read when one of its teams is.
+	if out.Project == nil || out.Project.ID == "" || !slices.ContainsFunc(out.Project.Teams.Nodes, e.mayRead) {
 		return nil, fmt.Errorf("project %s: %w", id, ErrNotFound)
 	}
 	for _, t := range out.Project.Teams.Nodes {
@@ -1000,11 +1016,11 @@ func searchFilter(req pluginsdk.ToolRequest) map[string]any {
 	return map[string]any{"and": and}
 }
 
-const searchIssuesQuery = `query SearchIssues($filter: IssueFilter, $first: Int!) {
-  issues(first: $first, orderBy: updatedAt, filter: $filter) {
+const searchIssuesQuery = `query SearchIssues($filter: IssueFilter, $first: Int!, $after: String) {
+  issues(first: $first, after: $after, orderBy: updatedAt, filter: $filter) {
     nodes {
       id identifier title url priority createdAt updatedAt
-      team { id key }
+      team { id key visibility }
       state { id name type }
       assignee { id name displayName }
       project { id name }
@@ -1013,6 +1029,44 @@ const searchIssuesQuery = `query SearchIssues($filter: IssueFilter, $first: Int!
     pageInfo { hasNextPage endCursor }
   }
 }`
+
+// maxSearchPages bounds how often a search asks for more in place of issues of private teams.
+const maxSearchPages = 5
+
+// searchIssues lists the issues a search finds and whether there are more, without those of private teams the pipeline does not name. It reads on when it left some out, or to see whether any that may be read come after a full list, so that neither the number of issues nor "more" gives the others away.
+func (e *engine) searchIssues(ctx context.Context, filter map[string]any, limit int) ([]issueSummary, bool, error) {
+	list := make([]issueSummary, 0, limit)
+	vars := map[string]any{"filter": filter, "first": limit}
+	for range maxSearchPages {
+		var out struct {
+			Issues connection[toolIssue] `json:"issues"`
+		}
+		if err := e.c.query(ctx, searchIssuesQuery, vars, &out); err != nil {
+			return nil, false, err
+		}
+		left := false
+		for i := range out.Issues.Nodes {
+			is := &out.Issues.Nodes[i]
+			if !e.mayRead(is.Team) {
+				left = true
+				continue
+			}
+			if len(list) == limit {
+				return list, true, nil
+			}
+			list = append(list, summarise(is, false))
+		}
+		next := out.Issues.PageInfo
+		if !next.HasNextPage || next.EndCursor == "" || next.EndCursor == vars["after"] {
+			return list, false, nil
+		}
+		if len(list) < limit && !left {
+			return list, true, nil
+		}
+		vars["after"], vars["first"] = next.EndCursor, pageSize
+	}
+	return list, false, nil
+}
 
 // read answers a read tool. Titles, descriptions and comments are written by people, so the output is marked untrusted.
 func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
@@ -1026,35 +1080,24 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if !ok {
 			n = defaultComments
 		}
-		var out struct {
-			Issue *toolIssue `json:"issue"`
-		}
 		id := req.StringParam("issue")
-		if err := e.c.query(ctx, getIssueQuery, map[string]any{"id": id, "comments": n}, &out); err != nil {
+		is, err := e.queryIssue(ctx, getIssueQuery, id, map[string]any{"id": id, "comments": n})
+		if err != nil {
 			return nil, err
 		}
-		if out.Issue == nil || out.Issue.ID == "" {
-			return nil, fmt.Errorf("issue %s: %w", id, ErrNotFound)
-		}
-		target = "issue/" + out.Issue.Identifier
-		output = summarise(out.Issue, true)
+		target = "issue/" + is.Identifier
+		output = summarise(is, true)
 	case toolSearchIssues:
 		limit, ok := req.IntParam("limit")
 		if !ok {
 			limit = defaultSearchLimit
 		}
-		var out struct {
-			Issues connection[toolIssue] `json:"issues"`
-		}
-		if err := e.c.query(ctx, searchIssuesQuery, map[string]any{"filter": searchFilter(req), "first": limit}, &out); err != nil {
+		list, more, err := e.searchIssues(ctx, searchFilter(req), int(limit))
+		if err != nil {
 			return nil, err
 		}
-		list := make([]issueSummary, 0, len(out.Issues.Nodes))
-		for i := range out.Issues.Nodes {
-			list = append(list, summarise(&out.Issues.Nodes[i], false))
-		}
 		target = "issues"
-		output = map[string]any{"issues": list, "more": out.Issues.PageInfo.HasNextPage}
+		output = map[string]any{"issues": list, "more": more}
 	default:
 		return nil, fmt.Errorf("unknown read %q", req.Tool)
 	}
