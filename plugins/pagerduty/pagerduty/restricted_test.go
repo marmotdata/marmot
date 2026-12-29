@@ -3,6 +3,7 @@ package pagerduty
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -283,4 +284,32 @@ func TestReadsLeaveOutAPrivateTeamsEscalationPolicy(t *testing.T) {
 			assert.Equal(t, stays, strings.Contains(string(res.Output), "The policy"), "%s %s", req.Tool, policy)
 		}
 	}
+}
+
+func TestACallReadsTheTeamsOnce(t *testing.T) {
+	f := newFakeWithSecurity(t)
+	for _, team := range f.teams {
+		delete(team, "default_role")
+	}
+	f.roles = map[string]any{"PTEAM01": "manager", "PTEAM02": "manager", "PTEAM09": "none"}
+	for _, id := range []string{"PEP0002", "PEP0003"} {
+		p := maps.Clone(f.policies[0])
+		p["id"], p["teams"] = id, []any{pdRef("PTEAM01", "team_reference", "Payments"), pdRef("PTEAM09", "team_reference", "Security")}
+		f.policies = append(f.policies, p)
+		inc := incidentObj("PINC"+id, 60, "Another", "triggered", "PSVC002", "2026-12-20T09:20:00Z")
+		inc["escalation_policy"] = pdRef(id, "escalation_policy_reference", "Policy "+id)
+		f.incidents["PINC"+id] = inc
+	}
+	res, err := newToolSource(f).ExecuteTool(t.Context(), toolConfig("PSVC001"), toolReq(toolListOpenIncidents, map[string]any{"service_id": "PSVC002"}))
+	require.NoError(t, err)
+	assert.Contains(t, string(res.Output), "Policy PEP0003")
+	assert.Len(t, f.reqs(http.MethodGet, "/teams"), 1+len(uniquePaths(f.reqs(http.MethodGet, "/teams/"))), "one list, and each team at most once")
+}
+
+func uniquePaths(reqs []recorded) map[string]bool {
+	out := map[string]bool{}
+	for _, r := range reqs {
+		out[r.Path] = true
+	}
+	return out
 }

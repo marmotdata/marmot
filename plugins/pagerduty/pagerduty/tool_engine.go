@@ -33,6 +33,10 @@ type engine struct {
 	config *Config
 	origin string
 	now    func() time.Time
+
+	// teams and openTeams are read once for a call: the account's teams, and whether each one asked about is open to everyone.
+	teams     []team
+	openTeams map[string]bool
 }
 
 func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, origin string) (*engine, error) {
@@ -235,16 +239,43 @@ func (e *engine) openTo(ctx context.Context, teams []ref) (bool, error) {
 	if len(teams) == 0 {
 		return true, nil
 	}
-	_, access, err := readTeams(ctx, e.c, func(id string) bool {
-		return slices.ContainsFunc(teams, func(t ref) bool { return t.ID == id })
-	})
-	if err != nil {
+	if err := e.readOpenTeams(ctx, teams); err != nil {
 		if refused(err) {
 			return false, nil
 		}
 		return false, fmt.Errorf("reading who may see it: %w", err)
 	}
-	return !access.hidden(teams), nil
+	return slices.ContainsFunc(teams, func(t ref) bool { return e.openTeams[t.ID] }), nil
+}
+
+// readOpenTeams fills openTeams for these teams, as far as an earlier read of the call has not.
+func (e *engine) readOpenTeams(ctx context.Context, teams []ref) error {
+	if e.openTeams == nil {
+		all, err := listTeams(ctx, e.c)
+		if err != nil {
+			return err
+		}
+		e.teams, e.openTeams = all, map[string]bool{}
+	}
+	var asked []ref
+	for _, t := range teams {
+		if _, known := e.openTeams[t.ID]; !known {
+			asked = append(asked, t)
+		}
+	}
+	if len(asked) == 0 {
+		return nil
+	}
+	access, err := readAccess(ctx, e.c, e.teams, func(id string) bool {
+		return slices.ContainsFunc(asked, func(t ref) bool { return t.ID == id })
+	})
+	if err != nil {
+		return err
+	}
+	for _, t := range asked {
+		e.openTeams[t.ID] = !access.hidden([]ref{t})
+	}
+	return nil
 }
 
 // withoutPrivatePolicies takes from incidents the escalation policies that belong only to private teams. An incident on a service the settings name keeps its own.

@@ -42,7 +42,7 @@ type Config struct {
 	Region     string `json:"region,omitempty" label:"Region" description:"The PagerDuty service region your account is hosted in: us for api.pagerduty.com, eu for api.eu.pagerduty.com." validate:"omitempty,oneof=us eu" default:"us"`
 
 	IncludeBusinessServices   bool `json:"include_business_services" group:"Discovery" label:"Business services" description:"Catalog business services." default:"true"`
-	IncludeTeams              bool `json:"include_teams" group:"Discovery" label:"Teams" description:"Catalog teams, with what each one holds." default:"true"`
+	IncludeTeams              bool `json:"include_teams" group:"Discovery" label:"Teams" description:"Catalog teams, with what each one holds. Everyone who can view assets in Marmot sees what is catalogued, so private teams and what belongs only to them are always left out." default:"true"`
 	IncludeEscalationPolicies bool `json:"include_escalation_policies" group:"Discovery" label:"Escalation policies" description:"Catalog escalation policies." default:"true"`
 	IncludeSchedules          bool `json:"include_schedules" group:"Discovery" label:"Schedules" description:"Catalog on-call schedules, without who is on call now." default:"true"`
 	IncludeIntegrations       bool `json:"include_integrations" group:"Discovery" label:"Integrations" description:"Catalog the integrations that send events to each service." default:"true"`
@@ -286,7 +286,11 @@ type account struct {
 // readAccount reads what the config asks for, without what belongs only to private teams. Teams are read even when they are not catalogued, since they say what is private.
 func readAccount(ctx context.Context, c *client, config *Config) (*account, error) {
 	r := &account{}
-	teams, access, teamsErr := readTeams(ctx, c, func(string) bool { return true })
+	teams, teamsErr := listTeams(ctx, c)
+	access := &teamAccess{}
+	if teamsErr == nil {
+		access, teamsErr = readAccess(ctx, c, teams, func(string) bool { return true })
+	}
 	if teamsErr != nil && (config.IncludeTeams || !refused(teamsErr)) {
 		return nil, teamsErr
 	}

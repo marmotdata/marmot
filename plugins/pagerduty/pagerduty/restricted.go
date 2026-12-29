@@ -29,12 +29,17 @@ type teamAccess struct {
 	untold bool
 }
 
-// readTeams lists the account's teams and tells the public ones. A team listed without its role is read on its own when wanted, which spares a tool the teams it does not ask about.
-func readTeams(ctx context.Context, c *client, wanted func(id string) bool) ([]team, *teamAccess, error) {
+// listTeams lists the account's teams.
+func listTeams(ctx context.Context, c *client) ([]team, error) {
 	teams, err := listAll[team](ctx, c, "/teams", "teams", nil)
 	if err != nil {
-		return nil, nil, fmt.Errorf("listing PagerDuty teams: %w", err)
+		return nil, fmt.Errorf("listing PagerDuty teams: %w", err)
 	}
+	return teams, nil
+}
+
+// readAccess tells the public teams. A team listed without its role is read on its own when wanted, which spares a tool the teams it does not ask about.
+func readAccess(ctx context.Context, c *client, teams []team, wanted func(id string) bool) (*teamAccess, error) {
 	var unsaid []int
 	told := false
 	for i, t := range teams {
@@ -69,7 +74,7 @@ func readTeams(ctx context.Context, c *client, wanted func(id string) bool) ([]t
 	for n, i := range unsaid {
 		if err := errs[n]; err != nil {
 			if !refused(err) {
-				return nil, nil, fmt.Errorf("reading PagerDuty team %s: %w", teams[i].ID, err)
+				return nil, fmt.Errorf("reading PagerDuty team %s: %w", teams[i].ID, err)
 			}
 			continue
 		}
@@ -79,7 +84,7 @@ func readTeams(ctx context.Context, c *client, wanted func(id string) bool) ([]t
 		access.public[teams[i].ID] = roles[n] == publicTeam || roles[n] == ""
 	}
 	access.untold = read && !told
-	return teams, access, nil
+	return access, nil
 }
 
 // refused reports whether PagerDuty has nothing by an ID that the key may read, or the account's plan has no such thing.
