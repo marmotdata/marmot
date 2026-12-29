@@ -127,6 +127,7 @@ var commandAccess = map[string]Access{
 	"plugins update":                  AccessWrite,
 	"__plugin-sandbox":                AccessRead,
 	"run":                             AccessWrite,
+	"put-away":                        AccessWrite,
 	"runs entities":                   AccessRead,
 	"runs get":                        AccessRead,
 	"runs list":                       AccessRead,
