@@ -175,6 +175,8 @@ func TestASearchOutlineRefusesNamesThePermission(t *testing.T) {
 	none, err := search()
 	require.NoError(t, err)
 	assert.Equal(t, none, unchecked, "a match that cannot be checked is answered as no match")
+	require.Len(t, none.Warnings, 1)
+	assert.Contains(t, none.Warnings[0], "collections.list")
 
 	f.handle("documents.search", refused)
 	_, err = search()

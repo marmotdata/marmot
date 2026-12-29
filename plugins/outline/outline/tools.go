@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
-	"github.com/rs/zerolog/log"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -624,28 +623,14 @@ type hit struct {
 	Document document `json:"document"`
 }
 
-// hits returns up to limit matches a tool may read, and whether it stopped before the last. The list of collections, which holds every one the key can see, is read once and only when a match is in one no setting names.
-func (e *engine) hits(ctx context.Context, body map[string]any, collectionID string, limit int) ([]hit, bool, error) {
-	var readable map[string]bool
-	mayRead := func(id string) (bool, error) {
+// hits returns up to limit matches a tool may read, and whether it stopped before the last.
+func (e *engine) hits(ctx context.Context, body map[string]any, collectionID string, readable map[string]bool, limit int) ([]hit, bool, error) {
+	mayRead := func(id string) bool {
 		// The collection searched has been checked already.
 		if id != "" && strings.EqualFold(id, collectionID) || named(e.config.Collections, id) || named(e.config.Tools.Collections, id) {
-			return true, nil
+			return true
 		}
-		if readable == nil {
-			all, err := list[collection](ctx, e.client, "collections.list", nil)
-			if statusOf(err) == http.StatusForbidden {
-				// The answer does not say so, since that would tell of a match that is left out.
-				log.Warn().Msg("A search left out documents, because Outline refused to list the collections and so to tell who may see them. The API key needs the read scope, or collections.list among its scopes")
-			} else if err != nil {
-				return false, fmt.Errorf("reading who may see the matches: %w", err)
-			}
-			readable = map[string]bool{}
-			for i := range all {
-				readable[strings.ToLower(all[i].ID)] = e.config.mayRead(&all[i])
-			}
-		}
-		return readable[strings.ToLower(id)], nil
+		return readable[strings.ToLower(id)]
 	}
 	var out []hit
 	for page := range maxSearchPages {
@@ -661,11 +646,7 @@ func (e *engine) hits(ctx context.Context, body map[string]any, collectionID str
 			if h.Document.draft() {
 				continue
 			}
-			ok, err := mayRead(h.Document.CollectionID)
-			if err != nil {
-				return nil, false, err
-			}
-			if ok {
+			if mayRead(h.Document.CollectionID) {
 				out = append(out, h)
 			}
 			if len(out) == limit {
@@ -694,7 +675,22 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 			return nil, fmt.Errorf("collection %s: %w", collectionID, ErrNotFound)
 		}
 	}
-	hits, early, err := e.hits(ctx, body, collectionID, int(limit))
+	var warnings []string
+	var readable map[string]bool
+	if collectionID == "" {
+		// Read whatever the search finds, so that an answer does not tell whether a match was left out.
+		all, err := list[collection](ctx, e.client, "collections.list", nil)
+		if statusOf(err) == http.StatusForbidden {
+			warnings = append(warnings, "Only documents in the collections the settings name can be found, because Outline refused to list the collections and so to tell who may see them. The API key needs the read scope, or collections.list among its scopes")
+		} else if err != nil {
+			return nil, fmt.Errorf("reading who may see the matches: %w", err)
+		}
+		readable = map[string]bool{}
+		for i := range all {
+			readable[strings.ToLower(all[i].ID)] = e.config.mayRead(&all[i])
+		}
+	}
+	hits, early, err := e.hits(ctx, body, collectionID, readable, int(limit))
 	if err != nil {
 		return nil, err
 	}
@@ -706,9 +702,8 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		UpdatedAt    string `json:"updated_at,omitempty"`
 		Context      string `json:"context,omitempty"`
 	}
-	var warnings []string
 	if early {
-		warnings = []string{stoppedEarly}
+		warnings = append(warnings, stoppedEarly)
 	}
 	matches := []match{}
 	for _, h := range hits {
