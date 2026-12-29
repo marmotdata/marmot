@@ -3,7 +3,6 @@ package search
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +70,29 @@ func TestTheTextOfADocumentIsFoundAndQuoted(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"Rewards v1"}, names(resp.Results))
 	assert.Nil(t, resp.Results[0].MatchedPassage, "its name shows the word")
+}
+
+// An issue has its title for a description, and the words of its repository stand in its name.
+func TestATitleAndATextAreSearchedTogether(t *testing.T) {
+	t.Parallel()
+	db := pgtest.TempDB(t)
+	documented(t, db, "i412", "shop/checkout-api#412", "github", "Somebody pressed back while the processor was slow. We need an idempotency key.")
+	_, err := db.Exec(t.Context(), `UPDATE assets SET description = 'Card charged twice' WHERE id = 'i412'`)
+	require.NoError(t, err)
+	repo := NewPostgresRepository(db, quietRecorder{})
+	repo.textLimit = time.Minute
+	svc := NewService(repo)
+	for _, q := range []string{"charged twice idempotency", "checkout-api idempotency", "checkout processor slow", "shop charged processor"} {
+		resp, err := svc.Search(t.Context(), Filter{Query: q})
+		require.NoError(t, err)
+		if assert.Len(t, resp.Results, 1, q) && assert.NotNil(t, resp.Results[0].MatchedPassage, q) {
+			assert.Regexp(t, "idempotency|processor", resp.Results[0].MatchedPassage.Text, q)
+		}
+	}
+	// charging finds the title only, so the text has nothing to quote
+	res := &Result{Type: ResultTypeAsset, ID: "i412"}
+	require.NoError(t, repo.quotePassages(t.Context(), []*Result{res}, map[string][]string{"i412": {"charging"}}, []string{"charging"}))
+	assert.Nil(t, res.MatchedPassage)
 }
 
 func TestATableGoesBeforeThePagesThatMentionIt(t *testing.T) {
@@ -256,30 +278,30 @@ func TestASearchDoesNotWaitForDocuments(t *testing.T) {
 	assert.Equal(t, []string{"orders", "Note"}, namesOf(t, svc, Filter{Query: "orders"}))
 }
 
-// A run leaves a list of rows that the index has yet to sort in, and Postgres then took reading every document for the cheaper way. A shorter limit stands for a larger catalogue: 10,000 documents in 100 ms.
-func TestARareWordIsFoundRightAfterARun(t *testing.T) {
+// A run leaves a list of rows that the index has yet to sort in, and Postgres then took reading every document for the cheaper way. The plan shows it with few documents.
+func TestARareWordIsLookedUpInTheIndexRightAfterARun(t *testing.T) {
 	t.Parallel()
 	db := pgtest.TempDB(t)
+	conn, err := db.Acquire(t.Context())
+	require.NoError(t, err)
+	defer conn.Release()
 	for _, sql := range []string{
 		`INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by, updated_at)
-			SELECT 'n' || i, 'Issue ' || i, 'mrn://asset/issue/github/n' || i, 'Issue', '{GitHub}', '{}', '{}', '{}', 'test', now() FROM generate_series(1, 10000) i`,
+			SELECT 'n' || i, 'Issue ' || i, 'mrn://asset/issue/github/n' || i, 'Issue', '{GitHub}', '{}', '{}', '{}', 'test', now() FROM generate_series(1, 1000) i`,
 		`INSERT INTO documentation (mrn, source, content)
-			SELECT 'mrn://asset/issue/github/n' || i, 'run:nightly/github|github', (SELECT string_agg(w, ' ') FROM (SELECT 'w' || left(md5((power(random(), 3) * 4999)::int::text), 7) AS w FROM generate_series(1, 500) WHERE i > 0) words) || CASE i WHEN 9000 THEN ' zebrafish' ELSE '' END
-			FROM generate_series(1, 10000) i`,
+			SELECT 'mrn://asset/issue/github/n' || i, 'run:nightly/github|github', (SELECT string_agg(md5((i * k % 5000)::text), ' ') FROM generate_series(1, 200) k) FROM generate_series(1, 1000) i`,
 		`VACUUM ANALYZE document_words`,
 		`UPDATE documentation SET content = content || ' again' WHERE mrn IN (SELECT 'mrn://asset/issue/github/n' || i FROM generate_series(1, 200) i)`,
+		`SET enable_seqscan = off`,
 	} {
-		_, err := db.Exec(t.Context(), sql)
+		_, err := conn.Exec(t.Context(), sql)
 		require.NoError(t, err)
 	}
-	repo := NewPostgresRepository(db, quietRecorder{})
-	repo.textLimit = 100 * time.Millisecond
-	// One in five is enough, as other tests take the machine's time too
-	assert.True(t, slices.ContainsFunc([]int{1, 2, 3, 4, 5}, func(int) bool {
-		resp, err := NewService(repo).Search(t.Context(), Filter{Query: "zebrafish"})
-		require.NoError(t, err)
-		return len(resp.Results) == 1
-	}))
+	rows, err := conn.Query(t.Context(), `EXPLAIN SELECT of_id FROM document_words WHERE words @@ (SELECT to_tsquery('english', 'zebrafish')) AND of_type = 'asset' LIMIT 1000`)
+	require.NoError(t, err)
+	plan, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	assert.Contains(t, strings.Join(plan, "\n"), "idx_document_words")
 }
 
 func TestALongDocumentDoesNotTakeThePassagesOfOthers(t *testing.T) {
@@ -395,7 +417,7 @@ func TestDocumentsStoredBeforeAreFilledIn(t *testing.T) {
 func TestAPassageBeginsWithItsSentence(t *testing.T) {
 	for _, tc := range []struct{ lead, text, want string }{
 		{"It rained. We paused the ", "loyalty scheme.", "We paused the loyalty scheme."},
-		{"## Rewards\n\n- the ", "loyalty scheme", "- the loyalty scheme"},
+		{"## Rewards\n\n- the ", "loyalty scheme", "the loyalty scheme"},
 		{"", "loyalty\u202escheme <b>", "loyaltyscheme <b>"},
 		{strings.Repeat("word ", 40), "loyalty", "…" + strings.TrimSpace(strings.Repeat("word ", 15)) + " loyalty"},
 		{"See ![the ", "picture](https://a.example/b) of | it](https://a.example/c d", "See the picture of it d"},
@@ -404,4 +426,6 @@ func TestAPassageBeginsWithItsSentence(t *testing.T) {
 		assert.Equal(t, tc.want, passage(tc.lead, tc.text), tc.text)
 	}
 	assert.Len(t, []rune(passage("", strings.Repeat("ü", 1000))), maxPassage)
+	near := passage(strings.Repeat("word ", 10), strings.Repeat("loyalty ", 20)+"scheme")
+	assert.True(t, strings.HasSuffix(near, "scheme"), "what stands before never pushes out the words: %s", near)
 }

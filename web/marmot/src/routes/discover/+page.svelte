@@ -144,7 +144,7 @@
 	let results = $state<SearchResult[]>([]);
 	let total = $state(0);
 	/** Whether a document with the words searched for may be missing, as not all were looked at. */
-	let unread = $state(false);
+	let unread = $state<SearchResponse['documents_searched']>();
 	let facets = $state<Facets>({
 		types: {},
 		asset_types: [],
@@ -277,7 +277,7 @@
 			if (id !== request) return;
 			results = data.results ?? [];
 			total = data.total ?? 0;
-			unread = !!data.documents_searched;
+			unread = data.documents_searched;
 			facets = {
 				types: data.facets?.types ?? {},
 				asset_types: data.facets?.asset_types ?? [],
@@ -423,13 +423,13 @@
 			.join(', ');
 	}
 
-	const shortened = (text: string, most = 80) =>
-		text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text;
+	const shortened = (text: string) => (text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text);
 
-	/** The passage of a document that a search found an asset by, with where and when it was read. */
-	function quoted(r: SearchResult): string | undefined {
+	/** What a result is about, and the passage of a document that a search found it by, with where and when it was read. */
+	function explained(r: SearchResult): string {
 		const p = r.matched_passage;
-		return p && `${p.text} (${p.source}, ${formatRelativeTime(p.updated_at)})`;
+		const quoted = p && `${p.text} (${p.source}, ${formatRelativeTime(p.updated_at)})`;
+		return r.matched_comment ?? [r.description, quoted].filter(Boolean).join('\n\n');
 	}
 
 	/** One quiet caption per row, as plain text separated by dots: what it is, its size, who owns it and its tags for assets, and the count that matters for each other kind. */
@@ -445,8 +445,7 @@
 			const qualified = mrnQualifiedName(r.metadata?.mrn);
 			if (qualified && qualified !== r.name.toLowerCase()) parts.push(qualified);
 			if (r.matched_comment) parts.push(shortened(r.matched_comment));
-			// Longer than a comment, as the word searched for can be some way into its sentence
-			if (r.matched_passage) parts.push(shortened(r.matched_passage.text, 160));
+			if (r.matched_passage) parts.push(r.matched_passage.text);
 			// The column a search matched says more than how many there are
 			if (r.matched_column)
 				parts.push(m.discover_result_matched_column({ name: r.matched_column }));
@@ -729,9 +728,11 @@
 				{:else if loaded && !loading && results.length === 0}
 					<mm-empty-state
 						heading={unread ? m.discover_empty_unread_heading() : m.discover_empty_heading()}
-						description={unread
+						description={unread === 'some'
 							? m.discover_empty_unread_description()
-							: m.discover_empty_description()}
+							: unread
+								? m.discover_empty_no_documents_description()
+								: m.discover_empty_description()}
 						seed={5}
 					>
 						{#if hasFilters}
@@ -768,7 +769,7 @@
 							{#each results as r (r.type + r.id)}
 								<mm-list-item
 									href={resolve(r.url as '/')}
-									title={r.matched_comment ?? quoted(r) ?? r.description ?? ''}
+									title={explained(r)}
 									secondary={caption(r)}
 									selected={selectedAsset?.id === r.id || selectedProduct?.id === r.id}
 									onclick={(e: MouseEvent) =>

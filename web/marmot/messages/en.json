@@ -2647,6 +2647,7 @@
 	"discover_edit_notes_title": "Edit notes",
 	"discover_empty_description": "Check the spelling, or search by column name.",
 	"discover_empty_heading": "No matches",
+	"discover_empty_no_documents_description": "The text of documents wasn't searched.",
 	"discover_empty_unread_description": "The text of documents wasn't fully searched. Try rarer words, or search again.",
 	"discover_empty_unread_heading": "No matches in names and descriptions",
 	"discover_error_generic": "Unable to complete your request",

@@ -141,7 +141,7 @@ func placed(others, texts, upTo string, places []int) (from, order string) {
 
 const (
 	// maxPassage is how many letters of a document a result shows.
-	maxPassage = 240
+	maxPassage = 180
 	// maxLead is how many of them may stand before the first word searched for.
 	maxLead = 80
 )
@@ -151,7 +151,9 @@ var (
 	// linkRest is what is left of a link that the passage begins or ends in.
 	linkRest = regexp.MustCompile(`\]\([^)\s]*\)?`)
 	sentence = regexp.MustCompile(`[.!?:]\s+|\n+`)
-	markup   = regexp.MustCompile("(^|\\s)#{1,6}\\s|\\*\\*|[|`]|(^|\\s)[-:]{3,}(\\s|$)")
+	// bullet is the mark of a list that the passage begins with.
+	bullet = regexp.MustCompile(`^\s*[-*+]\s+`)
+	markup = regexp.MustCompile("(^|\\s)#{1,6}\\s|\\*\\*|[|`]|(^|\\s)[-:]{3,}(\\s|$)")
 )
 
 // passage is a piece of a document as one short line, without the marks of Markdown. lead is the text just before the piece, of which the passage has what belongs to its first sentence.
@@ -159,13 +161,14 @@ func passage(lead, text string) string {
 	if ends := sentence.FindAllStringIndex(lead, -1); len(ends) > 0 {
 		lead = lead[ends[len(ends)-1][1]:]
 	}
-	begins := ""
-	if letters := []rune(lead); len(letters) >= maxLead {
+	// The words searched for are in the piece, so what is before it takes only the room that is left
+	begins, room := "", min(maxLead, max(0, maxPassage-len([]rune(text))))
+	if letters := []rune(lead); len(letters) >= maxLead || len(letters) > room {
 		// The first word may be cut
-		_, lead, _ = strings.Cut(string(letters[len(letters)-maxLead:]), " ")
+		_, lead, _ = strings.Cut(string(letters[len(letters)-room:]), " ")
 		begins = "…"
 	}
-	text = linkText.ReplaceAllString(safetext.Line(lead+text), "$1")
+	text = linkText.ReplaceAllString(safetext.Line(bullet.ReplaceAllString(lead+text, "")), "$1")
 	text = markup.ReplaceAllString(linkRest.ReplaceAllString(text, " "), " ")
 	if text = strings.Join(strings.Fields(text), " "); text == "" {
 		return ""
@@ -176,7 +179,7 @@ func passage(lead, text string) string {
 	return begins + text
 }
 
-// quotePassages sets the passage of its documents that an asset was found by, for the words that nothing else shown of it has. all is every word of the search, and the passage is where most of them stand together.
+// quotePassages sets the passage of its documents that an asset was found by, for the words that nothing else shown of it has. all is every word of the search, and the passage is where most of them stand together. A document can have none of them, when its asset was found by words of the name or the description in another form, and then it isn't quoted.
 func (r *PostgresRepository) quotePassages(ctx context.Context, results []*Result, unseen map[string][]string, all []string) error {
 	var ids, queries []string
 	for _, res := range results {
@@ -190,7 +193,7 @@ func (r *PostgresRepository) quotePassages(ctx context.Context, results []*Resul
 	found := map[string]*MatchedPassage{}
 	err := r.readTexts(ctx, r.textLimit, `
 		SELECT id, source, updated_at, substr(content, greatest(1, at - $4), least(at - 1, $4)), piece
-		FROM (SELECT want.id, doc.*, ts_headline('english', doc.content, to_tsquery('english', $3), 'StartSel="", StopSel="", MinWords=25, MaxWords=45') AS piece
+		FROM (SELECT want.id, doc.*, ts_headline('english', doc.content, to_tsquery('english', $3), 'StartSel="", StopSel="", MinWords=20, MaxWords=30') AS piece
 		FROM unnest($1::text[], $2::text[]) want(id, query)
 		JOIN document_words ON of_type = 'asset' AND of_id = want.id AND words @@ to_tsquery('english', want.query) AND `+searchedSQL+`
 		JOIN assets a ON a.id = want.id
@@ -198,7 +201,8 @@ func (r *PostgresRepository) quotePassages(ctx context.Context, results []*Resul
 			SELECT CASE WHEN document_plugin(d.source) = '' THEN d.source ELSE split_part(d.source, '|', -1) END AS source, d.updated_at, left(d.content, 200000) AS content FROM documentation d
 			WHERE d.mrn = a.mrn AND (cardinality(plugins) = 1 OR to_tsvector('english', left(d.content, 200000)) @@ to_tsquery('english', want.query))
 			ORDER BY d.updated_at DESC, d.source LIMIT 1
-		) doc) found, LATERAL greatest(1, strpos(content, piece)) at`, []any{ids, queries, strings.Join(all, " | "), maxLead}, func(rows pgx.CollectableRow) error {
+		) doc) found, LATERAL greatest(1, strpos(content, piece)) at
+		WHERE to_tsvector('english', piece) @@ to_tsquery('english', $3)`, []any{ids, queries, strings.Join(all, " | "), maxLead}, func(rows pgx.CollectableRow) error {
 		var id, source, lead, text string
 		var at time.Time
 		if err := rows.Scan(&id, &source, &at, &lead, &text); err != nil {
