@@ -157,6 +157,8 @@ var (
 	ErrNotReady = errors.New("not in a state this tool can act on")
 	// ErrUnsupported is returned for a file a read cannot turn into text.
 	ErrUnsupported = errors.New("not a file this tool reads")
+	// ErrNotFound is returned for a page or channel that Graph does not return and, in the same words, for one that discovery leaves out.
+	ErrNotFound = errors.New("not there to be read through Marmot")
 )
 
 // Tools returns the plugin's tool manifest.
@@ -267,6 +269,19 @@ func channelPath(req pluginsdk.ToolRequest) string {
 	return "/teams/" + strings.ToLower(req.StringParam("team_id")) + "/channels/" + req.StringParam("channel_id")
 }
 
+// openChannel reads the channel a request names, refusing one that is not for the whole team in the words for one that is not there.
+func (e *engine) openChannel(ctx context.Context, req pluginsdk.ToolRequest) (*channel, error) {
+	var ch channel
+	_, err := e.client.do(ctx, http.MethodGet, channelPath(req), nil, &ch)
+	if err != nil && statusOf(err) != http.StatusNotFound {
+		return nil, fmt.Errorf("reading the channel: %w", err)
+	}
+	if err != nil || !ch.forWholeTeam() {
+		return nil, fmt.Errorf("channel %s: %w", req.StringParam("channel_id"), ErrNotFound)
+	}
+	return &ch, nil
+}
+
 // markdownPath checks a path a tool was given and returns it escaped for a request, segment by segment.
 func markdownPath(p string) (string, error) {
 	parts := strings.Split(p, "/")
@@ -342,16 +357,16 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 		if err := e.teamInScope(team); err != nil {
 			return nil, err
 		}
-		var ch channel
-		if _, err := e.client.do(ctx, http.MethodGet, channelPath(req), nil, &ch); err != nil {
-			return nil, fmt.Errorf("reading the channel: %w", err)
+		ch, err := e.openChannel(ctx, req)
+		if err != nil {
+			return nil, err
 		}
 		if ch.IsArchived {
 			return nil, fmt.Errorf("channel %s is archived: %w", oneLine(ch.DisplayName), ErrNotReady)
 		}
 		name := oneLine(ch.DisplayName)
 		body := messageBody(req.StringParam("text"), e.origin)
-		st := &state{channel: &ch}
+		st := &state{channel: ch}
 		st.plan = &pluginsdk.ToolPlan{
 			Target: "channel/" + team + "/" + ch.ID, TargetKind: kindChannel,
 			Summary:      "Post a message to channel " + name,
@@ -359,9 +374,6 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 			Diff:         req.StringParam("text"),
 			Precondition: fingerprint(req.Tool, ch.ID, ch.DisplayName, ch.MembershipType, body),
 			Warnings:     []string{"A message cannot be deleted through Microsoft Graph once posted; people may read it at once."},
-		}
-		if ch.MembershipType == "private" || ch.MembershipType == "shared" {
-			st.plan.Warnings = append(st.plan.Warnings, name+" is a "+ch.MembershipType+" channel: everyone in it will see the message")
 		}
 		if req.Tool == toolReplyMessage {
 			var m chatMessage
@@ -716,8 +728,11 @@ func docxText(raw []byte) (string, error) {
 func (e *engine) readPage(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	siteID, pageID := req.StringParam("site_id"), strings.ToLower(req.StringParam("page_id"))
 	page, err := readPage(ctx, e.client, siteID, pageID)
-	if err != nil {
+	if err != nil && statusOf(err) != http.StatusNotFound {
 		return nil, err
+	}
+	if err != nil || !page.published() {
+		return nil, fmt.Errorf("page %s: %w", pageID, ErrNotFound)
 	}
 	text := page.text()
 	return &pluginsdk.ToolResult{
@@ -732,6 +747,9 @@ func (e *engine) listMessages(ctx context.Context, req pluginsdk.ToolRequest) (*
 	top, ok := req.IntParam("top")
 	if !ok {
 		top = defaultMessageCount
+	}
+	if _, err := e.openChannel(ctx, req); err != nil {
+		return nil, err
 	}
 	var out struct {
 		Value []chatMessage `json:"value"`
@@ -779,6 +797,8 @@ func wireError(err error) error {
 		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, ErrOutOfScope):
 		return status.Error(codes.PermissionDenied, err.Error())
+	case errors.Is(err, ErrNotFound):
+		return status.Error(codes.NotFound, err.Error())
 	case errors.Is(err, ErrUnsupported):
 		return status.Error(codes.InvalidArgument, err.Error())
 	}

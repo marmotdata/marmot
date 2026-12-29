@@ -124,6 +124,7 @@ func TestReadPageAndMessages(t *testing.T) {
 	assert.True(t, r.Untrusted)
 	assert.Contains(t, output(t, r)["text"], "## Revenue")
 
+	channelRoutes(f)
 	f.on("GET /teams/"+testTeam+"/channels/"+testChannel+"/messages?$top=2", 200, `{"value":[
 		{"id":"1700000000003","messageType":"systemEventMessage","createdDateTime":"2026-12-01T10:03:00Z","body":{"contentType":"html","content":"<systemEventMessage/>"}},
 		{"id":"1700000000002","messageType":"message","createdDateTime":"2026-12-01T10:02:00Z","deletedDateTime":"2026-12-01T10:05:00Z","body":{"contentType":"text","content":""}},
@@ -187,7 +188,7 @@ func TestPostMessageScope(t *testing.T) {
 	assert.Equal(t, codes.PermissionDenied, code(err))
 	assert.Empty(t, f.requests, "nothing is read for a team out of scope")
 
-	f.on("GET /teams/"+testTeam+"/channels/"+testChannel, 200, `{"id":"`+testChannel+`","displayName":"Old","isArchived":true}`)
+	f.on("GET /teams/"+testTeam+"/channels/"+testChannel, 200, `{"id":"`+testChannel+`","displayName":"Old","membershipType":"standard","isArchived":true}`)
 	_, err = f.source().PlanTool(context.Background(), toolConfig(), req)
 	assert.Equal(t, codes.FailedPrecondition, code(err))
 }

@@ -187,7 +187,7 @@ func (f *fake) tenant() {
 		 "createdBy": {"user": {"displayName": "Ana Lopez"}}, "lastModifiedBy": {"user": {"displayName": "Ben Ode"}}}]}`)
 	f.on("GET /sites/"+testSite+"/pages/"+testPage+"/microsoft.graph.sitePage?$expand=canvasLayout", 200, `{
 		"id": "`+testPage+`", "title": "Data glossary", "description": "Terms we use",
-		"webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages/Data-glossary.aspx",
+		"webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages/Data-glossary.aspx", "publishingState": {"level": "published", "versionId": "2.0"},
 		"canvasLayout": {"horizontalSections": [{"columns": [{"webparts": [
 			{"@odata.type": "#microsoft.graph.textWebPart", "innerHtml": "<h2>Revenue</h2><p>Money from <strong>orders</strong>, see <a href=\"https://contoso.example/rev\">the model</a>.</p>"},
 			{"@odata.type": "#microsoft.graph.standardWebPart", "webPartType": "image"}]}]}],

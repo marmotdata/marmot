@@ -177,6 +177,9 @@ type webPart struct {
 	InnerHTML string `json:"innerHtml"`
 }
 
+// published reports whether everyone who may read the site sees the page as it is. A published page with changes that are not published is a draft until they are.
+func (p *sitePage) published() bool { return p.PublishingState.Level == "published" }
+
 // text is the page's text web parts as plain text, in reading order: each horizontal section's columns, then the vertical section.
 func (p *sitePage) text() string {
 	if p.CanvasLayout == nil {
@@ -221,6 +224,9 @@ type channel struct {
 	CreatedDateTime string `json:"createdDateTime"`
 	WebURL          string `json:"webUrl"`
 }
+
+// forWholeTeam reports whether every member of the team sees the channel, which private and shared channels and those of a kind not known here are not known to be.
+func (c *channel) forWholeTeam() bool { return c.MembershipType == "standard" }
 
 type directoryObject struct {
 	Type              string `json:"@odata.type"`

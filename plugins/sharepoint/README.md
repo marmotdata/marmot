@@ -2,7 +2,7 @@ The Microsoft 365 plugin catalogues SharePoint, OneDrive and Microsoft Teams thr
 
 A site holds its document libraries, lists and pages, a library holds its folders and files, and a team holds its channels and the SharePoint site where its channel files are kept. The text of each site page becomes its documentation. Private and shared channels and pages that are not published are left out, as is a published page while it has changes that are not. Something that somebody wrote on in Marmot before it was limited stays, with its last name, description and metadata, until somebody deletes it. A file, folder, list or page can have permissions of its own, which Graph does not report: everyone who can view assets in Marmot sees its name, and a page's text, so sign in with an account or app that reads only what everyone may see.
 
-Lists are catalogued with their visible columns but without their items, and file content is not read during discovery; the read tools return a file's or page's text, and recent channel messages, which Marmot treats as untrusted.
+Lists are catalogued with their visible columns but without their items, and file content is not read during discovery; the read tools return a file's or page's text, and recent channel messages, which Marmot treats as untrusted. The tools leave out the same pages and channels as discovery: reading a page that isn't published, or reading or posting in a private or shared channel, is answered as if it weren't there. Listing a channel's messages makes one more request, to read what kind of channel it is. The `channel_keyword` trigger reads the channels its own settings name.
 
 Owners come from the Microsoft 365 group: a team's owners own the team, and the owners of the group a site belongs to own the site and its libraries. A file, page or list is owned by the person who created it, and a site that belongs to no group has no owners.
 
@@ -13,7 +13,7 @@ A request Graph refuses, a folder that cannot be listed or a page whose content 
 Create an app registration in Microsoft Entra ID and give it these Microsoft Graph application permissions, with an administrator's consent:
 
 - `Sites.Read.All` for sites, libraries, folders, files, lists and pages. `Sites.Selected` works too, once the app is granted read access to each site.
-- `Team.ReadBasic.All` for teams and `Channel.ReadBasic.All` for channels.
+- `Team.ReadBasic.All` for teams and `Channel.ReadBasic.All` for channels, and for the tools that read or post messages.
 - `GroupMember.Read.All` for owners.
 - `ChannelMessage.Read.All` for the message read tool and the `channel_keyword` trigger.
 - `Sites.ReadWrite.All`, or `Sites.Selected` with write access to the library, for the Markdown file tools.

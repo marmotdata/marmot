@@ -335,7 +335,7 @@ func (d *discovery) addPages(ctx context.Context, s *site, siteMRN string) error
 		if !uuidPattern.MatchString(p.ID) {
 			return fmt.Errorf("Graph returned the page id %q, which is not one", p.ID)
 		}
-		if p.PublishingState.Level != "published" {
+		if !p.published() {
 			d.leftOut++
 			continue
 		}
@@ -426,7 +426,7 @@ func (d *discovery) addTeam(ctx context.Context, id string) error {
 		if !channelIDPattern.MatchString(ch.ID) {
 			return fmt.Errorf("Graph returned the channel id %q, which is not one", ch.ID)
 		}
-		if ch.MembershipType != "standard" {
+		if !ch.forWholeTeam() {
 			d.leftOut++
 			continue
 		}
