@@ -846,23 +846,27 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	nothing := plugin.FoundNothing(meta, rawConfig, result, leftOut)
 
 	// The batch is sent after every successful discovery, as a scheduled run does, even with no assets: a glossary-only plugin sends terms alone, and the server says what it kept when a run finds nothing at all.
-	if len(result.Assets) == 0 {
+	totalAssets := len(plugin.Catalogued(result))
+	if totalAssets == 0 {
 		printWarning("No assets discovered")
 	} else {
-		printSuccess(fmt.Sprintf("Discovered %d assets in %v", len(result.Assets), discoveryTime))
+		printSuccess(fmt.Sprintf("Discovered %d assets in %v", totalAssets, discoveryTime))
 	}
 
 	runSummary := &plugin.RunSummary{
-		TotalEntities: len(result.Assets) + len(result.Lineage) + len(result.Documentation),
+		TotalEntities: totalAssets + len(result.Lineage) + len(result.Documentation),
 	}
 
 	printStep("Syncing assets...")
 
-	totalAssets := len(result.Assets)
 	assets := make([]CreateAssetRequest, 0, len(result.Assets))
 
-	for i, asset := range result.Assets {
-		printProgress(fmt.Sprintf("Preparing assets (%d/%d)", i+1, totalAssets))
+	prepared := 0
+	for _, asset := range result.Assets {
+		if !plugin.IsClosed(asset) {
+			prepared++
+			printProgress(fmt.Sprintf("Preparing assets (%d/%d)", prepared, totalAssets))
+		}
 
 		name := ""
 		if asset.Name != nil {
@@ -988,7 +992,7 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 		return err
 	}
 
-	runSummary.Warnings, runSummary.FoundNothing = runs.WithNothing(assetResponse.Warnings, redactSecrets(nothing), leftOut > 0 && len(result.Assets) == 0)
+	runSummary.Warnings, runSummary.FoundNothing = runs.WithNothing(assetResponse.Warnings, redactSecrets(nothing), leftOut > 0 && totalAssets == 0)
 	processAssetResults(assetResponse.Assets, runSummary, overallSummary)
 	processLineageResults(assetResponse.Lineage, runSummary, overallSummary)
 	processDocumentationResults(assetResponse.Documentation, runSummary, overallSummary)
@@ -1062,6 +1066,10 @@ func processAssetResults(results []AssetResult, runSummary *plugin.RunSummary, o
 				overallSummary.AssetsUnchanged++
 				printChange(symbolUnchange, result.Type, result.Provider, result.Name, statusUnchanged)
 			case statusSkipped:
+				// How much is closed is not shown.
+				if result.Name == "" {
+					continue
+				}
 				// An attach-only asset the catalog does not hold yet: nothing was written, and a later run attaches it once the asset exists.
 				overallSummary.AssetsSkipped++
 				printChange(symbolSkip, result.Type, result.Provider, result.Name, statusSkipped)

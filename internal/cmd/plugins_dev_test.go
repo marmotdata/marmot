@@ -217,9 +217,9 @@ func TestWaitForChangeWatchesSourcesManifestAndPipeline(t *testing.T) {
 }
 
 func TestWriteDevResult(t *testing.T) {
-	name, mrn := "orders", "mrn://asset/table/warehouse/orders"
+	name, mrn, closed := "orders", "mrn://asset/table/warehouse/orders", "mrn://asset/table/warehouse/secret"
 	var out bytes.Buffer
-	writeDevResult(&out, &plugin.DiscoveryResult{Assets: []asset.Asset{{Name: &name, MRN: &mrn, Type: "Table"}}, Lineage: make([]lineage.LineageEdge, 2)})
+	writeDevResult(&out, &plugin.DiscoveryResult{Assets: []asset.Asset{{Name: &name, MRN: &mrn, Type: "Table"}, {MRN: &closed, Type: "Table", AttachOnly: true}}, Lineage: make([]lineage.LineageEdge, 2)})
 	assert.Equal(t, `
 Discovered 1 asset, 2 lineage edges. Nothing was sent (--dry-run).
 

@@ -447,7 +447,8 @@ func printDevResult(result *plugin.DiscoveryResult) error {
 }
 
 func writeDevResult(w io.Writer, result *plugin.DiscoveryResult) {
-	counts := []string{fmt.Sprintf("%d asset%s", len(result.Assets), plural(len(result.Assets), "", "s"))}
+	assets := plugin.Catalogued(result)
+	counts := []string{fmt.Sprintf("%d asset%s", len(assets), plural(len(assets), "", "s"))}
 	for _, c := range []struct {
 		n    int
 		what string
@@ -463,12 +464,12 @@ func writeDevResult(w io.Writer, result *plugin.DiscoveryResult) {
 	for _, part := range result.NotRead {
 		fmt.Fprintf(w, "Not read: %s\n", part.Reason)
 	}
-	if len(result.Assets) == 0 {
+	if len(assets) == 0 {
 		return
 	}
 	fmt.Fprintln(w)
-	rows := make([][3]string, 0, len(result.Assets))
-	for _, a := range result.Assets {
+	rows := make([][3]string, 0, len(assets))
+	for _, a := range assets {
 		name := ""
 		if a.Name != nil {
 			name = *a.Name
