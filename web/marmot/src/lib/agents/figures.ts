@@ -7,15 +7,20 @@ import { cellText } from './template.ts';
 const CENTS = /^[-+]?\d+\.\d{1,2}$/;
 const NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]\d+)?$/;
 
-/** A whole number with four digits or more that is no year, and a column that counts or adds up. Any other may hold ids, codes or days. */
+/** A whole number with four digits or more that is no year, and a column that counts or adds up, or is named for the things it counts, such as sets. Any other may hold ids, codes or days. */
 const WHOLE = /^-?(?!(?:19|20)\d\d$)[1-9]\d{3,}$/;
 const COUNTS =
 	/^(?!.*[_ ](?:id|code|date)$)(?:(?:count|total|sum|quantity|qty)(?:$|[_( ])|.*[_ ](?:count|total|sum|quantity|qty)$)/i;
+const THINGS = /[a-z]{2}(?<![siu])s$/i;
+/** Plurals that name what a thing is known by or when it was, rather than how many there are, on their own or at the end of another word such as postcodes */
+const NAMED_BY =
+	/(?:ids|codes|keys|refs|references|numbers|nums|nos|serials|series|versions|releases|builds|names|labels|hashes|zips|phones|extensions|ports|addresses|years|quarters|months|weeks|days|dates|times|stamps|epochs)$/i;
 
 /** One figure on its own, as a result names it, a count or a sum as tables write it. Anything that is not a number stays as it is. */
 export function figureText(text: string, column?: string): string {
 	if (CENTS.test(text)) return formatCell(text, getLocale(), { format: 'currency' });
-	return WHOLE.test(text) && COUNTS.test(column ?? '')
+	return WHOLE.test(text) &&
+		(COUNTS.test(column ?? '') || (THINGS.test(column ?? '') && !NAMED_BY.test(column ?? '')))
 		? formatCell(text, getLocale(), { column })
 		: text;
 }

@@ -31,6 +31,20 @@ test('a count or a sum has its thousands apart, and what may be an id, a code or
 		['1949', 'count', '1949'],
 		['1300', 'set_count', '1,300'],
 		['7', 'sets', '7'],
+		['11673', 'sets', '11,673'],
+		['11673', 'LEGO_SETS', '11,673'],
+		['11673', 'number_of_clients', '11,673'],
+		['1949', 'sets', '1949'],
+		['11673', 'set', '11673'],
+		['11673', 'ids', '11673'],
+		['11673', 'user_ids', '11673'],
+		['94107', 'postcodes', '94107'],
+		['11673', 'order_numbers', '11673'],
+		['11673', 'status', '11673'],
+		['11673', 'address', '11673'],
+		['11673', 'series', '11673'],
+		['12026', 'years', '12026'],
+		['20241225', 'days', '20241225'],
 		['orders', 'name', 'orders']
 	] as const)
 		assert.equal(figureText(raw, column), want, raw);
