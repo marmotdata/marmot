@@ -97,9 +97,9 @@ type workspace struct {
 	collections []collection
 	documents   []document
 	groups      []group
-	// private counts the private collections left out.
-	private int
-	// cut holds the MRNs of the collections with documents past max_documents.
+	// private holds the MRNs of the private collections left out.
+	private []string
+	// cut holds the MRNs of the collections whose every document is past max_documents.
 	cut []string
 	// unpublished holds the MRNs of the documents left out because they are not published.
 	unpublished []string
@@ -131,13 +131,13 @@ func (w *workspace) read(ctx context.Context) error {
 			continue
 		}
 		if !w.config.mayRead(&c) {
-			w.private++
+			w.private = append(w.private, w.config.AssetMRN(collectionType, provider, c.ID))
 			continue
 		}
 		w.collections = append(w.collections, c)
 	}
-	if w.private > 0 {
-		log.Info().Int("collections", w.private).Msg("Left out private collections the pipeline does not name")
+	if len(w.private) > 0 {
+		log.Info().Int("collections", len(w.private)).Msg("Left out private collections the pipeline does not name")
 	}
 	for _, id := range w.config.Collections {
 		if !slices.ContainsFunc(w.collections, func(c collection) bool { return strings.EqualFold(c.ID, id) }) {
@@ -150,25 +150,35 @@ func (w *workspace) read(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("listing the documents of collection %s: %w", oneLine(c.Name), err)
 		}
-		full := false
+		docs = slices.DeleteFunc(docs, func(d document) bool { return d.CollectionID != c.ID })
+		unpublished := map[string]bool{}
 		for _, d := range docs {
-			if d.CollectionID != c.ID {
-				continue
-			}
 			if !d.published() {
+				unpublished[d.ID] = true
 				w.unpublished = append(w.unpublished, w.config.AssetMRN(documentType, provider, d.ID))
+			}
+		}
+		full, kept := false, 0
+		for _, d := range docs {
+			if unpublished[d.ID] {
 				continue
 			}
-			if full {
+			if len(w.documents) < w.config.MaxDocuments {
+				kept++
+				w.documents = append(w.documents, d)
 				continue
 			}
-			if len(w.documents) >= w.config.MaxDocuments {
-				w.cut = append(w.cut, w.config.AssetMRN(collectionType, provider, c.ID))
-				log.Warn().Int("max_documents", w.config.MaxDocuments).Msg("Reached max_documents; the remaining documents are not catalogued")
+			if !full {
 				full = true
-				continue
+				log.Warn().Int("max_documents", w.config.MaxDocuments).Msg("Reached max_documents; the remaining documents are not catalogued")
+				if kept == 0 {
+					w.cut = append(w.cut, w.config.AssetMRN(collectionType, provider, c.ID))
+				}
 			}
-			w.documents = append(w.documents, d)
+			// Marmot lets go of an unpublished document with what was in it, so what is published in one is catalogued past the limit.
+			if unpublished[d.ParentDocumentID] {
+				w.documents = append(w.documents, d)
+			}
 		}
 	}
 

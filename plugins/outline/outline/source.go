@@ -210,10 +210,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 	result := w.build()
 	// A document past the limit can't be told from one moved to a private collection, which must go.
-	if w.private == 0 {
+	if len(w.private) == 0 {
 		nameCutShort(ctx, result, w.cut)
-		letGo(result, w.unpublished)
 	}
+	letGo(ctx, result, collectionType, w.private)
+	letGo(ctx, result, documentType, w.unpublished)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Outline discovery completed")
 	return result, nil
 }
