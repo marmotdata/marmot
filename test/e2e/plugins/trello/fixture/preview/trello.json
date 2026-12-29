@@ -28,7 +28,10 @@
         "jsonBody": {
           "id": "6e2e00000000000000000001",
           "closed": false,
-          "idOrganization": "5e2e00000000000000000001"
+          "idOrganization": "5e2e00000000000000000001",
+          "prefs": {
+            "permissionLevel": "org"
+          }
         }
       }
     },
