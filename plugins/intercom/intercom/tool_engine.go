@@ -315,10 +315,16 @@ func (e *engine) assign(ctx context.Context, req pluginsdk.ToolRequest) (*prepar
 	return p, nil
 }
 
+// refused reports whether Intercom has nothing by an ID that the token may read.
+func refused(err error) bool {
+	s := statusOf(err)
+	return s == http.StatusNotFound || s == http.StatusForbidden
+}
+
 func (e *engine) articleByID(ctx context.Context, id string) (*article, error) {
 	var out article
 	if err := e.c.get(ctx, "/articles/"+url.PathEscape(id), nil, &out); err != nil {
-		if statusOf(err) == http.StatusNotFound {
+		if refused(err) {
 			return nil, fmt.Errorf("article %s: %w", id, ErrNotFound)
 		}
 		return nil, err
@@ -336,6 +342,13 @@ func (e *engine) scopedDraft(ctx context.Context, id string) (*article, error) {
 		return nil, err
 	}
 	if !e.config.Tools.allowedCollection(a.ParentID) || (a.ParentType != nil && *a.ParentType != "collection") {
+		var seen article
+		if err := e.c.at(audienceVersion).get(ctx, "/articles/"+url.PathEscape(id), nil, &seen); err != nil && !refused(err) {
+			return nil, fmt.Errorf("article %s: reading who may see it: %w", id, err)
+		}
+		if seen.ID == "" || seen.restricted() {
+			return nil, fmt.Errorf("article %s: %w", id, ErrNotFound)
+		}
 		return nil, fmt.Errorf("article %s is in collection %s, which is %w: allow it in tools.collections", id, firstNonEmpty(string(a.ParentID), "none"), ErrOutOfScope)
 	}
 	if a.State != "draft" {
@@ -480,7 +493,9 @@ type articleHit struct {
 	Title        string `json:"title"`
 	URL          string `json:"url,omitempty"`
 	CollectionID string `json:"collection_id,omitempty"`
-	Snippet      string `json:"snippet,omitempty"`
+	// CollectionIDs takes CollectionID's place when Intercom names several: the article's collections and those around them, in no telling order.
+	CollectionIDs []flexID `json:"collection_ids,omitempty"`
+	Snippet       string   `json:"snippet,omitempty"`
 }
 
 // partOut is what get_conversation returns for one part: the author by display name only.
@@ -496,9 +511,10 @@ type partOut struct {
 // read answers a read tool. Article text and conversations are written by people, so the output is marked untrusted.
 func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	var (
-		target string
-		kind   pluginsdk.TargetKind
-		output any
+		target   string
+		kind     pluginsdk.TargetKind
+		output   any
+		warnings []string
 	)
 	switch req.Tool {
 	case toolSearchArticles:
@@ -510,8 +526,15 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 			Data struct {
 				Articles []article `json:"articles"`
 			} `json:"data"`
+			Pages struct {
+				Page       int `json:"page"`
+				TotalPages int `json:"total_pages"`
+			} `json:"pages"`
 		}
-		if err := e.c.get(ctx, "/articles/search", url.Values{"phrase": {req.StringParam("query")}, "state": {"published"}}, &found); err != nil {
+		if err := e.c.at(audienceVersion).get(ctx, "/articles/search", url.Values{"phrase": {req.StringParam("query")}, "state": {"published"}}, &found); err != nil {
+			if refused(err) {
+				return nil, fmt.Errorf("articles: %w", ErrNotFound)
+			}
 			return nil, err
 		}
 		hits := make([]articleHit, 0, limit)
@@ -519,11 +542,21 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 			if int64(len(hits)) == limit {
 				break
 			}
-			if a.ID == "" || a.State != "published" {
+			if a.ID == "" || a.State != "published" || a.restricted() {
 				continue
 			}
 			snippet := firstNonEmpty(oneLine(str(a.Description)), oneLine(htmlToText(str(a.Body))))
-			hits = append(hits, articleHit{ID: string(a.ID), Title: oneLine(a.Title), URL: str(a.URL), CollectionID: string(a.ParentID), Snippet: capText(snippet, maxSnippet)})
+			hit := articleHit{ID: string(a.ID), Title: oneLine(a.Title), URL: str(a.URL), Snippet: capText(snippet, maxSnippet)}
+			if len(a.ParentIDs) == 1 {
+				hit.CollectionID = string(a.ParentIDs[0])
+			} else {
+				hit.CollectionIDs = a.ParentIDs
+			}
+			hits = append(hits, hit)
+		}
+		// Intercom documents no way to ask for a search's next page.
+		if int64(len(hits)) < limit && found.Pages.TotalPages > max(found.Pages.Page, 1) {
+			warnings = []string{"The search stopped early, so there may be more. Make the query narrower to see it."}
 		}
 		target, kind = "articles", kindArticle
 		output = map[string]any{"query": req.StringParam("query"), "articles": hits}
@@ -544,7 +577,7 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 	if err != nil {
 		return nil, err
 	}
-	return &pluginsdk.ToolResult{Target: target, TargetKind: kind, Summary: "Read " + target, Output: raw, Untrusted: true}, nil
+	return &pluginsdk.ToolResult{Target: target, TargetKind: kind, Summary: "Read " + target, Output: raw, Warnings: warnings, Untrusted: true}, nil
 }
 
 // conversationOut reduces a conversation to what get_conversation returns: people by display name only, bodies as capped plain text, and the most recent parts.

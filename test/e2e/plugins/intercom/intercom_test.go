@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package intercom runs the intercom plugin through Marmot against a WireMock fake of the Intercom REST API 2.14, built from Intercom's published OpenAPI description and reached through the stack's fail-closed HTTPS proxy because the plugin has no base-URL setting. It checks what lands against expected.json, then that a second run changes nothing, that a run with Intercom unreachable withdraws nothing and that an article Intercom stops listing is removed with its CONTAINS edge.
+// Package intercom runs the intercom plugin through Marmot against a WireMock fake of the Intercom REST API 2.14 and 2.16, built from Intercom's published OpenAPI description and reached through the stack's fail-closed HTTPS proxy because the plugin has no base-URL setting. It checks what lands against expected.json, then that a second run changes nothing, that a run with Intercom unreachable withdraws nothing and that an article Intercom stops listing is removed with its CONTAINS edge.
 package intercom
 
 import (

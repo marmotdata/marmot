@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -25,7 +26,7 @@ type call struct {
 	Body   map[string]any
 }
 
-// fakeIntercom serves a small Intercom workspace in the shapes of Intercom's published OpenAPI description (version 2.14): two pages of collections, nested collections, published and draft articles, teammates with email addresses the plugin must never read, and conversations for the tools and the trigger.
+// fakeIntercom serves a small Intercom workspace in the shapes of Intercom's published OpenAPI description (version 2.14, and 2.16 for the lists of articles): two pages of collections, nested collections, published and draft articles, teammates with email addresses the plugin must never read, and conversations for the tools and the trigger.
 type fakeIntercom struct {
 	t   *testing.T
 	srv *httptest.Server
@@ -38,6 +39,11 @@ type fakeIntercom struct {
 	conversations map[string]map[string]any
 	// articles by ID, for the article tools.
 	articles map[string]map[string]any
+	// audience and parents are what version 2.16 says of an article: who may see it, and its collections when not only the one in parent_id.
+	audience map[string]any
+	parents  map[string][]int
+	// searchPages is how many pages an article search says it has.
+	searchPages int
 	// search is what the conversation search returns, page by page.
 	search [][]map[string]any
 	nextID int
@@ -102,6 +108,30 @@ func (f *fakeIntercom) writes() []call {
 	return out
 }
 
+// articleAt is an article as a version of the API sends it.
+func (f *fakeIntercom) articleAt(version string, a map[string]any) map[string]any {
+	out := maps.Clone(a)
+	if version != "2.16" {
+		return out
+	}
+	id := a["id"].(string)
+	ids := []any{}
+	if parents, ok := f.parents[id]; ok {
+		for _, p := range parents {
+			ids = append(ids, p)
+		}
+	} else if a["parent_ids"] == nil && a["parent_id"] != nil {
+		ids = append(ids, a["parent_id"])
+	}
+	if a["parent_ids"] == nil || f.parents[id] != nil {
+		out["parent_ids"] = ids
+	}
+	delete(out, "parent_id")
+	delete(out, "parent_type")
+	out["help_center_audience"] = f.audience[id]
+	return out
+}
+
 func (f *fakeIntercom) reply(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -125,7 +155,8 @@ func (f *fakeIntercom) serve(w http.ResponseWriter, r *http.Request) {
 		f.reply(w, 401, map[string]any{"type": "error.list", "errors": []map[string]any{{"code": "unauthorized", "message": "Access Token Invalid"}}})
 		return
 	}
-	if r.Header.Get("Intercom-Version") != apiVersion {
+	version := r.Header.Get("Intercom-Version")
+	if version != apiVersion && (version != "2.16" || !strings.HasPrefix(r.URL.Path, "/articles")) {
 		f.reply(w, 400, map[string]any{"type": "error.list", "errors": []map[string]any{{"code": "intercom_version_invalid", "message": "bad version"}}})
 		return
 	}
@@ -159,13 +190,17 @@ func (f *fakeIntercom) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		f.reply(w, 200, map[string]any{"type": "list", "data": data, "pages": map[string]any{"type": "pages", "page": len(page), "per_page": 50, "total_pages": 2}})
 	case path == "/articles" && r.Method == http.MethodGet:
-		f.reply(w, 200, map[string]any{"type": "list", "pages": map[string]any{"type": "pages", "page": 1, "per_page": 50, "total_pages": 1}, "data": []map[string]any{
+		data := []map[string]any{
 			{"id": "201", "type": "article", "workspace_id": "ws1abc", "title": "How refunds work", "description": "", "body": "<h2>Refunds</h2><p>We refund within <b>5 days</b>.</p><script>x()</script>", "author_id": 5, "state": "published", "created_at": 1700000100, "updated_at": 1700000200, "url": "https://help.acme.test/en/articles/201", "parent_id": 102, "parent_ids": []int{100, 101, 102}, "parent_type": "collection", "default_locale": "en", "tags": map[string]any{"type": "tag.list", "tags": []map[string]any{{"type": "tag", "id": "80", "name": "billing"}}}},
 			{"id": "202", "type": "article", "workspace_id": "ws1abc", "title": "Pricing", "description": "Plans and prices", "body": "<p>Three plans.</p>", "author_id": 6, "state": "published", "created_at": 1700000100, "updated_at": 1700000200, "url": "https://help.acme.test/en/articles/202", "parent_id": 100, "parent_type": "collection", "default_locale": "en", "tags": map[string]any{"type": "tag.list", "tags": []any{}}},
 			{"id": "203", "type": "article", "workspace_id": "ws1abc", "title": "Unfinished", "body": "<p>wip</p>", "author_id": 5, "state": "draft", "created_at": 1700000100, "updated_at": 1700000200, "url": nil, "parent_id": 101, "parent_type": "collection", "default_locale": "en"},
 			{"id": "204", "type": "article", "workspace_id": "ws1abc", "title": "Loose article", "body": "<p>no collection</p>", "author_id": 5, "state": "published", "created_at": 1700000100, "updated_at": 1700000200, "url": nil, "parent_id": nil, "parent_type": nil, "default_locale": "en"},
 			{"id": "205", "type": "article", "workspace_id": "ws1abc", "title": "In orphan", "body": "<p>x</p>", "author_id": 5, "state": "published", "created_at": 1700000100, "updated_at": 1700000200, "parent_id": 190, "parent_type": "collection", "default_locale": "en"},
-		}})
+		}
+		for i := range data {
+			data[i] = f.articleAt(version, data[i])
+		}
+		f.reply(w, 200, map[string]any{"type": "list", "pages": map[string]any{"type": "pages", "page": 1, "per_page": 50, "total_pages": 1}, "data": data})
 	case path == "/admins":
 		f.reply(w, 200, map[string]any{"type": "admin.list", "admins": []map[string]any{
 			{"type": "admin", "id": "5", "name": "Ada Admin", "email": "ada@acme.test", "job_title": "Lead"},
@@ -200,10 +235,10 @@ func (f *fakeIntercom) serve(w http.ResponseWriter, r *http.Request) {
 		phrase := strings.ToLower(q.Get("phrase"))
 		for _, a := range f.articles {
 			if strings.Contains(strings.ToLower(a["title"].(string)), phrase) && (q.Get("state") == "all" || q.Get("state") == a["state"]) {
-				hits = append(hits, a)
+				hits = append(hits, f.articleAt(version, a))
 			}
 		}
-		f.reply(w, 200, map[string]any{"type": "list", "total_count": len(hits), "data": map[string]any{"articles": hits, "highlights": []any{}}})
+		f.reply(w, 200, map[string]any{"type": "list", "total_count": len(hits), "data": map[string]any{"articles": hits, "highlights": []any{}}, "pages": map[string]any{"type": "pages", "page": 1, "total_pages": max(f.searchPages, 1), "per_page": 10}})
 	case strings.HasPrefix(path, "/help_center/collections/"):
 		id := strings.TrimPrefix(path, "/help_center/collections/")
 		if id != "101" && id != "100" {
@@ -218,7 +253,7 @@ func (f *fakeIntercom) serve(w http.ResponseWriter, r *http.Request) {
 		a := map[string]any{"id": id, "type": "article", "title": body["title"], "body": body["body"], "state": body["state"], "parent_id": body["parent_id"], "parent_type": "collection", "updated_at": 1765000500}
 		f.articles[id] = a
 		f.mu.Unlock()
-		f.reply(w, 200, a)
+		f.reply(w, 200, f.articleAt(version, a))
 	case strings.HasPrefix(path, "/articles/"):
 		id := strings.TrimPrefix(path, "/articles/")
 		f.mu.Lock()
@@ -241,7 +276,7 @@ func (f *fakeIntercom) serve(w http.ResponseWriter, r *http.Request) {
 			f.reply(w, 200, map[string]any{"id": id, "object": "article", "deleted": true})
 			return
 		}
-		f.reply(w, 200, a)
+		f.reply(w, 200, f.articleAt(version, a))
 	case path == "/conversations/search":
 		f.mu.Lock()
 		pages := f.search

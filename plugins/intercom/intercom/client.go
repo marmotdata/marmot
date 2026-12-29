@@ -23,6 +23,8 @@ const (
 	auBaseURL = "https://api.au.intercom.io"
 	// apiVersion pins the Intercom REST API version every request asks for, so a workspace's default version cannot change what the plugin reads.
 	apiVersion = "2.14"
+	// audienceVersion is the first version that says who may see an article. It is asked for only where articles are listed or searched, since it changes other answers too.
+	audienceVersion = "2.16"
 	// pageSize is how many records one page of a paged list asks for.
 	pageSize = 50
 	// maxPages bounds one list, so a page count that never ends cannot keep a run going for ever.
@@ -62,6 +64,7 @@ type client struct {
 	base      string
 	token     string
 	userAgent string
+	version   string
 	http      *http.Client
 	sleep     func(context.Context, time.Duration) error
 	now       func() time.Time
@@ -76,6 +79,7 @@ func newClient(ctx context.Context, base, token, userAgent string) *client {
 		base:      strings.TrimRight(base, "/"),
 		token:     token,
 		userAgent: userAgent,
+		version:   apiVersion,
 		http:      h,
 		now:       time.Now,
 		sleep: func(ctx context.Context, d time.Duration) error {
@@ -87,6 +91,13 @@ func newClient(ctx context.Context, base, token, userAgent string) *client {
 			}
 		},
 	}
+}
+
+// at returns a client that asks for another version of the API.
+func (c *client) at(version string) *client {
+	other := *c
+	other.version = version
+	return &other
 }
 
 // get reads one object. Reads are retried after a rate limit or a brief outage.
@@ -194,7 +205,7 @@ func (c *client) send(ctx context.Context, method, path string, query url.Values
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Intercom-Version", apiVersion)
+	req.Header.Set("Intercom-Version", c.version)
 	req.Header.Set("User-Agent", c.userAgent)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")

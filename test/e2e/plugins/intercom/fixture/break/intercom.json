@@ -14,7 +14,7 @@
             "equalTo": "Bearer e2e-intercom-token"
           },
           "Intercom-Version": {
-            "equalTo": "2.14"
+            "equalTo": "2.16"
           },
           "Accept": {
             "equalTo": "application/json"
@@ -42,14 +42,12 @@
             "per_page": 50,
             "total_pages": 1
           },
-          "total_count": 3,
+          "total_count": 4,
           "data": [
             {
               "id": "201",
               "type": "article",
               "workspace_id": "e2eacme",
-              "parent_id": 101,
-              "parent_type": "collection",
               "parent_ids": [
                 100,
                 101
@@ -77,14 +75,13 @@
               "created_at": 1735689600,
               "updated_at": 1736035200,
               "url": "https://help.acme.example/en/articles/201-how-refunds-work",
-              "default_locale": "en"
+              "default_locale": "en",
+              "help_center_audience": "everyone"
             },
             {
               "id": "202",
               "type": "article",
               "workspace_id": "e2eacme",
-              "parent_id": 100,
-              "parent_type": "collection",
               "parent_ids": [
                 100
               ],
@@ -100,14 +97,13 @@
               "created_at": 1735689600,
               "updated_at": 1736035200,
               "url": "https://help.acme.example/en/articles/202-pricing-plans",
-              "default_locale": "en"
+              "default_locale": "en",
+              "help_center_audience": null
             },
             {
               "id": "203",
               "type": "article",
               "workspace_id": "e2eacme",
-              "parent_id": 101,
-              "parent_type": "collection",
               "parent_ids": [
                 100,
                 101
@@ -124,7 +120,42 @@
               "created_at": 1735689600,
               "updated_at": 1736035200,
               "url": null,
-              "default_locale": "en"
+              "default_locale": "en",
+              "help_center_audience": null
+            },
+            {
+              "id": "205",
+              "type": "article",
+              "workspace_id": "e2eacme",
+              "parent_ids": [
+                100,
+                101
+              ],
+              "tags": {
+                "type": "tag.list",
+                "tags": [
+                  {
+                    "type": "tag",
+                    "id": "80",
+                    "name": "billing",
+                    "applied_at": 1735689600,
+                    "applied_by": {
+                      "type": "admin",
+                      "id": "5"
+                    }
+                  }
+                ]
+              },
+              "title": "Refunds for enterprise customers",
+              "description": "Terms agreed with chosen companies",
+              "body": "<p>Refunds up to a year back.</p>",
+              "author_id": 5,
+              "state": "published",
+              "created_at": 1735689600,
+              "updated_at": 1736035200,
+              "url": "https://help.acme.example/en/articles/205-refunds-for-enterprise",
+              "default_locale": "en",
+              "help_center_audience": "restricted"
             }
           ]
         }
