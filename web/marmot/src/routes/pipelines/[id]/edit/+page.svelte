@@ -33,6 +33,7 @@
 		configToSave,
 		unshownErrors,
 		detectSourceType,
+		fieldLabel,
 		fillMissingDefaults,
 		isInstalled,
 		openConfig,
@@ -42,6 +43,7 @@
 		type Pipeline,
 		type PluginInfo
 	} from '#components/runs/pipeline.ts';
+	import { serverIdentities } from '#lib/integrations/signIn.ts';
 
 	interface EditConfig extends ConfigObject {
 		tags?: string[];
@@ -86,6 +88,10 @@
 	let saving = $state(false);
 	let error = $state('');
 	let banner = $state<HTMLElement | null>(null);
+	// How the source signs in, of the ways its plugin offers, and the setting a way chosen anew still needs
+	let signInId = $state('');
+	let signInMissing = $state('');
+	let identities = $state<string[]>([]);
 	let awsStatus = $state<{ available: boolean; sources: string[]; error?: string } | null>(null);
 
 	let plugin = $derived(plugins.find((p) => p.id === pluginId) ?? null);
@@ -212,16 +218,28 @@
 		detectSourceType(plugin?.config_spec, config);
 	}
 
+	/** Points at what the way to sign in still needs; false when it has everything. */
+	function stopsAtSignIn(): boolean {
+		if (!signInMissing) return false;
+		const field = fieldLabel(plugin?.config_spec, signInMissing) ?? signInMissing;
+		fieldErrors = { [signInMissing]: m.signin_needed({ field }) };
+		focusField(signInMissing);
+		return true;
+	}
+
 	// The pipeline's id goes with the test so secrets shown masked are tried with their stored values
 	async function runConnectionTest(trusting = false) {
-		if (!plugin) return;
+		if (!plugin || stopsAtSignIn()) return;
 		const asked = answer.ask();
 		// Trusting keeps the certificate on the page until its test answers, so the button pressed does not vanish
 		if (!trusting) answer.clear();
 		error = '';
 		try {
 			const tested = toSend();
-			const res = await testConnection(pluginId, tested, pipelineId, asked.signal);
+			const res = await testConnection(pluginId, tested, {
+				scheduleId: pipelineId,
+				signal: asked.signal
+			});
 			if (!answer.belongs(asked)) return;
 			if (!res.valid && res.errors?.length) {
 				const errors: Record<string, string> = {};
@@ -271,6 +289,7 @@
 
 	async function validateConfig(): Promise<boolean> {
 		if (!plugin) return true;
+		if (stopsAtSignIn()) return false;
 		const res = await fetchApi('/ingestion/validate', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
@@ -362,7 +381,7 @@
 			goto(resolve('/runs'));
 			return;
 		}
-		await fetchPlugins();
+		[identities] = await Promise.all([serverIdentities(), fetchPlugins()]);
 		await fetchPipeline();
 		loading = false;
 		if (AWS_PLUGINS.includes(pluginId)) fetchAwsStatus();
@@ -485,6 +504,14 @@
 									{awsStatus}
 									onedit={onConfigEdit}
 									unchosen={(path) => !(path in opened.saved) && !touched.includes(path)}
+									signIn={plugin.sign_in}
+									{identities}
+									bind:signInId
+									bind:signInMissing
+									pluginName={plugin.name}
+									pipelineName={originalName}
+									{pipelineId}
+									saved={opened.saved}
 								/>
 							</div>
 						</mm-section>

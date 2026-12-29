@@ -4,6 +4,7 @@ import cronstrue from 'cronstrue/i18n';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { fetchApi } from '#lib/api.ts';
+import type { SignInMethod } from '#lib/integrations/signIn.ts';
 import type { Run as StripRun } from '@marmotdata/elements/classes/run-strip.js';
 import { dateLocale } from '#lib/utils/dateLocale.ts';
 
@@ -48,6 +49,8 @@ export interface PluginInfo {
 	// The kinds of asset the plugin documents and whether it finds lineage, read from its metadata
 	catalogs?: string[];
 	produces_lineage?: boolean;
+	/** The ways to sign in that the plugin declares. */
+	sign_in?: SignInMethod[];
 	// Installed plugins carry their settings; an available one is installed when picked, and an unavailable one can't be installed on this server, for the reason in error
 	state?: 'installed' | 'available' | 'unavailable';
 	origin?: 'core' | 'index' | 'local' | 'community';
@@ -437,7 +440,7 @@ export function fillMissingDefaults(fields: ConfigField[], configObj: ConfigObje
 }
 
 /** Whether a field's show_when condition holds. The setting it names is beside the field or at the top level. */
-function conditionHolds(
+export function conditionHolds(
 	{ field, value, operator }: NonNullable<ConfigField['show_when']>,
 	beside: ConfigObject,
 	root: ConfigObject = beside
@@ -718,17 +721,16 @@ export function groupFields(spec: ConfigField[] | null | undefined) {
 	return { essentials: fields.filter((f) => !groupOf(f)), groups };
 }
 
-// Starts the plugin with these settings and reports what it could see, writing nothing; a pipeline being edited sends its id so masked secrets are tested with their stored values
+// Starts the plugin with these settings and reports what it could see, writing nothing; a pipeline being edited sends its id so masked secrets are tested with their stored values, and its name is who a source that trusts Marmot sees
 export async function testConnection(
 	pluginId: string,
 	config: ConfigObject,
-	scheduleId?: string,
-	signal?: AbortSignal
+	{ scheduleId, name, signal }: { scheduleId?: string; name?: string; signal?: AbortSignal } = {}
 ): Promise<ConnectionTestResponse> {
 	const res = await fetchApi('/ingestion/test-connection', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ plugin_id: pluginId, config, schedule_id: scheduleId }),
+		body: JSON.stringify({ plugin_id: pluginId, config, schedule_id: scheduleId, name }),
 		signal
 	});
 	if (!res.ok) {

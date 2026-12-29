@@ -45,6 +45,7 @@
 		detectSourceType,
 		findsJoins,
 		formatList,
+		fieldLabel,
 		holderOf,
 		initializeConfigDefaults,
 		isInstalled,
@@ -57,6 +58,7 @@
 	} from '#components/runs/pipeline.ts';
 	import { addressIn, freeName, readLink, settingsIn } from '#components/runs/link.ts';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
+	import { serverIdentities } from '#lib/integrations/signIn.ts';
 
 	type Step = 'plugin' | 'basics' | 'configure' | 'schedule';
 	const canManage = auth.hasPermission('ingestion', 'manage');
@@ -148,6 +150,10 @@
 	let validating = $state(false);
 	let saving = $state(false);
 	let error = $state('');
+	// How the source signs in, of the ways its plugin offers, and the setting that way still needs
+	let signInId = $state('');
+	let signInMissing = $state('');
+	let identities = $state<string[]>([]);
 	let awsStatus = $state<{ available: boolean; sources: string[]; error?: string } | null>(null);
 	// What the link to this page filled in, for the person to check
 	let filledIn = $state<string[]>([]);
@@ -236,8 +242,8 @@
 			const res = await fetchApi('/plugins/aws/credentials/status');
 			if (!res.ok) return;
 			awsStatus = await res.json();
-			// Credentials the server already has are the simplest choice, so they start selected
-			if (awsStatus?.available) {
+			// Credentials the server already has are the simplest choice, so they start selected, unless the source signs in as Marmot by now
+			if (awsStatus?.available && !config.audience) {
 				config = {
 					...config,
 					credentials: { ...((config.credentials as ConfigObject) ?? {}), use_default: true }
@@ -276,6 +282,11 @@
 			// Another plugin was picked while this one installed
 			if (selectedPluginId !== pluginId) return false;
 		}
+		if (plugin?.sign_in?.length) {
+			identities = await serverIdentities();
+			if (selectedPluginId !== pluginId) return false;
+		}
+		signInId = '';
 		filledIn = [];
 		fromPaste = false;
 		addressFromLink = false;
@@ -444,6 +455,7 @@
 		description = '';
 		owner = null;
 		config = { tags: [], external_links: [], filter: { include: [], exclude: [] } };
+		signInId = '';
 		scheduled = false;
 		cronExpression = '';
 		cronError = '';
@@ -466,7 +478,8 @@
 	}
 
 	const answer = new ConnectionAnswer(
-		() => selectedPluginId,
+		// A source that trusts Marmot knows the pipeline by its name
+		() => (config.audience ? `${selectedPluginId} ${name.trim()}` : selectedPluginId),
 		() => config
 	);
 	let testing = $derived(answer.running);
@@ -485,8 +498,17 @@
 		detectSourceType(selectedPlugin?.config_spec, config);
 	}
 
+	/** Points at what the way to sign in still needs; false when it has everything. */
+	function stopsAtSignIn(): boolean {
+		if (!signInMissing) return false;
+		const field = fieldLabel(selectedPlugin?.config_spec, signInMissing) ?? signInMissing;
+		fieldErrors = { [signInMissing]: m.signin_needed({ field }) };
+		focusField(signInMissing);
+		return true;
+	}
+
 	async function runConnectionTest(trusting = false) {
-		if (!selectedPlugin) return;
+		if (!selectedPlugin || (step === 'configure' && stopsAtSignIn())) return;
 		// Where the pipeline is about to be created it is the same short look as before creating one
 		const creates = step === 'schedule';
 		const here = onStep.signal;
@@ -501,10 +523,15 @@
 				? await testConnection(
 						selectedPluginId,
 						withoutDetails(selectedPlugin.config_spec, tested),
-						undefined,
-						AbortSignal.any([AbortSignal.timeout(LOOK_WAIT), asked.signal])
+						{
+							name: name.trim(),
+							signal: AbortSignal.any([AbortSignal.timeout(LOOK_WAIT), asked.signal])
+						}
 					)
-				: await testConnection(selectedPluginId, tested, undefined, asked.signal);
+				: await testConnection(selectedPluginId, tested, {
+						name: name.trim(),
+						signal: asked.signal
+					});
 			if (!answer.belongs(asked)) return;
 			if (!res.valid && res.errors?.length) {
 				const errors: Record<string, string> = {};
@@ -618,8 +645,10 @@
 			const res = await testConnection(
 				selectedPluginId,
 				withoutDetails(selectedPlugin?.config_spec, cleaned),
-				undefined,
-				AbortSignal.any([AbortSignal.timeout(LOOK_WAIT), here, asked.signal])
+				{
+					name: name.trim(),
+					signal: AbortSignal.any([AbortSignal.timeout(LOOK_WAIT), here, asked.signal])
+				}
 			);
 			const result = res.result;
 			if (!result?.certificate && !result?.less_safe && !refusedLogin(result)) return false;
@@ -681,6 +710,7 @@
 			focusField('query_database');
 			return false;
 		}
+		if (stopsAtSignIn()) return false;
 		validating = true;
 		fieldErrors = {};
 		error = '';
@@ -1141,6 +1171,12 @@
 								{awsStatus}
 								fromLink={addressFromLink}
 								onedit={onConfigEdit}
+								signIn={selectedPlugin.sign_in}
+								{identities}
+								bind:signInId
+								bind:signInMissing
+								pluginName={selectedPlugin.name}
+								pipelineName={name}
 							/>
 						{:else}
 							<mm-text block variant="dense" tone="secondary">

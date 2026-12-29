@@ -6,6 +6,9 @@
 	import ListInput from './ListInput.svelte';
 	import GitHubConnect from './GitHubConnect.svelte';
 	import CommunitySignIn from './CommunitySignIn.svelte';
+	import SignInMethods from './SignInMethods.svelte';
+	import { SignInChoice } from './signInChoice.svelte.ts';
+	import type { SignInMethod } from '#lib/integrations/signIn.ts';
 	import {
 		communitySignIns,
 		isCommunityId,
@@ -45,6 +48,18 @@
 		onedit: (path: string) => void;
 		// Whether a saved pipeline shows a top-level setting's default that nobody has chosen
 		unchosen?: (path: string) => boolean;
+		// The ways the plugin declares to sign in, and the identities this server can sign in with
+		signIn?: SignInMethod[];
+		identities?: string[];
+		// The way chosen, kept by the form so that it outlives a visit to another step
+		signInId?: string;
+		// The setting still to be filled in for the way chosen, or empty
+		signInMissing?: string;
+		pluginName?: string;
+		pipelineName?: string;
+		// Of a pipeline that exists already: its id, and its settings as they were saved
+		pipelineId?: string;
+		saved?: ConfigObject;
 	}
 
 	let {
@@ -55,8 +70,30 @@
 		awsStatus,
 		fromLink = false,
 		onedit,
-		unchosen
+		unchosen,
+		signIn = [],
+		identities = [],
+		signInId = $bindable(''),
+		signInMissing = $bindable(''),
+		pluginName = '',
+		pipelineName = '',
+		pipelineId,
+		saved
 	}: Props = $props();
+
+	const choice = new SignInChoice(() => ({
+		declared: signIn,
+		held: identities,
+		spec,
+		config,
+		saved,
+		chosen: signInId,
+		choose: (id) => (signInId = id),
+		onedit
+	}));
+	$effect.pre(() => {
+		signInMissing = choice.missing;
+	});
 
 	// What an approved community plugin may do, for the github sign-in it may declare; unknown until the list arrives, and then only a pasted token is offered
 	let approved = $state<Permissions | undefined>(undefined);
@@ -100,7 +137,29 @@
 	});
 
 	// A plugin's settings in the sections its spec names: the connection essentials first, then Authentication and Discovery, then the rarely touched groups folded
-	let layout = $derived(groupFields(spec));
+	let layout = $derived.by(() => {
+		const { essentials, groups } = groupFields(spec);
+		const stays = (f: ConfigField) => !choice.places(f.name);
+		return {
+			essentials: essentials.filter(stays),
+			// What the choice of a way to sign in decides stands under it
+			signIn: spec.filter((f) => !f.hidden && !stays(f)),
+			groups: groups
+				.map((g) => ({ ...g, fields: g.fields.filter(stays) }))
+				.filter((g) => g.fields.length > 0)
+		};
+	});
+
+	function isHidden(field: ConfigField, obj: ConfigObject, path: string): boolean {
+		if (choice.current) {
+			if (choice.hides(path) || (field.hidden && !isSet(obj[field.name]))) return true;
+			// The server's own credentials rule out others only for whoever chose them
+			if (obj.use_default === true && choice.hides('credentials.use_default'))
+				return shouldHideField(field, { ...obj, use_default: false }, config);
+		}
+		return shouldHideField(field, obj, config);
+	}
+	const isRequired = (field: ConfigField, path: string) => field.required || choice.requires(path);
 
 	function hasError(name: string): boolean {
 		return Object.keys(fieldErrors).some(
@@ -157,7 +216,8 @@
 {#snippet fieldGrid(fields: ConfigField[], obj: ConfigObject, prefix: string)}
 	<div class="config-grid">
 		{#each fields as field (field.name)}
-			{#if githubConnect && !prefix && field.name === 'token'}
+			{@const path = prefix ? `${prefix}.${field.name}` : field.name}
+			{#if githubConnect && path === 'token' && !choice.hides('token')}
 				<div class="wide">
 					<GitHubConnect
 						bind:config
@@ -171,8 +231,7 @@
 						{/snippet}
 					</GitHubConnect>
 				</div>
-			{:else if signIns[prefix ? `${prefix}.${field.name}` : field.name] && !shouldHideField(field, obj, config)}
-				{@const path = prefix ? `${prefix}.${field.name}` : field.name}
+			{:else if signIns[path] && !isHidden(field, obj, path)}
 				<div class="wide">
 					<CommunitySignIn
 						{pluginId}
@@ -190,9 +249,9 @@
 						{/snippet}
 					</CommunitySignIn>
 				</div>
-			{:else if !shouldHideField(field, obj, config)}
+			{:else if !isHidden(field, obj, path)}
 				<div class={isWide(field) ? 'wide' : undefined}>
-					{@render renderField(field, prefix ? `${prefix}.${field.name}` : field.name, obj)}
+					{@render renderField(field, path, obj)}
 				</div>
 			{/if}
 		{/each}
@@ -267,7 +326,7 @@
 			help={field.description}
 			placeholder={field.placeholder}
 			mono
-			required={field.required}
+			required={isRequired(field, path)}
 			error={fieldErrors[path]}
 			fieldPath={path}
 			values={(obj[field.name] as string[] | undefined) ?? []}
@@ -277,8 +336,8 @@
 		<mm-select
 			label={field.label}
 			help={field.description}
-			required={field.required}
-			optional={!field.required}
+			required={isRequired(field, path)}
+			optional={!isRequired(field, path)}
 			error={fieldErrors[path]}
 			value={String(obj[field.name] ?? '')}
 			data-field-path={path}
@@ -294,8 +353,8 @@
 		<mm-number-field
 			label={field.label}
 			help={field.description}
-			required={field.required}
-			optional={!field.required}
+			required={isRequired(field, path)}
+			optional={!isRequired(field, path)}
 			min={field.validation?.min}
 			max={field.validation?.max}
 			placeholder={field.placeholder ??
@@ -314,8 +373,8 @@
 			{type}
 			label={field.label}
 			help={type === 'password' ? helpFor(field, path) : field.description}
-			required={field.required}
-			optional={!field.required}
+			required={isRequired(field, path)}
+			optional={!isRequired(field, path)}
 			mono={type !== 'password'}
 			autocomplete={type === 'password' ? 'new-password' : 'off'}
 			placeholder={field.placeholder ??
@@ -329,7 +388,7 @@
 {/snippet}
 
 <div class="mm-stack" style="--mm-gap: var(--space-6)">
-	{#if AWS_PLUGINS.includes(pluginId) && awsStatus}
+	{#if AWS_PLUGINS.includes(pluginId) && awsStatus && choice.other}
 		{#if awsStatus.available}
 			<mm-callout tone="info" heading={m.pipelines_aws_creds_detected_heading()}>
 				{m.pipelines_aws_creds_sources({ sources: formatList(awsStatus.sources) })}
@@ -349,6 +408,19 @@
 			</mm-heading>
 			{@render fieldGrid(layout.essentials, config, '')}
 		</mm-fieldset>
+	{/if}
+
+	{#if choice.current}
+		<SignInMethods
+			{choice}
+			{pluginId}
+			provider={pluginName || pluginId}
+			{pipelineName}
+			{pipelineId}
+			{config}
+		>
+			{@render fieldGrid(layout.signIn, config, '')}
+		</SignInMethods>
 	{/if}
 
 	{#each layout.groups as group (group.name)}
