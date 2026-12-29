@@ -725,10 +725,10 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset, room int) 
 	if termsErr == nil && len(terms) > 0 {
 		names := make([]string, len(terms))
 		for i, t := range terms {
-			names[i] = t.TermName
+			names[i] = t.TermName + " (" + t.TermID + ")"
 		}
 		sort.Strings(names)
-		b.WriteString("\nGlossary terms: " + oneLine(strings.Join(names, ", ")) + " (fetch a term by its name for the definition)")
+		b.WriteString("\nGlossary terms: " + oneLine(strings.Join(names, ", ")) + " (fetch a term by its id for the definition)")
 	}
 	if tc.stale(ctx, a.ID) {
 		caution.Add(ctx, caution.Stale, a.ID)

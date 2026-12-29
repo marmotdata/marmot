@@ -123,3 +123,18 @@ func TestAWriteByNameAsksWhichOfSeveralIsMeant(t *testing.T) {
 	require.NoError(t, db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM glossary_terms WHERE definition = 'New' OR user_definition = 'New'), (SELECT count(*) FROM assets WHERE cardinality(tags) > 0)`).Scan(&definitions, &tagged))
 	assert.Zero(t, definitions+tagged)
 }
+
+func TestAnAssetsTermIsReadByItsOwnID(t *testing.T) {
+	db := pgtest.TempDB(t)
+	_, err := db.Exec(t.Context(), `
+		INSERT INTO glossary_terms (id, name, definition, created_at) VALUES ('00000000-0000-0000-0000-0000000000a1', 'Order', 'A sale.', '2026-01-01'), ('00000000-0000-0000-0000-0000000000a2', 'Order', 'A work order.', '2026-01-02');
+		INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('t', 'lines', 'mrn://asset/table/pg/lines', 'Table', '{PostgreSQL}', 't');
+		INSERT INTO asset_terms (asset_id, glossary_term_id, source) VALUES ('t', '00000000-0000-0000-0000-0000000000a2', 'user')`)
+	require.NoError(t, err)
+	ask := asked(t, db)
+	said := regexp.MustCompile(`\nGlossary terms: Order \((\S+)\) \(fetch a term by its id for the definition\)\n`).FindStringSubmatch(ask("fetch", map[string]any{"id": "lines"}))
+	require.NotNil(t, said)
+	text := ask("fetch", map[string]any{"id": said[1]})
+	assert.Contains(t, text, "> A work order.")
+	assert.NotContains(t, text, "A sale.")
+}
