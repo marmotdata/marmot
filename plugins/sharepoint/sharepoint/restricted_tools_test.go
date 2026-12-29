@@ -163,6 +163,19 @@ func TestReadsReachWhatThePipelineAndItsToolsNameAndNoMore(t *testing.T) {
 		err := read(f, tenantConfig(nil), toolReadFile, map[string]any{"drive_id": otherDrive, "item_id": "01FILE000009"})
 		require.Error(t, err)
 		assert.NotContains(t, err.Error(), "offer.txt")
+
+		gone := "https://contoso.sharepoint.com/sites/Gone"
+		config := secretConfig(map[string]any{"sites": []any{gone, "https://contoso.sharepoint.com/sites/Finance"}, "teams": []any{testTeam}})
+		for _, status := range []int{403, 404, 500} {
+			f := newFake(t)
+			f.tenant()
+			f.readRoutes(testSite, testDrive, testTeam, testChannel)
+			f.on("GET /sites/contoso.sharepoint.com:/sites/Gone", status, `{"error":{"code":"itemNotFound","message":"no"}}`)
+			assert.NoError(t, read(f, config, toolReadFile, map[string]any{"drive_id": testDrive, "item_id": "01FILE000009"}), "the other sites are still read")
+			assert.NoError(t, read(f, config, toolReadPage, map[string]any{"site_id": testSite, "page_id": testPage}))
+			err := read(f, config, toolReadPage, map[string]any{"site_id": otherSite, "page_id": testPage})
+			assert.Equal(t, status != 500, code(err) == codes.NotFound, "a failure that may pass is not told as absent")
+		}
 	})
 }
 

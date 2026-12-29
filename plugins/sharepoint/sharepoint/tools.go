@@ -267,7 +267,7 @@ func (e *engine) libraryInScope(drive string) error {
 	return fmt.Errorf("%w: drive %s is not in tools.libraries", ErrOutOfScope, drive)
 }
 
-// siteNamed reports whether match holds for a site discovery reads: one the config names, or that of a team it names. It asks for sites one at a time and stops at the first match.
+// siteNamed reports whether match holds for a site discovery reads: one the config names, or that of a team it names. It asks for sites one at a time and stops at the first match. A site that cannot be read does not stop it; unless one that can matches, a failure that may pass is returned.
 func (e *engine) siteNamed(ctx context.Context, match func(siteID string) (bool, error)) (bool, error) {
 	var paths []string
 	for _, s := range e.config.Sites {
@@ -284,20 +284,35 @@ func (e *engine) siteNamed(ctx context.Context, match func(siteID string) (bool,
 			paths = append(paths, teamSitePath(t))
 		}
 	}
+	var failed error
 	for _, p := range paths {
 		id := strings.TrimPrefix(p, "/sites/")
 		if !siteIDPattern.MatchString(id) {
 			s, err := e.client.getSite(ctx, p)
 			if err != nil {
-				return false, fmt.Errorf("looking up the sites the pipeline names: %w", err)
+				failed = unreadSite(failed, fmt.Errorf("looking up the sites the pipeline names: %w", err))
+				continue
 			}
 			id = s.ID
 		}
-		if ok, err := match(id); ok || err != nil {
-			return ok, err
+		ok, err := match(id)
+		if ok {
+			return true, nil
+		}
+		if err != nil {
+			failed = unreadSite(failed, err)
 		}
 	}
-	return false, nil
+	return false, failed
+}
+
+// unreadSite logs why a site the pipeline names could not be read, and keeps the first failure that is not Graph having no such site for the account.
+func unreadSite(failed, err error) error {
+	log.Warn().Err(err).Msg("Could not read a site the pipeline names; the others are still looked at")
+	if failed == nil && !absent(err) {
+		return err
+	}
+	return failed
 }
 
 // driveNamed reports whether a drive is one discovery reads or tools may write to.
