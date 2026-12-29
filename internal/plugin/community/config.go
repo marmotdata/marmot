@@ -2,6 +2,7 @@ package community
 
 import (
 	"maps"
+	"slices"
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -26,7 +27,7 @@ func TrustedConfig(stored, validated map[string]any, permissions pluginsdk.Permi
 	return trusted
 }
 
-// FederatedAudience is the audience Marmot gives a stored config that signs in to a cloud with Marmot's identity without saying so in "audience": one whose settings hold every required setting of an approved method that exchanges Marmot's identity with a cloud's token service, such as an AWS role ARN and region. The audience is derived with pluginsdk.DeriveAudience from the stored config alone, so neither the plugin's Validate nor the config's own wording decides it. Other methods signing in with Marmot's identity share their settings with a token or key, so for them the stored "audience", which the pipeline form sets, stays the only way to choose it.
+// FederatedAudience is the audience Marmot gives a stored config that signs in to a cloud with Marmot's identity without saying so in "audience": one whose settings hold every required setting of an approved method that exchanges Marmot's identity with a cloud's token service, such as an AWS role ARN and region. The audience is derived with pluginsdk.DeriveAudience from the stored config alone, so neither the plugin's Validate nor the config's own wording decides it. Other methods signing in with Marmot's identity share their settings with a token or key, so for them the stored "audience", which the pipeline form sets, stays the only way to choose it. A config that also holds every required setting of a method with a credential of its own, such as a client secret beside the same tenant and client, signs in with that instead.
 func FederatedAudience(stored map[string]any, signIn []pluginsdk.SignInMethod) (string, bool) {
 	if pluginsdk.Federated(stored) {
 		return "", false
@@ -35,14 +36,7 @@ func FederatedAudience(stored map[string]any, signIn []pluginsdk.SignInMethod) (
 		if method.Identity != pluginsdk.SignInIdentityMarmot || method.Federation == nil || method.Federation.Kind != pluginsdk.FederationCloudSTS || len(method.Required) == 0 {
 			continue
 		}
-		complete := true
-		for _, path := range method.Required {
-			if !settingSet(pluginsdk.SettingAt(stored, path)) {
-				complete = false
-				break
-			}
-		}
-		if !complete {
+		if !holdsAll(stored, method.Required) || signsInOtherwise(stored, method, signIn) {
 			continue
 		}
 		// DeriveAudience answers only for a config that federates, so it is asked about a copy marked as one; the marker is never what it returns, since a cloud's audience comes from its method.
@@ -55,6 +49,18 @@ func FederatedAudience(stored map[string]any, signIn []pluginsdk.SignInMethod) (
 		return audience, true
 	}
 	return "", false
+}
+
+func holdsAll(stored map[string]any, settings []string) bool {
+	return !slices.ContainsFunc(settings, func(path string) bool { return !settingSet(pluginsdk.SettingAt(stored, path)) })
+}
+
+// signsInOtherwise reports whether stored holds all that a method without Marmot's identity requires, some of which identity does not.
+func signsInOtherwise(stored map[string]any, identity pluginsdk.SignInMethod, signIn []pluginsdk.SignInMethod) bool {
+	return slices.ContainsFunc(signIn, func(other pluginsdk.SignInMethod) bool {
+		more := slices.ContainsFunc(other.Required, func(path string) bool { return !slices.Contains(identity.Required, path) })
+		return other.Identity != pluginsdk.SignInIdentityMarmot && more && holdsAll(stored, other.Required)
+	})
 }
 
 // federationMarker is the placeholder audience FederatedAudience marks a copy of the config with.
