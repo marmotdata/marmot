@@ -20,10 +20,8 @@ type counting struct {
 	*database
 	b        *bench
 	counters map[string]int64
-	// marks are what the counters are of, parts how many partitions and others what somebody else scans while Marmot does.
-	marks  map[string]string
-	parts  map[string]int64
-	others map[string]int64
+	// marks are what the counters are of.
+	marks map[string]string
 	// reads is how often the counters were read and unread what goes wrong with that.
 	reads  int
 	unread error
@@ -45,14 +43,14 @@ func (c *counting) TableScans(context.Context, string) (map[string]dataquery.Sca
 	}
 	out := map[string]dataquery.Scanned{}
 	for id, n := range c.counters {
-		out[id] = dataquery.Scanned{Count: n, Mark: c.marks[id], Parts: max(c.parts[id], 1)}
+		out[id] = dataquery.Scanned{Count: n, Mark: c.marks[id]}
 	}
 	return out, nil
 }
 
 func (c *counting) RunCheck(ctx context.Context, source, statement string, most int64, budget *int64, tables ...dataquery.CheckTable) (*dataquery.QueryResult, error) {
 	for _, t := range tables {
-		c.counters[t.AssetID] += c.own + c.others[t.AssetID]
+		c.counters[t.AssetID] += c.own
 		c.looked = append(c.looked, t.AssetID)
 		if d := c.slow[t.AssetID]; d > 0 {
 			c.b.now = c.b.now.Add(d)
@@ -65,7 +63,7 @@ func (c *counting) RunCheck(ctx context.Context, source, statement string, most 
 func newCounting(t *testing.T) (*bench, *counting) {
 	t.Helper()
 	b := newBench(t)
-	c := &counting{database: b.source, b: b, counters: map[string]int64{}, marks: map[string]string{}, parts: map[string]int64{}, others: map[string]int64{}, own: 3, slow: map[string]time.Duration{}}
+	c := &counting{database: b.source, b: b, counters: map[string]int64{}, marks: map[string]string{}, own: 3, slow: map[string]time.Duration{}}
 	b.checker.checks, b.checker.lag = c, 0
 	return b, c
 }
@@ -138,7 +136,6 @@ const day = 24 * time.Hour
 func TestWhatMarmotScansIsNobodysUse(t *testing.T) {
 	t.Parallel()
 	b, c := newCounting(t)
-	c.own = 1
 	busy, idle, backedUp := c.counted("orders", 1000), c.counted("parcels", 0), c.counted("depots", 40)
 	for range 10 {
 		c.run(day)
@@ -275,7 +272,6 @@ func TestUseGoesWithTheSwitch(t *testing.T) {
 func TestTheWatchOfATable(t *testing.T) {
 	t.Parallel()
 	b, c := newCounting(t)
-	c.own = 1
 	a, still := c.counted("orders", 1000), c.counted("parcels", 0)
 	c.run(0)
 	began := b.uses()[a.ID].since
@@ -286,7 +282,7 @@ func TestTheWatchOfATable(t *testing.T) {
 	}
 	assert.Equal(t, int64(80), b.uses()[a.ID].seen, "all that others made and none of Marmot's")
 	assert.Equal(t, began, b.uses()[a.ID].since)
-	assert.Zero(t, b.uses()[still.ID].seen, "looked at twice by Marmot, whose scans are known where each statement makes one")
+	assert.Zero(t, b.uses()[still.ID].seen, "looked at twice by Marmot")
 	assert.Equal(t, began, b.uses()[still.ID].since)
 
 	for name, breaks := range map[string]func(){
@@ -322,7 +318,6 @@ func TestAWatchBrokenWhileMarmotReads(t *testing.T) {
 func TestWithoutTheReadingBeforeTheWatchBeginsAnew(t *testing.T) {
 	t.Parallel()
 	b, c := newCounting(t)
-	c.own = 1
 	a := c.counted("orders", 1000)
 	c.tables[0].Queries = 1
 	c.run(0)
@@ -337,35 +332,10 @@ func TestWithoutTheReadingBeforeTheWatchBeginsAnew(t *testing.T) {
 	assert.Zero(t, u.seen)
 }
 
-// What others scan while Marmot does is never lost, though some of Marmot's own may be taken for theirs.
-func TestOthersWhoReadBesideMarmotAreSeen(t *testing.T) {
-	t.Parallel()
-	for name, c1 := range map[string]struct{ own, parts, others, least, most int64 }{
-		"one scan a statement":     {1, 1, 1, 1, 1},
-		"nobody else":              {1, 1, 0, 0, 0},
-		"shared out by the source": {3, 1, 1, 1, 3},
-		"partitions":               {4, 4, 1, 1, 5},
-		"a compressed chunk":       {0, 2, 1, 1, 1},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			b, c := newCounting(t)
-			a := c.counted("orders", 0)
-			c.own, c.parts[a.ID], c.others[a.ID] = c1.own, c1.parts, c1.others
-			c.run(0)
-			statements := int64(len(c.looked))
-			require.Positive(t, statements)
-			assert.GreaterOrEqual(t, b.uses()[a.ID].seen, c1.least*statements)
-			assert.LessOrEqual(t, b.uses()[a.ID].seen, c1.most*statements)
-		})
-	}
-}
-
 // A job that runs every night beside the pipeline reads a table only while Marmot reads others, and never otherwise.
 func TestAJobBesideThePipelineIsSeen(t *testing.T) {
 	t.Parallel()
 	b, c := newCounting(t)
-	c.own = 1
 	daily, theirs, still := c.counted("depots", 0), c.counted("orders", 0), c.counted("parcels", 0)
 	c.tables[0].Queries = 1
 	c.answer = func(statement string) error {
@@ -375,11 +345,17 @@ func TestAJobBesideThePipelineIsSeen(t *testing.T) {
 		return nil
 	}
 	const nights = 25
+	beside := 0
 	for range nights {
-		assert.True(t, c.run(day)[daily.ID])
+		looked := c.run(day)
+		assert.True(t, looked[daily.ID])
+		if !looked[theirs.ID] {
+			beside++
+		}
 	}
+	require.GreaterOrEqual(t, beside, nights-4)
 	uses := b.uses()
-	assert.Equal(t, int64(5*nights), uses[theirs.ID].seen, "every one of them, also in the runs that measured the table")
+	assert.Equal(t, int64(5*beside), uses[theirs.ID].seen, "all but those of the runs that measured the table")
 	assert.InDelta(t, 5, uses[theirs.ID].perDay, 1)
 	require.NotNil(t, uses[theirs.ID].last)
 	assert.Zero(t, uses[still.ID].seen)

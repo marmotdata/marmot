@@ -35,8 +35,6 @@ type Scanned struct {
 	Count int64
 	// Mark changes when the counter began anew or counts something else: after a reset of one table or of all, a crash, a table made anew, and a partition that came or went. A lower count alone does not tell, as it may have risen again.
 	Mark string
-	// Parts is how many tables the count is of, with its partitions.
-	Parts int64
 }
 
 // tableScans are those statements by plugin. A partition counts for the table it is of, however many levels up, and a chunk of TimescaleDB for its hypertable.
@@ -110,9 +108,8 @@ func scansByAsset(tables []SourceTable, rows [][]any) (map[string]Scanned, error
 		if !isText || !isName {
 			return nil, errNoScans
 		}
-		parts, _ := wholeNumber(row[4])
 		if n, ok := wholeNumber(row[2]); ok && n >= 0 && len(assets[[2]string{schema, name}]) == 1 {
-			out[assets[[2]string{schema, name}][0]] = Scanned{Count: n, Mark: fmt.Sprintf("%v", row[3:]), Parts: parts}
+			out[assets[[2]string{schema, name}][0]] = Scanned{Count: n, Mark: fmt.Sprintf("%v", row[3:])}
 		}
 	}
 	return out, nil

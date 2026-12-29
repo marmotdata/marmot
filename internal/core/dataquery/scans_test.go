@@ -169,8 +169,6 @@ func TestTheCountersOfASource(t *testing.T) {
 				counts[id] = is.Count
 			}
 			assert.Equal(c, want, counts, plugin)
-			assert.Equal(c, int64(1), got["orders"].Parts)
-			assert.Greater(c, got["visits"].Parts, int64(1))
 		}, 20*time.Second, 500*time.Millisecond)
 	}
 }
@@ -227,7 +225,7 @@ func TestACounterIsOfOneTable(t *testing.T) {
 	got, err := scansByAsset(tables, rowsOf([][]any{{"s", "a", int64(1)}, {"s.b", "c", float64(2)}, {"s", "b.c", "3"}, {"s", "d", int64(4)}, {"s", "e", int64(-1)}, {"s", "f", 1.5}, {"s", "g", nil}, {"other", "a", int64(9)}}))
 	require.NoError(t, err)
 	mark := "[16384 1 16384 1.5 0]"
-	assert.Equal(t, map[string]Scanned{"a": {1, mark, 1}, "b": {2, mark, 1}, "b2": {3, mark, 1}}, got)
+	assert.Equal(t, map[string]Scanned{"a": {1, mark}, "b": {2, mark}, "b2": {3, mark}}, got)
 	for _, bad := range [][]any{{"s"}, {nil, "a", int64(1)}, {"s", 1, int64(1)}} {
 		_, err := scansByAsset(tables, rowsOf([][]any{bad}))
 		assert.ErrorIs(t, err, errNoScans)
@@ -257,7 +255,7 @@ func TestReadingCountersIsMarmotsOwn(t *testing.T) {
 		f := scannedSource(t, id)
 		got, err := f.svc.(Scans).TableScans(context.Background(), "warehouse") //nolint:forcetypeassert // the test is of this
 		require.NoError(t, err)
-		assert.Equal(t, map[string]Scanned{"asset-1": {7, "[16384 1 16384 1.5 0]", 1}}, got)
+		assert.Equal(t, map[string]Scanned{"asset-1": {7, "[16384 1 16384 1.5 0]"}}, got)
 		q := f.repo.only(t)
 		assert.Equal(t, tableScans[id], q.Statement)
 		assert.Equal(t, PrincipalMarmot, q.PrincipalType)

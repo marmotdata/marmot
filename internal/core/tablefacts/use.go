@@ -57,8 +57,8 @@ type uses struct {
 
 // next is what the counters say now of some tables. What they rose by since Marmot last read them is how much others used the tables. A lower one began anew.
 //
-// scans are the tables Marmot scanned itself meanwhile and how often at least. How often it was exactly cannot be told, as a source may share one statement out over several scans. So the rise says nothing of how much such a table is used, and all of it above that least counts as seen: no scan of others is lost, and some of Marmot's may be taken for theirs.
-func (u uses) next(tables []string, counters map[string]dataquery.Scanned, scans map[string]int64, now time.Time) uses {
+// own are the tables Marmot scanned itself meanwhile. How often it did cannot be told, as a source may share one statement out over several scans and a join may be thousands, so nothing is credited to them. A read of others is lost where it falls in the minutes of a run that measured the same table.
+func (u uses) next(tables []string, counters map[string]dataquery.Scanned, own map[string]bool, now time.Time) uses {
 	out := uses{of: map[string]use{}, at: now, first: len(u.of) == 0}
 	gone := max(now.Sub(u.at), time.Second)
 	keep := math.Exp2(-float64(gone) / float64(halfLife))
@@ -74,24 +74,19 @@ func (u uses) next(tables []string, counters map[string]dataquery.Scanned, scans
 			out.of[id] = next
 			continue
 		}
-		rose, least := is.Count-before.counter, int64(0)
-		own, scanned := scans[id]
-		if is.Parts == 1 {
-			// A partition may have been left out, and reads of a compressed chunk are not in the count
-			least = own
-		}
+		rose := is.Count - before.counter
 		if rose >= 0 && is.Mark == before.mark {
 			next.since, next.seen, next.lastRead = before.since, before.seen, before.lastRead
-			if others := rose - least; others > 0 {
+			if rose > 0 && !own[id] {
 				month := time.Date(now.UTC().Year(), now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
-				next.seen, next.lastRead = before.seen+others, &month
+				next.seen, next.lastRead = before.seen+rose, &month
 			}
 		}
 		if rose < 0 {
 			rose = is.Count
 		}
 		switch {
-		case scanned:
+		case own[id]:
 		case before.perDay == 0:
 			next.perDay = float64(rose) / max(days, 1)
 		default:
@@ -111,8 +106,8 @@ type scanned struct {
 	uses    uses
 	// read means that this run tried to read the counters, opened that it could, and asked that a statement followed.
 	read, opened, asked bool
-	// own are the tables Marmot scanned in this run, and how often at least.
-	own map[string]int64
+	// own are the tables Marmot scanned in this run.
+	own map[string]bool
 }
 
 // begin reads the counters, unless that was done, and keeps that Marmot is about to scan tables itself.
@@ -135,16 +130,10 @@ func (s *scanned) RunCheck(ctx context.Context, source, statement string, maxRow
 	if err := s.begin(ctx); err != nil {
 		return nil, err
 	}
-	res, err := s.Checks.RunCheck(ctx, source, statement, maxRows, budget, tables...)
 	for _, t := range tables {
-		least := int64(0)
-		if err == nil && len(tables) == 1 {
-			// Of two tables that are joined one may not have been scanned at all, and one that failed perhaps neither
-			least = 1
-		}
-		s.own[t.AssetID] += least
+		s.own[t.AssetID] = true
 	}
-	return res, err
+	return s.Checks.RunCheck(ctx, source, statement, maxRows, budget, tables...)
 }
 
 // open reads the counters before Marmot asks for anything, and reports whether that went well.
@@ -220,7 +209,7 @@ func (c *Checker) scanning(ctx context.Context, source string, tables []dataquer
 	if err != nil {
 		return nil, err
 	}
-	s := &scanned{Checks: c.checks, checker: c, scans: scans, source: source, uses: before, own: map[string]int64{}}
+	s := &scanned{Checks: c.checks, checker: c, scans: scans, source: source, uses: before, own: map[string]bool{}}
 	if c.now().Sub(before.at) >= minAge && !s.open(ctx) {
 		// The run is one of a source that counts nothing, but what it scans still has to be known as Marmot's
 		s.uses = uses{}
