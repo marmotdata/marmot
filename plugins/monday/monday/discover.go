@@ -194,15 +194,30 @@ func (s columnSettings) displayed() []linked {
 	return out
 }
 
-// boardIDs returns the boards a column names, without those the run leaves out.
-func (b *builder) boardIDs(ids []flexID) []string {
+// boardIDs returns the boards a column names.
+func boardIDs(ids []flexID) []string {
 	var out []string
 	for _, id := range ids {
-		if s := string(id); idPattern.MatchString(s) && !b.private[s] && !slices.Contains(out, s) {
+		if s := string(id); idPattern.MatchString(s) && !slices.Contains(out, s) {
 			out = append(out, s)
 		}
 	}
 	return out
+}
+
+// boardIDs returns the boards a column names, without those the run leaves out.
+func (b *builder) boardIDs(ids []flexID) []string {
+	return slices.DeleteFunc(boardIDs(ids), func(id string) bool { return b.private[id] })
+}
+
+// openWorkspace reports whether a workspace is catalogued: one that is open to the account, or that the pipeline names.
+func (c *Config) openWorkspace(w *workspace) bool {
+	return w.Kind == "open" || slices.Contains(c.Workspaces, w.ID)
+}
+
+// openBoard reports whether the whole account may see a board, given the workspace it is in when that one is catalogued. Only its subscribers see a private or a shareable board. The main workspace has no ID.
+func openBoard(kind, workspaceID string, ws *workspace) bool {
+	return kind == "public" && (workspaceID == "" || ws != nil)
 }
 
 // listWorkspaces reads every workspace in scope, page by page.
@@ -331,8 +346,7 @@ func newBuilder(config *Config, workspaces []workspace, boards []board) *builder
 		result: &pluginsdk.DiscoveryResult{}, seen: map[string]bool{}, edges: map[string]int{}, byID: map[string]*board{}, private: map[string]bool{},
 	}
 	// A workspace that isn't open to the account is catalogued only when the pipeline names it.
-	named := len(config.Workspaces) > 0
-	b.workspaces = slices.DeleteFunc(b.workspaces, func(w workspace) bool { return !named && w.Kind != "open" })
+	b.workspaces = slices.DeleteFunc(b.workspaces, func(w workspace) bool { return !config.openWorkspace(&w) })
 	for i := range b.workspaces {
 		b.wsByID[b.workspaces[i].ID] = &b.workspaces[i]
 	}
@@ -340,8 +354,7 @@ func newBuilder(config *Config, workspaces []workspace, boards []board) *builder
 		if bd.Type != "" && bd.Type != boardObjectBoard {
 			continue
 		}
-		// Only its subscribers see a private or a shareable board. The main workspace has no ID.
-		if bd.BoardKind != "public" || bd.WorkspaceID != "" && b.wsByID[bd.WorkspaceID] == nil {
+		if !openBoard(bd.BoardKind, bd.WorkspaceID, b.wsByID[bd.WorkspaceID]) {
 			b.private[bd.ID] = true
 			continue
 		}
@@ -476,12 +489,17 @@ func (b *builder) board(bd *board) error {
 	return nil
 }
 
-// mirrorSources returns the boards a mirror column shows: the boards its settings name with the columns shown, or else every board its relation columns connect to.
+// mirrorSources returns the boards a mirror column shows, without those the run leaves out.
 func (b *builder) mirrorSources(bd *board, set columnSettings) []linked {
+	return slices.DeleteFunc(bd.mirrorSources(set), func(l linked) bool { return b.private[l.BoardID] })
+}
+
+// mirrorSources returns the boards a mirror column shows: the boards its settings name with the columns shown, or else every board its relation columns connect to.
+func (b *board) mirrorSources(set columnSettings) []linked {
 	if d := set.displayed(); len(d) > 0 {
 		var out []linked
 		for _, l := range d {
-			if idPattern.MatchString(l.BoardID) && !b.private[l.BoardID] {
+			if idPattern.MatchString(l.BoardID) {
 				out = append(out, l)
 			}
 		}
@@ -489,11 +507,11 @@ func (b *builder) mirrorSources(bd *board, set columnSettings) []linked {
 	}
 	var out []linked
 	for _, relID := range sortedKeys(set.RelationColumn) {
-		rel := bd.column(relID)
+		rel := b.column(relID)
 		if rel == nil || rel.Type != colBoardRelation {
 			continue
 		}
-		for _, id := range b.boardIDs(rel.settings().BoardIDs) {
+		for _, id := range boardIDs(rel.settings().BoardIDs) {
 			out = append(out, linked{BoardID: id})
 		}
 	}

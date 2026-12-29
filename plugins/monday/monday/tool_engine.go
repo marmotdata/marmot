@@ -17,7 +17,7 @@ const (
 	// updateFooterPrefix starts the line the plugin appends to every update it posts, naming the task run.
 	updateFooterPrefix = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
 
-	toolItemQuery   = `query MarmotToolItem($ids: [ID!]) { items(ids: $ids) { id name state creator_id updated_at board { id name state } group { id title } } }`
+	toolItemQuery   = `query MarmotToolItem($ids: [ID!]) { items(ids: $ids) { id name state creator_id updated_at board { id name state board_kind workspace_id workspace { id kind } } group { id title } } }`
 	toolStatusQuery = `query MarmotToolStatus($ids: [ID!], $columns: [String!]) { items(ids: $ids) { id name state updated_at board { id name state columns(ids: $columns) { id title type archived settings } } column_values(ids: $columns) { id type text ... on StatusValue { label } } } }`
 	toolBoardQuery  = `query MarmotToolBoard($ids: [ID!]) { boards(ids: $ids) { id name state type groups { id title archived deleted } } }`
 	toolMeQuery     = `query MarmotMe { me { id } }`
@@ -153,9 +153,12 @@ type toolItem struct {
 	CreatorID string `json:"creator_id"`
 	UpdatedAt string `json:"updated_at"`
 	Board     *struct {
-		ID    string `json:"id"`
-		Name  string `json:"name"`
-		State string `json:"state"`
+		ID          string     `json:"id"`
+		Name        string     `json:"name"`
+		State       string     `json:"state"`
+		BoardKind   string     `json:"board_kind"`
+		WorkspaceID string     `json:"workspace_id"`
+		Workspace   *workspace `json:"workspace"`
 	} `json:"board"`
 	Group *struct {
 		ID    string `json:"id"`
@@ -172,10 +175,13 @@ func (e *engine) scopedItem(ctx context.Context, id string) (*toolItem, error) {
 		return nil, err
 	}
 	if len(out.Items) != 1 || out.Items[0].ID != id || out.Items[0].Board == nil {
-		return nil, fmt.Errorf("item %s is %w for this token", id, ErrNotFound)
+		return nil, fmt.Errorf("item %s: %w", id, ErrNotFound)
 	}
 	it := &out.Items[0]
 	if !e.config.Tools.writable(it.Board.ID) {
+		if !e.config.mayRead(it.Board.BoardKind, it.Board.WorkspaceID, it.Board.Workspace) {
+			return nil, fmt.Errorf("item %s: %w", id, ErrNotFound)
+		}
 		return nil, fmt.Errorf("item %s is on board %s, which is %w: allow it in tools.boards", id, it.Board.ID, ErrOutOfScope)
 	}
 	if it.State != "active" {
@@ -203,7 +209,7 @@ func (e *engine) createItem(ctx context.Context, req pluginsdk.ToolRequest) (*pr
 		return nil, err
 	}
 	if len(out.Boards) != 1 || out.Boards[0].ID != boardID {
-		return nil, fmt.Errorf("board %s is %w for this token", boardID, ErrNotFound)
+		return nil, fmt.Errorf("board %s: %w", boardID, ErrNotFound)
 	}
 	bd := out.Boards[0]
 	if bd.State != "active" {
@@ -344,7 +350,7 @@ func (e *engine) changeStatus(ctx context.Context, req pluginsdk.ToolRequest) (*
 		return nil, err
 	}
 	if len(out.Items) != 1 || out.Items[0].Board == nil || out.Items[0].Board.ID != it.Board.ID {
-		return nil, fmt.Errorf("item %s is %w for this token", itemID, ErrNotFound)
+		return nil, fmt.Errorf("item %s: %w", itemID, ErrNotFound)
 	}
 	cur := out.Items[0]
 	i := slices.IndexFunc(cur.Board.Columns, func(c column) bool { return c.ID == columnID })

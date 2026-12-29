@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -150,6 +151,18 @@ func (f *fake) board(id string) map[string]any {
 	return nil
 }
 
+// withWorkspace returns a board with the workspace it is in, which a query can ask a board for.
+func (f *fake) withWorkspace(b map[string]any) map[string]any {
+	out := maps.Clone(b)
+	out["workspace"] = nil
+	for _, w := range f.workspaces {
+		if w["id"] == b["workspace_id"] {
+			out["workspace"] = w
+		}
+	}
+	return out
+}
+
 func (f *fake) ops() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -266,16 +279,11 @@ func (f *fake) answer(op string, vars map[string]any) (any, error) {
 			}
 		}
 		return map[string]any{"boards": pageOf(list, page, boardPageSize)}, nil
-	case "MarmotPreviewColumns", "MarmotToolBoard":
+	case "MarmotPreviewColumns", "MarmotToolBoard", "MarmotLinkedBoards":
 		var out []any
-		for _, id := range strs(vars["board"]) {
+		for _, id := range append(strs(vars["board"]), strs(vars["ids"])...) {
 			if b := f.board(id); b != nil {
-				out = append(out, b)
-			}
-		}
-		for _, id := range strs(vars["ids"]) {
-			if b := f.board(id); b != nil {
-				out = append(out, b)
+				out = append(out, f.withWorkspace(b))
 			}
 		}
 		return map[string]any{"boards": out}, nil
@@ -306,7 +314,7 @@ func (f *fake) answer(op string, vars map[string]any) (any, error) {
 			b := f.board(it["board"].(string))
 			entry := map[string]any{
 				"id": it["id"], "name": it["name"], "state": it["state"], "creator_id": it["creator_id"], "updated_at": it["updated_at"],
-				"board": map[string]any{"id": b["id"], "name": b["name"], "state": b["state"]},
+				"board": f.withWorkspace(map[string]any{"id": b["id"], "name": b["name"], "state": b["state"], "board_kind": b["board_kind"], "workspace_id": b["workspace_id"]}),
 				"group": map[string]any{"id": it["group"], "title": "Group"},
 			}
 			if op == "MarmotToolStatus" {
