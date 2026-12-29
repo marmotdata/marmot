@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	// commentFooterPrefix starts the line the plugin appends to every comment it writes, naming the task run. delete_issue_comment refuses comments without it.
-	commentFooterPrefix = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
+	// commentFooterPrefix starts the line the plugin appends to every comment it writes, naming what asked for it. delete_issue_comment refuses comments without it.
+	commentFooterPrefix = "\n\n[Posted by Marmot, "
 	defaultIssueLimit   = 25
 	defaultReleaseLimit = 10
 	// maxFrames, maxExceptions and the text caps bound get_issue's answer well inside pluginsdk.MaxReadOutputBytes.
@@ -51,7 +51,7 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 }
 
 func (e *engine) footer() string {
-	return commentFooterPrefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	return commentFooterPrefix + e.origin + "]"
 }
 
 // prepared is what a write would do, worked out against live state.
@@ -516,7 +516,10 @@ func (e *engine) comment(ctx context.Context, req pluginsdk.ToolRequest) (*prepa
 // ownText returns a comment's text without the plugin's footer, and whether the comment carries the footer at all.
 func ownText(content string) (string, bool) {
 	i := strings.LastIndex(content, commentFooterPrefix)
-	if i < 0 || !strings.HasSuffix(content, "]") || strings.Contains(content[i+len(commentFooterPrefix):], "\n") {
+	if i < 0 || !strings.HasSuffix(content, "]") {
+		return "", false
+	}
+	if _, err := pluginsdk.ParseOrigin(strings.TrimSuffix(content[i+len(commentFooterPrefix):], "]")); err != nil {
 		return "", false
 	}
 	return content[:i], true

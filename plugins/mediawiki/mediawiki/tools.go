@@ -414,13 +414,17 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 	return nil, status.Error(codes.InvalidArgument, "tool "+req.Tool+" has no plan")
 }
 
-// summary is an edit summary naming the run that made the edit.
+// summary is an edit summary naming what asked for the edit.
 func (e *engine) summary(given, fallback string) string {
 	s := oneLine(given)
 	if s == "" {
 		s = fallback
 	}
-	return capText(s, maxSummary) + " (Marmot task run " + capText(oneLine(e.origin), 150) + ")"
+	by := capText(oneLine(e.origin), 150)
+	if strings.HasPrefix(by, pluginsdk.TaskRunOrigin) {
+		by = "task run " + by
+	}
+	return capText(s, maxSummary) + " (Marmot " + by + ")"
 }
 
 type oldRevision struct {

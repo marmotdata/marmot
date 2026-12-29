@@ -2,7 +2,7 @@ The Fivetran plugin reads the Fivetran REST API and catalogues each destination,
 
 ## Before you start
 
-Create an API key in Fivetran under your user's or a service account's **API key** settings. Discovery and the read tools need a role that can view the destinations and connections to catalogue, and the write tools a role that can manage those connections. Fivetran has nowhere to record who made a change, so the task run and the person behind each write are written to the plugin's log.
+Create an API key in Fivetran under your user's or a service account's **API key** settings. Discovery and the read tools need a role that can view the destinations and connections to catalogue, and the write tools a role that can manage those connections. Fivetran has nowhere to record who made a change, so the task run, chat turn or MCP call and the person behind each write are written to the plugin's log.
 
 ## Naming
 

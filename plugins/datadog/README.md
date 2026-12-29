@@ -14,4 +14,4 @@ Software Catalog entities are named by kind, namespace and name, as Datadog refe
 
 A `service:` tag naming a service that two namespaces share is ambiguous and links nothing. A dependency is sent only when both ends are in the run, so an entity outside the catalog never becomes a dangling edge, and custom entity kinds are left out. Any read that fails, such as a list the application key may not read, fails the whole run, so a denied read never reads as a removal; turn off the include for anything the key should not read.
 
-Tools never end a downtime a person set: downtimes and events the plugin writes carry a line naming the task run, and the unmute and cancel tools refuse downtimes without it.
+Tools never end a downtime a person set: downtimes and events the plugin writes carry a line naming the task run, chat turn or MCP call, and the unmute and cancel tools refuse downtimes without it.

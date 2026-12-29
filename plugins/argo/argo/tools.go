@@ -497,7 +497,7 @@ func (e *toolEngine) planSubmit(ctx context.Context, req pluginsdk.ToolRequest) 
 			if len(existing) > 0 {
 				return &pluginsdk.ToolResult{
 					Target: target, TargetKind: kindWorkflowTemplate,
-					Summary:  fmt.Sprintf("This task run already submitted workflow %s from %s; no second workflow was started", existing[0].Metadata.Name, name),
+					Summary:  fmt.Sprintf("The same request already submitted workflow %s from %s; no second workflow was started", existing[0].Metadata.Name, name),
 					After:    raw(map[string]any{"workflow": existing[0].Metadata.Name, "phase": existing[0].Status.Phase}),
 					Warnings: []string{"the same plan was executed before"},
 				}, nil

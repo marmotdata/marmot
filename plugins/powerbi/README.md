@@ -12,7 +12,7 @@ The scanner API is an admin API. Create an app registration in Microsoft Entra I
 
 Without the last two, scans return no tables or expressions. To sign in with Marmot's identity, add a federated credential to the app registration that trusts Marmot's issuer; the form shows it with your pipeline's values filled in. To connect with a Fabric administrator's account instead, an administrator must consent to the admin scopes in Entra ID.
 
-For the refresh tools, the app registration must also be a member or admin of each workspace it acts on. Every tool call carries the task run in its user agent, which Power BI's activity log records.
+For the refresh tools, the app registration must also be a member or admin of each workspace it acts on. Every tool call carries the task run, chat turn or MCP call in its user agent, which Power BI's activity log records.
 
 ## Naming
 

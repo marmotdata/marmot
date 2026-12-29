@@ -22,7 +22,7 @@ The Lambda plugin catalogues AWS Lambda functions with their runtime, memory, ti
 
 `lambda:ListTags` is only needed for tags; a denied call logs a warning and the function is still catalogued. `lambda:ListEventSourceMappings` and `lambda:GetFunctionEventInvokeConfig` are needed unless `discover_lineage` is off; a denied call fails the run, so the edges a run cannot read are never removed.
 
-The tools need `lambda:GetFunction`, `lambda:GetFunctionConcurrency` and `lambda:ListEventSourceMappings` to read, and `lambda:PutFunctionConcurrency` and `lambda:DeleteFunctionConcurrency` to set and remove a reservation. The `function_state_failed` trigger needs `lambda:GetFunctionConfiguration`. No tool touches a function until the pipeline's `tools` settings list it, and every write is written to the plugin's log with the task run and person behind it.
+The tools need `lambda:GetFunction`, `lambda:GetFunctionConcurrency` and `lambda:ListEventSourceMappings` to read, and `lambda:PutFunctionConcurrency` and `lambda:DeleteFunctionConcurrency` to set and remove a reservation. The `function_state_failed` trigger needs `lambda:GetFunctionConfiguration`. No tool touches a function until the pipeline's `tools` settings list it, and every write is written to the plugin's log with the task run, chat turn or MCP call and person behind it.
 
 ## Naming
 

@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	// footerPrefix starts the line the plugin appends to every note it writes, naming the task run.
-	footerPrefix       = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
+	// footerPrefix starts the line the plugin appends to every note it writes, naming what asked for it.
+	footerPrefix       = "\n\n[Posted by Marmot, "
 	defaultSearchLimit = 10
 	maxSnippetBytes    = 500
 )
@@ -69,7 +69,7 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 }
 
 func (e *engine) footer() string {
-	return footerPrefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	return footerPrefix + e.origin + "]"
 }
 
 // prepared is what a write would do, worked out against live state.

@@ -4,7 +4,7 @@ Census calls a destination paired with a source an activation, and the API names
 
 ## Before you start
 
-Create a personal access token for the Activations API under your user settings in Census. The token has the permissions of the user who created it: discovery and the read tools need a user who can view sources, datasets, segments, destinations and syncs, and the write tools one who can edit the syncs they change. Census attributes API changes to that user, so the task run and the person behind each write are also written to the plugin's log.
+Create a personal access token for the Activations API under your user settings in Census. The token has the permissions of the user who created it: discovery and the read tools need a user who can view sources, datasets, segments, destinations and syncs, and the write tools one who can edit the syncs they change. Census attributes API changes to that user, so the task run, chat turn or MCP call and the person behind each write are also written to the plugin's log.
 
 ## Naming
 

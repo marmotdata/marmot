@@ -1,4 +1,4 @@
-The BookStack plugin catalogues a BookStack wiki through its REST API: its shelves, books, chapters and pages, with each page's Markdown, or its HTML converted to Markdown, as documentation. A shelf contains its books, a book its chapters and the pages outside any chapter, and a chapter its pages. A page that links to another catalogued page, by its `/link/<id>` permalink or its address, draws a `REFERENCES` edge to it. Marmot tasks get tools to search, read, update and create pages in the books you list, and a trigger that starts a task when a page in a watched book is saved.
+The BookStack plugin catalogues a BookStack wiki through its REST API: its shelves, books, chapters and pages, with each page's Markdown, or its HTML converted to Markdown, as documentation. A shelf contains its books, a book its chapters and the pages outside any chapter, and a chapter its pages. A page that links to another catalogued page, by its `/link/<id>` permalink or its address, draws a `REFERENCES` edge to it. Marmot gets tools to search, read, update and create pages in the books you list, and a trigger that starts a task when a page in a watched book is saved.
 
 ## Before you start
 
@@ -14,4 +14,4 @@ Every asset's name starts with the wiki's host as `url` gives it, so two wikis n
 
 Discovery never reads page revisions, comments, the audit log, users or roles. A page answer from the API also carries its comments; the plugin discards them unread. People appear only as display names, as an item's owner, creator and last editor, and email addresses are never read. A run stops after `max_pages` pages and keeps up to 128 KiB of each page's text.
 
-The trigger passes a page's name to the task only as untrusted detail. Every write names its task run in the page's revision changelog, a created page ends with a footer naming the run, and deleting a created page needs the receipt the creation returned, so it works only on pages the tools made. Deleted pages go to BookStack's recycle bin.
+The trigger passes a page's name to the task only as untrusted detail. Every write names the task run, chat turn or MCP call behind it in the page's revision changelog, a created page ends with a footer naming the same, and deleting a created page needs the receipt the creation returned, so it works only on pages the tools made. Deleted pages go to BookStack's recycle bin.

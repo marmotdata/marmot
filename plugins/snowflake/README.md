@@ -24,7 +24,7 @@ GRANT ROLE MARMOT_READER TO USER MARMOT;
 
 `MONITOR EXECUTION` lets the role read the run history of tasks it does not own, which the task run history tool and the failed task trigger read; leave it out if you use neither. `REFERENCES` shows a table's columns without its rows. Grant `SELECT` instead where you want data queries and previews. Snowflake has no read-only session, so the role's privileges are the real boundary on data queries; each one starts with a comment naming the Marmot user who ran it, so Snowflake's query history shows who asked.
 
-The SQL API accepts a key pair, a programmatic access token or an OAuth access token, not a cloud provider's identity token, so workload identity federation is not offered. Tool changes set the session's `QUERY_TAG` to the task run and identity that asked for them.
+The SQL API accepts a key pair, a programmatic access token or an OAuth access token, not a cloud provider's identity token, so workload identity federation is not offered. Tool changes set the session's `QUERY_TAG` to the task run, chat turn or MCP call and identity that asked for them.
 
 ## Naming
 

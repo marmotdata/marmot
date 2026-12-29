@@ -341,8 +341,14 @@ func sections(text string) []any {
 	return out
 }
 
+// askedBy words what asked for the tool, a task run, a chat turn or an MCP call.
+func (e *engine) askedBy() string {
+	origin, _ := pluginsdk.ParseOrigin(e.origin) // an origin that can't be read is worded as Marmot alone
+	return origin.Label()
+}
+
 func (e *engine) footer(link string) map[string]any {
-	text := "Sent by a Marmot task (run " + escape(strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin)) + ")"
+	text := "Sent by " + escape(e.askedBy())
 	if link != "" {
 		text = "<" + link + "|Open link> · " + text
 	}

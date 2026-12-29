@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	// noteFooterPrefix starts the line the plugin appends to every note it writes, naming the task run.
-	noteFooterPrefix   = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
+	// noteFooterPrefix starts the line the plugin appends to every note it writes, naming what asked for it.
+	noteFooterPrefix   = "\n\n[Posted by Marmot, "
 	defaultSearchLimit = 10
 	// maxParts and maxPartBytes bound get_conversation's answer well inside pluginsdk.MaxReadOutputBytes.
 	maxParts       = 20
@@ -50,7 +50,7 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 }
 
 func (e *engine) footer() string {
-	return noteFooterPrefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	return noteFooterPrefix + e.origin + "]"
 }
 
 // actingAdmin returns the teammate writes are made as: the configured one, else the one the token belongs to.

@@ -281,17 +281,22 @@ func (e *engine) pageLink(p *page) string {
 	return e.w.pageURL(e.allowed[p.BookID].Slug, p)
 }
 
-func (e *engine) run() string {
-	return oneLine(strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin))
+// askedBy words what asked for the tool, a task run, a chat turn or an MCP call.
+func (e *engine) askedBy() string {
+	origin, _ := pluginsdk.ParseOrigin(e.origin) // an origin that can't be read is worded as Marmot alone
+	return origin.Label()
 }
 
-// changelog is the revision note every write leaves, naming the task run.
+// changelog is the revision note every write leaves, naming what asked for it.
 func (e *engine) changelog() string {
-	return capText("Marmot task run "+e.run(), maxChangelog)
+	if run, ok := strings.CutPrefix(e.origin, pluginsdk.TaskRunOrigin); ok {
+		return capText("Marmot task run "+oneLine(run), maxChangelog)
+	}
+	return capText(oneLine(e.askedBy()), maxChangelog)
 }
 
 func (e *engine) footer() string {
-	return "_Created by a Marmot task (run " + e.run() + ")_"
+	return "_Created by " + oneLine(e.askedBy()) + "_"
 }
 
 // state is what a write looked at, and the plan made from it.
@@ -418,7 +423,7 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 		st.plan = &pluginsdk.ToolPlan{
 			Target:       e.pageTarget(p),
 			TargetKind:   kindPage,
-			Summary:      fmt.Sprintf("Delete the page %q, which a task created", capText(oneLine(p.Name), 80)),
+			Summary:      fmt.Sprintf("Delete the page %q, which Marmot created", capText(oneLine(p.Name), 80)),
 			Before:       mustJSON(map[string]any{"page_id": p.ID, "name": oneLine(p.Name)}),
 			Precondition: fmt.Sprintf("page:%d:%s:%d", p.ID, p.UpdatedAt, p.RevisionCount),
 		}

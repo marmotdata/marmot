@@ -2,7 +2,7 @@ The Jenkins plugin catalogues a Jenkins controller's folders, jobs, list views a
 
 ## Required permissions
 
-Create an API token on the **Security** page of the Jenkins user the plugin signs in as. Discovery needs the Overall/Read and Job/Read permissions. Reading each job's `config.xml`, for repositories, schedules and pipeline build steps, also needs Job/Extended Read; without it, turn job configuration off. The write tools need Job/Build, Job/Cancel and Job/Configure on the jobs they act on. Writes send the CSRF crumb Jenkins asks for, and Jenkins records the plugin's user as the actor, so the task run and the person behind each write are also written to the plugin's log.
+Create an API token on the **Security** page of the Jenkins user the plugin signs in as. Discovery needs the Overall/Read and Job/Read permissions. Reading each job's `config.xml`, for repositories, schedules and pipeline build steps, also needs Job/Extended Read; without it, turn job configuration off. The write tools need Job/Build, Job/Cancel and Job/Configure on the jobs they act on. Writes send the CSRF crumb Jenkins asks for, and Jenkins records the plugin's user as the actor, so the task run, chat turn or MCP call and the person behind each write are also written to the plugin's log.
 
 ## Naming
 

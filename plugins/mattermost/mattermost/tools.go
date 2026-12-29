@@ -324,8 +324,14 @@ func noMentions(s string) string {
 	return strings.ReplaceAll(s, "@", "@\u2060")
 }
 
+// askedBy words what asked for the tool, a task run, a chat turn or an MCP call.
+func (e *engine) askedBy() string {
+	origin, _ := pluginsdk.ParseOrigin(e.origin) // an origin that can't be read is worded as Marmot alone
+	return origin.Label()
+}
+
 func (e *engine) footer() string {
-	return "Sent by a Marmot task (run " + noMentions(oneLine(strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin))) + ")"
+	return "Sent by " + noMentions(oneLine(e.askedBy()))
 }
 
 // render builds the POST /posts body a post sends and a plain preview of it. The run is stamped in the post's props as well as its footer, so a post can be traced to the run that made it.

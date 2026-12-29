@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	// commentFooterPrefix starts the line the plugin appends to every comment it posts, naming the task run.
-	commentFooterPrefix = "\n\n[Posted by Marmot, " + pluginsdk.TaskRunOrigin
+	// commentFooterPrefix starts the line the plugin appends to every comment it posts, naming what asked for it.
+	commentFooterPrefix = "\n\n[Posted by Marmot, "
 
 	toolCardFields  = "id,name,idBoard,idList,closed,dateLastActivity"
 	toolListFields  = "id,name,closed,idBoard"
@@ -381,7 +381,7 @@ func (e *engine) addComment(ctx context.Context, req pluginsdk.ToolRequest) (*pr
 	if card.Closed {
 		return nil, fmt.Errorf("card %s is archived: %w", card.ID, ErrState)
 	}
-	text := strings.TrimSpace(stripControl(req.StringParam("text"))) + commentFooterPrefix + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + "]"
+	text := strings.TrimSpace(stripControl(req.StringParam("text"))) + commentFooterPrefix + e.origin + "]"
 	p := &prepared{
 		target:       "card/" + card.ID,
 		kind:         kindCard,

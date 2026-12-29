@@ -313,10 +313,14 @@ func noCommand(s string) string {
 	return s
 }
 
-const footerPrefix = "_Sent by a Marmot task (run "
+// askedBy words what asked for the tool, a task run, a chat turn or an MCP call.
+func (e *engine) askedBy() string {
+	origin, _ := pluginsdk.ParseOrigin(e.origin) // an origin that can't be read is worded as Marmot alone
+	return origin.Label()
+}
 
 func (e *engine) footer() string {
-	return footerPrefix + noMentions(markdownEscape(oneLine(strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin)))) + ")_"
+	return "_Sent by " + noMentions(markdownEscape(oneLine(e.askedBy()))) + "_"
 }
 
 // markdownEscape escapes the characters that would end or restyle a span of Rocket.Chat markdown.
@@ -516,9 +520,18 @@ func (e *engine) lookDelete(ctx context.Context, req pluginsdk.ToolRequest) (*st
 	return st, nil
 }
 
+// footerStart returns where the footer that follows before starts in content, whichever kind of caller it names, or -1.
+func footerStart(content, before string) int {
+	start := -1
+	for _, caller := range []string{"a Marmot task (run ", "Ask Marmot (turn ", "a Marmot MCP client (call "} {
+		start = max(start, strings.LastIndex(content, before+"Sent by "+caller))
+	}
+	return start
+}
+
 // plainText recovers the text send_message was given from a plain message: the message without its footer, with the mentions it broke restored.
 func plainText(content string) (string, bool) {
-	i := strings.LastIndex(content, "\n\n"+footerPrefix)
+	i := footerStart(content, "\n\n_")
 	if i < 0 || !strings.HasSuffix(content, ")_") {
 		return "", false
 	}
