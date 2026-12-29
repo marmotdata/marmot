@@ -25,8 +25,8 @@ const counted = `WITH RECURSIVE named AS (
 		SELECT oid FROM named UNION SELECT i.inhrelid FROM rel JOIN pg_catalog.pg_inherits i ON i.inhparent = rel.oid
 	)`
 
-// attached says what the tables have by way of indexes, constraints and statistics. It is another once one of them gets any.
-const attached = `(SELECT pg_catalog.concat_ws(' ', pg_catalog.count(*),
+// attached says which tables there are and what they have by way of indexes, constraints and statistics. It is another once one of them gets any.
+const attached = `(SELECT pg_catalog.concat_ws(' ', pg_catalog.count(*), pg_catalog.sum(rel.oid::bigint),
 		(SELECT pg_catalog.sum(indexrelid::bigint) FROM pg_catalog.pg_index JOIN rel ON rel.oid = indrelid),
 		(SELECT pg_catalog.sum(k.oid::bigint) FROM pg_catalog.pg_constraint k JOIN rel ON rel.oid = k.conrelid),
 		(SELECT pg_catalog.sum(s.oid::bigint) FROM pg_catalog.pg_statistic_ext s JOIN rel ON rel.oid = s.stxrelid)) FROM rel)`
