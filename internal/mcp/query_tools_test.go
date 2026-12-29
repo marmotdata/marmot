@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -29,6 +30,38 @@ func TestQueryDataRefusesWithoutPermission(t *testing.T) {
 	res, _, err := tc.queryData(context.Background(), nil, QueryDataInput{Source: "warehouse", Statement: "SELECT 1"})
 	require.NoError(t, err)
 	assert.True(t, res.IsError)
+	listed, _, err := tc.listQueryableSources(context.Background(), nil, ListQueryableSourcesInput{})
+	require.NoError(t, err)
+	assert.True(t, listed.IsError)
+	for _, r := range []*mcpsdk.CallToolResult{res, listed} {
+		assert.Equal(t, "Error (permission_denied): The user may not query data. Tell them so, and that an administrator can give them the analyst role.", r.Content[0].(*mcpsdk.TextContent).Text)
+	}
+}
+
+func TestInstructionsSayWhenTheUserMayNotQuery(t *testing.T) {
+	const line = "This user may not query data through Marmot. An administrator can give them the analyst role. Don't work round it."
+	analyst := stubPrincipal{permissions: map[string]bool{"assets:query": true}}
+	for name, c := range map[string]struct {
+		query dataquery.Service
+		who   stubPrincipal
+		want  int
+	}{
+		"sources, no right":   {stubQuery{sources: 3}, stubPrincipal{}, 1},
+		"sources, the right":  {stubQuery{sources: 3}, analyst, 0},
+		"sources, an admin":   {stubQuery{sources: 3}, stubPrincipal{admin: true}, 0},
+		"no source":           {stubQuery{}, stubPrincipal{}, 0},
+		"querying off":        {nil, stubPrincipal{}, 0},
+		"nobody can tell now": {stubQuery{sources: 3, down: errors.New("connection refused")}, stubPrincipal{}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := NewServer(nil, nil, nil, nil, nil, nil, nil, c.query, &config.Config{}, nil, nil, nil)
+			names, instructions := listTools(t, s, c.who)
+			assert.NotEmpty(t, names)
+			assert.Equal(t, c.want, strings.Count(instructions, line), instructions)
+			assert.NotContains(t, instructions, "assets:query")
+			assert.Less(t, len(instructions), 2000, "instructions stay short")
+		})
+	}
 }
 
 func TestQueryToolsOnlyOfferedToQueryingPrincipals(t *testing.T) {
@@ -134,11 +167,22 @@ type stubQuery struct {
 	dataquery.Service
 	// ran hears which client each query was recorded for.
 	ran func(client string)
+	// sources is how many answer queries, and down why nobody can tell.
+	sources int
+	down    error
 }
 
 func (s stubQuery) Query(_ context.Context, _ auth.Principal, _ dataquery.QueryInput, client string) (*dataquery.QueryResult, error) {
 	s.ran(client)
 	return &dataquery.QueryResult{}, nil
+}
+
+// ListSources gives as many sources as there are, and the error of a store that is down.
+func (s stubQuery) ListSources(_ context.Context, f dataquery.SourceFilter) ([]*dataquery.Source, int, error) {
+	if s.down != nil {
+		return nil, 0, s.down
+	}
+	return make([]*dataquery.Source, min(s.sources, f.Limit)), s.sources, nil
 }
 
 // Admits mirrors the OSS authorizer, which lets in anyone holding assets:query.

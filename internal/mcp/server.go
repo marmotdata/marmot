@@ -197,6 +197,9 @@ func (s *Server) CreateMCPServer(ctx context.Context, principal auth.Principal, 
 	for _, t := range extra {
 		t.add(server)
 	}
+	if s.queryService != nil && !canQuery {
+		server.AddReceivingMiddleware(tc.withQueryRefusal)
+	}
 	server.AddReceivingMiddleware(answerFaults(principal), scrubToolResults, withCautions)
 	return server
 }

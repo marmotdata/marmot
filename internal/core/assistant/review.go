@@ -307,7 +307,7 @@ func (r *review) noFigure() string {
 	why, then := "the model ran no query for it", "ask again and name the table that holds it"
 	switch {
 	case r.mayNotQuery:
-		why, then = "your role does not allow you to query data", "ask an administrator to get it for you or to give you the right"
+		why, then = "your role does not allow you to query data", "ask an administrator to get it for you or to give you the analyst role"
 	case r.failure != "":
 		why, then = "the query failed ("+strings.TrimRight(r.failure, ". ")+")", whatToDo(r.failure)
 	case !r.canQuery:

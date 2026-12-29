@@ -40,13 +40,48 @@ func (tc *ToolContext) canQuery(ctx context.Context) bool {
 	return tc.principal != nil && tc.queryService != nil && tc.queryService.Admits(ctx, tc.principal)
 }
 
+// mayNotQuery refuses a caller who may not query at all, and names the role that lets them, which is what an administrator looks for.
+func mayNotQuery() *mcpsdk.CallToolResult {
+	return toolError(codePermission, "The user may not query data. Tell them so, and that an administrator can give them the analyst role.")
+}
+
+// mayNotQueryLine tells a client at the start that there is data to query and that its user may not, so it doesn't look for another way to it.
+const mayNotQueryLine = "This user may not query data through Marmot. An administrator can give them the analyst role. Don't work round it."
+
+// withQueryRefusal adds mayNotQueryLine to the instructions when a source answers queries. It looks only as they are read, because a server is made for every request.
+func (tc *ToolContext) withQueryRefusal(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+		res, err := next(ctx, method, req)
+		var instructions *string
+		switch r := res.(type) {
+		case *mcpsdk.InitializeResult:
+			if r != nil {
+				instructions = &r.Instructions
+			}
+		case *mcpsdk.DiscoverResult:
+			if r != nil {
+				instructions = &r.Instructions
+			}
+		}
+		if err != nil || instructions == nil {
+			return res, err
+		}
+		if sources, _, err := tc.queryService.ListSources(ctx, dataquery.SourceFilter{Limit: 1}); err != nil {
+			log.Warn().Err(err).Msg("Could not tell whether any source answers queries for the MCP instructions")
+		} else if len(sources) > 0 {
+			*instructions += "\n\n" + mayNotQueryLine
+		}
+		return res, nil
+	}
+}
+
 func (tc *ToolContext) listQueryableSources(
 	ctx context.Context,
 	req *mcpsdk.CallToolRequest,
 	args ListQueryableSourcesInput,
 ) (*mcpsdk.CallToolResult, any, error) {
 	if !tc.canQuery(ctx) {
-		return notAllowed(ctx, "query data", "assets:query", ""), nil, nil
+		return mayNotQuery(), nil, nil
 	}
 
 	sources, total, err := tc.queryService.ListSources(ctx, dataquery.SourceFilter{Search: args.Search, Limit: sourcesPageSize, Principal: tc.principal})
@@ -79,7 +114,7 @@ func (tc *ToolContext) queryData(
 	args QueryDataInput,
 ) (*mcpsdk.CallToolResult, any, error) {
 	if !tc.canQuery(ctx) {
-		return notAllowed(ctx, "query data", "assets:query", ""), nil, nil
+		return mayNotQuery(), nil, nil
 	}
 	if strings.TrimSpace(args.Source) == "" || strings.TrimSpace(args.Statement) == "" {
 		return tc.errorWithGuidance(
