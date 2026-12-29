@@ -14316,7 +14316,8 @@ paths:
         shows again, and the request is refused with 409 when they wrote it and the
         caller did not. Links are the exception: those a pipeline sends that external_links
         leaves out come off, and they stay off while it keeps sending them, until
-        somebody adds them again.'
+        somebody adds them again. Tags a pipeline sends stay on when tags leaves them
+        out, as the list may be an old one: take one off with DELETE /assets/tags/{id}.'
       operationId: putAssetsID
       parameters:
       - description: Asset ID

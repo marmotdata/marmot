@@ -64,6 +64,47 @@ test('the asset page shows the summary, tag and MRN, and adding a tag in the pag
 		.toEqual([`${cat.word}-added`, `${cat.word}-gold`]);
 });
 
+test('a tag its source sends stays off once taken off on the page, until somebody adds it again', async ({ page }) => {
+	const name = `${cat.word}_tagged`;
+	const mrn = `mrn://asset/table/postgresql/${name}`;
+	const from = { pipeline_name: `${cat.word}-tags`, source_name: 'e2e' };
+	const run = async (...tags: string[]) => {
+		const { run_id } = await call(ctx, 'POST', '/api/v1/runs/start', { ...from, config: {} });
+		await call(ctx, 'POST', '/api/v1/runs/assets/batch', { ...from, run_id, assets: [{ name, mrn, type: 'Table', providers: ['PostgreSQL'], tags }] });
+		await call(ctx, 'POST', '/api/v1/runs/complete', { run_id, status: 'completed' });
+	};
+	await run('daily', 'finance');
+	const id = (await call(ctx, 'GET', `/api/v1/mrn/resolve?mrn=${encodeURIComponent(mrn)}`)).id;
+	const tags = async () => (await call(ctx, 'GET', `/api/v1/assets/${id}`)).tags.slice().sort();
+	try {
+		await page.goto(`/discover/table/postgresql/${name}`);
+		const finance = page.getByRole('link', { name: 'finance', exact: true });
+		await expect(finance).toBeVisible();
+		// Somebody else adds a tag while this page is open
+		await call(ctx, 'POST', `/api/v1/assets/tags/${id}`, { tag: 'theirs' });
+		await page.getByRole('button', { name: 'Remove finance' }).click();
+		await expect(finance).toHaveCount(0);
+		await expect.poll(tags).toEqual(['daily', 'theirs']);
+		await run('daily', 'finance', 'new');
+		await page.reload();
+		await expect(page.getByRole('link', { name: 'new', exact: true })).toBeVisible();
+		await expect(page.getByRole('link', { name: 'theirs', exact: true })).toBeVisible();
+		await expect(finance).toHaveCount(0);
+
+		const addTag = page.getByRole('button', { name: 'Add tag', exact: true });
+		await addTag.click();
+		await page.getByRole('textbox', { name: 'Tag', exact: true }).fill('finance');
+		await addTag.nth(1).click();
+		await expect(finance).toBeVisible();
+		await run('daily', 'finance', 'new');
+		await page.reload();
+		await expect(finance).toBeVisible();
+		expect(await tags()).toEqual(['daily', 'finance', 'new', 'theirs']);
+	} finally {
+		await ctx.fetch(`/api/v1/assets/${id}`, { method: 'DELETE' });
+	}
+});
+
 test('on a phone the asset page is read first and its details stand below it', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	for (const tab of ['documentation', 'schema']) {

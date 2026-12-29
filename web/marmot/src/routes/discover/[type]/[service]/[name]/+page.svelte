@@ -393,18 +393,18 @@
 		}
 	}
 
-	async function saveTags(tags: string[]): Promise<boolean> {
+	// One tag at a time, as saving the whole list would leave on what a source sends and undo what others changed since the page was opened
+	async function changeTag(method: 'POST' | 'DELETE', tag: string): Promise<boolean> {
 		if (!asset?.id) return false;
-		const response = await fetchApi(`/assets/${asset.id}`, {
-			method: 'PUT',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ tags })
+		const response = await fetchApi(`/assets/tags/${asset.id}`, {
+			method,
+			body: JSON.stringify({ tag })
 		});
 		if (!response.ok) {
 			toasts.error(m.asset_page_tags_save_error());
 			return false;
 		}
-		asset.tags = tags;
+		asset.tags = (await response.json()).tags ?? [];
 		return true;
 	}
 
@@ -416,7 +416,7 @@
 			tagDraft = '';
 			return;
 		}
-		if (await saveTags([...(asset.tags ?? []), tag])) {
+		if (await changeTag('POST', tag)) {
 			tagDraft = '';
 			tagPopoverOpen = false;
 		}
@@ -619,7 +619,7 @@
 					slot="tags"
 					href={`${resolve('/discover')}?tags=${encodeURIComponent(tag)}`}
 					removable={canManageAssets}
-					onmm-remove={() => saveTags((asset?.tags ?? []).filter((t) => t !== tag))}
+					onmm-remove={() => changeTag('DELETE', tag)}
 				>
 					{tag}
 				</mm-tag>
