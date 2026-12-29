@@ -26,6 +26,7 @@ reviewer catches it. `make verify-rule-ids` checks that every id cited in the re
 | R-PLUGIN-6 | A config field that may hold a credential carries `sensitive:"true"`, maps of settings included | Sensitive values are stored encrypted and shown masked | review |
 | R-PLUGIN-7 | A plugin reads only what its config points at: no `$ref`, include or URL outside the source it was given | Pipeline config is user input, and following its references reaches other systems | review |
 | R-PLUGIN-8 | A read that fails for one object (a schema, columns, stats) fails the run; it never sends the object with those fields empty | An empty field replaces what the catalog holds, so one denied read wipes good metadata on the next run, and a skipped object may read as removed | review |
+| R-PLUGIN-9 | A statement Marmot writes for PostgreSQL or a relative names the schema of every function (`pg_catalog.count(*)`), and the postgresql and timescale plugins read the catalog through `readCatalog`; people's own statements stay as written | Names without a schema depend on the search path and on what its schemas hold, operators included | `make verify-plugin P=<name>` (`go test ./internal/plugin/install`) |
 
 ## API, MCP and database
 
