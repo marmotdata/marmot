@@ -81,7 +81,18 @@ Some plugins can't tell a list they weren't allowed to read from an empty one. S
 
 Assets that you leave out with the pipeline's filter are removed as usual. If the filter leaves out a container but not what is in it, contents that people closed in the source can stay until a run reads everything again.
 
-A service may also hide what a login may no longer see, without saying so. Marmot then takes it as gone and removes the asset, unless people wrote on it: such an asset stays, with what they wrote.
+A service may also hide what a login may no longer see, without saying so. Marmot then takes it as gone and removes the asset.
+
+## What people wrote on an asset that is removed
+
+An asset leaves Marmot when its source no longer sends it, or when somebody deletes its pipeline, whether or not people wrote on it. The descriptions, owners, tags, terms, pages and column notes they added are put away with it, for as long as it takes, and come back when the pipeline sends the asset again. A run that put any away warns how many. Facts and notes about the asset stay in the catalog, marked for a check.
+
+- **Another pipeline that sends the same asset** creates it with its tags, terms and column marks, such as personal data. The rest waits for the first pipeline, or for an administrator to [give it back](../cli.md#marmot-put-away). A new scheduled pipeline with the same name and plugin counts as the first.
+- **An asset that got another name in the source** is a new asset. An administrator can [put what people wrote on it](../cli.md#marmot-put-away).
+- **A name that is used again**, such as a new repository under an old name, gets what people wrote on the old one.
+- **To keep an asset on purpose**, send it once yourself with [`PUT /api/v1/assets/by-mrn`](API.md#create-or-update-an-asset-by-mrn). It then stays in Marmot, also when its source restricts it, until you delete it.
+
+Whoever may edit a pipeline can put away what people wrote by leaving assets out with its filter, or bring it back by pointing the pipeline at another source that holds the same names. Nothing is lost either way.
 
 ## Find runs from the terminal
 

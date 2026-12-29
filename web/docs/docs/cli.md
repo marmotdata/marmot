@@ -578,6 +578,24 @@ marmot setup-link
 
 Print a link that sets the first administrator's password, for a new Marmot whose [first 30 minutes](Configure/access-control.md#the-first-password) are over. The link works once, for 15 minutes, and a new link ends the one before it. Once the password is set, the command prints where to sign in instead. Run it where the server runs, with the same configuration: `docker compose exec marmot marmot setup-link` for Docker Compose, for example.
 
+### marmot put-away
+
+```
+marmot put-away [id] [--words | --give-back | --forget]
+```
+
+List what people wrote on [assets that are no longer in Marmot](Populating/runs.md#what-people-wrote-on-an-asset-that-is-removed), because their source stopped sending them. It comes back by itself when the pipeline sends the asset again.
+
+| Flag | What it does |
+| --- | --- |
+| `--words` | Show what people wrote on the asset. |
+| `--give-back` | Let the next run that sends the asset bring everything back, whichever pipeline it belongs to. |
+| `--give-back --to <asset id>` | Put it on another asset now, for one that got another name. Everyone who sees that asset sees what people wrote. |
+| `--give-back --pipeline <name>` | Do the same as `--give-back` for everything this pipeline had sent. |
+| `--forget` | Delete it for good. Asks first, unless you pass `--yes`. |
+
+Run it where the server runs, with the same configuration: `docker compose exec marmot marmot put-away` for Docker Compose, for example. It reads Marmot's database directly, so it shows everything that is away to whoever can run it.
+
 ### marmot skills
 
 ```

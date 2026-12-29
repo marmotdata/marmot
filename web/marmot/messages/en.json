@@ -4720,6 +4720,7 @@
 	"plugins_entity_added": "Added",
 	"plugins_entity_changed": "Changed",
 	"plugins_entity_removed": "Removed",
+	"plugins_entity_not_in_catalog": "Not in the catalog",
 	"plugins_entity_type_asset": "Asset",
 	"plugins_entity_type_documentation": "Documentation",
 	"plugins_entity_type_lineage": "Lineage",

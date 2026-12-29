@@ -296,7 +296,7 @@
 									href={assetHref(entity)}
 									secondary={ENTITY_TYPE[entity.entity_type]?.() ?? entity.entity_type}
 								>
-									{entity.entity_name || entity.entity_mrn}
+									{entity.entity_name || entity.entity_mrn || m.plugins_entity_not_in_catalog()}
 									<mm-text
 										slot="end"
 										variant="caption"
