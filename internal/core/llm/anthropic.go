@@ -95,7 +95,7 @@ func NewAnthropicModel(cfg AnthropicConfig, opts ...option.RequestOption) (ChatM
 		cfg.BaseURL = anthropicAPI
 		base = append(base, option.WithHTTPClient(federationHTTPClient()))
 		// Last, because it signs in with the client set before it
-		opts = append(slices.Clone(opts), signIn(fed))
+		opts = append(slices.Clone(opts), option.WithMiddleware(joinSignIn), signIn(fed))
 	case cfg.APIKey != "":
 		base = append(base, option.WithAPIKey(cfg.APIKey))
 	case cfg.AuthTokenFile != "":

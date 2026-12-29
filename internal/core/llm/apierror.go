@@ -3,6 +3,7 @@ package llm
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -39,8 +40,12 @@ func (e *StatusError) Unwrap() error { return e.err }
 // Is makes a refusal of a request that is too long match ErrContextOverflow.
 func (e *StatusError) Is(target error) bool { return e.overflow && target == ErrContextOverflow }
 
-// withoutKey is s with the API key replaced, since a server may repeat the key it was sent in its error and errors are logged and shown.
+// accessToken is the form of the access tokens a workload identity gets, which only the client library holds.
+var accessToken = regexp.MustCompile(`sk-ant-oat[A-Za-z0-9_-]*`)
+
+// withoutKey is s with the API key and any access token replaced, since a server may repeat what it was sent in its error and errors are logged and shown.
 func withoutKey(s, key string) string {
+	s = accessToken.ReplaceAllString(s, "[redacted]")
 	if key == "" {
 		return s
 	}

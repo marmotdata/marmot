@@ -39,6 +39,11 @@ func TestOwnAddressesComeFromTheConfig(t *testing.T) {
 	c.Database.PasswordFile = "/run/marmot/database-password"
 	_, _, dirs = approvals.OwnAddresses(c)
 	assert.Equal(t, []string{"/var/run/postgresql", "/var/lib/marmot/encryption.key", "/run/marmot/database-password"}, dirs)
+
+	c.Models.Connections = []config.ModelConfig{{APIKeyPath: "/run/marmot/model-key"}, {IdentityTokenPath: "/run/marmot/identity"}}
+	c.Chat.BotTokenPath, c.Chat.AppTokenPath = "/run/marmot/bot", "/run/marmot/app"
+	_, _, dirs = approvals.OwnAddresses(c)
+	assert.Subset(t, dirs, []string{"/run/marmot/model-key", "/run/marmot/identity", "/run/marmot/bot", "/run/marmot/app"})
 }
 
 // fixedResolver answers every name with one address.

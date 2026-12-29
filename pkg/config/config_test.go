@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -458,5 +459,21 @@ func TestLoadConfig_DatabasePasswordWithoutAFile(t *testing.T) {
 	t.Setenv("MARMOT_DATABASE_PASSWORD", "from-env")
 	if err := loadConfig(""); err != nil || config.Database.Password != "from-env" {
 		t.Fatalf("the environment: got %v and %q", err, config.Database.Password)
+	}
+}
+
+func TestTheFilesOfModelsAndChatBotsAreSecret(t *testing.T) {
+	c := &Config{}
+	c.Server.EncryptionKeyFile, c.Database.PasswordFile, c.Auth.AdminPasswordFile = "/key", "/password", "/admin"
+	c.Models.APIKeyPath = "/model"
+	c.Models.Connections = []ModelConfig{{IdentityTokenPath: " /identity\n"}, {APIKeyPath: "/listed"}, {}}
+	c.Chat.BotTokenPath, c.Chat.AppTokenPath = "/bot", "/app"
+	c.Chat.Connections = []ChatBotConfig{{BotTokenPath: "/listed-bot", AppTokenPath: "/listed-app"}, {BotTokenPath: " "}}
+	want := []string{"/key", "/password", "/admin", "/model", "/identity", "/listed", "/bot", "/app", "/listed-bot", "/listed-app"}
+	got := c.SecretFiles()
+	slices.Sort(want)
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("SecretFiles() = %v, want %v", got, want)
 	}
 }

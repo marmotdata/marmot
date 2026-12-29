@@ -74,6 +74,11 @@ func busyStatus(status int) bool {
 // kept. A response with no wait, or a short one, retries as before.
 func capRetryWait(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
 	res, err := next(req)
+	var signIn *FederationError
+	if errors.As(err, &signIn) && signIn.StatusCode >= 400 && signIn.StatusCode < 500 && signIn.StatusCode != http.StatusTooManyRequests {
+		// The same identity token would be refused again. The SDK reads the header beside an error too, and returns the error
+		return &http.Response{StatusCode: signIn.StatusCode, Header: http.Header{"X-Should-Retry": {"false"}}, Body: http.NoBody, Request: req}, err
+	}
 	if err != nil || res == nil {
 		return res, err
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode"
@@ -293,6 +294,7 @@ func (s *Service) UseConfig(ctx context.Context, c ConfigModels) error {
 		log.Warn().Str("model", u.connection.Name).Str("suggested", string(suggested)).Str("reason", why).Str("setting", u.setting).
 			Msg("The configuration does not say where this model runs, so Marmot sends it no personal or confidential data, and answers and agents that need it stop unless another model takes over. Set its location to local, private or external")
 	}
+	c.warnOfIdentities()
 	all, err := s.List(ctx)
 	if err != nil {
 		return err
@@ -303,6 +305,34 @@ func (s *Service) UseConfig(ctx context.Context, c ConfigModels) error {
 		}
 	}
 	return s.warnOfRule(ctx)
+}
+
+// podToken is where Kubernetes puts a pod's token for the cluster's own API, below /var/run or /run.
+const podToken = "/secrets/kubernetes.io/serviceaccount/token" //nolint:gosec // G101: a path, not a credential
+
+// warnOfIdentities logs the workload identities Anthropic is likely to refuse.
+func (c ConfigModels) warnOfIdentities() {
+	first := map[string]Connection{}
+	for _, p := range c.provided {
+		w := p.Connection.WorkloadIdentity
+		if w == nil {
+			continue
+		}
+		path := filepath.Clean(w.IdentityTokenPath)
+		if strings.HasSuffix(path, podToken) {
+			log.Warn().Str("model", p.Connection.Name).Msg("This model signs in with the pod's token for the cluster's own API, which Anthropic should never be sent. Project a token of its own with the audience https://api.anthropic.com and set identity_token_path to it")
+		}
+		other, seen := first[path]
+		if !seen {
+			first[path] = p.Connection
+			continue
+		}
+		a, b := *w, *other.WorkloadIdentity
+		a.IdentityTokenPath, b.IdentityTokenPath = "", ""
+		if a != b {
+			log.Warn().Str("model", p.Connection.Name).Str("other", other.Name).Msg("These models share an identity token file but sign in with different settings. Anthropic takes each identity token once, so one of them is refused. Give each a token file of its own")
+		}
+	}
 }
 
 // warnOfRule logs what an administrator should know of the rule on sensitive data at start-up.

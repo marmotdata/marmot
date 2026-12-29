@@ -679,8 +679,15 @@ func (c *Config) readPasswordFile() error {
 // SecretFiles are the files holding the server's own secrets, which no plugin may be pointed at.
 func (c *Config) SecretFiles() []string {
 	var files []string
-	for _, file := range []string{c.Server.EncryptionKeyFile, c.Database.PasswordFile, c.Auth.AdminPasswordFile} {
-		if file != "" {
+	named := []string{c.Server.EncryptionKeyFile, c.Database.PasswordFile, c.Auth.AdminPasswordFile}
+	for _, m := range append([]ModelConfig{c.Models.ModelConfig}, c.Models.Connections...) {
+		named = append(named, m.APIKeyPath, m.IdentityTokenPath)
+	}
+	for _, b := range append([]ChatBotConfig{c.Chat.ChatBotConfig}, c.Chat.Connections...) {
+		named = append(named, b.BotTokenPath, b.AppTokenPath)
+	}
+	for _, file := range named {
+		if file = strings.TrimSpace(file); file != "" {
 			files = append(files, file)
 		}
 	}

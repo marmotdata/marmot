@@ -3,17 +3,20 @@ package llm
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2/config"
@@ -30,6 +33,8 @@ const (
 	maxSignInAnswer = 1 << 20
 	// maxIdentityToken is the longest token Anthropic accepts.
 	maxIdentityToken = 16 << 10
+	// handBackAbove is how long an access token has to last to be handed back. It is over the two minutes before the end in which the client library asks for a new one with every request.
+	handBackAbove = 3 * time.Minute
 )
 
 // signedToken is the form of a signed JWT.
@@ -113,6 +118,27 @@ func signIn(fed FederationConfig) option.RequestOption {
 	return kept.(option.RequestOption) //nolint:errcheck,forcetypeassert // nothing else is stored
 }
 
+// sendsKey is the context key of how often a message was sent.
+type sendsKey struct{}
+
+// joinSignIn sends a message once more when it was refused and the client library let that stand. It does so when another conversation, refused at the same moment, is already signing in again; the message then waits for that sign-in.
+func joinSignIn(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
+	var sends atomic.Int32
+	req = req.WithContext(context.WithValue(req.Context(), sendsKey{}, &sends))
+	res, err := next(req)
+	if err != nil || res.StatusCode != http.StatusUnauthorized || sends.Load() != 1 || req.GetBody == nil {
+		return res, err
+	}
+	body, err := req.GetBody()
+	if err != nil {
+		return res, nil //nolint:nilerr // the refusal says more
+	}
+	_ = res.Body.Close()
+	req.Body = body
+	req.Header.Del("Authorization")
+	return next(req)
+}
+
 // federationHTTPClient makes the requests of every model that signs in with a workload identity. It has to be one client, because the SDK keeps an access token per client.
 var federationHTTPClient = sync.OnceValue(func() *http.Client {
 	return federationClient(modelHTTPClient().Transport)
@@ -125,6 +151,41 @@ func federationClient(next http.RoundTripper) *http.Client {
 // federationTransport sends requests to Anthropic's own API only, and makes each exchange of an identity token to its end.
 type federationTransport struct {
 	next http.RoundTripper
+
+	mu sync.Mutex
+	// given holds the access token each exchange got, by the hash of what was sent: the identity token and the settings that go with it.
+	given map[[sha256.Size]byte]accessAnswer
+}
+
+// accessAnswer is what Anthropic answers an exchange with.
+type accessAnswer struct {
+	AccessToken string `json:"access_token"`
+	TokenType   string `json:"token_type,omitempty"`
+	ExpiresIn   int    `json:"expires_in"`
+
+	until time.Time
+}
+
+func (t *federationTransport) keep(sent [sha256.Size]byte, answer accessAnswer) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := time.Now()
+	maps.DeleteFunc(t.given, func(_ [sha256.Size]byte, a accessAnswer) bool { return now.After(a.until) })
+	if t.given == nil {
+		t.given = map[[sha256.Size]byte]accessAnswer{}
+	}
+	answer.until = now.Add(time.Duration(answer.ExpiresIn) * time.Second)
+	t.given[sent] = answer
+}
+
+// handBack is the answer the same exchange got before, if its access token lasts long enough. The client library drops an access token after one refused message, also one it got since, and Anthropic takes the identity token once only.
+func (t *federationTransport) handBack(sent [sha256.Size]byte) (accessAnswer, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	answer, ok := t.given[sent]
+	left := time.Until(answer.until)
+	answer.ExpiresIn = int(left.Seconds())
+	return answer, ok && left > handBackAbove
 }
 
 func (t *federationTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -133,20 +194,36 @@ func (t *federationTransport) RoundTrip(req *http.Request) (*http.Response, erro
 		return nil, &RedirectError{To: req.URL.Scheme + "://" + req.URL.Host}
 	}
 	if req.URL.Path != config.TokenEndpoint {
+		if sends, ok := req.Context().Value(sendsKey{}).(*atomic.Int32); ok {
+			sends.Add(1)
+		}
 		return t.next.RoundTrip(req) //nolint:wrapcheck // the client says what was asked
 	}
 	if err := req.Context().Err(); err != nil {
 		closeRequest(req)
 		return nil, err //nolint:wrapcheck // the caller's own
 	}
+	asked, err := io.ReadAll(req.Body)
+	closeRequest(req)
+	if err != nil {
+		return nil, fmt.Errorf("reading the exchange: %w", err)
+	}
+	sent := sha256.Sum256(asked)
 	// Not ended with the caller's request: the token is used up once sent, and others wait for the same answer
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(req.Context()), signInTimeout)
 	defer cancel()
-	res, err := t.next.RoundTrip(req.WithContext(ctx))
+	req = req.Clone(ctx)
+	req.Body = io.NopCloser(bytes.NewReader(asked))
+	res, err := t.next.RoundTrip(req)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the client says what was asked
 	}
 	defer res.Body.Close() //nolint:errcheck // nothing is left to read
+	if res.StatusCode == http.StatusUnauthorized {
+		if answer, ok := t.handBack(sent); ok {
+			return answered(req, answer)
+		}
+	}
 	if res.StatusCode != http.StatusOK {
 		return nil, &FederationError{StatusCode: res.StatusCode}
 	}
@@ -154,16 +231,23 @@ func (t *federationTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	if err != nil {
 		return nil, fmt.Errorf("reading the access token: %w", err)
 	}
-	var answer struct {
-		AccessToken string `json:"access_token"`
-		TokenType   string `json:"token_type"`
-		ExpiresIn   int    `json:"expires_in"`
-	}
+	var answer accessAnswer
 	if json.Unmarshal(body, &answer) != nil || answer.AccessToken == "" || answer.ExpiresIn <= 0 || answer.TokenType != "" && !strings.EqualFold(answer.TokenType, "Bearer") {
 		return nil, &FederationError{StatusCode: http.StatusOK}
 	}
-	res.Body = io.NopCloser(bytes.NewReader(body))
-	return res, nil
+	t.keep(sent, answer)
+	return answered(req, answer)
+}
+
+func answered(req *http.Request, answer accessAnswer) (*http.Response, error) {
+	body, err := json.Marshal(answer) //nolint:gosec // G117: the client library reads the access token from here
+	if err != nil {
+		return nil, fmt.Errorf("handing on the access token: %w", err)
+	}
+	return &http.Response{
+		Status: "200 OK", StatusCode: http.StatusOK, Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
+		Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewReader(body)), ContentLength: int64(len(body)), Request: req,
+	}, nil
 }
 
 func closeRequest(req *http.Request) {

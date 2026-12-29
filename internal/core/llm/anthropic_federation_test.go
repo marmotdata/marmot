@@ -343,3 +343,156 @@ func TestNewAnthropicModelFederation(t *testing.T) {
 		}
 	}
 }
+
+// Anthropic takes an identity token once, so a model must not lose its access token for good to one refusal.
+func TestOneRefusedMessageKeepsTheSignIn(t *testing.T) {
+	f := newFakeAnthropic(t)
+	fed := federated(t, firstIdentity)
+	refusals := 1
+	f.messages = func(w http.ResponseWriter, _ *http.Request) {
+		if refusals > 0 {
+			refusals--
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, replyOK)
+	}
+	for i := range 3 {
+		if err := f.ask(context.Background(), t, fed); err != nil {
+			t.Fatalf("message %d: %v", i+1, err)
+		}
+	}
+	if len(f.exchanges) != 2 {
+		t.Errorf("%d exchanges, want the first and one after the refusal", len(f.exchanges))
+	}
+}
+
+func TestALateRefusalKeepsTheNewerSignIn(t *testing.T) {
+	const conversations = 5
+	f := newFakeAnthropic(t)
+	fed := federated(t, firstIdentity)
+	if err := f.ask(context.Background(), t, fed); err != nil {
+		t.Fatal(err)
+	}
+	writeIdentity(t, fed.IdentityTokenFile, secondIdentity)
+
+	// The first access token has ended for all five; the others hear of it only once one has signed in again
+	var arrived sync.WaitGroup
+	arrived.Add(conversations)
+	renewed := make(chan struct{})
+	var once sync.Once
+	first := make(chan struct{}, 1)
+	first <- struct{}{}
+	f.messages = func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer sk-ant-oat01-1" {
+			_, _ = io.WriteString(w, replyOK)
+			once.Do(func() { close(renewed) })
+			return
+		}
+		arrived.Done()
+		arrived.Wait()
+		select {
+		case <-first:
+		case <-renewed:
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}
+	errs := make(chan error, conversations)
+	for range conversations {
+		go func() { errs <- f.ask(context.Background(), t, fed) }()
+	}
+	for range conversations {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	for _, b := range f.bearers[1+conversations:] {
+		if b != "Bearer sk-ant-oat01-2" {
+			t.Errorf("Authorization %q after the file was replaced", b)
+		}
+	}
+	if err := f.ask(context.Background(), t, fed); err != nil {
+		t.Errorf("a message afterwards: %v", err)
+	}
+}
+
+func TestAnAnswerIsHandedBackOnlyForItsOwnIdentityAndWhileItLasts(t *testing.T) {
+	refuseAll := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }
+	for name, c := range map[string]struct {
+		lifetime int
+		change   func(t *testing.T, fed *FederationConfig)
+	}{
+		"too little left":        {lifetime: 170, change: func(*testing.T, *FederationConfig) {}},
+		"another identity token": {lifetime: 3600, change: func(t *testing.T, fed *FederationConfig) { writeIdentity(t, fed.IdentityTokenFile, secondIdentity) }},
+		"another rule":           {lifetime: 3600, change: func(_ *testing.T, fed *FederationConfig) { fed.RuleID = "fdrl_02def" }},
+		"another workspace":      {lifetime: 3600, change: func(_ *testing.T, fed *FederationConfig) { fed.WorkspaceID = "wrkspc_02def" }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeAnthropic(t)
+			f.lifetime = c.lifetime
+			fed := federated(t, firstIdentity)
+			if err := f.ask(context.Background(), t, fed); err != nil {
+				t.Fatal(err)
+			}
+			f.exchange, f.messages = refuseAll, refuseAll
+			c.change(t, &fed)
+			sent := len(f.bearers)
+			if err := f.ask(context.Background(), t, fed); err == nil {
+				t.Fatal("no error")
+			}
+			if n := len(f.bearers) - sent; n > 1 {
+				t.Errorf("%d messages, want none with the answer handed back", n)
+			}
+		})
+	}
+}
+
+func TestARefusedSignInIsSentOnce(t *testing.T) {
+	for status, want := range map[int]int{400: 1, 401: 1, 403: 1, 429: 1 + modelMaxRetries, 503: 1 + modelMaxRetries} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			t.Parallel()
+			f := newFakeAnthropic(t)
+			f.exchange = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }
+			m, err := NewAnthropicModel(AnthropicConfig{Model: "claude-test", Federation: federated(t, firstIdentity)}, option.WithHTTPClient(f.client))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = m.Start("system", nil).Send(context.Background(), Turn{Text: "hello"})
+			var signIn *FederationError
+			if !errors.As(err, &signIn) || signIn.StatusCode != status {
+				t.Fatalf("error %v, want status %d", err, status)
+			}
+			if len(f.exchanges) != want {
+				t.Errorf("%d exchanges, want %d", len(f.exchanges), want)
+			}
+		})
+	}
+}
+
+func TestAnErrorDoesNotRepeatTheAccessToken(t *testing.T) {
+	f := newFakeAnthropic(t)
+	f.messages = func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{"type": "error", "error": map[string]any{"type": "permission_error", "message": "said-by-the-server " + r.Header.Get("Authorization") + "_x-Y."}})
+	}
+	err := f.ask(context.Background(), t, federated(t, firstIdentity))
+	var status *StatusError
+	if !errors.As(err, &status) || !strings.Contains(status.Message, "said-by-the-server") {
+		t.Fatalf("error %v", err)
+	}
+	if strings.Contains(err.Error()+status.Message, "sk-ant-oat") || !strings.Contains(status.Message, "[redacted].") {
+		t.Errorf("message %q", status.Message)
+	}
+}
+
+func TestAnAccessTokenThatStaysRefusedIsNotTriedForEver(t *testing.T) {
+	f := newFakeAnthropic(t)
+	f.messages = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }
+	var status *StatusError
+	if err := f.ask(context.Background(), t, federated(t, firstIdentity)); !errors.As(err, &status) || status.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("error %v", err)
+	}
+	if len(f.bearers) != 2 || len(f.exchanges) != 2 {
+		t.Errorf("%d messages and %d exchanges, want 2 of each", len(f.bearers), len(f.exchanges))
+	}
+}

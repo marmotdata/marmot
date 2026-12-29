@@ -666,3 +666,39 @@ func TestAFailedSignInSaysWhatToCheck(t *testing.T) {
 	}
 	assert.False(t, spent(fmt.Errorf("messages api: %w", &llm.FederationError{StatusCode: 401})), "a refused sign-in costs nothing")
 }
+
+func TestIdentityTokensThatCannotWorkAreWarnedOf(t *testing.T) {
+	m := federated(t)
+	same, other := m, m
+	same.Name, other.Name, other.WorkspaceID = "Same", "Other", "wrkspc_02def"
+	cluster := federated(t)
+	cluster.Name = "Cluster"
+	cluster.IdentityTokenPath = filepath.Join(t.TempDir(), "secrets", "kubernetes.io", "serviceaccount", "token")
+	require.NoError(t, os.MkdirAll(filepath.Dir(cluster.IdentityTokenPath), 0o750))
+	require.NoError(t, os.WriteFile(cluster.IdentityTokenPath, []byte(fakeIdentity), 0o600))
+
+	for name, c := range map[string]struct {
+		models []config.ModelConfig
+		warned string
+	}{
+		"the same settings":       {[]config.ModelConfig{m, same}, ""},
+		"another workspace":       {[]config.ModelConfig{m, other}, "share an identity token file"},
+		"the pod's own token":     {[]config.ModelConfig{cluster}, "token for the cluster's own API"},
+		"a token file of its own": {[]config.ModelConfig{m}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var logged bytes.Buffer
+			previous, level := log.Logger, zerolog.GlobalLevel()
+			log.Logger = zerolog.New(&logged)
+			zerolog.SetGlobalLevel(zerolog.DebugLevel)
+			t.Cleanup(func() { log.Logger = previous; zerolog.SetGlobalLevel(level) })
+			use(t, newService(t, false), config.ModelsConfig{Connections: c.models})
+			if c.warned == "" {
+				assert.NotContains(t, logged.String(), "identity token")
+			} else {
+				assert.Contains(t, logged.String(), c.warned)
+			}
+			assert.NotContains(t, logged.String(), fakeIdentity)
+		})
+	}
+}
