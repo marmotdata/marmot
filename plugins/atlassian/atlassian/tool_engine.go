@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -33,6 +34,8 @@ type engine struct {
 	c      *client
 	tools  ToolsConfig
 	origin string
+	// projects are the projects discovery reads whether they are private or not.
+	projects []string
 }
 
 func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, origin string) (*engine, error) {
@@ -46,7 +49,7 @@ func (s *Source) newEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, o
 	}
 	// The SDK has already refused an origin that is not printable ASCII without spaces, so it cannot split the header.
 	c.userAgent = "marmot-plugin-atlassian/tools (origin " + origin + ")"
-	return &engine{c: c, tools: config.Tools, origin: origin}, nil
+	return &engine{c: c, tools: config.Tools, origin: origin, projects: config.Projects}, nil
 }
 
 // runID is the task run's id, without the task_run: prefix.
@@ -225,6 +228,7 @@ type toolIssue struct {
 		} `json:"comment"`
 		Subtasks   []struct{ Key string } `json:"subtasks"`
 		IssueLinks []issueLink            `json:"issuelinks"`
+		issueLimits
 	} `json:"fields"`
 	Changelog *struct {
 		Total     int               `json:"total"`
@@ -250,9 +254,9 @@ func (is *toolIssue) statusName() string {
 
 func issuePath(key string) string { return "/rest/api/3/issue/" + url.PathEscape(key) }
 
-// readIssue reads one issue with the fields asked for, and its project.
+// readIssue reads one issue with the fields asked for, and its project. One that only some may see is not found.
 func (e *engine) readIssue(ctx context.Context, key, fields string, extra url.Values) (*toolIssue, error) {
-	q := url.Values{"fields": {fields + ",project,updated"}}
+	q := url.Values{"fields": {fields + ",project,updated," + issueLimitFields}}
 	for k, v := range extra {
 		q[k] = v
 	}
@@ -263,7 +267,7 @@ func (e *engine) readIssue(ctx context.Context, key, fields string, extra url.Va
 		}
 		return nil, err
 	}
-	if is.Key == "" {
+	if is.Key == "" || is.Fields.limited() {
 		return nil, fmt.Errorf("issue %s: %w", key, ErrNotFound)
 	}
 	return &is, nil
@@ -279,6 +283,26 @@ func (e *engine) scopedIssue(ctx context.Context, key, fields string, extra url.
 		return nil, fmt.Errorf("issue %s is in project %s, which is %w: allow it in tools.jira_projects", key, is.projectKey(), ErrOutOfScope)
 	}
 	return is, nil
+}
+
+// openParent is the key of an issue's parent, or empty when only some may see the parent or that cannot be told.
+func (e *engine) openParent(ctx context.Context, is *toolIssue) string {
+	if is.Fields.Parent == nil || is.Fields.Parent.Key == "" {
+		return ""
+	}
+	parent, err := e.readIssue(ctx, is.Fields.Parent.Key, "parent", nil)
+	if err != nil {
+		return ""
+	}
+	project := parent.projectKey()
+	if project == is.projectKey() || e.tools.projectAllowed(project) || slices.Contains(e.projects, project) {
+		return parent.Key
+	}
+	var p jiraProject
+	if err := e.c.get(ctx, e.c.jira, "/rest/api/3/project/"+url.PathEscape(project), nil, &p); err != nil || p.IsPrivate {
+		return ""
+	}
+	return parent.Key
 }
 
 func issueVersion(is *toolIssue) string { return "updated:" + is.Fields.Updated }
@@ -856,11 +880,19 @@ func (e *engine) unlinkIssues(ctx context.Context, req pluginsdk.ToolRequest) (*
 	if link.InwardIssue == nil || link.OutwardIssue == nil {
 		return nil, fmt.Errorf("issue link %s: %w", id, ErrNotFound)
 	}
-	from, err := e.scopedIssue(ctx, link.OutwardIssue.Key, "summary", nil)
+	// The person named the link, so an issue that is not there must not be named to them.
+	end := func(key string) (*toolIssue, error) {
+		is, err := e.scopedIssue(ctx, key, "summary", nil)
+		if errors.Is(err, ErrNotFound) {
+			return nil, fmt.Errorf("issue link %s: %w", id, ErrNotFound)
+		}
+		return is, err
+	}
+	from, err := end(link.OutwardIssue.Key)
 	if err != nil {
 		return nil, err
 	}
-	to, err := e.scopedIssue(ctx, link.InwardIssue.Key, "summary", nil)
+	to, err := end(link.InwardIssue.Key)
 	if err != nil {
 		return nil, err
 	}

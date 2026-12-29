@@ -26,8 +26,8 @@ const (
 	maxRestrictionFailures = 5
 )
 
-// contentPaths are the kinds of content in a space's tree that can carry restrictions, by the name a parentType has.
-var contentPaths = map[string]string{"page": "pages", "folder": "folders", "whiteboard": "whiteboards", "database": "databases"}
+// contentPaths are the kinds of content in a space that can carry restrictions, by the name a parentType has. A blog post is never a parent, but the page search finds them.
+var contentPaths = map[string]string{"page": "pages", "folder": "folders", "whiteboard": "whiteboards", "database": "databases", "blogpost": "blogposts"}
 
 // treeNode is a piece of content and what it sits under.
 type treeNode struct{ kind, id, parentKind, parentID string }
@@ -77,6 +77,15 @@ func (r *restrictions) ofPages(ctx context.Context, pages []confluencePage) (map
 		out[p.ID] = r.of(ctx, r.nodes[p.ID])
 	}
 	return out, ctx.Err()
+}
+
+// ofContent gives the access of one piece of content that has not been listed.
+func (r *restrictions) ofContent(ctx context.Context, kind, id string) access {
+	n, a := r.parentOf(ctx, treeNode{parentKind: kind, parentID: id})
+	if a != accessOpen {
+		return a
+	}
+	return r.of(ctx, n)
 }
 
 // of is the narrower of a node's own access and its parent's.

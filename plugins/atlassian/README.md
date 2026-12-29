@@ -47,7 +47,9 @@ For tools, that account needs the Jira project permissions Create issues, Add co
 
 ## What the tools may change
 
-Tools act only on issues in the Jira projects listed in `tools.jira_projects` and pages in the spaces listed in `tools.confluence_spaces`; with both empty, no tool reads or writes anything. Issue searches and page searches are confined to those projects and spaces. Every issue a tool writes carries a `marmot.task_run` issue property naming the task run, and every description, comment and draft page it writes ends with a line naming it. An issue is deleted only if the plugin created it and nothing else has happened to it since, so undoing a create stops working once someone works on the issue. Confluence tools write only drafts that have never been published: no tool publishes a page or edits a published one.
+Tools act only on issues in the Jira projects listed in `tools.jira_projects` and pages in the spaces listed in `tools.confluence_spaces`; with both empty, no tool reads or writes anything. Issue searches and page searches are confined to those projects and spaces. Every issue a tool writes carries a `marmot.task_run` issue property naming the task run, and every description, comment and draft page it writes ends with a line naming it. An issue is deleted only if the plugin created it and nothing else has happened to it since, so undoing a create stops working once someone works on the issue. Confluence tools write only drafts that have never been published and that Marmot wrote: no tool publishes a page or edits a published one.
+
+Tools and triggers leave out what discovery leaves out. A search doesn't return an issue or page only some may see, or an attachment or comment on such a page, and any other tool answers for one as if it weren't there. Comments on an issue that only a role or group may see are left out too. In a project that gives new issues a security level, Marmot can create an issue but not undo that. For each page a search finds, it makes one more request to read the page's limits and one or two for each folder or page above it.
 
 ## Limits
 

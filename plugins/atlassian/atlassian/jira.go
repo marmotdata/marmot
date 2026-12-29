@@ -71,30 +71,37 @@ type jiraIssue struct {
 		Parent   *struct {
 			Key string `json:"key"`
 		} `json:"parent"`
-		// Security is the issue's security level, in a company-managed project.
-		Security json.RawMessage `json:"security"`
-		// Restriction holds the roles an issue is restricted to, in a team-managed project.
-		Restriction json.RawMessage `json:"issuerestriction"`
+		issueLimits
 	} `json:"fields"`
 }
 
+// issueLimitFields are the fields that tell whether only some people may view an issue, for discovery, the tools and the triggers alike.
+const issueLimitFields = "security,issuerestriction"
+
+type issueLimits struct {
+	// Security is the issue's security level, in a company-managed project.
+	Security json.RawMessage `json:"security"`
+	// Restriction holds the roles an issue is restricted to, in a team-managed project.
+	Restriction json.RawMessage `json:"issuerestriction"`
+}
+
 // limited reports whether only some of the people in the project may view the issue. Jira leaves both fields out, or empty, on an issue without a limit.
-func (is *jiraIssue) limited() bool {
-	if s := string(is.Fields.Security); s != "" && s != "null" {
+func (l *issueLimits) limited() bool {
+	if s := string(l.Security); s != "" && s != "null" {
 		return true
 	}
-	if r := string(is.Fields.Restriction); r == "" || r == "null" {
+	if r := string(l.Restriction); r == "" || r == "null" {
 		return false
 	}
 	var restriction struct {
 		Roles *map[string]json.RawMessage `json:"issuerestrictions"`
 	}
-	return json.Unmarshal(is.Fields.Restriction, &restriction) != nil || restriction.Roles == nil || len(*restriction.Roles) > 0
+	return json.Unmarshal(l.Restriction, &restriction) != nil || restriction.Roles == nil || len(*restriction.Roles) > 0
 }
 
 // issueFields are the fields asked of each issue: enough for the asset,
 // and nothing more, which keeps pages large.
-const issueFields = "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent,security,issuerestriction"
+const issueFields = "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent," + issueLimitFields
 
 func (b *builder) jira(ctx context.Context) error {
 	projects, err := b.listProjects(ctx)
@@ -139,7 +146,7 @@ func (b *builder) jira(ctx context.Context) error {
 			b.result.NotRead = append(b.result.NotRead, notListed(mrn, issueType, "issues of some Jira projects"))
 		}
 		for j := range issues {
-			if issues[j].limited() {
+			if issues[j].Fields.limited() {
 				limited++
 				limitedIssues[issues[j].Key] = true
 				b.left = append(b.left, leftOut{b.config.AssetMRN(issueType, jiraProvider, b.host, p.Key, issues[j].Key), issueType, jiraProvider})

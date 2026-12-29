@@ -318,8 +318,10 @@ var (
 	ErrNotOurs = errors.New("not created by this plugin")
 	// ErrState refuses a change the target's state does not allow, such as editing a published page.
 	ErrState = errors.New("not in a state that allows this")
-	// ErrNotFound is returned for an issue, page or link Atlassian does not return.
-	ErrNotFound = errors.New("not found")
+	// ErrNotFound is returned for an issue, page or link that Atlassian does not return or that only some people may see, in the same words so that neither gives the other away.
+	ErrNotFound = errors.New("not there to be read through Marmot")
+	// errAccessUnread refuses a read when who may view what it found could not be told.
+	errAccessUnread = errors.New("could not tell who may view this content; try again later")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so Marmot can tell "plan it again" from "not allowed here" from a fault.

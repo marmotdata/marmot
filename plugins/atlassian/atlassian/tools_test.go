@@ -274,27 +274,29 @@ func TestDraftPages(t *testing.T) {
 	assert.Equal(t, toolCreateDraft, del.Undo.Tool)
 	assert.Equal(t, "draft=true", f.writesTo("DELETE", "/wiki/api/v2/pages/"+id)[0].Query)
 
+	f.pages["7004"] = &fakePage{ID: "7004", SpaceID: "1002", Title: "Marmot's own", Status: "draft", ADF: adfJSON(textToADF("Text", draftFooterPrefix+"x")), Version: 1}
 	_, err := plan(t, f, nil, request(toolCreateDraft, map[string]any{"space_key": "ENG", "title": "Runbook", "body": "x"}))
 	assert.Equal(t, codes.FailedPrecondition, code(err), "a published page already has the title")
 	_, err = plan(t, f, nil, request(toolUpdateDraft, map[string]any{"page_id": "7001", "title": "x", "body": "y"}))
 	assert.Equal(t, codes.FailedPrecondition, code(err), "a published page is never edited")
 	_, err = plan(t, f, nil, request(toolDeleteDraft, map[string]any{"page_id": "7002"}))
-	assert.Equal(t, codes.PermissionDenied, code(err), "a draft the plugin did not write")
-	_, err = plan(t, f, nil, request(toolUpdateDraft, map[string]any{"page_id": "7003", "title": "x", "body": "y"}))
+	assert.Equal(t, codes.NotFound, code(err), "a draft the plugin did not write")
+	_, err = plan(t, f, nil, request(toolUpdateDraft, map[string]any{"page_id": "7004", "title": "x", "body": "y"}))
 	assert.Equal(t, codes.PermissionDenied, code(err), "a draft outside the allowed spaces")
 	assert.Empty(t, f.writesTo("PUT", "/wiki/api/v2/pages/7001"))
 }
 
 func TestUpdateDraftIsStaleAfterAnEdit(t *testing.T) {
 	f := newToolFake(t)
-	req := request(toolUpdateDraft, map[string]any{"page_id": "7002", "title": "Draft", "body": "Mine now"})
+	id := run(t, f, request(toolCreateDraft, map[string]any{"space_key": "ENG", "title": "Notes", "body": "First"})).Undo.Params["page_id"].(string)
+	req := request(toolUpdateDraft, map[string]any{"page_id": id, "title": "Draft", "body": "Mine now"})
 	p, err := plan(t, f, nil, req)
 	require.NoError(t, err)
-	f.pages["7002"].ADF = adfJSON(textToADF("Someone kept typing", ""))
+	f.pages[id].ADF = adfJSON(textToADF("Someone kept typing", draftFooterPrefix+"x"))
 	req.Precondition = p.Precondition
 	_, err = execute(t, f, nil, req)
 	assert.Equal(t, codes.FailedPrecondition, code(err))
-	assert.Empty(t, f.writesTo("PUT", "/wiki/api/v2/pages/7002"))
+	assert.Empty(t, f.writesTo("PUT", "/wiki/api/v2/pages/"+id))
 }
 
 func TestSearchPagesIsBounded(t *testing.T) {

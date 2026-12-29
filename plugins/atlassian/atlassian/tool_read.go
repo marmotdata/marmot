@@ -5,10 +5,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+)
+
+const (
+	// maxSearchPages bounds how often a search asks for more in place of hits only some may see.
+	maxSearchPages = 5
+	// commentsWithLimited is how many comments are read when some of the newest are for a role or group only.
+	commentsWithLimited = 100
 )
 
 // read answers a read tool. Summaries, descriptions, comments, titles and excerpts are written by people, so the output is marked untrusted.
@@ -70,25 +78,45 @@ func (e *engine) getIssue(ctx context.Context, req pluginsdk.ToolRequest) (any, 
 	if f.Assignee != nil {
 		issue["assignee"], issue["assignee_account_id"] = f.Assignee.name(), f.Assignee.AccountID
 	}
-	if f.Parent != nil {
-		issue["parent"] = f.Parent.Key
+	if parent := e.openParent(ctx, is); parent != "" {
+		issue["parent"] = parent
 	}
 	comments := []map[string]any{}
 	if n > 0 {
-		var out struct {
-			Comments []struct {
-				ID      string          `json:"id"`
-				Author  *jiraUser       `json:"author"`
-				Body    json.RawMessage `json:"body"`
-				Created string          `json:"created"`
-			} `json:"comments"`
-		}
-		q := url.Values{"orderBy": {"-created"}, "maxResults": {strconv.FormatInt(n, 10)}}
-		if err := e.c.get(ctx, e.c.jira, issuePath(is.Key)+"/comment", q, &out); err != nil {
+		found, err := e.comments(ctx, is.Key, n)
+		if err != nil {
 			return nil, err
 		}
-		for i, c := range out.Comments {
-			if int64(i) == n {
+		comments = found
+	}
+	return map[string]any{"issue": issue, "comments": comments}, nil
+}
+
+// comments reads an issue's newest comments without those only a role or group may see. When there are such comments it asks once more for a longer list, so the answer holds as many as were asked for.
+func (e *engine) comments(ctx context.Context, key string, n int64) ([]map[string]any, error) {
+	comments := []map[string]any{}
+	for _, size := range []int64{n, commentsWithLimited} {
+		var out struct {
+			Comments []struct {
+				ID         string          `json:"id"`
+				Author     *jiraUser       `json:"author"`
+				Body       json.RawMessage `json:"body"`
+				Created    string          `json:"created"`
+				Visibility json.RawMessage `json:"visibility"`
+			} `json:"comments"`
+		}
+		q := url.Values{"orderBy": {"-created"}, "maxResults": {strconv.FormatInt(size, 10)}}
+		if err := e.c.get(ctx, e.c.jira, issuePath(key)+"/comment", q, &out); err != nil {
+			return nil, err
+		}
+		comments = comments[:0]
+		limited := false
+		for _, c := range out.Comments {
+			if v := string(c.Visibility); v != "" && v != "null" {
+				limited = true
+				continue
+			}
+			if int64(len(comments)) == n {
 				break
 			}
 			comments = append(comments, map[string]any{
@@ -96,8 +124,11 @@ func (e *engine) getIssue(ctx context.Context, req pluginsdk.ToolRequest) (any, 
 				"text": capText(strings.TrimSpace(adfToMarkdown(c.Body)), maxCommentRead),
 			})
 		}
+		if !limited || int64(len(comments)) == n {
+			break
+		}
 	}
-	return map[string]any{"issue": issue, "comments": comments}, nil
+	return comments, nil
 }
 
 func (e *engine) searchIssues(ctx context.Context, req pluginsdk.ToolRequest) (any, error) {
@@ -112,28 +143,40 @@ func (e *engine) searchIssues(ctx context.Context, req pluginsdk.ToolRequest) (a
 	if !ok {
 		limit = defaultIssueHits
 	}
-	q := url.Values{"jql": {jql}, "maxResults": {strconv.FormatInt(limit, 10)}, "fields": {"summary,status,issuetype,priority,assignee,updated,project"}}
-	var out struct {
-		Issues []toolIssue `json:"issues"`
-	}
-	if err := e.c.get(ctx, e.c.jira, "/rest/api/3/search/jql", q, &out); err != nil {
-		return nil, err
-	}
+	q := url.Values{"jql": {jql}, "maxResults": {strconv.FormatInt(limit, 10)}, "fields": {"summary,status,issuetype,priority,assignee,updated,project," + issueLimitFields}}
 	issues := []map[string]any{}
-	for i := range out.Issues {
-		is := &out.Issues[i]
-		// The bound is Jira's to enforce; this keeps an issue outside it out of the answer whatever Jira returns.
-		if !e.tools.projectAllowed(is.projectKey()) || int64(len(issues)) == limit {
-			continue
+	for range maxSearchPages {
+		var out struct {
+			Issues        []toolIssue `json:"issues"`
+			NextPageToken string      `json:"nextPageToken"`
 		}
-		hit := map[string]any{"key": is.Key, "summary": oneLine(is.Fields.Summary), "status": is.statusName(), "assignee": is.Fields.Assignee.name(), "updated": is.Fields.Updated, "url": e.c.site + "/browse/" + url.PathEscape(is.Key)}
-		if is.Fields.IssueType != nil {
-			hit["issue_type"] = is.Fields.IssueType.Name
+		if err := e.c.get(ctx, e.c.jira, "/rest/api/3/search/jql", q, &out); err != nil {
+			return nil, err
 		}
-		if is.Fields.Priority != nil {
-			hit["priority"] = is.Fields.Priority.Name
+		limited := false
+		for i := range out.Issues {
+			is := &out.Issues[i]
+			if is.Fields.limited() {
+				limited = true
+				continue
+			}
+			// The bound is Jira's to enforce; this keeps an issue outside it out of the answer whatever Jira returns.
+			if !e.tools.projectAllowed(is.projectKey()) || int64(len(issues)) == limit {
+				continue
+			}
+			hit := map[string]any{"key": is.Key, "summary": oneLine(is.Fields.Summary), "status": is.statusName(), "assignee": is.Fields.Assignee.name(), "updated": is.Fields.Updated, "url": e.c.site + "/browse/" + url.PathEscape(is.Key)}
+			if is.Fields.IssueType != nil {
+				hit["issue_type"] = is.Fields.IssueType.Name
+			}
+			if is.Fields.Priority != nil {
+				hit["priority"] = is.Fields.Priority.Name
+			}
+			issues = append(issues, hit)
 		}
-		issues = append(issues, hit)
+		if !limited || int64(len(issues)) == limit || out.NextPageToken == "" {
+			break
+		}
+		q.Set("nextPageToken", out.NextPageToken)
 	}
 	return map[string]any{"jql": jql, "issues": issues}, nil
 }
@@ -153,36 +196,112 @@ func (e *engine) searchPages(ctx context.Context, req pluginsdk.ToolRequest) (an
 	if !ok {
 		limit = defaultPageHits
 	}
-	q := url.Values{"cql": {cql}, "limit": {strconv.FormatInt(limit, 10)}, "excerpt": {"highlight"}, "expand": {"content.space"}}
-	var out struct {
-		Results []struct {
-			Content *struct {
-				ID     string `json:"id"`
-				Type   string `json:"type"`
-				Status string `json:"status"`
-				Space  *struct {
-					Key string `json:"key"`
-				} `json:"space"`
-			} `json:"content"`
-			Title        string `json:"title"`
-			Excerpt      string `json:"excerpt"`
-			URL          string `json:"url"`
-			LastModified string `json:"lastModified"`
-		} `json:"results"`
-	}
-	if err := e.c.get(ctx, e.c.confluence, "/wiki/rest/api/search", q, &out); err != nil {
-		return nil, err
-	}
+	q := url.Values{"cql": {cql}, "limit": {strconv.FormatInt(limit, 10)}, "excerpt": {"highlight"}, "expand": {"content.space,content.container"}}
+	limits := newRestrictions(e.c)
 	results := []map[string]any{}
-	for _, r := range out.Results {
-		if r.Content == nil || r.Content.Space == nil || !e.tools.spaceAllowed(r.Content.Space.Key) || int64(len(results)) == limit {
-			continue
+	for range maxSearchPages {
+		var out struct {
+			Results []pageHit `json:"results"`
+			Links   struct {
+				Next string `json:"next"`
+			} `json:"_links"`
 		}
-		results = append(results, map[string]any{
-			"id": r.Content.ID, "type": r.Content.Type, "status": r.Content.Status, "space": r.Content.Space.Key,
-			"title": oneLine(unhighlight.Replace(r.Title)), "url": e.pageLink(r.URL), "last_modified": r.LastModified,
-			"excerpt": capText(oneLine(unhighlight.Replace(r.Excerpt)), maxCommentRead),
+		if err := e.c.get(ctx, e.c.confluence, "/wiki/rest/api/search", q, &out); err != nil {
+			return nil, err
+		}
+		hits := slices.DeleteFunc(out.Results, func(r pageHit) bool {
+			return r.Content == nil || r.Content.Space == nil || !e.tools.spaceAllowed(r.Content.Space.Key)
 		})
+		open, err := e.openHits(ctx, limits, hits)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range open {
+			if int64(len(results)) == limit {
+				break
+			}
+			results = append(results, map[string]any{
+				"id": r.Content.ID, "type": r.Content.Type, "status": r.Content.Status, "space": r.Content.Space.Key,
+				"title": oneLine(unhighlight.Replace(r.Title)), "url": e.pageLink(r.URL), "last_modified": r.LastModified,
+				"excerpt": capText(oneLine(unhighlight.Replace(r.Excerpt)), maxCommentRead),
+			})
+		}
+		next := nextCursor(out.Links.Next)
+		if len(open) == len(hits) || int64(len(results)) == limit || next == "" {
+			break
+		}
+		q.Set("cursor", next)
 	}
 	return map[string]any{"cql": cql, "results": results}, nil
+}
+
+type contentRef struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+}
+
+type pageHit struct {
+	Content *struct {
+		contentRef
+		Status string `json:"status"`
+		Space  *struct {
+			Key string `json:"key"`
+		} `json:"space"`
+		// Container is the page or blog post an attachment or comment is on. For a page it is the space, whose ID is a number.
+		Container json.RawMessage `json:"container"`
+	} `json:"content"`
+	Title        string `json:"title"`
+	Excerpt      string `json:"excerpt"`
+	URL          string `json:"url"`
+	LastModified string `json:"lastModified"`
+}
+
+// holder is the content whose restrictions hold for a hit: itself, or what an attachment or comment is on.
+func (r *pageHit) holder() contentRef {
+	if r.Content.Type != "attachment" && r.Content.Type != "comment" {
+		return r.Content.contentRef
+	}
+	var on contentRef
+	if err := json.Unmarshal(r.Content.Container, &on); err != nil {
+		return contentRef{}
+	}
+	return on
+}
+
+// openHits keeps the hits everyone in their space may view, by the same check as discovery. It fails when that could not be told of one of them, as leaving it out would look like an answer.
+func (e *engine) openHits(ctx context.Context, limits *restrictions, hits []pageHit) ([]pageHit, error) {
+	var ids []string
+	for i := range hits {
+		if h := hits[i].holder(); h.Type == "page" && !slices.Contains(ids, h.ID) {
+			ids = append(ids, h.ID)
+		}
+	}
+	who := map[string]access{}
+	if len(ids) > 0 {
+		var listed cursorPage[confluencePage]
+		if err := e.c.get(ctx, e.c.confluence, "/wiki/api/v2/pages", url.Values{"id": {strings.Join(ids, ",")}, "limit": {strconv.Itoa(pagePageSize)}}, &listed); err != nil {
+			return nil, err
+		}
+		var err error
+		if who, err = limits.ofPages(ctx, listed.Results); err != nil {
+			return nil, err
+		}
+	}
+	var open []pageHit
+	for _, r := range hits {
+		h := r.holder()
+		a, ok := who[h.ID]
+		if !ok && h.Type != "page" {
+			a = limits.ofContent(ctx, h.Type, h.ID)
+		} else if !ok {
+			a = accessLimited
+		}
+		switch a {
+		case accessOpen:
+			open = append(open, r)
+		case accessUnread:
+			return nil, errAccessUnread
+		}
+	}
+	return open, nil
 }
