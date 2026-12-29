@@ -41,6 +41,8 @@ type discovery struct {
 	left []leftOut
 	// openInside holds the MRNs of the folders in one that is left out which the pipeline names, so they are read by themselves.
 	openInside []string
+	// unplaced holds the MRNs of the shared folders found while Dropbox listed no shared folder at all.
+	unplaced []string
 	// seen holds the IDs of the folders and files already catalogued, so overlapping folders are read once.
 	seen      map[string]bool
 	items     int
@@ -258,7 +260,7 @@ func (d *discovery) leavesOut(e *entry) bool {
 
 // withoutRestricted drops the folders that are left out and everything in them from a listing that has parents before children.
 func (d *discovery) withoutRestricted(entries []entry, root string) []entry {
-	closed := map[string]bool{}
+	closed, unread := map[string]bool{}, map[string]bool{}
 	return slices.DeleteFunc(entries, func(e entry) bool {
 		if e.PathLower == "" || e.PathLower == root {
 			return false
@@ -272,6 +274,16 @@ func (d *discovery) withoutRestricted(entries []entry, root string) []entry {
 		if named := d.namedAbove(e.PathLower, root); named != "" {
 			if named == e.PathLower && e.Tag == "folder" && fileIDPattern.MatchString(e.ID) {
 				d.openInside = append(d.openInside, d.mrnOf("folder", e.ID))
+			}
+			return true
+		}
+		// An empty list of shared folders doesn't tell which are closed.
+		if unread[path.Dir(e.PathLower)] || e.Tag == "folder" && len(d.shared) == 0 && !e.closed() && !closed[path.Dir(e.PathLower)] {
+			if e.Tag == "folder" {
+				unread[e.PathLower] = true
+				if fileIDPattern.MatchString(e.ID) {
+					d.unplaced = append(d.unplaced, d.mrnOf("folder", e.ID))
+				}
 			}
 			return true
 		}

@@ -252,6 +252,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			}
 		}
 	}
+	for _, mrn := range d.unplaced {
+		result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: mrn, Reason: "Dropbox listed no shared folder at all, so who may see some of the folders is not known. The account may have lost its access to its shared folders."})
+	}
 	letGo(ctx, result, d.left)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Dropbox discovery completed")
 	return result, nil
