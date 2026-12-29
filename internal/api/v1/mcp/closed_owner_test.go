@@ -18,6 +18,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/marmotdata/marmot/internal/core/team"
@@ -37,14 +38,15 @@ func (quietRecorder) WrapDBQuery(_ context.Context, _ string, fn func() error) e
 func (quietRecorder) RecordCustomMetrics(context.Context, []metrics.Metric) error     { return nil }
 
 // asked calls the tools a model is offered over the catalogue in db.
-func asked(t *testing.T, db *pgxpool.Pool) func(tool string, args map[string]any) string {
+func asked(t *testing.T, db *pgxpool.Pool, more ...string) func(tool string, args map[string]any) string {
 	t.Helper()
 	assets := asset.NewService(asset.NewPostgresRepository(db, quietRecorder{}))
+	entries, pages, teams := knowledge.NewService(knowledge.NewPostgresRepository(db)), docs.NewService(docs.NewPostgresRepository(db)), team.NewService(team.NewPostgresRepository(db))
 	server := mcp.NewServer(assets, glossary.NewService(glossary.NewPostgresRepository(db, quietRecorder{})), user.NewService(user.NewPostgresRepository(db)),
-		&teamServiceAdapter{teamService: team.NewService(team.NewPostgresRepository(db))}, dataproduct.NewService(dataproduct.NewPostgresRepository(db, quietRecorder{})),
+		&teamServiceAdapter{teamService: teams}, dataproduct.NewService(dataproduct.NewPostgresRepository(db, quietRecorder{})),
 		lineage.NewService(lineage.NewPostgresRepository(db), assets), search.NewService(search.NewPostgresRepository(db, quietRecorder{})), nil, &config.Config{}, nil,
-		knowledge.NewService(knowledge.NewPostgresRepository(db)), docs.NewService(docs.NewPostgresRepository(db)))
-	reader := auth.NewServiceAccountPrincipal("sa-1", "reader", []string{"agent"}, []string{"assets:view", "glossary:view", "teams:view", "users:view", "knowledge:view"})
+		entries, pages).WithNotes(notes.New(assets, entries, pages, teams))
+	reader := auth.NewServiceAccountPrincipal("sa-1", "reader", []string{"agent"}, append([]string{"assets:view", "glossary:view", "teams:view", "users:view", "knowledge:view"}, more...))
 	here, there := mcpsdk.NewInMemoryTransports()
 	_, err := server.CreateMCPServer(t.Context(), reader, "").Connect(t.Context(), there, nil)
 	require.NoError(t, err)

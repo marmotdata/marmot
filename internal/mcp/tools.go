@@ -1375,21 +1375,26 @@ func (tc *ToolContext) termPath(ctx context.Context, id string) string {
 	return strings.Join(names, " > ")
 }
 
+// termOwners names who can be asked about a term.
+func termOwners(term *glossary.GlossaryTerm) string {
+	owners := ownership.ToAsk(term.Owners, func(o glossary.Owner) bool { return o.Closed })
+	if len(owners) == 0 {
+		return "none to ask"
+	}
+	names := make([]string, len(owners))
+	for i, o := range owners {
+		names[i] = fmt.Sprintf("%s (%s)", oneLine(o.Name), o.Type)
+	}
+	return strings.Join(names, ", ")
+}
+
 // writeTermHead writes what a term is, who can be asked about it and when it last changed.
 func (tc *ToolContext) writeTermHead(b *strings.Builder, term *glossary.GlossaryTerm) {
 	fmt.Fprintf(b, "# %s (glossary term)\nid: %s", oneLine(term.Name), term.ID)
 	if u := termURL(tc.rootURL, term.ID); u != "" {
 		fmt.Fprintf(b, "\nurl: %s", u)
 	}
-	if owners := ownership.ToAsk(term.Owners, func(o glossary.Owner) bool { return o.Closed }); len(owners) > 0 {
-		names := make([]string, len(owners))
-		for i, o := range owners {
-			names[i] = fmt.Sprintf("%s (%s)", oneLine(o.Name), o.Type)
-		}
-		b.WriteString("\nOwners: " + strings.Join(names, ", "))
-	} else {
-		b.WriteString("\nOwners: none to ask")
-	}
+	b.WriteString("\nOwners: " + termOwners(term))
 	if u := updatedText(term.UpdatedAt); u != "" {
 		b.WriteString("\nUpdated: " + u)
 	}

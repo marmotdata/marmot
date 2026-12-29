@@ -1144,7 +1144,9 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
       FROM search_results
       ORDER BY
           CASE WHEN name_similarity > 0.8 THEN name_similarity * 2
-          ELSE search_rank END DESC
+          ELSE search_rank END DESC,
+          -- Any name that has the word asked for in it comes this far, so the ones that are exactly it go first
+          lower(name) = lower($1) DESC
       LIMIT $%d OFFSET $%d
   `
 	params = append(params, filter.Limit, filter.Offset)

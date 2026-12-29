@@ -60,3 +60,66 @@ func TestEveryMeaningOfANameIsTold(t *testing.T) {
 	assert.Contains(t, both("W%")[0], "Only this.")
 	assert.Contains(t, both("Nothing like it")[0], "not_found")
 }
+
+func TestAWriteByNameAsksWhichOfSeveralIsMeant(t *testing.T) {
+	db := pgtest.TempDB(t)
+	_, err := db.Exec(t.Context(), `
+		INSERT INTO users (username, name) VALUES ('ana', 'Ana'), ('billing', 'Bill Ing');
+		INSERT INTO teams (name, description, tags) VALUES ('Sales team', '', '{}'), ('billing', '', '{}');
+		INSERT INTO glossary_terms (id, name, definition) VALUES ('00000000-0000-0000-0000-0000000000a0', 'Sales', 'd'), ('00000000-0000-0000-0000-0000000000b0', 'Only one', 'd');
+		INSERT INTO glossary_terms (id, name, definition, parent_term_id, created_at) VALUES
+			('00000000-0000-0000-0000-0000000000a1', 'Order', 'A sale.', '00000000-0000-0000-0000-0000000000a0', '2026-01-01'),
+			('00000000-0000-0000-0000-0000000000a2', 'order', 'A work order.', NULL, '2026-01-02');
+		INSERT INTO glossary_term_owners (glossary_term_id, team_id) SELECT '00000000-0000-0000-0000-0000000000a1', id FROM teams WHERE name = 'Sales team';
+		INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('t', 'lines', 'mrn://asset/table/pg/lines', 'Table', '{PostgreSQL}', 't');
+		INSERT INTO assets (id, name, mrn, type, providers, created_by) SELECT 'n' || i, 'orders archive ' || i, 'mrn://asset/table/pg/archive' || i, 'Table', '{PostgreSQL}', 't' FROM generate_series(1, 30) i;
+		INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('o1', 'orders', 'mrn://asset/table/pg/orders', 'Table', '{PostgreSQL}', 't'), ('o2', 'orders', 'mrn://asset/table/mysql/orders', 'Table', '{MySQL}', 't')`)
+	require.NoError(t, err)
+	ask := asked(t, db, "assets:manage", "glossary:manage")
+	const sale, work = "00000000-0000-0000-0000-0000000000a1", "00000000-0000-0000-0000-0000000000a2"
+	update := func(args map[string]any) string { return ask("update_entity", args) }
+
+	for what, args := range map[string]map[string]any{
+		"a definition by name":  {"id": "Order", "definition": "New"},
+		"a definition by term:": {"id": "term:ORDER", "definition": "New"},
+		"a link":                {"id": "mrn://asset/table/pg/lines", "add_terms": []string{"Order"}},
+	} {
+		text := update(args)
+		assert.NotContains(t, text, "Preview", what)
+		assert.Contains(t, text, `Error (ambiguous): 2 glossary terms are called "Order". Nothing was changed. Ask which is meant, then give its id:`, what)
+		assert.Contains(t, text, "- "+sale+", under Sales. Owners: Sales team (team)", what)
+		assert.Contains(t, text, "- "+work+", at the top. Owners: none to ask", what)
+	}
+	assert.Contains(t, update(map[string]any{"id": "term:" + work, "definition": "New"}), "Preview")
+	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_terms": []string{sale}}), "link term Order")
+	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_terms": []string{"only one"}}), "link term Only one")
+
+	// A term of the same name made after the preview is not taken for the one approved, nor does it let the approved one through
+	approved := map[string]any{"id": "Only one", "definition": "New"}
+	approved["preview_id"] = regexp.MustCompile(`preview_id "([^"]+)"`).FindStringSubmatch(update(approved))[1]
+	_, err = db.Exec(t.Context(), `INSERT INTO glossary_terms (name, definition) VALUES ('Only one', 'Another')`)
+	require.NoError(t, err)
+	assert.Contains(t, update(approved), "Error (ambiguous)")
+
+	// Only one of them is on the asset, so what to take off is plain
+	_, err = db.Exec(t.Context(), `INSERT INTO asset_terms (asset_id, glossary_term_id, source) VALUES ('t', $1, 'user')`, work)
+	require.NoError(t, err)
+	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "remove_terms": []string{"Order"}}), "unlink term order")
+	_, err = db.Exec(t.Context(), `INSERT INTO asset_terms (asset_id, glossary_term_id, source) VALUES ('t', $1, 'user')`, sale)
+	require.NoError(t, err)
+	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "remove_terms": []string{"Order"}}), "Error (ambiguous)")
+
+	for _, tool := range []string{"update_entity", "manage_tags"} {
+		text := ask(tool, map[string]any{"id": "orders", "add_tags": []string{"gold"}})
+		assert.Contains(t, text, "Error (ambiguous)", "%s took one of two assets called orders", tool)
+		assert.Contains(t, text, "mrn://asset/table/mysql/orders")
+		assert.Contains(t, text, "mrn://asset/table/pg/orders")
+	}
+
+	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_owners": []string{"billing"}}), `Error (ambiguous): Both a team and a person are called "billing". Ask which is meant, then give team:billing or user:billing.`)
+	assert.Contains(t, update(map[string]any{"id": "mrn://asset/table/pg/lines", "add_owners": []string{"user:billing"}}), "add owner Bill Ing (user)")
+
+	var definitions, tagged int
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM glossary_terms WHERE definition = 'New' OR user_definition = 'New'), (SELECT count(*) FROM assets WHERE cardinality(tags) > 0)`).Scan(&definitions, &tagged))
+	assert.Zero(t, definitions+tagged)
+}
