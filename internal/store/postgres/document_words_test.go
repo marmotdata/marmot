@@ -41,6 +41,13 @@ func TestDocumentWordsFollowWhatIsStored(t *testing.T) {
 	do(`UPDATE assets SET name = 'Payment fails' WHERE id = 'i7'`)
 	assert.Equal(t, []string{"i7 github"}, found("payment & coupon"))
 
+	do(`UPDATE assets SET description = 'Card charged twice' WHERE id = 'i7'`)
+	assert.Equal(t, []string{"i7 github"}, found("charged & payment & coupon"))
+	do(`UPDATE assets SET name = 'shop/checkout_api#412' WHERE id = 'i7'`)
+	assert.Equal(t, []string{"i7 github"}, found("checkout & 412 & coupon"), "a name is there in its parts")
+	do(`UPDATE assets SET description = NULL WHERE id = 'i7'`)
+	assert.Empty(t, found("charged"))
+
 	do(`INSERT INTO documentation (mrn, source, content) VALUES ($1, 'by hand', 'Ask finance first')`, mrn)
 	assert.Equal(t, []string{"i7 ,github"}, found("finance & coupon"))
 	do(`DELETE FROM documentation WHERE source = 'by hand'`)

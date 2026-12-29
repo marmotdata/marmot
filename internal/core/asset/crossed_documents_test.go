@@ -15,12 +15,16 @@ import (
 func TestADocumentIsSavedWhileItsAssetIsRenamedOrMerged(t *testing.T) {
 	t.Parallel()
 	const kept, dup = "mrn://asset/issue/github/kept", "mrn://asset/issue/github/dup"
-	for name, change := range map[string]func(context.Context, *PostgresRepository) error{
-		"renamed": func(ctx context.Context, r *PostgresRepository) error {
+	for name, tc := range map[string]struct {
+		source string
+		change func(context.Context, *PostgresRepository) error
+	}{
+		"renamed": {"kept", func(ctx context.Context, r *PostgresRepository) error {
 			return r.MoveMRN(ctx, "kept", kept+"-2", "renamed")
-		},
-		"merged":   func(ctx context.Context, r *PostgresRepository) error { return r.MergeAssets(ctx, "kept", "dup") },
-		"the heir": func(ctx context.Context, r *PostgresRepository) error { return r.MergeAssets(ctx, "dup", "kept") },
+		}},
+		"merged":                           {"kept", func(ctx context.Context, r *PostgresRepository) error { return r.MergeAssets(ctx, "kept", "dup") }},
+		"the heir":                         {"kept", func(ctx context.Context, r *PostgresRepository) error { return r.MergeAssets(ctx, "dup", "kept") }},
+		"the heir, from a source it lacks": {"dup", func(ctx context.Context, r *PostgresRepository) error { return r.MergeAssets(ctx, "dup", "kept") }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -28,7 +32,7 @@ func TestADocumentIsSavedWhileItsAssetIsRenamedOrMerged(t *testing.T) {
 			for id, mrn := range map[string]string{"kept": kept, "dup": dup} {
 				_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, tags, metadata, schema, created_by, user_description) VALUES ($1::text, $1::text, $2, 'Issue', '{GitHub}', '{}', '{}', '{}', 'test', 'About ' || $1::text)`, id, mrn)
 				require.NoError(t, err)
-				_, err = db.Exec(t.Context(), `INSERT INTO documentation (mrn, source, content) VALUES ($1, 'run:nightly/github|github', 'one')`, mrn)
+				_, err = db.Exec(t.Context(), `INSERT INTO documentation (mrn, source, content) VALUES ($1, $2, 'one')`, mrn, id)
 				require.NoError(t, err)
 			}
 			waiting := func(n int) {
@@ -45,10 +49,10 @@ func TestADocumentIsSavedWhileItsAssetIsRenamedOrMerged(t *testing.T) {
 			require.NoError(t, err)
 
 			changed, saved := make(chan error, 1), make(chan error, 1)
-			go func() { changed <- change(context.Background(), NewPostgresRepository(db, quietRecorder{})) }()
+			go func() { changed <- tc.change(context.Background(), NewPostgresRepository(db, quietRecorder{})) }()
 			waiting(1)
 			go func() {
-				_, err := db.Exec(context.Background(), `INSERT INTO documentation (mrn, source, content) VALUES ($1, 'run:nightly/github|github', 'two') ON CONFLICT (mrn, source) DO UPDATE SET content = EXCLUDED.content`, kept)
+				_, err := db.Exec(context.Background(), `INSERT INTO documentation (mrn, source, content) VALUES ($1, $2, 'two') ON CONFLICT (mrn, source) DO UPDATE SET content = EXCLUDED.content`, kept, tc.source)
 				saved <- err
 			}()
 			waiting(2)

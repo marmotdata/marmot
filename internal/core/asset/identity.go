@@ -424,8 +424,14 @@ func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID 
 		}
 	}
 	// Saving a document locks it and then its asset in the search index, so the documents are locked before an asset changes there.
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM documentation WHERE mrn IN (SELECT mrn FROM assets WHERE id IN ($1, $2)) ORDER BY id FOR UPDATE`, loserID, winnerID); err != nil {
-		return fmt.Errorf("locking the documents: %w", err)
+	for _, lock := range []string{
+		// New documents have no row to lock yet
+		`SELECT pg_advisory_xact_lock(document_lock(mrn)) FROM (SELECT mrn FROM assets WHERE id IN ($1, $2) ORDER BY mrn OFFSET 0) merged`,
+		`SELECT 1 FROM documentation WHERE mrn IN (SELECT mrn FROM assets WHERE id IN ($1, $2)) ORDER BY id FOR UPDATE`,
+	} {
+		if _, err := tx.Exec(ctx, lock, loserID, winnerID); err != nil {
+			return fmt.Errorf("locking the documents: %w", err)
+		}
 	}
 	for _, move := range moveWritten {
 		if _, err := tx.Exec(ctx, move, loserID, winnerID); err != nil {

@@ -21,7 +21,7 @@ CREATE INDEX IF NOT EXISTS idx_document_words ON document_words USING gin (words
 CREATE OR REPLACE FUNCTION document_plugin(source TEXT) RETURNS TEXT
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT CASE WHEN source LIKE 'run:%' THEN COALESCE(lower(substring(source FROM '^run:[^|]*/([^/|]+)\|[^|]*$')), '?') ELSE '' END $$;
 
--- The row of the search index is locked before the documents are read, so that of two saves at once the later one reads what the earlier wrote. The name goes in too, as a search often holds a word of the title and one of the text. Postgres holds no more than 1 MB of words for one row, and saving a document must not fail for that: what no longer fits is left out.
+-- The row of the search index is locked before the documents are read, so that of two saves at once the later one reads what the earlier wrote. The name and the description go in too, as a search often holds a word of the title and one of the text, and an issue has its title for a description. The name is there once more in its parts, as shop/checkout-api#412 is one word to Postgres. Postgres holds no more than 1 MB of words for one row, and saving a document must not fail for that: what no longer fits is left out.
 CREATE OR REPLACE FUNCTION document_words_keep(for_id TEXT) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -30,11 +30,11 @@ DECLARE
     held    tsvector;
     writers text[] := '{}';
 BEGIN
-    SELECT name, mrn INTO result FROM search_index WHERE type = 'asset' AND entity_id = for_id FOR NO KEY UPDATE;
+    SELECT name, mrn, description INTO result FROM search_index WHERE type = 'asset' AND entity_id = for_id FOR NO KEY UPDATE;
     IF NOT FOUND THEN
         RETURN;
     END IF;
-    held := setweight(to_tsvector('english', result.name), 'A');
+    held := setweight(to_tsvector('english', concat_ws(' ', result.name, translate(result.name, '/#._', '    '), left(result.description, 100000))), 'A');
     FOR doc IN SELECT left(d.content, 200000) AS content, document_plugin(d.source) AS plugin FROM documentation d WHERE d.mrn = result.mrn ORDER BY d.source LOOP
         writers := writers || doc.plugin;
         BEGIN
@@ -65,7 +65,7 @@ BEGIN
 END
 $$;
 
--- An asset can get its documents before it is in the search index, and a new name or MRN after
+-- An asset can get its documents before it is in the search index, and a new name, description or MRN after
 CREATE OR REPLACE FUNCTION document_words_on_index() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -76,6 +76,21 @@ BEGIN
 END
 $$;
 
+-- A merge moves the documents of one asset to another. One that is new there has no row yet that the merge could wait for, so it waits for this lock, which many may hold at once and a merge takes alone.
+CREATE OR REPLACE FUNCTION document_lock(for_mrn TEXT) RETURNS bigint
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT hashtextextended('document ' || for_mrn, 0) $$;
+
+CREATE OR REPLACE FUNCTION document_waits_for_merge() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM pg_advisory_xact_lock_shared(document_lock(NEW.mrn));
+    RETURN NEW;
+END
+$$;
+
+-- Triggers run by name, and this one needs the MRN that documentation_canonical_mrn leaves
+CREATE OR REPLACE TRIGGER documentation_waits_for_merge BEFORE INSERT ON documentation
+    FOR EACH ROW EXECUTE FUNCTION document_waits_for_merge();
 CREATE OR REPLACE TRIGGER document_words_insert AFTER INSERT OR DELETE ON documentation
     FOR EACH ROW EXECUTE FUNCTION document_words_on_document();
 CREATE OR REPLACE TRIGGER document_words_update AFTER UPDATE ON documentation
@@ -84,7 +99,7 @@ CREATE OR REPLACE TRIGGER document_words_update AFTER UPDATE ON documentation
 CREATE OR REPLACE TRIGGER document_words_index_insert AFTER INSERT ON search_index
     FOR EACH ROW WHEN (NEW.type = 'asset') EXECUTE FUNCTION document_words_on_index();
 CREATE OR REPLACE TRIGGER document_words_index_update AFTER UPDATE ON search_index
-    FOR EACH ROW WHEN (NEW.type = 'asset' AND (OLD.name, OLD.mrn) IS DISTINCT FROM (NEW.name, NEW.mrn))
+    FOR EACH ROW WHEN (NEW.type = 'asset' AND (OLD.name, OLD.mrn, OLD.description) IS DISTINCT FROM (NEW.name, NEW.mrn, NEW.description))
     EXECUTE FUNCTION document_words_on_index();
 
 -- Until the documents that are stored already are filled in, a search says that it did not look at all of them
@@ -98,6 +113,9 @@ DROP TRIGGER IF EXISTS document_words_index_update ON search_index;
 DROP TRIGGER IF EXISTS document_words_index_insert ON search_index;
 DROP TRIGGER IF EXISTS document_words_update ON documentation;
 DROP TRIGGER IF EXISTS document_words_insert ON documentation;
+DROP TRIGGER IF EXISTS documentation_waits_for_merge ON documentation;
+DROP FUNCTION IF EXISTS document_waits_for_merge();
+DROP FUNCTION IF EXISTS document_lock(TEXT);
 DROP FUNCTION IF EXISTS document_words_on_index();
 DROP FUNCTION IF EXISTS document_words_on_document();
 DROP FUNCTION IF EXISTS document_words_keep(TEXT);
