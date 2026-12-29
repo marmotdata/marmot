@@ -3,6 +3,7 @@ package runs
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -57,7 +58,6 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 		// The baseline is the same person's from before this zone. With nothing found, nothing tells that this run reads the same system, and theirs stays with them anyway.
 		return kept, false, nil
 	}
-	nothing := noAssets && noOther
 	found, created, closed := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	sent := map[string]bool{}
 	for _, a := range response.Assets {
@@ -67,9 +67,13 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 		found[a.MRN] = true
 		sent[a.MRN] = a.Status != StatusFailed
 		created[a.MRN] = a.Status == StatusCreated
-		// One the run named only to add to, and that no other source has, was not found empty: it goes with what it held.
-		closed[a.MRN] = a.Status == StatusSkipped
+		// One the run named as closed was not found empty: it goes with what it held.
+		if a.isClosed() {
+			closed[a.MRN] = true
+		}
 	}
+	// A run that names what is closed could read the source.
+	nothing := noAssets && noOther && len(closed) == 0
 	inBaseline := func(m string) bool { cp := assetBaseline[m]; return cp != nil && cp.Operation != StatusDeleted }
 	var missing []string
 	for m := range assetBaseline {
@@ -137,9 +141,10 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 
 	var emptied []string
 	if noAssets {
-		// Below one that was deleted here nothing is kept, unless something else still holds it.
+		// Below one that was deleted here or is closed nothing is kept, unless something else still holds it.
 		cleared := map[string]bool{}
-		for _, m := range below(children, slices.DeleteFunc(slices.Clone(missing), func(m string) bool { return !deleted(m) })) {
+		gone := slices.DeleteFunc(slices.Clone(missing), func(m string) bool { return !deleted(m) })
+		for _, m := range below(children, slices.AppendSeq(gone, maps.Keys(closed))) {
 			cleared[m] = true
 		}
 		keep(slices.DeleteFunc(slices.Clone(missing), func(m string) bool { return cleared[m] }))

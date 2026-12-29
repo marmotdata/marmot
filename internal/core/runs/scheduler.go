@@ -1001,14 +1001,14 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		log.Debug().Int("run_history_stored", runHistoryStored).Msg("Processed run history")
 	}
 
-	warnings, foundNothing := WithNothing(response.Warnings, nothing, leftOut > 0 && len(result.Assets) == 0)
+	warnings, foundNothing := WithNothing(response.Warnings, nothing, leftOut > 0 && len(plugin.Catalogued(result)) == 0)
 	summary := &plugin.RunSummary{
 		AssetsCreated:      assetsCreated,
 		AssetsUpdated:      assetsUpdated,
 		AssetsDeleted:      len(response.StaleEntitiesRemoved),
 		LineageCreated:     lineageCreated,
 		DocumentationAdded: docsAdded,
-		TotalEntities:      len(result.Assets) + len(result.Lineage) + len(result.Documentation),
+		TotalEntities:      len(plugin.Catalogued(result)) + len(result.Lineage) + len(result.Documentation),
 		Warnings:           warnings,
 		FoundNothing:       foundNothing,
 	}

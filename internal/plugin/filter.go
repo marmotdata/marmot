@@ -1,11 +1,23 @@
 package plugin
 
 import (
+	"slices"
+
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdocs"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
+
+// IsClosed reports whether a run sent an asset by its MRN alone, only to add to it: the plugin leaves it out, so what the pipeline said of it before leaves the catalog.
+func IsClosed(a asset.Asset) bool {
+	return a.AttachOnly && (a.Name == nil || *a.Name == "")
+}
+
+// Catalogued lists the assets of a result without those it only names as closed.
+func Catalogued(result *DiscoveryResult) []asset.Asset {
+	return slices.DeleteFunc(slices.Clone(result.Assets), IsClosed)
+}
 
 // FilterDiscoveryResult filters a DiscoveryResult based on the Filter in the config.
 // It filters assets by name, then removes lineage, documentation, statistics, and
@@ -33,7 +45,8 @@ func FilterDiscoveryResult(result *DiscoveryResult, rawConfig RawPluginConfig) i
 		if a.Name != nil {
 			name = *a.Name
 		}
-		if pluginsdk.ShouldIncludeResource(name, filter) {
+		// One that is closed has no name to judge it by.
+		if IsClosed(a) || pluginsdk.ShouldIncludeResource(name, filter) {
 			filteredAssets = append(filteredAssets, a)
 			if a.MRN != nil {
 				includedMRNs[*a.MRN] = struct{}{}

@@ -25,7 +25,8 @@ func FoundNothing(meta pluginsdk.Meta, config RawPluginConfig, result *Discovery
 	if result == nil || len(result.NotRead) > 0 {
 		return ""
 	}
-	if len(result.Assets) == 0 {
+	assets := Catalogued(result)
+	if len(assets) == 0 {
 		switch {
 		case leftOut > 0:
 			return fmt.Sprintf("The pipeline's filter leaves out every asset Marmot found (%d): check its patterns.", leftOut)
@@ -38,19 +39,19 @@ func FoundNothing(meta pluginsdk.Meta, config RawPluginConfig, result *Discovery
 		}
 		return "Marmot found nothing to catalog: check that the pipeline points at the right place and that its login may list what is there, unless the source is empty."
 	}
-	outer := slices.IndexFunc(result.Assets, func(a asset.Asset) bool { return isOneOf(outerTypes, a.Type) })
-	other := slices.ContainsFunc(result.Assets, func(a asset.Asset) bool { return !isOneOf(outerTypes, a.Type) && !isOneOf(innerTypes, a.Type) })
+	outer := slices.IndexFunc(assets, func(a asset.Asset) bool { return isOneOf(outerTypes, a.Type) })
+	other := slices.ContainsFunc(assets, func(a asset.Asset) bool { return !isOneOf(outerTypes, a.Type) && !isOneOf(innerTypes, a.Type) })
 	if outer < 0 || other || !findsTables(meta) || switchedOff(meta, config) {
 		return ""
 	}
-	first := result.Assets[outer]
+	first := assets[outer]
 	what, them := "a "+strings.ToLower(first.Type), "it is"
 	if first.Name != nil {
 		if name := shortName(*first.Name); name != "" {
 			what = "the " + strings.ToLower(first.Type) + " " + name
 		}
 	}
-	if more := len(result.Assets) - 1; more > 0 {
+	if more := len(assets) - 1; more > 0 {
 		what, them = fmt.Sprintf("%s and %d more like it", what, more), "they are"
 	}
 	if leftOut > 0 {

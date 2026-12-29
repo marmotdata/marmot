@@ -2,6 +2,7 @@ package runs
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -663,4 +664,121 @@ func TestWhatWasInAnAssetTheRunSentWasRead(t *testing.T) {
 	assert.Equal(t, []string{doc}, r.StaleEntitiesRemoved)
 	assert.True(t, e.has(t, other))
 	assert.True(t, e.has(t, kept))
+}
+
+// closedAsset is how a run names something it leaves out because it is closed now.
+func closedAsset(kind, m string) CreateAssetInput {
+	return CreateAssetInput{MRN: &m, Type: kind, Providers: []string{"Proxmox"}, AttachOnly: true}
+}
+
+// Two pipelines read the same source, so each lets go of its own share. What another source describes stays.
+func TestWhatARunNamesAsClosedGoesThoughAnotherPipelineHasIt(t *testing.T) {
+	t.Parallel()
+	e := newNotReadEnv(t)
+	run := func(pipeline string, h harvest) *ProcessAssetsResponse {
+		e.pipeline = pipeline
+		return e.harvest(t, h)
+	}
+	run("lab", homelab())
+	run("lab two", homelab())
+	run("inventory", harvest{assets: []CreateAssetInput{lab("disk", "101-0")}})
+	after := harvest{assets: append(pve1Only().assets, lab("node", "pve2"), closedAsset("vm", vm101)), edges: pve1Only().edges}
+	for _, pipeline := range []string{"lab", "lab two"} {
+		r := run(pipeline, after)
+		assert.NotEmpty(t, slices.Concat(r.StaleEntitiesRemoved, r.StaleContributionsWithdrawn), pipeline)
+	}
+	assert.False(t, e.has(t, vm101))
+	assert.True(t, e.has(t, disk), "the inventory describes the disk itself")
+	assert.True(t, e.has(t, vm20))
+
+	// A narrower pipeline that never had it names it too, and does not become one of its sources.
+	run("lab", homelab())
+	run("lab narrow", pve1Only())
+	narrow := pve1Only()
+	narrow.assets = append(narrow.assets, closedAsset("node", pve2))
+	for range 2 {
+		r := run("lab narrow", narrow)
+		assert.Empty(t, r.Warnings)
+		assert.Empty(t, slices.Concat(r.StaleEntitiesRemoved, r.StaleContributionsWithdrawn))
+	}
+	contribs, err := e.assets.Contributions(t.Context(), e.byMRN(t, pve2).ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, contribs)
+	for _, c := range contribs {
+		assert.NotContains(t, c.Writer, "narrow")
+	}
+	assert.True(t, e.has(t, vm101))
+}
+
+// What is open in something closed is named as unread, and stays with what is in it.
+func TestWhatIsUnreadInSomethingClosedStays(t *testing.T) {
+	t.Parallel()
+	e := newNotReadEnv(t)
+	h := homelab()
+	h.assets, h.edges = append(h.assets, lab("vm", "102")), append(h.edges, edge("CONTAINS", pve2, labMRN("vm", "102")))
+	e.harvest(t, h)
+	after := pve1Only()
+	after.assets = append(after.assets, closedAsset("node", pve2))
+	r := e.harvest(t, after, NotReadInput{Under: vm101, Reason: "The limit was reached."})
+	assert.ElementsMatch(t, []string{pve2, labMRN("vm", "102")}, r.StaleEntitiesRemoved)
+	assert.True(t, e.has(t, vm101))
+	assert.True(t, e.has(t, disk))
+}
+
+// When everything is closed at once a run names it all and sends nothing else. An empty run, as a login that lost its rights gives, still removes nothing.
+func TestWhenEverythingIsClosedAtOnce(t *testing.T) {
+	t.Parallel()
+	all := []string{pve1, pve2, vm20, vm101, nas, disk}
+	for name, full := range map[string]bool{"read in full": true, "not known to be": false} {
+		t.Run(name, func(t *testing.T) {
+			e := newNotReadEnv(t)
+			process := func(assets ...CreateAssetInput) *ProcessAssetsResponse {
+				ctx := t.Context()
+				if full {
+					ctx = ReadInFull(ctx)
+				}
+				run, err := e.service.StartRunAs(ctx, e.pipeline, "proxmox", "tester", e.owner, plugin.RawPluginConfig{})
+				require.NoError(t, err)
+				r, err := e.service.ProcessEntities(ctx, run.RunID, assets, nil, nil, nil, nil, e.pipeline, "proxmox")
+				require.NoError(t, err)
+				require.NoError(t, e.service.CompleteRun(ctx, run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
+				return r
+			}
+			e.harvest(t, homelab())
+			assert.Empty(t, process().StaleEntitiesRemoved)
+			for _, m := range all {
+				require.True(t, e.has(t, m), m)
+			}
+			if !full {
+				r := process(closedAsset("node", pve2))
+				assert.ElementsMatch(t, []string{pve2, vm101, disk}, r.StaleEntitiesRemoved, "the rest was not named")
+			}
+			process(closedAsset("node", pve1), closedAsset("node", pve2))
+			for _, m := range all {
+				assert.False(t, e.has(t, m), m)
+			}
+		})
+	}
+}
+
+// Plugins that attach details to the containers of others say nothing of what is in one they skip.
+func TestWhatASkippedContainerWithDetailsHeldIsKept(t *testing.T) {
+	t.Parallel()
+	for name, parts := range map[string][]NotReadInput{"found empty": nil, "unread": {{Type: "vm", Reason: "The guests could not be listed."}}} {
+		t.Run(name, func(t *testing.T) {
+			e := newNotReadEnv(t)
+			e.harvest(t, homelab())
+			h := pve1Only()
+			node := lab("node", "pve2")
+			node.AttachOnly = true
+			h.assets = append(h.assets, node)
+			run, err := e.service.StartRunAs(t.Context(), e.pipeline, "proxmox", "tester", e.owner, plugin.RawPluginConfig{})
+			require.NoError(t, err)
+			r, err := e.service.ProcessEntities(t.Context(), run.RunID, h.assets, h.edges, nil, nil, nil, e.pipeline, "proxmox", parts...)
+			require.NoError(t, err)
+			assert.NotContains(t, r.StaleEntitiesRemoved, vm101)
+			assert.True(t, e.has(t, vm101))
+			assert.True(t, e.has(t, disk))
+		})
+	}
 }

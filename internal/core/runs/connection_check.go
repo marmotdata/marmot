@@ -85,10 +85,11 @@ func TestConnection(ctx context.Context, meta pluginsdk.Meta, source plugin.Sour
 	if nothing := plugin.FoundNothing(meta, config, result, leftOut); nothing != "" {
 		out.Warnings = append(out.Warnings, nothing)
 	}
-	out.Assets = len(result.Assets)
+	assets := plugin.Catalogued(result)
+	out.Assets = len(assets)
 	out.Lineage = len(result.Lineage)
 	out.AssetTypes = map[string]int{}
-	for _, a := range result.Assets {
+	for _, a := range assets {
 		out.AssetTypes[a.Type]++
 		if isTableType(a.Type) {
 			out.Tables++

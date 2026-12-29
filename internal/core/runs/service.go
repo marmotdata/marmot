@@ -126,6 +126,9 @@ type AssetResult struct {
 	MovedFrom string `json:"moved_from,omitempty"`
 }
 
+// isClosed reports whether the run named the asset only for the pipeline to let go of it. One with a name brought details for an asset no other source has.
+func (r *AssetResult) isClosed() bool { return r.Status == StatusSkipped && r.Name == "" }
+
 type LineageResult struct {
 	Source string `json:"source"`
 	Target string `json:"target"`
@@ -506,7 +509,10 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			}
 		}
 
-		if ast.AttachOnly && status != StatusFailed {
+		if ast.AttachOnly && ast.Name == "" && status != StatusFailed {
+			// Named by its MRN alone it is closed, so this pipeline lets go of it whoever else has it.
+			status = StatusSkipped
+		} else if ast.AttachOnly && status != StatusFailed {
 			held, err := s.heldElsewhere(ctx, existingAsset, writer, legacyWriter)
 			switch {
 			case err != nil:
@@ -667,8 +673,8 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			found = append(found, assetID)
 		}
 
-		// One named by its MRN alone that the pipeline never had says nothing about the run.
-		if status == StatusSkipped && ast.Name == "" && assetCheckpoints[assetMRN] == nil {
+		// How much is closed is not the run's to show. What the pipeline had of it shows as removed.
+		if result.isClosed() {
 			continue
 		}
 
