@@ -87,6 +87,23 @@
 		}))
 	);
 
+	// The plugin's logo, the name and whether the operator manages it
+	const nameCell = (r: Row) =>
+		html`<mm-provider-logo
+				provider=${pluginLogo(r.plugin_id, $pluginIcons[r.plugin_id])}
+				size="16"
+				decorative
+			></mm-provider-logo
+			>&nbsp;&nbsp;${r.name}${
+				r.managed_by === 'operator'
+					? html`&nbsp;<mm-provider-logo
+								provider="kubernetes"
+								size="14"
+								title=${m.runs_operator_managed_title()}
+							></mm-provider-logo>`
+					: nothing
+			}`;
+
 	const lastRunCell = (r: Row) => {
 		if (r.running) return html`<mm-status-pill state="running" live></mm-status-pill>`;
 		if (!r.last_run_at)
@@ -164,21 +181,7 @@
 			width: 240,
 			sortable: true,
 			href: (r) => resolve('/runs/[id]', { id: r.id }),
-			render: (r) =>
-				html`<mm-provider-logo
-						provider=${pluginLogo(r.plugin_id, $pluginIcons[r.plugin_id])}
-						size="16"
-						decorative
-					></mm-provider-logo
-					>&nbsp;&nbsp;${r.name}${
-						r.managed_by === 'operator'
-							? html`&nbsp;<mm-provider-logo
-										provider="kubernetes"
-										size="14"
-										title=${m.runs_operator_managed_title()}
-									></mm-provider-logo>`
-							: nothing
-					}`
+			render: nameCell
 		},
 		{
 			key: 'last_run_at',
@@ -259,7 +262,7 @@
 					class="mm-link"
 					href=${resolve('/runs/[id]', { id: r.id })}
 					style="max-inline-size:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
-					>${r.name}</a
+					>${nameCell(r)}</a
 				>${lastRunCell(r)}</span
 			>`
 	};
