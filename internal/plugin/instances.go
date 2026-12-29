@@ -159,7 +159,7 @@ func (m *InstanceManager) acquire(key string, source Source, config map[string]a
 		}
 		sum = external.Binary().SHA256
 		start = func() (*pluginsdk.PluginProcess, func(), error) {
-			process, err := external.Binary().open()
+			process, err := external.Binary().open(context.Background(), instanceID)
 			return process, nil, err
 		}
 	}

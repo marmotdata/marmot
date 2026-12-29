@@ -3,6 +3,7 @@ package plugin
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/hashicorp/go-hclog"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -51,6 +53,18 @@ func (talker) Discover(context.Context, pluginsdk.RawConfig) (*pluginsdk.Discove
 	return &pluginsdk.DiscoveryResult{}, nil
 }
 
+// logged sends Marmot's own log to what it returns for one test.
+func logged(t *testing.T, console bool) *lines {
+	t.Helper()
+	out, was := &lines{}, log.Logger
+	log.Logger = zerolog.New(out).With().Timestamp().Logger()
+	if console {
+		log.Logger = log.Output(zerolog.ConsoleWriter{Out: out, NoColor: true})
+	}
+	t.Cleanup(func() { log.Logger = was })
+	return out
+}
+
 type lines struct {
 	mu sync.Mutex
 	b  bytes.Buffer
@@ -62,69 +76,136 @@ func (l *lines) Write(p []byte) (int, error) {
 	return l.b.Write(p)
 }
 
-func TestAPluginsWarningsReachTheLogAtTheirOwnLevel(t *testing.T) {
+func (l *lines) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// parsed reads each line as JSON.
+func (l *lines) parsed(t *testing.T) []map[string]any {
+	t.Helper()
+	var all []map[string]any
+	for line := range strings.Lines(l.String()) {
+		var m map[string]any
+		require.NoError(t, json.Unmarshal([]byte(line), &m), line)
+		all = append(all, m)
+	}
+	return all
+}
+
+// talks runs the talker and waits until its last line was read.
+func talks(t *testing.T) {
+	t.Helper()
 	t.Setenv(servesLines, "1")
 	self, err := os.Executable()
 	require.NoError(t, err)
 	sum, err := pluginsdk.HashBinary(self)
 	require.NoError(t, err)
-	var out lines
-	p, err := pluginsdk.Open(self, sum, &pluginLines{Logger: hclog.New(&hclog.LoggerOptions{Name: "plugin", Level: hclog.Warn, Output: &out})})
+	ctx := WithRun(t.Context(), "nightly", "run-7")
+	p, err := Binary{Path: self, SHA256: sum}.open(ctx, "talker")
 	require.NoError(t, err)
 	defer p.Kill()
-	_, err = p.Source.Discover(t.Context(), pluginsdk.RawConfig{})
+	_, err = p.Source.Discover(ctx, pluginsdk.RawConfig{})
 	require.NoError(t, err)
 	p.Kill()
-
-	out.mu.Lock()
-	defer out.mu.Unlock()
-	assert.NotContains(t, out.b.String(), "SECRET")
-	assert.Contains(t, out.b.String(), `https://store.test/c\": EOF`)
-	assert.Contains(t, out.b.String(), `an hclog warning\nof https://store.test/c: `)
-	assert.Equal(t, sameLines+1, strings.Count(out.b.String(), "a repeated hclog warning"))
-	levels := map[string]string{}
-	for line := range strings.Lines(out.b.String()) {
-		for _, said := range []string{"a debug line", "an info line", "a warning", "an error line", "the last warning"} {
-			if strings.Contains(line, said) {
-				levels[said] = line[strings.Index(line, "[") : strings.Index(line, "]")+1]
-			}
-		}
-	}
-	assert.Equal(t, map[string]string{"a warning": "[WARN]", "an error line": "[ERROR]", "the last warning": "[WARN]"}, levels)
-	assert.Equal(t, sameLines+1, strings.Count(out.b.String(), "a repeated warning"), "and one line that says there are more")
 }
 
-func newLines(out *lines) hclog.Logger {
-	return (&pluginLines{Logger: hclog.New(&hclog.LoggerOptions{Level: hclog.Warn, Output: out})}).Named("one")
+func TestAPluginsWarningsReachTheLogAtTheirOwnLevel(t *testing.T) {
+	out := logged(t, false)
+	talks(t)
+	assert.NotContains(t, out.String(), "SECRET")
+	levels, times := map[any]any{}, map[any]int{}
+	for _, m := range out.parsed(t) {
+		assert.Equal(t, "talker", m["plugin"])
+		assert.Equal(t, "nightly", m["pipeline"])
+		assert.Equal(t, "run-7", m["run"])
+		levels[m["message"]] = m["level"]
+		times[m["message"]]++
+		switch m["message"] {
+		case "a warning":
+			assert.InDelta(t, 3, m["tables"], 0)
+		case "a failed request":
+			assert.Equal(t, `Get "https://store.test/c": EOF`, m["error"])
+		case `an hclog warning\nof https://store.test/c`:
+			assert.Equal(t, "https://store.test/c", m["url"])
+			assert.Equal(t, []any{"https://store.test/c"}, m["more"])
+		}
+	}
+	assert.Equal(t, sameLines, times["a repeated warning"])
+	assert.Equal(t, sameLines, times["a repeated hclog warning"])
+	assert.Equal(t, map[any]any{
+		"a warning": "warn", "an error line": "error", "a repeated warning": "warn", "the last warning": "warn", "a failed request": "warn",
+		`an hclog warning\nof https://store.test/c`: "warn", "a repeated hclog warning": "warn",
+		"The plugin says this more often than is shown, so it is left out for the next hour": "warn",
+	}, levels)
+}
+
+func TestAPluginsLineIsOneLineOfText(t *testing.T) {
+	out := logged(t, true)
+	talks(t)
+	assert.Regexp(t, `(?m)^\S+ WRN a warning pipeline=nightly plugin=talker run=run-7 tables=3$`, out.String())
+}
+
+func TestAFieldOfAPluginIsCutAndCannotPassForMarmots(t *testing.T) {
+	out := logged(t, false)
+	l := pluginLogger.of(t.Context(), "one").Named("")
+	long := strings.Repeat("x", 5*fieldLength)
+	l.Debug(`{"level":"warn","plugin":"two","run":"r","rows":12345678901234567890,"long":"` + long + `","list":["https://a.test/?sig=S",1],"longer":["` + long + `"],"plugin":"three","message":"` + long + `"}`)
+	all := out.parsed(t)
+	require.Len(t, all, 1)
+	m := all[0]
+	assert.Equal(t, "one", m["plugin"])
+	assert.Equal(t, "two", m["plugin_plugin"])
+	assert.Equal(t, "r", m["plugin_run"])
+	assert.NotContains(t, m, "run")
+	assert.Equal(t, []any{"https://a.test/", 1.0}, m["list"])
+	assert.Contains(t, out.String(), `"rows":12345678901234567890`)
+	for _, name := range []string{"message", "long", "longer"} {
+		assert.Len(t, m[name], fieldLength+len("..."), name)
+	}
+	assert.Less(t, strings.Index(out.String(), `"message"`), strings.Index(out.String(), `"rows"`))
+}
+
+func TestWhatGoPluginSaysOfItsProcessesIsNotCounted(t *testing.T) {
+	out := logged(t, false)
+	l := pluginLogger.of(t.Context(), "one")
+	for range 5 * sameLines {
+		l.Error("plugin process exited", "plugin", "/plugins/one", "error", "signal: killed")
+	}
+	assert.Equal(t, 5*sameLines, strings.Count(out.String(), "plugin process exited"))
+	assert.Contains(t, out.String(), `"plugin_plugin":"/plugins/one"`)
+}
+
+func newLines(t *testing.T) (*lines, *pluginLines) {
+	return logged(t, false), pluginLogger.of(t.Context(), "one").Named("").(*pluginLines)
 }
 
 func TestDifferentLinesOfAPluginEndToo(t *testing.T) {
-	var out lines
-	l := newLines(&out)
+	out, l := newLines(t)
 	for i := range 5000 {
 		l.Debug(fmt.Sprintf(`{"level":"warn","message":"table %d is not readable"}`, i))
 		l.Warn(fmt.Sprintf("view %d is not readable", i))
 	}
-	assert.Equal(t, differentLines, strings.Count(out.b.String(), "is not readable"))
-	assert.Equal(t, 1, strings.Count(out.b.String(), "The plugin says more than is shown"))
-	assert.Len(t, l.(*pluginLines).seen, differentLines)
+	assert.Equal(t, differentLines, strings.Count(out.String(), "is not readable"))
+	assert.Equal(t, 1, strings.Count(out.String(), "The plugin says more than is shown"))
+	assert.Len(t, l.seen, differentLines)
 
 	// A panic is what somebody looks for in the log.
 	l.Error("panic: boom")
 	l.Error("goroutine 1 [running]:")
-	assert.Contains(t, out.b.String(), "goroutine 1 [running]:")
+	assert.Contains(t, out.String(), "goroutine 1 [running]:")
 }
 
 func TestLongLinesOfAPluginAreCountedByTheirStart(t *testing.T) {
-	var out lines
-	l := newLines(&out)
+	out, l := newLines(t)
 	long := strings.Repeat("x", messageStart)
 	for i := range 100 {
 		l.Debug(fmt.Sprintf(`{"level":"error","message":"%s %d"}`, long, i))
 		l.Warn(fmt.Sprintf("Get https://store.test/c?sig=%d", i))
 	}
-	assert.Equal(t, sameLines+1, strings.Count(out.b.String(), long))
-	assert.Equal(t, sameLines+1, strings.Count(out.b.String(), "https://store.test/c"))
+	assert.Equal(t, sameLines+1, strings.Count(out.String(), long))
+	assert.Equal(t, sameLines+1, strings.Count(out.String(), "https://store.test/c"))
 }
 
 func TestShownText(t *testing.T) {
@@ -133,6 +214,7 @@ func TestShownText(t *testing.T) {
 		"see https://a.test/x?sig=S, then go":            "see https://a.test/x then go",
 		`{"u":"https://a.test/?sig=S\u0026t=S","n":"b"}`: `{"u":"https://a.test/","n":"b"}`,
 		`{"e":"Get \"amqp://a.test?k=S\\\\S\": EOF"}`:    `{"e":"Get \"amqp://a.test\": EOF"}`,
+		`https://a.test/?sig=S\S and more`:               "https://a.test/ and more",
 		"https://a.test?x=S https://b.test/#f?y=S":       "https://a.test https://b.test/#f",
 		"two\nlines \x1b[31mred\u202e":                   `two\nlines \x1b[31mred\u202e`,
 		"Grüße\tан":                                      "Grüße\tан",

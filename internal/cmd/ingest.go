@@ -819,9 +819,9 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	defer stopKeeping()
 
 	printStep("Discovering assets...")
-	discoverCtx := ctx
+	discoverCtx := plugin.WithRun(ctx, pipeline, ingestionRun.RunID)
 	if ingestionRun.KeepsNotRead {
-		discoverCtx = pluginsdk.AcceptNotRead(ctx)
+		discoverCtx = pluginsdk.AcceptNotRead(discoverCtx)
 	}
 	result, err := source.Discover(discoverCtx, rawConfig)
 	discoveryTime := time.Since(startTime)

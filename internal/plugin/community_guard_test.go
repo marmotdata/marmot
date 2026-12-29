@@ -152,7 +152,7 @@ func TestCommunityToolsArePinnedToTheApprovedManifest(t *testing.T) {
 	// The digest the plugin's manifest really has, read once without a pin, is accepted.
 	var digest string
 	{
-		process, err := binary.open()
+		process, err := binary.open(t.Context(), "")
 		if err == nil {
 			meta, merr := process.Source.GetMeta(context.Background())
 			process.Kill()
