@@ -179,7 +179,7 @@ func (e *engine) scopedItem(ctx context.Context, id string) (*toolItem, error) {
 	}
 	it := &out.Items[0]
 	if !e.config.Tools.writable(it.Board.ID) {
-		if !e.config.mayRead(it.Board.BoardKind, it.Board.WorkspaceID, it.Board.Workspace) {
+		if !e.config.openBoard(it.Board.BoardKind, it.Board.Workspace) {
 			return nil, fmt.Errorf("item %s: %w", id, ErrNotFound)
 		}
 		return nil, fmt.Errorf("item %s is on board %s, which is %w: allow it in tools.boards", id, it.Board.ID, ErrOutOfScope)

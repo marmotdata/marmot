@@ -41,6 +41,9 @@ const (
 	colMirror        = "mirror"
 )
 
+// mainWorkspaceID is what monday.com may send for the main workspace of an account it has not migrated, where others get no ID.
+const mainWorkspaceID = "-1"
+
 // Board object types: only boards are catalogued, not the boards that hold subitems or documents.
 const boardObjectBoard = "board"
 
@@ -215,9 +218,9 @@ func (c *Config) openWorkspace(w *workspace) bool {
 	return w.Kind == "open" || slices.Contains(c.Workspaces, w.ID)
 }
 
-// openBoard reports whether the whole account may see a board, given the workspace it is in when that one is catalogued. Only its subscribers see a private or a shareable board. The main workspace has no ID.
-func openBoard(kind, workspaceID string, ws *workspace) bool {
-	return kind == "public" && (workspaceID == "" || ws != nil)
+// openBoard reports whether the whole account may see a board, given the workspace it is in when monday.com tells of it. Only its subscribers see a private or a shareable board. monday.com doesn't list the main workspace of every account, so a board whose workspace is not known goes by its own setting.
+func (c *Config) openBoard(kind string, ws *workspace) bool {
+	return kind == "public" && (ws == nil || c.openWorkspace(ws))
 }
 
 // listWorkspaces reads every workspace in scope, page by page.
@@ -278,6 +281,9 @@ func listBoards(ctx context.Context, c *client, workspaceIDs []string) ([]board,
 				continue
 			}
 			seen[b.ID] = true
+			if b.WorkspaceID == mainWorkspaceID {
+				b.WorkspaceID = ""
+			}
 			all = append(all, *b)
 		}
 		if len(out.Boards) < boardPageSize {
@@ -319,20 +325,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 	var left []leftOut
 	unplaced := false
-	listed := func(id string) bool {
-		return slices.ContainsFunc(workspaces, func(w workspace) bool { return w.ID == id })
-	}
 	for i := range boards {
 		bd := &boards[i]
-		if !b.private[bd.ID] {
-			continue
+		unplaced = unplaced || len(workspaces) == 0 && bd.WorkspaceID != "" && (b.private[bd.ID] || b.byID[bd.ID] != nil)
+		if b.private[bd.ID] {
+			left = append(left, leftOut{b.boardMRN(bd.ID), boardType})
 		}
-		// A public board of a workspace that is not listed is left out, but nothing says that it is closed.
-		if openBoard(bd.BoardKind, "", nil) && !listed(bd.WorkspaceID) {
-			unplaced = unplaced || len(workspaces) == 0
-			continue
-		}
-		left = append(left, leftOut{b.boardMRN(bd.ID), boardType})
 	}
 	for i := range workspaces {
 		if !config.openWorkspace(&workspaces[i]) {
@@ -340,9 +338,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 	if unplaced {
-		for _, t := range []string{workspaceType, boardType} {
-			b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Type: t, Reason: "monday.com listed boards but none of the workspaces they are in. The token's user may have lost its access to the workspaces."})
-		}
+		b.result.NotRead = append(b.result.NotRead, pluginsdk.NotRead{Type: workspaceType, Reason: "monday.com listed boards but none of the workspaces they are in. The token's user may have lost its access to the workspaces."})
 	}
 	letGo(ctx, b.result, left)
 	log.Info().
@@ -378,11 +374,15 @@ func newBuilder(config *Config, workspaces []workspace, boards []board) *builder
 	for i := range b.workspaces {
 		b.wsByID[b.workspaces[i].ID] = &b.workspaces[i]
 	}
+	listed := map[string]*workspace{}
+	for i := range workspaces {
+		listed[workspaces[i].ID] = &workspaces[i]
+	}
 	for _, bd := range boards {
 		if bd.Type != "" && bd.Type != boardObjectBoard {
 			continue
 		}
-		if !openBoard(bd.BoardKind, bd.WorkspaceID, b.wsByID[bd.WorkspaceID]) {
+		if !config.openBoard(bd.BoardKind, listed[bd.WorkspaceID]) {
 			b.private[bd.ID] = true
 			continue
 		}

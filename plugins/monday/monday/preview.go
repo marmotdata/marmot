@@ -30,14 +30,6 @@ type previewBoard struct {
 	Workspace *workspace `json:"workspace"`
 }
 
-// mayRead reports whether discovery would catalogue a board, from what the board itself says of its workspace.
-func (c *Config) mayRead(kind, workspaceID string, ws *workspace) bool {
-	if ws != nil && !c.openWorkspace(ws) {
-		ws = nil
-	}
-	return openBoard(kind, workspaceID, ws)
-}
-
 // linkedBoards returns the boards whose items a connect boards or mirror column shows.
 func (b *board) linkedBoards(col *column) []string {
 	if col.Type == colBoardRelation {
@@ -72,7 +64,7 @@ func (c *Config) hiddenColumns(ctx context.Context, api *client, b *board) (map[
 			return nil, fmt.Errorf("reading who may see the boards that monday.com board %s links to: %w", b.ID, err)
 		}
 		for _, l := range out.Boards {
-			open[l.ID] = c.mayRead(l.BoardKind, l.WorkspaceID, l.Workspace)
+			open[l.ID] = c.openBoard(l.BoardKind, l.Workspace)
 		}
 	}
 	hidden := map[string]bool{}
@@ -114,7 +106,7 @@ func (s *Source) FetchSampleData(ctx context.Context, rawConfig pluginsdk.RawCon
 		return nil, nil, missing
 	}
 	bd := structure.Boards[0]
-	if !config.mayRead(bd.BoardKind, bd.WorkspaceID, bd.Workspace) {
+	if !config.openBoard(bd.BoardKind, bd.Workspace) {
 		return nil, nil, missing
 	}
 	if len(config.Workspaces) > 0 && !slices.Contains(config.Workspaces, bd.WorkspaceID) {

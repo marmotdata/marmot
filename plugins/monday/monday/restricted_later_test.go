@@ -90,11 +90,6 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	recordLost(t, "only a workspace that was always closed is listed", run, func() {
 		f.workspaces, f.boards = f.workspaces[1:], []map[string]any{f.board("2003")}
 	}, neverHad, neverHad)
-	// Nothing says that the public boards of a workspace that is not listed are closed.
-	f = newFake(t)
-	f.board("2003")["board_kind"] = "private"
-	f.workspaces = append(f.workspaces, map[string]any{"id": "1003", "name": "Board room", "kind": "closed"})
-	recordLost(t, "only a workspace that was always closed is listed beside every board", run, func() { f.workspaces = f.workspaces[2:] }, neverHad, neverHad)
 
 	f = newFake(t)
 	recordRuns(t, "a board while no workspace is listed", run, func() { f.board("2003")["board_kind"] = "private" }, func() { f.workspaces = nil })
