@@ -42,7 +42,7 @@ type Config struct {
 	// Connection is what "Connect to Productboard" stores, through Productboard's OAuth2 authorization at https://app.productboard.com/oauth2/authorize with the entities:read scope, plus entities:write and entities:delete for tools. It is not a credential: Marmot trades it for an access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"Productboard connection" description:"Set by Marmot when the pipeline is connected to Productboard." hidden:"true" sensitive:"true"`
 
-	Products []string `json:"products,omitempty" label:"Products" description:"Only catalog these products and the components and features under them, by ID. Leave empty for every product in the workspace. Everyone who can view assets in Marmot sees what is catalogued, so if only some may see a product, name the others. Objectives are catalogued either way."`
+	Products []string `json:"products,omitempty" label:"Products" description:"Only catalog these products and the components and features under them, by ID. Leave empty for every product in the workspace. Everyone who can view assets in Marmot sees what is catalogued, so if only some may see a product, name the others. Objectives are catalogued either way, unless you turn them off."`
 
 	IncludeArchived     bool `json:"include_archived" group:"What to include" label:"Archived entities" description:"Catalog archived products, components, features, objectives and releases as well." default:"false"`
 	IncludeDescriptions bool `json:"include_descriptions" group:"What to include" label:"Descriptions as documentation" description:"Convert each entity's description to Markdown and attach it as documentation, up to 128 KiB each. Email addresses in the text are removed." default:"true"`
