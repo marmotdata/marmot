@@ -45,13 +45,19 @@ func (c *oneTable) Query(context.Context, auth.Principal, dataquery.QueryInput, 
 // reviewed serves pages of a source with a classifier, with links allowed.
 func reviewed(t *testing.T, data datapage.Queries, class sensitivity.Classifier, assets catalog) *fixture {
 	t.Helper()
+	return reviewedAt(t, data, class, assets, nil)
+}
+
+// reviewedAt is reviewed by a clock of the test's own.
+func reviewedAt(t *testing.T, data datapage.Queries, class sensitivity.Classifier, assets catalog, now func() time.Time) *fixture {
+	t.Helper()
 	f := newFixture(t, true)
 	key, err := crypto.GenerateKey()
 	require.NoError(t, err)
 	enc, err := crypto.NewEncryptor(key)
 	require.NoError(t, err)
 	users := user.NewService(user.NewPostgresRepository(f.db))
-	svc, err := datapage.New(datapage.Deps{DB: f.db, Encryptor: enc, Queries: data, Classifier: class, Catalog: Catalog{Assets: assets}, Reader: Reader{}, Person: PersonFrom(users)})
+	svc, err := datapage.New(datapage.Deps{DB: f.db, Encryptor: enc, Queries: data, Classifier: class, Catalog: Catalog{Assets: assets}, Reader: Reader{}, Person: PersonFrom(users), Now: now})
 	require.NoError(t, err)
 	f.mux = http.NewServeMux()
 	for _, rt := range NewHandler(svc, f.chats, users, f.auth, &config.Config{}).Routes() {
@@ -186,7 +192,9 @@ func (s *slowClass) Classify(context.Context, sensitivity.Origin) sensitivity.He
 // A link that is right but may not be shown reads like a wrong one until it was tried as often as any link may be, which the API says.
 func TestReviewARefusedLinkReadsLikeAWrongOneUntilItsLimit(t *testing.T) {
 	assets := catalog{parcels: {MRN: parcels, Name: "parcels", Database: "depots", Schema: "public", Columns: []sensitivity.Column{{Name: "status"}}}}
-	f := reviewed(t, &oneTable{"latest", "open"}, sensitivity.NewClassifier(assets), assets)
+	// Standing still, as one try comes back each second
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	f := reviewedAt(t, &oneTable{"latest", "open"}, sensitivity.NewClassifier(assets), assets, func() time.Time { return now })
 	f.answers("SELECT status AS latest FROM depots.public.parcels", "latest", "open", "")
 	p := f.made()
 	var made MadeLink
@@ -197,6 +205,10 @@ func TestReviewARefusedLinkReadsLikeAWrongOneUntilItsLimit(t *testing.T) {
 		seen[f.outside(made.Token).Code]++
 	}
 	assert.Equal(t, map[int]int{http.StatusNotFound: 60, http.StatusTooManyRequests: 10}, seen)
+
+	now = now.Add(time.Second)
+	assert.Equal(t, http.StatusNotFound, f.outside(made.Token).Code, "one comes back each second")
+	assert.Equal(t, http.StatusTooManyRequests, f.outside(made.Token).Code)
 }
 
 // A name can be an email address, as it is after a sign-in without a name.

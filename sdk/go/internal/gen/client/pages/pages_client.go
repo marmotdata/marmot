@@ -981,7 +981,7 @@ func (a *Client) MakePageLinkContext(ctx context.Context, params *MakePageLinkPa
 
 // OpenPageLink opens a page by its link.
 //
-// The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times in a minute, and with 503 while the server has no room to open another page. No query runs..
+// The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times at once, of which one comes back each second, and with 503 while the server has no room to open another page. No query runs..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1000,7 +1000,7 @@ func (a *Client) OpenPageLink(params *OpenPageLinkParams, opts ...ClientOption) 
 
 // OpenPageLinkContext opens a page by its link.
 //
-// The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times in a minute, and with 503 while the server has no room to open another page. No query runs..
+// The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times at once, of which one comes back each second, and with 503 while the server has no room to open another page. No query runs..
 //
 // Do not use the deprecated [OpenPageLinkParams.Context] with this method: it would be ignored.
 func (a *Client) OpenPageLinkContext(ctx context.Context, params *OpenPageLinkParams, opts ...ClientOption) (*OpenPageLinkOK, error) {

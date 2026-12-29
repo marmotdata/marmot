@@ -54,7 +54,7 @@ const (
 	linkSetting = "pages.links"
 	// linkBytes is how much of a link is random.
 	linkBytes = 32
-	// viewsPerMinute is how often one link is opened.
+	// viewsPerMinute is how often one link is opened at once, and how many of those come back each minute.
 	viewsPerMinute = 60
 )
 

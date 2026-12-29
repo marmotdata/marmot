@@ -46,7 +46,7 @@ func drawnOutside(v *datapage.OutsideView) OutsidePage {
 }
 
 // @Summary Open a page by its link
-// @Description The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times in a minute, and with 503 while the server has no room to open another page. No query runs.
+// @Description The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times at once, of which one comes back each second, and with 503 while the server has no room to open another page. No query runs.
 // @Tags pages
 // @Produce json
 // @Param X-Marmot-Page-Link header string true "What the link holds after its #"

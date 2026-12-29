@@ -200,6 +200,8 @@ type Deps struct {
 	Notifier   Notifier
 	// Person is an account as it signs in, for asking what the owner of a page may query when someone else looks at it.
 	Person func(ctx context.Context, userID string) (auth.Principal, error)
+	// Now is the clock, the machine's own when nil.
+	Now func() time.Time
 }
 
 // Service makes, keeps and refreshes pages. Every method but those of the audience (audience.go) and of links (link.go) is scoped to the owner.
@@ -221,14 +223,18 @@ func New(deps Deps) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	now := deps.Now
+	if now == nil {
+		// The database keeps microseconds
+		now = func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) }
+	}
 	return &Service{
 		store: &store{db: deps.DB}, seal: seal, deps: deps,
 		refreshes: ratelimit.New(refreshesPerHour, refreshesPerHour/60.0),
 		openings:  ratelimit.New(viewsPerMinute, viewsPerMinute),
 		searches:  ratelimit.New(searchesPerMinute, searchesPerMinute),
 		open:      make(chan struct{}, maxOpen),
-		// The database keeps microseconds
-		now: func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) },
+		now:       now,
 	}, nil
 }
 

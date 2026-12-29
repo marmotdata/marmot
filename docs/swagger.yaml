@@ -21333,8 +21333,8 @@ paths:
         only what the link holds. A link that is wrong, has ended or was ended and
         one whose page may not be shown are answered with 404. Any that is right,
         also one whose page may not be shown, is answered with 429 once it was tried
-        60 times in a minute, and with 503 while the server has no room to open another
-        page. No query runs.
+        60 times at once, of which one comes back each second, and with 503 while
+        the server has no room to open another page. No query runs.
       operationId: openPageLink
       parameters:
       - description: 'What the link holds after its #'

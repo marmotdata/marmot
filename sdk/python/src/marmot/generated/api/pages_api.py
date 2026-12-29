@@ -3914,7 +3914,7 @@ class PagesApi:
     ) -> DataPageOutside:
         """Open a page by its link
 
-        The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times in a minute, and with 503 while the server has no room to open another page. No query runs.
+        The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times at once, of which one comes back each second, and with 503 while the server has no room to open another page. No query runs.
 
         :param x_marmot_page_link: What the link holds after its # (required)
         :type x_marmot_page_link: str
@@ -3977,7 +3977,7 @@ class PagesApi:
     ) -> ApiResponse[DataPageOutside]:
         """Open a page by its link
 
-        The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times in a minute, and with 503 while the server has no room to open another page. No query runs.
+        The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times at once, of which one comes back each second, and with 503 while the server has no room to open another page. No query runs.
 
         :param x_marmot_page_link: What the link holds after its # (required)
         :type x_marmot_page_link: str
@@ -4040,7 +4040,7 @@ class PagesApi:
     ) -> RESTResponseType:
         """Open a page by its link
 
-        The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times in a minute, and with 503 while the server has no room to open another page. No query runs.
+        The page a link for people outside Marmot opens. It takes no sign-in, only what the link holds. A link that is wrong, has ended or was ended and one whose page may not be shown are answered with 404. Any that is right, also one whose page may not be shown, is answered with 429 once it was tried 60 times at once, of which one comes back each second, and with 503 while the server has no room to open another page. No query runs.
 
         :param x_marmot_page_link: What the link holds after its # (required)
         :type x_marmot_page_link: str
