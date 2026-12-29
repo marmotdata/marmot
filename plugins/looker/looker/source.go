@@ -173,6 +173,9 @@ type discovery struct {
 	inScope     map[string]bool
 	explores    map[string]string
 	looks       map[string]string
+	// left names the personal folders left out with the Looks and dashboards in them, and personal holds the IDs of those dashboards.
+	left     []leftOut
+	personal []string
 }
 
 // Discover catalogues the instance's LookML, connections, folders, Looks and dashboards.
@@ -218,6 +221,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			return nil, err
 		}
 	}
+
+	if err := d.leaveTiles(ctx); err != nil {
+		return nil, err
+	}
+	letGo(ctx, d.result, d.left)
 
 	log.Info().Int("assets", len(d.result.Assets)).Int("lineage", len(d.result.Lineage)).Msg("Looker discovery completed")
 	return d.result, nil
@@ -501,13 +509,11 @@ func (d *discovery) discoverFolders(ctx context.Context) error {
 		links := []pluginsdk.AssetExternalLink{{Name: "Open in Looker", URL: d.config.BaseURL + "/folders/" + url.PathEscape(f.ID)}}
 		d.addAsset(fm, folderType, f.Name, nil, m, nil, links)
 	}
-	var personal []string
 	for _, f := range folders {
 		if d.leavesOutPersonal(f) {
-			personal = append(personal, d.folderMRN(f.ID))
+			d.left = append(d.left, leftOut{d.folderMRN(f.ID), folderType})
 		}
 	}
-	letGo(ctx, d.result, personal)
 	for _, f := range folders {
 		if d.inScope[f.ID] && d.inScope[f.ParentID] {
 			d.link(d.folderMRN(f.ParentID), d.folderMRN(f.ID), "CONTAINS")
@@ -518,6 +524,41 @@ func (d *discovery) discoverFolders(ctx context.Context) error {
 
 func (d *discovery) leavesOutPersonal(f folder) bool {
 	return !d.config.IncludePersonalFolders && (f.IsPersonal || f.IsPersonalDescendant || f.IsUsersRoot)
+}
+
+// inPersonal reports whether content is in a folder that is left out as personal.
+func (d *discovery) inPersonal(folderID string) bool {
+	f, ok := d.folders[folderID]
+	return ok && d.leavesOutPersonal(f)
+}
+
+// isTile reports whether an element shows data, not text.
+func (e *dashboardElement) isTile() bool {
+	return e.query() != nil || e.LookID != "" || e.MergeResultID != ""
+}
+
+// leaveTiles names the tiles of the dashboards left out. A tile feeds its dashboard and is in nothing, so it doesn't go with the folder, and the list of dashboards has no tiles.
+func (d *discovery) leaveTiles(ctx context.Context) error {
+	if !mustLetGo(ctx, d.result) {
+		return nil
+	}
+	for _, id := range d.personal {
+		db, err := d.c.getDashboard(ctx, id)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			log.Warn().Err(err).Msg("Failed to read a dashboard in a personal folder, so its tiles stay if Marmot has them")
+			continue
+		}
+		for _, e := range db.DashboardElements {
+			if !e.isTile() {
+				continue
+			}
+			d.left = append(d.left, leftOut{d.config.AssetMRN(tileType, provider, id, e.ID), tileType})
+		}
+	}
+	return nil
 }
 
 // folderInScope reports whether content in a folder is catalogued: personal and embed folders only on request, and with a folders setting only the named folders and those inside them.
@@ -556,6 +597,9 @@ func (d *discovery) discoverLooks(ctx context.Context) error {
 	}
 	sort.Slice(looks, func(i, j int) bool { return looks[i].ID < looks[j].ID })
 	for _, listed := range looks {
+		if d.inPersonal(listed.FolderID) {
+			d.left = append(d.left, leftOut{d.config.AssetMRN(lookType, provider, listed.ID), lookType})
+		}
 		if listed.Deleted || !d.inScope[listed.FolderID] {
 			continue
 		}
@@ -589,6 +633,10 @@ func (d *discovery) discoverDashboards(ctx context.Context) error {
 	}
 	sort.Slice(dashboards, func(i, j int) bool { return dashboards[i].ID < dashboards[j].ID })
 	for _, listed := range dashboards {
+		if !strings.Contains(listed.ID, "::") && d.inPersonal(listed.folderID()) {
+			d.left = append(d.left, leftOut{d.config.AssetMRN(dashboardType, provider, listed.ID), dashboardType})
+			d.personal = append(d.personal, listed.ID)
+		}
 		// LookML dashboards have model::name IDs and live in the project's files, not in a folder.
 		if strings.Contains(listed.ID, "::") || listed.Deleted || !d.inScope[listed.folderID()] {
 			continue
@@ -605,7 +653,7 @@ func (d *discovery) discoverDashboards(ctx context.Context) error {
 		sort.Slice(elements, func(i, j int) bool { return elements[i].ID < elements[j].ID })
 		var tiles []dashboardElement
 		for _, e := range elements {
-			if e.query() != nil || e.LookID != "" || e.MergeResultID != "" {
+			if e.isTile() {
 				tiles = append(tiles, e)
 			}
 		}
