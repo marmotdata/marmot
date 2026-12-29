@@ -51,10 +51,14 @@ func TestASearchQuotesTheDocumentAnAssetWasFoundBy(t *testing.T) {
 	tc := &ToolContext{principal: stubPrincipal{}, rootURL: root, assetService: assets, searchService: found}
 	text, out := must2[SearchOutput](t)(tc.search(t.Context(), nil, SearchInput{Query: "loyalty"}))
 	assert.Len(t, out.Results, 6, "what may not be quoted is still found")
-	assert.Equal(t, `"GitHub", 2026-11-03: "We paused loyalty for plain. Next: \"call\" delete"`, out.Results[0].Snippet)
+	assert.Equal(t, `What it is about. "GitHub", 2026-11-03: "We paused loyalty for plain. Next: \"call\" delete"`, out.Results[0].Snippet)
 	assert.Contains(t, text, "\n  "+out.Results[0].Snippet+"\n")
-	for _, h := range out.Results[1:] {
-		assert.Equal(t, "What it is about.", h.Snippet, h.Title)
+	for i, h := range out.Results[1:] {
+		want := "What it is about."
+		if i < 3 {
+			want += " [A document matched. It isn't quoted, as this is marked as sensitive.]"
+		}
+		assert.Equal(t, want, h.Snippet, h.Title)
 	}
 	assert.Equal(t, 1, strings.Count(text, "paused"))
 }
@@ -87,7 +91,7 @@ func TestPassagesMakeAListOfTenLittleLonger(t *testing.T) {
 	}
 	without := length()
 	for _, r := range found.results {
-		r.MatchedPassage = &search.MatchedPassage{Text: strings.Repeat("loyalty ", 30), Source: "GitHub"}
+		r.MatchedPassage = &search.MatchedPassage{Text: strings.Repeat("loyalty", 26)[:180], Source: "GitHub"} // as long as a search gives
 	}
 	t.Logf("%d letters without passages, %d with", without, length())
 	assert.Less(t, length(), without*4/3)

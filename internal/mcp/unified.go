@@ -338,7 +338,8 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 		if held[r.ID] == "" {
 			h := tc.hit(r)
 			if quote := tc.quote(ctx, r); quote != "" {
-				h.Snippet = quote
+				// The description is the title of an issue, so it stays, in short
+				h.Snippet = strings.TrimSpace(truncate(h.Snippet, maxQuotedTitle) + " " + quote)
 			}
 			out.Results = append(out.Results, h)
 		}
@@ -450,7 +451,7 @@ func normaliseSearchKinds(in []string) ([]string, []string) {
 	return out, bad
 }
 
-// quote is the passage of a document that a result was found by, with where it comes from and since when Marmot has it. The name of the source is quoted too, as whoever writes a document through the API chooses it. One of an asset that is marked as sensitive, or that cannot be checked, is left out, and the asset is still found.
+// quote is the passage of a document that a result was found by, with where it comes from and since when Marmot has it. The name of the source is quoted too, as whoever writes a document through the API chooses it. One of an asset that is marked as sensitive, or that cannot be checked, is left out, and the asset is still found: of the first kind it says why.
 func (tc *ToolContext) quote(ctx context.Context, r *search.Result) string {
 	p := r.MatchedPassage
 	mrn, _ := r.Metadata["mrn"].(string)
@@ -460,7 +461,10 @@ func (tc *ToolContext) quote(ctx context.Context, r *search.Result) string {
 	a, err := tc.assetService.GetByMRN(ctx, mrn)
 	if err == nil {
 		var terms []asset.AssetTerm
-		if terms, err = tc.assetService.GetTerms(ctx, a.ID); err == nil && !sensitivity.Describe(a, terms, nil).TextHeld() {
+		if terms, err = tc.assetService.GetTerms(ctx, a.ID); err == nil {
+			if sensitivity.Describe(a, terms, nil).TextHeld() {
+				return "[A document matched. It isn't quoted, as this is marked as sensitive.]"
+			}
 			return fmt.Sprintf("%s, %s: %s", named(p.Source), p.UpdatedAt.UTC().Format(time.DateOnly), named(p.Text))
 		}
 	}
@@ -541,7 +545,7 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 func documentsNote(d search.DocumentsSearched) string {
 	switch d {
 	case search.NoDocuments:
-		return "The text of documents, such as READMEs and issues, wasn't searched this time, so don't conclude that nothing is written about it."
+		return "The text of documents, such as READMEs and issues, wasn't searched, so don't conclude that nothing is written about it."
 	case search.SomeDocuments:
 		return "Only some of the documents with these words were looked at, so a better match may be missing. More or rarer words narrow it down."
 	}

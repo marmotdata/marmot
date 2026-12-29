@@ -43,6 +43,7 @@ const (
 	longBudget        = 8000
 	maxQueryText      = 2000
 	maxListSummary    = 160
+	maxQuotedTitle    = 80
 	maxLineageInCard  = 12
 	maxLineageInTrace = 60
 )
