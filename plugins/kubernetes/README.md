@@ -25,6 +25,34 @@ rules:
     verbs: ["get", "list"]
 ```
 
+The tools that read logs and events need these rules too. Discovery doesn't use them:
+
+```yaml
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "list"]
+```
+
+Logs can hold passwords and personal data. Marmot hides what looks like a credential, and can miss one. In a ClusterRole these rules cover every namespace. To allow only some, leave them out of the ClusterRole and create this Role in each namespace instead, with a RoleBinding to the same identity:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: marmot-logs
+  namespace: <namespace>
+rules:
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "list"]
+```
+
 Custom resources need `get` and `list` on their own types. For the `flux` profile, add:
 
 ```yaml
