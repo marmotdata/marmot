@@ -97,11 +97,12 @@ type Connection struct {
 	InputPricePerMTok  *float64 `json:"input_price_per_mtok,omitempty" extensions:"x-nullable"`
 	OutputPricePerMTok *float64 `json:"output_price_per_mtok,omitempty" extensions:"x-nullable"`
 	// CachedInputPricePerMTok is what input tokens read from the prompt cache cost. Without it they cost the input price.
-	CachedInputPricePerMTok *float64       `json:"cached_input_price_per_mtok,omitempty" extensions:"x-nullable"`
-	DefaultPrices           *DefaultPrices `json:"default_prices,omitempty"`
-	HasAPIKey               bool           `json:"has_api_key"`
-	APIKeySource            *APIKeySource  `json:"api_key_source,omitempty"`
-	ReadOnly                bool           `json:"read_only"`
+	CachedInputPricePerMTok *float64          `json:"cached_input_price_per_mtok,omitempty" extensions:"x-nullable"`
+	DefaultPrices           *DefaultPrices    `json:"default_prices,omitempty"`
+	HasAPIKey               bool              `json:"has_api_key"`
+	APIKeySource            *APIKeySource     `json:"api_key_source,omitempty"`
+	WorkloadIdentity        *WorkloadIdentity `json:"workload_identity,omitempty"`
+	ReadOnly                bool              `json:"read_only"`
 	// Location is where the model runs, as someone declared it. It is left out when nobody has, which counts as external.
 	Location Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
 	// LocationSuggested is what the address and the model's name suggest, and LocationReason why. It is only a suggestion and decides nothing.
@@ -128,6 +129,28 @@ type APIKeySource struct {
 	// Name is the file's path or the environment variable's name.
 	Name string `json:"name,omitempty"`
 } // @name ModelAPIKeySource
+
+// WorkloadIdentity is what a connection signs in to Anthropic with instead of an API key, which only the configuration can set. HasAPIKey is then false. None of it is a secret, and the identity token itself is never part of it.
+type WorkloadIdentity struct {
+	FederationRuleID string `json:"federation_rule_id"`
+	OrganizationID   string `json:"organization_id"`
+	ServiceAccountID string `json:"service_account_id,omitempty"`
+	WorkspaceID      string `json:"workspace_id,omitempty"`
+	// IdentityTokenPath is the file the identity token is read from. The API shows it only to people who may manage models.
+	IdentityTokenPath string `json:"identity_token_path,omitempty"`
+} // @name ModelWorkloadIdentity
+
+// ForViewer is c without what describes the server it runs on: where its key or identity token comes from.
+func (c Connection) ForViewer() Connection {
+	c.APIKeySource = nil
+	if c.WorkloadIdentity != nil {
+		// A copy, because every reader of the connection shares the original
+		w := *c.WorkloadIdentity
+		w.IdentityTokenPath = ""
+		c.WorkloadIdentity = &w
+	}
+	return c
+}
 
 // Cost is what usage cost on this connection in US dollars. It is false unless both the input and the output price are known, since half a cost would pass for all of it.
 func (c Connection) Cost(u llm.TokenUsage) (float64, bool) { return c.Prices().Cost(u) }
@@ -303,7 +326,7 @@ func checkEffort(p Protocol, effort string) error {
 	return invalid("effort", "choose "+strings.Join(allowed[1:], ", ")+" or leave it empty")
 }
 
-// build makes the model a connection describes, with key as its API key.
+// build makes the model a connection describes, with key as its API key unless it signs in with a workload identity.
 func build(c Connection, key string, maxOutput int) (llm.ChatModel, error) {
 	if maxOutput == 0 {
 		maxOutput = c.MaxOutputTokens
@@ -312,7 +335,11 @@ func build(c Connection, key string, maxOutput int) (llm.ChatModel, error) {
 	case ProtocolOpenAI:
 		return llm.NewOpenAIModel(llm.OpenAIConfig{BaseURL: c.BaseURL, APIKey: key, Model: c.Model, MaxOutputTokens: int64(maxOutput), Effort: c.Effort})
 	case ProtocolAnthropic:
-		return llm.NewAnthropicModel(llm.AnthropicConfig{APIKey: key, Model: c.Model, BaseURL: c.BaseURL, MaxOutputTokens: int64(maxOutput), Effort: c.Effort})
+		cfg := llm.AnthropicConfig{APIKey: key, Model: c.Model, BaseURL: c.BaseURL, MaxOutputTokens: int64(maxOutput), Effort: c.Effort}
+		if w := c.WorkloadIdentity; w != nil {
+			cfg.Federation = llm.FederationConfig{IdentityTokenFile: w.IdentityTokenPath, RuleID: w.FederationRuleID, OrganizationID: w.OrganizationID, ServiceAccountID: w.ServiceAccountID, WorkspaceID: w.WorkspaceID}
+		}
+		return llm.NewAnthropicModel(cfg)
 	default:
 		return nil, fmt.Errorf("unknown protocol %q", c.Protocol)
 	}
@@ -373,11 +400,16 @@ func Explain(c Connection, err error, manages bool) string {
 		where = "the API"
 	}
 	var redirect *llm.RedirectError
+	var signIn *llm.FederationError
 	switch {
+	case errors.As(err, &signIn):
+		return explainSignIn(signIn)
 	case errors.Is(err, llm.ErrNotThisMachine):
 		return "Marmot does not connect to host.docker.internal, because it leads to a public address and not to the machine Marmot's container runs on. Use the address of the server the model runs on."
 	case errors.Is(err, llm.ErrRefusedAddress):
 		return fmt.Sprintf("Marmot does not connect to %s, because it leads to a link-local or cloud metadata address. Use the address of the server the model runs on, such as localhost or one on your network.", where)
+	case errors.As(err, &redirect) && c.WorkloadIdentity != nil:
+		return fmt.Sprintf("Anthropic's API redirects to %s, which Marmot does not follow. Check what stands between Marmot and api.anthropic.com, such as a proxy.", short(redirect.To))
 	case errors.As(err, &redirect):
 		return fmt.Sprintf("The server at %s redirects to %s, which Marmot does not follow so that the API key stays with the server it was given for. If the model is served there, use that address.", where, short(redirect.To))
 	case errors.Is(err, context.DeadlineExceeded):
@@ -393,6 +425,14 @@ func Explain(c Connection, err error, manages bool) string {
 	if !errors.As(err, &status) {
 		return "The model could not be reached: " + short(err.Error())
 	}
+	if c.WorkloadIdentity != nil {
+		switch status.StatusCode {
+		case http.StatusUnauthorized:
+			return "Anthropic no longer accepts the access token it gave Marmot's workload identity. Test again in a few minutes. If it goes on, check the federation rule and its service account in the Claude Console."
+		case http.StatusForbidden:
+			return "Anthropic does not let Marmot's workload identity use this model. In the Claude Console, check that the federation rule's scope is workspace:inference or workspace:developer and that its workspace may use the model."
+		}
+	}
 	switch status.StatusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		if !c.HasAPIKey {
@@ -406,6 +446,23 @@ func Explain(c Connection, err error, manages bool) string {
 		return "The server does not know this model or path. " + checkPath(c) + " Server message: " + short(status.Message)
 	}
 	return fmt.Sprintf("The server answered with an error (status %d). Server message: %s", status.StatusCode, short(status.Message))
+}
+
+// explainSignIn is why a sign-in with a workload identity failed, for someone who manages models. Anthropic answers every refusal with the same words and gives the reason only in the Claude Console.
+func explainSignIn(err *llm.FederationError) string {
+	switch code := err.StatusCode; {
+	case err.File != "":
+		return "Marmot could not sign in with its workload identity: the file named by identity_token_path " + err.File + "."
+	case code == http.StatusOK:
+		return "Something answered in place of Anthropic when Marmot signed in with its workload identity. Check what stands between Marmot and api.anthropic.com, such as a proxy."
+	case code >= 300 && code < 400:
+		return "Anthropic's sign-in address answered with a redirect, which Marmot does not follow so that the identity token goes to Anthropic only. Check what stands between Marmot and api.anthropic.com, such as a proxy."
+	case code == http.StatusBadRequest:
+		return "Anthropic could not read the workload identity's settings. Check federation_rule_id, organization_id, service_account_id and workspace_id in Marmot's configuration."
+	case code == http.StatusTooManyRequests, code >= 500:
+		return fmt.Sprintf("Anthropic could not check Marmot's workload identity just now (status %d). Try again later.", code)
+	}
+	return fmt.Sprintf("Anthropic refused Marmot's workload identity (status %d). The history on the Workload identity page of the Claude Console says why. If it says jti_reused, the identity token was used before, such as before a restart: wait until the file holds a new one.", err.StatusCode)
 }
 
 var missingScopes = regexp.MustCompile(`(?i)missing scopes: ?([a-z0-9._]+(?:, ?[a-z0-9._]+)*)`)
@@ -435,7 +492,10 @@ func explainPlainly(err error) string {
 	const ask = " Ask an administrator to check the model in Settings."
 	var redirect *llm.RedirectError
 	var status *llm.StatusError
+	var signIn *llm.FederationError
 	switch {
+	case errors.As(err, &signIn):
+		return "Marmot could not sign in to the model's provider." + ask
 	case errors.Is(err, llm.ErrRateLimited):
 		return "The model is busy or over its rate limit. Try again later."
 	case errors.Is(err, llm.ErrRefusedAddress), errors.As(err, &redirect):

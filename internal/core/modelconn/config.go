@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -135,6 +136,10 @@ func fromConfig(m config.ModelConfig) (Provided, error) {
 	if err != nil {
 		return Provided{}, err
 	}
+	identity, err := configIdentity(m)
+	if err != nil {
+		return Provided{}, err
+	}
 	in := Input{
 		Name: m.Name, Protocol: Protocol(strings.TrimSpace(m.Protocol)), BaseURL: m.BaseURL, Model: m.Model,
 		ContextTokens: m.ContextTokens, MaxOutputTokens: m.MaxOutputTokens, Effort: m.Effort,
@@ -144,12 +149,21 @@ func fromConfig(m config.ModelConfig) (Provided, error) {
 	if err := normalise(&in); err != nil {
 		return Provided{}, err
 	}
+	if identity != nil {
+		if in.Protocol != ProtocolAnthropic {
+			return Provided{}, invalid("protocol", "a workload identity signs in to Anthropic only, so choose anthropic or remove identity_token_path and the settings that go with it")
+		}
+		if !llm.AnthropicsOwn(in.BaseURL) {
+			return Provided{}, invalid("base_url", "leave it out: a workload identity signs in to Anthropic's own API only, and its token is sent nowhere else")
+		}
+		in.BaseURL = ""
+	}
 	c := Connection{
 		ID: configID(in.Name), Name: in.Name, Protocol: in.Protocol, BaseURL: in.BaseURL, Model: in.Model,
 		ContextTokens: in.ContextTokens, MaxOutputTokens: in.MaxOutputTokens, Effort: in.Effort,
 		InputPricePerMTok: in.InputPricePerMTok, OutputPricePerMTok: in.OutputPricePerMTok,
 		CachedInputPricePerMTok: in.CachedInputPricePerMTok, Location: in.Location,
-		HasAPIKey: *in.APIKey != "", APIKeySource: source, ReadOnly: true,
+		HasAPIKey: *in.APIKey != "", APIKeySource: source, WorkloadIdentity: identity, ReadOnly: true,
 	}
 	return Provided{Connection: c, Build: func(Purpose) (llm.ChatModel, error) { return build(c, *in.APIKey, 0) }}, nil
 }
@@ -200,6 +214,60 @@ func configKey(m config.ModelConfig) (string, *APIKeySource, error) {
 		return m.APIKey, &APIKeySource{Type: "value"}, nil
 	}
 	return "", nil, nil
+}
+
+// The forms of the ids Anthropic gives. They are checked because they are shown, so a secret in the wrong place has to be refused.
+var (
+	federationRuleID   = regexp.MustCompile(`^fdrl_[A-Za-z0-9]+$`)
+	organizationID     = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
+	serviceAccountID   = regexp.MustCompile(`^svac_[A-Za-z0-9]+$`)
+	anthropicWorkspace = regexp.MustCompile(`^(wrkspc_[A-Za-z0-9]+|default)$`)
+)
+
+// configIdentity is the workload identity m signs in with, nil when it names none.
+func configIdentity(m config.ModelConfig) (*WorkloadIdentity, error) {
+	w := WorkloadIdentity{
+		FederationRuleID: strings.TrimSpace(m.FederationRuleID), OrganizationID: strings.TrimSpace(m.OrganizationID),
+		ServiceAccountID: strings.TrimSpace(m.ServiceAccountID), WorkspaceID: strings.TrimSpace(m.WorkspaceID),
+		IdentityTokenPath: strings.TrimSpace(m.IdentityTokenPath),
+	}
+	if w == (WorkloadIdentity{}) {
+		return nil, nil
+	}
+	for _, key := range []struct{ field, value string }{{"api_key", m.APIKey}, {"api_key_path", m.APIKeyPath}, {"api_key_env", m.APIKeyEnv}} {
+		if key.value != "" {
+			return nil, invalid(key.field, "set either an API key or a workload identity (identity_token_path and the settings that go with it), not both")
+		}
+	}
+	for _, id := range []struct {
+		field, value, form string
+		valid              *regexp.Regexp
+		optional           bool
+	}{
+		{"federation_rule_id", w.FederationRuleID, "fdrl_...", federationRuleID, false},
+		{"organization_id", w.OrganizationID, "00000000-0000-0000-0000-000000000000", organizationID, false},
+		{"service_account_id", w.ServiceAccountID, "svac_...", serviceAccountID, true},
+		{"workspace_id", w.WorkspaceID, "wrkspc_...", anthropicWorkspace, true},
+	} {
+		switch {
+		case id.value == "" && id.optional:
+		case id.value == "":
+			return nil, invalid(id.field, "a workload identity needs it, in the form "+id.form)
+		case !id.valid.MatchString(id.value):
+			return nil, invalid(id.field, "use the id from the Claude Console, in the form "+id.form)
+		}
+	}
+	if w.IdentityTokenPath == "" {
+		return nil, invalid("identity_token_path", "a workload identity needs the file that holds its identity token")
+	}
+	if _, err := llm.ReadIdentityToken(w.IdentityTokenPath); err != nil {
+		var file *llm.FederationError
+		if errors.As(err, &file) {
+			return nil, invalid("identity_token_path", "the file "+file.File)
+		}
+		return nil, err
+	}
+	return &w, nil
 }
 
 // UseConfig lists the configuration's connections and applies its defaults and whether it alone may add models. All of it lives only in memory, so a restart with another configuration leaves nothing of this one behind. When a stored connection already has the name of one of them, both stay connected and the log says so.

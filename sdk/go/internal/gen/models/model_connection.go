@@ -102,6 +102,9 @@ type ModelConnection struct {
 
 	// updated at
 	UpdatedAt string `json:"updated_at,omitempty"`
+
+	// workload identity
+	WorkloadIdentity *ModelWorkloadIdentity `json:"workload_identity,omitempty"`
 }
 
 // Validate validates this model connection
@@ -129,6 +132,10 @@ func (m *ModelConnection) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateProtocol(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateWorkloadIdentity(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -355,6 +362,29 @@ func (m *ModelConnection) validateProtocol(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *ModelConnection) validateWorkloadIdentity(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.WorkloadIdentity) { // not required
+		return nil
+	}
+
+	if m.WorkloadIdentity != nil {
+		if err := m.WorkloadIdentity.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("workload_identity")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("workload_identity")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 // ContextValidate validate this model connection based on the context it is used
 func (m *ModelConnection) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
@@ -368,6 +398,10 @@ func (m *ModelConnection) ContextValidate(ctx context.Context, formats strfmt.Re
 	}
 
 	if err := m.contextValidateProtocol(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateWorkloadIdentity(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -444,6 +478,31 @@ func (m *ModelConnection) contextValidateProtocol(ctx context.Context, formats s
 		}
 
 		return err
+	}
+
+	return nil
+}
+
+func (m *ModelConnection) contextValidateWorkloadIdentity(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.WorkloadIdentity != nil {
+
+		if typeutils.IsZero(m.WorkloadIdentity) { // not required
+			return nil
+		}
+
+		if err := m.WorkloadIdentity.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("workload_identity")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("workload_identity")
+			}
+
+			return err
+		}
 	}
 
 	return nil

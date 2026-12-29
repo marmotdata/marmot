@@ -102,12 +102,13 @@ func spent(err error) bool {
 	var (
 		status   *llm.StatusError
 		redirect *llm.RedirectError
+		signIn   *llm.FederationError
 		network  *net.OpError
 	)
 	switch {
 	case llm.UnreadableCall(err):
 		return true
-	case errors.Is(err, llm.ErrRateLimited), errors.Is(err, llm.ErrRefusedAddress), errors.Is(err, llm.ErrNotAModelAPI), errors.As(err, &redirect):
+	case errors.Is(err, llm.ErrRateLimited), errors.Is(err, llm.ErrRefusedAddress), errors.Is(err, llm.ErrNotAModelAPI), errors.As(err, &redirect), errors.As(err, &signIn):
 		return false
 	case errors.As(err, &status):
 		// An answer that began well and then broke off keeps its first status

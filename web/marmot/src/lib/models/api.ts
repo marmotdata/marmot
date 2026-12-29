@@ -63,6 +63,14 @@ export interface ModelConnection {
 	has_api_key: boolean;
 	/** Where a connection from the configuration takes its key from, sent only to people who may manage models. */
 	api_key_source?: { type: 'value' | 'file' | 'env'; name?: string };
+	/** Set when the connection signs in to Anthropic without a key. The file is sent only to people who may manage models. */
+	workload_identity?: {
+		federation_rule_id: string;
+		organization_id: string;
+		service_account_id?: string;
+		workspace_id?: string;
+		identity_token_path?: string;
+	};
 	/** The connection comes from the server's configuration and cannot be changed or deleted here. */
 	read_only: boolean;
 	/** The configuration also uses this connection's name, which then means the configuration's one. */

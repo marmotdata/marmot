@@ -2241,7 +2241,7 @@ class ModelsApi:
     ) -> ListModelsResponse:
         """List model connections
 
-        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. location is where someone said the model runs, and location_suggested what its address suggests. agent_count is how many agents name the model. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.
+        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. workload_identity is set on one that signs in to Anthropic with a workload identity instead of a key; its identity_token_path is shown to the same callers. location is where someone said the model runs, and location_suggested what its address suggests. agent_count is how many agents name the model. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -2298,7 +2298,7 @@ class ModelsApi:
     ) -> ApiResponse[ListModelsResponse]:
         """List model connections
 
-        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. location is where someone said the model runs, and location_suggested what its address suggests. agent_count is how many agents name the model. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.
+        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. workload_identity is set on one that signs in to Anthropic with a workload identity instead of a key; its identity_token_path is shown to the same callers. location is where someone said the model runs, and location_suggested what its address suggests. agent_count is how many agents name the model. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -2355,7 +2355,7 @@ class ModelsApi:
     ) -> RESTResponseType:
         """List model connections
 
-        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. location is where someone said the model runs, and location_suggested what its address suggests. agent_count is how many agents name the model. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.
+        List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. workload_identity is set on one that signs in to Anthropic with a workload identity instead of a key; its identity_token_path is shown to the same callers. location is where someone said the model runs, and location_suggested what its address suggests. agent_count is how many agents name the model. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request

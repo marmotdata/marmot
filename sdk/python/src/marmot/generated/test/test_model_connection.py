@@ -70,7 +70,13 @@ class TestModelConnection(unittest.TestCase):
                 output_price_per_mtok = 1.337,
                 protocol = 'openai',
                 read_only = True,
-                updated_at = ''
+                updated_at = '',
+                workload_identity = marmot.generated.models.model_workload_identity.ModelWorkloadIdentity(
+                    federation_rule_id = '',
+                    identity_token_path = '',
+                    organization_id = '',
+                    service_account_id = '',
+                    workspace_id = '', )
             )
         else:
             return ModelConnection(

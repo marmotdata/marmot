@@ -538,7 +538,10 @@ func Cause(err error) string { return inWords(err) }
 // inWords is why a call failed, without anything the server said, since that may repeat what it was sent.
 func inWords(err error) string {
 	var status *llm.StatusError
+	var signIn *llm.FederationError
 	switch {
+	case errors.As(err, &signIn):
+		return "Marmot could not sign in to its provider"
 	case errors.Is(err, llm.ErrContextOverflow):
 		return "the request did not fit its context window"
 	case llm.UnreadableCall(err):

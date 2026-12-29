@@ -174,3 +174,18 @@ func TestLookingForLocalModelsCanBeTurnedOff(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, m.FindLocal)
 }
+
+func TestAWorkloadIdentityFromTheEnvironment(t *testing.T) {
+	for name, value := range map[string]string{
+		"IDENTITY_TOKEN_PATH": "/var/run/secrets/anthropic.com/token", "FEDERATION_RULE_ID": "fdrl_01abc", "ORGANIZATION_ID": "9b43825e-0000-0000-0000-000000000000",
+		"SERVICE_ACCOUNT_ID": "svac_01abc", "WORKSPACE_ID": "wrkspc_01abc",
+	} {
+		t.Setenv("MARMOT_MODELS_"+name, value)
+	}
+	m, err := loadModels(t, "logging:\n  level: info\n")
+	require.NoError(t, err)
+	assert.Equal(t, ModelConfig{
+		IdentityTokenPath: "/var/run/secrets/anthropic.com/token", FederationRuleID: "fdrl_01abc", OrganizationID: "9b43825e-0000-0000-0000-000000000000",
+		ServiceAccountID: "svac_01abc", WorkspaceID: "wrkspc_01abc",
+	}, m.ModelConfig)
+}

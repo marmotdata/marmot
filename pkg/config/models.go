@@ -20,7 +20,14 @@ type ModelConfig struct {
 	// APIKeyPath is a file that holds the key, such as a mounted secret, read once at startup.
 	APIKeyPath string `mapstructure:"api_key_path"`
 	// APIKeyEnv is the name of an environment variable that holds the key.
-	APIKeyEnv          string   `mapstructure:"api_key_env"`
+	APIKeyEnv string `mapstructure:"api_key_env"`
+	// IdentityTokenPath, FederationRuleID and OrganizationID sign in to Anthropic with a workload identity instead of a key: all three or none. The file is read again for each sign-in.
+	IdentityTokenPath string `mapstructure:"identity_token_path"`
+	FederationRuleID  string `mapstructure:"federation_rule_id"`
+	OrganizationID    string `mapstructure:"organization_id"`
+	// ServiceAccountID and WorkspaceID go with them and may be left out when the federation rule settles them.
+	ServiceAccountID   string   `mapstructure:"service_account_id"`
+	WorkspaceID        string   `mapstructure:"workspace_id"`
 	ContextTokens      int      `mapstructure:"context_tokens"`
 	MaxOutputTokens    int      `mapstructure:"max_output_tokens"`
 	Effort             string   `mapstructure:"effort"`

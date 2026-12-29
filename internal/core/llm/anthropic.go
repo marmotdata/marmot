@@ -37,9 +37,8 @@ type AnthropicConfig struct {
 	// service account token. It is read on every request, so a token the
 	// kubelet rotates is picked up without a restart.
 	AuthTokenFile string
-	// Federation, when its RuleID is set, exchanges the OIDC token in
-	// IdentityTokenFile for short-lived Claude API tokens (workload
-	// identity federation). The SDK rereads the file on each exchange.
+	// Federation, when any of it is set, signs in with a workload identity
+	// instead of a key. It goes to Anthropic's own API only.
 	Federation FederationConfig
 	// Model is the model ID, for example claude-opus-5-5.
 	Model string
@@ -50,15 +49,6 @@ type AnthropicConfig struct {
 	// Effort is low, medium, high, xhigh or max. Empty leaves the model's
 	// own default.
 	Effort string
-}
-
-// FederationConfig is Claude workload identity federation.
-type FederationConfig struct {
-	IdentityTokenFile string
-	RuleID            string
-	OrganizationID    string
-	ServiceAccountID  string
-	WorkspaceID       string
 }
 
 type anthropicModel struct {
@@ -86,7 +76,7 @@ func NewAnthropicModel(cfg AnthropicConfig, opts ...option.RequestOption) (ChatM
 	}
 	fed := cfg.Federation
 	set := 0
-	for _, ok := range []bool{cfg.APIKey != "", cfg.AuthTokenFile != "", fed.RuleID != ""} {
+	for _, ok := range []bool{cfg.APIKey != "", cfg.AuthTokenFile != "", fed != (FederationConfig{})} {
 		if ok {
 			set++
 		}
@@ -95,19 +85,17 @@ func NewAnthropicModel(cfg AnthropicConfig, opts ...option.RequestOption) (ChatM
 		return nil, errors.New("set one of an API key, an auth token file or federation, not several")
 	}
 	switch {
-	case fed.RuleID != "":
-		if fed.IdentityTokenFile == "" || fed.OrganizationID == "" {
-			return nil, errors.New("federation needs an identity token file and an organization ID")
+	case fed != (FederationConfig{}):
+		if fed.IdentityTokenFile == "" || fed.RuleID == "" || fed.OrganizationID == "" {
+			return nil, errors.New("federation needs an identity token file, a federation rule ID and an organization ID")
 		}
-		base = append(base, option.WithFederationTokenProvider(
-			option.IdentityTokenFile(fed.IdentityTokenFile),
-			option.FederationOptions{
-				FederationRuleID: fed.RuleID,
-				OrganizationID:   fed.OrganizationID,
-				ServiceAccountID: fed.ServiceAccountID,
-				WorkspaceID:      fed.WorkspaceID,
-			},
-		))
+		if !AnthropicsOwn(cfg.BaseURL) {
+			return nil, errors.New("federation goes to Anthropic's own API only, not to another base URL")
+		}
+		cfg.BaseURL = anthropicAPI
+		base = append(base, option.WithHTTPClient(federationHTTPClient()))
+		// Last, because it signs in with the client set before it
+		opts = append(slices.Clone(opts), signIn(fed))
 	case cfg.APIKey != "":
 		base = append(base, option.WithAPIKey(cfg.APIKey))
 	case cfg.AuthTokenFile != "":

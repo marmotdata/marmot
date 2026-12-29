@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -373,5 +375,32 @@ func TestOfferedModels(t *testing.T) {
 	for _, protocol := range []string{"openai", "anthropic"} {
 		_, got = ask(`{"protocol":"` + protocol + `","base_url":"` + locked.URL + `","api_key":"` + secretKey + `"}`)
 		assert.Equal(t, "key_refused", got.Problem, protocol)
+	}
+}
+
+// Everyone who sees a model sees that it signs in with a workload identity. Only those who manage models see the token's file, and nobody the token.
+func TestAWorkloadIdentityIsShownWithoutItsToken(t *testing.T) {
+	const token = "eyJmYWtl.eyJzdWIiOiJtYXJtb3QifQ.bm90LWEtc2lnbmF0dXJl"
+	path := filepath.Join(t.TempDir(), "token")
+	require.NoError(t, os.WriteFile(path, []byte(token), 0o600))
+	f := newFixture(t)
+	fromConfig, err := modelconn.FromConfig(config.ModelsConfig{ModelConfig: config.ModelConfig{
+		Name: "Claude", Protocol: "anthropic", Model: "claude-opus-5-6", ContextTokens: 200000,
+		IdentityTokenPath: path, FederationRuleID: "fdrl_01abc", OrganizationID: "9b43825e-0000-0000-0000-000000000000",
+	}})
+	require.NoError(t, err)
+	require.NoError(t, f.h.service.UseConfig(context.Background(), fromConfig))
+	for pattern, at := range map[string]string{"": "", "/{id}": "/config:claude"} {
+		// The viewer first, so that hiding the path from one does not take it from the other
+		viewer := f.call(t, f.user, http.MethodGet, "/api/v1/models"+pattern, "/api/v1/models"+at, "").Body.String()
+		admin := f.call(t, f.admin, http.MethodGet, "/api/v1/models"+pattern, "/api/v1/models"+at, "").Body.String()
+		for _, body := range []string{viewer, admin} {
+			assert.Contains(t, body, `"has_api_key":false`)
+			assert.Contains(t, body, `"federation_rule_id":"fdrl_01abc"`)
+			assert.NotContains(t, body, token)
+		}
+		assert.NotContains(t, viewer, path)
+		assert.NotContains(t, viewer, "identity_token_path")
+		assert.Contains(t, admin, path)
 	}
 }

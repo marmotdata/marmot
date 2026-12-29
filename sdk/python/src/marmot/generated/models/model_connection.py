@@ -32,6 +32,7 @@ from typing_extensions import Self
 from marmot.generated.models.model_api_key_source import ModelAPIKeySource
 from marmot.generated.models.model_default_prices import ModelDefaultPrices
 from marmot.generated.models.model_protocol import ModelProtocol
+from marmot.generated.models.model_workload_identity import ModelWorkloadIdentity
 
 
 class ModelConnection(BaseModel):
@@ -84,6 +85,7 @@ class ModelConnection(BaseModel):
     protocol: ModelProtocol | None = None
     read_only: StrictBool | None = None
     updated_at: StrictStr | None = None
+    workload_identity: ModelWorkloadIdentity | None = None
     __properties: ClassVar[list[str]] = [
         "agent_count",
         "api_key_source",
@@ -112,6 +114,7 @@ class ModelConnection(BaseModel):
         "protocol",
         "read_only",
         "updated_at",
+        "workload_identity",
     ]
 
     @field_validator("location")
@@ -200,6 +203,9 @@ class ModelConnection(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of default_prices
         if self.default_prices:
             _dict["default_prices"] = self.default_prices.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of workload_identity
+        if self.workload_identity:
+            _dict["workload_identity"] = self.workload_identity.to_dict()
         # set to None if cached_input_price_per_mtok (nullable) is None
         # and model_fields_set contains the field
         if (
@@ -262,5 +268,8 @@ class ModelConnection(BaseModel):
                 "protocol": obj.get("protocol"),
                 "read_only": obj.get("read_only"),
                 "updated_at": obj.get("updated_at"),
+                "workload_identity": ModelWorkloadIdentity.from_dict(obj["workload_identity"])
+                if obj.get("workload_identity") is not None
+                else None,
             }
         )

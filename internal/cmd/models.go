@@ -489,7 +489,19 @@ func printModel(m *marmot.ModelConnection) error {
 	for _, row := range modelPrices(m) {
 		t.AddRow(row[0], row[1])
 	}
-	t.AddRow("API key", modelKey(m))
+	if w := m.WorkloadIdentity; w != nil {
+		t.AddRow("Signs in with", "a workload identity, without an API key")
+		for _, row := range [][2]string{
+			{"Federation rule", w.FederationRuleID}, {"Organisation", w.OrganizationID}, {"Service account", w.ServiceAccountID},
+			{"Workspace", w.WorkspaceID}, {"Identity token file", w.IdentityTokenPath},
+		} {
+			if row[1] != "" {
+				t.AddRow(row[0], row[1])
+			}
+		}
+	} else {
+		t.AddRow("API key", modelKey(m))
+	}
 	t.AddRow("Agents that name it", strconv.FormatInt(m.AgentCount, 10))
 	t.AddRow("Last test", strings.TrimSpace(modelLastTest(m)+" "+m.LastTestAt))
 	if m.LastTestMessage != "" {

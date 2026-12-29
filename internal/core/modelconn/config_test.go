@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/pkg/config"
 )
 
@@ -557,4 +558,111 @@ func TestAConfigurationDoesNotClearManaged(t *testing.T) {
 	s.SetManaged(false)
 	_, err = s.Create(t.Context(), ollamaInput("Another"), "")
 	require.NoError(t, err)
+}
+
+const fakeIdentity = "eyJmYWtl.eyJzdWIiOiJtYXJtb3QifQ.bm90LWEtc2lnbmF0dXJl"
+
+func federated(t *testing.T) config.ModelConfig {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "token")
+	require.NoError(t, os.WriteFile(path, []byte(fakeIdentity+"\n"), 0o600))
+	return config.ModelConfig{
+		Name: "Claude", Protocol: "anthropic", Model: "claude-opus-5-6", ContextTokens: 200000, IdentityTokenPath: path,
+		FederationRuleID: "fdrl_01abc", OrganizationID: "9b43825e-0000-0000-0000-000000000000",
+	}
+}
+
+func TestAConfiguredModelSignsInWithAWorkloadIdentity(t *testing.T) {
+	s := newService(t, false)
+	ctx := context.Background()
+	m := federated(t)
+	m.BaseURL, m.ServiceAccountID, m.WorkspaceID = "https://api.anthropic.com/", "svac_01abc", "wrkspc_01abc"
+	use(t, s, config.ModelsConfig{ModelConfig: m})
+
+	on, err := s.Resolve(ctx, PurposeChat, "")
+	require.NoError(t, err, "a model without a key is ready")
+	c := on.Connection
+	assert.False(t, c.HasAPIKey)
+	assert.Nil(t, c.APIKeySource)
+	assert.Equal(t, &WorkloadIdentity{FederationRuleID: "fdrl_01abc", OrganizationID: m.OrganizationID, ServiceAccountID: "svac_01abc", WorkspaceID: "wrkspc_01abc", IdentityTokenPath: m.IdentityTokenPath}, c.WorkloadIdentity)
+
+	assert.Equal(t, LocationExternal, c.LocationSuggested, "no key does not make it a local model")
+	assert.Empty(t, c.Location, "it is not declared, so it gets no sensitive data")
+	require.NotNil(t, c.DefaultPrices)
+	assert.Equal(t, PriceList, c.DefaultPrices.Source)
+
+	seen := c.ForViewer()
+	assert.Empty(t, seen.WorkloadIdentity.IdentityTokenPath)
+	assert.Equal(t, "fdrl_01abc", seen.WorkloadIdentity.FederationRuleID)
+	again, err := s.Get(ctx, c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, m.IdentityTokenPath, again.WorkloadIdentity.IdentityTokenPath, "hiding the path from one reader leaves it for the others")
+
+	// The file is read for each sign-in, so without it nothing is sent
+	require.NoError(t, os.Remove(m.IdentityTokenPath))
+	res, err := s.Test(ctx, c.ID, "")
+	require.NoError(t, err)
+	assert.False(t, res.OK)
+	assert.Contains(t, res.Message, "the file named by identity_token_path could not be read")
+	assert.NotContains(t, res.Message, m.IdentityTokenPath, "everyone who sees the model sees its last test")
+}
+
+func TestABadWorkloadIdentityIsNamed(t *testing.T) {
+	notAToken := filepath.Join(t.TempDir(), "key")
+	require.NoError(t, os.WriteFile(notAToken, []byte(fakeKey), 0o600))
+	t.Setenv("HOSTED_MODEL_KEY", fakeKey)
+	for name, c := range map[string]struct {
+		set  func(m *config.ModelConfig)
+		want string
+	}{
+		"a key too":             {func(m *config.ModelConfig) { m.APIKey = fakeKey }, "api_key: set either"},
+		"a key variable too":    {func(m *config.ModelConfig) { m.APIKeyEnv = "HOSTED_MODEL_KEY" }, "api_key_env: set either"},
+		"a key file too":        {func(m *config.ModelConfig) { m.APIKeyPath = notAToken }, "api_key_path: set either"},
+		"no rule":               {func(m *config.ModelConfig) { m.FederationRuleID = "" }, "federation_rule_id: a workload identity needs it"},
+		"no organization":       {func(m *config.ModelConfig) { m.OrganizationID = "" }, "organization_id: a workload identity needs it"},
+		"no file":               {func(m *config.ModelConfig) { m.IdentityTokenPath = "" }, "identity_token_path: a workload identity needs"},
+		"only a workspace":      {func(m *config.ModelConfig) { *m = configured("Claude"); m.WorkspaceID = "wrkspc_01abc" }, "federation_rule_id: a workload identity needs it"},
+		"a secret as an id":     {func(m *config.ModelConfig) { m.OrganizationID = fakeKey }, "organization_id: use the id"},
+		"a secret as a rule":    {func(m *config.ModelConfig) { m.FederationRuleID = fakeKey }, "federation_rule_id: use the id"},
+		"a token as an account": {func(m *config.ModelConfig) { m.ServiceAccountID = fakeIdentity }, "service_account_id: use the id"},
+		"a wrong workspace":     {func(m *config.ModelConfig) { m.WorkspaceID = fakeIdentity }, "workspace_id: use the id"},
+		"a missing file":        {func(m *config.ModelConfig) { m.IdentityTokenPath = "/does/not/exist" }, "identity_token_path: the file could not be read"},
+		"the token as a path":   {func(m *config.ModelConfig) { m.IdentityTokenPath = fakeIdentity }, "identity_token_path: the file could not be read"},
+		"another secret's file": {func(m *config.ModelConfig) { m.IdentityTokenPath = notAToken }, "identity_token_path: the file does not hold an OIDC token"},
+		"the openai protocol":   {func(m *config.ModelConfig) { m.Protocol, m.BaseURL = "openai", "https://api.anthropic.com" }, "protocol: a workload identity signs in to Anthropic only"},
+		"a gateway":             {func(m *config.ModelConfig) { m.BaseURL = "https://gateway.example.com" }, "base_url: leave it out"},
+		"plain HTTP":            {func(m *config.ModelConfig) { m.BaseURL = "http://api.anthropic.com" }, "base_url: leave it out"},
+		"a similar name":        {func(m *config.ModelConfig) { m.BaseURL = "https://api.anthropic.com.example.com" }, "base_url: leave it out"},
+	} {
+		m := federated(t)
+		c.set(&m)
+		_, err := FromConfig(modelsConfig(configured("Local"), m))
+		require.Error(t, err, name)
+		assert.Contains(t, err.Error(), "models.connections[1] (Claude): "+c.want, name)
+		assert.NotContains(t, err.Error(), fakeKey, name)
+		assert.NotContains(t, err.Error(), fakeIdentity, name)
+	}
+}
+
+func TestAFailedSignInSaysWhatToCheck(t *testing.T) {
+	c := Connection{Name: "Claude", Protocol: ProtocolAnthropic, WorkloadIdentity: &WorkloadIdentity{}}
+	for want, err := range map[string]error{
+		"The history on the Workload identity page":      &llm.FederationError{StatusCode: 401},
+		"Check federation_rule_id, organization_id":      &llm.FederationError{StatusCode: 400},
+		"answered with a redirect":                       &llm.FederationError{StatusCode: 307},
+		"Something answered in place of Anthropic":       &llm.FederationError{StatusCode: 200},
+		"Try again later":                                &llm.FederationError{StatusCode: 503},
+		"identity_token_path is empty":                   &llm.FederationError{File: "is empty"},
+		"no longer accepts the access token":             &llm.StatusError{StatusCode: 401},
+		"scope is workspace:inference":                   &llm.StatusError{StatusCode: 403},
+		"redirects to https://elsewhere.example.com":     &llm.RedirectError{To: "https://elsewhere.example.com"},
+		"The server does not know this model or path. C": &llm.StatusError{StatusCode: 404},
+	} {
+		err = fmt.Errorf("messages api: %w", err)
+		got := Explain(c, err, true)
+		assert.Contains(t, got, want)
+		assert.NotContains(t, got, "API key")
+		assert.Contains(t, Explain(c, err, false), "Ask an administrator")
+	}
+	assert.False(t, spent(fmt.Errorf("messages api: %w", &llm.FederationError{StatusCode: 401})), "a refused sign-in costs nothing")
 }

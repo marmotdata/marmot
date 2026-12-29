@@ -414,6 +414,7 @@ __all__ = [
     "ModelUsageResponse",
     "ModelUsageTotal",
     "ModelUseUsage",
+    "ModelWorkloadIdentity",
     "NotPeopleRequest",
     "NotRead",
     "OAuthErrorResponse",
@@ -1478,6 +1479,9 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.model_usage_total import ModelUsageTotal as ModelUsageTotal
     from marmot.generated.models.model_use_usage import ModelUseUsage as ModelUseUsage
+    from marmot.generated.models.model_workload_identity import (
+        ModelWorkloadIdentity as ModelWorkloadIdentity,
+    )
     from marmot.generated.models.not_people_request import NotPeopleRequest as NotPeopleRequest
     from marmot.generated.models.not_read import NotRead as NotRead
     from marmot.generated.models.o_auth_error_response import (
@@ -2441,6 +2445,7 @@ else:
         "ModelUsageResponse": ".models.model_usage_response",
         "ModelUsageTotal": ".models.model_usage_total",
         "ModelUseUsage": ".models.model_use_usage",
+        "ModelWorkloadIdentity": ".models.model_workload_identity",
         "NotPeopleRequest": ".models.not_people_request",
         "NotRead": ".models.not_read",
         "OAuthErrorResponse": ".models.o_auth_error_response",

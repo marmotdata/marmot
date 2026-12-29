@@ -11598,7 +11598,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. location is where someone said the model runs, and location_suggested what its address suggests. agent_count is how many agents name the model. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.",
+                "description": "List the language models this instance connects to. API keys are never returned; has_api_key says whether one is set. A read_only connection comes from the server's configuration and cannot be changed or deleted here; api_key_source, shown only to callers who may manage models, says where its key comes from. workload_identity is set on one that signs in to Anthropic with a workload identity instead of a key; its identity_token_path is shown to the same callers. location is where someone said the model runs, and location_suggested what its address suggests. agent_count is how many agents name the model. name_conflict marks a connection whose name the configuration also uses. managed is set when only the configuration may add models, and creating, updating, deleting or testing unsaved settings then answers 409.",
                 "produces": [
                     "application/json"
                 ],
@@ -33728,6 +33728,9 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "string"
+                },
+                "workload_identity": {
+                    "$ref": "#/definitions/ModelWorkloadIdentity"
                 }
             }
         },
@@ -34270,6 +34273,27 @@ const docTemplate = `{
                         "draft",
                         "test"
                     ]
+                }
+            }
+        },
+        "ModelWorkloadIdentity": {
+            "type": "object",
+            "properties": {
+                "federation_rule_id": {
+                    "type": "string"
+                },
+                "identity_token_path": {
+                    "description": "IdentityTokenPath is the file the identity token is read from. The API shows it only to people who may manage models.",
+                    "type": "string"
+                },
+                "organization_id": {
+                    "type": "string"
+                },
+                "service_account_id": {
+                    "type": "string"
+                },
+                "workspace_id": {
+                    "type": "string"
                 }
             }
         },

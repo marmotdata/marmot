@@ -42,6 +42,15 @@
 				return m.models_api_key_is_set();
 		}
 	}
+
+	const identityRows = (w: NonNullable<ModelConnection['workload_identity']>) =>
+		[
+			[m.models_federation_rule_label(), w.federation_rule_id],
+			[m.models_organization_label(), w.organization_id],
+			[m.models_service_account_label(), w.service_account_id],
+			[m.models_workspace_label(), w.workspace_id],
+			[m.models_identity_token_file_label(), w.identity_token_path]
+		].filter(([, value]) => value);
 </script>
 
 <mm-dialog bind:this={dialog} heading={conn?.name ?? ''} size="md">
@@ -81,7 +90,16 @@
 				<mm-description term={m.models_cached_price_label()}>
 					{priceText(prices?.cached)}
 				</mm-description>
-				<mm-description term={m.models_api_key_label()}>{keyText(conn)}</mm-description>
+				{#if conn.workload_identity}
+					<mm-description term={m.models_sign_in_label()}>
+						{m.models_sign_in_workload_identity()}
+					</mm-description>
+					{#each identityRows(conn.workload_identity) as [term, value] (term)}
+						<mm-description {term} mono>{value}</mm-description>
+					{/each}
+				{:else}
+					<mm-description term={m.models_api_key_label()}>{keyText(conn)}</mm-description>
+				{/if}
 			</mm-description-list>
 			{#if conn.last_test_ok === false && conn.last_test_message}
 				<mm-callout tone="danger" compact>{conn.last_test_message}</mm-callout>

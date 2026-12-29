@@ -257,6 +257,16 @@ Define the models Ask Marmot and agents use. Each entry of `models.connections` 
 | `api_key_path` | Path to a file that holds the API key | - |
 | `api_key` | The API key itself. Set only one of the three key settings | - |
 
+A Claude model at Anthropic's own API can [sign in with a workload identity](./models.md#sign-in-to-anthropic-without-an-api-key) instead of an API key:
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `identity_token_path` | Path to a file that holds an OIDC token, such as a projected Kubernetes service account token. Marmot reads it again for each sign-in. Required with the next two | - |
+| `federation_rule_id` | ID of the federation rule in the Claude Console, `fdrl_...` | - |
+| `organization_id` | ID of your Anthropic organisation, a UUID | - |
+| `service_account_id` | ID of the rule's service account, `svac_...`. The rule decides the account, so this can stay out | - |
+| `workspace_id` | ID of the workspace, `wrkspc_...`. Required when the rule covers more than one | The rule's workspace |
+
 These settings choose the default models:
 
 | Key | Description | Default |
