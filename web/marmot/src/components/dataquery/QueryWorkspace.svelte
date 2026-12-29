@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Room } from '#lib/mm/room.svelte.ts';
+	import { Room, squeezed } from '#lib/mm/room.svelte.ts';
 	import { loadPluginIcons, pluginIcons, pluginLogo, sqlDialect } from '#lib/plugins/logo.ts';
 	import { mrnShortName } from '#lib/mrn.ts';
 	import { onMount, untrack } from 'svelte';
@@ -118,8 +118,19 @@
 	let editor = $state<MmSqlEditor>();
 
 	let explorerOpen = $state(true);
-	const narrow = new Room(767);
-	const wide = $derived(!narrow.current);
+	const phone = new Room(767, 0);
+	// Beside the open Ask Marmot panel the list stands above the editor and only when asked for, which is no choice for later
+	const beside = $derived(!phone.current && squeezed(767));
+	let explorerBeside = $state(false);
+	const explorerShown = $derived(!phone.current && (beside ? explorerBeside : explorerOpen));
+	// The pane has one size for both ways the list can stand, so each way's own is kept here
+	let explorerWidth = $state(Number(readStored('marmot.query.explorer-width')) || 336);
+	let explorerHeight = $state(240);
+	// Once shown the list is only hidden, so what is typed and opened in it stays
+	let explorerUsed = $state(false);
+	$effect.pre(() => {
+		if (explorerShown) explorerUsed = true;
+	});
 	// Below these toolbar widths (in rem, so a narrow pane beside a blade counts and not only a narrow viewport) the toolbar drops the shortcut hint and the Format SQL text, then the Run query text, so the row limit and run controls keep one line
 	const COMPACT_BELOW = 36;
 	const TIGHT_BELOW = 23;
@@ -492,6 +503,10 @@
 	}
 
 	function toggleExplorer() {
+		if (beside) {
+			explorerBeside = !explorerBeside;
+			return;
+		}
 		explorerOpen = !explorerOpen;
 		store(EXPLORER_KEY, explorerOpen ? '1' : '0');
 	}
@@ -762,12 +777,12 @@
 			class:compact={toolbarCompact}
 			bind:this={toolbarEl}
 		>
-			{#if wide}
+			{#if !phone.current}
 				<mm-button
 					variant="ghost"
-					icon={explorerOpen ? 'left-panel-close' : 'left-panel-open'}
+					icon={explorerShown ? 'left-panel-close' : 'left-panel-open'}
 					label={m.dataquery_workspace_toggle_explorer()}
-					pressed={explorerOpen ? 'true' : 'false'}
+					pressed={explorerShown ? 'true' : 'false'}
 					onclick={toggleExplorer}
 				></mm-button>
 			{/if}
@@ -926,14 +941,20 @@
 {#if sourcesLoaded && !sourcesError && sourcesTotal === 0}
 	<QueryEmptyState />
 {:else if sourcesLoaded}
-	{#if wide && explorerOpen}
-		<mm-split-pane
-			label={m.dataquery_workspace_resize_explorer()}
-			default-position={336}
-			min-start={240}
-			storage-key="marmot.query.explorer-width"
-			class="fill"
-		>
+	<mm-split-pane
+		label={m.dataquery_workspace_resize_explorer()}
+		orientation={beside ? 'vertical' : 'horizontal'}
+		default-position={beside ? 240 : 336}
+		position={beside ? explorerHeight : explorerWidth}
+		min-start={beside ? 160 : 240}
+		storage-key={beside ? '' : 'marmot.query.explorer-width'}
+		class={['fill', beside && 'stacked', !explorerShown && 'alone']}
+		onmm-resize={(e: CustomEvent<{ position: number }>) => {
+			if (beside) explorerHeight = e.detail.position;
+			else explorerWidth = e.detail.position;
+		}}
+	>
+		{#if explorerUsed}
 			<div slot="start" class="fill">
 				<SourceExplorer
 					{sources}
@@ -950,11 +971,9 @@
 					onColumns={addColumns}
 				/>
 			</div>
-			<div slot="end" class="fill">{@render workspace()}</div>
-		</mm-split-pane>
-	{:else}
-		{@render workspace()}
-	{/if}
+		{/if}
+		<div slot="end" class="fill">{@render workspace()}</div>
+	</mm-split-pane>
 {/if}
 
 {#if detailId}
@@ -962,10 +981,21 @@
 {/if}
 
 <style>
+	.alone::part(start),
+	.alone::part(separator) {
+		display: none;
+	}
+	.alone::part(end) {
+		grid-area: 1 / 1 / -1 / -1;
+	}
 	.fill {
 		display: block;
 		block-size: 100%;
 		min-block-size: 0;
+	}
+	/* The pane measures itself only when its size changes, so turning it has to change its height */
+	.stacked {
+		block-size: calc(100% - 1px);
 	}
 
 	.main {

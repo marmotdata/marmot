@@ -104,12 +104,13 @@
 					: nothing
 			}`;
 
-	const lastRunCell = (r: Row) => {
+	// line lays out the state and the time where they stand side by side
+	const lastRunCell = (r: Row, line = 'flex-wrap:nowrap') => {
 		if (r.running) return html`<mm-status-pill state="running" live></mm-status-pill>`;
 		if (!r.last_run_at)
 			return html`<mm-text variant="dense" tone="tertiary">${m.plugins_never_run()}</mm-text>`;
 		const state = pillState(r.last_run_status);
-		return html`<span class="mm-cluster" style="--mm-gap:var(--space-2);flex-wrap:nowrap"
+		return html`<span class="mm-cluster" style="--mm-gap:var(--space-2);${line}"
 			>${state === 'succeeded' ? nothing : html`<mm-status-pill state=${state}></mm-status-pill>`}<mm-text
 				variant="dense"
 				tone=${state === 'succeeded' ? 'default' : 'secondary'}
@@ -124,7 +125,7 @@
 				variant="caption"
 				tone="secondary"
 				title=${m.runs_operator_managed_title()}
-				style="white-space:nowrap"
+				style=${tight ? 'white-space:normal' : 'white-space:nowrap'}
 				>${m.runs_operator_managed_short()}</mm-text
 			>`;
 		if (!canManage) return nothing;
@@ -141,9 +142,11 @@
 							size="sm"
 							variant="ghost"
 							icon="play-arrow"
+							?icon-only=${tight}
+							label=${tight ? m.plugins_run_now() : nothing}
 							?disabled=${r.running || !$encryptionConfigured}
 							@click=${() => triggerPipeline(r)}
-							>${m.plugins_run_now()}</mm-button
+							>${tight ? nothing : m.plugins_run_now()}</mm-button
 						>`
 			}
 			<mm-menu-button
@@ -188,7 +191,7 @@
 			header: m.plugins_stat_last_run(),
 			width: 180,
 			sortable: true,
-			render: lastRunCell
+			render: (r) => lastRunCell(r)
 		},
 		{
 			key: 'strip',
@@ -249,10 +252,22 @@
 
 	// Beside the open Ask Marmot panel the last run stands under the name, and the rest is on the pipeline's own page, so that Run now stays in sight
 	const narrow = $derived(squeezed(760));
+	// The name and the last run need the room that the words of Run now take
+	const tight = $derived(squeezed(480));
+	// Every row has the same height, so where a state and its time may need a line each all are that tall
+	const rowHeight = $derived.by(() => {
+		if (!narrow) return undefined;
+		const states = rows.some(
+			(r) => !r.running && r.last_run_at && pillState(r.last_run_status) !== 'succeeded'
+		);
+		return states && tight ? '92px' : '64px';
+	});
 	const stacked: DataTableColumn<Row> = {
 		key: 'name',
 		header: m.plugins_col_pipeline(),
 		minWidth: 120,
+		// All the width that the actions leave
+		width: 2000,
 		type: 'custom',
 		sortable: true,
 		render: (r) =>
@@ -263,11 +278,18 @@
 					href=${resolve('/runs/[id]', { id: r.id })}
 					style="max-inline-size:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
 					>${nameCell(r)}</a
-				>${lastRunCell(r)}</span
+				>${lastRunCell(r, 'display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2)')}</span
 			>`
 	};
 	const columns = $derived(
-		narrow ? [stacked, ...allColumns.filter((c) => c.key === 'actions')] : allColumns
+		narrow
+			? [
+					stacked,
+					...allColumns
+						.filter((c) => c.key === 'actions')
+						.map((c) => (tight ? { ...c, width: 100, minWidth: 100 } : c))
+				]
+			: allColumns
 	);
 
 	let pluginsLoading = $state(true);
@@ -556,7 +578,7 @@
 						{columns}
 						{rows}
 						{loading}
-						style:--mm-row={narrow ? '64px' : undefined}
+						style:--mm-row={rowHeight}
 						error={loadError}
 						sort={{ key: 'name', direction: 'ascending' }}
 						empty-heading={m.plugins_no_match_heading()}

@@ -3,6 +3,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { dayAt } from '#lib/agents/times.ts';
 	import type { Agent, AgentRun } from '#lib/agents/api.ts';
+	import { Room } from '#lib/mm/room.svelte.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import OutcomeBadge from './OutcomeBadge.svelte';
 	import RunResult from './RunResult.svelte';
@@ -18,6 +19,9 @@
 	let laterRun = $derived(lastRun && latest && lastRun.id !== latest.id ? lastRun : undefined);
 	// The run the head speaks for: the one with the result, or else the last one
 	let shown = $derived(latest?.result ? latest : lastRun);
+
+	// The head has no room for both beside the heading, so they stand above the answer
+	const narrow = new Room(640, 720);
 
 	function runLink(run: AgentRun): string {
 		return resolve('/agents/[id]/runs/[runId]', { id: agent.id, runId: run.id });
@@ -36,13 +40,10 @@
 	link-href={shown ? runLink(shown) : undefined}
 	link-label={shown ? m.agents_open_run() : undefined}
 >
-	{#if shown}
-		<span slot="actions" class="head">
-			<OutcomeBadge run={shown} detail={!latest?.result} />
-			<mm-text variant="dense" tone="secondary">
-				{m.agents_ran_at({ time: when(shown) })}
-			</mm-text>
-		</span>
+	{#if shown && narrow.current}
+		<p class="head above">{@render outcome(shown)}</p>
+	{:else if shown}
+		<span slot="actions" class="head">{@render outcome(shown)}</span>
 	{/if}
 	{#if latest?.result}
 		<RunResult result={latest.result} preview tablesOpen={false} />
@@ -67,6 +68,13 @@
 	{/if}
 </mm-panel>
 
+{#snippet outcome(run: AgentRun)}
+	<OutcomeBadge {run} detail={!latest?.result} />
+	<mm-text variant="dense" tone="secondary">
+		{m.agents_ran_at({ time: when(run) })}
+	</mm-text>
+{/snippet}
+
 <style>
 	.head,
 	.later {
@@ -76,11 +84,7 @@
 		gap: var(--space-2) var(--space-3);
 		margin: 0;
 	}
-	/* The head has no room for both beside the heading */
-	@container (max-width: 40rem) {
-		.head {
-			flex-direction: column;
-			align-items: flex-end;
-		}
+	.above {
+		margin-block-end: var(--space-3);
 	}
 </style>

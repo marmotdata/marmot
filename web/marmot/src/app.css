@@ -20,7 +20,7 @@
 /* The library keeps 12rem for metadata keys down to a narrow window, which leaves the values a letter a line beside the open Ask Marmot panel. */
 @container page (max-width: 640px) {
 	mm-metadata-viewer {
-		--mm-metadata-key-width: 7rem;
+		--mm-metadata-key-width: clamp(7.75rem, 40%, 12rem);
 	}
 }
 

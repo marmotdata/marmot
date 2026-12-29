@@ -303,6 +303,35 @@ test('beside Ask Marmot the filters fold by the room that is left', async ({ pag
 	expect((await list.boundingBox())?.width).toBeGreaterThan(300);
 });
 
+test('beside Ask Marmot the tables of Query stay one button away, as they were left', async ({ page }) => {
+	const source = { id: 'src', name: 'warehouse', plugin_id: 'postgresql', ingest_on_query: false, table_count: 2, queries_last_week: 0 };
+	const table = (name: string) => ({ mrn: `mrn://asset/table/postgresql/${name}`, asset_id: name, name, type: 'Table', queries: 0 });
+	await page.route('**/api/v1/query/sources**', (route) =>
+		route.fulfill({
+			json: new URL(route.request().url()).pathname.endsWith('/tables')
+				? [table('orders'), table('customers')]
+				: { sources: [source], total: 1 }
+		})
+	);
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.goto('/query');
+	const filter = page.getByRole('searchbox', { name: 'Filter tables and columns' });
+	const orders = page.getByRole('treeitem', { name: /orders/ });
+	await page.getByRole('treeitem', { name: /warehouse/ }).locator('.twisty').click();
+	await expect(orders).toBeVisible();
+	await filter.fill('orders');
+
+	const panel = page.getByRole('button', { name: 'Ask Marmot', exact: true });
+	await panel.click();
+	await expect(filter).toBeHidden();
+	await page.getByRole('button', { name: 'Show or hide sources', exact: true }).click();
+	await expect(filter).toHaveValue('orders');
+	await expect(orders).toBeVisible();
+	await panel.click();
+	await expect(filter).toHaveValue('orders');
+	await expect(orders).toBeVisible();
+});
+
 test('a tag that cannot be taken off says so, and quick removals all stay off', async ({ page }) => {
 	for (const tag of ['quick-one', 'quick-two']) await call(ctx, 'POST', `/api/v1/assets/tags/${cat.tableID}`, { tag });
 	await page.goto(`/discover?q=${encodeURIComponent(cat.word)}`);
