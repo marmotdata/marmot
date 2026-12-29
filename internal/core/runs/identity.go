@@ -160,6 +160,9 @@ func (s *service) resolveAssetIdentities(ctx context.Context, assets []CreateAss
 			if claimable != nil && !claimable(a) {
 				continue
 			}
+			if !mayHaveBeen(assets[i], ids[i].mrn, a) {
+				continue
+			}
 			claims[a.ID] = append(claims[a.ID], i)
 			byID[a.ID] = a
 			break
@@ -289,6 +292,27 @@ func (s *service) findRemoved(ctx context.Context, assets []CreateAssetInput, id
 			ids[claimants[0]].was = &was
 		}
 	}
+}
+
+// withoutZone is an MRN without its zone, or nothing when it has none.
+func withoutZone(assetMRN string) string {
+	m, err := mrn.ParseMRN(assetMRN)
+	if err != nil || m.Zone == "" {
+		return ""
+	}
+	return m.WithZone("").String()
+}
+
+// mayHaveBeen reports whether an asset under an earlier MRN can be this one. The MRN guessed from the name only counts for an asset whose own MRN was made from its name, or an item whose title is another item's ID would take that one over.
+func mayHaveBeen(ast CreateAssetInput, current string, old *asset.Asset) bool {
+	if isDeclared(ast, *old.MRN) || withoutZone(current) == *old.MRN {
+		return true
+	}
+	if old.Name == nil || len(ast.Providers) == 0 {
+		return false
+	}
+	own, err := asset.CanonicalMRN(mrn.New(ast.Type, ast.Providers[0], *old.Name))
+	return err == nil && own == *old.MRN
 }
 
 // isDeclared reports whether the plugin itself names an MRN as one the asset had before, rather than Marmot guessing it from the asset's name.
