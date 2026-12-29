@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
+	import { Room } from '#lib/mm/room.svelte.ts';
 	import type { MmSwitchDetail } from '@marmotdata/elements/classes/switch.js';
 	import type { MenuSelectDetail } from '@marmotdata/elements/classes/menu.js';
 	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
@@ -33,7 +33,7 @@
 	} = $props();
 
 	// On a phone a channel's switches stand under its name, which beside them would have no room
-	const phone = new MediaQuery('max-width: 40rem', false);
+	const phone = new Room(640);
 
 	function place(d: ChatDestination): string {
 		if (!teams) return d.workspace_name ?? '';

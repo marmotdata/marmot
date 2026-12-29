@@ -488,7 +488,7 @@
 		gap: var(--space-4);
 		align-items: start;
 	}
-	@media (max-width: 640px) {
+	@container (max-width: 640px) {
 		.pair {
 			grid-template-columns: minmax(0, 1fr);
 		}

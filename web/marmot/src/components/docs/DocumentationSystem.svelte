@@ -647,7 +647,7 @@
 		gap: var(--space-6);
 		align-items: start;
 	}
-	@media (max-width: 720px) {
+	@container (max-width: 720px) {
 		.docs {
 			grid-template-columns: minmax(0, 1fr);
 		}

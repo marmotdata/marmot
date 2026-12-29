@@ -11,6 +11,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { setCrumbs } from '#lib/mm/index.ts';
+	import { squeezed } from '#lib/mm/room.svelte.ts';
 	import { toasts, parseApiError, isLimitExceeded } from '#lib/stores/toast.ts';
 	import { fetchApi } from '#lib/api.ts';
 	import { auth } from '#lib/stores/auth.ts';
@@ -306,7 +307,8 @@
 		default-position={320}
 		min-start={240}
 		min-end={480}
-		storage-key="marmot.glossary.split"
+		orientation={squeezed(721) ? 'vertical' : 'horizontal'}
+		storage-key={squeezed(721) ? '' : 'marmot.glossary.split'}
 		style="height: 100%"
 	>
 		<div slot="start" class="mm-stack glossary-list" style="--mm-gap: var(--space-3)">

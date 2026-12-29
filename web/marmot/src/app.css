@@ -17,6 +17,24 @@
 	--font-sans: var(--font-text);
 }
 
+/* The library keeps 12rem for metadata keys down to a narrow window, which leaves the values a letter a line beside the open Ask Marmot panel. */
+@container page (max-width: 640px) {
+	mm-metadata-viewer {
+		--mm-metadata-key-width: 7rem;
+	}
+}
+
+/* Beside the open Ask Marmot panel the library stacks every split under 880px, which a narrow sidebar does not need until 640px. */
+@layer mm-layouts {
+	@media (min-width: 960.02px) {
+		@container page (min-width: 640.02px) {
+			.mm-split--sidebar {
+				grid-template-columns: 15rem minmax(0, 1fr);
+			}
+		}
+	}
+}
+
 @layer tw-preflight {
 	/* Tailwind 3's preflight defaults that Tailwind 4 changed: the hairline colour of a border with no colour class, the placeholder colour and the pointer on buttons */
 	*,

@@ -918,7 +918,7 @@
 		gap: var(--space-2);
 		align-items: start;
 	}
-	@media (max-width: 40rem) {
+	@container (max-width: 40rem) {
 		.matcher {
 			grid-template-columns: 1fr;
 		}

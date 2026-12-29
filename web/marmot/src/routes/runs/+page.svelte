@@ -17,6 +17,7 @@
 	import { toasts } from '#lib/stores/toast.ts';
 	import { encryptionConfigured, allowUnencrypted } from '#lib/stores/encryption.ts';
 	import { setCrumbs } from '#lib/mm/index.ts';
+	import { squeezed } from '#lib/mm/room.svelte.ts';
 	import { formatRelativeTime } from '#lib/utils/format.ts';
 	import PluginGallery from '#components/runs/PluginGallery.svelte';
 	import RunDrawer from '#components/runs/RunDrawer.svelte';
@@ -156,7 +157,7 @@
 		</span>`;
 	};
 
-	let columns = $derived<DataTableColumn<Row>[]>([
+	const allColumns = $derived<DataTableColumn<Row>[]>([
 		{
 			key: 'name',
 			header: m.plugins_col_pipeline(),
@@ -242,6 +243,29 @@
 			render: actionsCell
 		}
 	]);
+
+	// Beside the open Ask Marmot panel the last run stands under the name, and the rest is on the pipeline's own page, so that Run now stays in sight
+	const narrow = $derived(squeezed(760));
+	const stacked: DataTableColumn<Row> = {
+		key: 'name',
+		header: m.plugins_col_pipeline(),
+		minWidth: 120,
+		type: 'custom',
+		sortable: true,
+		render: (r) =>
+			html`<span
+				style="display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);min-inline-size:0;max-inline-size:100%"
+				><a
+					class="mm-link"
+					href=${resolve('/runs/[id]', { id: r.id })}
+					style="max-inline-size:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+					>${r.name}</a
+				>${lastRunCell(r)}</span
+			>`
+	};
+	const columns = $derived(
+		narrow ? [stacked, ...allColumns.filter((c) => c.key === 'actions')] : allColumns
+	);
 
 	let pluginsLoading = $state(true);
 
@@ -529,6 +553,7 @@
 						{columns}
 						{rows}
 						{loading}
+						style:--mm-row={narrow ? '64px' : undefined}
 						error={loadError}
 						sort={{ key: 'name', direction: 'ascending' }}
 						empty-heading={m.plugins_no_match_heading()}

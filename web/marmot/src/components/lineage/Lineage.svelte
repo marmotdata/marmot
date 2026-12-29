@@ -532,7 +532,7 @@
 		border-block-end: 0;
 		border-radius: 0;
 	}
-	@media (max-width: 640px) {
+	@container (max-width: 640px) {
 		.lineage__head {
 			padding: var(--space-4);
 		}

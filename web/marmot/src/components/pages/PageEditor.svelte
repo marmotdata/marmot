@@ -311,7 +311,7 @@
 			min-block-size: 44px;
 		}
 	}
-	@media (max-width: 640px) {
+	@container (max-width: 640px) {
 		.end {
 			--under: var(--space-4);
 		}

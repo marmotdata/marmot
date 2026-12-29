@@ -958,7 +958,7 @@
 		gap: var(--space-8);
 		align-items: start;
 	}
-	@media (max-width: 1024px) {
+	@container (max-width: 1024px) {
 		.layout {
 			grid-template-columns: minmax(0, 1fr);
 		}
@@ -973,7 +973,7 @@
 		padding-inline-start: var(--space-5);
 		border-inline-start: 1px solid var(--mm-rule);
 	}
-	@media (max-width: 1024px) {
+	@container (max-width: 1024px) {
 		.rail {
 			padding-inline-start: 0;
 			border-inline-start: 0;

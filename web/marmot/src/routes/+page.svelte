@@ -773,7 +773,7 @@
 						{p.name}
 						<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-3); flex-wrap: nowrap">
 							{#if p.strip.length > 0}
-								<span class="hidden sm:inline">
+								<span class="hidden @min-[40rem]:inline">
 									<mm-run-strip
 										runs={p.strip}
 										label={m.home_pipelines_strip_label({ name: p.name })}

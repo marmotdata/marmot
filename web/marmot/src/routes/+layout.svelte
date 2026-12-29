@@ -23,6 +23,7 @@
 	import { recordView, viewedItem } from '#lib/home/api.ts';
 	import { toasts } from '#lib/stores/toast.ts';
 	import { chrome, mmIcon, type Crumb } from '#lib/mm/index.ts';
+	import { beside } from '#lib/mm/room.svelte.ts';
 	import Banner from '#lib/components/Banner.svelte';
 	import PluginAdvisoryBanner from '#lib/components/PluginAdvisoryBanner.svelte';
 	import { advisoryBanner } from '#lib/plugins/advisoryBanner.svelte.ts';
@@ -54,7 +55,9 @@
 	let checkingAnonymousMode = $state(true);
 	let manualNavigation = false;
 	let palette = $state<MmCommandPalette>();
-	let shell = $state<HTMLElement & { mainElement: HTMLElement | null }>();
+	let shell = $state<
+		HTMLElement & { mainElement: HTMLElement | null; updateComplete: Promise<boolean> }
+	>();
 
 	// SvelteKit resets the window scroll, but under mm-app-shell its shadow <main> is what scrolls.
 	afterNavigate(({ type, from, to }) => {
@@ -62,6 +65,28 @@
 		if (type === 'link' && !to?.url.hash && from?.url.pathname !== to?.url.pathname) {
 			shell?.mainElement?.scrollTo({ top: 0 });
 		}
+	});
+
+	// Pages lay themselves out by the room the panel leaves them, see Room
+	$effect(() => {
+		const host = shell;
+		if (!host || !askable || !assistant.open) return;
+		const observer = new ResizeObserver(([entry]) => {
+			const main = entry.target as HTMLElement;
+			const blade = main.parentNode?.querySelector<HTMLElement>('[part~="blade"]');
+			beside.page = entry.contentRect.width;
+			beside.withBlade = main.clientWidth + (blade?.offsetWidth ?? 0);
+		});
+		let gone = false;
+		// On the first load the shell has yet to draw the element to measure
+		host.updateComplete.then(() => {
+			if (!gone && host.mainElement) observer.observe(host.mainElement);
+		});
+		return () => {
+			gone = true;
+			observer.disconnect();
+			beside.page = beside.withBlade = 0;
+		};
 	});
 
 	const path = $derived(page.url.pathname);
@@ -552,7 +577,12 @@
 	{#if bare}
 		{@render children()}
 	{:else}
-		<mm-app-shell {bleed} bind:this={shell} assistant-label={m.assistant_name()}>
+		<mm-app-shell
+			{bleed}
+			class:beside-assistant={askable && assistant.open}
+			bind:this={shell}
+			assistant-label={m.assistant_name()}
+		>
 			{#if activeAdvisory}
 				<div slot="banner">
 					<PluginAdvisoryBanner
@@ -733,6 +763,10 @@
 <ToastContainer dockWidth={askable && assistant.open ? dockWidth : 0} />
 
 <style>
+	/* Beside the open panel a page's @container rules go by its own room. With the panel shut the nearest container is the shell, which is as wide as the window */
+	.beside-assistant::part(main) {
+		container: page / inline-size;
+	}
 	.assistant-dock {
 		block-size: 100%;
 	}

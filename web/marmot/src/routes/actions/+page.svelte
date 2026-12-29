@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { Room } from '#lib/mm/room.svelte.ts';
 	import { html, nothing } from 'lit';
 	import '@marmotdata/elements/toolbar.js';
 	import { replaceState } from '$app/navigation';
@@ -150,7 +150,7 @@
 	];
 
 	// On a phone each change is one cell, with how it went, who asked and when under its name, so none of them is off the side of the table
-	const phone = new MediaQuery('max-width: 40rem', false);
+	const phone = new Room(640);
 	const stacked: DataTableColumn<Change>[] = [
 		{
 			key: 'summary',

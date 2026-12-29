@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { Room } from '#lib/mm/room.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { MyAccess } from '#lib/iam/myAccess.ts';
 	import { attentionChecks, publishAttention, type Attention } from '#lib/settings/attention.ts';
@@ -37,7 +37,7 @@
 	let sorted = $derived([...attention].sort((a, b) => RANK[a.tone] - RANK[b.tone]));
 	let hasChecks = $derived(attentionChecks(access).length > 0);
 	// On a phone the button stands under the words, which beside it would have room for a few letters a line
-	const phone = new MediaQuery('max-width: 40rem', false);
+	const phone = new Room(640);
 	let loading = $derived(pendingChecks > 0 && sorted.length === 0);
 </script>
 

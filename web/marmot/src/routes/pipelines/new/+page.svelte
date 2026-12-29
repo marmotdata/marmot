@@ -1326,7 +1326,7 @@
 
 <style>
 	/* On a narrow screen four names side by side break into single letters, so only the step in hand shows its own. Screen readers still read them all */
-	@media (max-width: 40rem) {
+	@container (max-width: 40rem) {
 		mm-step:not([state='current'])::part(label),
 		mm-step:not([state='current'])::part(description) {
 			position: absolute;

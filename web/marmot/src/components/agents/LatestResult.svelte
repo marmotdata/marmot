@@ -77,7 +77,7 @@
 		margin: 0;
 	}
 	/* The head has no room for both beside the heading */
-	@media (max-width: 40rem) {
+	@container (max-width: 40rem) {
 		.head {
 			flex-direction: column;
 			align-items: flex-end;

@@ -409,7 +409,7 @@
 		gap: var(--space-6);
 		align-items: start;
 	}
-	@media (max-width: 900px) {
+	@container (max-width: 900px) {
 		.split {
 			grid-template-columns: minmax(0, 1fr);
 		}

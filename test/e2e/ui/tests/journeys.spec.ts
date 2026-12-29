@@ -277,6 +277,20 @@ test('a long provider name stays in its button', async ({ browser }) => {
 		}
 });
 
+test('beside Ask Marmot Home and Browse knowledge are laid out by the room that is left', async ({ page }) => {
+	await page.setViewportSize({ width: 1092, height: 844 });
+	await page.goto('/');
+	const columns = page.locator('.mm-split').first();
+	const perRow = () => columns.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+	await expect.poll(perRow).toBe(2);
+	await page.getByRole('button', { name: 'Ask Marmot', exact: true }).click();
+	await expect.poll(perRow).toBe(1);
+	await page.goto('/knowledge/browse');
+	await expect(page.locator('mm-disclosure.folded')).toBeVisible();
+	await page.getByRole('button', { name: 'Ask Marmot', exact: true }).click();
+	await expect(page.locator('mm-disclosure.folded')).toHaveCount(0);
+});
+
 test('beside Ask Marmot the filters fold by the room that is left', async ({ page }) => {
 	await page.setViewportSize({ width: 1100, height: 900 });
 	await page.goto(`/discover?q=${encodeURIComponent(cat.word)}`);

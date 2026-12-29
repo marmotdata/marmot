@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { onMount, tick } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { Room } from '#lib/mm/room.svelte.ts';
 	import { html, nothing } from 'lit';
 	import { page } from '$app/state';
 	import type { DataTableColumn } from '@marmotdata/elements/classes/data-table.js';
@@ -301,10 +301,8 @@
 		>`;
 	};
 
-	const small = new MediaQuery('max-width: 40rem', false);
-	const medium = new MediaQuery('max-width: 90rem', false);
-	// The open Ask Marmot panel leaves the table as little room as a phone does
-	let narrow = $derived(small.current || (medium.current && assistant.open));
+	const small = new Room(640, 720);
+	let narrow = $derived(small.current);
 
 	// Cells are drawn inside the table, where this page's styles do not reach
 	const CELL =

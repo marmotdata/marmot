@@ -13,7 +13,7 @@
 	import type { Asset } from '#lib/assets/types.ts';
 	import { assetHref, providerKey } from '#components/asset/assetFormat.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { Room } from '#lib/mm/room.svelte.ts';
 	import OutcomeBadge from './OutcomeBadge.svelte';
 	import AgentLogos from './AgentLogos.svelte';
 
@@ -33,7 +33,7 @@
 	} = $props();
 
 	// On a phone how the last run went stands under what it found instead of beside it, so the words have the whole width
-	const phone = new MediaQuery('max-width: 40rem', false);
+	const phone = new Room(640);
 	let metaSlot = $derived(phone.current ? 'secondary' : 'end');
 </script>
 
@@ -102,7 +102,7 @@
 	.found {
 		display: block;
 	}
-	@media (max-width: 40rem) {
+	@container (max-width: 40rem) {
 		.found {
 			display: -webkit-box;
 			-webkit-box-orient: vertical;

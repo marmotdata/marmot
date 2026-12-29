@@ -200,7 +200,7 @@
 	></mm-kpi-tile>
 </mm-kpi-row>
 
-<div class="grid items-start gap-mm-space-6 lg:grid-cols-2">
+<div class="grid items-start gap-mm-space-6 @min-[64rem]:grid-cols-2">
 	<RankedPanel
 		heading={m.insights_tables_heading()}
 		icon="table"

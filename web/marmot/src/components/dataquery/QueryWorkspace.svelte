@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Room } from '#lib/mm/room.svelte.ts';
 	import { loadPluginIcons, pluginIcons, pluginLogo, sqlDialect } from '#lib/plugins/logo.ts';
 	import { mrnShortName } from '#lib/mrn.ts';
 	import { onMount, untrack } from 'svelte';
@@ -117,7 +118,8 @@
 	let editor = $state<MmSqlEditor>();
 
 	let explorerOpen = $state(true);
-	let wide = $state(true);
+	const narrow = new Room(767);
+	const wide = $derived(!narrow.current);
 	// Below these toolbar widths (in rem, so a narrow pane beside a blade counts and not only a narrow viewport) the toolbar drops the shortcut hint and the Format SQL text, then the Run query text, so the row limit and run controls keep one line
 	const COMPACT_BELOW = 36;
 	const TIGHT_BELOW = 23;
@@ -515,10 +517,6 @@
 
 	onMount(() => {
 		explorerOpen = readStored(EXPLORER_KEY) !== '0';
-		const mq = window.matchMedia('(min-width: 768px)');
-		wide = mq.matches;
-		const onChange = () => (wide = mq.matches);
-		mq.addEventListener('change', onChange);
 		if (initialStatement) setStatement(initialStatement);
 		loadMyAccess();
 		const listed = loadSources();
@@ -533,7 +531,6 @@
 			if (autoRun && initialStatement) run(initialStatement);
 		});
 		return () => {
-			mq.removeEventListener('change', onChange);
 			stopProgress();
 		};
 	});
@@ -1050,7 +1047,7 @@
 		max-inline-size: 40rem;
 	}
 
-	@media (max-width: 767px) {
+	@container (max-width: 767px) {
 		.toolbar {
 			padding: var(--space-3) var(--space-4);
 		}
