@@ -77,3 +77,32 @@ func TestSearchRanksNameMatchesAboveDescriptionMatches(t *testing.T) {
 	require.Equal(t, 3, total)
 	assert.Equal(t, "a3", got[0].ID)
 }
+
+// Many names score the same, and a page that starts where they tie must go on where the last one ended.
+func TestPagesOfASearchNeitherRepeatNorLeaveOut(t *testing.T) {
+	db := pgtest.TempDB(t)
+	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, created_by) SELECT 'k' || i, 'kappa_' || i, 'mrn://asset/table/pg/kappa_' || i, 'Table', '{PostgreSQL}', 't' FROM generate_series(1, 300) i;
+		INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('z', 'Kappa', 'mrn://asset/table/pg/kappa', 'Table', '{PostgreSQL}', 't')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := NewPostgresRepository(db, quietRecorder{})
+	for _, asked := range []string{"kappa", ""} {
+		seen := map[string]bool{}
+		for offset := 0; offset < 301; offset += 7 {
+			page, _, _, err := repo.Search(t.Context(), SearchFilter{Query: asked, Limit: 7, Offset: offset}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, a := range page {
+				seen[a.ID] = true
+			}
+			if asked != "" && offset == 0 && page[0].ID != "z" {
+				t.Errorf("the asset called exactly that comes after %s", *page[0].Name)
+			}
+		}
+		if len(seen) != 301 {
+			t.Errorf("%q: the pages hold %d of 301 assets", asked, len(seen))
+		}
+	}
+}
