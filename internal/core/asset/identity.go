@@ -474,7 +474,7 @@ var moveWritten = []string{
 			'metadata', COALESCE(NULLIF(l.fields->'metadata', 'null'), '{}') || COALESCE(NULLIF(w.fields->'metadata', 'null'), '{}'),
 			'tags', (SELECT COALESCE(jsonb_agg(DISTINCT v), '[]') FROM jsonb_path_query(jsonb_build_array(w.fields, l.fields), '$[*].tags[*]') v),
 			'external_links', (SELECT COALESCE(jsonb_agg(DISTINCT v), '[]') FROM jsonb_path_query(jsonb_build_array(w.fields, l.fields), '$[*].external_links[*]') v))
-		FROM asset_contributions l WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.writer = w.writer AND (l.writer = '` + uiWriter + `' OR starts_with(l.writer, 'api:user:'))`,
+		FROM asset_contributions l WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.writer = w.writer AND (l.writer = '` + uiWriter + `' OR starts_with(l.writer, 'api:user:') OR starts_with(l.writer, 'api:') AND COALESCE(l.fields->>'type', '') = '')`,
 	`UPDATE asset_contributions w SET fields = ` + withoutTakenOff("w.fields", "l.fields", "false") + ` FROM asset_contributions l
 		WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.writer = w.writer AND (l.fields ?| ARRAY['tags_off', 'links_off', 'terms_off'])`,
 	`DELETE FROM asset_field_annotations WHERE asset_id = $1 AND EXISTS (SELECT 1 FROM assets WHERE id = $2)`,
@@ -848,11 +848,11 @@ func (w Withdrawal) Deleted() bool { return w.Alone && !w.Written }
 // uiWriter is the contribution people make through Marmot itself, such as tags added on the asset page, which older versions wrote.
 const uiWriter = "ui"
 
-// edits is, in SQL, whether a contribution c is what a person changed on an asset others describe, such as its tags on the asset page, and isEdit is the same in Go. A person who creates an asset through the API states its type and is a writer like any other.
-const edits = `(c.writer = '` + uiWriter + `' OR starts_with(c.writer, 'api:user:') AND COALESCE(c.fields->>'type', '') = '')`
+// edits is, in SQL, whether a contribution c is what a person or a service account changed on an asset others describe, such as its tags on the asset page, and isEdit is the same in Go. One who creates an asset through the API states its type and is a writer like any other.
+const edits = `(c.writer = '` + uiWriter + `' OR starts_with(c.writer, 'api:') AND COALESCE(c.fields->>'type', '') = '')`
 
 func isEdit(writer string, fields ContributionFields) bool {
-	return writer == uiWriter || strings.HasPrefix(writer, "api:user:") && fields.Type == ""
+	return writer == uiWriter || strings.HasPrefix(writer, "api:") && fields.Type == ""
 }
 
 // Edited reports whether a contribution is only what a person changed on an asset others describe.
