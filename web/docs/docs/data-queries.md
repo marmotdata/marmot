@@ -60,11 +60,14 @@ Between counts, Marmot lets go of a DuckDB or SQLite file, so another program ca
 
 A partitioned PostgreSQL table is checked as one table, and its partitions aren't checked on their own. A PostgreSQL or TimescaleDB table isn't counted when row-level security applies to Marmot's login, since a count of the rows it sees would be wrong, or when its indexes, check constraints, partition key or statistics use a function that somebody made in the database, since the database would run that function as Marmot's login. Functions that came with PostgreSQL or an extension are fine. A table that somebody is changing at that moment, such as by adding an index, waits for the next run. Someone who owns a table with partitions or child tables and changes it at the right moment can still have a function of theirs run as Marmot's login, so give that login access only to what Marmot should read. ClickHouse tables that keep several versions of a row, such as those of ReplacingMergeTree, aren't checked.
 
+PostgreSQL counts for itself how often each table is scanned. Marmot reads those counters once a day in PostgreSQL and TimescaleDB sources, and before and after its own statements so that it can leave out its own scans. Half of the time then goes to the tables that are used most, and half to those that waited longest, so that every table has its turn. The counters are one number for each table. They don't say who used it or how, and Marmot shows them to nobody and deletes them with everything else it counted.
+
 | Bound | Value |
 | --- | --- |
 | Tables in one run | 20; those never checked go first, then those not checked for longest |
 | Tables in one source | 200 |
-| How often a table is checked | At most once a day, or about once a month if nobody queries it |
+| Tables in one PostgreSQL or TimescaleDB source | 200 a day, with at most 20 seconds for each table in a run |
+| How often a table is checked | At most once a day, or about once a month if nobody queries it. In PostgreSQL and TimescaleDB, about once a week if it's used there and nobody queries it through Marmot |
 | Statements at a time | One, stopped after 10 seconds |
 | Time for one run | 5 minutes |
 | Rows in a table | 5 million |

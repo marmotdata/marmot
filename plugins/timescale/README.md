@@ -4,6 +4,8 @@ TimescaleDB is a PostgreSQL extension, so assets are filed under the `PostgreSQL
 
 Objects in TimescaleDB's internal schemas (`_timescaledb_internal`, `_timescaledb_catalog`, `_timescaledb_config`, `_timescaledb_cache`, `timescaledb_information` and `timescaledb_experimental`) are skipped. They hold chunk tables and catalog views, and one busy hypertable puts thousands of chunks there.
 
+With `check_tables` on, Marmot reads how often TimescaleDB scanned each table and counts the most used ones first. The scans of a hypertable are those of its chunks. TimescaleDB counts reads of a compressed chunk elsewhere, so a hypertable that's mostly compressed looks less used than it is.
+
 With `discover_foreign_keys` on, the default, each table's metadata lists its foreign keys under `foreign_keys`: the columns of each key, and the table and columns it references. A table with more than 50 keys lists the first 50 by name and gives the total as `foreign_key_count`.
 
 Sizes of databases, tables and hypertables are recorded as the `asset.size_bytes` statistic while `include_statistics` is on, the default, and the asset's page shows the last one. They are not metadata, because they move between runs even when nothing else has changed.
