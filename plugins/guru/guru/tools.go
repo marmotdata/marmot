@@ -96,6 +96,8 @@ var (
 	ErrStale = errors.New("changed since the tool was planned; plan it again")
 	// ErrOutOfScope is returned for a collection the tools config does not list.
 	ErrOutOfScope = errors.New("outside the tools scope")
+	// ErrNotFound is returned for a card that Guru does not return and, in the same words, for a private one.
+	ErrNotFound = errors.New("not there to be read through Marmot")
 	// ErrNotReady is returned when the target is not in a state the tool can act on.
 	ErrNotReady = errors.New("not in a state this tool can act on")
 )
@@ -169,15 +171,19 @@ func (c *toolCard) collectionID() string {
 
 func (e *engine) card(ctx context.Context, id string) (*toolCard, error) {
 	var raw json.RawMessage
+	missing := fmt.Errorf("card %s: %w", id, ErrNotFound)
 	if err := e.client.get(ctx, "/cards/"+pathID(id)+"/extended", nil, &raw); err != nil {
+		if statusOf(err) == http.StatusNotFound {
+			return nil, missing
+		}
 		return nil, fmt.Errorf("reading card %s: %w", id, err)
 	}
 	c := &toolCard{raw: raw}
 	if err := json.Unmarshal(raw, &c.card); err != nil {
 		return nil, fmt.Errorf("decoding card %s: %w", id, err)
 	}
-	if c.ID != "" && c.ID != id {
-		return nil, status.Error(codes.NotFound, "Guru answered for another card than "+id)
+	if (c.ID != "" && c.ID != id) || !c.shared() {
+		return nil, missing
 	}
 	c.ID = id
 	if c.Archived {
@@ -391,7 +397,7 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 		if c.Collection != nil {
 			coll = c.Collection.ID
 		}
-		if c.Archived || !idPattern.MatchString(c.ID) || !slices.Contains(e.config.Tools.Collections, coll) || (only != "" && coll != only) {
+		if c.Archived || !c.shared() || !idPattern.MatchString(c.ID) || !slices.Contains(e.config.Tools.Collections, coll) || (only != "" && coll != only) {
 			continue
 		}
 		text, _ := htmlToMarkdown(c.Content)
@@ -438,6 +444,8 @@ func wireError(err error) error {
 	switch {
 	case errors.Is(err, ErrStale), errors.Is(err, ErrNotReady):
 		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, ErrNotFound):
+		return status.Error(codes.NotFound, err.Error())
 	case errors.Is(err, ErrOutOfScope):
 		return status.Error(codes.PermissionDenied, err.Error())
 	}

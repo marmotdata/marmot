@@ -139,7 +139,9 @@ type reader struct {
 }
 
 // shared reports whether everyone who can read the collection may read the card.
-func (c *card) shared() bool { return c.ShareStatus == "TEAM" || c.ShareStatus == "PUBLIC" }
+func (c *card) shared() bool { return sharedStatus(c.ShareStatus) }
+
+func sharedStatus(s string) bool { return s == "TEAM" || s == "PUBLIC" }
 
 func (r *reader) read(ctx context.Context) error {
 	r.folderByID = map[string]*catalogFolder{}

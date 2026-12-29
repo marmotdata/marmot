@@ -93,6 +93,7 @@ type watchedCard struct {
 	LastVerified       string         `json:"lastVerified"`
 	InitiatedAt        string         `json:"verificationInitiationDate"`
 	Archived           bool           `json:"archived"`
+	ShareStatus        string         `json:"shareStatus"`
 }
 
 // key names one lapse of one card: a card verified and then due again is a new lapse.
@@ -127,7 +128,7 @@ func (w *watch) poll(ctx context.Context) error {
 	var fresh []*watchedCard
 	for i := range cards {
 		c := &cards[i]
-		if c.Archived || !idPattern.MatchString(c.ID) || c.Collection == nil || !slices.Contains(w.collections, c.Collection.ID) || c.VerificationState == "TRUSTED" {
+		if c.Archived || !sharedStatus(c.ShareStatus) || !idPattern.MatchString(c.ID) || c.Collection == nil || !slices.Contains(w.collections, c.Collection.ID) || c.VerificationState == "TRUSTED" {
 			continue
 		}
 		k := c.key()
