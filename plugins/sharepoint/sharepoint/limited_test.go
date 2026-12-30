@@ -1,6 +1,7 @@
 package sharepoint
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -138,9 +139,8 @@ func TestWhatOnlySomeMaySeeIsLeftOut(t *testing.T) {
 				for _, d := range result.Documentation {
 					assert.Contains(t, got, d.MRN)
 				}
-				closed := !marked && got[pageMRN].MRN != nil
-				assert.Equal(t, closed, got[pageMRN].Metadata["text_closed_reason"] != nil)
-				assert.Equal(t, got[pageMRN].MRN != nil && !closed, slices.Contains(result.Statistics, pluginsdk.Statistic{AssetMRN: pageMRN, MetricName: "marmot.text.open", Value: 1}))
+				assert.Equal(t, got[pageMRN].MRN != nil, got[pageMRN].Metadata["text_closed_reason"] != nil, "the site's people are not everybody")
+				assert.Empty(t, result.Statistics)
 				for _, r := range f.requests {
 					assert.False(t, !marked && strings.HasSuffix(r, itemPerms) && strings.Contains(r, "/items/01"), "%s: an item is only asked for when it has permissions of its own", r)
 				}
@@ -158,7 +158,8 @@ func TestAPageForTheFewWhoSeeMostLibrariesStaysClosed(t *testing.T) {
 	for name, tc := range map[string]struct {
 		page   []string
 		others [3][]string
-		open   bool
+		// open tells for an app that sees only the sites that were shared with it.
+		open bool
 	}{
 		"a page for owners, as most libraries are":           {page: owners, others: [3][]string{owners, owners, owners}},
 		"a page for all where most libraries are not":        {page: everyone, others: [3][]string{owners, owners, owners}, open: true},
@@ -166,6 +167,7 @@ func TestAPageForTheFewWhoSeeMostLibrariesStaysClosed(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := financeSite(t)
+			f.token = appToken(`{"roles":["Sites.Selected"]}`)
 			f.tree(pageFile)
 			f.grant(pagesDrive, pageFile, tc.page...)
 			drives := []string{`{"id":"` + testDrive + `","name":"Documents","driveType":"documentLibrary"}`}
@@ -175,6 +177,55 @@ func TestAPageForTheFewWhoSeeMostLibrariesStaysClosed(t *testing.T) {
 				f.on("GET /drives/"+id+"/items/root/children?$top=200", 200, value())
 			}
 			f.on("GET /sites/"+testSite+"/drives", 200, value(drives...))
+			result, err := f.source().Discover(t.Context(), financeConfig(nil))
+			require.NoError(t, err)
+			page := byMRN(result)[pageMRN]
+			require.NotNil(t, page.MRN)
+			assert.Equal(t, tc.open, page.Metadata["text_closed_reason"] == nil)
+			assert.Equal(t, tc.open, slices.Contains(result.Statistics, pluginsdk.Statistic{AssetMRN: pageMRN, MetricName: "marmot.text.open", Value: 1}))
+		})
+	}
+}
+
+func appToken(claims string) string {
+	return "e30." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".x"
+}
+
+func TestAPageIsOpenOnlyWhereSharePointSaysSo(t *testing.T) {
+	members := []string{ownersGrant, membersGrant, visitorsGrant}
+	everyone := append([]string{everyoneGrant}, members...)
+	refuse := func(f *fake) {
+		for _, d := range []string{testDrive, pagesDrive} {
+			f.on("GET /drives/"+d+"/items/root/permissions", 403, `{"error":{"code":"accessDenied"}}`)
+		}
+	}
+	for name, tc := range map[string]struct {
+		claims string
+		set    func(f *fake)
+		open   bool
+	}{
+		"for the site's people":          {},
+		"for everyone, with its library": {set: func(f *fake) { f.grant(pagesDrive, "root", everyone...) }, open: true},
+		"for everyone, by itself":        {set: func(f *fake) { f.tree(pageFile); f.grant(pagesDrive, pageFile, everyone...) }, open: true},
+		"for a group named like everybody": {set: func(f *fake) {
+			f.grant(pagesDrive, "root", append(members, strings.ReplaceAll(visitorsGrant, "Finance Visitors", "Everyone"))...)
+		}},
+		"on a site shared with the app":  {claims: `{"roles":["Sites.Selected","Channel.ReadBasic.All"]}`, open: true},
+		"on one Graph does not tell of":  {claims: `{"roles":["Sites.Selected"]}`, set: refuse, open: true},
+		"with a right to every site":     {claims: `{"roles":["Sites.Selected","Sites.Read.All"]}`},
+		"with a right to every group":    {claims: `{"roles":["Sites.Selected","Group.Read.All"]}`},
+		"for a person who signed in":     {claims: `{"roles":["Sites.Selected"],"scp":"Sites.Read.All"}`},
+		"with a token that says nothing": {claims: `nothing`, set: refuse},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := financeSite(t)
+			f.tree()
+			if tc.claims != "" {
+				f.token = appToken(tc.claims)
+			}
+			if tc.set != nil {
+				tc.set(f)
+			}
 			result, err := f.source().Discover(t.Context(), financeConfig(nil))
 			require.NoError(t, err)
 			page := byMRN(result)[pageMRN]

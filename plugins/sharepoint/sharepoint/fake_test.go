@@ -46,12 +46,14 @@ type fake struct {
 	bodies   map[string]string
 	headers  map[string]http.Header
 	tokens   int
+	// token is what a sign-in gives.
+	token string
 	// handle, when set, answers before the routes; it returns false to fall through.
 	handle func(w http.ResponseWriter, r *http.Request, body string) bool
 }
 
 func newFake(t *testing.T) *fake {
-	f := &fake{t: t, routes: map[string]route{}, bodies: map[string]string{}, headers: map[string]http.Header{}}
+	f := &fake{t: t, token: testToken, routes: map[string]route{}, bodies: map[string]string{}, headers: map[string]http.Header{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -93,7 +95,7 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 401, `{"error":"invalid_client","error_description":"AADSTS7000215: Invalid client secret provided. secret=`+r.PostForm.Get("client_secret")+`"}`)
 			return
 		}
-		writeJSON(w, 200, `{"token_type":"Bearer","expires_in":3599,"access_token":"`+testToken+`"}`)
+		writeJSON(w, 200, `{"token_type":"Bearer","expires_in":3599,"access_token":"`+f.token+`"}`)
 		return
 	}
 	key := r.Method + " " + strings.TrimPrefix(r.URL.EscapedPath(), "/v1.0")
@@ -105,7 +107,7 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	raw, _ := io.ReadAll(r.Body)
 	f.bodies[key] = string(raw)
 	f.headers[key] = r.Header.Clone()
-	if r.Header.Get("Authorization") != "Bearer "+testToken {
+	if r.Header.Get("Authorization") != "Bearer "+f.token {
 		writeJSON(w, 401, `{"error":{"code":"InvalidAuthenticationToken","message":"Access token is empty."}}`)
 		return
 	}
@@ -141,6 +143,7 @@ const (
 	ownersGrant   = `{"id":"o","roles":["owner"],"grantedToV2":{"siteGroup":{"id":"3","displayName":"Finance Owners"}}}`
 	membersGrant  = `{"id":"m","roles":["write"],"grantedToV2":{"siteGroup":{"id":"5","displayName":"Finance Members"}}}`
 	visitorsGrant = `{"id":"v","roles":["read"],"grantedToV2":{"siteGroup":{"id":"4","displayName":"Finance Visitors"}}}`
+	everyoneGrant = `{"id":"e","roles":["read"],"grantedToV2":{"siteUser":{"id":"7","displayName":"Everyone except external users","loginName":"c:0-.f|rolemanager|spo-grid-all-users/0b1c2d3e-0000-4000-8000-000000000001"}}}`
 	paulaGrant    = `{"id":"p","roles":["write"],"grantedToV2":{"user":{"id":"u9","displayName":"Paula"},"siteUser":{"id":"19","loginName":"paula"}}}`
 	appGrant      = `{"id":"a","roles":["owner"],"grantedToIdentitiesV2":[{"application":{"id":"app","displayName":"Marmot"}}]}`
 	orgLink       = `{"id":"l","roles":["read"],"link":{"scope":"organization","type":"view"}}`

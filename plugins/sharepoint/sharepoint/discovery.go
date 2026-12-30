@@ -33,6 +33,8 @@ type discovery struct {
 	left []leftOut
 	// limits is nil when the pipeline takes in what only some may see.
 	limits *limits
+	// shared says that the app sees only the sites that somebody shared with it.
+	shared bool
 	// untold counts what Graph does not say who may see.
 	untold    int
 	stats     []pluginsdk.Statistic
@@ -52,6 +54,12 @@ func (d *discovery) result() *pluginsdk.DiscoveryResult {
 }
 
 func (d *discovery) run(ctx context.Context) error {
+	if d.limits != nil {
+		var err error
+		if d.shared, err = d.client.selected(ctx); err != nil {
+			return err
+		}
+	}
 	for _, ref := range d.config.Sites {
 		path, err := siteRef(ref)
 		if err != nil {
@@ -253,13 +261,13 @@ func (d *discovery) walk(ctx context.Context, driveID, provider string, top fold
 			if f.path != "" {
 				path = f.path + "/" + name
 			}
-			seen := open
+			seen := everyone
 			if lib != nil {
 				if seen, err = d.limits.item(ctx, lib, item.ID); err != nil {
 					return err
 				}
 			}
-			if seen == unknown {
+			if seen.untold() {
 				d.untold++
 			}
 			if seen == limited {
@@ -346,7 +354,7 @@ func (d *discovery) addLists(ctx context.Context, s *site, siteMRN string) error
 			if err != nil {
 				return err
 			}
-			if seen == unknown {
+			if seen.untold() {
 				d.untold++
 			}
 			if seen == limited {
@@ -416,13 +424,13 @@ func (d *discovery) addPages(ctx context.Context, s *site, siteMRN string) error
 			return fmt.Errorf("Graph returned the page id %q, which is not one", p.ID)
 		}
 		mrn := d.config.AssetMRN(pageType, providerSharePoint, strings.ToLower(p.ID))
-		seen := open
+		seen := everyone
 		if p.published() && d.limits != nil {
 			if seen, err = d.limits.page(ctx, s.ID, p); err != nil {
 				return err
 			}
 		}
-		if seen == unknown {
+		if seen.untold() {
 			d.untold++
 		}
 		if seen == limited || !p.published() {
@@ -458,7 +466,8 @@ func (d *discovery) addPages(ctx context.Context, s *site, siteMRN string) error
 		}
 		if text := strings.TrimSpace(full.text()); text != "" {
 			d.docs = append(d.docs, pluginsdk.Documentation{MRN: mrn, Content: capText(text, maxContentBytes), Source: providerSharePoint})
-			if seen == open {
+			// With Sites.Selected Graph gives the app only the sites that somebody shared with it.
+			if seen == everyone || d.shared && (seen == most || seen == unknown) {
 				d.stats = append(d.stats, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
 			} else {
 				metadata["text_closed_reason"] = closedReason

@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
-// closedReason says what opens a text of which Graph does not tell who may see it.
-const closedReason = "Microsoft Graph does not say whether everyone on the site may see it. Connect as an owner of the site, grant the app registration full control of this site alone with Sites.Selected, or use an account that sees only what everyone may and turn on include_limited."
+// closedReason says what opens a text of which Graph does not say that everybody may see it.
+const closedReason = "Microsoft Graph does not say that everyone in the organization may see it. Share the site with the app registration through Sites.Selected, or use an account that sees only what everyone may and turn on include_limited."
 
 // openMark is the statistic that tells Marmot that everybody may read the texts of an asset. It keeps those without it closed to search and assistants.
 const openMark = "marmot.text.open"
@@ -20,9 +21,16 @@ type sight int
 const (
 	// unknown is what Graph does not tell. It is catalogued with its text closed.
 	unknown sight = iota
-	open
+	// most is something that everyone who sees most of a site sees, and everyone what everybody in the organization does.
+	most
+	everyone
+	// fewer is what a page is that is shut to a group its library lets in.
+	fewer
 	limited
 )
+
+// untold reports whether Graph does not tell who may see something.
+func (s sight) untold() bool { return s == unknown || s == fewer }
 
 // permission is a grant on a drive item or a list, those inherited included.
 type permission struct {
@@ -33,19 +41,35 @@ type permission struct {
 }
 
 type sharePointIdentity struct {
-	User            *identity `json:"user"`
-	Group           *identity `json:"group"`
-	SiteUser        *identity `json:"siteUser"`
+	User     *identity `json:"user"`
+	Group    *identity `json:"group"`
+	SiteUser *struct {
+		identity
+		LoginName string `json:"loginName"`
+	} `json:"siteUser"`
 	SiteGroup       *identity `json:"siteGroup"`
 	SharePointGroup *identity `json:"sharePointGroup"`
 }
 
+// everyone reports whether a grant is for one of SharePoint's own groups of everybody: Everyone, and Everyone except external users.
+func (i *sharePointIdentity) everyone() bool {
+	if i.SiteUser == nil {
+		return false
+	}
+	login := strings.ToLower(i.SiteUser.LoginName)
+	return login == "c:0(.s|true" || strings.HasPrefix(login, "c:0-.f|rolemanager|spo-grid-all-users/")
+}
+
 // key names who a grant is for, or is empty for an application, which is nobody who reads the catalog.
 func (i *sharePointIdentity) key() string {
+	siteUser := (*identity)(nil)
+	if i.SiteUser != nil {
+		siteUser = &i.SiteUser.identity
+	}
 	for _, k := range []struct {
 		kind string
 		id   *identity
-	}{{"sharePointGroup", i.SharePointGroup}, {"siteGroup", i.SiteGroup}, {"group", i.Group}, {"user", i.User}, {"siteUser", i.SiteUser}} {
+	}{{"sharePointGroup", i.SharePointGroup}, {"siteGroup", i.SiteGroup}, {"group", i.Group}, {"user", i.User}, {"siteUser", siteUser}} {
 		if k.id != nil && k.id.ID != "" {
 			return k.kind + ":" + strings.ToLower(k.id.ID)
 		}
@@ -57,9 +81,11 @@ func (i *sharePointIdentity) key() string {
 type grants struct {
 	who  map[string]bool
 	told bool
+	// everyone is set when everybody in the organization is among them.
+	everyone bool
 }
 
-// limits works out what only some of a site's people may see. Graph says who may see a library, folder or file but not whether a library keeps the site's permissions, so the libraries of a site are compared: what is open is seen by everyone who sees most of them.
+// limits works out what only some of a site's people may see. Graph says who may see a library, folder or file but not whether a library keeps the site's permissions, so the libraries of a site are compared: what the site's people may see is seen by everyone who sees most of them.
 type limits struct {
 	c *client
 	// whole has each library's items listed at once, for a run, which looks at all of them. Otherwise each item asked for is one request.
@@ -124,6 +150,8 @@ func (l *limits) grants(ctx context.Context, path string) (grants, error) {
 			to = append(to, *p.GrantedToV2)
 		}
 		for i := range to {
+			reads := slices.ContainsFunc(p.Roles, func(r string) bool { return r == "read" || r == "write" || r == "owner" })
+			g.everyone = g.everyone || reads && to[i].everyone()
 			k := to[i].key()
 			if k == "" {
 				continue
@@ -137,8 +165,11 @@ func (l *limits) grants(ctx context.Context, path string) (grants, error) {
 	return g, nil
 }
 
-// sight tells from its grants who may see something of the site. It is open when everyone who sees most of the site's libraries is among them.
+// sight tells from its grants who may see something of the site. Unless it is for everybody, those who see most of the site's libraries are looked for among them.
 func (s *siteLimits) sight(g grants) sight {
+	if g.everyone {
+		return everyone
+	}
 	if len(s.voters) == 0 {
 		return unknown
 	}
@@ -154,7 +185,7 @@ func (s *siteLimits) sight(g grants) sight {
 	}
 	switch {
 	case 2*n > len(s.voters):
-		return open
+		return most
 	case g.told:
 		return limited
 	}
@@ -329,9 +360,9 @@ func (l *limits) ask(ctx context.Context, lib *libraryLimits, id string) (sight,
 		return unknown, err
 	}
 	seen := lib.site.sight(g)
-	if seen == open && g.without(lib.grants) {
+	if seen == most && g.without(lib.grants) {
 		// It is shut to a group that its library lets in. Where most libraries are for the same few, those few see it like most of the site.
-		seen = unknown
+		seen = fewer
 	}
 	lib.answers[id] = seen
 	return seen, nil
