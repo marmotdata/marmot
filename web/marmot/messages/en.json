@@ -5485,7 +5485,8 @@
 	"runs_history_strip_label": "Recent runs of this asset",
 	"runs_history_view_all": "View all runs",
 	"runs_kpi_half_context": "on the earlier runs",
-	"runs_missing_body": "None of a type came back, which also happens when the login may no longer list it. If they are gone from the source, remove them.",
+	"runs_missing_ask": "If they are gone from the source, remove them.",
+	"runs_missing_ask_others": "If they are gone from the source, someone who manages pipelines and assets can remove them.",
 	"runs_missing_confirm": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -5496,7 +5497,7 @@
 			}
 		}
 	],
-	"runs_missing_confirm_body": "The run didn't find these: {types}. If a later run finds one again, it comes back.",
+	"runs_missing_confirm_body": "{types}. If a later run finds one again, it comes back.",
 	"runs_missing_confirm_button": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -5507,10 +5508,30 @@
 			}
 		}
 	],
-	"runs_missing_error": "Could not remove them",
-	"runs_missing_heading": "Marmot kept what this run didn't find: {types}",
+	"runs_missing_confirm_links": "Remove the links, documents and glossary terms?",
+	"runs_missing_confirm_links_too": "The links, documents and glossary terms that this pipeline sent go as well.",
+	"runs_missing_error": "Not everything could be removed. Try again.",
+	"runs_missing_found_neither": "No {types} were found this time, and nothing in {places}.",
+	"runs_missing_found_no": "No {types} were found this time.",
+	"runs_missing_found_nothing": "Nothing was found this time.",
+	"runs_missing_found_nothing_in": "Nothing was found in {places} this time.",
+	"runs_missing_kept": "Marmot kept the {count} it knew.",
+	"runs_missing_kept_links": "Marmot kept the links, documents and glossary terms it knew.",
+	"runs_missing_kept_more": "Marmot kept the {count} it knew and {more} more that were in them.",
+	"runs_missing_more_places": "{count} more",
+	"runs_missing_progress": "Removing what is gone",
 	"runs_missing_remove": "Remove them",
-	"runs_missing_removed_by": "{by} removed what this run didn't find: {types}",
+	"runs_missing_removed": [
+		{
+			"declarations": ["input by", "input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{by} removed {count} asset that this run didn't find.",
+				"countPlural=other": "{by} removed {count} assets that this run didn't find."
+			}
+		}
+	],
+	"runs_missing_removed_links": "{by} removed what this run didn't find.",
 	"runs_missing_removed_toast": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -5521,7 +5542,19 @@
 			}
 		}
 	],
+	"runs_missing_shut_out": "The login may be shut out.",
+	"runs_missing_still": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Another pipeline or a person still describes {count} of them, so it stays.",
+				"countPlural=other": "Another pipeline or a person still describes {count} of them, so they stay."
+			}
+		}
+	],
 	"runs_missing_type": "{type} ({count})",
+	"runs_missing_unlisted": "The login may not be allowed to list them any more.",
 	"runs_no_pipelines_hint_readonly": "No pipelines have been configured yet",
 	"runs_no_runs_filtered_hint": "No runs match this status",
 	"runs_operator_managed_short": "Operator-managed",

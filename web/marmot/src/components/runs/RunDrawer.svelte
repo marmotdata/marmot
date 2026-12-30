@@ -255,7 +255,7 @@
 			</div>
 
 			{#each run.warnings ?? [] as warning, i (i)}
-				{#if i !== run.missing?.warning}
+				{#if !run.missing?.warnings?.includes(warning)}
 					<mm-callout tone="warning" compact>
 						<RunWarning text={warning} />
 					</mm-callout>

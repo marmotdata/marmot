@@ -126,7 +126,7 @@
 	let unsettled = $derived(
 		latest?.status === 'succeeded' &&
 			(latest.found_nothing || recent.length === 1) &&
-			latest.missing?.warning !== 0
+			!latest.missing?.warnings?.includes(latest.warnings?.[0] ?? '')
 			? latest.warnings?.[0]
 			: undefined
 	);
