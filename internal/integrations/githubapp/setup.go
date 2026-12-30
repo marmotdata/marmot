@@ -119,7 +119,7 @@ func (s *Service) StartManifest(w http.ResponseWriter, root, owner, name, userID
 		// Marmot never listens for GitHub's events, so the hook is off; GitHub still wants an address for it.
 		"hook_attributes": map[string]any{"url": root, "active": false},
 		// Read only: most pipelines only read, and an owner grants write on GitHub when a feature needs it.
-		"default_permissions": readPermissions,
+		"default_permissions": appPermissions,
 		"default_events":      []string{},
 	})
 	if err != nil {
@@ -246,4 +246,5 @@ func (s *Service) forget() {
 	s.client, s.clientFor = nil, record{}
 	s.mu.Unlock()
 	s.cache.clear()
+	s.tools.clear()
 }

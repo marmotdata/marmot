@@ -51,7 +51,7 @@ func TestManifestAsksForReadOnly(t *testing.T) {
 		Permissions map[string]string `json:"default_permissions"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(start.Manifest), &manifest))
-	assert.Equal(t, map[string]string{"metadata": "read", "contents": "read", "pull_requests": "read", "issues": "read"}, manifest.Permissions)
+	assert.Equal(t, map[string]string{"metadata": "read", "contents": "read", "pull_requests": "read", "issues": "read", "checks": "read", "statuses": "read", "actions": "read"}, manifest.Permissions)
 }
 
 func TestWriteTokenNeedsTheAppToHoldWrite(t *testing.T) {

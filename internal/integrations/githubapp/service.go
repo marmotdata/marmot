@@ -33,9 +33,13 @@ const (
 )
 
 var (
-	// readPermissions are what a read token holds and what an App created from Marmot's manifest asks for.
+	// readPermissions are what discovery's token holds.
 	readPermissions = map[string]string{
 		"metadata": "read", "contents": "read", "pull_requests": "read", "issues": "read",
+	}
+	// appPermissions are what an App created from Marmot's manifest asks for: readPermissions and what the tools that read need besides.
+	appPermissions = map[string]string{
+		"metadata": "read", "contents": "read", "pull_requests": "read", "issues": "read", "checks": "read", "statuses": "read", "actions": "read",
 	}
 	// writePermissions are what a write token needs. An App only has them when an owner grants them on GitHub and each installation accepts.
 	writePermissions = map[string]string{
@@ -51,9 +55,14 @@ var (
 type gitHub interface {
 	mint(ctx context.Context, installation int64, repoIDs []int64, permissions map[string]string) (*InstallationToken, error)
 	exchange(ctx context.Context, code, verifier, redirectURI string) (string, error)
+	user(ctx context.Context, userToken string) (*account, error)
 	userInstallations(ctx context.Context, userToken string) ([]Installation, error)
 	app(ctx context.Context) (*appInfo, error)
 	installation(ctx context.Context, id int64) (*installationInfo, error)
+	repository(ctx context.Context, token, owner, name string) (*ghRepo, error)
+	repositories(ctx context.Context, token string) ([]ghRepo, error)
+	collaborator(ctx context.Context, token, owner, name, login string) (*collaborator, error)
+	revoke(ctx context.Context, token string) error
 }
 
 // Service is the instance's GitHub App: a githubconnect.Provider, the routes of its browser flow and the settings that set it up.
@@ -73,6 +82,7 @@ type Service struct {
 	clientFor record
 
 	cache *tokenCache
+	tools toolState
 
 	// AllowUser, when set, says whether a user may still set up the App; creating one from a manifest asks it again when GitHub sends the browser back, which can be up to an hour later.
 	AllowUser func(ctx context.Context, userID string) (bool, error)
@@ -185,6 +195,9 @@ type result struct {
 	AccountType string `json:"t"`
 	Read        []byte `json:"r"`
 	Write       []byte `json:"w,omitempty"`
+	// PersonID and Person are who signed in to GitHub to connect, by the id and login they have there.
+	PersonID int64  `json:"pid"`
+	Person   string `json:"p"`
 }
 
 // Redeem implements githubconnect.Provider.
@@ -210,7 +223,7 @@ func (s *Service) Redeem(ctx context.Context, code string) (*githubconnect.Redem
 	}
 	grant, err := s.keys.signGrant(Grant{
 		AppID: res.AppID, Installation: res.ID, Account: res.Account,
-		Read: read, Write: write, IssuedAt: s.now().Unix(),
+		Read: read, Write: write, IssuedAt: s.now().Unix(), PersonID: res.PersonID, Person: res.Person,
 	})
 	if err != nil {
 		return nil, err
@@ -255,22 +268,32 @@ func (s *Service) Token(ctx context.Context, grant string, write bool) (*githubc
 	if err != nil {
 		var ae *apiError
 		// GitHub refuses a token asking for more than the installation holds, so a refused write token may be an App that was only given read.
-		if write && errors.As(err, &ae) && (ae.Status == http.StatusUnprocessableEntity || ae.Status == http.StatusForbidden) {
+		if write && errors.As(err, &ae) && !ae.Limited && (ae.Status == http.StatusUnprocessableEntity || ae.Status == http.StatusForbidden) {
 			if why := s.checkWrite(ctx, gh, rec, g.Installation); why != nil {
 				return nil, why.err()
 			}
 		}
-		switch {
-		case errors.As(err, &ae) && (ae.Status == http.StatusNotFound || ae.Status == http.StatusUnauthorized || ae.Status == http.StatusForbidden):
-			return nil, &githubconnect.Error{Op: "mint token", Status: http.StatusForbidden, Message: "the GitHub App is no longer installed or no longer grants access; connect to GitHub again"}
-		case errors.As(err, &ae) && ae.Status == http.StatusUnprocessableEntity:
-			return nil, &githubconnect.Error{Op: "mint token", Status: http.StatusConflict, Message: "some repositories are no longer available to the GitHub App; connect to GitHub again"}
-		default:
-			return nil, &githubconnect.Error{Op: "mint token", Status: http.StatusBadGateway, Message: "GitHub did not issue a token"}
-		}
+		return nil, mintError(err)
 	}
 	s.cache.put(key, tok, s.now())
 	return &githubconnect.Token{Value: tok.Token, ExpiresAt: tok.ExpiresAt, AppSlug: rec.Slug}, nil
+}
+
+// mintError says why GitHub issued no token. A rate limit passes by itself, so it is never taken for a connection that is gone, though GitHub answers both with 403.
+func mintError(err error) *githubconnect.Error {
+	var ae *apiError
+	if !errors.As(err, &ae) {
+		return &githubconnect.Error{Op: "mint token", Status: http.StatusBadGateway, Message: "GitHub did not issue a token"}
+	}
+	switch {
+	case ae.Limited:
+		return &githubconnect.Error{Op: "mint token", Status: http.StatusTooManyRequests, Message: "GitHub takes no more requests from this App for now; try again in a few minutes", Reason: githubconnect.ReasonLimited}
+	case ae.Status == http.StatusNotFound || ae.Status == http.StatusUnauthorized || ae.Status == http.StatusForbidden:
+		return &githubconnect.Error{Op: "mint token", Status: http.StatusForbidden, Message: "the GitHub App is no longer installed or no longer grants access; connect to GitHub again", Reason: githubconnect.ReasonConnectAgain}
+	case ae.Status == http.StatusUnprocessableEntity:
+		return &githubconnect.Error{Op: "mint token", Status: http.StatusConflict, Message: "some repositories are no longer available to the GitHub App; connect to GitHub again", Reason: githubconnect.ReasonConnectAgain}
+	}
+	return &githubconnect.Error{Op: "mint token", Status: http.StatusBadGateway, Message: "GitHub did not issue a token"}
 }
 
 // writeSet is writePermissions with each of writeExtras the installation holds, at its level there but no higher than writeExtras allows. When GitHub cannot say what the installation holds it is writePermissions alone.

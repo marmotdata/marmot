@@ -100,6 +100,8 @@ func (c *githubClient) appJWT() (string, error) {
 type apiError struct {
 	Status int
 	Op     string
+	// Limited is a 403 or 429 for asking too much, which GitHub also uses 403 for.
+	Limited bool
 }
 
 func (e *apiError) Error() string { return fmt.Sprintf("github %s: status %d", e.Op, e.Status) }
@@ -133,8 +135,9 @@ func (c *githubClient) do(ctx context.Context, op, method, rawURL, bearer string
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		said, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponse))
-		return nil, &apiError{Status: resp.StatusCode, Op: op}
+		return nil, &apiError{Status: resp.StatusCode, Op: op, Limited: rateLimited(resp, said)}
 	}
 	if out != nil {
 		dec := json.NewDecoder(io.LimitReader(resp.Body, maxResponse))
@@ -145,10 +148,23 @@ func (c *githubClient) do(ctx context.Context, op, method, rawURL, bearer string
 	return resp.Header, nil
 }
 
-// InstallationToken is a token minted for an installation.
+// rateLimited reports whether GitHub refused a request for coming too soon. The secondary limits do not always send a header, and then only the message says it.
+func rateLimited(resp *http.Response, said []byte) bool {
+	switch resp.StatusCode {
+	case http.StatusTooManyRequests:
+		return true
+	case http.StatusForbidden:
+		return resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "" || bytes.Contains(bytes.ToLower(said), []byte("rate limit"))
+	}
+	return false
+}
+
+// InstallationToken is a token minted for an installation, with what GitHub says it covers.
 type InstallationToken struct {
-	Token     string    `json:"token"`
-	ExpiresAt time.Time `json:"expires_at"`
+	Token        string            `json:"token"`
+	ExpiresAt    time.Time         `json:"expires_at"`
+	Permissions  map[string]string `json:"permissions"`
+	Repositories []ghRepo          `json:"repositories"`
 }
 
 // mint creates an installation token limited to repoIDs and permissions.
@@ -255,6 +271,7 @@ type ghInstallation struct {
 type ghRepo struct {
 	ID          int64  `json:"id"`
 	FullName    string `json:"full_name"`
+	Private     bool   `json:"private"`
 	Permissions struct {
 		Pull bool `json:"pull"`
 		Push bool `json:"push"`
@@ -333,6 +350,80 @@ func (c *githubClient) userRepos(ctx context.Context, userToken string, installa
 		}
 	}
 	return repos, false, nil
+}
+
+// account is a person's account on GitHub.
+type account struct {
+	ID    int64  `json:"id"`
+	Login string `json:"login"`
+}
+
+// user reads whose token userToken is.
+func (c *githubClient) user(ctx context.Context, userToken string) (*account, error) {
+	var out account
+	if _, err := c.do(ctx, "read user", http.MethodGet, c.apiURL+"/user", userToken, nil, &out); err != nil {
+		return nil, err
+	}
+	if out.ID <= 0 || out.Login == "" {
+		return nil, errors.New("github read user: empty answer")
+	}
+	return &out, nil
+}
+
+func (c *githubClient) repoURL(owner, name string) string {
+	return c.apiURL + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name)
+}
+
+// repository reads one repository by its name now. GitHub answers a former name with a redirect, which is an error here.
+func (c *githubClient) repository(ctx context.Context, token, owner, name string) (*ghRepo, error) {
+	var out ghRepo
+	if _, err := c.do(ctx, "read repository", http.MethodGet, c.repoURL(owner, name), token, nil, &out); err != nil {
+		return nil, err
+	}
+	if out.ID <= 0 || out.FullName == "" {
+		return nil, errors.New("github read repository: empty answer")
+	}
+	return &out, nil
+}
+
+// repositories lists what an installation token reaches.
+func (c *githubClient) repositories(ctx context.Context, token string) ([]ghRepo, error) {
+	var out []ghRepo
+	for page := 1; page*perPage <= maxRepos; page++ {
+		var resp struct {
+			TotalCount   int      `json:"total_count"`
+			Repositories []ghRepo `json:"repositories"`
+		}
+		u := fmt.Sprintf("%s/installation/repositories?per_page=%d&page=%d", c.apiURL, perPage, page)
+		if _, err := c.do(ctx, "list repositories", http.MethodGet, u, token, nil, &resp); err != nil {
+			return nil, err
+		}
+		out = append(out, resp.Repositories...)
+		if len(resp.Repositories) < perPage || len(out) >= resp.TotalCount {
+			break
+		}
+	}
+	return out, nil
+}
+
+// collaborator is what a person may do in a repository, counting their teams and the organisation.
+type collaborator struct {
+	Permission string  `json:"permission"`
+	User       account `json:"user"`
+}
+
+func (c *githubClient) collaborator(ctx context.Context, token, owner, name, login string) (*collaborator, error) {
+	var out collaborator
+	if _, err := c.do(ctx, "read collaborator", http.MethodGet, c.repoURL(owner, name)+"/collaborators/"+url.PathEscape(login)+"/permission", token, nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// revoke ends an installation token, which signs the request itself.
+func (c *githubClient) revoke(ctx context.Context, token string) error {
+	_, err := c.do(ctx, "revoke", http.MethodDelete, c.apiURL+"/installation/token", token, nil, nil)
+	return err
 }
 
 // userAgent is what GitHub sees calling, as it asks every client to say.
