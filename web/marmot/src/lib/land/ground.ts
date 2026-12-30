@@ -8,12 +8,27 @@ export const HALF = { x: 1.42, z: 1.05 };
 export const INNER = 0.66;
 /** Up to this many things each one is a dot. In larger lands only what is wrong has a light. */
 const EVERY_THING = 1500;
+/** How wide the edge of mist is softened. */
+const SOFT = 0.04;
 /** The angle that spreads points evenly round a middle. */
 const GOLDEN = 2.39996;
 
 export function smoothstep(from: number, to: number, v: number): number {
 	const t = v <= from ? 0 : v >= to ? 1 : (v - from) / (to - from);
 	return t * t * (3 - 2 * t);
+}
+
+/** Gives each point of a line the mean of those within `reach`. */
+function soften(of: Float32Array, start: number, step: number, count: number, reach: number) {
+	const was = Float32Array.from({ length: count }, (_, i) => of[start + i * step]);
+	let sum = 0;
+	for (let i = -reach; i < count; i++) {
+		sum += was[i + reach] ?? 0;
+		sum -= was[i - reach - 1] ?? 0;
+		if (i < 0) continue;
+		const wide = Math.min(count - 1, i + reach) - Math.max(0, i - reach) + 1;
+		of[start + i * step] = sum / wide;
+	}
 }
 
 /** A hill, or a whole place that has none inside it. */
@@ -203,13 +218,15 @@ export function* shaping(
 	const marks = new Float32Array(size * 4);
 	const weight = new Float32Array(size);
 	const misty = new Float32Array(size);
+	const around = new Float32Array(size);
 	for (const c of cells) {
 		yield;
 		const w = Math.max(0.1, c.r * 0.9);
-		near(c.x, c.z, w * 1.7, (q, d2) => {
-			const v = c.r * c.r * (Math.exp((-2.2 * d2) / (w * w)) - 0.0017);
-			weight[q] += v;
-			misty[q] += v * (c.part.fog ?? 0);
+		near(c.x, c.z, w * 2.6, (q, d2) => {
+			const v = Math.exp((-2.2 * d2) / (w * w)) * (1 - d2 / (w * w * 6.76));
+			around[q] = Math.max(around[q], v);
+			weight[q] += c.r * c.r * v;
+			misty[q] += c.r * c.r * v * (c.part.fog ?? 0);
 		});
 		const { red = 0, gold = 0 } = c.part;
 		if (!red && !gold) continue;
@@ -225,7 +242,11 @@ export function* shaping(
 		height[q] = height[q] ** 0.25 * smoothstep(0.12, 0.8, land[q]);
 		shape[q * 4] = height[q];
 		shape[q * 4 + 3] = smoothstep(0.16, 0.62, land[q]);
-		marks[q * 4] = weight[q] > 1e-7 ? smoothstep(0.12, 0.8, misty[q] / weight[q]) : 0;
+		// How misty it is, which fades where no place is near
+		misty[q] =
+			around[q] > 0
+				? smoothstep(0.12, 0.8, misty[q] / weight[q]) * smoothstep(0, 0.001, around[q])
+				: 0;
 		marks[q * 4 + 1] = Math.min(1, marks[q * 4 + 1]);
 		marks[q * 4 + 2] = Math.min(1, marks[q * 4 + 2]);
 		// Only on low ground, as hills part two places by themselves
@@ -236,6 +257,15 @@ export function* shaping(
 				: 0;
 	}
 	yield;
+	// Mist that ends within a few points reads as a border
+	const [softX, softZ] = [stepX, stepZ].map((step) => Math.max(1, Math.round(SOFT / step)));
+	for (let pass = 0; pass < 2; pass++) {
+		for (let j = 0; j < rows; j++) soften(misty, j * columns, 1, columns, softX);
+		yield;
+		for (let i = 0; i < columns; i++) soften(misty, i, columns, rows, softZ);
+		yield;
+	}
+	for (let q = 0; q < size; q++) marks[q * 4] = misty[q];
 	for (let j = 1; j < rows - 1; j++)
 		for (let i = 1; i < columns - 1; i++) {
 			const q = j * columns + i;

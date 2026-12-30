@@ -59,6 +59,19 @@ test('a change in one place leaves the ground of the others as it was', () => {
 	assert.equal(moved, 0);
 });
 
+test('mist fades, whatever lies beside it', () => {
+	const ground = shape(company());
+	let thick = 0;
+	for (let q = 0; q < COLUMNS * (ROWS - 1); q++) {
+		if (ground.shape[q * 4 + 3] < 0.05) continue;
+		const here = ground.marks[q * 4];
+		thick = Math.max(thick, here);
+		for (const next of [q + COLUMNS, ...((q + 1) % COLUMNS ? [q + 1] : [])])
+			assert.ok(Math.abs(here - ground.marks[next * 4]) < 0.2, `an edge at ${q}`);
+	}
+	assert.ok(thick > 0.95);
+});
+
 test('red lies only where something is wrong', () => {
 	const ground = shape(company());
 	const redAt = (id: string) => {
