@@ -262,9 +262,9 @@ func NewPostRunsAssetsBatchConflict() *PostRunsAssetsBatchConflict {
 
 // PostRunsAssetsBatchConflict describes a response with status code 409, with default header values.
 //
-// The run has ended
+// The run has ended. The code is cancelled when somebody cancelled it, silent when Marmot heard nothing more of it, otherwise ended
 type PostRunsAssetsBatchConflict struct {
-	Payload *models.ErrorResponse
+	Payload *models.CodedError
 }
 
 // IsSuccess returns true when this post runs assets batch conflict response has a 2xx status code
@@ -307,13 +307,13 @@ func (o *PostRunsAssetsBatchConflict) String() string {
 	return fmt.Sprintf("[POST /api/v1/runs/assets/batch][%d] postRunsAssetsBatchConflict %s", 409, payload)
 }
 
-func (o *PostRunsAssetsBatchConflict) GetPayload() *models.ErrorResponse {
+func (o *PostRunsAssetsBatchConflict) GetPayload() *models.CodedError {
 	return o.Payload
 }
 
 func (o *PostRunsAssetsBatchConflict) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
-	o.Payload = new(models.ErrorResponse)
+	o.Payload = new(models.CodedError)
 
 	// response payload
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {

@@ -34,6 +34,12 @@ func (o *PostIngestionRunsIDCancelReader) ReadResponse(response runtime.ClientRe
 			return nil, err
 		}
 		return nil, result
+	case 403:
+		result := NewPostIngestionRunsIDCancelForbidden()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 404:
 		result := NewPostIngestionRunsIDCancelNotFound()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -162,6 +168,74 @@ func (o *PostIngestionRunsIDCancelUnauthorized) GetPayload() *models.ErrorRespon
 }
 
 func (o *PostIngestionRunsIDCancelUnauthorized) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
+
+	o.Payload = new(models.ErrorResponse)
+
+	// response payload
+	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
+		return err
+	}
+
+	return nil
+}
+
+// NewPostIngestionRunsIDCancelForbidden creates a PostIngestionRunsIDCancelForbidden with default headers values
+func NewPostIngestionRunsIDCancelForbidden() *PostIngestionRunsIDCancelForbidden {
+	return &PostIngestionRunsIDCancelForbidden{}
+}
+
+// PostIngestionRunsIDCancelForbidden describes a response with status code 403, with default header values.
+//
+// Somebody else started the run
+type PostIngestionRunsIDCancelForbidden struct {
+	Payload *models.ErrorResponse
+}
+
+// IsSuccess returns true when this post ingestion runs ID cancel forbidden response has a 2xx status code
+func (o *PostIngestionRunsIDCancelForbidden) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this post ingestion runs ID cancel forbidden response has a 3xx status code
+func (o *PostIngestionRunsIDCancelForbidden) IsRedirect() bool {
+	return false
+}
+
+// IsClientError returns true when this post ingestion runs ID cancel forbidden response has a 4xx status code
+func (o *PostIngestionRunsIDCancelForbidden) IsClientError() bool {
+	return true
+}
+
+// IsServerError returns true when this post ingestion runs ID cancel forbidden response has a 5xx status code
+func (o *PostIngestionRunsIDCancelForbidden) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this post ingestion runs ID cancel forbidden response a status code equal to that given
+func (o *PostIngestionRunsIDCancelForbidden) IsCode(code int) bool {
+	return code == 403
+}
+
+// Code gets the status code for the post ingestion runs ID cancel forbidden response
+func (o *PostIngestionRunsIDCancelForbidden) Code() int {
+	return 403
+}
+
+func (o *PostIngestionRunsIDCancelForbidden) Error() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIDCancelForbidden %s", 403, payload)
+}
+
+func (o *PostIngestionRunsIDCancelForbidden) String() string {
+	payload, _ := json.Marshal(o.Payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIDCancelForbidden %s", 403, payload)
+}
+
+func (o *PostIngestionRunsIDCancelForbidden) GetPayload() *models.ErrorResponse {
+	return o.Payload
+}
+
+func (o *PostIngestionRunsIDCancelForbidden) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	o.Payload = new(models.ErrorResponse)
 

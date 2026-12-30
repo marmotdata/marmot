@@ -3138,7 +3138,7 @@ class IngestionApi:
     ) -> None:
         """Cancel a running job
 
-        Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it.
+        Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. A run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere: it ends at once, and its client learns of it with the next thing it sends. Only whoever started such a run or an administrator can cancel it.
 
         :param id: Job run ID (required)
         :type id: str
@@ -3175,6 +3175,7 @@ class IngestionApi:
         _response_types_map: dict[str, str | None] = {
             "204": None,
             "401": "ErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -3199,7 +3200,7 @@ class IngestionApi:
     ) -> ApiResponse[None]:
         """Cancel a running job
 
-        Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it.
+        Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. A run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere: it ends at once, and its client learns of it with the next thing it sends. Only whoever started such a run or an administrator can cancel it.
 
         :param id: Job run ID (required)
         :type id: str
@@ -3236,6 +3237,7 @@ class IngestionApi:
         _response_types_map: dict[str, str | None] = {
             "204": None,
             "401": "ErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -3260,7 +3262,7 @@ class IngestionApi:
     ) -> RESTResponseType:
         """Cancel a running job
 
-        Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it.
+        Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. A run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere: it ends at once, and its client learns of it with the next thing it sends. Only whoever started such a run or an administrator can cancel it.
 
         :param id: Job run ID (required)
         :type id: str
@@ -3297,6 +3299,7 @@ class IngestionApi:
         _response_types_map: dict[str, str | None] = {
             "204": None,
             "401": "ErrorResponse",
+            "403": "ErrorResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }

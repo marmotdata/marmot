@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+	"github.com/go-openapi/swag/conv"
 )
 
 // NewPostRunsCleanupParams creates a new PostRunsCleanupParams object,
@@ -61,6 +62,14 @@ PostRunsCleanupParams contains all the parameters to send to the API endpoint
 	Typically these are written to a http.Request.
 */
 type PostRunsCleanupParams struct {
+
+	// TimeoutMinutes.
+	//
+	// How long a run may take, from 1 minute to a year (525600)
+	//
+	// Default: 60
+	TimeoutMinutes *int64
+
 	HTTPClient *http.Client
 
 	inner innerParams
@@ -78,7 +87,18 @@ func (o *PostRunsCleanupParams) WithDefaults() *PostRunsCleanupParams {
 //
 // All values with no default are reset to their zero value.
 func (o *PostRunsCleanupParams) SetDefaults() {
-	// no default values defined for this parameter
+	var (
+		timeoutMinutesDefault = int64(60)
+	)
+
+	val := PostRunsCleanupParams{
+		TimeoutMinutes: &timeoutMinutesDefault,
+	}
+
+	val.inner.timeout = o.inner.timeout
+	val.inner.ctx = o.inner.ctx
+	val.HTTPClient = o.HTTPClient
+	*o = val
 }
 
 // WithTimeout adds the timeout to the post runs cleanup params.
@@ -118,12 +138,40 @@ func (o *PostRunsCleanupParams) SetHTTPClient(client *http.Client) {
 	o.HTTPClient = client
 }
 
+// WithTimeoutMinutes adds the timeoutMinutes to the post runs cleanup params.
+func (o *PostRunsCleanupParams) WithTimeoutMinutes(timeoutMinutes *int64) *PostRunsCleanupParams {
+	o.SetTimeoutMinutes(timeoutMinutes)
+	return o
+}
+
+// SetTimeoutMinutes adds the timeoutMinutes to the post runs cleanup params.
+func (o *PostRunsCleanupParams) SetTimeoutMinutes(timeoutMinutes *int64) {
+	o.TimeoutMinutes = timeoutMinutes
+}
+
 // WriteToRequest writes these params to a [runtime.ClientRequest].
 func (o *PostRunsCleanupParams) WriteToRequest(r runtime.ClientRequest, reg strfmt.Registry) error {
 	if err := r.SetTimeout(o.inner.timeout); err != nil {
 		return err
 	}
 	var res []error
+
+	if o.TimeoutMinutes != nil {
+
+		// query param timeout_minutes
+		var qrTimeoutMinutes int64
+
+		if o.TimeoutMinutes != nil {
+			qrTimeoutMinutes = *o.TimeoutMinutes
+		}
+		qTimeoutMinutes := conv.FormatInteger(qrTimeoutMinutes)
+		if qTimeoutMinutes != "" {
+
+			if err := r.SetQueryParam("timeout_minutes", qTimeoutMinutes); err != nil {
+				return err
+			}
+		}
+	}
 
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)

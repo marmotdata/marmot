@@ -92,6 +92,12 @@ type ClientService interface {
 	// PostRunsCompleteContext complete run.
 	PostRunsCompleteContext(ctx context.Context, params *PostRunsCompleteParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsCompleteOK, error)
 
+	// PostRunsIDCancel cancel run.
+	PostRunsIDCancel(params *PostRunsIDCancelParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsIDCancelNoContent, error)
+
+	// PostRunsIDCancelContext cancel run.
+	PostRunsIDCancelContext(ctx context.Context, params *PostRunsIDCancelParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsIDCancelNoContent, error)
+
 	// PostRunsRenew renew run.
 	PostRunsRenew(params *PostRunsRenewParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsRenewOK, error)
 
@@ -377,7 +383,7 @@ func (a *Client) PostRunsAssetsBatchContext(ctx context.Context, params *PostRun
 
 // PostRunsCleanup cleanups stale runs.
 //
-// Mark runs as failed if they've been running too long without updates.
+// Mark your own runs as failed if they've been running too long. Runs somebody else or the server started are left alone: an administrator can cancel those one by one..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -396,7 +402,7 @@ func (a *Client) PostRunsCleanup(params *PostRunsCleanupParams, authInfo runtime
 
 // PostRunsCleanupContext cleanups stale runs.
 //
-// Mark runs as failed if they've been running too long without updates.
+// Mark your own runs as failed if they've been running too long. Runs somebody else or the server started are left alone: an administrator can cancel those one by one..
 //
 // Do not use the deprecated [PostRunsCleanupParams.Context] with this method: it would be ignored.
 func (a *Client) PostRunsCleanupContext(ctx context.Context, params *PostRunsCleanupParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsCleanupOK, error) {
@@ -506,6 +512,73 @@ func (a *Client) PostRunsCompleteContext(ctx context.Context, params *PostRunsCo
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for postRunsComplete: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostRunsIDCancel cancels run.
+//
+// Cancel a run that is still going, with its job run if it has one. You can cancel the runs you started and those a Marmot server does for a pipeline, and an administrator can cancel any, such as one whose client or account is gone. A run a server does stops and writes nothing; one that already began writing to the catalog finishes its write first. A client that is still running learns of it with the next thing it sends..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostRunsIDCancelContext] instead.
+func (a *Client) PostRunsIDCancel(params *PostRunsIDCancelParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsIDCancelNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostRunsIDCancelContext(ctx, params, authInfo, opts...)
+}
+
+// PostRunsIDCancelContext cancels run.
+//
+// Cancel a run that is still going, with its job run if it has one. You can cancel the runs you started and those a Marmot server does for a pipeline, and an administrator can cancel any, such as one whose client or account is gone. A run a server does stops and writes nothing; one that already began writing to the catalog finishes its write first. A client that is still running learns of it with the next thing it sends..
+//
+// Do not use the deprecated [PostRunsIDCancelParams.Context] with this method: it would be ignored.
+func (a *Client) PostRunsIDCancelContext(ctx context.Context, params *PostRunsIDCancelParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostRunsIDCancelNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostRunsIDCancelParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postRunsIDCancel",
+		Method:             "POST",
+		PathPattern:        "/api/v1/runs/{id}/cancel",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostRunsIDCancelReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostRunsIDCancelNoContent)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postRunsIDCancel: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
