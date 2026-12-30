@@ -4521,7 +4521,7 @@
 	"pipelines_query_toggle_hint": "Read only, with every query checked against access rules and recorded in Query audit.",
 	"pipelines_query_toggle_label": "Answer queries",
 	"pipelines_read_failed": "The pipeline is created, but reading live data is still off. {reason}",
-	"pipelines_read_hint": "Everyone in Ask Marmot, agents and people's own agents over MCP can read. Nothing changes.",
+	"pipelines_read_hint": "Everyone in Ask Marmot, agents and people's own agents over MCP can read. They can't change anything.",
 	"pipelines_read_label": "Let people and agents read live data through this source",
 	"pipelines_remove_item": "Remove {label}",
 	"pipelines_save_changes": "Save changes",
