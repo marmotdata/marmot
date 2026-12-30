@@ -144,10 +144,11 @@
 	<span class="line">
 		<span class="said">{sameText(r)}</span>
 		<span class="from">
-			{#if r.guess}{m.schema_known_unsure()},{' '}
-			{/if}{sameIn(r)}{#if !values.length}, {m.schema_known_counted({
-					day: formatDate(r.checked_at)
-				})}{/if}
+			{r.guess ? `${m.schema_known_unsure()}, ${sameIn(r)}` : sameIn(r)}{#if !values.length}, {m.schema_known_counted(
+					{
+						day: formatDate(r.checked_at)
+					}
+				)}{/if}
 		</span>
 	</span>
 {/each}
