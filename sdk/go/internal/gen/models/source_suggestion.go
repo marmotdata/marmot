@@ -21,7 +21,7 @@ type SourceSuggestion struct {
 	// Example: localhost:5432
 	Address string `json:"address,omitempty"`
 
-	// Config holds the plugin's settings that take the address and nothing else.
+	// Config holds the plugin's settings that take the address, and user where a container runs a Docker official image that makes one by default and names no other.
 	Config map[string]any `json:"config,omitempty"`
 
 	// icon

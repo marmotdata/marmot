@@ -35,7 +35,7 @@ class SourceSuggestion(BaseModel):
     )
     config: dict[str, Any] | None = Field(
         default=None,
-        description="Config holds the plugin's settings that take the address and nothing else.",
+        description="Config holds the plugin's settings that take the address, and user where a container runs a Docker official image that makes one by default and names no other.",
     )
     icon: StrictStr | None = Field(default=None, json_schema_extra={"examples": ["postgresql"]})
     id: StrictStr | None = Field(default=None, json_schema_extra={"examples": ["5f2b8c0d1e3a4b69"]})

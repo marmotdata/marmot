@@ -27,7 +27,7 @@ type Suggestion struct {
 	Icon string `json:"icon,omitempty" example:"postgresql"`
 	// Address is where Marmot would reach it. It was worked out and not tried, and it is empty when nothing says where the source is.
 	Address string `json:"address" example:"localhost:5432"`
-	// Config holds the plugin's settings that take the address and nothing else.
+	// Config holds the plugin's settings that take the address, and user where a container runs a Docker official image that makes one by default and names no other.
 	Config map[string]any `json:"config"`
 	Seen   Seen           `json:"seen"`
 
@@ -793,6 +793,9 @@ func (r recogniser) suggestions(in input) []Suggestion {
 			settled[k.one] = true
 			key := site.key(k.container)
 			s := Suggestion{ID: idOf(key), key: key, PluginID: k.plugin, Name: k.plugin, Address: k.at.String(), Config: r.declarations[k.plugin].Settings.For(k.at.host, k.at.port), Seen: Seen{Kind: "container", Name: k.Name, Host: k.Host}}
+			if user := k.user(); user != "" {
+				s.Config["user"] = user
+			}
 			if !isOfficial(k.Image, r.declarations[k.plugin]) {
 				s.Seen.Image = k.Image
 			}

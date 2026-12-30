@@ -1,6 +1,6 @@
 import { fetchApi } from '#lib/api.ts';
 
-/** A source Marmot has seen that no pipeline reads. `config` holds the plugin's settings for its address and nothing else. */
+/** A source Marmot has seen that no pipeline reads. `config` holds the plugin's settings for its address, and the user name an official image makes by default. */
 export interface SourceSuggestion {
 	id: string;
 	plugin_id: string;

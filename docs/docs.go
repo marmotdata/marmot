@@ -40605,7 +40605,7 @@ const docTemplate = `{
                     "example": "localhost:5432"
                 },
                 "config": {
-                    "description": "Config holds the plugin's settings that take the address and nothing else.",
+                    "description": "Config holds the plugin's settings that take the address, and user where a container runs a Docker official image that makes one by default and names no other.",
                     "type": "object",
                     "additionalProperties": {}
                 },

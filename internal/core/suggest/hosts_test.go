@@ -238,12 +238,18 @@ func runOnce(t *testing.T, e *env, s *runs.Schedule, assets []runs.CreateAssetIn
 	require.NoError(t, e.suggest.refresh(ctx, run))
 }
 
-// onlyItsAddress checks that the settings of an offer are its address and nothing else.
+// onlyItsAddress checks that the settings of an offer are its address and nothing else, but for the user of an official image (TestTheUserOfAnOfficialImageIsOffered).
 func onlyItsAddress(t *testing.T, manifest *install.Manifest, s Suggestion) {
 	t.Helper()
 	at := mustAddress(t, s.Address)
 	want := manifest.Plugins[s.PluginID].Recognises.Settings.For(at.host, at.port)
-	require.Equal(t, want, s.Config)
+	got := maps.Clone(s.Config)
+	if user, named := got["user"]; named {
+		require.Equal(t, map[string]any{"postgresql": "postgres", "mariadb": "root"}[s.PluginID], user)
+		require.Empty(t, s.Seen.Image, "only for the image its makers publish")
+		delete(got, "user")
+	}
+	require.Equal(t, want, got)
 }
 
 func mustAddress(t *testing.T, s string) address {
