@@ -1,0 +1,46 @@
+package learned
+
+import (
+	"strconv"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestWhatPeopleAskItWith(t *testing.T) {
+	t.Parallel()
+	for _, q := range []string{
+		"ontology", "are you building my ontology?", "what have you learned", "What have you already learnt?", "do you learn by yourself", "knowledge graph", "do you have a knowledge-graph", "semantic layer",
+		"what are you doing in the background", "What has Marmot worked out so far", "are you learning?", "what did it figure out",
+	} {
+		assert.True(t, Asks(q), q)
+	}
+	for _, q := range []string{"orders", "how do I connect Snowflake", "machine learning features", "semantic models", "customer background checks", "e-learning courses", "layer thickness", "workout sessions"} {
+		assert.False(t, Asks(q), q)
+	}
+}
+
+func TestSaidInNumbers(t *testing.T) {
+	t.Parallel()
+	l := &Learned{
+		Things: 214, Links: 172, Contained: 31, BetweenSystems: 4, Joins: Joins{Proved: 12}, Counted: 23, Replaces: 1, LastLearnedAt: &noon,
+		Now: []Doing{}, Newest: []Item{
+			{What: WhatJoin, Of: "orders", With: "customers", Columns: []string{"customer_id"}, ToColumns: []string{"id"}, At: noon, Standing: StandingFact},
+			{What: WhatLink, Of: "a\nb", With: "c", At: noon, Standing: StandingFact},
+		},
+	}
+	assert.Equal(t, "Marmot works out by itself, without being asked, how what is in the connected sources belongs together, which people call an ontology, a semantic layer or a knowledge graph. "+
+		"So far it has, exactly counted and of what this person may see, 214 things from their sources and 172 links between them (among them 31 that say what is inside what and 4 that Marmot made because one thing names an address or identifier that only the other has). "+
+		"It found 12 joins of tables that no source declares, by comparing their values, and counted what 23 tables hold. People said of 1 table that another replaces it. The last of this was learned on 30 December 2026 at 12:00 UTC. "+
+		"Nothing is being read or counted at this moment; it goes on with the next run of a pipeline.", l.Said())
+	assert.Equal(t, []string{`Learned 30 December 2026: "orders" ("customer_id") joins "customers" ("id")`, `Learned 30 December 2026: "a\nb" names "c"`}, l.Named(strconv.Quote))
+	l.Working, l.Now = true, []Doing{{Doing: Counting, Of: "shop"}, {Doing: Linking}}
+	assert.NotContains(t, l.Said(), "Nothing is being")
+	assert.Equal(t, []string{`Now: counting "shop"`, "Now: linking things of different systems"}, l.Named(strconv.Quote)[:2])
+
+	assert.Contains(t, (&Learned{}).Said(), "nothing so far")
+	assert.Contains(t, (&Learned{}).Said(), "Plugins page")
+	assert.Contains(t, (&Learned{Working: true}).Said(), "no numbers yet")
+	assert.Contains(t, (&Learned{Things: 1}).Said(), "1 thing from their sources and 0 links")
+	assert.Contains(t, (&Learned{Things: 1}).Said(), "has not counted")
+}

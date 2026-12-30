@@ -419,6 +419,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         Get asset's glossary terms
         """
 
+    async def test_get_home_learned(self) -> None:
+        """Test case for get_home_learned
+
+        Say what Marmot has worked out by itself
+        """
+
+    def test_get_home_learned_sync(self) -> None:
+        """Test case for get_home_learned (synchronous)
+
+        Say what Marmot has worked out by itself
+        """
+
     async def test_get_mrn_resolve(self) -> None:
         """Test case for get_mrn_resolve
 

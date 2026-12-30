@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -64,6 +65,8 @@ type Checker struct {
 	now     func() time.Time
 	// lag is how long the counters of a source may take to have Marmot's own scans in them.
 	lag time.Duration
+	// doing is what is being counted at this moment, or nil.
+	doing atomic.Pointer[Doing]
 
 	mu      sync.Mutex
 	waiting []string
@@ -187,7 +190,9 @@ func (c *Checker) Check(ctx context.Context, source string) error {
 	if scans != nil {
 		asks.checks = scans
 	}
+	counted := c.countingNow(ctx, conn, source)
 	err = fault.Try(fault.About{"source": source}, "Checking the tables of a source failed", func() error {
+		defer counted()
 		if scans != nil && len(scans.uses.of) > 0 {
 			counts, end := context.WithTimeout(run, maxCountTime)
 			defer end()
@@ -318,6 +323,8 @@ func (c *Checker) candidate(ctx context.Context, run *sourceRun, t dataquery.Che
 
 // measure looks at one table and keeps what came of it. It reports whether the source is to be left alone.
 func (c *Checker) measure(ctx context.Context, run *sourceRun, r *round, t candidate, before fact, seen bool) (end bool, err error) {
+	c.at(run.source, false, t.CheckTable)
+	defer c.at(run.source, false)
 	var l looked
 	err = fault.Try(fault.About{"source": run.source, "table": t.MRN}, "Measuring a table failed", func() (err error) {
 		l, err = c.look(ctx, run, t, before, seen)

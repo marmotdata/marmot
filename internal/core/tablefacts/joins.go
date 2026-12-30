@@ -389,6 +389,8 @@ func (r JoinReader) Of(ctx context.Context, a *asset.Asset, sees Sees) ([]KnownJ
 type heldJoin struct {
 	KnownJoin
 	from *asset.Asset
+	// personal is set where a column of either side is named or marked as something about one person.
+	personal bool
 }
 
 // found is Of for several tables, or for their joins to one table alone where that is given.
@@ -498,7 +500,8 @@ func (r JoinReader) found(ctx context.Context, from []string, only string, sees 
 			}
 		}
 		to := ts.read[j.To].Asset
-		out = append(out, heldJoin{from: ts.read[row.assetID].Asset, KnownJoin: KnownJoin{ID: row.lineID(*j), types: j.Types, Values: j.Match.Values, ValuesFound: j.Match.ValuesFound, SeenIn: seenIn, Columns: row.columns, To: to, Table: tableName(to), ToMRN: *to.MRN, ToColumns: j.ToColumns, AsText: j.AsText, All: j.Match.ValuesFound == j.Match.Values, Seen: j.Witness != nil, Why: why, CheckedAt: row.at, Source: row.source}})
+		personal := slices.ContainsFunc(row.columns, ts.read[row.assetID].about.ColumnHeld) || slices.ContainsFunc(j.ToColumns, ts.read[j.To].about.ColumnHeld)
+		out = append(out, heldJoin{personal: personal, from: ts.read[row.assetID].Asset, KnownJoin: KnownJoin{ID: row.lineID(*j), types: j.Types, Values: j.Match.Values, ValuesFound: j.Match.ValuesFound, SeenIn: seenIn, Columns: row.columns, To: to, Table: tableName(to), ToMRN: *to.MRN, ToColumns: j.ToColumns, AsText: j.AsText, All: j.Match.ValuesFound == j.Match.Values, Seen: j.Witness != nil, Why: why, CheckedAt: row.at, Source: row.source}})
 	}
 	return out, nil
 }
@@ -998,7 +1001,9 @@ func (c *joinCounter) ask(ctx context.Context, statement string, n int, tables .
 		return nil, "", dataquery.ErrCheckTableBusy
 	}
 	c.count++
+	c.checker.at(c.run.source, true, tables...)
 	res, err := c.run.checks.RunCheck(ctx, c.run.source, statement, 1, &c.run.budget, tables...)
+	c.checker.at(c.run.source, false)
 	switch {
 	case err == nil:
 		c.late = 0

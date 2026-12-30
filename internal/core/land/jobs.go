@@ -178,3 +178,7 @@ func (p *place) isPlace(key string) bool {
 	k := p.kid(rungContainer, key)
 	return k != nil && (k.state == live || k.state == divided)
 }
+
+// Placing is, in SQL, whether things are being placed at this moment, by any server of the instance: one holds the lock and there is something to place.
+var Placing = fmt.Sprintf(`EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND objsubid = 1 AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND (classid::bigint << 32) | objid::bigint = %d)
+	AND EXISTS (SELECT 1 FROM land_changed)`, passLock)

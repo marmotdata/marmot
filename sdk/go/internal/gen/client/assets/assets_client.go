@@ -254,6 +254,12 @@ type ClientService interface {
 	// GetAssetsTermsIDContext get assets glossary terms.
 	GetAssetsTermsIDContext(ctx context.Context, params *GetAssetsTermsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsTermsIDOK, error)
 
+	// GetHomeLearned say what marmot has worked out by itself.
+	GetHomeLearned(params *GetHomeLearnedParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeLearnedOK, error)
+
+	// GetHomeLearnedContext say what marmot has worked out by itself.
+	GetHomeLearnedContext(ctx context.Context, params *GetHomeLearnedParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeLearnedOK, error)
+
 	// GetMRNResolve resolve an mrn.
 	GetMRNResolve(params *GetMRNResolveParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetMRNResolveOK, error)
 
@@ -2581,6 +2587,73 @@ func (a *Client) GetAssetsTermsIDContext(ctx context.Context, params *GetAssetsT
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getAssetsTermsID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// GetHomeLearned says what marmot has worked out by itself.
+//
+// What Marmot has worked out from the connected sources and what it is doing at this moment, as far as the caller may view it, with both ends of anything that joins two things. now holds only what runs: a pipeline that reads or writes and a source being counted are told to whoever may view pipelines, a table being counted to whoever may view it. newest is up to eight things, the last first. to_confirm is up to five guesses, told only to a person who is signed in themselves; PUT /assets/table-facts/{id}/{line}/right says that one is right. The numbers are exact and up to a few seconds old, or older on a catalog that takes long to count. now is at most two seconds old..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetHomeLearnedContext] instead.
+func (a *Client) GetHomeLearned(params *GetHomeLearnedParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeLearnedOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetHomeLearnedContext(ctx, params, authInfo, opts...)
+}
+
+// GetHomeLearnedContext says what marmot has worked out by itself.
+//
+// What Marmot has worked out from the connected sources and what it is doing at this moment, as far as the caller may view it, with both ends of anything that joins two things. now holds only what runs: a pipeline that reads or writes and a source being counted are told to whoever may view pipelines, a table being counted to whoever may view it. newest is up to eight things, the last first. to_confirm is up to five guesses, told only to a person who is signed in themselves; PUT /assets/table-facts/{id}/{line}/right says that one is right. The numbers are exact and up to a few seconds old, or older on a catalog that takes long to count. now is at most two seconds old..
+//
+// Do not use the deprecated [GetHomeLearnedParams.Context] with this method: it would be ignored.
+func (a *Client) GetHomeLearnedContext(ctx context.Context, params *GetHomeLearnedParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetHomeLearnedOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetHomeLearnedParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getHomeLearned",
+		Method:             "GET",
+		PathPattern:        "/api/v1/home/learned",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetHomeLearnedReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetHomeLearnedOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getHomeLearned: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

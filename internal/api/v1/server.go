@@ -92,6 +92,7 @@ import (
 	knowledgeService "github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/knowledge/notes"
 	"github.com/marmotdata/marmot/internal/core/land"
+	"github.com/marmotdata/marmot/internal/core/learned"
 	lineageService "github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/mfa"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
@@ -909,6 +910,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	server.places.Start(context.Background())
 	finished = append(finished, server.places)
 	places := land.NewStore(db, assetSight)
+	workedOut := learned.New(db, assetSight, userSvc, measured, links, server.tableChecks)
 	runsSvc.SetFinishObserver(finished)
 	// A run that failed before it could start has no plugin run whose end would tell its starter.
 	scheduleSvc.SetFinishObserver(append(runEnds{toldOfRunEnd{runNotifier}}, finished...))
@@ -1011,7 +1013,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		adminAPI.NewHandler(reindexer, userSvc, authSvc, config).With(adminAPI.Extras{DB: db, Settings: settingsStore, OAuth: oauthManager, Teams: teamSvc, Roles: roleSvc}),
 		agentsAPI.NewHandler(agentSvc, userSvc, authSvc, config),
 		knowledgeAPI.NewHandler(knowledgeSvc, notesSvc, userSvc, authSvc, config),
-		homeAPI.NewHandler(homeService.NewService(server.actions.service, scheduleSvc, knowledgeSvc, homeService.NewJobRuns(db, assetSight)), userSvc, authSvc, config),
+		homeAPI.NewHandler(homeService.NewService(server.actions.service, scheduleSvc, knowledgeSvc, homeService.NewJobRuns(db, assetSight)), userSvc, authSvc, config).WithLearned(workedOut),
 		recentAPI.NewHandler(recentService.NewStore(db), userSvc, authSvc, config),
 		landAPI.NewHandler(places, userSvc, authSvc, config),
 		suggestionsAPI.NewHandler(suggestSvc, userSvc, authSvc, config),

@@ -406,6 +406,10 @@ __all__ = [
     "LandUnclear",
     "LandWhere",
     "LandWhereabouts",
+    "Learned",
+    "LearnedItem",
+    "LearnedJoins",
+    "LearnedNow",
     "LessSafeSetting",
     "LimitErrorResponse",
     "LineageEdge",
@@ -1494,6 +1498,10 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.land_unclear import LandUnclear as LandUnclear
     from marmot.generated.models.land_where import LandWhere as LandWhere
     from marmot.generated.models.land_whereabouts import LandWhereabouts as LandWhereabouts
+    from marmot.generated.models.learned import Learned as Learned
+    from marmot.generated.models.learned_item import LearnedItem as LearnedItem
+    from marmot.generated.models.learned_joins import LearnedJoins as LearnedJoins
+    from marmot.generated.models.learned_now import LearnedNow as LearnedNow
     from marmot.generated.models.less_safe_setting import LessSafeSetting as LessSafeSetting
     from marmot.generated.models.limit_error_response import (
         LimitErrorResponse as LimitErrorResponse,
@@ -2579,6 +2587,10 @@ else:
         "LandUnclear": ".models.land_unclear",
         "LandWhere": ".models.land_where",
         "LandWhereabouts": ".models.land_whereabouts",
+        "Learned": ".models.learned",
+        "LearnedItem": ".models.learned_item",
+        "LearnedJoins": ".models.learned_joins",
+        "LearnedNow": ".models.learned_now",
         "LessSafeSetting": ".models.less_safe_setting",
         "LimitErrorResponse": ".models.limit_error_response",
         "LineageEdge": ".models.lineage_edge",
