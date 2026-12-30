@@ -69,6 +69,14 @@ type EnrolFunc func(ctx context.Context, in EnrolInput) (*EnrolResult, error)
 // MintIdentityFunc asks Marmot for a token for audience, for the tool call it sent with nonce.
 type MintIdentityFunc func(ctx context.Context, nonce []byte, audience string) (string, error)
 
+// ConnectionToken is the short-lived credential one tool call signs in with, for a source that signs in through a connection.
+type ConnectionToken struct {
+	Value, AppSlug string
+}
+
+// MintConnectionFunc asks Marmot for the credential of the tool call it sent with nonce.
+type MintConnectionFunc func(ctx context.Context, nonce []byte) (*ConnectionToken, error)
+
 // ServeOptions configures a serving process.
 type ServeOptions struct {
 	// Host is the Marmot host name, dialled on the enrolment's port when Marmot does not name an address.
@@ -90,6 +98,8 @@ type ServeOptions struct {
 	Watcher TriggerWatcher
 	// MintIdentity, when set, gets a token of Marmot's identity for the tool call Marmot sent with nonce, whose source signs in with one. Only the local runner sets it: a runner outside Marmot signs in with credentials of its own.
 	MintIdentity MintIdentityFunc
+	// MintConnection is MintIdentity for a source that signs in through a connection. Such a source only reads, and one without this runs no tools.
+	MintConnection MintConnectionFunc
 	// SpentIn are earlier audit logs whose unexpired approvals stay spent, besides AuditLog's own, for a process that starts a new log now and then.
 	SpentIn []string
 	// ApprovedAfter, when set, refuses an approval any of whose approvers gave it before then. It is for a process whose earlier audit log is gone or damaged, so approvals from before could have been spent without a trace.
@@ -586,6 +596,7 @@ func connect(ctx context.Context, opts ServeOptions, process *processState, pinn
 		runner:       opts.PluginTools,
 		tools:        opts.AllowTools,
 		mint:         opts.MintIdentity,
+		connect:      opts.MintConnection,
 		spent:        process.spent,
 		triggers:     process.triggers,
 
@@ -616,8 +627,9 @@ type pluginService struct {
 	runner   PluginTools
 	// tools is --allow-tools.
 	tools bool
-	// mint is ServeOptions.MintIdentity.
-	mint MintIdentityFunc
+	// mint is ServeOptions.MintIdentity and connect its MintConnection.
+	mint    MintIdentityFunc
+	connect MintConnectionFunc
 	// approvalKeys are the approval keys pinned from this connection's enrolment.
 	approvalKeys []*ecdsa.PublicKey
 	// spent is the process's record of approvals already used, shared by every connection, since a connection lasts only until the next renewal.

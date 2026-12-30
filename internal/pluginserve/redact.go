@@ -234,6 +234,17 @@ func (r *redaction) say(texts ...string) {
 	}
 }
 
+const (
+	githubToken = "ghs_"
+	// githubTokenStart is how much of a token finds it. A shorter piece says next to nothing of it.
+	githubTokenStart = 14
+)
+
+// GitHubTokenPattern finds a GitHub installation token, whole or cut off. Every form it is written in, in a URL or JSON too, is the same.
+func GitHubTokenPattern(token string) *regexp.Regexp {
+	return regexp.MustCompile(regexp.QuoteMeta(token[:min(len(token), githubTokenStart)]) + `(?:\.?[\w-]+)*`)
+}
+
 // also takes out the tokens one call was given too. The source's credentials are shared by all of its calls, so they are copied before anything is added.
 func (r *redaction) also(tokens ...string) {
 	if len(tokens) == 0 {
@@ -241,7 +252,12 @@ func (r *redaction) also(tokens ...string) {
 	}
 	r.credentials = slices.Clip(r.credentials)
 	for _, t := range tokens {
-		r.credentials = append(r.credentials, newCredential(t))
+		c := newCredential(t)
+		if strings.HasPrefix(t, githubToken) && len(t) > githubTokenStart {
+			// Found by its start as well, for one the plugin cut off
+			c.pattern = GitHubTokenPattern(t)
+		}
+		r.credentials = append(r.credentials, c)
 	}
 	r.learn()
 }

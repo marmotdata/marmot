@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/plugin"
 	pb "github.com/marmotdata/marmot/internal/pluginserve/proto"
 )
@@ -202,6 +204,21 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 		ctx = plugin.WithIdentityMinter(ctx, given.minter(p.mint, q.Nonce))
 	}
 
+	config := src.Config
+	if githubconnect.UsesConnection(src.PluginID, src.Config) {
+		// Everything is checked before a token is made, and again in the gate against the process that is called
+		specs, err := p.runner.ToolManifest(ctx, src.PluginID)
+		if err != nil {
+			return nil, p.refuse(op, q, digest, &toolRefusal{reason: redact.clean(err.Error())})
+		}
+		if check(specs) != nil {
+			return nil, p.refuse(op, q, digest, refusal)
+		}
+		if config, refusal = p.connected(ctx, src, q, execute && read, &given); refusal != nil {
+			return nil, p.refuse(op, q, digest, refusal)
+		}
+	}
+
 	if execute && claimsStanding(q.Approval) {
 		// Nobody looked at what this would change, so the plugin is asked first. Everything is checked again for the execute.
 		again := req
@@ -219,9 +236,9 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 	started := time.Now()
 	var output any
 	if execute {
-		output, err = p.runner.ExecuteTool(ctx, src.PluginID, src.Config, req, gate)
+		output, err = p.runner.ExecuteTool(ctx, src.PluginID, config, req, gate)
 	} else {
-		output, err = p.runner.PlanTool(ctx, src.PluginID, src.Config, req, gate)
+		output, err = p.runner.PlanTool(ctx, src.PluginID, config, req, gate)
 	}
 	redact.also(given.all()...)
 	if !reached {
@@ -234,7 +251,25 @@ func (p *pluginService) serveTool(ctx context.Context, signed *pb.SignedQuery, o
 	return p.answerTool(op, q, redact, digest, output, redact.err(err), started, read, approval)
 }
 
-// callTokens are the tokens of Marmot's identity one call was given. They are kept apart from its redaction, which is made anew each time the plugin's manifest is checked.
+// connected is a copy of a source's settings with a token for this call in place of its connection.
+func (p *pluginService) connected(ctx context.Context, src LocalSource, q *pb.Query, reads bool, given *callTokens) (map[string]any, *toolRefusal) {
+	switch {
+	case !reads:
+		return nil, &toolRefusal{reason: "its pipeline signs in through a connection, which only reads"}
+	case p.connect == nil:
+		return nil, &toolRefusal{reason: "its pipeline signs in through a connection, which only the runner inside Marmot can use"}
+	}
+	token, err := p.connect(ctx, q.Nonce)
+	if err != nil {
+		return nil, &toolRefusal{reason: err.Error()}
+	}
+	given.add(token.Value)
+	config := maps.Clone(src.Config)
+	githubconnect.SetToolToken(config, token.Value, token.AppSlug)
+	return config, nil
+}
+
+// callTokens are the tokens one call was given, of Marmot's identity or of a connection. They are kept apart from its redaction, which is made anew each time the plugin's manifest is checked.
 type callTokens struct {
 	mu     sync.Mutex
 	tokens []string
@@ -246,11 +281,15 @@ func (c *callTokens) minter(mint MintIdentityFunc, nonce []byte) pluginsdk.Ident
 		if err != nil {
 			return "", err
 		}
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		c.tokens = append(c.tokens, token)
+		c.add(token)
 		return token, nil
 	}
+}
+
+func (c *callTokens) add(token string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.tokens = append(c.tokens, token)
 }
 
 func (c *callTokens) all() []string {
