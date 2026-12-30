@@ -23,9 +23,16 @@ type fakeGrafana struct {
 	alerts []watchedAlert
 	cut    bool
 	// more is how many alerts there are besides those it returns.
-	more   int
-	fail   bool
-	reads  []pluginserve.ToolCall
+	more  int
+	fail  bool
+	reads []pluginserve.ToolCall
+	// rules are the alerts its rules fire, ruleReads how often they were asked, failRules that they can't be and cutRules that they are only told in part.
+	rules     []watchedAlert
+	ruleReads int
+	failRules bool
+	cutRules  bool
+	// output, when set, is what a read returns instead.
+	output string
 	report *pluginserve.ServedTools
 }
 
@@ -33,7 +40,7 @@ func newFakeGrafana(hub *fakeHub) *fakeGrafana {
 	m := []pluginsdk.ToolSpec{{
 		Name: "list_alerts", Version: 1, Title: "List firing alerts", Description: "Alerts firing now",
 		Targets: []pluginsdk.TargetKind{"grafana/alertmanager"}, Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead,
-		Params: []pluginsdk.ToolParam{{Name: "limit", Description: "Most alerts", Type: pluginsdk.ParamInt, Min: 1, Max: 200}},
+		Params: []pluginsdk.ToolParam{{Name: "limit", Description: "Most alerts", Type: pluginsdk.ParamInt, Min: 1, Max: 200}, {Name: "from_rules", Description: "Read the rules", Type: pluginsdk.ParamBool}},
 	}}
 	return &fakeGrafana{fakeHub: hub, report: &pluginserve.ServedTools{
 		Manifest: m, ManifestDigest: pluginsdk.ManifestDigest(m),
@@ -54,11 +61,23 @@ func (g *fakeGrafana) ExecuteTool(ctx context.Context, call pluginserve.ToolCall
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.reads = append(g.reads, call)
+	alerts, more, cut := g.alerts, g.more, g.cut
+	if call.Request.Params["from_rules"] == true {
+		g.ruleReads++
+		if g.failRules {
+			return nil, nil, errors.New("the rules can't be read")
+		}
+		alerts, more, cut = g.rules, 0, g.cutRules
+	} else {
+		g.reads = append(g.reads, call)
+	}
 	if g.fail {
 		return nil, nil, errors.New("grafana is down")
 	}
-	out, _ := json.Marshal(watchedAlerts{Alerts: g.alerts, Total: len(g.alerts) + g.more, Truncated: g.cut})
+	out, _ := json.Marshal(watchedAlerts{Alerts: append([]watchedAlert{}, alerts...), Total: len(alerts) + more, Truncated: cut})
+	if g.output != "" {
+		out = []byte(g.output)
+	}
 	return &pluginsdk.ToolResult{Summary: "alerts", Output: out, Untrusted: true}, &pluginserve.ToolReceipt{Status: "verified"}, nil
 }
 
@@ -66,6 +85,20 @@ func (g *fakeGrafana) set(cut bool, alerts ...watchedAlert) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.alerts, g.cut = alerts, cut
+}
+
+// setRules sets what the source's rules fire, which its alerts lack just after a restart.
+func (g *fakeGrafana) setRules(alerts ...watchedAlert) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.rules = alerts
+}
+
+// older makes it a plugin from before from_rules.
+func (g *fakeGrafana) older() {
+	m := g.report.Manifest
+	m[0].Params = m[0].Params[:1]
+	g.report.ManifestDigest = pluginsdk.ManifestDigest(m)
 }
 
 func firingAlert(fp, name string) watchedAlert {

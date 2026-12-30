@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -30,6 +31,8 @@ import (
 // The same read tells Deps.Health what is firing, for a source whose alerts read somebody switched on, whether or not a task listens. Where one listens the read is the task's, on the task's times, so a source is never read twice. A task's own record of a source starts when a task begins to listen, as it always did.
 //
 // What each source had firing is kept in the database, so a restart or another replica taking over starts nothing twice. The first read of a source only records what is firing: a task hears alerts that start after Marmot began watching, not a burst of old ones. A read that fails is retried later and later, up to alertWatchMaxBackoff; a read that was cut short resolves nothing, since a missing alert may only be past the limit.
+//
+// An alert that a read lacks isn't over yet: just after a restart Grafana's Alertmanager lists none until its rules have run again. So before anything ends the source is asked once more, by its rules. If that can't be asked or read, health is told of no end, and a task's record forgets the alert without telling the task, so that it hears when the alert fires again.
 
 // AlertOriginWatch is a run's alert read from a connected source.
 const AlertOriginWatch = "watch"
@@ -61,6 +64,9 @@ const (
 // watchTools maps each alerting system Marmot can watch through a connected source to the read that lists its firing alerts. The source's plugin has the system's name.
 var watchTools = map[string]string{ProviderGrafana: "list_alerts"}
 
+// fromRules is the param of a watchTools read that has it tell what the source's rules say fires. Older plugins don't have it.
+const fromRules = "from_rules"
+
 // AlertReader runs the one read that lists a source's firing alerts.
 type AlertReader interface {
 	ExecuteTool(ctx context.Context, call pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error)
@@ -69,6 +75,7 @@ type AlertReader interface {
 // Health hears what every source that is read says is wrong. *health.Store is one.
 type Health interface {
 	Watch(ctx context.Context, source, provider string, now time.Time) (due bool, failures int, err error)
+	Held(ctx context.Context, source string) ([]string, error)
 	Record(ctx context.Context, r health.Read) error
 	Failed(ctx context.Context, source string, next time.Time) error
 	KeepOnly(ctx context.Context, sources []string) error
@@ -208,6 +215,9 @@ type dueRead struct {
 	healthFailures int
 
 	alerts watchedAlerts
+	// still are the fingerprints of alerts the read lacks that fire all the same, and unsure is that this could not be asked.
+	still  map[string]bool
+	unsure bool
 	err    error
 }
 
@@ -312,8 +322,10 @@ func (s *Service) readDue(ctx context.Context, due []*dueRead, now time.Time) []
 	for _, r := range due {
 		go func() {
 			r.err = fault.Try(fault.About{"source": r.src.name}, "Reading a source's firing alerts failed", func() (err error) {
-				r.alerts, err = s.readSource(ctx, r.src)
-				return err
+				if r.alerts, err = s.readSource(ctx, r.src, false); err != nil {
+					return err
+				}
+				return s.askOfMissing(ctx, r, now)
 			})
 			done <- r
 		}()
@@ -335,6 +347,61 @@ func (s *Service) readDue(ctx context.Context, due []*dueRead, now time.Time) []
 	return errs
 }
 
+// askOfMissing asks a source by its rules whether what it said before still fires, if its read would end any of it.
+func (s *Service) askOfMissing(ctx context.Context, r *dueRead, now time.Time) error {
+	if r.alerts.Truncated {
+		return nil
+	}
+	var held []string
+	if r.health {
+		var err error
+		if held, err = s.health.Held(ctx, r.src.name); err != nil {
+			return err
+		}
+	}
+	if r.listeners != nil {
+		before, err := s.store.watchedAlerts(ctx, r.src.name)
+		if err != nil {
+			return err
+		}
+		held = slices.AppendSeq(held, maps.Keys(before))
+	}
+	firing := r.firing(r.alerts, now)
+	missing := slices.DeleteFunc(held, func(fp string) bool { return firing[fp] })
+	if len(missing) == 0 {
+		return nil
+	}
+	if !hasParam(r.src.spec, fromRules) {
+		r.unsure = true
+		return nil
+	}
+	rules, err := s.readSource(ctx, r.src, true)
+	if err != nil {
+		log.Warn().Str("source", r.src.name).Str("error", watchError(err)).Msg("Asking a source whether its alerts still fire failed")
+		r.unsure = true
+		return nil
+	}
+	r.unsure, r.still = rules.Truncated, map[string]bool{}
+	firing = r.firing(rules, now)
+	for _, fp := range missing {
+		if firing[fp] {
+			r.still[fp] = true
+		}
+	}
+	return nil
+}
+
+// firing are the fingerprints of the alerts of a read that fire.
+func (r *dueRead) firing(read watchedAlerts, now time.Time) map[string]bool {
+	out := map[string]bool{}
+	for _, a := range read.Alerts {
+		if a.fires() {
+			out[watchEvent(r.provider, r.src.name, a, now).Fingerprint] = true
+		}
+	}
+	return out
+}
+
 // tellHealth hands Deps.Health what a read brought, or that it failed.
 func (s *Service) tellHealth(ctx context.Context, r *dueRead, now time.Time) error {
 	if r.err != nil {
@@ -343,7 +410,7 @@ func (s *Service) tellHealth(ctx context.Context, r *dueRead, now time.Time) err
 		}
 		return s.health.Failed(ctx, r.src.name, now.Add(waitAfter(r.healthFailures+1)))
 	}
-	read := health.Read{Source: r.src.name, ScheduleID: r.src.scheduleID, At: now, Next: now.Add(alertWatchInterval), Complete: !r.alerts.Truncated}
+	read := health.Read{Source: r.src.name, ScheduleID: r.src.scheduleID, At: now, Next: now.Add(alertWatchInterval), Complete: !r.alerts.Truncated, Still: slices.Collect(maps.Keys(r.still)), Unsure: r.unsure}
 	seen := map[string]bool{}
 	for _, a := range r.alerts.Alerts {
 		fp := watchEvent(r.provider, r.src.name, a, now).Fingerprint
@@ -403,19 +470,26 @@ type watchedAlerts struct {
 }
 
 // alertWatchParams asks for as many alerts as the tool returns at once, so fewer reads are cut short.
-func alertWatchParams(spec pluginsdk.ToolSpec) map[string]any {
-	i := slices.IndexFunc(spec.Params, func(p pluginsdk.ToolParam) bool { return p.Name == "limit" })
-	if i < 0 || spec.Params[i].Max <= 0 {
-		return map[string]any{}
+func alertWatchParams(spec pluginsdk.ToolSpec, rules bool) map[string]any {
+	params := map[string]any{}
+	if i := slices.IndexFunc(spec.Params, func(p pluginsdk.ToolParam) bool { return p.Name == "limit" }); i >= 0 && spec.Params[i].Max > 0 {
+		params["limit"] = spec.Params[i].Max
 	}
-	return map[string]any{"limit": spec.Params[i].Max}
+	if rules {
+		params[fromRules] = true
+	}
+	return params
 }
 
-// readAlerts asks a source's runner for the alerts firing on it now.
-func (s *Service) readAlerts(ctx context.Context, src watchedSource) (*pluginsdk.ToolResult, error) {
+func hasParam(spec pluginsdk.ToolSpec, name string) bool {
+	return slices.ContainsFunc(spec.Params, func(p pluginsdk.ToolParam) bool { return p.Name == name })
+}
+
+// readAlerts asks a source's runner for the alerts firing on it now, by its rules if rules is set.
+func (s *Service) readAlerts(ctx context.Context, src watchedSource, rules bool) (*pluginsdk.ToolResult, error) {
 	call := pluginserve.ToolCall{
 		Source: src.name, ID: uuid.NewString(), ManifestDigest: src.digest,
-		Request: pluginsdk.ToolRequest{Tool: src.tool, Params: alertWatchParams(src.spec), Identity: alertWatchIdentity, Origin: alertWatchOrigin},
+		Request: pluginsdk.ToolRequest{Tool: src.tool, Params: alertWatchParams(src.spec, rules), Identity: alertWatchIdentity, Origin: alertWatchOrigin},
 	}
 	if src.pipelineID != "" {
 		var err error
@@ -428,14 +502,14 @@ func (s *Service) readAlerts(ctx context.Context, src watchedSource) (*pluginsdk
 }
 
 // readSource reads the alerts of one source.
-func (s *Service) readSource(ctx context.Context, src watchedSource) (read watchedAlerts, err error) {
+func (s *Service) readSource(ctx context.Context, src watchedSource, rules bool) (read watchedAlerts, err error) {
 	ctx, cancel := context.WithTimeout(ctx, alertWatchTimeout)
 	defer cancel()
-	result, err := s.readAlerts(ctx, src)
+	result, err := s.readAlerts(ctx, src, rules)
 	if err != nil {
 		return read, err
 	}
-	if result == nil || json.Unmarshal(result.Output, &read) != nil {
+	if result == nil || json.Unmarshal(result.Output, &read) != nil || read.Alerts == nil {
 		return read, errors.New("the alerts read did not return a list of alerts")
 	}
 	// It also says so when it only shortened a text, with every alert there
@@ -464,7 +538,7 @@ func (s *Service) heardSource(ctx context.Context, r *dueRead, now time.Time) er
 	if err != nil {
 		return err
 	}
-	var started, resolved []*AlertEvent
+	var started, resolved, forgotten []*AlertEvent
 	for fp, ev := range firing {
 		if _, ok := before[fp]; !ok {
 			started = append(started, ev)
@@ -473,7 +547,12 @@ func (s *Service) heardSource(ctx context.Context, r *dueRead, now time.Time) er
 	// A read cut short says nothing about the alerts past its limit.
 	if !read.Truncated {
 		for fp, ev := range before {
-			if _, ok := firing[fp]; !ok {
+			if _, ok := firing[fp]; ok || r.still[fp] {
+				continue
+			}
+			if r.unsure {
+				forgotten = append(forgotten, ev)
+			} else {
 				ev.Event, ev.ObservedAt = EventAlertResolved, now
 				resolved = append(resolved, ev)
 			}
@@ -499,7 +578,7 @@ func (s *Service) heardSource(ctx context.Context, r *dueRead, now time.Time) er
 			log.Warn().Err(err).Str("source", src.name).Msg("Recording a watched source recovering failed")
 		}
 	}
-	return s.store.saveWatched(ctx, src.name, started, resolved, now)
+	return s.store.saveWatched(ctx, src.name, started, slices.Concat(resolved, forgotten), now)
 }
 
 // watchEvent is a firing alert as an event. Its fingerprint is the source's own, or one made from its labels, kept per source, so the same alert seen again is the same event and one from another source is not.

@@ -118,8 +118,12 @@ type Read struct {
 	// At is when it began and Next when the source is due again.
 	At, Next time.Time
 	Alerts   []Alert
+	// Still are the fingerprints of alerts that Alerts lacks though they still fire, as the source said when asked again. What was said of them holds.
+	Still []string
 	// Complete is false for a read that was cut short.
 	Complete bool
+	// Unsure is that what the read lacks could not be asked for again, so none of it is known to be over.
+	Unsure bool
 }
 
 // Access is what somebody may be told.

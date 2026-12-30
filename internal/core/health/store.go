@@ -45,6 +45,19 @@ func (s *Store) Watch(ctx context.Context, source, provider string, now time.Tim
 	return !next.After(now), failures, nil
 }
 
+// Held are the fingerprints of what a source says that isn't over.
+func (s *Store) Held(ctx context.Context, source string) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT fingerprint FROM health_statements WHERE source = $1 AND ended_at IS NULL`, source)
+	if err != nil {
+		return nil, fmt.Errorf("reading what a source said: %w", err)
+	}
+	held, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading what a source said: %w", err)
+	}
+	return held, nil
+}
+
 // Failed notes a read that didn't work. What the source said before stays as it was read, and so grows too old to be told as now.
 func (s *Store) Failed(ctx context.Context, source string, next time.Time) error {
 	if _, err := s.db.Exec(ctx, `UPDATE health_reads SET failures = failures + 1, next_read_at = $2 WHERE source = $1`, source, next); err != nil {
@@ -64,7 +77,7 @@ func (s *Store) KeepOnly(ctx context.Context, sources []string) error {
 	return nil
 }
 
-// Record keeps what a read brought: what is new, what still holds and, unless the read was cut short, what is over. A read that began before one that is recorded already changes nothing.
+// Record keeps what a read brought: what is new, what still holds and, unless the read was cut short or is unsure, what is over. A read that began before one that is recorded already changes nothing.
 func (s *Store) Record(ctx context.Context, r Read) error {
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
@@ -93,7 +106,11 @@ func (s *Store) Record(ctx context.Context, r Read) error {
 					read_at = EXCLUDED.read_at, since = CASE WHEN $10 THEN EXCLUDED.since ELSE was.since END`,
 				r.Source, a.Fingerprint, about[i], WayWatched, CodeAlertFiring, words(a.Labels["alertname"]), words(quote), since, r.At, own)
 		}
-		if r.Complete {
+		if len(r.Still) > 0 {
+			held = append(held, r.Still...)
+			b.Queue(`UPDATE health_statements SET read_at = $2 WHERE source = $1 AND ended_at IS NULL AND fingerprint = ANY($3)`, r.Source, r.At, r.Still)
+		}
+		if r.Complete && !r.Unsure {
 			b.Queue(`UPDATE health_statements SET ended_at = $2, read_at = $2 WHERE source = $1 AND ended_at IS NULL AND NOT (fingerprint = ANY($3))`, r.Source, r.At, held)
 		}
 		// Those that a read cut short didn't have count too, as a source that is never read in full ends none
