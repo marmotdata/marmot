@@ -614,15 +614,18 @@ func (r *PostgresRepository) UpsertContribution(ctx context.Context, c Contribut
 	first, firstLeads := record("false")
 	first += ` || jsonb_strip_nulls(jsonb_build_object('tags_off', me.fields->'tags_off'))`
 	hadSQL := false
-	err = r.db.QueryRow(ctx, `
+	// A connection keeps the plan it made while the table was small, which read every contribution for each asset of a first large import. Planning anew takes longer than the statement, so it is kept from reading whole tables. With || '' it looks up the asset and not the writer, who has a word on every asset of an import.
+	b := &pgx.Batch{}
+	b.Queue(`SELECT set_config('marmot.seqscan', current_setting('enable_seqscan'), true), set_config('marmot.jit', current_setting('jit'), true), set_config('enable_seqscan', 'off', true), set_config('jit', 'off', true)`)
+	b.Queue(`
 		WITH held AS (SELECT id FROM assets WHERE id = $1 FOR NO KEY UPDATE),
 		me AS (SELECT $2::text AS writer),
 		replaced AS (DELETE FROM asset_contributions o USING held, me WHERE o.asset_id = held.id AND `+isReplaced+` RETURNING o.fields, COALESCE(o.changed_at, o.first_seen_at) AS changed_at),
 		gone AS (UPDATE asset_contributions o SET past = true FROM held, me WHERE o.asset_id = held.id AND `+isGone+`),
-		before AS (SELECT fields FROM asset_contributions WHERE asset_id = $1 AND writer = $2 UNION ALL SELECT fields FROM replaced),
+		before AS (SELECT fields FROM asset_contributions WHERE asset_id = $1 AND writer || '' = $2 UNION ALL SELECT fields FROM replaced),
 		earlier AS (
 			SELECT fields, changed_at FROM replaced
-			UNION ALL SELECT fields, COALESCE(changed_at, first_seen_at) + INTERVAL '1 microsecond' FROM asset_contributions WHERE asset_id = $1 AND writer = $7 AND $7 <> $2
+			UNION ALL SELECT fields, COALESCE(changed_at, first_seen_at) + INTERVAL '1 microsecond' FROM asset_contributions WHERE asset_id = $1 AND writer || '' = $7 AND $7 <> $2
 			ORDER BY changed_at DESC LIMIT 1
 		)
 		INSERT INTO asset_contributions AS me (asset_id, writer, role, fields, changed_at)
@@ -633,7 +636,10 @@ func (r *PostgresRepository) UpsertContribution(ctx context.Context, c Contribut
 			fields = `+now+`,
 			changed_at = CASE WHEN `+leads+` THEN clock_timestamp() ELSE COALESCE(me.changed_at, me.first_seen_at) END
 		RETURNING EXISTS (SELECT 1 FROM before WHERE COALESCE(fields->>'query', '') <> '')`,
-		c.AssetID, c.Writer, c.Role, raw, c.Fields.SaidBefore, c.Fields.SQLUnread, c.Fields.Replaces).Scan(&hadSQL)
+		c.AssetID, c.Writer, c.Role, raw, c.Fields.SaidBefore, c.Fields.SQLUnread, c.Fields.Replaces).QueryRow(func(row pgx.Row) error { return row.Scan(&hadSQL) })
+	// The rest of a transaction it is part of goes on as before
+	b.Queue(`SELECT set_config('enable_seqscan', current_setting('marmot.seqscan'), true), set_config('jit', current_setting('marmot.jit'), true)`)
+	err = r.db.SendBatch(ctx, b).Close()
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
