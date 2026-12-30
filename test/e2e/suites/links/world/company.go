@@ -97,7 +97,8 @@ func New() *World {
 	w.store("Shop orders", "grafana-postgresql-datasource", postgres.at("svc.cluster.local"), postgres)
 	w.store("Mail archive", "mysql", mysql.at("svc"), mysql)
 	w.store("Search", "elasticsearch", "http://"+search.at("svc.cluster.local"), search)
-	w.store("Long term", "prometheus", "http://"+thanos.at("svc.cluster.local"), thanos)
+	// It holds what both clusters send, so only a query that names the cluster is about one of them
+	long := w.store("Long term", "prometheus", "http://"+thanos.at("svc.cluster.local"), thanos)
 	sensors := w.store("Sensors", "prometheus", "http://"+victoria.at("svc"), victoria)
 	oldLogs := w.store("Old logs", "loki", "http://"+oldLoki.at("svc"), oldLoki)
 
@@ -138,6 +139,8 @@ func New() *World {
 	w.board("Cluster", "Fun and films", nil, panel{title: "Processor time", store: metrics, asks: falseAsk("a regular expression in a dashboard", `sum(rate(container_cpu_usage_seconds_total{namespace=~"media|games"}[5m]))`, "a pattern is no exact name", []Thing{ns(home, "media"), ns(home, "games")})})
 	w.board("Cluster", "How to write queries", nil, panel{title: "Read me", text: "Copy this and change the namespace: `up{namespace=\"mail\"}`"})
 	w.Truth.Traps = append(w.Truth.Traps, Trap{"a query in a text panel", grafana("Dashboard", "Cluster", "How to write queries"), `up{namespace="mail"}`, []Thing{ns(home, "mail")}, "it's an example in prose, and nothing runs it"})
+	w.board("Cluster", "Films for years", nil, panel{title: "Replicas", store: long, asks: falseAsk("a store that holds several clusters", up2(jellyfin), "another query on this store names a cluster, so it holds more than one, and this one says neither", []Thing{jellyfin.Thing, ns(home, "media")})})
+	w.board("Cluster", "Disks for years", nil, panel{title: "Disk used", store: long, asks: ask("sum(kubelet_volume_stats_used_bytes{%s})", named{`cluster="home",namespace="data"`, ns(home, "data"), nil})})
 	w.board("Lab", "Lab overview", nil, panel{title: "Jellyfin in the lab", store: labMetrics, asks: falseAsk("a name in the other cluster's store", up2(jellyfin), "the store is the lab's, so it's the lab's jellyfin", []Thing{jellyfin.Thing, ns(home, "media")}, labJellyfin.Thing, ns(lab, "media"))})
 
 	// Alert rules
@@ -163,8 +166,9 @@ func New() *World {
 	w.rule("Cluster", "Lobby has too few replicas", scrapes, falseAsk("a label renamed on the way", `kube_deployment_spec_replicas{namespace="monitoring",exported_namespace="games",deployment="lobby"} < 1`, "namespace is where the exporter runs, and the workload's own was renamed to exported_namespace", []Thing{ns(home, "monitoring")}, lobby.runs.Thing, ns(home, "games")), nil)
 	w.rule("Cluster", "Node exporter is gone", scrapes, falseAsk("a label written by the query", `absent(label_replace(up{job="node"}, "namespace", "shop", "", "")) == 1`, "the query writes the label itself", []Thing{ns(home, "shop")}), nil)
 	w.rule("House", "Shop window lights are off", sensors, falseAsk("a name in the title", `light_on{room="porch"} == 0`, "the title isn't the query", []Thing{ns(home, "shop")}), nil)
-	w.rule("Lab", "Lab games are down", metrics, falseAsk("the other cluster by its label", `kube_statefulset_status_replicas_ready{cluster="lab",namespace="games"} == 0`, "the cluster label says it's the lab's", []Thing{ns(home, "games")}, ns(lab, "games")), nil)
+	w.rule("Lab", "Lab games are down", long, falseAsk("the other cluster by its label", `kube_statefulset_status_replicas_ready{cluster="lab",namespace="games"} == 0`, "the cluster label says it's the lab's", []Thing{ns(home, "games")}, ns(lab, "games")), nil)
 	w.rule("Lab", "Lab disk is filling up", labMetrics, falseAsk("a rule on the other cluster's store", `kubelet_volume_stats_available_bytes{namespace="media"} < 1e10`, "the store is the lab's", []Thing{ns(home, "media")}, ns(lab, "media")), nil)
+	w.rule("Cluster", "Games stop in some cluster", long, falseAsk("a rule on a store that holds several clusters", `kube_statefulset_status_replicas_ready{namespace="games",statefulset="minecraft"} == 0`, "the store holds more than one cluster, and the rule says neither", []Thing{minecraft.runs.Thing, ns(home, "games")}), nil)
 	w.rule("Cluster", "A Loki stands still", metrics, falseAsk("a workload without its namespace", `kube_statefulset_status_replicas_ready{statefulset="loki"} == 0`, "two namespaces have one", []Thing{loki.runs.Thing, oldLoki.runs.Thing}), nil)
 	w.rule("Cluster", "Retired jobs run again", metrics, falseAsk("a namespace that is gone", `kube_job_status_active{namespace="retired"} > 0`, "home has no such namespace", nil), nil)
 	w.rule("Cluster", "Mail in the wrong case", metrics, falseAsk("another case", `kube_pod_status_ready{namespace="Mail"} == 0`, "names in Kubernetes are lower case, so it matches nothing", []Thing{ns(home, "mail")}), nil)

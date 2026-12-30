@@ -70,9 +70,31 @@ func TestTheTruthFollowsFromTheFiles(t *testing.T) {
 	stores := map[string]string{} // what a data source is by its uid, and which cluster it is in
 	inHome := map[string]bool{}
 	type ask struct{ UID, Expr string }
+	several := map[string]bool{}
+	for _, b := range w.boards {
+		for _, p := range b.panels {
+			if p.store != nil && strings.Contains(p.asks.text, `cluster="`) {
+				several[p.store.uid] = true
+			}
+		}
+	}
+	for _, r := range w.rules {
+		if strings.Contains(r.asks.text, `cluster="`) {
+			several[r.store.uid] = true
+		}
+	}
 	watch := func(kind string, from Thing, a ask) {
 		if !inHome[a.UID] {
 			return
+		}
+		// Where any query on a store names a cluster it holds several, and one that names none is about no one of them
+		if several[a.UID] {
+			a.Expr = selector.ReplaceAllStringFunc(a.Expr, func(s string) string {
+				if strings.Contains(s, `cluster="`) {
+					return s
+				}
+				return ""
+			})
 		}
 		for _, x := range selected(a.Expr, home, lab) {
 			add(kind, from, x)
