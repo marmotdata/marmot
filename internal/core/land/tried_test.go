@@ -94,7 +94,10 @@ func TestAPassThatIsKilledLeavesTheLandAsItWas(t *testing.T) {
 			}
 			return false
 		}
-		return true
+		// The database may still be at the pass before, which the next then leaves it to
+		var left int
+		require.NoError(t, c.db.QueryRow(t.Context(), `SELECT count(*) FROM land_changed`).Scan(&left))
+		return left == 0
 	}
 	killed := 0
 	for ms := 1; !kill(time.Duration(ms) * time.Millisecond); ms += 1 + ms/8 {

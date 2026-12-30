@@ -524,8 +524,9 @@ func TestABigPlaceHasPlacesInside(t *testing.T) {
 	w := newWorld(t)
 	all, _ := company()
 	w.add(all...)
+	// Less than half of everything, as one that holds more is opened up instead.
 	for _, word := range []string{"click", "session", "cart", "refund"} {
-		w.add(tables("lake", word+"_%s", 40)...)
+		w.add(tables("lake", word+"_%s", 20)...)
 	}
 	alone := tables("lake", "%s", 5)
 	w.add(alone...)
@@ -533,7 +534,7 @@ func TestABigPlaceHasPlacesInside(t *testing.T) {
 	before := w.land()
 	inside := map[string]string{}
 	for _, word := range []string{"click", "session", "cart", "refund"} {
-		for _, m := range tables("lake", word+"_%s", 40) {
+		for _, m := range tables("lake", word+"_%s", 20) {
 			l := before.lies[m.id()]
 			assert.Equal(t, "lake", before.name[l.Place])
 			assert.True(t, strings.HasPrefix(before.name[l.Inner], "lake/"+word), "%s lies in %q", m.name, before.name[l.Inner])
@@ -553,6 +554,128 @@ func TestABigPlaceHasPlacesInside(t *testing.T) {
 	assert.Equal(t, before.things("lake")+1, after.things("lake"))
 	status, body := w.get("/api/v1/land/"+inside["cart"], nil)
 	assert.Equal(t, http.StatusOK, status, "a place inside opens too: %s", body)
+}
+
+// tools are seven sources that know of no containers, with so many things each.
+func tools(each int) map[string][]thing {
+	out := map[string][]thing{}
+	for i, name := range []string{"Kafka", "Airflow", "Trino", "Superset", "Redis", "Consul", "Vault"} {
+		for n := range each {
+			own := letters(100*i + n)
+			out[name] = append(out[name], thing{mrn.Asset("Item", name, own).String(), "Item", name, own, map[string]any{"name": own}, false})
+		}
+	}
+	return out
+}
+
+func (w *world) addTools(each int) map[string][]thing {
+	w.t.Helper()
+	all := tools(each)
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		w.add(all[name]...)
+	}
+	return all
+}
+
+// One database beside seven tiny tools is no place that holds nearly everything: its schemas lie beside the tools.
+func TestADatabaseThatHoldsMostIsOpenedUp(t *testing.T) {
+	w := newWorld(t)
+	w.add(database())
+	small := w.addTools(4)
+	schemas := map[string][]thing{"sales": tables("sales", "%s", 40), "hr": tables("hr", "%s", 25), "crm": tables("crm", "%s", 20), "web": tables("web", "%s", 15)}
+	for _, of := range schemas {
+		w.add(of...)
+	}
+	w.place()
+	l := w.land()
+	for _, groups := range []map[string][]thing{small, schemas} {
+		for name, of := range groups {
+			assert.Equal(t, []string{name}, l.in(of...))
+			assert.Equal(t, len(of), l.things(name), name)
+		}
+	}
+	assert.Len(t, l.Places, 11)
+	assert.Zero(t, l.Unsorted)
+}
+
+// With all of it in one schema there is nothing to open, so the words tell its tables apart, and those without a word that others share stay together in the schema.
+func TestASchemaThatHoldsMostGoesByWords(t *testing.T) {
+	w := newWorld(t)
+	w.add(database())
+	small := w.addTools(4)
+	words := map[string][]thing{}
+	for i, word := range []string{"order", "invoice", "ticket", "contract", "visit"} {
+		words[word] = tables("public", word+"_%s", 30-3*i)
+		w.add(words[word]...)
+	}
+	rest := tables("public", "%s", 8)
+	w.add(rest...)
+	w.place()
+	l := w.land()
+	for _, groups := range []map[string][]thing{small, words} {
+		for name, of := range groups {
+			assert.Equal(t, []string{name}, l.in(of...))
+			assert.Equal(t, len(of), l.things(name), name)
+		}
+	}
+	assert.Equal(t, []string{"public"}, l.in(rest...))
+	assert.Len(t, l.Places, 13)
+}
+
+// A place that grows past half stays as it is, whatever is looked at again, until a source comes that wasn't there.
+func TestAPlaceThatGrowsPastHalfIsOpenedWhenASourceComes(t *testing.T) {
+	w := newWorld(t)
+	w.add(database())
+	small := w.addTools(10)
+	all, schemas := []thing{}, []string{"sales", "hr", "crm", "web"}
+	for _, schema := range schemas {
+		all = append(all, tables(schema, "%s", 12)...)
+	}
+	w.add(all...)
+	w.place()
+	was := w.land()
+	closed := was.in(all...)
+	require.Len(t, closed, 1, "it holds less than half")
+	require.NotEmpty(t, closed[0])
+	// It passes half of everything, and everything doesn't double
+	for round := range 5 {
+		var more []thing
+		for _, schema := range schemas {
+			more = append(more, tables(schema, fmt.Sprintf("%s_%%s", letters(900+round)), 3)...)
+		}
+		all = append(all, more...)
+		w.add(more...)
+		w.place(more...)
+		w.place()
+		now := w.land()
+		w.stays(was, now)
+		assert.Equal(t, closed, now.in(all...))
+		was = now
+	}
+	require.Greater(t, 2*was.things(closed[0]), len(was.lies), "it has grown past half")
+
+	late := []thing{}
+	for i := range 3 {
+		own := letters(800 + i)
+		late = append(late, thing{mrn.Asset("Item", "Nomad", own).String(), "Item", "Nomad", own, map[string]any{"name": own}, false})
+	}
+	w.add(late...)
+	w.place(late...)
+	now := w.land()
+	for _, schema := range schemas {
+		var of []thing
+		for _, m := range all {
+			if m.meta["schema"] == schema {
+				of = append(of, m)
+			}
+		}
+		assert.Equal(t, []string{schema}, now.in(of...))
+	}
+	assert.Equal(t, []string{"Nomad"}, now.in(late...))
+	for name, of := range small {
+		assert.Equal(t, []string{name}, now.in(of...))
+		assert.Equal(t, was.called(name).ID, now.called(name).ID, "the others are left alone")
+	}
 }
 
 func TestAnInstallerLiesWhereAllItInstallsLies(t *testing.T) {
