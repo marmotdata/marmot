@@ -68,7 +68,7 @@ func (s *service) removeWithdrawn(ctx context.Context, run *plugin.Run, baseline
 
 		var deleted bool
 		if cp.EntityType == "lineage" {
-			deleted, err = s.deleteDeclaredEdge(ctx, key, run.PipelineName)
+			deleted, err = s.deleteDeclaredEdge(ctx, key, run.PipelineName, run.Owner)
 		} else {
 			deleted, err = s.deleteCheckpointedDocumentation(ctx, run.PipelineName, run.SourceName, key)
 		}
@@ -140,8 +140,8 @@ func (s *service) keepInBaseline(ctx context.Context, run *plugin.Run, cp *plugi
 	}
 }
 
-// deleteDeclaredEdge deletes the edge a lineage checkpoint names when this pipeline is still the one that declared it. An edge another pipeline declared since, one a person added and one OpenLineage observed are left alone, and an edge whose source asset is gone went with it.
-func (s *service) deleteDeclaredEdge(ctx context.Context, key, pipelineName string) (bool, error) {
+// deleteDeclaredEdge deletes the edge a lineage checkpoint names when this pipeline is still the one that declared it. An edge another pipeline declared since, one that a pipeline Marmot runs reads too, one a person added and one OpenLineage observed are left alone, and an edge whose source asset is gone went with it.
+func (s *service) deleteDeclaredEdge(ctx context.Context, key, pipelineName, owner string) (bool, error) {
 	lineageType, source, target, ok := parseLineageCheckpointKey(key)
 	if !ok || s.lineageService == nil {
 		return false, nil
@@ -158,6 +158,10 @@ func (s *service) deleteDeclaredEdge(ctx context.Context, key, pipelineName stri
 		return false, err
 	}
 	if edge.Origin != "declared" || edge.DeclaredBy != pipelineName {
+		return false, nil
+	}
+	// The other's last run may still be going or have ended badly, so what it recorded doesn't say it.
+	if edge.SentBySchedule != "" && edge.SentBySchedule != owner {
 		return false, nil
 	}
 	if err := s.lineageService.DeleteDirectLineage(ctx, edge.ID); err != nil {

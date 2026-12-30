@@ -78,6 +78,8 @@ type LineageEdge struct {
 	ColumnLineage    []ColumnEdge `json:"column_lineage,omitempty"`
 	// DeclaredBy names who declared the edge: the pipeline whose run wrote it, or the person or service account that added it.
 	DeclaredBy string `json:"declared_by,omitempty"`
+	// SentBySchedule is the sender's key where a pipeline that Marmot runs itself, and still has, reads the edge. Only GetDirectLineage and FindEdge give it, and it isn't answered to anybody.
+	SentBySchedule string `json:"-"`
 	// PartitionLinks is how many links of partitions the edge stands for, where it is given for their table.
 	PartitionLinks int `json:"partition_links,omitempty"`
 	// LinkedPartitions is how many partitions that hold rows are linked, by any job, where the table itself is not: a partition that is partitioned again counts as those in it.
@@ -125,7 +127,8 @@ func (r *PostgresRepository) GetDirectLineage(ctx context.Context, edgeID string
                     ELSE 'DEFAULT'
                 END
             ) as type,
-            e.origin, e.observation_count, e.last_seen_at, e.column_lineage, COALESCE(e.declared_by, '')
+            e.origin, e.observation_count, e.last_seen_at, e.column_lineage, COALESCE(e.declared_by, ''),
+            COALESCE((SELECT e.sent_by FROM ingestion_schedules s WHERE e.sent_by = '` + SentBySchedule + `' || s.id::text), '')
         FROM lineage_edges e
         JOIN assets a1 ON e.source_mrn = a1.mrn
         JOIN assets a2 ON e.target_mrn = a2.mrn
@@ -146,6 +149,7 @@ func (r *PostgresRepository) GetDirectLineage(ctx context.Context, edgeID string
 		&edge.LastSeenAt,
 		&columnLineageJSON,
 		&edge.DeclaredBy,
+		&edge.SentBySchedule,
 	)
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -182,7 +186,7 @@ func (r *PostgresRepository) FindEdge(ctx context.Context, source, target, edgeT
 	var id string
 	err := r.db.QueryRow(ctx,
 		"SELECT id FROM lineage_edges WHERE source_mrn = $1 AND target_mrn = $2 AND "+relationSQL("type")+" = "+relationSQL("$3")+" ORDER BY origin = 'declared' DESC, id LIMIT 1",
-		source, target, edgeType,
+		source, target, Relation(edgeType),
 	).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

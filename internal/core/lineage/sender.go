@@ -35,7 +35,7 @@ func (s *service) ForgetSender(ctx context.Context, source, target, edgeType, se
 
 func (r *PostgresRepository) ForgetSender(ctx context.Context, source, target, edgeType, sender string) error {
 	if _, err := r.db.Exec(ctx, `UPDATE lineage_edges SET sent_by = NULL WHERE source_mrn = $1 AND target_mrn = $2 AND `+relationSQL("type")+` = `+relationSQL("$3")+` AND sent_by = $4`,
-		source, target, edgeType, sender); err != nil {
+		source, target, Relation(edgeType), sender); err != nil {
 		return fmt.Errorf("forgetting who sent an edge: %w", err)
 	}
 	return nil

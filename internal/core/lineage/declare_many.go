@@ -49,14 +49,14 @@ func (s *service) DeclareLineages(ctx context.Context, edges []Declared, declare
 	return out, nil
 }
 
-// relation is what an edge's type says, by which the edges between two assets are told apart.
-func relation(edgeType string) string {
-	return cmp.Or(strings.ToUpper(edgeType), typeDirect)
+// Relation is what an edge's type says, by which the edges between two assets are told apart, in the one spelling it is stored, compared and remembered in. Without that a sender could withdraw another's edge under a spelling of its own, or keep it from readers that ask for its type.
+func Relation(edgeType string) string {
+	return cmp.Or(strings.ToUpper(strings.ToLower(strings.TrimSpace(edgeType))), typeDirect)
 }
 
-// relationSQL is relation in SQL, of a column or parameter. What is sent is compared with what is stored in SQL alone, since Go and Postgres don't agree on the capitals of every letter.
+// relationSQL is Relation in SQL, of a column that an earlier release may have written in another spelling, or of a parameter. Both sides of a comparison go through it, since Go and Postgres don't agree on the capitals of every letter.
 func relationSQL(edgeType string) string {
-	return `COALESCE(NULLIF(UPPER(` + edgeType + `), ''), '` + typeDirect + `')`
+	return `COALESCE(NULLIF(UPPER(BTRIM(` + edgeType + `)), ''), '` + typeDirect + `')`
 }
 
 // declaredPair is all that a call says of one relation between two assets, which is one edge however often it is sent.
@@ -70,10 +70,11 @@ func pairsOf(edges []Declared) ([]*declaredPair, error) {
 	var pairs []*declaredPair
 	at := map[[3]string]*declaredPair{}
 	for i, e := range edges {
-		key := [3]string{e.Source, e.Target, relation(e.Type)}
+		kind := Relation(e.Type)
+		key := [3]string{e.Source, e.Target, kind}
 		p := at[key]
 		if p == nil {
-			p = &declaredPair{source: e.Source, target: e.Target, kind: e.Type}
+			p = &declaredPair{source: e.Source, target: e.Target, kind: kind}
 			at[key] = p
 			pairs = append(pairs, p)
 		}
@@ -280,7 +281,7 @@ type newEdges struct {
 }
 
 func (n *newEdges) add(e Declared, columns *string) (string, error) {
-	kind := cmp.Or(e.Type, typeDirect)
+	kind := Relation(e.Type)
 	data, err := json.Marshal(map[string]any{"source": e.Source, "target": e.Target, "type": kind})
 	if err != nil {
 		return "", fmt.Errorf("marshaling event data: %w", err)

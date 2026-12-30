@@ -15,7 +15,7 @@ var unmoved = []string{"FOREIGN_KEY", "REFERENCES", "CONTAINS"}
 
 // standing orders the edges between two assets, the one that says most of what goes between them first. What somebody declared comes before what was only observed.
 func standing(e LineageEdge) int {
-	is := relation(e.Type)
+	is := Relation(e.Type)
 	at := len(flows)
 	if i := slices.Index(flows, is); i >= 0 {
 		at = i

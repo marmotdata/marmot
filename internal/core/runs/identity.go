@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/safetext"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -607,7 +608,7 @@ func countItems(n int) string {
 
 // lineageCheckpointKey names an edge in a run's checkpoints. MRNs never hold whitespace, so " -> " cannot occur inside either end and the key splits back cleanly.
 func lineageCheckpointKey(lineageType, source, target string) string {
-	return "lineage:" + strings.ToLower(lineageType) + ":" + source + " -> " + target
+	return "lineage:" + strings.ToLower(lineage.Relation(lineageType)) + ":" + source + " -> " + target
 }
 
 // parseLineageCheckpointKey splits a key from lineageCheckpointKey.

@@ -172,10 +172,10 @@ const endsNow = `
 // holdPairs makes others who declare the same lineage wait, with the locks lineage.CreateDeclaredLineage takes and in the order everybody who takes several does.
 const holdPairs = endsNow + ` SELECT pg_advisory_xact_lock(k) FROM (SELECT DISTINCT hashtextextended(source || chr(10) || target, 0) AS k FROM whole ORDER BY k) keys`
 
-// lineageBack draws the lineage in $1 again, except where somebody has declared the same meanwhile.
+// lineageBack draws the lineage in $1 again, except where somebody has declared the same meanwhile. That a pipeline of Marmot's read it too is for its next run to say again.
 const lineageBack = endsNow + `,
 	drawn AS (INSERT INTO lineage_edges (id, source_mrn, target_mrn, event_id, job_mrn, created_at, type, origin, declared_by, column_lineage, sent_by)
-		SELECT DISTINCT ON (source, target, UPPER(type)) id, source, target, event_id, job_mrn, created_at, type, origin, declared_by, column_lineage, sent_by FROM whole w JOIN lineage_events USING (event_id)
+		SELECT DISTINCT ON (source, target, UPPER(type)) id, source, target, event_id, job_mrn, created_at, type, origin, declared_by, column_lineage, CASE WHEN NOT starts_with(sent_by, 'schedule:') THEN sent_by END FROM whole w JOIN lineage_events USING (event_id)
 		WHERE source <> target AND NOT EXISTS (SELECT 1 FROM lineage_edges e WHERE e.source_mrn = w.source AND e.target_mrn = w.target AND UPPER(e.type) IS NOT DISTINCT FROM UPPER(w.type)) ORDER BY source, target, UPPER(type), created_at DESC ON CONFLICT DO NOTHING)
 	DELETE FROM removed_lineage l USING whole WHERE l.id = whole.id`
 

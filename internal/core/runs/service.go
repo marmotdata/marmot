@@ -1425,7 +1425,7 @@ func (s *service) deleteCheckpointedEdge(ctx context.Context, pipelineName, owne
 		s.forgetSender(ctx, "lineage", key, owner)
 		return false
 	}
-	deleted, err := s.deleteDeclaredEdge(ctx, key, pipelineName)
+	deleted, err := s.deleteDeclaredEdge(ctx, key, pipelineName, owner)
 	if err != nil {
 		log.Error().Err(err).Str("entity_mrn", key).Msg("Failed to delete lineage edge")
 	}
