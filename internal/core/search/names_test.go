@@ -201,7 +201,7 @@ func TestCountsThatStopSaySoAndHideNoValue(t *testing.T) {
 
 // While the words are first filled in, a name can change or go. Its words must be those it has in the end.
 func TestNamesThatChangeDuringTheFill(t *testing.T) {
-	data, err := os.ReadFile("../../store/postgres/migrations/000159_search_name_words_backfill.sql")
+	data, err := os.ReadFile("../../store/postgres/migrations/000157_search_name_words_backfill.sql")
 	require.NoError(t, err)
 	fill := regexp.MustCompile(`(?s)\nDO \$\$.*?\n\$\$;`).FindString(string(data))
 	require.NotEmpty(t, fill)
