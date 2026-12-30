@@ -769,6 +769,12 @@ func (tc *ToolContext) cardOf(ctx context.Context, a *asset.Asset, room int) (st
 		caution.Add(ctx, caution.Deprecated, a.ID)
 		b.WriteString("\nCaution: tagged deprecated. Don't build anything new on it; look for what replaced it.")
 	}
+	if reads := tc.readsOf(ctx, a); reads.None {
+		caution.Add(ctx, caution.NoReads, a.ID)
+		b.WriteString("\nCaution: " + reads.Line() + " If other tables look like it, say so.")
+	} else if line := reads.Line(); line != "" {
+		b.WriteString("\nReads: " + line)
+	}
 
 	a = tc.told(ctx, a)
 	facts, marks := tc.factsOf(ctx, a)
@@ -1040,6 +1046,18 @@ func (tc *ToolContext) seesUnlessVisitor(ctx context.Context) tablefacts.Sees {
 		return tablefacts.SeesAll(false)
 	}
 	return tc.sees(ctx)
+}
+
+// readsOf is whether the source of a table counted reads of it. People without an account are not told.
+func (tc *ToolContext) readsOf(ctx context.Context, a *asset.Asset) tablefacts.Reads {
+	if common.IsVisitor(tc.principal) {
+		return tablefacts.Reads{}
+	}
+	reads, err := tc.measured.Reads(ctx, a)
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read whether a table is read")
+	}
+	return reads
 }
 
 // factsOf is what the catalogue knows of a table, and what people marked on its columns.

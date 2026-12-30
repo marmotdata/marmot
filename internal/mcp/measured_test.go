@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -11,6 +12,7 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/assistant/caution"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
@@ -58,6 +60,48 @@ func TestWhatWasCountedIsOnTheCardAndBesideAResult(t *testing.T) {
 	card = must(t)(tc.discoverData(context.Background(), nil, DiscoverDataInput{ID: a1}))
 	assert.Contains(t, card, "- qty: integer")
 	assert.NotContains(t, card, "40%", "somebody without an account")
+}
+
+func TestWhetherATableIsReadIsOnItsCard(t *testing.T) {
+	db := pgtest.TempDB(t)
+	a := orderLines()
+	month := time.Now().UTC().AddDate(0, 0, -1)
+	month = time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, time.UTC)
+	last := month.AddDate(0, -1, 0)
+	exec := func(statement string, args ...any) {
+		t.Helper()
+		_, err := db.Exec(context.Background(), statement, args...)
+		require.NoError(t, err)
+	}
+	exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1, 'order_lines', $2, 'Table', '{postgresql}', 't')`, a.ID, *a.MRN)
+	exec(`INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled, queryable, check_tables) VALUES ('shop', 'postgresql', '{}', '', true, true, true)`)
+	exec(`INSERT INTO asset_schedules (asset_id, schedule_id) SELECT $1, id FROM ingestion_schedules`, a.ID)
+	exec(`INSERT INTO asset_use (schedule_id, asset_id, counter, per_day, seen, read_at, since, clean_at, mark, quiet_since, quiet_before) SELECT id, $1, 98765, 98765, 98765, now(), $2, now(), 'm', $2, $2 FROM ingestion_schedules`, a.ID, last.AddDate(0, 0, -3))
+	tc := readContext(&readAssets{assets: []*asset.Asset{a}})
+	tc.measured = tablefacts.NewReader(db, noTerms{}, assetdetail.NewStore(db), clean{})
+	card := func(visitor bool) (string, []caution.Caution) {
+		tc.principal = stubPrincipal{permissions: map[string]bool{"assets:view": true}}
+		if visitor {
+			tc.principal = auth.NewUserPrincipal(common.GetAnonymousUser("admin"))
+		}
+		ctx := caution.Collect(context.Background())
+		text := must(t)(tc.discoverData(ctx, nil, DiscoverDataInput{ID: a1}))
+		assert.NotContains(t, text, "98765")
+		return text, caution.Of(ctx)
+	}
+	text, cautions := card(false)
+	assert.Contains(t, text, "\nCaution: Its source counted no read of it in "+last.Format("January 2006")+".")
+	assert.Contains(t, cautions, caution.Caution{Kind: caution.NoReads, ID: a.ID})
+	text, cautions = card(true)
+	assert.NotContains(t, text, "counted no read")
+	assert.Empty(t, cautions)
+
+	exec(`UPDATE asset_use SET quiet_since = now(), quiet_before = now(), last_read = $1`, last)
+	text, cautions = card(false)
+	assert.Contains(t, text, "\nReads: Its source counted reads of it in "+last.Format("January 2006")+", which may be by people, jobs or updates.")
+	assert.Empty(t, cautions)
+	text, _ = card(true)
+	assert.NotContains(t, text, "counted reads")
 }
 
 // joined is a join Marmot counted between two tables, as it is kept.
