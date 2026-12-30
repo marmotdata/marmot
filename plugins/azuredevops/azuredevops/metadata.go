@@ -18,16 +18,17 @@ type ProjectFields struct {
 // RepositoryFields represents Azure Repos repository metadata fields
 // +marmot:metadata
 type RepositoryFields struct {
-	Organization  string `json:"organization" metadata:"organization" description:"Azure DevOps organization"`
-	Project       string `json:"project" metadata:"project" description:"Project the repository belongs to"`
-	Repository    string `json:"repository" metadata:"repository" description:"Repository name"`
-	RepositoryID  string `json:"repository_id" metadata:"repository_id" description:"Repository ID"`
-	FullName      string `json:"full_name" metadata:"full_name" description:"Organization, project and repository (organization/project/repository)"`
-	DefaultBranch string `json:"default_branch" metadata:"default_branch" description:"Default branch; absent for an empty repository"`
-	Disabled      bool   `json:"disabled" metadata:"disabled" description:"Whether the repository is disabled and cannot be read"`
-	Fork          bool   `json:"fork" metadata:"fork" description:"Whether the repository is a fork"`
-	URL           string `json:"url" metadata:"url" description:"Repository web URL"`
-	RemoteURL     string `json:"remote_url" metadata:"remote_url" description:"HTTPS clone URL"`
+	Organization     string `json:"organization" metadata:"organization" description:"Azure DevOps organization"`
+	Project          string `json:"project" metadata:"project" description:"Project the repository belongs to"`
+	Repository       string `json:"repository" metadata:"repository" description:"Repository name"`
+	RepositoryID     string `json:"repository_id" metadata:"repository_id" description:"Repository ID"`
+	FullName         string `json:"full_name" metadata:"full_name" description:"Organization, project and repository (organization/project/repository)"`
+	DefaultBranch    string `json:"default_branch" metadata:"default_branch" description:"Default branch; absent for an empty repository"`
+	Disabled         bool   `json:"disabled" metadata:"disabled" description:"Whether the repository is disabled and cannot be read"`
+	Fork             bool   `json:"fork" metadata:"fork" description:"Whether the repository is a fork"`
+	URL              string `json:"url" metadata:"url" description:"Repository web URL"`
+	RemoteURL        string `json:"remote_url" metadata:"remote_url" description:"HTTPS clone URL"`
+	TextClosedReason string `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the repository, and what opens it"`
 }
 
 // PipelineFields represents Azure Pipelines pipeline metadata fields
@@ -94,12 +95,13 @@ type WikiFields struct {
 // PageFields represents Azure DevOps wiki page metadata fields
 // +marmot:metadata
 type PageFields struct {
-	Organization string `json:"organization" metadata:"organization" description:"Azure DevOps organization"`
-	Project      string `json:"project" metadata:"project" description:"Project the wiki belongs to"`
-	Wiki         string `json:"wiki" metadata:"wiki" description:"Wiki name"`
-	PageID       int    `json:"page_id" metadata:"page_id" description:"Page ID"`
-	Path         string `json:"path" metadata:"path" description:"Page path in the wiki, such as /Onboarding/Setup"`
-	URL          string `json:"url" metadata:"url" description:"Page web URL"`
+	Organization     string `json:"organization" metadata:"organization" description:"Azure DevOps organization"`
+	Project          string `json:"project" metadata:"project" description:"Project the wiki belongs to"`
+	Wiki             string `json:"wiki" metadata:"wiki" description:"Wiki name"`
+	PageID           int    `json:"page_id" metadata:"page_id" description:"Page ID"`
+	Path             string `json:"path" metadata:"path" description:"Page path in the wiki, such as /Onboarding/Setup"`
+	URL              string `json:"url" metadata:"url" description:"Page web URL"`
+	TextClosedReason string `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the page, and what opens it"`
 }
 
 // PullRequestFields represents Azure Repos pull request metadata fields

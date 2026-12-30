@@ -4,8 +4,6 @@ Each project contains what is in it, each repository its pull requests and each 
 
 ## Required permissions
 
-Everyone who can view assets in Marmot sees what the plugin catalogues, and it does not look at who may see a project, repository or wiki, so use an account that sees only what everyone may.
-
 Give a personal access token only the scopes you use:
 
 | For | Scope |
@@ -22,6 +20,14 @@ Give a personal access token only the scopes you use:
 Azure DevOps has no read-only scope for environment deployment records, so turn off environments if the token must not hold Environment: Read and manage.
 
 A service principal, or a managed identity signing in with Marmot's identity, must be added to the organization in **Organization settings > Users** and granted access to the projects. For Marmot's identity, add a federated credential to the app registration or managed identity that trusts the Marmot issuer and the pipeline's subject; Marmot shows both when you choose that sign-in. **Connect to Azure DevOps** works only on a Marmot with an Azure DevOps connection, and `marmot ingest` cannot use it.
+
+## Content only some may see
+
+Everyone who can view assets in Marmot sees what the plugin catalogues, so a repository or wiki that only some of its project's people may read is left out with what is in it, and a line in the run says how many were. A pipeline that builds such a repository stays, without the repository's name, branch and YAML resources. Something limited later leaves the catalog with the next run, and what people wrote on it in Marmot is put away and comes back with it. The code read tools and the pull request trigger leave out the same.
+
+A repository counts as limited when its own permissions deny reading to someone, or when it inherits nothing and someone who may read the project's other repositories isn't let in. The plugin doesn't look at who may see a project: name in `projects` only those that everyone may see. Nor does it look at the area paths that may limit work items. To take in what is limited, turn on `include_limited`; a repository named in `tools.repos` opens in the read tools without it.
+
+This takes one more request for each project in a run, and one for each code read or pull request poll. Azure DevOps doesn't document which permission shows these access lists. Where it doesn't show them, repositories and wikis are catalogued and their texts stored as usual, but search and assistants don't read the texts, and `text_closed_reason` in the metadata of each repository and page says why. The tools and triggers work with them too. To open the texts, use an account that sees only what everyone may and turn on `include_limited`.
 
 ## Naming
 

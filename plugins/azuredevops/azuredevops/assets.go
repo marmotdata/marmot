@@ -41,6 +41,9 @@ type builder struct {
 	// pipelineMRN resolves "<project id>/<definition id>" to a catalogued pipeline.
 	pipelineMRN map[string]string
 	pending     []pendingEdge
+	// limits holds who may read each project's repositories, by project ID; nil for a project Azure DevOps does not tell about.
+	limits map[string]*limits
+	left   []pluginsdk.Asset
 }
 
 func newBuilder(config *Config) *builder {
@@ -52,6 +55,7 @@ func newBuilder(config *Config) *builder {
 		repoByID:    map[string]string{},
 		repoByKey:   map[string]string{},
 		pipelineMRN: map[string]string{},
+		limits:      map[string]*limits{},
 	}
 }
 
@@ -82,6 +86,10 @@ func (b *builder) discoverProject(ctx context.Context, c *client, p *project) er
 	slices.SortFunc(repos, func(a, b repository) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	repoMRNs := map[string]string{}
 	for i := range repos {
+		if b.closed(p.ID, repos[i].ID) {
+			b.leaveOut(repositoryType, p.Name, repos[i].Name)
+			continue
+		}
 		m, err := b.addRepository(ctx, c, p, &repos[i], projMRN)
 		if err != nil {
 			return err
@@ -139,6 +147,10 @@ func (b *builder) discoverProject(ctx context.Context, c *client, p *project) er
 		}
 		slices.SortFunc(wikis, func(a, b wiki) int { return strings.Compare(a.Name, b.Name) })
 		for i := range wikis {
+			if b.closed(p.ID, wikis[i].RepositoryID) {
+				b.leaveOut(wikiType, p.Name, wikis[i].Name)
+				continue
+			}
 			if err := b.addWiki(ctx, c, p, &wikis[i], projMRN); err != nil {
 				return err
 			}
@@ -216,7 +228,7 @@ func (b *builder) addRepository(ctx context.Context, c *client, p *project, r *r
 		return "", fmt.Errorf("reading the README of repository %s/%s: %w", p.Name, r.Name, err)
 	}
 	if ok {
-		b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{MRN: m, Content: readme, Source: provider})
+		b.document(m, readme, p.ID, r.ID, metadata)
 	}
 	return m, nil
 }
@@ -261,6 +273,11 @@ func readReadme(ctx context.Context, c *client, proj, repoID, branch string) (st
 func (b *builder) addPipeline(ctx context.Context, c *client, p *project, d *buildDefinition, projMRN string) error {
 	m := b.mrn(pipelineType, p.Name, strconv.Itoa(d.ID))
 	b.pipelineMRN[p.ID+"/"+strconv.Itoa(d.ID)] = m
+	// A pipeline has permissions of its own, so it stays, without what it says of a repository that is left out.
+	hidden := strings.EqualFold(d.Repository.Type, "TfsGit") && b.closed(p.ID, d.Repository.ID)
+	if hidden {
+		d.Repository.Name, d.Repository.DefaultBranch = "", ""
+	}
 	kind := "classic"
 	if d.Process.Type == processYAML {
 		kind = "yaml"
@@ -281,7 +298,7 @@ func (b *builder) addPipeline(ctx context.Context, c *client, p *project, d *bui
 	putIf(metadata, "url", d.Links.Web.Href)
 
 	var resources []repoResource
-	if kind == "yaml" && b.config.IncludePipelineResources && strings.EqualFold(d.Repository.Type, "TfsGit") && d.Process.YAMLFilename != "" {
+	if !hidden && kind == "yaml" && b.config.IncludePipelineResources && strings.EqualFold(d.Repository.Type, "TfsGit") && d.Process.YAMLFilename != "" {
 		var err error
 		if resources, err = readResources(ctx, c, p.Name, d); err != nil {
 			return fmt.Errorf("reading the YAML of pipeline %s in project %s: %w", d.Name, p.Name, err)
@@ -528,7 +545,7 @@ func (b *builder) addPage(ctx context.Context, c *client, p *project, w *wiki, p
 		return "", fmt.Errorf("reading wiki page %s of %s in project %s: %w", pg.Path, w.Name, p.Name, err)
 	}
 	if strings.TrimSpace(full.Content) != "" {
-		b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{MRN: m, Content: capText(full.Content, maxDocBytes), Source: provider})
+		b.document(m, capText(full.Content, maxDocBytes), p.ID, w.RepositoryID, metadata)
 	}
 	return m, nil
 }

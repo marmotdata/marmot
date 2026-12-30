@@ -117,6 +117,8 @@ type watch struct {
 	pipelines []string
 	tag       string
 	kinds     []string
+	// limited is whether pull requests of repositories that only some may read are watched too.
+	limited bool
 	// since is the finish time from which failed runs are read.
 	since time.Time
 	// active holds the fingerprints already reported that still hold, so each is reported once.
@@ -124,7 +126,7 @@ type watch struct {
 }
 
 func newWatch(c *client, config *Config, trigger string, params map[string]any, now time.Time) *watch {
-	w := &watch{c: c, trigger: trigger, projects: config.Projects, kinds: itemKinds, active: map[string]bool{}}
+	w := &watch{c: c, trigger: trigger, projects: config.Projects, kinds: itemKinds, limited: config.IncludeLimited, active: map[string]bool{}}
 	if v, ok := params["projects"].([]string); ok && len(v) > 0 {
 		w.projects = v
 	}
@@ -263,11 +265,15 @@ func (w *watch) pollTagged(ctx context.Context, projects []string, now time.Time
 			if err != nil {
 				return fmt.Errorf("listing pull requests in project %s: %w", proj, err)
 			}
+			prs = slices.DeleteFunc(prs, func(pr pullRequest) bool {
+				return !slices.ContainsFunc(pr.activeLabels(), func(l string) bool { return strings.EqualFold(l, w.tag) })
+			})
+			if prs, err = w.open(ctx, prs); err != nil {
+				return err
+			}
 			for i := range prs {
-				if slices.ContainsFunc(prs[i].activeLabels(), func(l string) bool { return strings.EqualFold(l, w.tag) }) {
-					if err := send(taggedPullRequestEvent(proj, w.tag, &prs[i], now)); err != nil {
-						return err
-					}
+				if err := send(taggedPullRequestEvent(proj, w.tag, &prs[i], now)); err != nil {
+					return err
 				}
 			}
 		}

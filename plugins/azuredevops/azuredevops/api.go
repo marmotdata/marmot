@@ -154,7 +154,9 @@ type wiki struct {
 	Name      string `json:"name"`
 	Type      string `json:"type"`
 	RemoteURL string `json:"remoteUrl"`
-	Versions  []struct {
+	// RepositoryID is the repository the wiki's pages are files of, which holds who may read them.
+	RepositoryID string `json:"repositoryId"`
+	Versions     []struct {
 		Version string `json:"version"`
 	} `json:"versions"`
 }

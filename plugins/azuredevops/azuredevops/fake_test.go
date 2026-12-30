@@ -47,6 +47,7 @@ const (
 	ordersID   = "aaaaaaaa-0000-4000-8000-000000000001"
 	dbtID      = "aaaaaaaa-0000-4000-8000-000000000002"
 	templID    = "aaaaaaaa-0000-4000-8000-000000000003"
+	wikiRepoID = "aaaaaaaa-0000-4000-8000-000000000004"
 	baseSHA    = "1111111111111111111111111111111111111111"
 )
 
@@ -151,7 +152,7 @@ func newFake(t *testing.T) *fake {
 		map[string]any{"id": "f0", "name": "shared-npm", "upstreamEnabled": false},
 		map[string]any{"id": "f1", "name": "retail-packages", "project": ref(retailID, "Retail")},
 	)
-	f.routes["GET "+r+"/wiki/wikis"] = list(map[string]any{"id": "w1", "name": "Retail.wiki", "type": "projectWiki", "remoteUrl": "https://dev.azure.com/contoso/Retail/_wiki/wikis/Retail.wiki"})
+	f.routes["GET "+r+"/wiki/wikis"] = list(map[string]any{"id": "w1", "name": "Retail.wiki", "type": "projectWiki", "repositoryId": wikiRepoID, "remoteUrl": "https://dev.azure.com/contoso/Retail/_wiki/wikis/Retail.wiki"})
 	f.routes["GET "+o+"/Platform/_apis/wiki/wikis"] = list()
 	f.routes["GET "+r+"/wiki/wikis/w1/pages?recursionLevel=full"] = map[string]any{"id": 1, "path": "/", "subPages": []any{
 		map[string]any{"id": 3, "path": "/Runbooks", "order": 1},
@@ -167,7 +168,7 @@ func newFake(t *testing.T) *fake {
 		"pullRequestId": 12, "status": "active", "title": "Add refunds", "description": "Adds a refunds table", "isDraft": false,
 		"createdBy": map[string]any{"id": "u1", "displayName": "Ada"}, "creationDate": "2026-02-01T00:00:00Z",
 		"sourceRefName": "refs/heads/feature/refunds", "targetRefName": "refs/heads/main", "mergeStatus": "succeeded",
-		"repository":            map[string]any{"id": ordersID, "name": "orders-service"},
+		"repository":            map[string]any{"id": ordersID, "name": "orders-service", "project": ref(retailID, "Retail")},
 		"reviewers":             []any{map[string]any{"displayName": "Grace", "vote": 10}},
 		"labels":                []any{map[string]any{"name": "data", "active": true}, map[string]any{"name": "old", "active": false}},
 		"lastMergeSourceCommit": map[string]any{"commitId": "2222222222222222222222222222222222222222"},
@@ -179,9 +180,42 @@ func newFake(t *testing.T) *fake {
 	f.routes["GET "+r+"/git/repositories/"+ordersID+"/refs"] = list()
 	f.routes["GET "+o+"/_apis/connectionData"] = map[string]any{"authenticatedUser": map[string]any{"id": "marmot-sp"}}
 
+	f.limit(retailID)
+	f.limit(platformID)
+
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
+}
+
+const (
+	readersGroup      = "Microsoft.TeamFoundation.Identity;S-1-9-1-3"
+	contributorsGroup = "Microsoft.TeamFoundation.Identity;S-1-9-1-4"
+	aclRoute          = "GET /" + testOrg + "/_apis/accesscontrollists/" + gitNamespace
+)
+
+func ace(who string, allow, deny int) map[string]any {
+	return map[string]any{"descriptor": who, "allow": allow, "deny": deny}
+}
+
+// acl is an access control list as Azure DevOps answers with it.
+func acl(token string, inherits bool, aces ...map[string]any) map[string]any {
+	byWho := map[string]any{}
+	for _, a := range aces {
+		byWho[a["descriptor"].(string)] = a
+	}
+	return map[string]any{"inheritPermissions": inherits, "token": token, "acesDictionary": byWho}
+}
+
+// limit sets the access lists of a project's repositories besides its own, which lets readers and contributors in.
+func (f *fake) limit(projectID string, repos ...any) {
+	own := acl("repoV2/"+projectID, true, ace(readersGroup, 2, 0), ace(contributorsGroup, 16502, 0))
+	f.routes[aclRoute+"?token=repoV2/"+projectID] = list(append([]any{own}, repos...)...)
+}
+
+// onlySome is the access list of a repository that readers may not read.
+func onlySome(projectID, repoID string) map[string]any {
+	return acl("repoV2/"+projectID+"/"+repoID, true, ace(readersGroup, 0, 2))
 }
 
 func ref7(id int, name string) map[string]any { return map[string]any{"id": id, "name": name} }
@@ -214,7 +248,7 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	var found any
 	var ok bool
-	for _, q := range []string{"path", "recursionLevel", "filter"} {
+	for _, q := range []string{"path", "recursionLevel", "filter", "token"} {
 		if v := r.URL.Query().Get(q); v != "" {
 			if found, ok = f.routes[key+"?"+q+"="+v]; ok {
 				key += "?" + q + "=" + v

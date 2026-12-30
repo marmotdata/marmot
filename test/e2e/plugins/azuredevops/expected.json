@@ -12,6 +12,7 @@
     "addFeed (include_feeds): metadata organization, feed_id, upstream_enabled, project for project feeds, upstream_sources names; CONTAINS from the project only for a project feed",
     "addWiki/addPage: wiki metadata organization, project, wiki_id, wiki_type, url remoteUrl; no versionDescriptor for a projectWiki; pages depth first from the tree (path=/ recursionLevel=full), page named by its last path segment, metadata organization, project, wiki, page_id, path, url remoteUrl, CONTAINS from the parent page or wiki; content read with includeContent=true as documentation",
     "addPullRequest: active pull requests (searchCriteria.status=active, listSkip with a top of 100); metadata organization, project, repository, number, draft, source_branch, target_branch, url <core>/<org>/<project>/_git/<repo>/pullrequest/<id>, author, created_at, labels (active only: data), reviewers; mergeStatus left out as drifting; active labels added to tags; CONTAINS from the repository",
+    "limited.go readLimits: one request for each project, GET _apis/accesscontrollists/2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87?token=repoV2/<project id>&recurse=true; the payroll repository denies GenericRead (2) to Readers, so it is left out and nothing in it is read (the fake has no mapping for its items); orders-service has a list of its own that only gives Contributors more, so it stays",
     "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
   ],
   "assets": [

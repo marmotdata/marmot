@@ -11,6 +11,7 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -62,6 +63,8 @@ type Config struct {
 	IncludeReleases          bool `json:"include_releases" group:"What to include" label:"Classic release pipelines" description:"Discover classic release pipelines. Needs read access to releases." default:"false"`
 	IncludeFeeds             bool `json:"include_feeds" group:"What to include" label:"Artifact feeds" description:"Discover Azure Artifacts feeds. Needs read access to packaging." default:"false"`
 	MaxWikiPages             int  `json:"max_wiki_pages,omitempty" group:"Advanced" label:"Pages per wiki" description:"The most pages catalogued from one wiki, from 1 to 2000." default:"200"`
+
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"What only some may see" description:"Also catalogue repositories and wikis that only some of their project's people may read, and open them in read tools. Everyone who can view assets in Marmot then sees them." default:"false"`
 
 	// Tools bounds what tools may change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
 	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. A tool runs only once it is switched on, in Marmot or in the policy file of your own runner."`
@@ -270,6 +273,9 @@ func (s *Source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*plugin
 	}
 
 	b := newBuilder(config)
+	if err := b.readAllLimits(ctx, c, projects); err != nil {
+		return nil, err
+	}
 	for i := range projects {
 		if err := b.discoverProject(ctx, c, &projects[i]); err != nil {
 			return nil, err
@@ -288,6 +294,10 @@ func (s *Source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*plugin
 		}
 	}
 	b.resolveLineage()
+	if len(b.left) > 0 {
+		log.Info().Int("items", len(b.left)).Msg("Left out repositories and wikis that only some of their project's people may read")
+		b.letGo(ctx)
+	}
 	return b.result, nil
 }
 
