@@ -13,6 +13,9 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. What only some may see, or nothing is known of, is left out before, so every text that is sent gets it.
+const openStatistic = "marmot.text.open"
+
 const (
 	// maxSearchPages bounds one search, at 50 results a page.
 	maxSearchPages = 200
@@ -579,6 +582,7 @@ func (f *forum) build() *pluginsdk.DiscoveryResult {
 		if f.config.IncludeContent {
 			if md := body.markdown(); md != "" {
 				result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(md, maxContentBytes), Source: provider})
+				result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 			}
 		}
 	}
