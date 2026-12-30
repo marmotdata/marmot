@@ -263,7 +263,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	var boards []board
-	private := 0
+	var private []leftOut
 	seen := map[string]bool{}
 	for _, w := range workspaces {
 		bs, err := listBoards(ctx, c, w.ID, config.IncludeClosed)
@@ -276,7 +276,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			}
 			seen[b.ID] = true
 			if !b.shared() {
-				private++
+				private = append(private, leftOut{config.AssetMRN(boardType, provider, b.ID), boardType})
 				continue
 			}
 			if b.IDOrganization == "" {
@@ -288,8 +288,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			boards = append(boards, b)
 		}
 	}
-	if private > 0 {
-		log.Info().Int("boards", private).Msg("Left out boards that Trello does not say their whole workspace may see")
+	if len(private) > 0 {
+		log.Info().Int("boards", len(private)).Msg("Left out boards that Trello does not say their whole workspace may see")
 	}
 	b := newBuilder(config, workspaces)
 	for i := range boards {
@@ -297,6 +297,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			return nil, err
 		}
 	}
+	letGo(ctx, b.result, private)
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).

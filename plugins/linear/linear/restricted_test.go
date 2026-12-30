@@ -33,7 +33,7 @@ func TestAPrivateTeamIsReadOnlyWhenNamed(t *testing.T) {
 func TestAPrivateTeamIsNamedWhenAnotherTeamsIssuesAreUnread(t *testing.T) {
 	left := []leftOut{{"mrn://asset/team/linear/ops", teamType, provider}}
 	eng := "mrn://asset/team/linear/eng"
-	open := []pluginsdk.Asset{{MRN: &eng}}
+	open := []pluginsdk.Asset{{MRN: &eng, Type: teamType}}
 	result := &pluginsdk.DiscoveryResult{Assets: open}
 	letGo(pluginsdk.AcceptNotRead(t.Context()), result, left)
 	assert.Equal(t, open, result.Assets, "nothing is unread")

@@ -29,8 +29,8 @@ type discovery struct {
 	owners map[string][]string
 	// files counts the folders and files listed, against max_files.
 	files int
-	// leftOut counts the channels and pages that only some of a team or site may see.
-	leftOut   int
+	// left are the channels and pages that only some of a team or site may see.
+	left      []leftOut
 	truncated bool
 }
 
@@ -73,8 +73,8 @@ func (d *discovery) run(ctx context.Context) error {
 	if d.truncated {
 		log.Warn().Int("max_files", d.config.MaxFiles).Msg("Stopped listing folders and files at max_files; raise it to catalog the rest")
 	}
-	if d.leftOut > 0 {
-		log.Info().Int("items", d.leftOut).Msg("Left out private and shared channels and pages that are not published")
+	if len(d.left) > 0 {
+		log.Info().Int("items", len(d.left)).Msg("Left out private and shared channels and pages that are not published")
 	}
 	return nil
 }
@@ -336,7 +336,7 @@ func (d *discovery) addPages(ctx context.Context, s *site, siteMRN string) error
 			return fmt.Errorf("Graph returned the page id %q, which is not one", p.ID)
 		}
 		if !p.published() {
-			d.leftOut++
+			d.left = append(d.left, leftOut{d.config.AssetMRN(pageType, providerSharePoint, strings.ToLower(p.ID)), pageType, providerSharePoint})
 			continue
 		}
 		mrn := d.config.AssetMRN(pageType, providerSharePoint, strings.ToLower(p.ID))
@@ -427,7 +427,7 @@ func (d *discovery) addTeam(ctx context.Context, id string) error {
 			return fmt.Errorf("Graph returned the channel id %q, which is not one", ch.ID)
 		}
 		if !ch.forWholeTeam() {
-			d.leftOut++
+			d.left = append(d.left, leftOut{d.config.AssetMRN(channelType, providerTeams, ch.ID), channelType, providerTeams})
 			continue
 		}
 		cm := d.config.AssetMRN(channelType, providerTeams, ch.ID)

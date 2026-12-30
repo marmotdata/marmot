@@ -219,8 +219,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 	b.finishGoals()
-	if b.leftOut > 0 {
-		log.Info().Int("items", b.leftOut).Msg("Left out teams, projects, goals, portfolios and custom fields that Asana does not say everyone around them may see")
+	letGo(ctx, b.result, b.left)
+	if len(b.left) > 0 {
+		log.Info().Int("items", len(b.left)).Msg("Left out teams, projects, goals, portfolios and custom fields that Asana does not say everyone around them may see")
 	}
 
 	log.Info().
@@ -249,8 +250,8 @@ type builder struct {
 	pending []pendingEdge
 	seen    map[string]bool
 	edges   map[string]bool
-	// leftOut counts what only some of the workspace may see.
-	leftOut int
+	// left is what only some of the workspace may see.
+	left []leftOut
 }
 
 type pendingEdge struct {
@@ -273,7 +274,7 @@ func (b *builder) workspace(ctx context.Context, w workspace) error {
 				continue
 			}
 			if !b.config.openTeam(t) {
-				b.leftOut++
+				b.left = append(b.left, leftOut{b.config.AssetMRN(teamType, provider, t.GID), teamType})
 				continue
 			}
 			teamGIDs = append(teamGIDs, t.GID)
@@ -395,7 +396,7 @@ func (b *builder) project(ctx context.Context, p *project) error {
 		return err
 	}
 	if !open {
-		b.leftOut++
+		b.left = append(b.left, leftOut{b.config.AssetMRN(projectType, provider, p.GID), projectType})
 		return nil
 	}
 	mrn := b.config.AssetMRN(projectType, provider, p.GID)
@@ -546,7 +547,7 @@ func (b *builder) portfolios(ctx context.Context, w workspace, wsMRN, wsName str
 		if public(pf.PrivacySetting) {
 			return false
 		}
-		b.leftOut++
+		b.left = append(b.left, leftOut{b.config.AssetMRN(portfolioType, provider, pf.GID), portfolioType})
 		return true
 	})
 	for _, pf := range portfolios {
@@ -586,7 +587,7 @@ func (b *builder) portfolios(ctx context.Context, w workspace, wsMRN, wsName str
 func (b *builder) customField(f *customField, wsMRN, wsName string) {
 	mrn := b.config.AssetMRN(customFieldType, provider, f.GID)
 	if !public(f.PrivacySetting) {
-		b.leftOut++
+		b.left = append(b.left, leftOut{mrn, customFieldType})
 		return
 	}
 	metadata := map[string]any{
@@ -636,7 +637,7 @@ func (b *builder) goals(ctx context.Context, w workspace, wsMRN, wsName string, 
 		g := &goals[i]
 		mrn := b.config.AssetMRN(goalType, provider, g.GID)
 		if !public(g.PrivacySetting) || g.Team != nil && !slices.Contains(teamGIDs, g.Team.GID) {
-			b.leftOut++
+			b.left = append(b.left, leftOut{mrn, goalType})
 			continue
 		}
 		metadata := map[string]any{"goal_id": g.GID, "workspace": wsName, "is_workspace_level": g.IsWorkspaceLevel}

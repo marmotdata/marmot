@@ -28,9 +28,14 @@ func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResul
 func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	f := newFake(t)
 	run := func() (*pluginsdk.DiscoveryResult, error) {
-		return f.source().Discover(t.Context(), f.config(nil))
+		return f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), f.config(nil))
 	}
 	recordRuns(t, "the only folder of a category", run, func() {
 		f.override(get("/api/v2/solutions/categories/11/folders", []obj{{"id": 21, "name": "Accounts", "visibility": 4, "sub_folders_count": 1}}))
+	})
+	f = newFake(t)
+	recordRuns(t, "every folder", run, func() {
+		f.override(get("/api/v2/solutions/categories/11/folders", []obj{{"id": 21, "name": "Accounts", "visibility": 4, "sub_folders_count": 1}}))
+		f.override(get("/api/v2/solutions/categories/12/folders", []obj{{"id": 23, "name": "Runbooks", "visibility": 4, "sub_folders_count": 0}}))
 	})
 }

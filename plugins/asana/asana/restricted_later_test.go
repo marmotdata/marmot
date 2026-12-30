@@ -32,4 +32,21 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	}
 	// The team Marketing holds no other project.
 	recordRuns(t, "the only project of a team", run, func() { f.projects["3002"]["privacy_setting"] = "private" })
+	f = newFake(t)
+	recordRuns(t, "every project, portfolio, goal and custom field", run, func() {
+		for _, p := range f.projects {
+			p["privacy_setting"] = "private"
+		}
+		for _, w := range []string{"1001", "1002"} {
+			for _, p := range f.portfolios[w] {
+				p["privacy_setting"] = "private"
+			}
+			for _, c := range f.customFields[w] {
+				c["privacy_setting"] = "private"
+			}
+		}
+		for _, g := range f.goals {
+			g["privacy_setting"] = "private"
+		}
+	})
 }

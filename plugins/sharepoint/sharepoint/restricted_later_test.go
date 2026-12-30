@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -58,4 +59,18 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	}, func() {
 		extra["max_files"] = 1
 	})
+
+	f = newFake(t)
+	f.tenant()
+	channel("standard")
+	pages := func(level string) {
+		var list []string
+		for _, id := range []string{testPage, strings.Replace(testPage, "2222", "3333", 1)} {
+			list = append(list, `{"id": "`+id+`", "name": "Plans.aspx", "title": "Plans for spring", "publishingState": {"level": "`+level+`"}}`)
+			f.on("GET /sites/"+testSite+"/pages/"+id+"/microsoft.graph.sitePage?$expand=canvasLayout", 200, list[len(list)-1])
+		}
+		f.on("GET /sites/"+testSite+"/pages/microsoft.graph.sitePage", 200, `{"value": [`+strings.Join(list, ",")+`]}`)
+	}
+	pages("published")
+	recordRuns(t, "every page", run, func() { pages("draft") })
 }

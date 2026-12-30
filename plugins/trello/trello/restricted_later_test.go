@@ -28,8 +28,14 @@ func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResul
 func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	f := newFake(t)
 	run := func() (*pluginsdk.DiscoveryResult, error) {
-		return f.source().Discover(t.Context(), f.config(nil))
+		return f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), f.config(nil))
 	}
 	// Marketing's only other board is closed.
 	recordRuns(t, "the only board of a workspace", run, func() { f.board(bCal)["prefs"] = map[string]any{"permissionLevel": "private"} })
+	f = newFake(t)
+	recordRuns(t, "every board", run, func() {
+		for _, id := range []string{bInc, bData, bCal, bOld} {
+			f.board(id)["prefs"] = map[string]any{"permissionLevel": "private"}
+		}
+	})
 }

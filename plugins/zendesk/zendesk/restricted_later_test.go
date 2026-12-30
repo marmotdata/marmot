@@ -33,4 +33,11 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	recordRuns(t, "the only article of a section", run, func() {
 		f.override(get(subDocs, "/api/v2/help_center/articles", listPage("articles", "", map[string]any{"id": 34, "section_id": 23, "title": "API tokens", "draft": false, "user_segment_id": 7})))
 	})
+	f = newFake(t)
+	recordRuns(t, "every article", run, func() {
+		f.override(get(subAcme, "/api/v2/help_center/articles", listPage("articles", "",
+			map[string]any{"id": 31, "section_id": 22, "title": "Reset your password", "draft": false, "user_segment_id": 7},
+			map[string]any{"id": 33, "section_id": 21, "title": "Single sign-on for staff", "draft": false, "user_segment_id": 7})))
+		f.override(get(subDocs, "/api/v2/help_center/articles", listPage("articles", "", map[string]any{"id": 34, "section_id": 23, "title": "API tokens", "draft": false, "user_segment_id": 7})))
+	})
 }

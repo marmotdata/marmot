@@ -57,7 +57,11 @@ func TestAPageOnlySomeMayViewIsLeftOutWithWhatIsBelowIt(t *testing.T) {
 			result := f.discoverUnread(t, onlyConfluence)
 			described, named := sent(result)
 			assert.Equal(t, c.want, described)
-			assert.Empty(t, named)
+			if len(c.want) == 1 {
+				assert.Equal(t, []string{"p-folder", "p-home", "p-run"}, named, "with no page sent Marmot would keep them all")
+			} else {
+				assert.Empty(t, named)
+			}
 			assert.Empty(t, result.NotRead, "a page left out is not an unread one, which Marmot would keep")
 			assert.Len(t, result.Documentation, len(c.want)-1)
 		})

@@ -375,9 +375,9 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 	for _, id := range r.unplaced {
 		result.NotRead = append(result.NotRead, pluginsdk.NotRead{Under: cfg.AssetMRN(spaceType, provider, id), Reason: noCollections})
 	}
-	// While something is unread, Marmot keeps what may belong to it, unless the run names what held it.
+	// While something is unread or no space is sent, Marmot keeps what may belong to it, unless the run names what held it.
 	for _, id := range r.closed {
-		if mrn := cfg.AssetMRN(spaceType, provider, id); len(result.NotRead) > 0 {
+		if mrn := cfg.AssetMRN(spaceType, provider, id); len(result.NotRead) > 0 || len(r.spaces) == 0 {
 			result.Assets = append(result.Assets, pluginsdk.Asset{MRN: &mrn, Type: spaceType, Providers: []string{provider}, AttachOnly: true})
 		}
 	}

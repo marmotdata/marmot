@@ -33,4 +33,10 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	recordRuns(t, "a card of the collection", run, func() { f.cards[c3]["shareStatus"] = "PRIVATE" })
 	// Folder f2 holds no other card.
 	recordRuns(t, "both cards of a folder", run, func() { f.cards[c1]["shareStatus"], f.cards[c2]["shareStatus"] = "PRIVATE", "PRIVATE" })
+	f = newFake(t)
+	recordRuns(t, "every card", run, func() {
+		for _, c := range f.cards {
+			c["shareStatus"] = "PRIVATE"
+		}
+	})
 }

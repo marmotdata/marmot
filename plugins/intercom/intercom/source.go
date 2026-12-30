@@ -547,14 +547,15 @@ func (b *builder) readHelpCenters(ctx context.Context, c *client, names map[flex
 		}
 	}
 
-	restricted, told := 0, false
+	told := false
+	var restricted []leftOut
 	for _, a := range articles {
 		told = told || str(a.HelpCenterAudience) != ""
 		if a.ID == "" || (a.State != "published" && !b.config.IncludeDrafts) {
 			continue
 		}
 		if a.restricted() {
-			restricted++
+			restricted = append(restricted, leftOut{b.mrn(articleType, a.ID), articleType})
 			continue
 		}
 		var holders []flexID
@@ -609,8 +610,9 @@ func (b *builder) readHelpCenters(ctx context.Context, c *client, names map[flex
 	if len(articles) > 0 && !told {
 		log.Warn().Msg("Intercom says of no article who may see it, so none is left out; an article for a chosen audience may be among them")
 	}
-	if restricted > 0 {
-		log.Warn().Int("articles", restricted).Msg("Left out the articles only a chosen audience may see")
+	letGo(ctx, b.result, restricted)
+	if len(restricted) > 0 {
+		log.Warn().Int("articles", len(restricted)).Msg("Left out the articles only a chosen audience may see")
 	}
 	return nil
 }

@@ -18,11 +18,17 @@ func TestARestrictedCategoryGoesWithWhatIsBelowIt(t *testing.T) {
 			r, err := (&Source{noSleep: true}).Discover(pluginsdk.AcceptNotRead(t.Context()), f.config(map[string]any{"topic_categories": []any{"engineering/runbooks"}}))
 			require.NoError(t, err)
 			at := func(kind, part string) string { return "mrn://asset/" + kind + `/discourse/"` + f.host() + `".` + part }
+			// With none of their type sent Marmot would keep them all, so they are named, by their MRN alone.
 			for _, a := range byMRN(r) {
+				if a.AttachOnly {
+					assert.Contains(t, []string{categoryType, topicType}, a.Type)
+					assert.Equal(t, pluginsdk.Asset{Type: a.Type, MRN: a.MRN, Providers: a.Providers, AttachOnly: true}, a)
+					continue
+				}
 				assert.NotEqual(t, categoryType, a.Type)
 				assert.NotEqual(t, topicType, a.Type)
-				assert.False(t, a.AttachOnly)
 			}
+			assert.True(t, byMRN(r)[at("category", "1")].AttachOnly)
 			// The MRN of a tag holds its name, so not even that is sent.
 			raw, err := json.Marshal(r)
 			require.NoError(t, err)

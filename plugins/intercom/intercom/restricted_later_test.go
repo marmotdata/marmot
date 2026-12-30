@@ -28,9 +28,13 @@ func recordRuns(t *testing.T, name string, run func() (*pluginsdk.DiscoveryResul
 func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	f := newFake(t)
 	run := func() (*pluginsdk.DiscoveryResult, error) {
-		return f.source().Discover(t.Context(), baseConfig())
+		return f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), baseConfig())
 	}
 	recordRuns(t, "every article", run, func() {
 		f.audience = map[string]any{"201": "restricted", "202": "restricted", "203": "restricted", "302": "restricted"}
+	})
+	f = newFake(t)
+	recordRuns(t, "every article, one in no collection too", run, func() {
+		f.audience = map[string]any{"201": "restricted", "202": "restricted", "204": "restricted", "302": "restricted"}
 	})
 }

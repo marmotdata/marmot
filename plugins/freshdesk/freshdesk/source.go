@@ -325,8 +325,8 @@ type knowledgeBase struct {
 	// folders lists each category's folders, nested ones after their parent, with the category each is in.
 	folders  []placedFolder
 	articles []article
-	// leftOut counts the folders that only some may see.
-	leftOut int
+	// leftOut are the IDs of the folders that only some may see.
+	leftOut []int64
 }
 
 type placedFolder struct {
@@ -381,8 +381,8 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 
-	if kb.leftOut > 0 {
-		log.Info().Int("folders", kb.leftOut).Msg("Left out solution folders that only some companies, contacts or bots may see")
+	if len(kb.leftOut) > 0 {
+		log.Info().Int("folders", len(kb.leftOut)).Msg("Left out solution folders that only some companies, contacts or bots may see")
 	}
 	b.addKnowledgeBase(kb, names)
 	for _, g := range groups {
@@ -392,6 +392,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 
+	left := make([]leftOut, 0, len(kb.leftOut))
+	for _, f := range kb.leftOut {
+		left = append(left, leftOut{b.mrn(folderType, f), folderType})
+	}
+	letGo(ctx, b.result, left)
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).
@@ -440,7 +445,7 @@ func readFolders(ctx context.Context, c *client, acct account, kb *knowledgeBase
 			continue
 		}
 		if !f.open() {
-			kb.leftOut++
+			kb.leftOut = append(kb.leftOut, f.ID)
 			continue
 		}
 		kb.folders = append(kb.folders, placedFolder{folder: f, categoryID: categoryID, parentID: parentID})
