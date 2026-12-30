@@ -82,7 +82,7 @@ func (h *Handler) getAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	viewer, _ := common.PrincipalFromContext(r.Context())
-	answer, err := h.answers.Ask(r.Context(), viewer, answers.Question(q.Get("question")), q.Get("about"), shown)
+	answer, err := h.answers.Ask(answers.From(r.Context(), common.ClientAddress(r)), viewer, answers.Question(q.Get("question")), q.Get("about"), shown)
 	var missing *answers.NotFound
 	switch {
 	case errors.Is(err, answers.ErrQuestion):

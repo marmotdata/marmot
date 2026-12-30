@@ -194,7 +194,7 @@ type Service struct {
 
 // New returns a service that tells each viewer what they may see.
 func New(db *pgxpool.Pool, sees sight.Sight, roles sight.Roles) *Service {
-	return &Service{db: db, sight: sees, roles: roles, signals: assetsignal.New(db), turns: newTurns(4, 2, 2*time.Second), limits: limits{things: 5000, steps: 8, page: 1000, time: 2 * time.Second}}
+	return &Service{db: db, sight: sees, roles: roles, signals: assetsignal.New(db), turns: newTurns(4, 1, 2*time.Second), limits: limits{things: 5000, steps: 8, page: 1000, time: 2 * time.Second}}
 }
 
 // Ask answers a question about a thing given by its id, its MRN or its name. Each list names at most shown things. It returns *NotFound when there is no such thing for the viewer, and ErrBusy when too much is being asked at once.
@@ -209,7 +209,7 @@ func (s *Service) Ask(ctx context.Context, viewer auth.Principal, q Question, ab
 	if !may {
 		return nil, &NotFound{}
 	}
-	done, err := s.turns.take(ctx, caller(viewer))
+	done, err := s.turns.take(ctx, callerOf(ctx, viewer))
 	if err != nil {
 		return nil, err
 	}

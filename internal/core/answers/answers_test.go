@@ -527,7 +527,7 @@ func TestAVisitorAsksAsTheirRoleMay(t *testing.T) {
 
 func TestTurns(t *testing.T) {
 	turns := newTurns(3, 2, 20*time.Millisecond)
-	take := func(who string) (func(), error) { return turns.take(t.Context(), who) }
+	take := func(who string) (func(), error) { return turns.take(t.Context(), caller{key: who}) }
 	one, err := take("a")
 	require.NoError(t, err)
 	two, err := take("a")
