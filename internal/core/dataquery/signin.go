@@ -4,7 +4,6 @@ import (
 	"errors"
 	"maps"
 	"regexp"
-	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"google.golang.org/grpc/codes"
@@ -27,9 +26,12 @@ var (
 	// sqlRefused has that code for a refused sign-in: SQLSTATE class 28, which pgx puts last and MySQL's driver first, ClickHouse's 516 and Oracle's 1017.
 	sqlRefused = regexp.MustCompile(`\(SQLSTATE 28\w{3}\)\s*$|` + phases + `(?:Error \d+ \(28\w{3}\):|code: 516,|ORA-01017:)`)
 
-	// answered401 is the status 401 as plugins, drivers and gRPC write it, looked for only before the first quote.
+	// answered401 is the status 401 as plugins, drivers and gRPC write it, looked for only outside what is quoted.
 	answered401 = regexp.MustCompile(`\b(?:HTTP|status(?: code)?|answered|returned|failed) \(?401\b|googleapi: Error 401:|\bcode = Unauthenticated\b|` +
 		phases + `(?:[A-Z][^:]*|trello): 401\b|(?:^|[ :])/\S*: Unauthorized(?:$|[:.])|^Unauthorized$|the server has asked for the client to provide credentials`)
+	// aside is a whole quote, and openQuote where one starts that may not be whole. An apostrophe in a word starts none.
+	aside     = regexp.MustCompile("\"(?:[^\"\\\\]|\\\\.)*\"|`[^`]*`")
+	openQuote = regexp.MustCompile("[\"`\n]|(?:^|\\W)'")
 )
 
 // SignInRefused reports whether err is a system that did not accept the account or secret it was sent, as opposed to one that knows them and does not let them. It is false when that is not sure.
@@ -51,9 +53,9 @@ func refusedSignIn(said string) bool {
 	case sqlError.MatchString(said):
 		return sqlRefused.MatchString(said)
 	}
-	head := said
-	if i := strings.IndexAny(said, "\"'`\n"); i >= 0 {
-		head = said[:i]
+	head := aside.ReplaceAllString(said, "")
+	if i := openQuote.FindStringIndex(head); i != nil {
+		head = head[:i[0]]
 	}
 	return answered401.MatchString(head)
 }

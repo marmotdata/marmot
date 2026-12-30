@@ -32,6 +32,7 @@ func TestSignInRefusedGoesByTheKindOfErrorAndNotByItsWords(t *testing.T) {
 		"GET /posts.json: Discourse answered 401":                                  true,
 		"the server has asked for the client to provide credentials: Unauthorized": true,
 		"Unauthorized": true,
+		`listing data sources to find "prom" (the token needs to list them): /api/datasources: Unauthorized: Failed to verify JWT`: true,
 
 		"iterating rows: ERROR: invalid input syntax for type integer: \"401 Main Street\" (SQLSTATE 22P02)":                                 false,
 		"iterating rows: ERROR: invalid input syntax for type integer: \"login failed\" (SQLSTATE 22P02)":                                    false,
@@ -45,6 +46,9 @@ func TestSignInRefusedGoesByTheKindOfErrorAndNotByItsWords(t *testing.T) {
 		"iterating rows: trino: query failed (200 OK): \"USER_ERROR: Cannot cast 'status 401' to INT\"":                                      false,
 		"iterating rows: googleapi: Error 400: Bad int64 value: 401 Unauthorized, invalidQuery":                                              false,
 		"iterating rows: could not read 401 Main Street":                                                                                     false,
+		`iterating rows: trino: query failed (200 OK): "USER_ERROR: can't cast \"HTTP 401\" to INT"`:                                         false,
+		`could not read "a" and "HTTP 401: x`:                                                                                                false,
+		"iterating rows: can't cast 'HTTP 401' to a number":                                                                                  false,
 		"iterating rows: login failed": false,
 		"planning statement: ERROR: column \"unauthorized\" does not exist (SQLSTATE 42703)": false,
 		"permission denied for table orders":                                                 false,
