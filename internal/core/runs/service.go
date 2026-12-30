@@ -1286,13 +1286,25 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 			if err != nil || baselineOwner != owner {
 				continue
 			}
+			settled := map[string]bool{}
 			for key, checkpoint := range checkpoints {
 				if checkpoint.Operation == StatusDeleted {
 					continue
 				}
 				switch checkpoint.EntityType {
 				case "lineage":
-					if s.deleteCheckpointedEdge(ctx, pipelineName, owner, key) {
+					_, source, target, _ := parseLineageCheckpointKey(key)
+					pair := source + " -> " + target
+					if settled[pair] {
+						continue
+					}
+					settled[pair] = true
+					gone, err := s.settleLink(ctx, key, &leaving{pipeline: pipelineName, owner: owner})
+					if err != nil {
+						log.Error().Err(err).Str("entity_mrn", key).Msg("Failed to delete lineage edge")
+						track("lineage", key, StatusFailed, err.Error())
+					}
+					for _, key := range gone {
 						response.LineageDeleted++
 						response.DeletedEntityMRNs = append(response.DeletedEntityMRNs, key)
 						track("lineage", key, StatusDeleted, "")
@@ -1411,27 +1423,6 @@ func (s *service) withdrawPipelineTerms(ctx context.Context, pipelineName string
 				deleted++
 			}
 		}
-	}
-	return deleted
-}
-
-// deleteCheckpointedEdge deletes the edge a lineage checkpoint of a destroyed pipeline names, where only this pipeline says it. Keys from before kinded MRNs mangled the MRNs inside them beyond recovery and are skipped.
-func (s *service) deleteCheckpointedEdge(ctx context.Context, pipelineName, owner, key string) bool {
-	elsewhere, err := s.repo.CheckpointedElsewhere(ctx, "lineage", key, pipelineName, "", "", false)
-	if err != nil {
-		log.Warn().Err(err).Str("entity_mrn", key).Msg("Failed to check whether another pipeline still sends an edge, keeping it")
-		return false
-	}
-	if elsewhere {
-		s.forgetSender(ctx, "lineage", key, owner)
-		return false
-	}
-	deleted, err := s.deleteDeclaredEdge(ctx, key, pipelineName, owner)
-	if err != nil {
-		log.Error().Err(err).Str("entity_mrn", key).Msg("Failed to delete lineage edge")
-	}
-	if !deleted {
-		s.forgetSender(ctx, "lineage", key, owner)
 	}
 	return deleted
 }

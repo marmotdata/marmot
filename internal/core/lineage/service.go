@@ -46,8 +46,10 @@ type Service interface {
 	// FindEdge returns the stored edge of a type between two assets, or nil when there is none.
 	FindEdge(ctx context.Context, source, target, edgeType string) (*LineageEdge, error)
 	DeleteDirectLineage(ctx context.Context, edgeID string) error
-	// ForgetSender takes a sender off the edge of a type that it no longer sends and that stays, because somebody else says it too.
-	ForgetSender(ctx context.Context, source, target, edgeType, sender string) error
+	// SettleLinks has decide say of each declared link between two assets whose it is now or that it is gone, and returns those that went.
+	SettleLinks(ctx context.Context, source, target string, decide func(pgx.Tx, []Said) error) ([]Said, error)
+	// LinksLeft finds the links that bear declaredBy's name, join the assets of the sent ones and say something else.
+	LinksLeft(ctx context.Context, sent []Declared, declaredBy string) ([]Declared, error)
 	GetDirectLineage(ctx context.Context, edgeID string) (*LineageEdge, error)
 	GetImmediateNeighbors(ctx context.Context, assetMRN string, direction string) ([]string, error)
 	SetLineageChangeObserver(observer LineageChangeObserver)
@@ -172,14 +174,20 @@ func (s *service) DeleteDirectLineage(ctx context.Context, edgeID string) error 
 		return err
 	}
 
-	if s.lineageObserver != nil && sourceMRN != "" && targetMRN != "" {
-		telling(func() { s.lineageObserver.OnEdgeDeleted(ctx, sourceMRN, targetMRN) })
-	}
-	if s.edgeObserver != nil && sourceMRN != "" && targetMRN != "" {
-		telling(func() { s.edgeObserver.LineageChanged(ctx, sourceMRN, targetMRN, false) })
+	if sourceMRN != "" && targetMRN != "" {
+		s.tellDeleted(ctx, sourceMRN, targetMRN)
 	}
 
 	return nil
+}
+
+func (s *service) tellDeleted(ctx context.Context, sourceMRN, targetMRN string) {
+	if s.lineageObserver != nil {
+		telling(func() { s.lineageObserver.OnEdgeDeleted(ctx, sourceMRN, targetMRN) })
+	}
+	if s.edgeObserver != nil {
+		telling(func() { s.edgeObserver.LineageChanged(ctx, sourceMRN, targetMRN, false) })
+	}
 }
 
 func (s *service) EdgeExists(ctx context.Context, source, target string) (bool, error) {

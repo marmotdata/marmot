@@ -26,7 +26,10 @@ type Repository interface {
 	// FlowType returns the type of the declared edge that already says data goes from one asset to the other, the one without a kind first, and an empty string when there is none.
 	FlowType(ctx context.Context, source, target string) (string, error)
 	DeleteDirectLineage(ctx context.Context, edgeID string) error
-	ForgetSender(ctx context.Context, source, target, edgeType, sender string) error
+	// SettleLinks has decide say of each declared link between two assets whose it is now or that it is gone, and returns those that went.
+	SettleLinks(ctx context.Context, source, target string, decide func(pgx.Tx, []Said) error) ([]Said, error)
+	// LinksLeft finds the links that bear declaredBy's name, join the assets of the sent ones and say something else.
+	LinksLeft(ctx context.Context, sent []Declared, declaredBy string) ([]Declared, error)
 	GetDirectLineage(ctx context.Context, edgeID string) (*LineageEdge, error)
 	GetImmediateNeighbors(ctx context.Context, assetMRN string, direction string) ([]string, error)
 	StoreRunHistory(ctx context.Context, entry *RunHistoryEntry) error
@@ -78,8 +81,6 @@ type LineageEdge struct {
 	ColumnLineage    []ColumnEdge `json:"column_lineage,omitempty"`
 	// DeclaredBy names who declared the edge: the pipeline whose run wrote it, or the person or service account that added it.
 	DeclaredBy string `json:"declared_by,omitempty"`
-	// SentBySchedule is the sender's key where a pipeline that Marmot runs itself, and still has, reads the edge. Only GetDirectLineage and FindEdge give it, and it isn't answered to anybody.
-	SentBySchedule string `json:"-"`
 	// PartitionLinks is how many links of partitions the edge stands for, where it is given for their table.
 	PartitionLinks int `json:"partition_links,omitempty"`
 	// LinkedPartitions is how many partitions that hold rows are linked, by any job, where the table itself is not: a partition that is partitioned again counts as those in it.
@@ -127,8 +128,7 @@ func (r *PostgresRepository) GetDirectLineage(ctx context.Context, edgeID string
                     ELSE 'DEFAULT'
                 END
             ) as type,
-            e.origin, e.observation_count, e.last_seen_at, e.column_lineage, COALESCE(e.declared_by, ''),
-            COALESCE((SELECT e.sent_by FROM ingestion_schedules s WHERE e.sent_by = '` + SentBySchedule + `' || s.id::text), '')
+            e.origin, e.observation_count, e.last_seen_at, e.column_lineage, COALESCE(e.declared_by, '')
         FROM lineage_edges e
         JOIN assets a1 ON e.source_mrn = a1.mrn
         JOIN assets a2 ON e.target_mrn = a2.mrn
@@ -149,7 +149,6 @@ func (r *PostgresRepository) GetDirectLineage(ctx context.Context, edgeID string
 		&edge.LastSeenAt,
 		&columnLineageJSON,
 		&edge.DeclaredBy,
-		&edge.SentBySchedule,
 	)
 	if err != nil {
 		if err == pgx.ErrNoRows {

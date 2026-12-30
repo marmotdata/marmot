@@ -24,7 +24,7 @@ func TestDestroyPipeline_TakesOnlyWhatItSaidItself(t *testing.T) {
 		"the same relation, said last by the one that goes": {func(t *testing.T, e *docsTestEnv) {
 			e.run(t, "other", "", docAssets, []LineageInput{linkOf("DEPLOYS")}, nil)
 			e.run(t, e.pipeline, "", docAssets, []LineageInput{linkOf("DEPLOYS")}, nil)
-		}, []string{"DEPLOYS by docs-pipeline"}},
+		}, []string{"DEPLOYS by other"}},
 		"a person after it": {func(t *testing.T, e *docsTestEnv) {
 			_, err := e.lineage.CreateDeclaredLineage(t.Context(), customersMRN, ordersMRN, "DEPLOYS", "", "Ana Lopez", nil)
 			require.NoError(t, err)

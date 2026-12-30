@@ -611,6 +611,14 @@ func lineageCheckpointKey(lineageType, source, target string) string {
 	return "lineage:" + strings.ToLower(lineage.Relation(lineageType)) + ":" + source + " -> " + target
 }
 
+// linkKeyNow is the key an earlier release wrote, in the spelling a link's type has now.
+func linkKeyNow(key string) string {
+	if lineageType, source, target, ok := parseLineageCheckpointKey(key); ok {
+		return lineageCheckpointKey(lineageType, source, target)
+	}
+	return key
+}
+
 // parseLineageCheckpointKey splits a key from lineageCheckpointKey.
 func parseLineageCheckpointKey(key string) (lineageType, source, target string, ok bool) {
 	rest, found := strings.CutPrefix(key, "lineage:")
