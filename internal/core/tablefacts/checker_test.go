@@ -31,6 +31,9 @@ type database struct {
 	asked  []string
 	// answer replaces the database's.
 	answer func(statement string) error
+	// together refuses a statement for the tables it reads, and refused counts those.
+	together func(tables []dataquery.CheckTable) error
+	refused  int
 }
 
 func (d *database) TablesToCheck(context.Context, string) ([]dataquery.CheckTable, func(string) string, error) {
@@ -40,8 +43,14 @@ func (d *database) TablesToCheck(context.Context, string) ([]dataquery.CheckTabl
 	return d.tables, func(s string) string { return `"` + s + `"` }, nil
 }
 
-func (d *database) RunCheck(ctx context.Context, _, statement string, most int64, _ *int64, _ ...dataquery.CheckTable) (*dataquery.QueryResult, error) {
+func (d *database) RunCheck(ctx context.Context, _, statement string, most int64, _ *int64, tables ...dataquery.CheckTable) (*dataquery.QueryResult, error) {
 	d.asked = append(d.asked, statement)
+	if d.together != nil {
+		if err := d.together(tables); err != nil {
+			d.refused++
+			return nil, err
+		}
+	}
 	if d.answer != nil {
 		if err := d.answer(statement); err != nil {
 			return nil, err

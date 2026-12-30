@@ -896,3 +896,50 @@ func TestJoinsStayInOneDatabase(t *testing.T) {
 		assert.False(t, strings.HasPrefix(s, "WITH") && strings.Contains(s, "customers"), s)
 	}
 }
+
+// Two databases of a server often have a schema of one name, and a table in one says nothing of the tables in the other.
+func TestAnotherDatabaseLeavesJoinsAlone(t *testing.T) {
+	t.Parallel()
+	b := &joinBench{bench: newBench(t)}
+	b.checker.seen = func(context.Context, []sqlwitness.Table) ([]joinfinder.Seen, error) { return nil, nil }
+	b.joinTable("users", "id uuid!")
+	b.orders = b.joinTable("notes", "id uuid!", "written_by uuid")
+	for _, name := range []string{"invoices", "payments"} {
+		b.joinTable(name, "id uuid!")
+	}
+	for i, database := range []string{"app", "app", "billing", "billing"} {
+		b.source.tables[i].Database = database
+	}
+	b.source.together = func(tables []dataquery.CheckTable) error {
+		if len(tables) == 2 && tables[0].Database != tables[1].Database {
+			return dataquery.ErrCheckRefused
+		}
+		return nil
+	}
+	b.exec(`INSERT INTO shop.users SELECT gen_random_uuid() FROM generate_series(1, 50)`)
+	b.exec(`INSERT INTO shop.notes SELECT gen_random_uuid(), id FROM shop.users`)
+	b.exec(`INSERT INTO shop.invoices SELECT gen_random_uuid() FROM generate_series(1, 50)`)
+	b.exec(`INSERT INTO shop.payments SELECT gen_random_uuid() FROM generate_series(1, 50)`)
+	b.check()
+	assert.Contains(t, b.told(), "written_by")
+	assert.Zero(t, b.source.refused, "no statement for two databases is made")
+}
+
+func TestATableIsNoCopyOfOneInAnotherDatabase(t *testing.T) {
+	t.Parallel()
+	b := newJoinBench(t)
+	b.exec(`TRUNCATE shop.orders`)
+	b.joinTable("staff", "id integer!", "town text")
+	b.joinTable("staff_new", "id integer!", "town text")
+	b.orders = b.joinTable("visits", "id integer!", "staff_new_id integer")
+	b.exec(`INSERT INTO shop.staff_new SELECT n * n + 7, 'x' FROM generate_series(1, 200) n`)
+	b.exec(`INSERT INTO shop.visits SELECT n, (n % 150 + 1) * (n % 150 + 1) + 7 FROM generate_series(1, 900) n`)
+	for i := range b.source.tables {
+		b.source.tables[i].Database = "app"
+		if strings.HasSuffix(b.source.tables[i].From, ".staff") {
+			b.source.tables[i].Database = "archive"
+		}
+	}
+	b.check()
+	assert.Contains(t, b.told(), "staff_new_id")
+}

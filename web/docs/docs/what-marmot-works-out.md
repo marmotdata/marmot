@@ -44,7 +44,7 @@ Which table replaces another is something Marmot doesn't work out. A person [say
 Marmot tells Ask Marmot, agents and MCP clients only what it holds to be a fact, with where it comes from and when it was last checked:
 
 - **A link** is made only when exactly one thing answers to the address. When two do, Marmot links neither.
-- **A join** is told once nearly all values of a column are found in the other table and there are enough of them to rule out chance. One that Marmot only guesses isn't shown to anyone.
+- **A join** is told once nearly all values of a column are found in the other table and there are enough of them to rule out chance. Numbers that count up without a gap, such as the IDs of a new table, match by chance. Marmot tells such a join once a view or a query that people run joins the tables the same way. One that Marmot only guesses isn't shown to anyone.
 - **Rows that may be there twice** can be a guess. People see it on the table's page, and models aren't told until someone confirms it.
 
 A link goes by itself once the source no longer names the address. The rest you can correct:

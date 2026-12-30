@@ -326,7 +326,7 @@ func (n *nameless) sharing(ctx context.Context, k idKey) (out []idKey, known boo
 	if out, ok := n.shared[k]; ok {
 		return out, true
 	}
-	others := slices.DeleteFunc(slices.Clone(n.keys), func(o idKey) bool { return o.table == k.table || n.areTwins(o.Schema, k.Schema) })
+	others := slices.DeleteFunc(slices.Clone(n.keys), func(o idKey) bool { return o.table == k.table || o.Database != k.Database || n.areTwins(o.Schema, k.Schema) })
 	if len(others) > maxSharing {
 		return others[:1], false
 	}

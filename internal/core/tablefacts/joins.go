@@ -637,7 +637,12 @@ func (c *Checker) findJoins(ctx context.Context, run *sourceRun, list []dataquer
 		}
 		j.list[t.AssetID] = t
 		table := joinTable(a)
-		found, named = append(found, table), append(named, namedTable(a, table))
+		named = append(named, namedTable(a, table))
+		if t.Database != "" {
+			// Schemas of one name in two databases have nothing to do with each other
+			table.Database, table.Schema = t.Database, t.Database+"."+table.Schema
+		}
+		found = append(found, table)
 	}
 	// What was counted with a table that is not of the source any more
 	kept = slices.DeleteFunc(kept, func(r joinRow) bool {

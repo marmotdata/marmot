@@ -18,7 +18,9 @@ type Table struct {
 	// ID is what the caller knows it by, and is only used to settle a guess.
 	ID           string
 	Schema, Name string
-	Columns      []Column
+	// Database is set where the tables are in several, and no count reads two of them. Schema then says it as well.
+	Database string
+	Columns  []Column
 	// Key is the primary key the source holds the rows to. Leave it out where a source accepts a key without checking it.
 	Key []string
 }
