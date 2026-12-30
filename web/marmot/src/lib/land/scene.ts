@@ -300,7 +300,7 @@ export class Scene {
 
 	/** Points at a place, which sends its light to what depends on it. `keep` holds it when the pointer leaves. */
 	point(id: string | null, keep = false): void {
-		if (this.#quiet || this.#move) return;
+		if (this.#move) return;
 		if (id === this.#over || (!id && this.#pinned && !keep)) {
 			this.#pinned ||= keep;
 			return;
@@ -309,6 +309,8 @@ export class Scene {
 		this.#over = id;
 		clearTimeout(this.#wait);
 		this.#on.onpoint(id);
+		// What an answer lit stays lit under the pointer
+		if (this.#quiet) return;
 		if (!id) {
 			this.#wait = window.setTimeout(() => this.light(null), 60);
 			return;

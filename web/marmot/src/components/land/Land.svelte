@@ -3,7 +3,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import PlaceTable from './PlaceTable.svelte';
 	import { inside, type LandFile, type LandPlace } from '#lib/land/file.ts';
-	import type { Light } from '#lib/land/glow.ts';
+	import { lightOn, type Lying } from '#lib/land/answer.ts';
 	import { Scene, type Lens, type Lit } from '#lib/land/scene.ts';
 	import { nameOf, readPlace, sayLevel, sayPlace, unknownIn } from '#lib/land/words.ts';
 	import { theme } from '#lib/stores/theme.ts';
@@ -16,7 +16,7 @@
 		file = null,
 		link,
 		open,
-		light = null,
+		lying = [],
 		health = null,
 		still = false
 	}: {
@@ -29,8 +29,8 @@
 		link: (at: string) => string;
 		/** The page of a single thing, or none. */
 		open: (place: LandPlace) => string | null;
-		/** What an answer names, to be lit while the rest is quiet. */
-		light?: Light | null;
+		/** Where the things an answer names lie, to be lit while the rest is quiet. */
+		lying?: Lying[];
 		/** What the key says of health, and the one step that lets Marmot read it. */
 		health?: { line: string; step?: { label: string; href: string } | null } | null;
 		still?: boolean;
@@ -138,8 +138,7 @@
 	$effect(() => scene?.lens(lens));
 	$effect(() => {
 		// It lights again whenever another level stands
-		void shown;
-		const now = light;
+		const now = shown && lightOn(shown, lying);
 		untrack(() => (now ? scene?.light(now, true) : lit && scene?.light(null)));
 	});
 

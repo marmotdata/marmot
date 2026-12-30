@@ -4,7 +4,8 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import PlaceTable from '#components/land/PlaceTable.svelte';
-	import { LandReader, readHealth, worthDrawing } from '#lib/land/api.ts';
+	import { namedLast, type Lying } from '#lib/land/answer.ts';
+	import { LandReader, readHealth, whereLie, worthDrawing } from '#lib/land/api.ts';
 	import type { LandFile, LandPlace } from '#lib/land/file.ts';
 	import { healthLine, type HealthReport } from '#lib/land/health.ts';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
@@ -32,6 +33,17 @@
 	const health = $derived.by(() => {
 		const line = healthLine(report, !!whole?.reads.health);
 		return line ? { line, step: report?.state === 'not_read' ? healthStep : null } : null;
+	});
+
+	/** What the open answer names, and where it lies. */
+	const named = $derived(assistant.open ? namedLast(assistant.messages).join() : '');
+	let lying = $state.raw<Lying[]>([]);
+	$effect(() => {
+		const ids = showing === 'land' ? named : '';
+		let gone = false;
+		if (!ids) lying = [];
+		else whereLie(ids.split(',')).then((things) => gone || (lying = things));
+		return () => (gone = true);
 	});
 
 	/** The address holds only the ids of places, never what they are called. */
@@ -107,7 +119,7 @@
 		onfocusin={() => (inside = true)}
 		onfocusout={() => (inside = false)}
 	>
-		<Land {at} {load} file={newest} {link} {open} {health} />
+		<Land {at} {load} file={newest} {link} {open} {health} {lying} />
 	</div>
 {:else if showing === 'table' && whole}
 	<section aria-label={m.land_heading()}>

@@ -1,6 +1,7 @@
 import { fetchApi } from '#lib/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { formatNumber } from '#lib/utils/format.ts';
+import type { Lying } from './answer.ts';
 import { filing, type LandBody } from './body.ts';
 import { above, type LandFile } from './file.ts';
 import type { HealthReport } from './health.ts';
@@ -42,6 +43,13 @@ export class LandReader {
 		this.#files.set(at, file);
 		return file;
 	}
+}
+
+/** Where these things lie, in the order asked. Whatever is gone, hidden or in no place isn't told of. */
+export async function whereLie(ids: string[]): Promise<Lying[]> {
+	const asked = new URLSearchParams({ ids: ids.slice(0, 100).join(',') });
+	const res = await fetchApi(`/land/where?${asked}`).catch(() => null);
+	return res?.ok ? ((await res.json()) as { things: Lying[] }).things : [];
 }
 
 /** What is known of health, or null where it couldn't be found out. */

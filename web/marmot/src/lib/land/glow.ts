@@ -7,6 +7,9 @@ export const GLOW = { columns: 150, rows: 80 };
 const MOTES = 420;
 const WAYS = 6;
 const GOLDEN = 2.39996;
+/** How long the light waits before the next thing an answer names, and at most for the last. */
+const NEXT = 0.45;
+const LAST = 2.6;
 
 /** What to light: where from, and where to with how many things. */
 export interface Light {
@@ -18,7 +21,7 @@ export interface Light {
 	order?: boolean;
 	/** The ways to draw where they don't all start at `from`. */
 	ways?: [from: string, to: string, things: number][];
-	/** An answer names its things itself, so it lights the parts and not their places. */
+	/** Lights what an answer names, one after another in its order. Nothing flies or is drawn between them, as the order says nothing of what leads to what. */
 	named?: boolean;
 }
 
@@ -92,15 +95,16 @@ export function glowFrom(ground: Ground, light: Light): Glow | null {
 		if (motes.length < MOTES) motes.push({ from: source, to, start, lasts });
 	};
 
-	for (const [at, things] of light.to) {
+	const step = Math.min(NEXT, LAST / light.to.length);
+	for (const [i, [at, things]] of light.to.entries()) {
 		const spot = spotOf(ground, at);
 		if (!spot) continue;
 		lit.set(placeOf(at), (lit.get(placeOf(at)) ?? 0) + things);
 		const d = Math.hypot(spot.x - source[0], spot.z - source[1]);
-		const time = 0.15 + d * 1.05;
+		const time = light.named ? i * step : 0.15 + d * 1.05;
 		arrives.set(at, { time, left: things });
 		const lasts = 0.7 + d * 0.6;
-		const n = share(things);
+		const n = light.named ? 0 : share(things);
 		for (let j = 0; j < n; j++) {
 			const r = spot.r * 0.6 * Math.sqrt(j / n);
 			const to: [number, number] = [
@@ -127,6 +131,7 @@ export function glowFrom(ground: Ground, light: Light): Glow | null {
 
 	const reached = ground.dots.map((dot) => {
 		const c = dot.cell;
+		if (light.named) return (arrives.get(c.at) ?? arrives.get(c.place.id))?.time ?? -1;
 		if (place ? c.place === place : c === cell) return 0;
 		const to = arrives.get(c.at) ?? arrives.get(c.place.id);
 		if (!to || to.left <= 0) return -1;
@@ -134,7 +139,14 @@ export function glowFrom(ground: Ground, light: Light): Glow | null {
 		return to.time;
 	});
 
-	return { source, field, motes, ways: waysOf(ground, light, source, lit), dots: reached, lit };
+	return {
+		source,
+		field,
+		motes,
+		ways: light.named ? [] : waysOf(ground, light, source, lit),
+		dots: reached,
+		lit
+	};
 }
 
 function waysOf(
@@ -145,15 +157,16 @@ function waysOf(
 ): Way[] {
 	const peak = (at: string): [number, number] | null => {
 		const p = ground.by.get(at);
-		if (p && !light.named) return [p.peak.x, p.peak.z];
+		if (p) return [p.peak.x, p.peak.z];
 		const s = spotOf(ground, at);
 		return s && [s.x, s.z];
 	};
 	const asked: [[number, number] | null, string, number, boolean][] = light.ways
 		? light.ways.map(([from, to, n]) => [peak(from), to, n, from !== light.from])
-		: (light.named ? light.to : [...lit].sort((a, b) => b[1] - a[1]).slice(0, WAYS)).map(
-				([to, n]) => [source, to, n, false]
-			);
+		: [...lit]
+				.sort((a, b) => b[1] - a[1])
+				.slice(0, WAYS)
+				.map(([to, n]) => [source, to, n, false]);
 	return asked.flatMap(([from, at, things, later], i) => {
 		const to = peak(at);
 		if (!from || !to) return [];
@@ -163,7 +176,7 @@ function waysOf(
 		return {
 			from,
 			to,
-			width: (light.named ? 1.3 : 1) + 0.35 * tens,
+			width: 1 + 0.35 * tens,
 			bend: i % 2 ? -0.1 : 0.1,
 			dotted: !!light.order,
 			start: d * 0.35 + (later ? 0.9 : 0)
