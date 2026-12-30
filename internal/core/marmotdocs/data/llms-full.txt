@@ -7444,6 +7444,8 @@ Marmot comes with a runner for [plugin tools](../plugin-tools.md). It's a separa
 
 To let people and agents read a source, such as its logs and metrics, switch on **Let people and agents read live data through this source** when you add the pipeline, or later on its **Tools** tab. A source that answers queries has it only on the **Tools** tab. It switches on every tool that only reads. Changes and events keep their own switches.
 
+A reading tool that comes with a later version of a plugin stays off, even where this switch is on. Switch it on in the list below the switch.
+
 Everyone who can use Ask Marmot, agents and people's own agents over MCP then read with the pipeline's sign-in, whatever they could open in the source themselves. Give that sign-in only what they may all see.
 
 ### Which pipelines can have tools
@@ -10141,6 +10143,7 @@ Marmot links two assets when exactly one answers to what the other points at. Se
 Each returns `false` for a value it can't read, and leaves out user names, passwords and query strings. The SDK cleans everything again before it leaves the plugin.
 
 - **Scope**: private IP addresses, one-word names and names such as `loki.monitoring.svc` mean something in one place only. An asset that answers to one must say where with `In`, such as `address.In("kubernetes:" + clusterID)`. Use an ID that stays the same and differs between places. `NeedsScope` reports whether a value needs one.
+- **Names a query holds**: when your source knows which server a query asks but not which place that server is in, point at the object with the server as its scope, such as `namespace.In("host:loki.monitoring.svc/3100")`. Marmot looks for the object in the place where that address is answered, and links nothing when it can't tell.
 - **Where the source runs**: set `ReachedAt` on the result to the host in the settings and the IP address the connection went to. Marmot works out from them which cluster the source is in, so that the names it uses there can be followed.
 - **Limits**: 200 of each for an asset. What is over is left out, and the run says so.
 - **Community plugins**: an asset can answer to hosts the plugin connected to in the run and to objects, which Marmot keeps apart for each plugin. It can point at anything.
@@ -10514,11 +10517,13 @@ Two roles ship with Marmot: `admin` has every permission and `user` is read-only
 
 Open **Plugins**, pick your system under **Add a source** and run the pipeline. [Catalog your first data source](../first-source.md) walks through the form, and [pipelines](../Populating/Pipelines.md) covers schedules and other ways to create one.
 
-**Home** shows **Set up your catalog**, a checklist of what's left, such as connecting an AI client or inviting your team:
+On a new Marmot **Home** shows **Set up Marmot**, one step at a time: connect a source, connect a model to ask questions with, and connect an AI client such as Claude or Cursor. Marmot leads with the sources and models it found on its own machine. What is set already, such as a model in the configuration, isn't asked.
+
+Select **Skip** to leave a step out. When every step is done or skipped, the question box takes their place. Each person's browser remembers this, and only people who can manage pipelines or models see the steps.
 
 **Settings** opens on **Overview**, where **Needs attention** lists failed pipelines and setup gaps such as single sign-on that isn't configured:
 
-When **Set up your catalog** shows **Connect a source** and **Invite your team** as done, people can sign in and find your first source on **Discover**.
+When the first run ends, people can sign in and find your first source on **Discover**.
 
 ### Next steps
 
@@ -10884,6 +10889,8 @@ They read the text of these plugins, which leave out what only some people may s
 - **Wikis and documents**: Atlassian (Confluence), Dropbox, Markdown and Outline
 - **Code and issues**: Atlassian (Jira), Gitea, GitHub and Linear
 - **Work and support**: Asana, Discourse, Freshdesk, monday.com, Trello and Zendesk
+
+From Confluence, Jira, Dropbox and Trello only the texts are read that the source itself opens to everyone, such as a page in a space that all Confluence users may view. If the pipeline's account sees only what everyone may, turn on `include_limited` in the pipeline to open them all.
 
 For any other plugin the answer says that Marmot stores the text and can't tell who may see it, and gives the link to open it at the source. Its text isn't searched either. The same rule holds for Ask Marmot and for agents. Text added to an asset through the API is read, and the text of an asset marked as sensitive is not.
 
@@ -14133,6 +14140,23 @@ const hits = await client.assets.search({
 const summary = await client.assets.summary();
 ```
 
+#### Places
+
+Marmot sorts what your sources list into places: data products, containers such as schemas and namespaces, and words that names begin with. A place has at least three assets, and each asset says which rule put it there. In Python, the generated land API reads them:
+
+```python
+from marmot import AuthenticatedApiClient, LandApi
+
+land = LandApi(AuthenticatedApiClient.connect())
+
+overview = land.get_land_sync()  # the largest places and how many assets are in none
+sales = land.get_land_place_sync(overview.places[0].id)
+for asset in sales.members:
+    print(asset.name, asset.rule)
+```
+
+For Go and TypeScript, call `GET /api/v1/land` and `GET /api/v1/land/{id}` in the [REST API](/api). `GET /api/v1/land/where?ids=` returns the places of up to 100 assets. Marmot updates places after each pipeline run. It sorts the whole catalog again only while the catalog is new and growing fast, or when a new source comes and one place then holds more than half of everything.
+
 #### Create, update, delete
 
 ```python
@@ -14233,7 +14257,7 @@ await client.assets.removeTag(assetId, "pii");
 
 #### See what is wrong now
 
-If a Grafana pipeline has the tool that lists alerts switched on, Marmot knows which alerts are firing and which assets they name. The generated Python API reads this for one asset or, without `asset_id`, for all of them:
+If a Grafana pipeline has the tool that lists alerts switched on, Marmot knows which alerts are firing and which assets they name. If a Kubernetes pipeline has **List what is unhealthy** switched on, Marmot knows which workloads are crash looping, can't pull an image, ran out of memory, find no node, lack a config map, secret or volume, have a stuck rollout or a failed job. The generated Python API reads this for one asset or, without `asset_id`, for all of them:
 
 ```python
 from marmot import AssetsApi, AuthenticatedApiClient
@@ -14248,14 +14272,16 @@ for statement in report.statements or []:
 
 | State | Meaning |
 |---|---|
-| `wrong` | An alert is firing |
-| `nothing_reported` | Every source was read and no alert is firing. Something can still be wrong |
-| `not_known` | A source couldn't be read in the last 3 minutes or had more alerts than one read returns, or an alert rule had no data or failed |
+| `wrong` | An alert is firing, or Kubernetes says that something is wrong |
+| `nothing_reported` | Every source was read and none reports anything. Something can still be wrong |
+| `not_known` | A source couldn't be read in the last 3 minutes or had more to say than one read returns, or an alert rule had no data or failed |
 | `not_read` | No source is read |
 
-An alert only counts for an asset if its labels name exactly that asset. Its name and text are left out for people who can't use the pipeline's tools. An alert that somebody silences, or whose rule is paused, counts as ended.
+`since` is the time the source gives. When `since_known` is false the source gives none, and `since` is when Marmot first read it.
 
-Marmot reads at most 20 Grafana pipelines. If more have the tool switched on, the state is `not_known` unless an alert is firing.
+An alert only counts for an asset if its labels name exactly that asset, and what Kubernetes says only for assets of the same pipeline. Names and texts are left out for people who can't use the pipeline's tools. An alert that somebody silences, or whose rule is paused, counts as ended.
+
+Marmot reads at most 20 Grafana and 20 Kubernetes pipelines. If more have the tool switched on, the state is `not_known` unless something is wrong.
 
 ### Lineage
 
@@ -15064,7 +15090,7 @@ Once an administrator has [added an alert source](Configure/agents.md#add-an-ale
 
 Grafana can work without one. If a Grafana pipeline has the tool that lists alerts switched on, Marmot reads the firing alerts about once a minute. An alert source is faster.
 
-Marmot reads them even when no agent uses them, so that it can say [which assets have an alert firing](SDK/index.md#see-what-is-wrong-now), and stops within a minute of the tool being switched off.
+Marmot reads them even when no agent uses them, so that it can say [which assets have something wrong](SDK/index.md#see-what-is-wrong-now), and stops within a minute of the tool being switched off. It reads a Kubernetes pipeline that has **List what is unhealthy** switched on in the same way. That starts no agents.
 
 ### Webhooks
 
@@ -15575,7 +15601,7 @@ An asset shows only the tabs that apply to it:
 
 #### Links to other systems
 
-Some pages open with what the asset is linked to in other systems, such as the Kubernetes Service that serves a Grafana data source. Marmot makes such a link by itself when one asset names an address and exactly one other asset answers to it. Each link says what shows it and when that was last read. When two assets answer to the same address, Marmot links neither. The same goes for two things that share an [MRN](MRNs/index.md), such as the Services of two clusters without a name.
+Some pages open with what the asset is linked to in other systems, such as the Kubernetes Service that serves a Grafana data source. Marmot makes such a link by itself when one asset names an address and exactly one other asset answers to it. It also links a dashboard or alert rule to the Kubernetes namespace or workload its queries name exactly. Each link says what shows it and when that was last read. When two assets answer to the same address, Marmot links neither. The same goes for two things that share an [MRN](MRNs/index.md), such as the Services of two clusters without a name.
 
 A name such as `loki.monitoring.svc` means something only inside its own cluster. Marmot follows it when it can tell which cluster the source runs in. It can when the pipeline reached the source by its Service name, such as `grafana.monitoring.svc`. An IP address alone doesn't tell, as other networks use the same ones. When Marmot can't tell, people with `ingestion:manage` see a question on the asset's page and choose the cluster once for the whole pipeline. The question says which pipeline read each cluster, or who sent it when Marmot didn't read it itself. A cluster needs a name of its own when another has things of the same name, so the page first asks for the **Cluster name** of those that lack one. The page then says who chose it and when, and they can take it back there. They can also change a cluster that Marmot found itself.
 
@@ -15591,6 +15617,14 @@ Anyone with `assets:manage` can add to what the catalog says about an asset, alo
 - **Glossary terms**: select the plus beside **What it means** and find a term. Terms on single columns are set on the **Schema** tab.
 - **Notes**: open the menu beside the asset's name and select **Edit notes**. Notes are a short line on what the asset is and who uses it, shown with the description its plugin sent.
 - **Documentation**: on the **Documentation** tab select **Write the first page**. A good first page says what one row means, how the asset is built and who to ask. Add sub-pages for anything longer, and images where a diagram says it better.
+
+#### Say that a table is replaced
+
+When a new table takes over from an old one, open the old one, select **Add replacement** and choose the new one. The old table's page then says what replaces it, who said so and when. Ask Marmot, agents and AI tools connected over [MCP](MCP/index.md) are told the same, unless they can't view the new table. People without an account aren't told.
+
+One person's word is shown as not confirmed yet. An owner of the old table confirms it with **Confirm**, or a second person with `assets:manage` where the table has no owner. An owner who says it confirms it at the same time. From then on searches and lists of tables to query put the new table before the old one, and models are told to use it and to say why. The owners are notified when somebody else says that their table is replaced.
+
+**Undo** takes it back at once. It also stops applying while either table is gone from the catalog, and it follows both when they are renamed.
 
 To hear about changes to an asset you don't own, follow it with the bell beside its name. See [notifications](Notifications/index.md#owned-and-followed-assets).
 
@@ -16437,12 +16471,23 @@ curl -X PUT https://marmot.example.com/api/v1/ingestion/schedules/<pipeline-id> 
 
 It works for PostgreSQL, TimescaleDB, CockroachDB, MySQL, MariaDB, ClickHouse, DuckDB, SQLite and Google BigQuery sources that answer queries. For BigQuery it reads at most 1 GB a day for each pipeline, so two pipelines of one Google Cloud project may read 1 GB each, and a pipeline that's deleted and made again starts anew. BigQuery itself refuses a statement that would read more than Marmot allowed for it, and a table with row-level access policies isn't counted, since BigQuery doesn't say beforehand what reading it costs. Trino sources aren't checked, since Marmot can't tell how much a Trino query will read, nor are those of Snowflake and other warehouses that bill by use. Marmot starts with the tables that were queried most in the last 30 days, then takes those that most foreign keys point to, that most views, models and dashboards are built from and that have the most rows. For each it counts:
 
-- how many rows have no value in each column;
+- how many rows have no value in each column. A query's result says it only when the query read all rows of the table, since the share says nothing of some of them;
+- the first and last value of up to four columns that name a period or a day, such as `report_year` or `sold_on`. A year that ends in the next, such as `2019/2020` or `2019-20`, counts as one. When a query asks for a period past them, its result says so, with the day Marmot read them. A column of days still to come, or one named after what a thing is due, planned, started, built or valid from, such as `due_date`, isn't about the period of the row and has none. Neither has a column that ends more than a year ahead, or begins before 1700 or on a day that stands for none, such as 1900-01-01;
 - the values of up to five columns whose name ends in a word for a category, such as `order_status` or `currency`, or whose type lists its values, when there are at most 50. A value is kept only if at least 10 rows share it. The values of a column whose name has letters other than A to Z, such as `état`, aren't listed.
+
+The statement that lists the values of such a column also adds up as many as six number columns by year, or by month where there are fewer than eight whole years. Where the rows with one value come to the same as all others together, or as those with another value, Marmot says so, such as `Where kind is "total", tonnes adds up to the same as all other values of kind together, in 13 of 13 years`. Rates, shares, averages, indices and prices aren't added up, which Marmot tells by a column's name and by the unit or the words of its description. It compares columns by what they hold and not only by what they're called: up to five more, those with the fewest different values in 10,000 rows of the table and at most 200 in all, but none whose name speaks of a person. That takes up to six statements more for a table with a period and number columns, or two for BigQuery. The values of those columns aren't listed, and one is told only when its rows add up to the same as others. A total kept beside its parts and rows filed twice look like that, and a query that adds both up gets that line beside its result. Marmot tells it only when at least eight whole periods agree and the odds of chance doing it are below one in a million million, so it misses short tables, small counts and sums that hardly change. Whether the rows are there twice is for you to say.
+
+This counts as known only when something says that one of the figures adds up: its name, such as `orders` or `cost`, its description, or a unit or currency column with units such as `kg`. For a figure called `value` that nobody has described, it's a guess: people see it on the table's page, and Ask Marmot, agents and MCP clients aren't told. Someone who can edit the table can press **That's right** to have them told, or **Not right** to turn it off.
+
+A table with more than 5 million rows isn't counted. Marmot reads only the first and last value of its periods, and only where the source says beforehand that an index gives them. It then adds up the last 12 whole periods of one column if the source says that takes no more than 1 GB, and says that it read no others.
 
 The values of a column whose source declares them aren't listed by a query: Marmot reads them from the catalog and says that they're declared, whether `check_tables` is on or off. That covers enums and `CHECK (status IN (...))` constraints of PostgreSQL and enums of MySQL, MariaDB, ClickHouse and DuckDB.
 
 In PostgreSQL and TimescaleDB sources, Marmot also looks for joins that no foreign key declares. Where a column's name suggests that it refers to another table, such as `customer_id`, it counts how many of its values are found there. The values are compared inside the database, and only the numbers leave it and are kept. This covers tables about people too, but never a table or column that's marked as sensitive, by a tag, a glossary term or a word such as "confidential" or "do not share" in its description. A table whose description only says what it's about, such as "one row for each address", and a column that's only named like something sensitive, such as `email`, may be compared too, and still only numbers leave the database; mark them as sensitive to keep them out. A join is shown to Ask Marmot, agents and MCP clients only for people who can see both tables, and one that the source already declares isn't repeated. A run counts joins in the time left after the counts above, with at most 20 statements for one table and 400 for the source in a day, however often its pipeline runs. Joins of a table that people query through Marmot are counted again each day, and all others after 30 days. Joins counted 30 days ago or more go first, so that none is dropped for want of a turn, then columns it has never counted, then those counted longest ago. In a large source every column has its turn over several runs. A count that the database refuses is tried again a day later, and one that takes too long after 30 days. A column whose name doesn't say which table it refers to, such as `created_by`, is looked up by its values when it holds UUIDs, and such columns get at most a quarter of a run's statements while others wait. It's told only when no other table shares those UUIDs, so in a source with more than about 20 tables that each have UUIDs of their own, where Marmot can't ask them all, a column such as `created_by` isn't told. Up to 5,000 tables of a source with 500,000 columns in all are looked at.
+
+In PostgreSQL sources, Marmot also reads the server's own counters of how often each table is scanned. Ask Marmot, agents and MCP clients are then told, for whole months that are over, whether the source counted reads of a table or none. They get no figure, day or name. A read may be by a person, a job or an update that looks up rows. Marmot says that no read was counted only if it watched for the whole month and nothing could have been missed. So it doesn't say that where the server has a replica or a replication slot, in databases with TimescaleDB or Citus, where a role or database has `track_counts` set, after the counters were reset, or when somebody may have read the table while Marmot was counting it. PostgreSQL 14 and earlier can hold back the counts of an idle session. There, Marmot says that no read was counted only while nobody else is connected to the database, or if you grant the pipeline's login `pg_read_all_stats`, so that it can see how long other sessions have been idle. Three reads can't be seen: one on a replica that's fed only from archived logs, one of a single row by its physical address (`ctid`), and one that its transaction kept open for more than a day, unless the login has that grant. A query that needs no row of the table, such as one for a day that no partition holds, isn't a read. Nothing is said of a table that's closed or marked as sensitive.
+
+When several tables of one name fit a search by name equally well, one that no read was counted of goes after the others, and one tagged `deprecated` goes last. A table never goes below one of another name for it. A table with an owner, a glossary term or a knowledge entry in force isn't moved for want of reads, so give a table that's right but rarely read an owner. A table of which Marmot doesn't know whether it's read stays where it is. The order doesn't change for people browsing without an account, or where Elasticsearch answers the search.
 
 For the counts of empty values and categories, a table or column that's marked or recognized as sensitive is never read. In a table about customers, users, members, contacts or employees by its name, such as `customer_orders`, or that holds people by its columns, such as a first name, a date of birth or the occupant of a bed, only columns that name a category, such as `status`, `type` or `plan`, are read, and a value is kept only if at least 50 rows share it and it's made of common words, so that `paid` is kept and `with Dave` isn't. A table whose name says that it's about health, pay, staff matters or other people, such as `patients`, isn't read at all. Values that speak of violence, addiction, disease, pregnancy, sexual matters, religion, origin, party or asylum are only counted among the others in every table. Marmot goes by names and by lists of words, which don't know every subject or language, so tag a table or a column as sensitive when its name doesn't say so. A name is only a hint, which changes for Marmot when somebody renames the table, while a tag holds until it's taken off. That matters most for a table with nothing but an ID, a status and a type, such as `cases`: its values are listed unless you tag it. The tag `pii` marks a whole table, and the **Personal data** switch in the panel of a column marks that column. What was counted is no longer shown once a column is marked, changes type or goes, and is deleted at the latest by the next run. Turning `check_tables` or `queryable` off, renaming the pipeline or deleting it deletes what was counted in its tables at once. A paused pipeline keeps it. Every count carries its source and the day it was made and is dropped after 60 days. Anyone with an account who can see the table can see them; [people browsing without one](Configure/anonymous-access.md) can't.
 
