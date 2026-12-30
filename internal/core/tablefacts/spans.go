@@ -171,11 +171,11 @@ var (
 	// amounts are words of a figure for a year, such as cost_per_year.
 	amounts = strings.Fields(`per a cost costs amount price fee fees revenue income budgeted kwh mwh gwh btu mmbtu kg ton tons tonne tonnes usd eur gbp dollars hours days units unit qty quantity count total sum avg average mean rate pct percent share ratio num number n saving savings usage volume output capacity in to age since`)
 	// bookkeeping are words of a column that says when a row was written or changed and nothing of what it is about.
-	bookkeeping = strings.Fields(`created create inserted insert updated update modified modify changed loaded load ingested ingest imported synced sync extracted refreshed processed etl deleted expires expiry expiration valid dbt fivetran airbyte dwh audit`)
-	// ofThing are words of a day or a year in the life of the thing a row is about, such as when it is due, was built or starts, which isn't the period of the row.
-	ofThing = strings.Fields(`due deadline planned plan scheduled schedule expected estimated target proposed promised anticipated renewal maturity effective retirement decommissioning decommissioned commissioning commissioned construction constructed built build manufacture manufactured founded founding established establishment incorporation incorporated inception opening launch hire hired signed signature model vintage birth warranty`)
+	bookkeeping = strings.Fields(`created create inserted insert updated update modified modify changed loaded load ingested ingest imported synced sync extracted refreshed processed etl deleted expires expiry expiration dbt fivetran airbyte dwh audit`)
+	// ofThing are words of a day or a year in the life of the thing a row is about, such as when it is due, was built or starts to apply, which isn't the period of the row.
+	ofThing = strings.Fields(`due deadline planned plan scheduled schedule expected estimated target proposed promised anticipated renewal maturity effective valid applies applicable retirement decommissioning decommissioned commissioning commissioned construction constructed built build manufacture manufactured founded founding established establishment incorporation incorporated inception opening launch hire hired signed signature model vintage birth warranty`)
 	// ends are those that say the same unless they are of a period, as in week_start, or a moment, as in started_at.
-	ends      = strings.Fields(`start starts begin begins beginning commencement end ends ending finish completion`)
+	ends      = strings.Fields(`start starts begin begins beginning commencement end ends ending finish completion from since until`)
 	ofPeriods = strings.Fields(`period week month quarter fiscal reporting report interval window bucket`)
 	moments   = strings.Fields(`at time timestamp datetime ts`)
 	// noStart are days that stand for none.

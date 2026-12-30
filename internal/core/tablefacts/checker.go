@@ -422,7 +422,7 @@ func (l looked) fact(at time.Time) fact {
 func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before fact, seen bool) (looked, error) {
 	l := looked{table: t.AssetID}
 	columns, floor := t.columns, t.floor
-	t.numbers = numbers(columns, t.facts)
+	t.numbers = numbers(columns, t.facts, t.about)
 	l.counted.Schema = fingerprint(columns)
 	same := seen && before.counted.Schema == l.counted.Schema && c.now().Sub(before.at) < maxAge
 	if same && before.counted.Settled {
@@ -528,7 +528,7 @@ func (c *Checker) look(ctx context.Context, run *sourceRun, t candidate, before 
 	}
 	// chosen are the columns to compare beside some that are listed, by how many values they have in the first rows
 	chosen := func(besides []asset.SchemaColumn, cal calendar, where string) ([]asset.SchemaColumn, error) {
-		looked := slices.DeleteFunc(unlisted(columns, besides, t.facts), func(c asset.SchemaColumn) bool {
+		looked := slices.DeleteFunc(unlisted(columns, besides, t.facts, t.about), func(c asset.SchemaColumn) bool {
 			return slices.Contains(l.counted.Skip, c.Name) || !mayCount(c)
 		})
 		if t.Plugin == "bigquery" {

@@ -362,7 +362,7 @@ func TestTheSpansOfAPageOfTables(t *testing.T) {
 func TestDaysInTheLifeOfAThingAreNoPeriod(t *testing.T) {
 	t.Parallel()
 	for c, want := range map[string]bool{
-		"due_date date": false, "planned_on date": false, "start_date date": false, "end_date date": false, "start_year integer": false, "construction_year integer": false, "model_year integer": false, "scheduled_at timestamp": false,
+		"due_date date": false, "valid_from date": false, "effective_date date": false, "applies_from date": false, "applicable_since date": false, "from_date date": false, "period_from date": true, "valid_year integer": false, "planned_on date": false, "start_date date": false, "end_date date": false, "start_year integer": false, "construction_year integer": false, "model_year integer": false, "scheduled_at timestamp": false,
 		"started_at timestamp": true, "start_time timestamp": true, "week_start date": true, "period_end date": true, "reporting_period_start date": true, "sold_on date": true, "report_year integer": true,
 	} {
 		name, kind, _ := strings.Cut(c, " ")

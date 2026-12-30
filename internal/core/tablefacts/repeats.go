@@ -90,18 +90,55 @@ func repeatID(column string, value Value, with *Value) string {
 
 var (
 	numberType = regexp.MustCompile(`(?i)^(?:nullable\()?(?:u?(?:tiny|small|medium|big|huge)?int(?:eger)?(?:\d{1,3})?|number|(?:big)?numeric|(?:big)?decimal\d*|dec|double(?: precision)?|float\d*|real)\b[^\[\]]*$`)
-	// notSummed are the last words of a number that identifies, places or ranks something, and neverSummed those that anywhere in a name make it a share or an average.
+	// notSummed are the last words of a number that identifies, places or ranks something, and neverSummed those that anywhere in a name make it a rate, a share, an average or a price, whose sum nobody asks for.
 	notSummed   = strings.Fields(`id ids code codes cd no nr num number key zip zipcode postcode postal phone fax year yr month day week weekday quarter hour minute second date time period yearmonth footnote footnotes note notes seq sequence row line order rank ranking position version revision level grade lat latitude lon lng long longitude x y index idx flag status type age isbn ean sku fips naics sic iso`)
-	neverSummed = strings.Fields(`pct percent percentage perc rate ratio avg average mean median min max footnote price share probability score`)
+	neverSummed = strings.Fields(`pct percent percentage percentages perc rate rates ratio ratios avg average averages mean median min max footnote price prices share probability proportion score index indices indexes density`)
+	// saysRate is a description that gives a rate by its unit or by what it is a part of, such as "Exports as a share of output", "Yield (t/ha)" or "Deaths per 1,000 births". Tonnes per country are a sum.
+	saysRate = regexp.MustCompile(`(?i)(?:^|\bin |\()\s*(?:%|‰|per ?cent|percentage points?|pct|basis points?|\p{L}+ ?/ ?\p{L}+)(?:\W|$)|unit:?\s*(?:%|‰|per ?cent|pct|\p{L}+/\p{L}+)|(?:%|per ?cent) of\b|\bas (?:an? )?(?:share|percentage|proportion|ratio|rate|index|average)\b|\bper (?:\d|capita|cent\b|unit|head|person|inhabitant|hundred|thousand|million|hectare|ha\b|acre|tonne|ton\b|kg|kilo|lit(?:re|er)|km|mile|m2|square|hour|minute|second|[km]wh)`)
+	// headOf ends where a description stops naming what it is of and says more: "Amount of tax at the reduced rate" is an amount.
+	headOf = regexp.MustCompile(`(?i)[.,;:(]|\b(?:of|in|per|by|for|at|with|without|from|to|excluding|including|and|before|after)\b`)
 )
 
+// isRate reports whether a column holds rates, shares, averages or prices, by its name, or by the unit or the kind of figure that its descriptions give.
+func isRate(name string, descriptions ...string) bool {
+	rate := func(words []string) bool {
+		return slices.ContainsFunc(words, func(w string) bool {
+			// unitprice is one, while corporate only ends like one
+			return slices.ContainsFunc(neverSummed, func(n string) bool { return w == n || len(n) >= len("price") && strings.HasSuffix(w, n) })
+		})
+	}
+	if words := sensitivity.Words(name); rate(words) || slices.Index(words, "per") > 0 {
+		return true
+	}
+	return slices.ContainsFunc(descriptions, func(d string) bool {
+		head := strings.TrimSpace(d)
+		if at := headOf.FindStringIndex(head); at != nil {
+			head = head[:at[0]]
+		}
+		return saysRate.MatchString(d) || rate(sensitivity.Words(head))
+	})
+}
+
+// rated is isRate with what the source and people say of a column of the table.
+func (t *table) rated(c asset.SchemaColumn) bool {
+	said := []string{c.Comment}
+	if t != nil && t.Asset != nil {
+		for _, m := range t.Marked {
+			if strings.EqualFold(m.Name, c.Name) {
+				said = append(said, m.Description)
+			}
+		}
+	}
+	return isRate(c.Name, said...)
+}
+
 // numbers are the columns of a table that can be summed, but for its keys and what points elsewhere.
-func numbers(columns []asset.SchemaColumn, t Table) []asset.SchemaColumn {
-	out := summable(columns, t)
+func numbers(columns []asset.SchemaColumn, t Table, about *table) []asset.SchemaColumn {
+	out := summable(columns, t, about)
 	return out[:min(len(out), maxNumbers)]
 }
 
-func summable(columns []asset.SchemaColumn, t Table) []asset.SchemaColumn {
+func summable(columns []asset.SchemaColumn, t Table, about *table) []asset.SchemaColumn {
 	keys := map[string]bool{}
 	for _, c := range t.Key {
 		keys[strings.ToLower(c)] = true
@@ -117,7 +154,7 @@ func summable(columns []asset.SchemaColumn, t Table) []asset.SchemaColumn {
 		if len(words) == 0 || keys[strings.ToLower(c.Name)] || !numberType.MatchString(c.Type) || words[0] == "is" || words[0] == "has" || slices.Contains(notSummed, words[len(words)-1]) {
 			continue
 		}
-		if slices.ContainsFunc(words, func(w string) bool { return slices.Contains(neverSummed, w) }) {
+		if about.rated(c) {
 			continue
 		}
 		if _, period := periodRank(c); period {
@@ -158,16 +195,16 @@ func mayCompare(c asset.SchemaColumn) bool {
 	})
 }
 
-// unlisted are the columns besides some whose values may be kinds by what they hold and not by what they are called. A number that is summed is none, nor is a key by itself.
-func unlisted(columns, besides []asset.SchemaColumn, t Table) []asset.SchemaColumn {
-	sums := summable(columns, t)
+// unlisted are the columns besides some whose values may be kinds by what they hold and not by what they are called. A number that is summed is none, nor is a rate, nor is a key by itself.
+func unlisted(columns, besides []asset.SchemaColumn, t Table, about *table) []asset.SchemaColumn {
+	sums := summable(columns, t, about)
 	in := func(list []asset.SchemaColumn, c asset.SchemaColumn) bool {
 		return slices.ContainsFunc(list, func(o asset.SchemaColumn) bool { return o.Name == c.Name })
 	}
 	var out []asset.SchemaColumn
 	for _, c := range columns {
 		alone := len(t.Key) == 1 && strings.EqualFold(t.Key[0], c.Name)
-		if len(out) < maxLooked && !alone && mayCompare(c) && !in(besides, c) && !in(sums, c) {
+		if len(out) < maxLooked && !alone && mayCompare(c) && !in(besides, c) && !in(sums, c) && (!numberType.MatchString(c.Type) || !about.rated(c)) {
 			out = append(out, c)
 		}
 	}
@@ -763,6 +800,15 @@ func repeatsOf(f fact, about *table, columns []asset.SchemaColumn, may func(asse
 		}
 		if len(told) < len(values) || slices.ContainsFunc(values, func(v Value) bool { return v.Rows < floor }) || !stands(r.Period) || slices.ContainsFunc(r.Same, func(a Agreement) bool { return !stands(a.Column) }) || slices.ContainsFunc(r.Differs, func(c string) bool { return !stands(c) }) {
 			return nil, false
+		}
+		// Somebody may have said what a figure is since it was added up
+		rated := func(column string) bool {
+			return slices.ContainsFunc(columns, func(c asset.SchemaColumn) bool { return c.Name == column && about.rated(c) })
+		}
+		r.Same = slices.DeleteFunc(slices.Clone(r.Same), func(a Agreement) bool { return rated(a.Column) })
+		r.Differs = slices.DeleteFunc(slices.Clone(r.Differs), rated)
+		if len(r.Same) == 0 {
+			continue
 		}
 		r.CheckedAt, r.Source, r.Statement = f.at, f.source, f.statement
 		out = append(out, r)
