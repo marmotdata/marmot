@@ -33387,7 +33387,10 @@ const docTemplate = `{
                         "oom_killed",
                         "rollout_stuck",
                         "job_failed",
-                        "node_unhealthy"
+                        "node_unhealthy",
+                        "unschedulable",
+                        "config_error",
+                        "not_starting"
                     ]
                 },
                 "ended_at": {

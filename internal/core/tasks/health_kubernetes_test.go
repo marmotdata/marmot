@@ -252,3 +252,35 @@ func TestHealthOfAClusterThatIsStoppedOrDeleted(t *testing.T) {
 		t.Errorf("a deleted pipeline says nothing: %+v", r)
 	}
 }
+
+// A thing whose reason changes is still the same thing said, since when it began.
+func TestHealthOfAReasonThatChangesHasNotEnded(t *testing.T) {
+	h, c := newClusterHarness(t, nil, "list_unhealthy")
+	h.workload(t, "api", "Deployment", "", "payments", "api", nil)
+	h.brought(t, "api")
+	say := func(condition, reason, message string) {
+		c.says = `{"unhealthy": [{"kind": "deployment", "namespace": "payments", "name": "api", "condition": "` + condition + `", "reason": "` + reason + `", "message": "` + message + `"}], "total": 1}`
+		h.poll(t)
+	}
+	var first time.Time
+	for _, tc := range []struct{ code, reason, message, told string }{
+		{health.CodeUnschedulable, "Unschedulable", "0/1 nodes are available: 1 Insufficient memory.", "0/1 nodes are available: 1 Insufficient memory."},
+		{health.CodeUnschedulable, "Unschedulable", "0/2 nodes are available: 2 Insufficient memory.", "0/2 nodes are available: 2 Insufficient memory."},
+		{health.CodeUnschedulable, "Unschedulable", "", "Unschedulable"},
+	} {
+		say(tc.code, tc.reason, tc.message)
+		if first.IsZero() {
+			first = h.clock
+		}
+		r := h.report(t, operator, health.Ask{Ended: true})
+		if r.State != health.StateWrong || r.Total != 1 || r.Statements[0].Code != tc.code || r.Statements[0].Quote != tc.told || r.Statements[0].EndedAt != nil || !r.Statements[0].Since.Equal(first) {
+			t.Errorf("%q is one thing said since the first read: %+v", tc.told, r.Statements)
+		}
+	}
+	for _, code := range []string{health.CodeConfigError, health.CodeNotStarting} {
+		say(code, "Waiting", "")
+		if r := h.report(t, viewsAssets, health.Ask{AssetID: "api"}); r.State != health.StateWrong || r.Total != 1 || r.Statements[0].Code != code {
+			t.Errorf("Marmot knows the word %s: %+v", code, r.Statements)
+		}
+	}
+}

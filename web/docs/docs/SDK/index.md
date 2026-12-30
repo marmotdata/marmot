@@ -586,7 +586,7 @@ await client.assets.removeTag(assetId, "pii");
 
 ### See what is wrong now
 
-If a Grafana pipeline has the tool that lists alerts switched on, Marmot knows which alerts are firing and which assets they name. If a Kubernetes pipeline has **List what is unhealthy** switched on, Marmot knows which workloads are crash looping, can't pull an image, ran out of memory, have a stuck rollout or a failed job. The generated Python API reads this for one asset or, without `asset_id`, for all of them:
+If a Grafana pipeline has the tool that lists alerts switched on, Marmot knows which alerts are firing and which assets they name. If a Kubernetes pipeline has **List what is unhealthy** switched on, Marmot knows which workloads are crash looping, can't pull an image, ran out of memory, find no node, lack a config map, secret or volume, have a stuck rollout or a failed job. The generated Python API reads this for one asset or, without `asset_id`, for all of them:
 
 ```python
 from marmot import AssetsApi, AuthenticatedApiClient

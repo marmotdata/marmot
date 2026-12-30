@@ -22,7 +22,7 @@ type HealthStatement struct {
 	AssetID string `json:"asset_id,omitempty"`
 
 	// code
-	// Enum: ["alert_firing","crash_looping","image_pull_failing","oom_killed","rollout_stuck","job_failed","node_unhealthy"]
+	// Enum: ["alert_firing","crash_looping","image_pull_failing","oom_killed","rollout_stuck","job_failed","node_unhealthy","unschedulable","config_error","not_starting"]
 	Code string `json:"code,omitempty"`
 
 	// EndedAt is the first read in which it was no longer reported, which isn't to say that all is well: the source may have silenced it.
@@ -87,7 +87,7 @@ var healthStatementTypeCodePropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["alert_firing","crash_looping","image_pull_failing","oom_killed","rollout_stuck","job_failed","node_unhealthy"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["alert_firing","crash_looping","image_pull_failing","oom_killed","rollout_stuck","job_failed","node_unhealthy","unschedulable","config_error","not_starting"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -117,6 +117,15 @@ const (
 
 	// HealthStatementCodeNodeUnhealthy captures enum value "node_unhealthy"
 	HealthStatementCodeNodeUnhealthy string = "node_unhealthy"
+
+	// HealthStatementCodeUnschedulable captures enum value "unschedulable"
+	HealthStatementCodeUnschedulable string = "unschedulable"
+
+	// HealthStatementCodeConfigError captures enum value "config_error"
+	HealthStatementCodeConfigError string = "config_error"
+
+	// HealthStatementCodeNotStarting captures enum value "not_starting"
+	HealthStatementCodeNotStarting string = "not_starting"
 )
 
 // prop value enum

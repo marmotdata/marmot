@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -30,6 +32,12 @@ const (
 	maxUnhealthyScan = 50_000
 	// backOffReset is how long a container has to run before the kubelet forgets that it kept stopping. The time is the kubelet's own.
 	backOffReset = 10 * time.Minute
+	// schedulerRetry is how long the scheduler leaves a pod it found no node for before it tries again whatever happened. The time is the scheduler's own.
+	schedulerRetry = 5 * time.Minute
+	// mountWait is how long the kubelet waits for a pod's volumes before it says that it failed. The time is the kubelet's own.
+	mountWait = 2*time.Minute + 3*time.Second
+	// maxUnhealthyMessage is a little more than Marmot shows of it.
+	maxUnhealthyMessage = 100
 )
 
 // What list_unhealthy says of an object. Each is what Kubernetes itself says now.
@@ -40,13 +48,16 @@ const (
 	unhealthyRolloutStuck = "rollout_stuck"
 	unhealthyJobFailed    = "job_failed"
 	unhealthyNode         = "node_unhealthy"
+	unhealthyNoNode       = "unschedulable"
+	unhealthyConfig       = "config_error"
+	unhealthyNotStarting  = "not_starting"
 )
 
 var unhealthySpec = pluginsdk.ToolSpec{
 	Name:        toolListUnhealthy,
 	Version:     1,
 	Title:       "List what is unhealthy",
-	Description: "Lists what Kubernetes says is wrong now, across the cluster or in one namespace: workloads that are crash looping, can't pull an image, were killed for using too much memory and are down, or whose rollout missed its deadline, failed jobs, and nodes that are not ready or under pressure. A rollout under way isn't listed. While it is switched on, Marmot also reads it about once a minute to tell which assets have something wrong. not_read names what the account may not list, such as nodes. truncated means that there is more.",
+	Description: "Lists what Kubernetes says is wrong now, across the cluster or in one namespace: workloads that are crash looping, can't pull an image, were killed for using too much memory and are down, or whose rollout missed its deadline, pods that no node has room for or that wait for a missing config map, secret or volume, failed jobs, and nodes that are not ready or under pressure. A rollout under way isn't listed. While it is switched on, Marmot also reads it about once a minute to tell which assets have something wrong. not_read names what the account may not list, such as nodes. truncated means that there is more.",
 	Targets:     []pluginsdk.TargetKind{kindCluster, kindNamespace},
 	Params: []pluginsdk.ToolParam{
 		{Name: "namespace", Description: "Namespace to list. Defaults to every namespace the tools may read, and nodes", Type: pluginsdk.ParamString, MaxLength: 63, Pattern: dns1123Label},
@@ -62,6 +73,8 @@ type unhealthyItem struct {
 	Name      string `json:"name"`
 	Condition string `json:"condition"`
 	Reason    string `json:"reason,omitempty"`
+	// Message is what Kubernetes adds to the reason, of one of the pods.
+	Message string `json:"message,omitempty"`
 	// Since is only there where Kubernetes gives a time.
 	Since *time.Time `json:"since,omitempty"`
 	// Pods is how many pods of a workload have it.
@@ -139,6 +152,13 @@ func (e *ToolEngine) listUnhealthy(ctx context.Context, req pluginsdk.ToolReques
 	}
 
 	data, err := json.Marshal(out)
+	if err == nil && len(data) > pluginsdk.MaxReadOutputBytes {
+		// What is wrong matters more than what is said of it
+		for i := range out.Unhealthy {
+			out.Unhealthy[i].Message = ""
+		}
+		data, err = json.Marshal(out)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("encoding the read: %w", err)
 	}
@@ -194,7 +214,7 @@ func (r *unhealthyRead) workloads(ctx context.Context, scopes []string) error {
 			return l.Items, l.Continue, nil
 		}, func(d *appsv1.Deployment) error {
 			if in(d.Namespace) {
-				r.deployments[d.Namespace+"/"+d.Name] = &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: d.Namespace, Name: d.Name, Labels: d.Labels}, Spec: appsv1.DeploymentSpec{Selector: d.Spec.Selector}, Status: d.Status}
+				r.deployments[d.Namespace+"/"+d.Name] = &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: d.Namespace, Name: d.Name, Labels: d.Labels}, Spec: appsv1.DeploymentSpec{Selector: d.Spec.Selector, ProgressDeadlineSeconds: d.Spec.ProgressDeadlineSeconds}, Status: d.Status}
 			}
 			return nil
 		})
@@ -349,15 +369,30 @@ func (r *unhealthyRead) pod(ctx context.Context, p *corev1.Pod) error {
 		return nil
 	}
 	wrong := containersWrong(p, r.e.now())
-	if len(wrong) == 0 {
+	noNode := podSays(p, corev1.PodScheduled)
+	if noNode != nil && noNode.Reason != corev1.PodReasonUnschedulable {
+		noNode = nil
+	}
+	if len(wrong) == 0 && noNode == nil {
 		return nil
 	}
 	on, ok, err := r.workloadOf(ctx, p, ref)
 	if err != nil || !ok {
 		return err
 	}
+	if noNode != nil {
+		var d *appsv1.Deployment
+		if on.Kind == "deployment" {
+			d = r.deployments[on.Namespace+"/"+on.Name]
+		}
+		if outwaited(d, r.e.now().Sub(noNode.LastTransitionTime.Time)) {
+			// What follows is whether another pod could be put out for it
+			message, _, _ := strings.Cut(noNode.Message, " preemption:")
+			wrong = append(wrong, containerWrong{condition: unhealthyNoNode, reason: noNode.Reason, message: message, since: noNode.LastTransitionTime})
+		}
+	}
 	for _, w := range wrong {
-		on.Condition, on.Reason, on.Pods = w.condition, w.reason, 1
+		on.Condition, on.Reason, on.Message, on.Pods = w.condition, w.reason, capText(stripControl(w.message), maxUnhealthyMessage), 1
 		if on.Kind == "pod" {
 			on.Pods = 0
 		}
@@ -425,9 +460,52 @@ func (r *unhealthyRead) admits(ctx context.Context, on unhealthyItem) (bool, err
 	return r.admitted[key], nil
 }
 
+// podSays is a condition of a pod that is false, or nothing.
+func podSays(p *corev1.Pod, t corev1.PodConditionType) *corev1.PodCondition {
+	for i, c := range p.Status.Conditions {
+		if c.Type == t && c.Status == corev1.ConditionFalse {
+			return &p.Status.Conditions[i]
+		}
+	}
+	return nil
+}
+
+// outwaited is that a pod without a node is no part of an ordinary start any more, where a node may still be on its way or an old pod about to leave: its deployment says that the rollout is stuck, or that it isn't available though no rollout is under way, or the pod has waited longer than the deployment gives a rollout. What has no such deadline goes by the scheduler's own.
+func outwaited(d *appsv1.Deployment, waited time.Duration) bool {
+	patience := schedulerRetry
+	if d != nil {
+		if s := d.Spec.ProgressDeadlineSeconds; s != nil && *s != math.MaxInt32 {
+			patience = time.Duration(*s) * time.Second
+		}
+		rolledOut, unavailable := false, false
+		for _, c := range d.Status.Conditions {
+			switch {
+			case c.Type == appsv1.DeploymentProgressing && c.Status == corev1.ConditionFalse:
+				return true
+			case c.Type == appsv1.DeploymentProgressing:
+				rolledOut = c.Reason == "NewReplicaSetAvailable"
+			case c.Type == appsv1.DeploymentAvailable:
+				unavailable = c.Status == corev1.ConditionFalse
+			}
+		}
+		if rolledOut && unavailable {
+			return true
+		}
+	}
+	return waited >= patience
+}
+
+// configMessages are the parts of a kubelet's message that say what a container's settings lack. They hold names only, and any other message is left out, as it may repeat what a setting holds.
+var configMessages = regexp.MustCompile(`^(secret|configmap) "[a-z0-9.-]+" not found$|^couldn't find key [-._a-zA-Z0-9]+ in (Secret|ConfigMap) [a-z0-9.-]+/[a-z0-9.-]+$|^container has runAsNonRoot and image will run as root`)
+
+// catchingUp is a kubelet that has just started and doesn't know yet what the container's settings hold.
+func catchingUp(message string) bool {
+	return strings.HasPrefix(message, "failed to sync ") || strings.Contains(message, "have not yet been read at least once")
+}
+
 type containerWrong struct {
-	condition, reason string
-	since             metav1.Time
+	condition, reason, message string
+	since                      metav1.Time
 }
 
 // containersWrong is what Kubernetes says is wrong with a pod's containers now, each condition once.
@@ -438,14 +516,22 @@ func containersWrong(p *corev1.Pod, now time.Time) []containerWrong {
 			out = append(out, w)
 		}
 	}
+	// Without a sandbox no container can start, and the kubelet makes none before every volume is there
+	sandbox := podSays(p, corev1.PodReadyToStartContainers)
 	for i, cs := range slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses) {
 		// Done, rather than about to start again
 		if t := cs.State.Terminated; t != nil && t.ExitCode == 0 && (i < len(p.Status.InitContainerStatuses) || p.Spec.RestartPolicy != corev1.RestartPolicyAlways) {
 			continue
 		}
-		waiting := ""
+		waiting, message := "", ""
 		if cs.State.Waiting != nil {
-			waiting = cs.State.Waiting.Reason
+			waiting, message = cs.State.Waiting.Reason, cs.State.Waiting.Message
+		}
+		if slices.Contains(configErrorReasons, waiting) && !catchingUp(message) {
+			add(containerWrong{condition: unhealthyConfig, reason: waiting, message: configMessages.FindString(message)})
+		}
+		if sandbox != nil && (waiting == "ContainerCreating" || waiting == "PodInitializing") && now.Sub(sandbox.LastTransitionTime.Time) >= mountWait {
+			add(containerWrong{condition: unhealthyNotStarting, reason: waiting, since: sandbox.LastTransitionTime})
 		}
 		if slices.Contains(imagePullReasons, waiting) {
 			add(containerWrong{condition: unhealthyImagePull, reason: waiting})

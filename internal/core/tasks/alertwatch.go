@@ -455,7 +455,7 @@ func (s *Service) tellHealth(ctx context.Context, r *dueRead, now time.Time) err
 			continue
 		}
 		seen[fp] = true
-		read.Conditions = append(read.Conditions, health.Condition{Fingerprint: fp, Kind: c.Kind, Namespace: c.Namespace, Name: c.Name, Code: c.Condition, Reason: c.Reason, Since: c.Since})
+		read.Conditions = append(read.Conditions, health.Condition{Fingerprint: fp, Kind: c.Kind, Namespace: c.Namespace, Name: c.Name, Code: c.Condition, Reason: c.Reason, Message: c.Message, Since: c.Since})
 	}
 	return s.health.Record(ctx, read)
 }
@@ -514,6 +514,7 @@ type unhealthyThings struct {
 		Name      string `json:"name"`
 		Condition string `json:"condition"`
 		Reason    string `json:"reason"`
+		Message   string `json:"message"`
 		Since     string `json:"since"`
 	} `json:"unhealthy"`
 	Total     int      `json:"total"`

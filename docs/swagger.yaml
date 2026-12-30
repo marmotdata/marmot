@@ -4561,6 +4561,9 @@ definitions:
         - rollout_stuck
         - job_failed
         - node_unhealthy
+        - unschedulable
+        - config_error
+        - not_starting
         type: string
       ended_at:
         description: 'EndedAt is the first read in which it was no longer reported,

@@ -54,6 +54,9 @@ func (r Read) said() []what {
 			continue
 		}
 		w := what{fingerprint: c.Fingerprint, code: c.Code, name: c.Kind + " " + c.Name, quote: c.Reason, since: c.Since}
+		if c.Message != "" {
+			w.quote = c.Message
+		}
 		if c.Namespace != "" {
 			w.name = c.Kind + " " + c.Namespace + "/" + c.Name
 		}

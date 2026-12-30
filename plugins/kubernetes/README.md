@@ -134,10 +134,13 @@ An MRN joins namespace and name with a hyphen, so two workloads of one kind such
 | `image_pull_failing` | An image can't be pulled |
 | `oom_killed` | A container was killed for using too much memory and is down |
 | `rollout_stuck` | A deployment missed its progress deadline. A rollout under way isn't listed |
+| `unschedulable` | No node can take a pod. In a rollout it is listed once the deployment missed its progress deadline, and at once when a deployment whose rollout was done is unavailable. Other pods are listed after 5 minutes, when the scheduler tries again by itself |
+| `config_error` | A container can't be made, for example because a config map, a secret or a key in one is missing |
+| `not_starting` | A pod's containers can't start because its volumes or its network aren't there, for longer than the 2 minutes the kubelet waits for volumes. A missing secret or config map that is mounted as a volume shows up here. Needs Kubernetes 1.29 or later |
 | `job_failed` | A job failed, or the last job of a cron job to finish did |
 | `node_unhealthy` | A node isn't ready, is under pressure or has no network |
 
-It gives a start time only where Kubernetes does, which it doesn't for `crash_looping` and `image_pull_failing`. On a cluster with more than 400 problems, or 50,000 objects of one kind, it says that the list is cut short, and Marmot then takes nothing for over.
+It gives a start time only where Kubernetes does, which it doesn't for `crash_looping`, `image_pull_failing` and `config_error`. `message` holds what the scheduler says, or the name of what is missing. It never holds the value of a setting. On a cluster with more than 400 problems, or 50,000 objects of one kind, it says that the list is cut short, and Marmot then takes nothing for over.
 
 ## Tools and triggers
 

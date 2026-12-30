@@ -34,9 +34,12 @@ const (
 	CodeRolloutStuck     = "rollout_stuck"
 	CodeJobFailed        = "job_failed"
 	CodeNodeUnhealthy    = "node_unhealthy"
+	CodeUnschedulable    = "unschedulable"
+	CodeConfigError      = "config_error"
+	CodeNotStarting      = "not_starting"
 )
 
-var conditionCodes = []string{CodeCrashLooping, CodeImagePullFailing, CodeOOMKilled, CodeRolloutStuck, CodeJobFailed, CodeNodeUnhealthy}
+var conditionCodes = []string{CodeCrashLooping, CodeImagePullFailing, CodeOOMKilled, CodeRolloutStuck, CodeJobFailed, CodeNodeUnhealthy, CodeUnschedulable, CodeConfigError, CodeNotStarting}
 
 // Nodes is what a source names in Read.NotRead when it may not list a cluster's nodes.
 const Nodes = "nodes"
@@ -69,7 +72,7 @@ type Statement struct {
 	// AssetID is the asset it is about. Absent when the source's labels name nothing in the catalog, or more than one thing.
 	AssetID string `json:"asset_id,omitempty"`
 	State   string `json:"state" enums:"wrong,not_known,ended"`
-	Code    string `json:"code" enums:"alert_firing,crash_looping,image_pull_failing,oom_killed,rollout_stuck,job_failed,node_unhealthy"`
+	Code    string `json:"code" enums:"alert_firing,crash_looping,image_pull_failing,oom_killed,rollout_stuck,job_failed,node_unhealthy,unschedulable,config_error,not_starting"`
 	Way     string `json:"way" enums:"watched"`
 	// Provider is the system that says so and Source the pipeline it is connected with, which takes the permission to view pipelines.
 	Provider string `json:"provider"`
@@ -136,6 +139,8 @@ type Condition struct {
 	Kind, Namespace, Name string
 	// Code is one of conditionCodes.
 	Code, Reason string
+	// Message is what Kubernetes adds to Reason, or empty.
+	Message string
 	// Since is empty where Kubernetes gives no time.
 	Since string
 }

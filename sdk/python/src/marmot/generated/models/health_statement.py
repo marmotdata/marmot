@@ -90,10 +90,13 @@ class HealthStatement(BaseModel):
                 "rollout_stuck",
                 "job_failed",
                 "node_unhealthy",
+                "unschedulable",
+                "config_error",
+                "not_starting",
             ]
         ):
             raise ValueError(
-                "must be one of enum values ('alert_firing', 'crash_looping', 'image_pull_failing', 'oom_killed', 'rollout_stuck', 'job_failed', 'node_unhealthy')"
+                "must be one of enum values ('alert_firing', 'crash_looping', 'image_pull_failing', 'oom_killed', 'rollout_stuck', 'job_failed', 'node_unhealthy', 'unschedulable', 'config_error', 'not_starting')"
             )
         return value
 

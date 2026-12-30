@@ -306,3 +306,110 @@ func TestUnhealthyReadsManyNamedNamespacesInTime(t *testing.T) {
 	_, err = e.Execute(ctx, request(toolListUnhealthy, nil))
 	require.NoError(t, err)
 }
+
+// waiting is a pod that Kubernetes says something of beside its containers.
+func waiting(p *corev1.Pod, t corev1.PodConditionType, reason, message string, since time.Duration) *corev1.Pod {
+	p.Status.Phase = corev1.PodPending
+	p.Status.Conditions = []corev1.PodCondition{{Type: t, Status: corev1.ConditionFalse, Reason: reason, Message: message, LastTransitionTime: ago(since)}}
+	return p
+}
+
+// rolling is a deployment that says how its rollout goes and whether it is available.
+func rolling(progressing corev1.ConditionStatus, reason string, available corev1.ConditionStatus) *appsv1.Deployment {
+	d := deployment("payments", "api", 1)
+	d.Status.Conditions = []appsv1.DeploymentCondition{{Type: appsv1.DeploymentProgressing, Status: progressing, Reason: reason}, {Type: appsv1.DeploymentAvailable, Status: available}}
+	return d
+}
+
+func TestUnhealthyPodsWithoutANode(t *testing.T) {
+	const full = "0/1 nodes are available: 1 Insufficient memory."
+	noNode := func(reason string, since time.Duration) *corev1.Pod {
+		return waiting(madePod("api", corev1.ContainerStatus{}), corev1.PodScheduled, reason, full+" preemption: 0/1 nodes are available", since)
+	}
+	of := func(kind string, since time.Duration) *corev1.Pod {
+		p := noNode("Unschedulable", since)
+		p.OwnerReferences = []metav1.OwnerReference{{Kind: kind, Name: "db", Controller: ptr.To(true)}}
+		return p
+	}
+	underWay, patient, endless := rolling(corev1.ConditionTrue, "ReplicaSetUpdated", corev1.ConditionFalse), rolling(corev1.ConditionTrue, "ReplicaSetUpdated", corev1.ConditionFalse), rolling(corev1.ConditionTrue, "ReplicaSetUpdated", corev1.ConditionFalse)
+	underWay.Spec.ProgressDeadlineSeconds, patient.Spec.ProgressDeadlineSeconds, endless.Spec.ProgressDeadlineSeconds = ptr.To[int32](600), ptr.To[int32](3600), ptr.To[int32](2147483647)
+	down, spare := rolling(corev1.ConditionTrue, "NewReplicaSetAvailable", corev1.ConditionFalse), rolling(corev1.ConditionTrue, "NewReplicaSetAvailable", corev1.ConditionTrue)
+	for name, tc := range map[string]struct {
+		of   *appsv1.Deployment
+		pod  *corev1.Pod
+		want []string
+	}{
+		"in a rollout under way":                      {underWay, noNode("Unschedulable", 9*time.Minute), nil},
+		"in a rollout for longer than its deadline":   {underWay, noNode("Unschedulable", 10*time.Minute), []string{"deployment/payments/api unschedulable Unschedulable 10m0s"}},
+		"in a rollout that may take an hour":          {patient, noNode("Unschedulable", 10*time.Minute), nil},
+		"in a rollout without a deadline":             {endless, noNode("Unschedulable", 5*time.Minute), []string{"deployment/payments/api unschedulable Unschedulable 5m0s"}},
+		"after the rollout was done, and it is down":  {down, noNode("Unschedulable", time.Second), []string{"deployment/payments/api unschedulable Unschedulable 1s"}},
+		"after the rollout was done, and it still is": {spare, noNode("Unschedulable", time.Second), nil},
+		"in a rollout that is stuck": {rolling(corev1.ConditionFalse, "ProgressDeadlineExceeded", corev1.ConditionFalse), noNode("Unschedulable", time.Minute),
+			[]string{"deployment/payments/api rollout_stuck ProgressDeadlineExceeded -", "deployment/payments/api unschedulable Unschedulable 1m0s"}},
+		"of a stateful set that just began": {down, of("StatefulSet", 4*time.Minute), nil},
+		"of a stateful set":                 {down, of("StatefulSet", 5*time.Minute), []string{"statefulset/payments/db unschedulable Unschedulable 5m0s"}},
+		"kept back by somebody":             {down, noNode("SchedulingGated", time.Hour), nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := unhealthyOf(t, newCluster(t, tc.of.DeepCopy(), tc.pod), ToolsConfig{}, nil)
+			assert.ElementsMatch(t, tc.want, said(got))
+			for _, i := range got.Unhealthy {
+				if i.Condition == unhealthyNoNode {
+					assert.Equal(t, full, i.Message)
+				}
+			}
+		})
+	}
+}
+
+func TestUnhealthyPodsThatWaitForSomethingMissing(t *testing.T) {
+	config := func(reason, message string) *corev1.Pod {
+		s := waitingFor(reason)
+		s.Waiting.Message = message
+		return madePod("api", corev1.ContainerStatus{State: s})
+	}
+	for name, tc := range map[string]struct {
+		pod           *corev1.Pod
+		want, message string
+	}{
+		"a secret":                       {config("CreateContainerConfigError", `secret "db-login" not found`), "config_error CreateContainerConfigError -", `secret "db-login" not found`},
+		"a config map":                   {config("CreateContainerConfigError", `configmap "api.settings" not found`), "config_error CreateContainerConfigError -", `configmap "api.settings" not found`},
+		"a key":                          {config("CreateContainerConfigError", "couldn't find key PASS_WORD in Secret payments/db-login"), "config_error CreateContainerConfigError -", "couldn't find key PASS_WORD in Secret payments/db-login"},
+		"a user":                         {config("CreateContainerConfigError", `container has runAsNonRoot and image will run as root (pod: "api_payments(1)", container: app)`), "config_error CreateContainerConfigError -", "container has runAsNonRoot and image will run as root"},
+		"a message with what it holds":   {config("CreateContainerError", `failed to create: exec: "serve --password=hunter2": not found`), "config_error CreateContainerError -", ""},
+		"a name with something after it": {config("CreateContainerConfigError", `secret "db-login" not found: hunter2`), "config_error CreateContainerConfigError -", ""},
+		"a kubelet that began just now":  {config("CreateContainerConfigError", "services have not yet been read at least once, cannot construct envvars"), "", ""},
+		"a volume":                       {waiting(config("ContainerCreating", ""), corev1.PodReadyToStartContainers, "", "", 3*time.Minute), "not_starting ContainerCreating 3m0s", ""},
+		"a volume, with an init":         {waiting(config("PodInitializing", ""), corev1.PodReadyToStartContainers, "", "", 3*time.Minute), "not_starting PodInitializing 3m0s", ""},
+		"a volume, for a moment":         {waiting(config("ContainerCreating", ""), corev1.PodReadyToStartContainers, "", "", 2*time.Minute), "", ""},
+		"an image that takes its time":   {config("ContainerCreating", ""), "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := unhealthyOf(t, newCluster(t, rolling(corev1.ConditionTrue, "ReplicaSetUpdated", corev1.ConditionFalse), tc.pod), ToolsConfig{}, nil)
+			if tc.want == "" {
+				assert.Empty(t, said(got))
+				return
+			}
+			assert.Equal(t, []string{"deployment/payments/api " + tc.want}, said(got))
+			assert.Equal(t, tc.message, got.Unhealthy[0].Message)
+		})
+	}
+}
+
+func TestUnhealthyLeavesTheMessagesOutBeforeWhatIsWrong(t *testing.T) {
+	c := newCluster(t)
+	c.PrependReactor("list", "pods", func(clienttesting.Action) (bool, runtime.Object, error) {
+		l := &corev1.PodList{}
+		for i := range maxUnhealthy {
+			p := waiting(madePod("api", corev1.ContainerStatus{}), corev1.PodScheduled, "Unschedulable", strings.Repeat("<", 200), time.Hour)
+			p.Name, p.OwnerReferences = fmt.Sprintf("%s-%03d", strings.Repeat("n", 249), i), nil
+			l.Items = append(l.Items, *p)
+		}
+		return true, l, nil
+	})
+	got := unhealthyOf(t, c, ToolsConfig{}, map[string]any{"limit": int64(maxUnhealthy)})
+	assert.Len(t, got.Unhealthy, maxUnhealthy)
+	assert.False(t, got.Truncated)
+	assert.Empty(t, got.Unhealthy[0].Message)
+}
