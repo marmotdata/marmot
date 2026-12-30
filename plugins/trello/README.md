@@ -2,6 +2,8 @@ The Trello plugin catalogues the structure of your Trello account: each workspac
 
 Discovery asks Trello for structure only and never reads a card, a comment, an attachment, a checklist or an email address. Private boards are left out, and closed boards are skipped unless you include them. Something limited later leaves the catalog with the next run. What people wrote on it in Marmot is put away and comes back with it. Board members appear by display name only, and only when you opt in. The card preview is off until you turn it on. When it is on, it shows the name, list, labels, due date and custom field values of ten open cards, and never a card's description or members. A board made private since the last run has no preview.
 
+A workspace is open to its members alone, however few they are, so search and models read the descriptions of workspaces and their boards only when `workspaces` names the workspace. Those of a public board, or one open to the whole enterprise, are always read.
+
 ## Before you start
 
 Trello issues an API key per Power-Up. Create a Power-Up in the [Power-Up admin portal](https://trello.com/power-ups/admin) under a workspace you administer, then open its **API key** tab and generate a key. On the same page, follow the link to generate a token, and approve it as the Trello user whose boards you want to catalog. The token reads what its user can see, so use an account that is a member of every board you want in Marmot.

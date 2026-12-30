@@ -121,6 +121,7 @@ func TestDiscover(t *testing.T) {
 		"board_id": bInc, "closed": false, "workspace": "Data Platform", "workspace_id": wsData, "permission_level": "org",
 		"url":   "https://trello.com/b/AbCd1234/pipeline-incidents",
 		"lists": []string{"Triage", "Open", "Resolved"}, "labels": []string{"Bug", "Urgent"},
+		"text_closed_reason": "A workspace is open to its members alone. The texts of the workspaces that the pipeline names under Workspaces are read.",
 	}, inc.Metadata)
 	assert.Equal(t, []map[string]any{
 		{"column_name": "Priority", "data_type": "list", "is_nullable": true, "field_id": cfPrio, "options": []any{"High", "Low"}, "show_on_card_front": true},

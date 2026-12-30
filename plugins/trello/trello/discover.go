@@ -17,8 +17,12 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. What only some may see, or nothing is known of, is left out before, so every text that is sent gets it.
-const openStatistic = "marmot.text.open"
+const (
+	// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. A private board is left out before. A workspace is open to its members alone, however few they are, so what the whole of one may see gets it only when the pipeline names workspaces.
+	openStatistic = "marmot.text.open"
+	// closedReason is the metadata field that says why a text isn't marked.
+	closedReason = "text_closed_reason"
+)
 
 const (
 	// maxDescriptionBytes caps a description kept on an asset; a longer or multi-line one also goes to documentation whole.
@@ -334,7 +338,7 @@ func newBuilder(config *Config, workspaces []workspace) *builder {
 		setIf(md, "url", w.URL)
 		mrn := b.workspaceMRN(w.ID)
 		if b.add(workspaceType, name, mrn, describe(w.Desc), w.URL, md) {
-			b.document(mrn, w.Desc)
+			b.document(mrn, w.Desc, md, false)
 		}
 	}
 	return b
@@ -396,7 +400,7 @@ func (b *builder) board(bd *board) error {
 			return fmt.Errorf("attaching the custom fields of Trello board %s: %w", bd.ID, err)
 		}
 	}
-	b.document(mrn, bd.Desc)
+	b.document(mrn, bd.Desc, md, bd.Prefs != nil && slices.Contains([]string{"enterprise", "public"}, bd.Prefs.PermissionLevel))
 	if inWorkspace {
 		b.result.Lineage = append(b.result.Lineage, pluginsdk.LineageEdge{Source: b.workspaceMRN(bd.IDOrganization), Target: mrn, Type: containsEdge})
 	}
@@ -514,8 +518,8 @@ func (b *builder) add(assetType, name, mrn, description, link string, metadata m
 	return true
 }
 
-// document keeps a description whole as documentation when the one-line description cannot hold it.
-func (b *builder) document(mrn, text string) {
+// document keeps a description whole as documentation when the one-line description cannot hold it. wider says that more than the workspace may see it.
+func (b *builder) document(mrn, text string, metadata map[string]any, wider bool) {
 	text = strings.TrimSpace(stripControl(text))
 	if text == "" || text == describe(text) {
 		return
@@ -523,6 +527,10 @@ func (b *builder) document(mrn, text string) {
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{
 		MRN: mrn, Content: capText(text, maxDocBytes), Source: provider,
 	})
+	if !wider && len(b.config.Workspaces) == 0 {
+		metadata[closedReason] = "A workspace is open to its members alone. The texts of the workspaces that the pipeline names under Workspaces are read."
+		return
+	}
 	b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 }
 

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// marked returns the assets whose texts the run says everybody around them may read, and checks that they are the ones it sends a text of.
+// marked returns the assets whose texts the run says everybody around them may read, and checks that every other text it sends says why it isn't one.
 func marked(t *testing.T, result *pluginsdk.DiscoveryResult) []string {
 	t.Helper()
 	marks, texts := []string{}, []string{}
@@ -18,15 +18,21 @@ func marked(t *testing.T, result *pluginsdk.DiscoveryResult) []string {
 			marks = append(marks, s.AssetMRN)
 		}
 	}
-	for _, d := range result.Documentation {
-		texts = append(texts, d.MRN)
+	closed := map[string]bool{}
+	for _, a := range result.Assets {
+		closed[*a.MRN] = a.Metadata["text_closed_reason"] != nil
 	}
-	require.ElementsMatch(t, texts, marks)
+	for _, d := range result.Documentation {
+		if !closed[d.MRN] {
+			texts = append(texts, d.MRN)
+		}
+	}
+	require.ElementsMatch(t, texts, marks, "a text is marked, or its asset says why not")
 	return marks
 }
 
 func TestOnlyATextThatEverybodyAroundItMayReadIsMarked(t *testing.T) {
-	run := func(f *fake) []string { return marked(t, discover(t, f, nil)) }
+	run := func(f *fake) []string { return marked(t, discover(t, f, map[string]any{"workspaces": []any{wsData}})) }
 	limited := "mrn://asset/board/trello/" + bInc
 	f := newFake(t)
 	assert.Contains(t, run(f), limited)
@@ -35,4 +41,14 @@ func TestOnlyATextThatEverybodyAroundItMayReadIsMarked(t *testing.T) {
 		f.boards[0]["prefs"] = limit
 		assert.NotContains(t, run(f), limited, name)
 	}
+}
+
+// A login belongs to workspaces of a few people too, and only the members of a workspace see what the whole of it may.
+func TestATextIsMarkedOnlyInAWorkspaceThatThePipelineNames(t *testing.T) {
+	f := newFake(t)
+	f.workspaces[0]["desc"] = "Pipelines.\nDatasets."
+	assert.Empty(t, marked(t, discover(t, f, nil)))
+	assert.ElementsMatch(t, []string{mrnDataWS, mrnInc}, marked(t, discover(t, f, map[string]any{"workspaces": []any{wsData}})))
+	f.boards[0]["prefs"] = map[string]any{"permissionLevel": "public"}
+	assert.Equal(t, []string{mrnInc}, marked(t, discover(t, f, nil)), "everybody may see a public board")
 }

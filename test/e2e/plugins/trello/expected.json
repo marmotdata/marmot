@@ -63,6 +63,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "A workspace is open to its members alone. The texts of the workspaces that the pipeline names under Workspaces are read.",
         "board_id": "6e2e00000000000000000001",
         "closed": false,
         "workspace": "Data Platform",
