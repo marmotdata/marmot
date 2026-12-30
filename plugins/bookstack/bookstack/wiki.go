@@ -172,7 +172,7 @@ func (w *wiki) readContents(ctx context.Context) error {
 		}
 		for _, id := range pageIDs {
 			if len(w.pages) >= w.config.MaxPages {
-				w.unread(fmt.Sprintf("The run stopped at %d pages, the pipeline's max_pages. Raise it to read the rest.", w.config.MaxPages))
+				w.unread(fmt.Sprintf("The run stopped at %d pages, the pipeline's max_pages. Raise it to read the rest.", w.config.MaxPages), chapterType, pageType)
 				return nil
 			}
 			var p page
@@ -185,16 +185,39 @@ func (w *wiki) readContents(ctx context.Context) error {
 			w.pages = append(w.pages, &p)
 		}
 	}
-	// BookStack leaves out what the token's user may not see without saying so.
-	if len(w.books) > 0 && !slices.ContainsFunc(w.books, func(b *book) bool { return len(b.Contents) > 0 }) {
-		w.unread("BookStack listed books but nothing in any of them. The token's user may have lost the right to view chapters and pages.")
-	}
+	w.nameHidden()
 	return nil
 }
 
-// unread names the chapters and pages the run did not send as not read.
-func (w *wiki) unread(reason string) {
-	w.notRead = []pluginsdk.NotRead{{Type: chapterType, Reason: reason}, {Type: pageType, Reason: reason}}
+// nameHidden names the kinds of thing of which nothing came though what holds them did. BookStack leaves out what the token's user may not see without saying so, and its roles set shelves, books, chapters and pages apart.
+func (w *wiki) nameHidden() {
+	const right = " The token's user may have lost the right to view them."
+	if len(w.books) == 0 {
+		if len(w.shelves) > 0 {
+			w.unread("BookStack listed shelves but no book."+right, bookType, chapterType, pageType)
+		}
+		return
+	}
+	hasContents, hasPages := false, false
+	for _, b := range w.books {
+		for _, item := range b.Contents {
+			hasContents = true
+			hasPages = hasPages || item.Type == "page" || len(item.Pages) > 0
+		}
+	}
+	switch {
+	case !hasContents:
+		w.unread("BookStack listed books but no chapter or page."+right, chapterType, pageType)
+	case !hasPages:
+		w.unread("BookStack listed chapters but no page."+right, pageType)
+	}
+}
+
+// unread names the assets of these types that the run did not send as not read.
+func (w *wiki) unread(reason string, types ...string) {
+	for _, t := range types {
+		w.notRead = append(w.notRead, pluginsdk.NotRead{Type: t, Reason: reason})
+	}
 }
 
 func (w *wiki) mrn(assetType string, id int64) string {

@@ -52,11 +52,13 @@ type fake struct {
 	noSystem  bool
 	// hideContents answers as for a user who may see books but nothing in them.
 	hideContents bool
-	pages        []*fakePage
-	deleted      []int64
-	created      []map[string]any
-	updates      []map[string]any
-	nextID       int64
+	// hideBooks answers as for a user who may see shelves but no book.
+	hideBooks bool
+	pages     []*fakePage
+	deleted   []int64
+	created   []map[string]any
+	updates   []map[string]any
+	nextID    int64
 }
 
 var (
@@ -244,6 +246,9 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && p == "/api/books":
 		data := []any{}
 		for _, b := range fakeBooks {
+			if f.hideBooks {
+				break
+			}
 			if s := q.Get("filter[slug]"); s != "" && s != b["slug"] {
 				continue
 			}
