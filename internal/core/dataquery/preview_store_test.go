@@ -84,9 +84,23 @@ func TestSourceTablesFollowTheOnlyDatabase(t *testing.T) {
 	add("a-orders", "shop", "orders")
 	assert.Equal(t, []string{"orders"}, listed())
 	add("a-invoices", "billing", "invoices")
-	assert.Empty(t, listed(), "with tables in two databases, queries stay in postgres, which holds none")
+	assert.Equal(t, []string{"invoices", "orders"}, listed(), "a query runs in the database its tables are in, so those of both can be read")
 	add("a-jobs", "postgres", "jobs")
-	assert.Equal(t, []string{"jobs"}, listed())
+	add("a-orders2", "postgres", "orders")
+	tables, err := svc.ListSourceTables(ctx, nil, "shop", "orders", 0)
+	require.NoError(t, err)
+	require.Len(t, tables, 2)
+	assert.Equal(t, []string{"postgres", "shop"}, []string{tables[0].Database, tables[1].Database}, "the one a name alone reads goes first")
+	assert.True(t, tables[0].Bare && !tables[1].Bare)
+	assert.Equal(t, "SELECT *\nFROM shop.public.orders\nLIMIT 10", tables[1].SampleStatement)
+	_, err = db.Exec(ctx, `DELETE FROM assets WHERE id = 'a-orders2'`)
+	require.NoError(t, err)
+
+	closed := NewService(NewPostgresRepository(db), sources, nil, nil, nil, nil, Options{Sight: closedTo{"a-invoices": true}})
+	tables, err = closed.ListSourceTables(ctx, fakePrincipal{admin: true}, "shop", "", 0)
+	require.NoError(t, err)
+	require.Len(t, tables, 2)
+	assert.Equal(t, []string{"jobs", "orders"}, []string{tables[0].Name, tables[1].Name}, "a table that may not be viewed is not listed")
 
 	sources.sources["shop"].CheckTables = true
 	checked, _, err := svc.(Checks).TablesToCheck(ctx, "shop") //nolint:forcetypeassert // the test is of this
@@ -111,6 +125,7 @@ func TestSourceTablesFollowTheOnlyDatabase(t *testing.T) {
 	assert.ElementsMatch(t, []string{"billing", "postgres", "shop"}, []string{checked[0].Database, checked[1].Database, checked[2].Database}, "a database with many tables keeps no other waiting")
 
 	sources.sources["shop"].Config["query_database"] = "shop"
+	assert.Equal(t, []string{"orders"}, listed(), "settings that name a database mean that one alone")
 	checked, _, err = svc.(Checks).TablesToCheck(ctx, "shop") //nolint:forcetypeassert // the test is of this
 	require.NoError(t, err)
 	require.Len(t, checked, 1, "the settings say which")

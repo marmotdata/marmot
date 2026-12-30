@@ -67,6 +67,7 @@ class TestQueryResult(unittest.TestCase):
                             ],
                         type = '', )
                     ],
+                database = '',
                 query_id = '',
                 referenced_mrns = [
                     ''

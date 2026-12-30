@@ -160,6 +160,13 @@ func TestRenderQueryResultSingleValueAndLink(t *testing.T) {
 	assert.NotContains(t, many, "**a**", "only a single value is given on its own")
 }
 
+func TestRenderQueryResultSaysWhichDatabaseItRanIn(t *testing.T) {
+	result := &dataquery.QueryResult{Columns: []dataquery.QueryColumn{{Name: "id"}}, Rows: [][]any{{1}}, RowCount: 1}
+	assert.NotContains(t, renderQueryResult(result, "", nil), "Ran in", "a source with one database needs no word on it")
+	result.Database, result.Elsewhere = "shop", "orders is also in billing. To read one there, write its database too, as in billing.public.orders."
+	assert.Contains(t, renderQueryResult(result, "", nil), "\nRan in the database shop. orders is also in billing. To read one there, write its database too, as in billing.public.orders.\n")
+}
+
 // The assistant's query checks read these lines, so their words are the same there.
 func TestRenderQueryResultTellsNullFromEmptyText(t *testing.T) {
 	columns := func(names ...string) []dataquery.QueryColumn {

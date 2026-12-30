@@ -368,6 +368,9 @@ func (g *governed) Query(ctx context.Context, source, statement string, maxRows 
 	notes, from := g.tableNotes(ctx, id, statement, res, *read.From)
 	read.From = &from
 	g.recordRead(read)
+	if res.Database != "" {
+		notes = append(notes, strings.TrimSpace("Ran in the database "+res.Database+". "+res.Elsewhere))
+	}
 	out := &agent.QueryData{From: from, QueryID: res.QueryID, Rows: res.Rows, Truncated: res.Truncated, Notes: notes}
 	for _, c := range res.Columns {
 		out.Columns = append(out.Columns, agent.QueryColumn{Name: c.Name, Type: c.Type})

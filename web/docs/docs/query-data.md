@@ -93,7 +93,7 @@ The query appears under **History** with its row count. If a result says **The r
 | `The system behind pipeline "…" did not accept the account it signs in with` | An administrator corrects the username, password or key in the pipeline's settings. Whoever manages pipelines sees the source's own error instead |
 | `Marmot could not connect to the source` | An administrator checks that the source is up and the address in the pipeline's settings. Whoever manages pipelines sees the source's own error instead |
 | The source isn't listed | Querying is off for its pipeline. [Turn it on](#turn-on-querying-for-a-source) |
-| `relation "…" does not exist` | The table isn't in the database the source queries. When a PostgreSQL server holds tables in more than one database, set **Query Database** on the pipeline to the one to query |
+| `relation "…" does not exist` | The catalog doesn't know the table, so Marmot can't tell which database it's in. Run the pipeline again, or write the database too, as in `billing.public.orders` |
 
 ## Next steps
 

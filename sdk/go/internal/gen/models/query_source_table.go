@@ -25,6 +25,9 @@ type QuerySourceTable struct {
 	// Bare is set for the table a query reads when it gives this name without a schema or database, where the source's settings tell. Of several tables with one name, at most one has it.
 	Bare bool `json:"bare,omitempty"`
 
+	// Database is the one it is in, where the source has tables in several and a query reaches one.
+	Database string `json:"database,omitempty"`
+
 	// description
 	Description string `json:"description,omitempty"`
 

@@ -37,6 +37,10 @@ class QuerySourceTable(BaseModel):
         default=None,
         description="Bare is set for the table a query reads when it gives this name without a schema or database, where the source's settings tell. Of several tables with one name, at most one has it.",
     )
+    database: StrictStr | None = Field(
+        default=None,
+        description="Database is the one it is in, where the source has tables in several and a query reaches one.",
+    )
     description: StrictStr | None = None
     var_in: StrictStr | None = Field(
         default=None,
@@ -62,6 +66,7 @@ class QuerySourceTable(BaseModel):
         "alike",
         "asset_id",
         "bare",
+        "database",
         "description",
         "in",
         "mrn",
@@ -131,6 +136,7 @@ class QuerySourceTable(BaseModel):
                 "alike": obj.get("alike"),
                 "asset_id": obj.get("asset_id"),
                 "bare": obj.get("bare"),
+                "database": obj.get("database"),
                 "description": obj.get("description"),
                 "in": obj.get("in"),
                 "mrn": obj.get("mrn"),

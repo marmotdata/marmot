@@ -195,6 +195,8 @@ type Repository interface {
 	// PartitionsOf lists the partitions of those of some tables that are partitioned, by asset ID.
 	PartitionsOf(ctx context.Context, assetIDs []string) (map[string][]Partition, error)
 	SourceDatabases(ctx context.Context, sourceID, sourceLabel string) ([]string, error)
+	// TablesNamed gives a source's tables and views of some names, by where they are.
+	TablesNamed(ctx context.Context, sourceID, sourceLabel string, names []string) ([]PlacedTable, error)
 	SourceActivity(ctx context.Context, sources []*Source) error
 	SourcesWithTables(ctx context.Context, ids []string, assets func(idExpr string, next int) (string, []any)) ([]string, error)
 	QueryableSourcesForAsset(ctx context.Context, assetID string) ([]string, error)

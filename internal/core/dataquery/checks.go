@@ -176,7 +176,7 @@ func (s *service) TablesToCheck(ctx context.Context, sourceName string) ([]Check
 		if dialect.schema != "" && singleName.MatchString(from) {
 			from = dialect.schema + "." + from
 		}
-		table := CheckTable{AssetID: t.AssetID, MRN: t.MRN, From: from, RowCount: t.RowCount, Queries: t.Queries, Plugin: source.PluginID, Database: t.database}
+		table := CheckTable{AssetID: t.AssetID, MRN: t.MRN, From: from, RowCount: t.RowCount, Queries: t.Queries, Plugin: source.PluginID, Database: t.Database}
 		for _, p := range partitions[t.AssetID] {
 			table.Partitions = append(table.Partitions, *p.Asset.MRN)
 		}
@@ -194,10 +194,10 @@ func (s *service) checkedTables(ctx context.Context, source *Source) ([]SourceTa
 	var databases []string
 	of := map[string][]SourceTable{}
 	for _, t := range tables {
-		if _, there := of[t.database]; !there {
-			databases = append(databases, t.database)
+		if _, there := of[t.Database]; !there {
+			databases = append(databases, t.Database)
 		}
-		of[t.database] = append(of[t.database], t)
+		of[t.Database] = append(of[t.Database], t)
 	}
 	if len(databases) < 2 {
 		return tables, nil

@@ -223,6 +223,11 @@
 						{clientLabel(query.client)}
 					</mm-description>
 					<mm-description term={m.dataquery_query_col_source()}>{query.source_name}</mm-description>
+					{#if query.decision_detail?.database}
+						<mm-description term={m.dataquery_query_col_database()}>
+							{query.decision_detail.database}
+						</mm-description>
+					{/if}
 					<mm-description term={m.dataquery_detail_started()}>
 						{formatDateTime(query.started_at)}
 					</mm-description>

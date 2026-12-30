@@ -125,10 +125,11 @@ func TestDatabaseChoice(t *testing.T) {
 }
 
 func TestQueryDatabaseWarning(t *testing.T) {
-	assert.Equal(t, "Tables were found in several databases: billing, shop. Queries run in postgres unless you set Query Database.",
-		QueryDatabaseWarning("postgresql", map[string]any{}, []string{"shop", "billing"}))
-	assert.Empty(t, QueryDatabaseWarning("postgresql", map[string]any{}, []string{"shop", "rdsadmin"}), "one database needs no choice")
-	assert.Empty(t, QueryDatabaseWarning("postgresql", map[string]any{"query_database": "shop"}, []string{"shop", "billing"}))
+	assert.Equal(t, "Tables were found in several databases: billing, shop. Queries run in dev unless you set Query Database.",
+		QueryDatabaseWarning("risingwave", map[string]any{}, []string{"shop", "billing"}))
+	assert.Empty(t, QueryDatabaseWarning("risingwave", map[string]any{}, []string{"shop", "rdsadmin"}), "one database needs no choice")
+	assert.Empty(t, QueryDatabaseWarning("risingwave", map[string]any{"query_database": "shop"}, []string{"shop", "billing"}))
+	assert.Empty(t, QueryDatabaseWarning("postgresql", map[string]any{}, []string{"shop", "billing"}), "a query runs in the database its tables are in")
 	assert.Empty(t, QueryDatabaseWarning("timescale", map[string]any{"database": "shop"}, []string{"shop", "billing"}))
 	assert.Empty(t, QueryDatabaseWarning("clickhouse", map[string]any{}, []string{"shop", "billing"}), "ClickHouse queries reach every database")
 }

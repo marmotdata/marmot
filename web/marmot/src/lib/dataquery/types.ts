@@ -35,6 +35,8 @@ export interface QuerySourceTable {
 	name: string;
 	type: string;
 	schema?: string;
+	// Which database it is in, for a source that has tables in several
+	database?: string;
 	description?: string;
 	tags?: string[];
 	queries: number;
@@ -87,6 +89,8 @@ export interface QueryDecisionDetail {
 	needed?: string;
 	resources?: string[];
 	roles?: string[];
+	// Which database it ran in, for a source that has tables in several
+	database?: string;
 }
 
 // What refused a query, what would allow it and who the caller was acting as, sent with a 403 from /query/run
@@ -202,6 +206,8 @@ export interface QueryResult {
 	truncated: boolean;
 	referenced_mrns: string[];
 	context: QueryAssetContext[];
+	// Which database it ran in, for a source that has tables in several
+	database?: string;
 }
 
 export type QueryStatsInterval = 'hour' | 'day';

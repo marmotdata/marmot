@@ -106,7 +106,7 @@ func (s *service) TableScans(ctx context.Context, sourceName string) (map[string
 	// Each database counts for itself
 	of := map[string][]SourceTable{}
 	for _, t := range tables {
-		of[t.database] = append(of[t.database], t)
+		of[t.Database] = append(of[t.Database], t)
 	}
 	if len(of) > maxDatabases {
 		return nil, fmt.Errorf("%w: it has tables in too many databases", ErrCheckFailed)

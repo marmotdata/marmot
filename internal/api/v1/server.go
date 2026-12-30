@@ -832,6 +832,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 				PipelineIdentity:     queryPipelineIdentity(workloadIssuer),
 				Connections:          githubConnections,
 				Replaced:             replaced,
+				Sight:                assetSight,
 			},
 		)
 	}

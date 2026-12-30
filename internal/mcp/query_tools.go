@@ -380,6 +380,13 @@ func renderQueryResult(result *dataquery.QueryResult, openURL string, facts map[
 		}
 	}
 
+	if result.Database != "" {
+		fmt.Fprintf(&b, "\nRan in the database %s.", oneLine(result.Database))
+		if result.Elsewhere != "" {
+			b.WriteString(" " + oneLine(result.Elsewhere))
+		}
+		b.WriteString("\n")
+	}
 	if openURL != "" {
 		fmt.Fprintf(&b, "\n[Open in Query](%s)\n", openURL)
 	}

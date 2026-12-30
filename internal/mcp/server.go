@@ -305,7 +305,7 @@ const listQueryableSourcesDescription = `List the data sources you may run SQL a
 
 const queryDataDescription = `Read the data itself as well as its metadata: run one read-only SQL statement against a source through Marmot. The query runs as you, is checked table by table against what you may query and is recorded in Marmot's query log.
 
-Give source (a name from list_queryable_sources), statement (one read-only statement in the source's own dialect; for Trino, qualify tables as catalog.schema.table) and optionally max_rows. Find the right tables with search first. If you may not query any one table, the whole query is refused with the reason; don't rewrite it to get around that. Prefer LIMIT on exploratory queries.`
+Give source (a name from list_queryable_sources), statement (one read-only statement in the source's own dialect; for Trino, qualify tables as catalog.schema.table; for PostgreSQL, TimescaleDB and CockroachDB, as database.schema.table, all in one database) and optionally max_rows. Find the right tables with search first. If you may not query any one table, the whole query is refused with the reason; don't rewrite it to get around that. Prefer LIMIT on exploratory queries.`
 
 func (s *Server) registerTools(server *mcpsdk.Server, tc *ToolContext, canWrite, canQuery bool) {
 	fetchText := fetchDescription

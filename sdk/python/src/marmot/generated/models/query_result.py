@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -31,6 +31,10 @@ class QueryResult(BaseModel):
 
     columns: list[QueryColumn] | None = None
     context: list[QueryAssetContext] | None = None
+    database: StrictStr | None = Field(
+        default=None,
+        description="Database is the one the statement ran in, for a source with tables in several and settings that name none.",
+    )
     query_id: StrictStr | None = None
     referenced_mrns: list[StrictStr] | None = None
     row_count: StrictInt | None = None
@@ -39,6 +43,7 @@ class QueryResult(BaseModel):
     __properties: ClassVar[list[str]] = [
         "columns",
         "context",
+        "database",
         "query_id",
         "referenced_mrns",
         "row_count",
@@ -114,6 +119,7 @@ class QueryResult(BaseModel):
                 "context": [QueryAssetContext.from_dict(_item) for _item in obj["context"]]
                 if obj.get("context") is not None
                 else None,
+                "database": obj.get("database"),
                 "query_id": obj.get("query_id"),
                 "referenced_mrns": obj.get("referenced_mrns"),
                 "row_count": obj.get("row_count"),

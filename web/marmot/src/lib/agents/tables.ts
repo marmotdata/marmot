@@ -1,4 +1,5 @@
 import { listQuerySourceTables, listQuerySources } from '#lib/dataquery/api.ts';
+import { qualifiedName } from '#lib/dataquery/format.ts';
 
 // The tables a person queries most, for agents written around their own data. Read through the same governed listing the Query page uses, so only tables the person may query are ever offered.
 
@@ -30,7 +31,8 @@ export async function popularTables(): Promise<AgentTable[]> {
 						.map((t) => ({
 							source: source.name,
 							provider: source.plugin_id,
-							name: t.name,
+							// Two databases of one source can each have an orders
+							name: t.database ? qualifiedName(t) : t.name,
 							queries: t.queries,
 							rows: t.row_count ?? 0
 						}))

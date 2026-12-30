@@ -35,8 +35,8 @@ type SourceTable struct {
 	RowCount *int64 `json:"row_count,omitempty"`
 	// place is its schema and its name there.
 	place [2]string
-	// database is the one it is in, where a statement has to be run there: the source has tables in several and a query reaches one.
-	database string
+	// Database is the one it is in, where the source has tables in several and a query reaches one.
+	Database string `json:"database,omitempty"`
 	// Bare is set for the table a query reads when it gives this name without a schema or database, where the source's settings tell. Of several tables with one name, at most one has it.
 	Bare bool `json:"bare,omitempty"`
 	// Alike is set when nothing matches the search and this table's name is only spelt like it.
@@ -69,6 +69,8 @@ type SourceTablesFilter struct {
 	ByWorth bool
 	// EveryDatabase lists the tables of all databases of a source whose settings name none, and not only of the one its queries run in.
 	EveryDatabase bool
+	// Queried lists the tables that people's queries reach, with the database in each statement where the source has several.
+	Queried bool
 	// Assets, when set, narrows the list to the tables a restricted principal may query (see Visibility).
 	Assets func(idExpr string, next int) (sql string, args []any)
 }
@@ -95,6 +97,15 @@ type databaseChoice struct {
 	scoped bool
 	// connects is set when the config's database is only the one the plugin connects to first.
 	connects bool
+	// each is set when a query runs in the database its tables are in, for a config that names none.
+	each bool
+	// crosses is set when a statement can name a table as database.table, in the public schema of a database.
+	crosses bool
+}
+
+// eachDatabase reports whether a source's queries run in whichever database their tables are in.
+func (l sourceTableLocator) eachDatabase(config map[string]any) bool {
+	return l.database != nil && l.database.each && l.database.named(config) == ""
 }
 
 // named is the database the config itself settles on, or "".
@@ -125,10 +136,10 @@ func (c databaseChoice) choose(config map[string]any, found []string) string {
 	return c.fallback
 }
 
-// QueryDatabaseWarning says which database a source's queries would run in when its tables are in several and its config does not say which to query, or "" when there is nothing to choose. databases are the ones a connection test found tables in.
+// QueryDatabaseWarning says which database a source's queries would run in when its tables are in several and its config does not say which to query, or "" when there is nothing to choose, as where a query runs in the database its tables are in. databases are the ones a connection test found tables in.
 func QueryDatabaseWarning(pluginID string, config map[string]any, databases []string) string {
 	locator, ok := sourceTableLocators[pluginID]
-	if !ok || locator.database == nil || locator.database.named(config) != "" {
+	if !ok || locator.database == nil || locator.database.each || locator.database.named(config) != "" {
 		return ""
 	}
 	found := userDatabases(databases)
@@ -158,7 +169,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		label:     "PostgreSQL",
 		required:  []string{"schema"},
 		metadata:  queryDatabase("postgres", false),
-		database:  &databaseChoice{fallback: "postgres"},
+		database:  &databaseChoice{fallback: "postgres", each: true},
 		statement: postgresPreview,
 		bare:      postgresPath,
 	},
@@ -168,7 +179,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		label:     "PostgreSQL",
 		required:  []string{"schema"},
 		metadata:  queryDatabase("postgres", true),
-		database:  &databaseChoice{fallback: "postgres", scoped: true},
+		database:  &databaseChoice{fallback: "postgres", scoped: true, each: true},
 		statement: postgresPreview,
 		bare:      postgresPath,
 	},
@@ -178,7 +189,7 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		label:     "CockroachDB",
 		required:  []string{"schema", "table_name"},
 		metadata:  queryDatabase("defaultdb", true),
-		database:  &databaseChoice{fallback: "defaultdb", scoped: true},
+		database:  &databaseChoice{fallback: "defaultdb", scoped: true, each: true, crosses: true},
 		statement: postgresPreview,
 		bare:      postgresPath,
 	},
@@ -821,7 +832,7 @@ func (s *service) ListSourceTables(ctx context.Context, principal auth.Principal
 	if limit <= 0 {
 		limit = 25
 	}
-	tables, err := s.sourceTables(ctx, principal, sourceName, SourceTablesFilter{Search: strings.TrimSpace(search), Limit: min(limit, maxSourceTables)})
+	tables, err := s.sourceTables(ctx, principal, sourceName, SourceTablesFilter{Search: strings.TrimSpace(search), Limit: min(limit, maxSourceTables), Queried: true})
 	if errors.Is(err, ErrSourceNotFound) {
 		return nil, s.explain(ctx, principal, sourceName, err)
 	}
@@ -829,6 +840,19 @@ func (s *service) ListSourceTables(ctx context.Context, principal auth.Principal
 		return nil, err
 	}
 	return s.newFirst(ctx, principal, tables), nil
+}
+
+// viewable leaves out the tables that a principal may not view, but for those they could list before a source's other databases were.
+func (s *service) viewable(ctx context.Context, principal auth.Principal, tables []SourceTable, before func(SourceTable) bool) ([]SourceTable, error) {
+	ids := make([]string, len(tables))
+	for i, t := range tables {
+		ids[i] = t.AssetID
+	}
+	seen, err := s.opts.Sight.Sees(ctx, principal, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading what may be viewed: %w", err)
+	}
+	return slices.DeleteFunc(tables, func(t SourceTable) bool { return !seen[t.AssetID] && !before(t) }), nil
 }
 
 // newFirst says of the tables listed which are replaced, and puts what replaces one before it.
@@ -864,7 +888,7 @@ func (s *service) PreviewAsset(ctx context.Context, principal auth.Principal, as
 		return nil, err
 	}
 	for _, name := range names {
-		tables, err := s.sourceTables(ctx, principal, name, SourceTablesFilter{AssetID: assetID, Limit: 1})
+		tables, err := s.sourceTables(ctx, principal, name, SourceTablesFilter{AssetID: assetID, Limit: 1, Queried: true})
 		if errors.Is(err, ErrSourceNotFound) {
 			continue
 		}
@@ -906,7 +930,7 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 		}
 	}
 	locator, known := sourceTableLocators[source.PluginID]
-	apart := false
+	apart, usual, limit := false, "", filter.Limit
 	if known {
 		filter.SourceLabel = locator.label
 		filter.Required = locator.required
@@ -919,10 +943,14 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 					return nil, err
 				}
 				databases := userDatabases(found)
+				usual = locator.database.choose(source.Config, databases)
+				if filter.Queried {
+					filter.EveryDatabase = locator.database.each
+				}
 				if apart = filter.EveryDatabase && len(databases) > 1; apart {
 					filter.Metadata, filter.Required = nil, append(slices.Clone(filter.Required), "database")
 				} else {
-					filter.Metadata = map[string]string{"database": locator.database.choose(source.Config, databases)}
+					filter.Metadata = map[string]string{"database": usual}
 				}
 			}
 		}
@@ -931,6 +959,26 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 	if known && locator.bare != nil && len(source.Config) > 0 {
 		filter.First = locator.bare(source.Config)
 	}
+	bare := filter.First
+	if apart && filter.Queried {
+		// A name alone means the table in the usual database, where that has one
+		bare = make([]map[string]string, len(filter.First))
+		for i, place := range filter.First {
+			bare[i] = maps.Clone(place)
+			bare[i]["database"] = usual
+		}
+		filter.First = slices.Concat(bare, filter.First)
+	}
+	narrowed := false
+	if apart && filter.Queried && principal != nil {
+		everything, err := s.opts.Sight.SeesEverything(ctx, principal)
+		if err != nil {
+			return nil, fmt.Errorf("reading what may be viewed: %w", err)
+		}
+		if narrowed = !everything; narrowed {
+			filter.Limit = maxTablesRead
+		}
+	}
 
 	tables, meta, err := s.repo.ListSourceTables(ctx, filter)
 	if err != nil {
@@ -938,22 +986,32 @@ func (s *service) sourceTables(ctx context.Context, principal auth.Principal, so
 	}
 	if len(tables) == 0 && filter.Search != "" {
 		// Nothing contains what was asked for, which a letter that is wrong is enough for
-		limit := filter.Limit
 		filter.Alike, filter.Limit = true, alikeRead
 		if tables, meta, err = s.repo.ListSourceTables(ctx, filter); err != nil {
 			return nil, err
 		}
+	}
+	if narrowed {
+		if tables, err = s.viewable(ctx, principal, tables, func(t SourceTable) bool { return metaString(meta[t.MRN], "database") == usual }); err != nil {
+			return nil, err
+		}
+	}
+	if filter.Alike {
 		tables = closest(filter.Search, tables, limit)
 	}
-	markBare(tables, meta, filter.First)
+	tables = tables[:min(len(tables), limit)]
+	markBare(tables, meta, bare)
 	for i := range tables {
 		tables[i].RowCount, tables[i].In = rowCountOf(meta[tables[i].MRN]), locator.in
 		tables[i].place = [2]string{metaString(meta[tables[i].MRN], "schema"), cmp.Or(metaString(meta[tables[i].MRN], "table_name"), tables[i].Name)}
 		if apart {
-			tables[i].database = metaString(meta[tables[i].MRN], "database")
+			tables[i].Database = metaString(meta[tables[i].MRN], "database")
 		}
 		if known {
 			tables[i].SampleStatement = locator.statement(meta[tables[i].MRN], tables[i].Name)
+			if apart && filter.Queried {
+				tables[i].SampleStatement = previewStatement(quoteIdent(tables[i].Database) + "." + quoteIdent(tables[i].place[0]) + "." + quoteIdent(tables[i].place[1]))
+			}
 		} else {
 			tables[i].SampleStatement = previewStatement(quoteIdent(tables[i].Name))
 		}

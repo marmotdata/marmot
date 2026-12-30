@@ -72,6 +72,9 @@ type fakeRunner struct {
 	lastReq  pluginsdk.QueryRequest
 	lastCfg  map[string]any
 	executed bool
+	// plans, when set, plans a statement in the database the config names, and planned counts them.
+	plans   func(database, statement string) (*pluginsdk.QueryPlan, error)
+	planned []string
 	// ranWith is the config of the last statement that was executed.
 	ranWith   map[string]any
 	streamsOK bool
@@ -83,6 +86,11 @@ func (r *fakeRunner) PlanQuery(_ context.Context, _ string, config map[string]an
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.lastReq, r.lastCfg = req, config
+	if r.plans != nil {
+		database := configString(config, "query_database")
+		r.planned = append(r.planned, database)
+		return r.plans(database, req.Statement)
+	}
 	return r.plan, r.planErr
 }
 
@@ -139,6 +147,7 @@ type memRepo struct {
 	lastStats  StatsFilter
 	withTables []string
 	databases  []string
+	placed     []PlacedTable
 	facts      map[string]TableFacts
 	// partitioned answers which tables the partitions read are in
 	partitioned []lineage.PartitionedTable
@@ -215,6 +224,15 @@ func (m *memRepo) PartitionsOf(context.Context, []string) (map[string][]Partitio
 }
 func (m *memRepo) SourceDatabases(context.Context, string, string) ([]string, error) {
 	return m.databases, nil
+}
+func (m *memRepo) TablesNamed(_ context.Context, _, _ string, names []string) ([]PlacedTable, error) {
+	var out []PlacedTable
+	for _, t := range m.placed {
+		if slices.Contains(names, t.Name) {
+			out = append(out, t)
+		}
+	}
+	return out, nil
 }
 func (m *memRepo) SourceActivity(context.Context, []*Source) error                  { return nil }
 func (m *memRepo) EachQuery(context.Context, QueryFilter, func(*Query) error) error { return nil }

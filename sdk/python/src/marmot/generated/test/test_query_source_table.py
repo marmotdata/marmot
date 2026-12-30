@@ -36,6 +36,7 @@ class TestQuerySourceTable(unittest.TestCase):
                 alike = True,
                 asset_id = '',
                 bare = True,
+                database = '',
                 description = '',
                 var_in = '',
                 mrn = '',

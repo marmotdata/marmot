@@ -25,6 +25,9 @@ type QueryResult struct {
 	// context
 	Context []*QueryAssetContext `json:"context"`
 
+	// Database is the one the statement ran in, for a source with tables in several and settings that name none.
+	Database string `json:"database,omitempty"`
+
 	// query ID
 	QueryID string `json:"query_id,omitempty"`
 

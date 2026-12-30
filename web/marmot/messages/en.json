@@ -2597,6 +2597,7 @@
 	"dataquery_query_col_query": "Query",
 	"dataquery_query_col_rows": "Rows",
 	"dataquery_query_col_source": "Source",
+	"dataquery_query_col_database": "Database",
 	"dataquery_query_col_time": "Time",
 	"dataquery_query_col_who": "Who",
 	"dataquery_query_context_hint": "What the catalog said about each table when the query ran.",

@@ -156,6 +156,10 @@ func TestAnAgentIsNotToldAForeignKeyTestThatWasTurnedOff(t *testing.T) {
 	}
 	column, notes := told()
 	assert.Equal(t, "shop.clients.id", column)
+	assert.NotContains(t, notes, "Ran in")
+	a.queries.result.Database, a.queries.result.Elsewhere = "shop", "order_lines is also in billing."
+	_, notes = told()
+	assert.Contains(t, notes, "Ran in the database shop. order_lines is also in billing.")
 	assert.Contains(t, notes, "customer_id points to shop.clients.id.")
 	page, err := a.svc.measured.Page(t.Context(), table, tablefacts.SeesAll(true), false)
 	require.NoError(t, err)

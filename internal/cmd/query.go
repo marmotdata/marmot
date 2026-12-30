@@ -359,10 +359,20 @@ func previewStatement(cmd *cobra.Command, c *marmot.Client, source, table string
 	if err != nil {
 		return "", err
 	}
+	var found []string
 	for _, t := range tables {
 		if strings.EqualFold(t.Name, table) && t.SampleStatement != "" {
-			return t.SampleStatement, nil
+			if t.Bare || t.Database == "" {
+				return t.SampleStatement, nil
+			}
+			found = append(found, t.SampleStatement)
 		}
+	}
+	if len(found) == 1 {
+		return found[0], nil
+	}
+	if len(found) > 1 {
+		return "", fmt.Errorf("%s has several tables called %q. Run the statement for the one you mean:\n%s", source, table, strings.Join(found, "\n"))
 	}
 	return "", withExitCode(ExitNotFound, fmt.Errorf("%s has no catalogued table called %q; list them with: marmot query tables %s", source, table, source))
 }

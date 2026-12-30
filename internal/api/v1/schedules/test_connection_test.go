@@ -159,21 +159,27 @@ func (twoDatabaseSource) Discover(context.Context, plugin.RawPluginConfig) (*plu
 // The test is where a person can still choose which database queries run in, before the first one fails.
 func TestTestConnectionWarnsWhenQueriesHaveSeveralDatabases(t *testing.T) {
 	plugin.GetLoadState().MarkReady()
-	if _, err := plugin.GetRegistry().Get("postgresql"); err != nil {
-		require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: "postgresql", SupportsQuery: true}, twoDatabaseSource{}))
+	for _, id := range []string{"postgresql", "risingwave"} {
+		if _, err := plugin.GetRegistry().Get(id); err != nil {
+			require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{ID: id, SupportsQuery: true}, twoDatabaseSource{}))
+		}
 	}
-	h, _, _ := newTestHandler(t, storedSchedule("postgresql"))
+	h, _, _ := newTestHandler(t, storedSchedule("risingwave"))
 
-	rec, resp := doTestConnection(h, TestConnectionRequest{PluginID: "postgresql", Config: map[string]interface{}{"host": "db"}})
+	rec, resp := doTestConnection(h, TestConnectionRequest{PluginID: "risingwave", Config: map[string]interface{}{"host": "db"}})
 	require.NotNil(t, resp.Result, rec.Body.String())
 	assert.True(t, resp.Result.Succeeded, "a warning does not fail the test")
 	require.Len(t, resp.Result.Warnings, 1)
 	assert.Contains(t, resp.Result.Warnings[0], "billing, shop")
 	assert.Contains(t, resp.Result.Warnings[0], "Query Database")
 
-	_, resp = doTestConnection(h, TestConnectionRequest{PluginID: "postgresql", Config: map[string]interface{}{"host": "db", "query_database": "shop"}})
+	_, resp = doTestConnection(h, TestConnectionRequest{PluginID: "risingwave", Config: map[string]interface{}{"host": "db", "query_database": "shop"}})
 	require.NotNil(t, resp.Result)
 	assert.Empty(t, resp.Result.Warnings)
+
+	_, resp = doTestConnection(h, TestConnectionRequest{PluginID: "postgresql", Config: map[string]interface{}{"host": "db"}})
+	require.NotNil(t, resp.Result)
+	assert.Empty(t, resp.Result.Warnings, "each query runs in the database its tables are in")
 }
 
 // quotingSource puts its whole config in every error, as some drivers do with a connection string.

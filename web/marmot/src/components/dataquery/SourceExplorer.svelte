@@ -90,7 +90,9 @@
 		if (entry.kind === 'source') {
 			const tables = await listQuerySourceTables(entry.source, { limit: TABLE_LIMIT });
 			onTables(entry.source, tables);
-			const schemas = [...new Set(tables.map((t) => t.schema ?? ''))];
+			// With several databases a schema is told by both, as public is in each
+			const schemaOf = (t: QuerySourceTable) => [t.database, t.schema].filter(Boolean).join('.');
+			const schemas = [...new Set(tables.map(schemaOf))];
 			// Schemas only add a level when there is more than one to tell apart
 			children =
 				schemas.length > 1
@@ -98,9 +100,9 @@
 							id: `sc:${entry.source}:${schema}`,
 							label: schema || m.dataquery_explorer_no_schema(),
 							icon: 'schema',
-							secondary: formatNumber(tables.filter((t) => (t.schema ?? '') === schema).length),
+							secondary: formatNumber(tables.filter((t) => schemaOf(t) === schema).length),
 							children: tables
-								.filter((t) => (t.schema ?? '') === schema)
+								.filter((t) => schemaOf(t) === schema)
 								.map((t) => tableNode(entry.source, t)),
 							data: { kind: 'schema', source: entry.source } satisfies Entry
 						}))

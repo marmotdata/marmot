@@ -38815,6 +38815,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/QueryAssetContext"
                     }
                 },
+                "database": {
+                    "description": "Database is the one the statement ran in, for a source with tables in several and settings that name none.",
+                    "type": "string"
+                },
                 "query_id": {
                     "type": "string"
                 },
@@ -38988,6 +38992,10 @@ const docTemplate = `{
                 "bare": {
                     "description": "Bare is set for the table a query reads when it gives this name without a schema or database, where the source's settings tell. Of several tables with one name, at most one has it.",
                     "type": "boolean"
+                },
+                "database": {
+                    "description": "Database is the one it is in, where the source has tables in several and a query reaches one.",
+                    "type": "string"
                 },
                 "description": {
                     "type": "string"

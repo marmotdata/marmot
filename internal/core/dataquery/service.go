@@ -5,6 +5,7 @@
 package dataquery
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/sight"
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
@@ -169,6 +171,8 @@ type Options struct {
 	Connections ConnectionInjector
 	// Replaced says which of some assets are replaced by which table, as far as the principal may know. When nil, tables are listed without that.
 	Replaced func(ctx context.Context, principal auth.Principal, assetIDs []string) (map[string]*asset.Replaced, error)
+	// Sight says which tables somebody may view, so that a query never tells of another when its database is chosen. When nil, whoever holds assets:view views them all.
+	Sight sight.Sight
 }
 
 // ConnectionInjector sets a short-lived credential in an in-memory plugin config in place of its connection. *githubconnect.Injector satisfies it.
@@ -220,6 +224,10 @@ type QueryResult struct {
 	Context        []AssetContext `json:"context,omitempty"`
 	// WholeSource is set when the query needed access to the whole source and ReferencedMRNs does not say so: the statement names, or may name, a table the plan does not, or access was not decided by table and nobody looked.
 	WholeSource bool `json:"-"`
+	// Database is the one the statement ran in, for a source with tables in several and settings that name none.
+	Database string `json:"database,omitempty"`
+	// Elsewhere says that other databases the caller may view have tables of the same names.
+	Elsewhere string `json:"-"`
 } // @name QueryResult
 
 // Service is data querying: queryable sources, policy-checked query execution
@@ -271,6 +279,9 @@ func NewService(repo Repository, sources SourceProvider, assets asset.Service, r
 	authorizer := opts.Authorizer
 	if authorizer == nil {
 		authorizer = permissionAuthorizer{}
+	}
+	if opts.Sight == nil {
+		opts.Sight = sight.ByPermission(nil)
 	}
 	return &service{
 		authorizer: authorizer,
@@ -531,7 +542,17 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 	queryCtx, cancel := context.WithCancelCause(timeoutCtx)
 	defer cancel(nil)
 
-	resources, err := s.planResources(queryCtx, source, runner, input.Origin, req)
+	at, err := s.placeOf(queryCtx, principal, source, input.Statement)
+	if err != nil {
+		return nil, fmt.Errorf("finding the database to query: %w", err)
+	}
+	resources, database, err := s.planIn(queryCtx, runner, at, func() ([]string, error) {
+		return s.planResources(queryCtx, source, runner, input.Origin, req)
+	})
+	if said, ok := asMisplaced(err); ok {
+		s.recordUnplanned(ctx, principal, input, client, source, said)
+		return nil, err
+	}
 	wholeSource := err == nil && !slices.ContainsFunc(resources, isSourceMRN) && (!s.byTable || s.leavesOut(queryCtx, dialectOf(source.PluginID), input.Statement, resources))
 	if err == nil {
 		// Reading the statement stops when the query does, and access is not to be decided on what was not read
@@ -560,6 +581,14 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 	entry := s.newRecord(principal, input, client, source, resources, decision)
 	if !decision.Allowed {
 		return nil, s.refuse(ctx, principal, entry, decision)
+	}
+	if !at.several {
+		database = ""
+	} else if database = cmp.Or(database, databaseOf(resources)); database != "" {
+		if entry.DecisionDetail == nil {
+			entry.DecisionDetail = map[string]any{}
+		}
+		entry.DecisionDetail["database"] = database
 	}
 	if err := s.repo.CreateQuery(ctx, entry); err != nil {
 		return nil, err
@@ -594,6 +623,7 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 	result.QueryID = record.ID
 	result.ReferencedMRNs, result.WholeSource = resources, wholeSource
 	result.Context = assetContext
+	result.Database, result.Elsewhere = database, at.elsewhere
 
 	// The query is over and logged, so nothing that goes wrong from here may take its answer away
 	_ = fault.Try(fault.About{"query_id": record.ID, "source": source.Name}, "Following up a finished query failed", func() error {
