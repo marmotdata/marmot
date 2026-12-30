@@ -145,15 +145,16 @@ func TestWhyNoQueries(t *testing.T) {
 		says     string
 		is       error
 	}{
-		"missing":                {nil, "There is no pipeline", dataquery.ErrSourceNotFound},
-		"off":                    {&runs.Schedule{PluginID: "asks"}, "Queries are switched off", dataquery.ErrSourceNotFound},
-		"cannot":                 {&runs.Schedule{PluginID: "asksnot"}, "The Asks Not plugin", dataquery.ErrQueryUnsupported},
-		"not installed":          {&runs.Schedule{PluginID: "gone", Queryable: true}, "is not installed", dataquery.ErrQueryUnsupported},
-		"off elsewhere":          {&runs.Schedule{PluginID: "asks", ServedByID: &id}, "did not report that it answers queries", dataquery.ErrSourceNotFound},
-		"off, unknown elsewhere": {&runs.Schedule{PluginID: "gone", ServedByID: &id}, "If its plugin supports them", dataquery.ErrSourceNotFound},
-		"cannot, elsewhere":      {&runs.Schedule{PluginID: "asksnot", ServedByID: &id}, "does not answer queries", dataquery.ErrQueryUnsupported},
-		"nothing, elsewhere":     {&runs.Schedule{PluginID: "gone", ServedByID: &id, Queryable: true}, "", nil},
-		"nothing":                {&runs.Schedule{PluginID: "asks", Queryable: true}, "", nil},
+		"missing":                 {nil, "There is no pipeline", dataquery.ErrSourceNotFound},
+		"off":                     {&runs.Schedule{PluginID: "asks"}, "Queries are switched off", dataquery.ErrSourceNotFound},
+		"cannot":                  {&runs.Schedule{PluginID: "asksnot"}, "The Asks Not plugin", dataquery.ErrQueryUnsupported},
+		"not installed":           {&runs.Schedule{PluginID: "gone", Queryable: true}, "is not installed", dataquery.ErrQueryUnsupported},
+		"off elsewhere":           {&runs.Schedule{PluginID: "asks", ServedByID: &id}, "did not report that it answers queries", dataquery.ErrSourceNotFound},
+		"off, unknown elsewhere":  {&runs.Schedule{PluginID: "gone", ServedByID: &id}, "If its plugin supports them", dataquery.ErrSourceNotFound},
+		"cannot, says the runner": {&runs.Schedule{PluginID: "gone", ServedByID: &id, PluginAnswersNone: true}, `The gone plugin of pipeline "x" does not answer queries`, dataquery.ErrQueryUnsupported},
+		"cannot, elsewhere":       {&runs.Schedule{PluginID: "asksnot", ServedByID: &id}, "does not answer queries", dataquery.ErrQueryUnsupported},
+		"nothing, elsewhere":      {&runs.Schedule{PluginID: "gone", ServedByID: &id, Queryable: true}, "", nil},
+		"nothing":                 {&runs.Schedule{PluginID: "asks", Queryable: true}, "", nil},
 	} {
 		w := WhyNoQueries("x", tc.schedule)
 		if tc.is == nil {

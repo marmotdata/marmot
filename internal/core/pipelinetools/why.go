@@ -378,7 +378,7 @@ func WhyNoQueries(name string, schedule *runs.Schedule) *Why {
 		w.Plugin = safetext.Truncate(strings.Join(strings.Fields(entry.Meta.Name), " "), 60)
 	}
 	switch {
-	case err == nil && !entry.Meta.SupportsQuery:
+	case err == nil && !entry.Meta.SupportsQuery, err != nil && schedule.PluginAnswersNone:
 		w.Cause = CauseNoQueries
 	case !schedule.Queryable:
 		w.Cause = CauseQueriesOff

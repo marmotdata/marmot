@@ -25,6 +25,9 @@ type PluginserveServedTools struct {
 	// manifest digest
 	ManifestDigest string `json:"manifest_digest,omitempty"`
 
+	// NoQueries is set by Marmot when the process said that the source's plugin answers no data queries.
+	NoQueries bool `json:"no_queries,omitempty"`
+
 	// policy
 	Policy *PluginservePolicySummary `json:"policy,omitempty"`
 

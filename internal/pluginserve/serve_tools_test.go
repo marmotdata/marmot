@@ -376,6 +376,7 @@ func TestARunnerThatAllowsNoToolsIsToldFromOneThatIsNotThere(t *testing.T) {
 	for name, a := range map[string]*toolServer{
 		"without --allow-tools":  h.serveToolsWith(hub, false, scalePolicy, testToolManifest()),
 		"with a policy for none": h.serveToolsWith(hub, true, "", testToolManifest()),
+		"with no queries either": h.serveToolsWith(hub, true, "", testToolManifest(), func(o *ServeOptions) { o.Sources[0].Queries = new(bool) }),
 	} {
 		_, connected, err := hub.ServedTools(h.ctx, a.source)
 		require.ErrorIs(t, err, ErrNoToolsAllowed, name)

@@ -78,6 +78,8 @@ type Schedule struct {
 	ServedByID   *string `json:"served_by_id,omitempty"`
 	// ServingConnected reports, for a served source, whether its plugin holds a live connection to Marmot now; it is only filled in when schedules are read one at a time or listed.
 	ServingConnected bool `json:"serving_connected"`
+	// PluginAnswersNone is set for a served source whose serving process last said that its plugin answers no queries; it is only filled in when schedules are read one at a time or listed.
+	PluginAnswersNone bool `json:"-"`
 	// Description says what the pipeline catalogs, in the words of whoever set it up.
 	Description *string `json:"description,omitempty"`
 	// OwnerType is "user" or "team" and names, with OwnerID, who is told when a run fails; both are nil for an unowned pipeline.
@@ -375,6 +377,14 @@ const scheduleSelect = `
 		COALESCE(lr.status, cli.status),
 		COALESCE(ac.n, 0),
 		COALESCE(sv.connected, false),
+		COALESCE((
+			SELECT e.served_tools -> s.name ->> 'no_queries' = 'true'
+			FROM plugin_serve_enrolments e
+			WHERE s.served_by_id IS NOT NULL AND s.name = ANY(e.sources)
+			  AND e.principal_type = s.served_by_type AND e.principal_id = s.served_by_id
+			ORDER BY e.created_at DESC
+			LIMIT 1
+		), false),
 		(SELECT COALESCE(NULLIF(cu.name, ''), cu.username, '') FROM users cu WHERE cu.id::text = s.created_by),
 		s.certificate_fingerprint, s.certificate_trusted_by, s.certificate_trusted_at
 	FROM ingestion_schedules s
@@ -450,6 +460,7 @@ func scanSchedule(row pgx.Row) (*Schedule, error) {
 		&schedule.LastRunStatus,
 		&schedule.AssetCount,
 		&schedule.ServingConnected,
+		&schedule.PluginAnswersNone,
 		&createdByName,
 		&trustedFingerprint,
 		&trustedBy,

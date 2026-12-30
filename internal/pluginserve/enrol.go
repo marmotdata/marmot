@@ -121,9 +121,16 @@ func (e *Enroller) enrol(ctx context.Context, principal auth.Principal, credenti
 		if err := checkServedTools(src.Name, src.Tools); err != nil {
 			return nil, err
 		}
-		if src.Tools != nil {
-			served[src.Name] = src.Tools
+		none := src.Queries != nil && !*src.Queries
+		if src.Tools == nil && !none {
+			continue
 		}
+		report := ServedTools{}
+		if src.Tools != nil {
+			report = *src.Tools
+		}
+		report.NoQueries = none
+		served[src.Name] = &report
 	}
 
 	if err := take(ctx, principal, in.Sources); err != nil {

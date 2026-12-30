@@ -43629,6 +43629,10 @@ const docTemplate = `{
                 "manifest_digest": {
                     "type": "string"
                 },
+                "no_queries": {
+                    "description": "NoQueries is set by Marmot when the process said that the source's plugin answers no data queries.",
+                    "type": "boolean"
+                },
                 "policy": {
                     "$ref": "#/definitions/pluginserve.PolicySummary"
                 },

@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -32,12 +32,17 @@ class PluginserveServedTools(BaseModel):
 
     manifest: list[PluginsdkToolSpec] | None = None
     manifest_digest: StrictStr | None = None
+    no_queries: StrictBool | None = Field(
+        default=None,
+        description="NoQueries is set by Marmot when the process said that the source's plugin answers no data queries.",
+    )
     policy: PluginservePolicySummary | None = None
     triggers: list[PluginsdkTriggerSpec] | None = None
     triggers_digest: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
         "manifest",
         "manifest_digest",
+        "no_queries",
         "policy",
         "triggers",
         "triggers_digest",
@@ -112,6 +117,7 @@ class PluginserveServedTools(BaseModel):
                 if obj.get("manifest") is not None
                 else None,
                 "manifest_digest": obj.get("manifest_digest"),
+                "no_queries": obj.get("no_queries"),
                 "policy": PluginservePolicySummary.from_dict(obj["policy"])
                 if obj.get("policy") is not None
                 else None,

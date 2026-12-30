@@ -779,14 +779,15 @@ func TestEnrolListsOnlySourcesThatAnswerQueriesAsQueryable(t *testing.T) {
 		source    EnrolSource
 		queryable bool
 	}{
-		"a plugin that answers queries":                     {EnrolSource{PluginID: "servetest"}, true},
-		"a plugin with actions and no queries":              {EnrolSource{PluginID: "servetest-actions", Tools: actions}, false},
-		"an unknown plugin served for its actions":          {EnrolSource{PluginID: "elsewhere", Tools: actions}, false},
-		"an unknown plugin served without actions":          {EnrolSource{PluginID: "elsewhere"}, true},
-		"an unknown plugin that says it answers queries":    {EnrolSource{PluginID: "elsewhere", Tools: actions, Queries: &yes}, true},
-		"an unknown plugin that says it answers none":       {EnrolSource{PluginID: "elsewhere", Queries: &no}, false},
-		"a known plugin, whatever the process says":         {EnrolSource{PluginID: "servetest-actions", Queries: &yes}, false},
-		"a plugin that answers queries and reports actions": {EnrolSource{PluginID: "servetest", Tools: actions}, true},
+		"a plugin that answers queries":                            {EnrolSource{PluginID: "servetest"}, true},
+		"a plugin with actions and no queries":                     {EnrolSource{PluginID: "servetest-actions", Tools: actions}, false},
+		"an unknown plugin served for its actions":                 {EnrolSource{PluginID: "elsewhere", Tools: actions}, false},
+		"an unknown plugin served without actions":                 {EnrolSource{PluginID: "elsewhere"}, true},
+		"an unknown plugin that says it answers queries":           {EnrolSource{PluginID: "elsewhere", Tools: actions, Queries: &yes}, true},
+		"an unknown plugin that says it answers none":              {EnrolSource{PluginID: "elsewhere", Queries: &no}, false},
+		"an unknown plugin with actions that says it answers none": {EnrolSource{PluginID: "elsewhere", Tools: actions, Queries: &no}, false},
+		"a known plugin, whatever the process says":                {EnrolSource{PluginID: "servetest-actions", Queries: &yes}, false},
+		"a plugin that answers queries and reports actions":        {EnrolSource{PluginID: "servetest", Tools: actions}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := enrolInput(t, nil, newSourceName())
@@ -798,6 +799,7 @@ func TestEnrolListsOnlySourcesThatAnswerQueriesAsQueryable(t *testing.T) {
 			got, err := h.schedules.GetScheduleByName(h.ctx, tc.source.Name)
 			require.NoError(t, err)
 			assert.Equal(t, tc.queryable, got.Queryable)
+			assert.Equal(t, tc.source.Queries != nil && !*tc.source.Queries, got.PluginAnswersNone, "only what the process said")
 			listed, _, err := h.schedules.ListQueryableSchedules(h.ctx, tc.source.Name, 10, 0)
 			require.NoError(t, err)
 			assert.Equal(t, tc.queryable, len(listed) == 1)

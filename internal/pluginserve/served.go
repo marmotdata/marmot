@@ -26,6 +26,8 @@ type ServedTools struct {
 	Triggers       []pluginsdk.TriggerSpec `json:"triggers,omitempty"`
 	TriggersDigest string                  `json:"triggers_digest,omitempty"`
 	Policy         PolicySummary           `json:"policy"`
+	// NoQueries is set by Marmot when the process said that the source's plugin answers no data queries.
+	NoQueries bool `json:"no_queries,omitempty"`
 }
 
 // PolicySummary is what the serving process's policy allows for one source, without the approvers' keys.
@@ -295,6 +297,10 @@ func (s *Store) servedTools(ctx context.Context, source string, owner Owner, fre
 	var out ServedTools
 	if err := json.Unmarshal(data, &out); err != nil {
 		return nil, false, fmt.Errorf("decoding served tools for %s: %w", source, err)
+	}
+	if out.NoQueries && out.ManifestDigest == "" && len(out.Triggers) == 0 && !out.Policy.ToolsAllowed {
+		// Stored for what it says of queries alone
+		return nil, connected, nil
 	}
 	return &out, connected, nil
 }
