@@ -15,7 +15,7 @@ spec, not recorded from an account.
 | `sharing/list_shared_links` (two pages) | a public link to `guide.md`, a team-only link to `notes.txt` |
 | `files/get_metadata` | `/Policies`, `/policies/legal` and `/handbook` |
 | `files/list_folder` and `/continue` | `/Policies` over two pages: `guide.md`, Legal, `notes.txt`, `ledger.csv`, `Terms.paper`, `contract.pdf`, `archive.md` and a deleted entry; `/handbook`: `welcome.md` |
-| `sharing/list_folder_members` and `/continue` | Legal's members with emails, account IDs and an invitee; Handbook's group |
+| `sharing/list_folder_members` and `/continue` | Legal's members with emails, account IDs and an invitee; Handbook's group, which is the one of the whole team |
 | `files/list_revisions` | a revision of `guide.md` the plugin must never read |
 | `content: files/download` | the text of `guide.md`, `notes.txt`, `archive.md` and `welcome.md` |
 | `content: files/export` | `Terms.paper` as Markdown |

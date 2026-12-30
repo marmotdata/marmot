@@ -90,13 +90,14 @@ type Config struct {
 	// Connection is what "Connect to Dropbox" stores, through Dropbox's OAuth 2 authorization with PKCE at https://www.dropbox.com/oauth2/authorize, asking for files.metadata.read, files.content.read, sharing.read and account_info.read. It is not a credential: Marmot trades it for an access token and sets Token. The plugin never sends it anywhere, and refuses to run with a Connection but no Token.
 	Connection string `json:"connection,omitempty" label:"Dropbox connection" description:"Set by Marmot when the pipeline is connected to Dropbox." hidden:"true" sensitive:"true"`
 
-	Folders []string `json:"folders,omitempty" label:"Folders" description:"Paths of the folders to catalog with everything under them, such as /Finance. / catalogs the whole account. Search and models read the documents in the folders named here, other than /."`
+	Folders []string `json:"folders,omitempty" label:"Folders" description:"Paths of the folders to catalog with everything under them, such as /Finance. / catalogs the whole account."`
 
 	IncludeSharedFolders bool `json:"include_shared_folders" group:"Discovery" label:"Shared and team folders" description:"Also catalog every shared and team folder the account has added to its Dropbox, with everything under it." default:"true"`
 	TeamSpace            bool `json:"team_space" group:"Discovery" label:"Team space" description:"For a Dropbox team with a team space, read paths from the root of the team space rather than from the account's own folder." default:"true"`
 	IncludeFiles         bool `json:"include_files" group:"Discovery" label:"Documents" description:"Catalog the documents in each folder, not only the folders." default:"true"`
 	IncludeMembers       bool `json:"include_members" group:"Discovery" label:"Shared folder members" description:"Record the display names of the people and the names of the groups a shared folder is shared with. Email addresses are never read into the catalog." default:"false"`
 	IncludeText          bool `json:"include_text" group:"Discovery" label:"Document text as documentation" description:"Attach the text of each Markdown, plain text and Paper document to it as documentation, up to 128 KiB per document." default:"true" show_when:"include_files:true"`
+	IncludeLimited       bool `json:"include_limited" group:"Discovery" label:"Texts of unknown access" description:"Open the texts to search and assistants although Dropbox does not say who may see them. Turn it on when the account sees only what everyone may." default:"false" show_when:"include_text:true"`
 
 	Extensions []string `json:"extensions,omitempty" group:"Discovery" label:"Document types" description:"File extensions of the documents to catalog, such as pdf or md. Leave empty for md, txt, docx, pdf and paper." show_when:"include_files:true"`
 

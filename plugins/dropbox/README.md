@@ -2,7 +2,7 @@ The Dropbox plugin catalogues the folders you name and the shared and team folde
 
 A folder that does not inherit the members of the folder it is in is left out with everything in it, unless `folders` names it or a folder in it. So is a shared folder missing from the list of them Dropbox gives. The tools and the `file_changed` trigger leave out the same, unless their own list of folders names it: a file or folder in one is answered for as if it weren't there. Something limited later leaves the catalog with the next run. What people wrote on it in Marmot is put away and comes back with it.
 
-A shared folder is open to its members alone, however few they are, so search and models read the text only of documents in a folder that `folders` names. `/` stands for all the account sees and names none.
+Search and assistants read the text only of documents in a folder shared with the whole team, through the group of everyone that Dropbox keeps itself. For any other document, `text_closed_reason` says what opens its text, and people still see it in Marmot. If your account sees only what everyone may, turn on `include_limited` to open them all. Naming a folder in `folders` only narrows what is read.
 
 For a Dropbox team with a team space, paths are read from the root of the team space, so `/Finance` names the team's Finance folder. A shared folder records the display names of its owners, and, if you opt in, of the people and groups it is shared with. The plugin never reads email addresses, account IDs, who last changed a file, invitees, file revisions, comments or file requests. A document records a shared link only when the link already lets anyone open it.
 

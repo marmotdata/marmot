@@ -87,7 +87,7 @@ func TestDiscoverCataloguesFoldersFilesAndText(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"file_id": "id:guide00000000000000001", "path": "/Policies/guide.md", "extension": "md", "modified": "2026-03-01T09:00:05Z",
 		"content_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "public_link": publicLink,
-		"url": "https://www.dropbox.com/preview/Policies/guide.md",
+		"url": "https://www.dropbox.com/preview/Policies/guide.md", "text_closed_reason": closedText,
 	}, guide.Metadata)
 	assert.NotContains(t, assets[mNotes].Metadata, "public_link", "a team-only link is not public")
 	assert.Equal(t, "paper", assets[mTerms].Metadata["extension"])
@@ -138,7 +138,16 @@ func TestDiscoverCataloguesFoldersFilesAndText(t *testing.T) {
 		assert.NotContains(t, r, "revision")
 		assert.NotContains(t, r, "comment")
 		assert.NotContains(t, r, "file_requests")
-		assert.NotEqual(t, "sharing/list_folder_members", r, "members are read only when asked for")
+	}
+	// Who a folder is shared with is asked to tell whether the whole team may see it, and kept only when asked for.
+	raw, err := json.Marshal(result)
+	require.NoError(t, err)
+	for _, name := range []string{"Legal Team", "Everyone at Acme"} {
+		assert.NotContains(t, string(raw), name)
+	}
+	for _, a := range result.Assets {
+		assert.NotContains(t, a.Metadata, "members")
+		assert.NotContains(t, a.Metadata, "groups")
 	}
 }
 

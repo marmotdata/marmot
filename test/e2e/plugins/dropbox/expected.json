@@ -12,7 +12,8 @@
     "addFile: file_id, path, extension, modified (server_modified), content_hash, public_link when one is public, url https://www.dropbox.com/preview/<path>; size goes to the asset.size_bytes statistic; sharing_info.modified_by is never decoded",
     "MRNs: AssetMRN(Folder|File, Dropbox, mrnName(id)) where mrnName hex-encodes the base64url bytes of the ID after id:, so archive.md (...AAbA) and notes.txt (...ABA) differ; with zone",
     "include_text defaults true: guide.md, notes.txt, archive.md and welcome.md are downloaded (files/download with Range), Terms.paper is not downloadable and is exported with export_format markdown; contract.pdf has no text read: documentation on 5 assets",
-    "tags: pipeline tags [e2e]; 9 assets and 7 CONTAINS edges on the first run"
+    "tags: pipeline tags [e2e]; 9 assets and 7 CONTAINS edges on the first run",
+    "discovery.go open: only welcome.md is in a folder shared with the group of the whole team, which Dropbox keeps itself (group_management_type system_managed, group_type team, same_team); the other four texts are in the account's own folder or in Legal, which Ana, Ben and the Legal Team share, so they are sent closed with text_closed_reason"
   ],
   "run": {
     "assets_created": 9,
@@ -109,7 +110,8 @@
         "modified": "2026-03-01T09:00:05Z",
         "content_hash": "1f0d000000000000000000000000000000000000000000000000000000000000",
         "public_link": "https://www.dropbox.com/scl/fi/e2epublic0001/guide.md?dl=0",
-        "url": "https://www.dropbox.com/preview/Policies/guide.md"
+        "url": "https://www.dropbox.com/preview/Policies/guide.md",
+        "text_closed_reason": "Dropbox does not say that the whole team may see the document. Use an account that sees only what everyone may and turn on include_limited."
       }
     },
     {
@@ -129,7 +131,8 @@
         "extension": "txt",
         "modified": "2026-03-02T10:00:00Z",
         "content_hash": "2a1b000000000000000000000000000000000000000000000000000000000000",
-        "url": "https://www.dropbox.com/preview/Policies/notes.txt"
+        "url": "https://www.dropbox.com/preview/Policies/notes.txt",
+        "text_closed_reason": "Dropbox does not say that the whole team may see the document. Use an account that sees only what everyone may and turn on include_limited."
       }
     },
     {
@@ -149,7 +152,8 @@
         "extension": "paper",
         "modified": "2026-03-03T11:00:00Z",
         "content_hash": "4d3e000000000000000000000000000000000000000000000000000000000000",
-        "url": "https://www.dropbox.com/preview/Policies/Legal/Terms.paper"
+        "url": "https://www.dropbox.com/preview/Policies/Legal/Terms.paper",
+        "text_closed_reason": "Dropbox does not say that the whole team may see the document. Use an account that sees only what everyone may and turn on include_limited."
       }
     },
     {
@@ -189,7 +193,8 @@
         "extension": "md",
         "modified": "2026-01-05T08:00:00Z",
         "content_hash": "6f50000000000000000000000000000000000000000000000000000000000000",
-        "url": "https://www.dropbox.com/preview/Policies/Legal/archive.md"
+        "url": "https://www.dropbox.com/preview/Policies/Legal/archive.md",
+        "text_closed_reason": "Dropbox does not say that the whole team may see the document. Use an account that sees only what everyone may and turn on include_limited."
       }
     },
     {
@@ -204,7 +209,6 @@
         "e2e"
       ],
       "metadata": {
-        "text_closed_reason": "A shared folder is open to its members alone. The texts in the folders that the pipeline names under Folders are read, and / names none.",
         "file_id": "id:Hb7tQ2cYmZAAAAAAAAAAAg",
         "path": "/Handbook/welcome.md",
         "extension": "md",

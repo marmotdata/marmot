@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"net/http"
 	"path"
 	"slices"
 	"sort"
@@ -16,10 +17,11 @@ import (
 )
 
 const (
-	// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. A shared folder is open to its members alone, however few they are, so only the texts in a folder that the pipeline names get it.
+	// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. A shared folder is open to its members alone, however few they are, so only the texts in one shared with the whole team get it, or every text when the pipeline says include_limited.
 	openStatistic = "marmot.text.open"
 	// closedReason is the metadata field that says why a text isn't marked.
 	closedReason = "text_closed_reason"
+	closedText   = "Dropbox does not say that the whole team may see the document. Use an account that sees only what everyone may and turn on include_limited."
 )
 
 // maxListEntries bounds one folder's recursive listing. A listing past it fails the run rather than catalogue an arbitrary part of the folder.
@@ -40,6 +42,8 @@ type discovery struct {
 
 	// shared maps a shared folder ID to what Dropbox says of the folder.
 	shared map[string]*sharedFolder
+	// access holds who the shared folders asked about are shared with, by their IDs, and nil for one that Dropbox doesn't tell of.
+	access map[string]*folderAccess
 	// links maps a file ID or lower-case path to a public shared link.
 	links map[string]string
 	// restricted holds the shared folders left out with everything in them, since only some of the people in the folder around them may see them. It maps their IDs to their paths.
@@ -57,7 +61,7 @@ type discovery struct {
 }
 
 func newDiscovery(config *Config, c *client) *discovery {
-	return &discovery{config: config, client: c, now: time.Now(), shared: map[string]*sharedFolder{}, links: map[string]string{}, seen: map[string]bool{}, restricted: map[string]string{}}
+	return &discovery{config: config, client: c, now: time.Now(), shared: map[string]*sharedFolder{}, access: map[string]*folderAccess{}, links: map[string]string{}, seen: map[string]bool{}, restricted: map[string]string{}}
 }
 
 func (d *discovery) result() *pluginsdk.DiscoveryResult {
@@ -346,12 +350,13 @@ func (d *discovery) addFolder(ctx context.Context, e *entry) error {
 			putIf(metadata, "owners", slices.Compact(owners))
 		}
 		if d.config.IncludeMembers {
-			members, groups, err := folderMembers(ctx, d.client, id)
+			who, err := folderMembers(ctx, d.client, id)
 			if err != nil {
 				return err
 			}
-			putIf(metadata, "members", members)
-			putIf(metadata, "groups", groups)
+			d.access[id] = who
+			putIf(metadata, "members", who.users)
+			putIf(metadata, "groups", who.groups)
 		}
 	}
 	link := webURL("folder", e.PathDisplay)
@@ -385,14 +390,57 @@ func (d *discovery) addFile(ctx context.Context, e *entry) error {
 		}
 		if text != "" {
 			d.docs = append(d.docs, pluginsdk.Documentation{MRN: mrn, Content: text, Source: provider})
-			if d.namedAbove(e.PathLower, "") != "" {
+			open, err := d.open(ctx, e)
+			if err != nil {
+				return err
+			}
+			if open {
 				d.stats = append(d.stats, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openStatistic, Value: 1})
 			} else {
-				metadata[closedReason] = "A shared folder is open to its members alone. The texts in the folders that the pipeline names under Folders are read, and / names none."
+				metadata[closedReason] = closedText
 			}
 		}
 	}
 	return nil
+}
+
+// open reports whether everybody may read a document: the shared folder it is in, or one whose members that folder has too, is shared with the whole team. Dropbox is asked once for each shared folder.
+func (d *discovery) open(ctx context.Context, e *entry) (bool, error) {
+	if d.config.IncludeLimited {
+		return true, nil
+	}
+	if e.SharingInfo == nil || e.closed() {
+		return false, nil
+	}
+	seen := map[string]bool{}
+	for id := e.SharingInfo.ParentSharedFolderID; namespacePattern.MatchString(id) && !seen[id]; {
+		seen[id] = true
+		folder := d.shared[id]
+		if folder == nil {
+			return false, nil
+		}
+		who, asked := d.access[id]
+		if !asked {
+			var err error
+			if who, err = folderMembers(ctx, d.client, id); err != nil {
+				// A refusal closes the texts of this folder, and an outage fails the run as any other request does.
+				if s := statusOf(err); s != http.StatusForbidden && s != http.StatusConflict {
+					return false, err
+				}
+				log.Warn().Err(err).Str("shared_folder", id).Msg("Dropbox does not say who a shared folder is shared with, so its texts stay closed")
+				who = nil
+			}
+			d.access[id] = who
+		}
+		if who != nil && who.wholeTeam {
+			return true, nil
+		}
+		if folder.restricted() {
+			return false, nil
+		}
+		id = folder.ParentSharedFolderID
+	}
+	return false, nil
 }
 
 // asset builds one asset with the pipeline's tags and external links.
