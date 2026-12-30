@@ -725,10 +725,15 @@ func (d *discovery) addForeignKeyLineage(ctx context.Context) {
 func (d *discovery) addViewLineage(ctx context.Context) {
 	var sources []sqllineage.ExtractSource
 	var extractor sqllineage.Extractor
+	var unread []string
 
 	for _, v := range d.texts {
 		viewMRN, ok := d.objects[v.ref]
 		if !ok {
+			continue
+		}
+		if v.text == "" {
+			unread = append(unread, viewMRN)
 			continue
 		}
 		if sources == nil {
@@ -747,6 +752,7 @@ func (d *discovery) addViewLineage(ctx context.Context) {
 			d.addEdgeWithColumns(baseMRN, viewMRN, "VIEW_OF", columnLineage[baseMRN])
 		}
 	}
+	d.notRead = append(d.notRead, viewsWithoutSQL(ctx, unread)...)
 }
 
 // FetchSampleData implements the DataFetcher interface to retrieve sample
