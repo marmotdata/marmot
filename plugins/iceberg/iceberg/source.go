@@ -96,6 +96,8 @@ type Source struct {
 	cat    catalog.Catalog
 	// notRead are the lists the catalog refused.
 	notRead []pluginsdk.NotRead
+	// unloaded are the tables whose columns are not known, without which the SQL of a view doesn't tell that it reads them.
+	unloaded []string
 }
 
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
@@ -239,6 +241,11 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		lineages = buildContainsLineage(tableAssets, viewAssets)
 	}
 	lineages = append(lineages, viewLineage(ctx, allAssets, viewDefs)...)
+	if len(viewDefs) > 0 {
+		for _, m := range s.unloaded {
+			s.notRead = append(s.notRead, pluginsdk.NotRead{Under: m, Reason: "Some tables could not be loaded, so the links they had stay as they were."})
+		}
+	}
 
 	return &pluginsdk.DiscoveryResult{
 		Assets:       allAssets,

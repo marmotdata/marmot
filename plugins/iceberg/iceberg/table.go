@@ -43,7 +43,9 @@ func (s *Source) discoverTables(ctx context.Context, namespaces map[string]iceta
 			if err != nil {
 				tableName := catalog.ObjectNameFromIdent(ident)
 				log.Warn().Err(err).Str("table", tableName).Str("namespace", nsPath).Msg("Failed to load table, cataloguing its name only")
-				assets = append(assets, s.listedAsset("Table", ident))
+				a := s.listedAsset("Table", ident)
+				assets = append(assets, a)
+				s.unloaded = append(s.unloaded, *a.MRN)
 				continue
 			}
 
