@@ -47,9 +47,6 @@ func parseDataSourceURI(uri string) (dataSourceRef, bool) {
 	scheme = strings.ToLower(scheme)
 
 	if scheme == "jdbc" {
-		if strings.Contains(rest, "@") && cleanAddress(uri, true) == "" {
-			return dataSourceRef{}, false
-		}
 		return parseJDBCURI(rest)
 	}
 
@@ -174,8 +171,9 @@ func parseJDBCURI(rest string) (dataSourceRef, bool) {
 
 	// Oracle's thin driver prefixes the host with "thin:@"; every engine here
 	// then uses the //host[:port][/path] form.
+	lead := ""
 	if i := strings.Index(remainder, "//"); i >= 0 {
-		remainder = remainder[i+2:]
+		lead, remainder = remainder[:i+2], remainder[i+2:]
 	}
 
 	authority, path, _ := strings.Cut(remainder, "/")
@@ -196,6 +194,15 @@ func parseJDBCURI(rest string) (dataSourceRef, bool) {
 		}
 	}
 	if qualifier == "" {
+		return dataSourceRef{}, false
+	}
+	// Only the address can hold a password: an @ in the table's name or in the query is part of a name.
+	address := "jdbc:" + subProtocol + ":" + lead + authority + "/" + path
+	if strings.Contains(address, "@") && cleanAddress(address, true) == "" {
+		return dataSourceRef{}, false
+	}
+	if _, after, ok := strings.Cut(qualifier, "@"); ok && strings.Contains(after, "/") && !strings.ContainsAny(qualifier, "\"`[") {
+		// What follows a : in a password, with the server after it
 		return dataSourceRef{}, false
 	}
 
