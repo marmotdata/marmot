@@ -100,6 +100,8 @@ type Config struct {
 	IncludeText            bool     `json:"include_text" group:"Discovery" label:"Document text as documentation" description:"Attach the text Box extracts from each document of an allowed type to it as documentation, up to 128 KiB per document." default:"true" show_when:"include_files:true"`
 	TextExtensions         []string `json:"text_extensions,omitempty" group:"Discovery" label:"Document types for text" description:"File extensions whose text is kept, such as pdf or docx. Leave empty for docx, doc, pdf, md, txt, rtf, gdoc and boxnote." show_when:"include_text:true"`
 
+	IncludeLimited bool `json:"include_limited" group:"Discovery" label:"Texts of unknown access" description:"Open the texts to search and assistants when Marmot signs in to Box as a person. Turn it on when everyone may see what that person sees." default:"false"`
+
 	MaxItems int `json:"max_items,omitempty" group:"Advanced" label:"Most items" description:"Stop listing folders and documents after this many in one run. A run that reaches it logs a warning, and what lies beyond is not catalogued." default:"10000" validate:"omitempty,min=1,max=200000"`
 
 	// Tools bounds what tools may read and change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
@@ -246,6 +248,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := d.result()
+	sayWhoMaySee(result, config.IncludeLimited, func(string) string {
+		// Client credentials sign in as the app's service account, which people share folders with one by one.
+		if config.Token == "" {
+			return ""
+		}
+		return closedReason
+	})
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Box discovery completed")
 	return result, nil
 }

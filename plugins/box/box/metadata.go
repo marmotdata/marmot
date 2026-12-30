@@ -52,4 +52,5 @@ type DocumentFields struct {
 	TemplateValues    map[string]map[string]any `json:"template_values" metadata:"template_values" description:"Values of each applied enterprise metadata template, by template key and then field key"`
 	SharedLinkAccess  string                    `json:"shared_link_access" metadata:"shared_link_access" description:"Who a shared link to the file lets in: open, company or collaborators. The link itself is never recorded"`
 	URL               string                    `json:"url" metadata:"url" description:"File URL in Box"`
+	TextClosedReason  string                    `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the document, and what opens it"`
 }
