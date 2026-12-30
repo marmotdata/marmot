@@ -38,6 +38,9 @@ class TestHealthReport(unittest.TestCase):
                 read_at = '',
                 sources = [
                     marmot.generated.models.health_source.HealthSource(
+                        not_read = [
+                            'nodes'
+                            ],
                         provider = '',
                         read_at = '',
                         source = '',
@@ -55,6 +58,7 @@ class TestHealthReport(unittest.TestCase):
                         quote = '',
                         read_at = '',
                         since = '',
+                        since_known = True,
                         source = '',
                         state = 'wrong',
                         way = 'watched', )

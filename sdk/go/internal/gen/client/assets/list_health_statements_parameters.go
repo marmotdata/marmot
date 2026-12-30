@@ -70,7 +70,7 @@ type ListHealthStatementsParams struct {
 
 	// Ended.
 	//
-	// Also what is no longer said, which is kept for 8 days
+	// Also what is no longer said, which is kept for 8 days. That is what sources no longer report, not a promise that all is well
 	Ended *bool
 
 	// Limit.

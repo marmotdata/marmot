@@ -11416,7 +11416,9 @@ class AssetsApi:
         ] = None,
         ended: Annotated[
             StrictBool | None,
-            Field(description="Also what is no longer said, which is kept for 8 days"),
+            Field(
+                description="Also what is no longer said, which is kept for 8 days. That is what sources no longer report, not a promise that all is well"
+            ),
         ] = None,
         limit: Annotated[
             StrictInt | None, Field(description="At most this many, up to 200")
@@ -11432,11 +11434,11 @@ class AssetsApi:
     ) -> HealthReport:
         """List what is wrong now
 
-        List what connected sources say is wrong now, such as an alert that fires, with since when and when Marmot last read it. Only a Grafana pipeline whose tool that lists alerts is switched on is read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them.
+        List what connected sources say is wrong now, such as an alert that fires or a workload that is crash looping, with since when and when Marmot last read it. Only a Grafana pipeline whose tool list_alerts is switched on and a Kubernetes pipeline whose tool list_unhealthy is are read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them.
 
         :param asset_id: Only what is said of this asset
         :type asset_id: str
-        :param ended: Also what is no longer said, which is kept for 8 days
+        :param ended: Also what is no longer said, which is kept for 8 days. That is what sources no longer report, not a promise that all is well
         :type ended: bool
         :param limit: At most this many, up to 200
         :type limit: int
@@ -11498,7 +11500,9 @@ class AssetsApi:
         ] = None,
         ended: Annotated[
             StrictBool | None,
-            Field(description="Also what is no longer said, which is kept for 8 days"),
+            Field(
+                description="Also what is no longer said, which is kept for 8 days. That is what sources no longer report, not a promise that all is well"
+            ),
         ] = None,
         limit: Annotated[
             StrictInt | None, Field(description="At most this many, up to 200")
@@ -11514,11 +11518,11 @@ class AssetsApi:
     ) -> ApiResponse[HealthReport]:
         """List what is wrong now
 
-        List what connected sources say is wrong now, such as an alert that fires, with since when and when Marmot last read it. Only a Grafana pipeline whose tool that lists alerts is switched on is read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them.
+        List what connected sources say is wrong now, such as an alert that fires or a workload that is crash looping, with since when and when Marmot last read it. Only a Grafana pipeline whose tool list_alerts is switched on and a Kubernetes pipeline whose tool list_unhealthy is are read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them.
 
         :param asset_id: Only what is said of this asset
         :type asset_id: str
-        :param ended: Also what is no longer said, which is kept for 8 days
+        :param ended: Also what is no longer said, which is kept for 8 days. That is what sources no longer report, not a promise that all is well
         :type ended: bool
         :param limit: At most this many, up to 200
         :type limit: int
@@ -11580,7 +11584,9 @@ class AssetsApi:
         ] = None,
         ended: Annotated[
             StrictBool | None,
-            Field(description="Also what is no longer said, which is kept for 8 days"),
+            Field(
+                description="Also what is no longer said, which is kept for 8 days. That is what sources no longer report, not a promise that all is well"
+            ),
         ] = None,
         limit: Annotated[
             StrictInt | None, Field(description="At most this many, up to 200")
@@ -11596,11 +11602,11 @@ class AssetsApi:
     ) -> RESTResponseType:
         """List what is wrong now
 
-        List what connected sources say is wrong now, such as an alert that fires, with since when and when Marmot last read it. Only a Grafana pipeline whose tool that lists alerts is switched on is read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them.
+        List what connected sources say is wrong now, such as an alert that fires or a workload that is crash looping, with since when and when Marmot last read it. Only a Grafana pipeline whose tool list_alerts is switched on and a Kubernetes pipeline whose tool list_unhealthy is are read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them.
 
         :param asset_id: Only what is said of this asset
         :type asset_id: str
-        :param ended: Also what is no longer said, which is kept for 8 days
+        :param ended: Also what is no longer said, which is kept for 8 days. That is what sources no longer report, not a promise that all is well
         :type ended: bool
         :param limit: At most this many, up to 200
         :type limit: int
@@ -11658,7 +11664,9 @@ class AssetsApi:
         ] = None,
         ended: Annotated[
             StrictBool | None,
-            Field(description="Also what is no longer said, which is kept for 8 days"),
+            Field(
+                description="Also what is no longer said, which is kept for 8 days. That is what sources no longer report, not a promise that all is well"
+            ),
         ] = None,
         limit: Annotated[
             StrictInt | None, Field(description="At most this many, up to 200")
@@ -11699,7 +11707,9 @@ class AssetsApi:
         ] = None,
         ended: Annotated[
             StrictBool | None,
-            Field(description="Also what is no longer said, which is kept for 8 days"),
+            Field(
+                description="Also what is no longer said, which is kept for 8 days. That is what sources no longer report, not a promise that all is well"
+            ),
         ] = None,
         limit: Annotated[
             StrictInt | None, Field(description="At most this many, up to 200")
@@ -11740,7 +11750,9 @@ class AssetsApi:
         ] = None,
         ended: Annotated[
             StrictBool | None,
-            Field(description="Also what is no longer said, which is kept for 8 days"),
+            Field(
+                description="Also what is no longer said, which is kept for 8 days. That is what sources no longer report, not a promise that all is well"
+            ),
         ] = None,
         limit: Annotated[
             StrictInt | None, Field(description="At most this many, up to 200")

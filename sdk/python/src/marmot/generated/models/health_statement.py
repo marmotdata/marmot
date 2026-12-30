@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -33,12 +33,12 @@ class HealthStatement(BaseModel):
     code: StrictStr | None = None
     ended_at: StrictStr | None = Field(
         default=None,
-        description="EndedAt is the first read that no longer had it. The source may have silenced it rather than seen it put right.",
+        description="EndedAt is the first read in which it was no longer reported, which isn't to say that all is well: the source may have silenced it.",
     )
     id: StrictStr | None = None
     name: StrictStr | None = Field(
         default=None,
-        description="Name and Quote are what somebody wrote in the source, one line of at most 80 characters each. They are only there for those who may use the source's tools, and are to be shown as a quotation.",
+        description="Name and Quote are the source's words, such as an alert's name and summary or a workload and its reason, one line of at most 80 characters each. They are only there for those who may use the source's tools, and are to be shown as a quotation.",
     )
     provider: StrictStr | None = Field(
         default=None,
@@ -51,6 +51,10 @@ class HealthStatement(BaseModel):
     since: StrictStr | None = Field(
         default=None,
         description="Since is the source's own time, and never later than when Marmot heard of it.",
+    )
+    since_known: StrictBool | None = Field(
+        default=None,
+        description="SinceKnown is false when the source gives no time. Since is then when Marmot first read it, and it may have begun long before.",
     )
     source: StrictStr | None = None
     state: StrictStr | None = None
@@ -65,6 +69,7 @@ class HealthStatement(BaseModel):
         "quote",
         "read_at",
         "since",
+        "since_known",
         "source",
         "state",
         "way",
@@ -76,8 +81,20 @@ class HealthStatement(BaseModel):
         if value is None:
             return value
 
-        if value not in set(["alert_firing"]):
-            raise ValueError("must be one of enum values ('alert_firing')")
+        if value not in set(
+            [
+                "alert_firing",
+                "crash_looping",
+                "image_pull_failing",
+                "oom_killed",
+                "rollout_stuck",
+                "job_failed",
+                "node_unhealthy",
+            ]
+        ):
+            raise ValueError(
+                "must be one of enum values ('alert_firing', 'crash_looping', 'image_pull_failing', 'oom_killed', 'rollout_stuck', 'job_failed', 'node_unhealthy')"
+            )
         return value
 
     @field_validator("state")
@@ -158,6 +175,7 @@ class HealthStatement(BaseModel):
                 "quote": obj.get("quote"),
                 "read_at": obj.get("read_at"),
                 "since": obj.get("since"),
+                "since_known": obj.get("since_known"),
                 "source": obj.get("source"),
                 "state": obj.get("state"),
                 "way": obj.get("way"),

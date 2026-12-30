@@ -22,16 +22,16 @@ type HealthStatement struct {
 	AssetID string `json:"asset_id,omitempty"`
 
 	// code
-	// Enum: ["alert_firing"]
+	// Enum: ["alert_firing","crash_looping","image_pull_failing","oom_killed","rollout_stuck","job_failed","node_unhealthy"]
 	Code string `json:"code,omitempty"`
 
-	// EndedAt is the first read that no longer had it. The source may have silenced it rather than seen it put right.
+	// EndedAt is the first read in which it was no longer reported, which isn't to say that all is well: the source may have silenced it.
 	EndedAt string `json:"ended_at,omitempty"`
 
 	// ID
 	ID string `json:"id,omitempty"`
 
-	// Name and Quote are what somebody wrote in the source, one line of at most 80 characters each. They are only there for those who may use the source's tools, and are to be shown as a quotation.
+	// Name and Quote are the source's words, such as an alert's name and summary or a workload and its reason, one line of at most 80 characters each. They are only there for those who may use the source's tools, and are to be shown as a quotation.
 	Name string `json:"name,omitempty"`
 
 	// Provider is the system that says so and Source the pipeline it is connected with, which takes the permission to view pipelines.
@@ -45,6 +45,9 @@ type HealthStatement struct {
 
 	// Since is the source's own time, and never later than when Marmot heard of it.
 	Since string `json:"since,omitempty"`
+
+	// SinceKnown is false when the source gives no time. Since is then when Marmot first read it, and it may have begun long before.
+	SinceKnown bool `json:"since_known,omitempty"`
 
 	// source
 	Source string `json:"source,omitempty"`
@@ -84,7 +87,7 @@ var healthStatementTypeCodePropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["alert_firing"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["alert_firing","crash_looping","image_pull_failing","oom_killed","rollout_stuck","job_failed","node_unhealthy"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -96,6 +99,24 @@ const (
 
 	// HealthStatementCodeAlertFiring captures enum value "alert_firing"
 	HealthStatementCodeAlertFiring string = "alert_firing"
+
+	// HealthStatementCodeCrashLooping captures enum value "crash_looping"
+	HealthStatementCodeCrashLooping string = "crash_looping"
+
+	// HealthStatementCodeImagePullFailing captures enum value "image_pull_failing"
+	HealthStatementCodeImagePullFailing string = "image_pull_failing"
+
+	// HealthStatementCodeOomKilled captures enum value "oom_killed"
+	HealthStatementCodeOomKilled string = "oom_killed"
+
+	// HealthStatementCodeRolloutStuck captures enum value "rollout_stuck"
+	HealthStatementCodeRolloutStuck string = "rollout_stuck"
+
+	// HealthStatementCodeJobFailed captures enum value "job_failed"
+	HealthStatementCodeJobFailed string = "job_failed"
+
+	// HealthStatementCodeNodeUnhealthy captures enum value "node_unhealthy"
+	HealthStatementCodeNodeUnhealthy string = "node_unhealthy"
 )
 
 // prop value enum

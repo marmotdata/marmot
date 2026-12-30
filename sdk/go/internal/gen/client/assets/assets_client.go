@@ -2635,7 +2635,7 @@ func (a *Client) GetZoneBindingsContext(ctx context.Context, params *GetZoneBind
 
 // ListHealthStatements lists what is wrong now.
 //
-// List what connected sources say is wrong now, such as an alert that fires, with since when and when Marmot last read it. Only a Grafana pipeline whose tool that lists alerts is switched on is read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them..
+// List what connected sources say is wrong now, such as an alert that fires or a workload that is crash looping, with since when and when Marmot last read it. Only a Grafana pipeline whose tool list_alerts is switched on and a Kubernetes pipeline whose tool list_unhealthy is are read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -2654,7 +2654,7 @@ func (a *Client) ListHealthStatements(params *ListHealthStatementsParams, authIn
 
 // ListHealthStatementsContext lists what is wrong now.
 //
-// List what connected sources say is wrong now, such as an alert that fires, with since when and when Marmot last read it. Only a Grafana pipeline whose tool that lists alerts is switched on is read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them..
+// List what connected sources say is wrong now, such as an alert that fires or a workload that is crash looping, with since when and when Marmot last read it. Only a Grafana pipeline whose tool list_alerts is switched on and a Kubernetes pipeline whose tool list_unhealthy is are read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them..
 //
 // Do not use the deprecated [ListHealthStatementsParams.Context] with this method: it would be ignored.
 func (a *Client) ListHealthStatementsContext(ctx context.Context, params *ListHealthStatementsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListHealthStatementsOK, error) {

@@ -33,6 +33,9 @@ class TestHealthSource(unittest.TestCase):
         model = HealthSource()
         if include_optional:
             return HealthSource(
+                not_read = [
+                    'nodes'
+                    ],
                 provider = '',
                 read_at = '',
                 source = '',

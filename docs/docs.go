@@ -8772,7 +8772,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "List what connected sources say is wrong now, such as an alert that fires, with since when and when Marmot last read it. Only a Grafana pipeline whose tool that lists alerts is switched on is read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them.",
+                "description": "List what connected sources say is wrong now, such as an alert that fires or a workload that is crash looping, with since when and when Marmot last read it. Only a Grafana pipeline whose tool list_alerts is switched on and a Kubernetes pipeline whose tool list_unhealthy is are read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them.",
                 "produces": [
                     "application/json"
                 ],
@@ -8791,7 +8791,7 @@ const docTemplate = `{
                     {
                         "type": "boolean",
                         "default": false,
-                        "description": "Also what is no longer said, which is kept for 8 days",
+                        "description": "Also what is no longer said, which is kept for 8 days. That is what sources no longer report, not a promise that all is well",
                         "name": "ended",
                         "in": "query"
                     },
@@ -33342,6 +33342,16 @@ const docTemplate = `{
         "HealthSource": {
             "type": "object",
             "properties": {
+                "not_read": {
+                    "description": "NotRead names what of the source isn't read, as the pipeline's account may not list it. Nothing is known of that.",
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "nodes"
+                        ]
+                    }
+                },
                 "provider": {
                     "type": "string"
                 },
@@ -33371,18 +33381,24 @@ const docTemplate = `{
                 "code": {
                     "type": "string",
                     "enum": [
-                        "alert_firing"
+                        "alert_firing",
+                        "crash_looping",
+                        "image_pull_failing",
+                        "oom_killed",
+                        "rollout_stuck",
+                        "job_failed",
+                        "node_unhealthy"
                     ]
                 },
                 "ended_at": {
-                    "description": "EndedAt is the first read that no longer had it. The source may have silenced it rather than seen it put right.",
+                    "description": "EndedAt is the first read in which it was no longer reported, which isn't to say that all is well: the source may have silenced it.",
                     "type": "string"
                 },
                 "id": {
                     "type": "string"
                 },
                 "name": {
-                    "description": "Name and Quote are what somebody wrote in the source, one line of at most 80 characters each. They are only there for those who may use the source's tools, and are to be shown as a quotation.",
+                    "description": "Name and Quote are the source's words, such as an alert's name and summary or a workload and its reason, one line of at most 80 characters each. They are only there for those who may use the source's tools, and are to be shown as a quotation.",
                     "type": "string"
                 },
                 "provider": {
@@ -33399,6 +33415,10 @@ const docTemplate = `{
                 "since": {
                     "description": "Since is the source's own time, and never later than when Marmot heard of it.",
                     "type": "string"
+                },
+                "since_known": {
+                    "description": "SinceKnown is false when the source gives no time. Since is then when Marmot first read it, and it may have begun long before.",
+                    "type": "boolean"
                 },
                 "source": {
                     "type": "string"

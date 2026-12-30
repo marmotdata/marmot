@@ -42,6 +42,7 @@ class TestHealthStatement(unittest.TestCase):
                 quote = '',
                 read_at = '',
                 since = '',
+                since_known = True,
                 source = '',
                 state = 'wrong',
                 way = 'watched'

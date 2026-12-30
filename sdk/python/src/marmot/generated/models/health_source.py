@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -26,11 +26,26 @@ class HealthSource(BaseModel):
     HealthSource
     """
 
+    not_read: list[StrictStr] | None = Field(
+        default=None,
+        description="NotRead names what of the source isn't read, as the pipeline's account may not list it. Nothing is known of that.",
+    )
     provider: StrictStr | None = None
     read_at: StrictStr | None = None
     source: StrictStr | None = None
     state: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["provider", "read_at", "source", "state"]
+    __properties: ClassVar[list[str]] = ["not_read", "provider", "read_at", "source", "state"]
+
+    @field_validator("not_read")
+    def not_read_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        for i in value:
+            if i not in set(["nodes"]):
+                raise ValueError("each list item must be one of ('nodes')")
+        return value
 
     @field_validator("state")
     def state_validate_enum(cls, value):
@@ -91,6 +106,7 @@ class HealthSource(BaseModel):
 
         return cls.model_validate(
             {
+                "not_read": obj.get("not_read"),
                 "provider": obj.get("provider"),
                 "read_at": obj.get("read_at"),
                 "source": obj.get("source"),

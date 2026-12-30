@@ -445,7 +445,7 @@ func TestHealthIsReadOnlyWhereSomebodySwitchedItOn(t *testing.T) {
 	h.grafana.set(false, labelled("Down", startedAt, "namespace", "payments", "deployment", "api"))
 	h.switchAlerts(t, false)
 	h.poll(t)
-	if r := h.report(t, operator, health.Ask{}); len(h.grafana.reads) != 0 || r.State != health.StateNotRead || len(r.Sources) != 1 || r.Sources[0].State != health.StateNotRead {
+	if r := h.report(t, operator, health.Ask{}); len(h.grafana.reads) != 0 || r.State != health.StateNotRead || len(r.Sources) != 2 || r.Sources[0].Source != grafanaSource || r.Sources[0].State != health.StateNotRead || r.Sources[1].Provider != providerKubernetes || r.Sources[1].State != health.StateNotRead {
 		t.Fatalf("a source nobody switched on is not read, and that is said: %d reads, %+v", len(h.grafana.reads), r)
 	}
 	h.switchAlerts(t, true)

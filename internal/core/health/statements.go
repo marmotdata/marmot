@@ -26,6 +26,21 @@ const (
 // CodeAlertFiring is an alert that fires on its source.
 const CodeAlertFiring = "alert_firing"
 
+// What Kubernetes says of a workload or node, in the words of the plugin's list_unhealthy. A word that isn't one of these is left out.
+const (
+	CodeCrashLooping     = "crash_looping"
+	CodeImagePullFailing = "image_pull_failing"
+	CodeOOMKilled        = "oom_killed"
+	CodeRolloutStuck     = "rollout_stuck"
+	CodeJobFailed        = "job_failed"
+	CodeNodeUnhealthy    = "node_unhealthy"
+)
+
+var conditionCodes = []string{CodeCrashLooping, CodeImagePullFailing, CodeOOMKilled, CodeRolloutStuck, CodeJobFailed, CodeNodeUnhealthy}
+
+// Nodes is what a source names in Read.NotRead when it may not list a cluster's nodes.
+const Nodes = "nodes"
+
 // WayWatched is a statement from a source that is read again and again.
 const WayWatched = "watched"
 
@@ -54,19 +69,21 @@ type Statement struct {
 	// AssetID is the asset it is about. Absent when the source's labels name nothing in the catalog, or more than one thing.
 	AssetID string `json:"asset_id,omitempty"`
 	State   string `json:"state" enums:"wrong,not_known,ended"`
-	Code    string `json:"code" enums:"alert_firing"`
+	Code    string `json:"code" enums:"alert_firing,crash_looping,image_pull_failing,oom_killed,rollout_stuck,job_failed,node_unhealthy"`
 	Way     string `json:"way" enums:"watched"`
 	// Provider is the system that says so and Source the pipeline it is connected with, which takes the permission to view pipelines.
 	Provider string `json:"provider"`
 	Source   string `json:"source,omitempty"`
-	// Name and Quote are what somebody wrote in the source, one line of at most 80 characters each. They are only there for those who may use the source's tools, and are to be shown as a quotation.
+	// Name and Quote are the source's words, such as an alert's name and summary or a workload and its reason, one line of at most 80 characters each. They are only there for those who may use the source's tools, and are to be shown as a quotation.
 	Name  string `json:"name,omitempty"`
 	Quote string `json:"quote,omitempty"`
 	// Since is the source's own time, and never later than when Marmot heard of it.
 	Since time.Time `json:"since"`
+	// SinceKnown is false when the source gives no time. Since is then when Marmot first read it, and it may have begun long before.
+	SinceKnown bool `json:"since_known"`
 	// ReadAt is when Marmot last read it.
 	ReadAt time.Time `json:"read_at"`
-	// EndedAt is the first read that no longer had it. The source may have silenced it rather than seen it put right.
+	// EndedAt is the first read in which it was no longer reported, which isn't to say that all is well: the source may have silenced it.
 	EndedAt *time.Time `json:"ended_at,omitempty"`
 } // @name HealthStatement
 
@@ -76,6 +93,8 @@ type Source struct {
 	Provider string     `json:"provider"`
 	State    string     `json:"state" enums:"read,not_known,not_read"`
 	ReadAt   *time.Time `json:"read_at,omitempty"`
+	// NotRead names what of the source isn't read, as the pipeline's account may not list it. Nothing is known of that.
+	NotRead []string `json:"not_read,omitempty" enums:"nodes"`
 } // @name HealthSource
 
 // Report is what is known to be wrong now.
@@ -110,6 +129,17 @@ type Alert struct {
 	Since       string
 }
 
+// Condition is one thing Kubernetes says is wrong.
+type Condition struct {
+	Fingerprint string
+	// Kind is as the plugin writes it, such as deployment.
+	Kind, Namespace, Name string
+	// Code is one of conditionCodes.
+	Code, Reason string
+	// Since is empty where Kubernetes gives no time.
+	Since string
+}
+
 // Read is one read of a source that worked.
 type Read struct {
 	Source string
@@ -120,6 +150,10 @@ type Read struct {
 	Alerts   []Alert
 	// Still are the fingerprints of alerts that Alerts lacks though they still fire, as the source said when asked again. What was said of them holds.
 	Still []string
+	// Conditions are what a Kubernetes source brings in place of alerts.
+	Conditions []Condition
+	// NotRead names what the source could not read, such as Nodes.
+	NotRead []string
 	// Complete is false for a read that was cut short.
 	Complete bool
 	// Unsure is that what the read lacks could not be asked for again, so none of it is known to be over.

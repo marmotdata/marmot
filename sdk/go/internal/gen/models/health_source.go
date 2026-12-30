@@ -5,6 +5,7 @@ package models
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
@@ -17,6 +18,9 @@ import (
 //
 // swagger:model HealthSource
 type HealthSource struct {
+
+	// NotRead names what of the source isn't read, as the pipeline's account may not list it. Nothing is known of that.
+	NotRead []string `json:"not_read"`
 
 	// provider
 	Provider string `json:"provider,omitempty"`
@@ -36,6 +40,10 @@ type HealthSource struct {
 func (m *HealthSource) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateNotRead(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateState(formats); err != nil {
 		res = append(res, err)
 	}
@@ -43,6 +51,48 @@ func (m *HealthSource) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+const (
+
+	// HealthSourceNotReadItemsNodes captures enum value "nodes"
+	HealthSourceNotReadItemsNodes string = "nodes"
+)
+
+var healthSourceNotReadItemsEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["nodes"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		healthSourceNotReadItemsEnum = append(healthSourceNotReadItemsEnum, v)
+	}
+}
+
+func (m *HealthSource) validateNotReadItemsEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, healthSourceNotReadItemsEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *HealthSource) validateNotRead(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.NotRead) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.NotRead); i++ {
+
+		// value enum
+		if err := m.validateNotReadItemsEnum("not_read"+"."+strconv.Itoa(i), "body", m.NotRead[i]); err != nil {
+			return err
+		}
+
+	}
+
 	return nil
 }
 

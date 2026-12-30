@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -79,32 +80,37 @@ func (s *Store) KeepOnly(ctx context.Context, sources []string) error {
 
 // Record keeps what a read brought: what is new, what still holds and, unless the read was cut short or is unsure, what is over. A read that began before one that is recorded already changes nothing.
 func (s *Store) Record(ctx context.Context, r Read) error {
+	notRead := []string{}
+	if slices.Contains(r.NotRead, Nodes) {
+		notRead = append(notRead, Nodes)
+	}
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
-			UPDATE health_reads SET read_at = $2, next_read_at = $3, complete = $4, failures = 0
-			WHERE source = $1 AND (read_at IS NULL OR read_at < $2)`, r.Source, r.At, r.Next, r.Complete)
+			UPDATE health_reads SET read_at = $2, next_read_at = $3, complete = $4, not_read = $5, failures = 0
+			WHERE source = $1 AND (read_at IS NULL OR read_at < $2)`, r.Source, r.At, r.Next, r.Complete, notRead)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
-		about, err := match(ctx, tx, r.ScheduleID, r.Alerts)
+		said := r.said()
+		about, err := match(ctx, tx, r.ScheduleID, said)
 		if err != nil {
 			return err
 		}
-		held := make([]string, 0, len(r.Alerts))
+		held := make([]string, 0, len(said))
 		b := &pgx.Batch{}
-		for i, a := range r.Alerts {
-			held = append(held, a.Fingerprint)
-			since, own := sinceOf(a.Since, r.At)
-			quote := a.Annotations["summary"]
-			if quote == "" {
-				quote = a.Annotations["description"]
-			}
+		for i, w := range said {
+			held = append(held, w.fingerprint)
+			since, own := sinceOf(w.since, r.At)
 			b.Queue(`
-				INSERT INTO health_statements AS was (source, fingerprint, asset_id, way, code, name, quote, since, read_at)
-				VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9)
+				INSERT INTO health_statements AS was (source, fingerprint, asset_id, way, code, name, quote, since, since_known, read_at)
+				VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $10, $9)
 				ON CONFLICT (source, fingerprint) WHERE ended_at IS NULL DO UPDATE SET asset_id = EXCLUDED.asset_id, name = EXCLUDED.name, quote = EXCLUDED.quote,
-					read_at = EXCLUDED.read_at, since = CASE WHEN $10 THEN EXCLUDED.since ELSE was.since END`,
-				r.Source, a.Fingerprint, about[i], WayWatched, CodeAlertFiring, words(a.Labels["alertname"]), words(quote), since, r.At, own)
+					read_at = EXCLUDED.read_at, since = CASE WHEN $10 THEN EXCLUDED.since ELSE was.since END, since_known = was.since_known OR $10`,
+				r.Source, w.fingerprint, about[i], WayWatched, w.code, words(w.name), words(w.quote), since, r.At, own)
+		}
+		if len(notRead) > 0 {
+			// Nobody reads them any more, as when a source is switched off
+			b.Queue(`DELETE FROM health_statements WHERE source = $1 AND ended_at IS NULL AND code = $2`, r.Source, CodeNodeUnhealthy)
 		}
 		if len(r.Still) > 0 {
 			held = append(held, r.Still...)
@@ -204,13 +210,13 @@ func (s *Store) Report(ctx context.Context, viewer auth.Principal, ask Ask) (*Re
 	rows, err := s.db.Query(ctx, `
 		SELECT h.id::text, COALESCE(h.asset_id, ''), CASE WHEN h.ended_at IS NOT NULL THEN '`+StateEnded+`' WHEN `+fresh+` THEN '`+StateWrong+`' ELSE '`+StateNotKnown+`' END,
 			h.code, h.way, r.provider, CASE WHEN $5 THEN h.source ELSE '' END,
-			CASE WHEN h.source = ANY($6) THEN h.name ELSE '' END, CASE WHEN h.source = ANY($6) THEN h.quote ELSE '' END, h.since, h.read_at, h.ended_at `+told+`
+			CASE WHEN h.source = ANY($6) THEN h.name ELSE '' END, CASE WHEN h.source = ANY($6) THEN h.quote ELSE '' END, h.since, h.since_known, h.read_at, h.ended_at `+told+`
 		ORDER BY h.ended_at IS NOT NULL, NOT (`+fresh+`), h.since DESC, h.id LIMIT $7 OFFSET $8`, seen, unmatched, ask.Ended, oldest, names, usable, ask.Limit, ask.Offset)
 	if err != nil {
 		return nil, fmt.Errorf("reading what is wrong: %w", err)
 	}
 	statements, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (st Statement, err error) {
-		return st, row.Scan(&st.ID, &st.AssetID, &st.State, &st.Code, &st.Way, &st.Provider, &st.Source, &st.Name, &st.Quote, &st.Since, &st.ReadAt, &st.EndedAt)
+		return st, row.Scan(&st.ID, &st.AssetID, &st.State, &st.Code, &st.Way, &st.Provider, &st.Source, &st.Name, &st.Quote, &st.Since, &st.SinceKnown, &st.ReadAt, &st.EndedAt)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("reading what is wrong: %w", err)
@@ -264,8 +270,8 @@ func (s *Store) seen(ctx context.Context, viewer auth.Principal, ask Ask) ([]str
 // sources are the connected sources that could say what is wrong, read or not.
 func (s *Store) sources(ctx context.Context) ([]Source, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT i.name, i.plugin_id, r.source IS NOT NULL, COALESCE(r.complete, FALSE), r.read_at
-		FROM ingestion_schedules i LEFT JOIN health_reads r ON r.source = i.name WHERE i.plugin_id = 'grafana' ORDER BY i.name`)
+		SELECT i.name, i.plugin_id, r.source IS NOT NULL, COALESCE(r.complete, FALSE), r.read_at, COALESCE(r.not_read, '{}')
+		FROM ingestion_schedules i LEFT JOIN health_reads r ON r.source = i.name WHERE i.plugin_id IN ('grafana', 'kubernetes') ORDER BY i.name`)
 	if err != nil {
 		return nil, fmt.Errorf("reading which sources are read: %w", err)
 	}
@@ -275,12 +281,12 @@ func (s *Store) sources(ctx context.Context) ([]Source, error) {
 			src            Source
 			read, complete bool
 		)
-		if err := row.Scan(&src.Source, &src.Provider, &read, &complete, &src.ReadAt); err != nil {
+		if err := row.Scan(&src.Source, &src.Provider, &read, &complete, &src.ReadAt, &src.NotRead); err != nil {
 			return src, err
 		}
 		switch {
 		case !read || !s.watching:
-			src.State, src.ReadAt = StateNotRead, nil
+			src.State, src.ReadAt, src.NotRead = StateNotRead, nil, nil
 		case src.ReadAt == nil || !complete || now.Sub(*src.ReadAt) > freshFor:
 			src.State = StateNotKnown
 		default:

@@ -49,13 +49,13 @@ func (h *StatementsHandler) Routes() []common.Route {
 
 // list returns what sources say is wrong now
 // @Summary List what is wrong now
-// @Description List what connected sources say is wrong now, such as an alert that fires, with since when and when Marmot last read it. Only a Grafana pipeline whose tool that lists alerts is switched on is read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them.
+// @Description List what connected sources say is wrong now, such as an alert that fires or a workload that is crash looping, with since when and when Marmot last read it. Only a Grafana pipeline whose tool list_alerts is switched on and a Kubernetes pipeline whose tool list_unhealthy is are read, about once a minute. The state is not_read when no source is, not_known when a source could not be read for three minutes, and nothing_reported when all were read and none says anything. An alert's name and text are only given to those who may use the tools of its pipeline, and the names of pipelines to those who may view them.
 // @Tags assets
 // @Produce json
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Param asset_id query string false "Only what is said of this asset"
-// @Param ended query bool false "Also what is no longer said, which is kept for 8 days" default(false)
+// @Param ended query bool false "Also what is no longer said, which is kept for 8 days. That is what sources no longer report, not a promise that all is well" default(false)
 // @Param limit query int false "At most this many, up to 200" default(50)
 // @Param offset query int false "Skip this many" default(0)
 // @Success 200 {object} health.Report

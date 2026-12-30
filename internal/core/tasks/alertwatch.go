@@ -28,6 +28,8 @@ import (
 
 // Alerts from a connected source. A Grafana source whose tools can list the alerts firing now already sees every alert a task could start on, so a task listening for Grafana alerts needs nothing else set up: Marmot reads each such source's firing alerts on a timer, through the same tool path a run's reads take (in a runner, with the source's own credentials and policy), and turns an alert that starts or stops firing into one event. An alert source's webhook stays the faster way to hear the same alerts, and is never needed.
 //
+// A Kubernetes source is read in the same way for Deps.Health alone.
+//
 // The same read tells Deps.Health what is firing, for a source whose alerts read somebody switched on, whether or not a task listens. Where one listens the read is the task's, on the task's times, so a source is never read twice. A task's own record of a source starts when a task begins to listen, as it always did.
 //
 // What each source had firing is kept in the database, so a restart or another replica taking over starts nothing twice. The first read of a source only records what is firing: a task hears alerts that start after Marmot began watching, not a burst of old ones. A read that fails is retried later and later, up to alertWatchMaxBackoff; a read that was cut short resolves nothing, since a missing alert may only be past the limit.
@@ -67,6 +69,17 @@ var watchTools = map[string]string{ProviderGrafana: "list_alerts"}
 // fromRules is the param of a watchTools read that has it tell what the source's rules say fires. Older plugins don't have it.
 const fromRules = "from_rules"
 
+// providerKubernetes is no alerting system: no task listens to what it brings, only Deps.Health.
+const providerKubernetes = "kubernetes"
+
+// readTool is the read Marmot makes on a timer of a provider's sources, or nothing.
+func readTool(provider string) string {
+	if provider == providerKubernetes {
+		return "list_unhealthy"
+	}
+	return watchTools[provider]
+}
+
 // AlertReader runs the one read that lists a source's firing alerts.
 type AlertReader interface {
 	ExecuteTool(ctx context.Context, call pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error)
@@ -81,7 +94,7 @@ type Health interface {
 	KeepOnly(ctx context.Context, sources []string) error
 }
 
-// AlertWatch is how the watcher reads alerts. The read is Marmot's own, made on a timer for every task that listens and for Deps.Health, and as nobody, so it has no place in the actions service, which acts for someone. It only ever runs a tool in watchTools that its plugin says only reads.
+// AlertWatch is how the watcher reads alerts. The read is Marmot's own, made on a timer for every task that listens and for Deps.Health, and as nobody, so it has no place in the actions service, which acts for someone. It only ever runs a tool that readTool names and that its plugin says only reads.
 type AlertWatch struct {
 	Reader AlertReader
 	// Bindings says what a pipeline Marmot's own runner serves points at now, which that runner needs to be told. Without it only sources served by a runner elsewhere are watched.
@@ -134,10 +147,10 @@ var errNotARead = errors.New("the alerts read may change something")
 // errNoPlace is a source past maxWatchedSources. Nobody reads it, so what it would say is not known.
 var errNoPlace = errors.New("too many sources of this kind are watched")
 
-// alertSources lists the sources of an alerting system's plugin, each with why its alerts can't be read, if they can't. Those that are switched on come first, so that none loses its place to one that isn't.
+// alertSources lists the sources of a provider's plugin, each with why it can't be read, if it can't. Those that are switched on come first, so that none loses its place to one that isn't.
 func (s *Service) alertSources(ctx context.Context, provider string) ([]watchedSource, error) {
-	tool, ok := watchTools[provider]
-	if !ok || s.alertWatch == nil || s.triggers == nil || s.store.db == nil {
+	tool := readTool(provider)
+	if tool == "" || s.alertWatch == nil || s.triggers == nil || s.store.db == nil {
 		return nil, nil
 	}
 	rows, err := s.store.db.Query(ctx, `
@@ -214,7 +227,8 @@ type dueRead struct {
 	health         bool
 	healthFailures int
 
-	alerts watchedAlerts
+	alerts    watchedAlerts
+	unhealthy unhealthyThings
 	// still are the fingerprints of alerts the read lacks that fire all the same, and unsure is that this could not be asked.
 	still  map[string]bool
 	unsure bool
@@ -241,7 +255,7 @@ func (s *Service) watchAlerts(ctx context.Context) error {
 	)
 	unsure, healthUnsure := false, false
 	now := s.now().UTC()
-	for _, provider := range AlertProviders {
+	for _, provider := range slices.Concat(AlertProviders, []string{providerKubernetes}) {
 		var listeners []*Task
 		for _, t := range tasks {
 			if t.Trigger.On.Plugin == provider {
@@ -321,8 +335,11 @@ func (s *Service) readDue(ctx context.Context, due []*dueRead, now time.Time) []
 	done := make(chan *dueRead, len(due))
 	for _, r := range due {
 		go func() {
-			r.err = fault.Try(fault.About{"source": r.src.name}, "Reading a source's firing alerts failed", func() (err error) {
-				if r.alerts, err = s.readSource(ctx, r.src, false); err != nil {
+			r.err = fault.Try(fault.About{"source": r.src.name}, "Reading what is wrong on a source failed", func() (err error) {
+				if r.provider == providerKubernetes {
+					return s.readInto(ctx, r.src, &r.unhealthy, false)
+				}
+				if err = s.readInto(ctx, r.src, &r.alerts, false); err != nil {
 					return err
 				}
 				return s.askOfMissing(ctx, r, now)
@@ -375,8 +392,8 @@ func (s *Service) askOfMissing(ctx context.Context, r *dueRead, now time.Time) e
 		r.unsure = true
 		return nil
 	}
-	rules, err := s.readSource(ctx, r.src, true)
-	if err != nil {
+	var rules watchedAlerts
+	if err := s.readInto(ctx, r.src, &rules, true); err != nil {
 		log.Warn().Str("source", r.src.name).Str("error", watchError(err)).Msg("Asking a source whether its alerts still fire failed")
 		r.unsure = true
 		return nil
@@ -406,7 +423,7 @@ func (r *dueRead) firing(read watchedAlerts, now time.Time) map[string]bool {
 func (s *Service) tellHealth(ctx context.Context, r *dueRead, now time.Time) error {
 	if r.err != nil {
 		if r.listeners == nil {
-			log.Warn().Str("source", r.src.name).Str("error", watchError(r.err)).Msg("Reading a source's firing alerts failed")
+			log.Warn().Str("source", r.src.name).Str("error", watchError(r.err)).Msg("Reading what is wrong on a source failed")
 		}
 		return s.health.Failed(ctx, r.src.name, now.Add(waitAfter(r.healthFailures+1)))
 	}
@@ -419,6 +436,21 @@ func (s *Service) tellHealth(ctx context.Context, r *dueRead, now time.Time) err
 		}
 		seen[fp] = true
 		read.Alerts = append(read.Alerts, health.Alert{Fingerprint: fp, Labels: a.Labels, Annotations: a.Annotations, Since: a.Since})
+	}
+	if r.provider == providerKubernetes {
+		read.Complete, read.NotRead = !r.unhealthy.Truncated, r.unhealthy.NotRead
+	}
+	for _, c := range r.unhealthy.Unhealthy {
+		about := []string{c.Kind, c.Namespace, c.Name, c.Condition}
+		if c.Condition == health.CodeNodeUnhealthy {
+			about = append(about, c.Reason)
+		}
+		fp := watchFingerprint(r.src.name, r.provider, strings.Join(about, "/"))
+		if seen[fp] {
+			continue
+		}
+		seen[fp] = true
+		read.Conditions = append(read.Conditions, health.Condition{Fingerprint: fp, Kind: c.Kind, Namespace: c.Namespace, Name: c.Name, Code: c.Condition, Reason: c.Reason, Since: c.Since})
 	}
 	return s.health.Record(ctx, read)
 }
@@ -469,6 +501,20 @@ type watchedAlerts struct {
 	Truncated bool           `json:"truncated"`
 }
 
+// unhealthyThings is what the Kubernetes plugin's list_unhealthy returns.
+type unhealthyThings struct {
+	Unhealthy []struct {
+		Kind      string `json:"kind"`
+		Namespace string `json:"namespace"`
+		Name      string `json:"name"`
+		Condition string `json:"condition"`
+		Reason    string `json:"reason"`
+		Since     string `json:"since"`
+	} `json:"unhealthy"`
+	Truncated bool     `json:"truncated"`
+	NotRead   []string `json:"not_read"`
+}
+
 // alertWatchParams asks for as many alerts as the tool returns at once, so fewer reads are cut short.
 func alertWatchParams(spec pluginsdk.ToolSpec, rules bool) map[string]any {
 	params := map[string]any{}
@@ -501,22 +547,27 @@ func (s *Service) readAlerts(ctx context.Context, src watchedSource, rules bool)
 	return result, err
 }
 
-// readSource reads the alerts of one source.
-func (s *Service) readSource(ctx context.Context, src watchedSource, rules bool) (read watchedAlerts, err error) {
+// readInto reads what is wrong on one source, by its rules if rules is set.
+func (s *Service) readInto(ctx context.Context, src watchedSource, read any, rules bool) error {
 	ctx, cancel := context.WithTimeout(ctx, alertWatchTimeout)
 	defer cancel()
 	result, err := s.readAlerts(ctx, src, rules)
 	if err != nil {
-		return read, err
+		return err
 	}
-	if result == nil || json.Unmarshal(result.Output, &read) != nil || read.Alerts == nil {
-		return read, errors.New("the alerts read did not return a list of alerts")
+	if result == nil || json.Unmarshal(result.Output, read) != nil {
+		return errors.New("the read did not return a list")
 	}
-	// It also says so when it only shortened a text, with every alert there
-	if read.Total > 0 && read.Total == len(read.Alerts) {
-		read.Truncated = false
+	if alerts, ok := read.(*watchedAlerts); ok {
+		if alerts.Alerts == nil {
+			return errors.New("the read did not return a list")
+		}
+		// It also says so when it only shortened a text, with every alert there
+		if alerts.Total > 0 && alerts.Total == len(alerts.Alerts) {
+			alerts.Truncated = false
+		}
 	}
-	return read, nil
+	return nil
 }
 
 // heardSource delivers what changed on a source since its last read to the tasks that listen.
