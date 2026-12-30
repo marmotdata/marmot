@@ -138,6 +138,8 @@ export interface MessageBody {
 	action_id?: string;
 	/** On a step that found something: its id, so a step that only found the target of a change shown as a card can be left out. */
 	ref?: string;
+	/** On a step that answered from the catalog: the ids of the assets it named, what matters most first. */
+	named?: string[];
 	path?: string;
 	/** On a button to a page about a plugin: the plugin, for its logo. */
 	provider?: string;
