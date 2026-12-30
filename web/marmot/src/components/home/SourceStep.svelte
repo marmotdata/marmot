@@ -22,8 +22,8 @@
 	}
 
 	const SHOWN = 5;
-	// To begin with where nothing was found: databases, code and what runs, so that most people see one of theirs
-	const COMMON = ['postgresql', 'snowflake', 'bigquery', 'dbt', 'github', 'kubernetes'];
+	// To begin with where nothing was found. Not everybody has a warehouse or code, so documents and tickets stand beside data
+	const COMMON = ['atlassian', 'github', 'googledrive', 'notion', 'postgresql', 'snowflake'];
 
 	let plugins = $state<Plugin[]>([]);
 	let search = $state('');
