@@ -98,7 +98,18 @@
 						})
 					: m.schema_known_points({ target: target(j.to, j.to_columns) })}
 			</span>
-			<span class="from">{m.schema_known_counted({ day: formatDate(j.checked_at) })}</span>
+			<span class="from">
+				{#if j.confirmed}
+					{m.schema_known_confirmed_short({
+						name: j.confirmed.by,
+						day: formatDate(j.confirmed.at)
+					})}{#if j.against}, {m.schema_known_unsure_since()}{/if}
+				{:else}
+					{j.guess
+						? m.schema_known_counted_guess({ day: formatDate(j.checked_at) })
+						: m.schema_known_counted({ day: formatDate(j.checked_at) })}
+				{/if}
+			</span>
 		</span>
 	{/if}
 {/each}

@@ -7,6 +7,7 @@
 	import type { Asset, RepeatedRows } from '#lib/assets/types.ts';
 	import {
 		ago,
+		doubtWords,
 		lessonWords,
 		type Learned,
 		type Lesson,
@@ -38,7 +39,9 @@
 	/** What was counted, by the line it is about. Nobody is asked to settle what they can't see the grounds of. */
 	let grounds = $state.raw<Record<string, RepeatedRows>>({});
 	onMount(async () => {
-		const ids = [...new Set(learned.to_confirm.flatMap((q) => (q.line && q.id ? [q.id] : [])))];
+		const ids = [
+			...new Set(learned.to_confirm.flatMap((q) => (q.what === 'repeats' && q.id ? [q.id] : [])))
+		];
 		const found = await Promise.all(
 			ids.map(async (id) => {
 				const res = await fetchApi(`/assets/${encodeURIComponent(id)}`).catch(() => null);
@@ -108,10 +111,12 @@
 				<ul>
 					{#each asks as q, i (i)}
 						{@const ground = q.line ? grounds[q.line] : undefined}
-						{@const may = !!q.may_confirm && !!q.id && !!ground}
+						{@const may = !!q.may_confirm && !!q.id && (q.what === 'join' || !!ground)}
 						<li>
 							<p>{@render words(q)}</p>
-							{#if ground}
+							{#if q.what === 'join'}
+								<p class="from">{doubtWords(q)}</p>
+							{:else if ground}
 								<p class="from">{groundWords(q, ground)}</p>
 								{#if ground.differs?.length}
 									<p class="from">
@@ -156,6 +161,10 @@
 							<p class="from">
 								{#if l.standing === 'likely'}
 									{m.home_learned_likely()}, <time datetime={l.at}>{ago(l.at)}</time>
+								{:else if l.confirmed}
+									<time datetime={l.at}>
+										{m.schema_known_confirmed({ name: l.confirmed.by, day: ago(l.at) })}
+									</time>
 								{:else}
 									<time datetime={l.at}>{formatRelativeTime(l.at)}</time>
 								{/if}

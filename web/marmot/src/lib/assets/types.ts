@@ -145,6 +145,13 @@ export interface KnownJoin {
 	/** People's SQL has the join too, in `seen_in` when the person may view that. */
 	seen?: boolean;
 	seen_in?: string;
+	/** Only a count that may be chance speaks for it, so only a person is shown it. */
+	guess?: boolean;
+	/** What leaves a guess open: the values only count up, or are few. */
+	doubt?: 'counts_up' | 'few';
+	confirmed?: { by: string; at: string };
+	/** What was found since somebody confirmed it doesn't bear them out. */
+	against?: boolean;
 	checked_at: string;
 	source: string;
 }
@@ -165,6 +172,8 @@ export interface PointedFrom {
 		counted_at?: string;
 		seen?: boolean;
 		as_text?: boolean;
+		confirmed?: { by: string; at: string };
+		against?: boolean;
 	}[];
 	/** How many are left out. */
 	more?: number;

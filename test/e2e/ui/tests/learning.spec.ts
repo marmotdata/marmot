@@ -169,6 +169,69 @@ test('behind it stands what was learned, with what a person can settle first', a
 	expect(await map(page)).toBe(before);
 });
 
+test('a join that may be chance is asked about in a sentence, and settled with one press', async ({ page }) => {
+	const ask = (id: string, more: Json) => ({ ...join, id, line: `line-${id}`, standing: 'likely', doubt: 'counts_up', may_confirm: true, ...more });
+	const lines = { of: 'order_lines', mrn: table('order_lines'), with: 'orders', with_mrn: table('orders'), columns: ['order_id'], values: 6000, values_found: 6000 };
+	const said = { ...join, confirmed: { by: 'Ada', at: ago(60) } };
+	const seen = await home(page, { ...some, newest: [said], to_confirm: [ask('l', lines), ask('p', { of: 'visits', columns: ['passport_id'], values: undefined, values_found: undefined }), ask('s', { of: 'states', doubt: 'few', values: 3, values_found: 3 })] });
+	await page.goto('/');
+	await expect(line(page)).toContainText('3 to confirm');
+	await line(page).click();
+	const open = drawer(page);
+	await expect(open.getByText('order_lines probably joins to orders by order_id')).toBeVisible();
+	await expect(open.getByText('All 6,000 values match, but both columns only count up, so it could be chance')).toBeVisible();
+	await expect(open.getByText('The values match, but both columns only count up, so it could be chance')).toBeVisible();
+	await expect(open.getByText('All 3 values match, but there are so few that it could be chance')).toBeVisible();
+	await expect(open.getByText(/^Confirmed by Ada, 1 minute ago$/)).toBeVisible();
+	await checkA11y(page, '/ with joins to confirm');
+	await open.getByRole('button', { name: "That's right" }).first().click();
+	await expect(open.getByText('order_lines probably joins')).toHaveCount(0);
+	await open.getByRole('button', { name: 'Not right' }).first().click();
+	await expect(open.getByRole('button', { name: "That's right" })).toHaveCount(1);
+	expect(seen.sent).toEqual(['PUT /l/line-l/right', 'DELETE /p/line-p']);
+});
+
+test('the table itself says which of its joins is a guess, who settled it and what was found since', async ({ page, request }) => {
+	const name = `join_guess_${Date.now()}`;
+	const mrn = `mrn://asset/table/kelp/${name}`;
+	const key = { 'X-API-Key': process.env.MARMOT_API_KEY ?? '' };
+	const made = await request.post('/api/v1/assets', { headers: key, data: { name, mrn, type: 'Table', providers: ['Kelp'], schema: { columns: JSON.stringify([{ column_name: 'id', data_type: 'integer' }, { column_name: 'order_id', data_type: 'integer' }]) } } });
+	expect(made.ok(), await made.text()).toBe(true);
+	const { id } = (await made.json()) as { id: string };
+	try {
+		const guess = { id: 'j1', columns: ['order_id'], to: 'shop.orders', to_mrn: table('orders'), to_columns: ['id'], values: 6000, values_found: 6000, why: '', guess: true, doubt: 'counts_up', checked_at: ago(90), source: 'kelp' };
+		const settled = { ...guess, guess: undefined, doubt: undefined, confirmed: { by: 'Ada', at: ago(1) } };
+		const facts = (joins: Json[], off: Json[] = []) => ({ column_facts: [], joins, tested_keys: [], table_facts: off.length ? { turned_off: off } : undefined });
+		await page.route(new RegExp(`/api/v1/assets/lookup[?]|/api/v1/assets/${id}$`), async (route) => {
+			const res = await route.fetch();
+			const body = (await res.json()) as Json;
+			return route.fulfill({ response: res, json: body.id === id ? { ...body, ...facts([guess]) } : body });
+		});
+		const sent: string[] = [];
+		await page.route('**/api/v1/assets/table-facts/**', (route) => {
+			const said = `${route.request().method()} ${new URL(route.request().url()).pathname.split(`${id}/`)[1]}`;
+			sent.push(said);
+			if (said === 'DELETE j1') return route.fulfill({ json: facts([], [{ id: 'j1', columns: ['order_id'], by: 'Ada', at: ago(1) }]) });
+			return route.fulfill({ json: facts([said === 'PUT j1/right' ? { ...settled, values_found: 40, against: true } : guess]) });
+		});
+		await page.goto(`/discover/table/kelp/${name}?tab=schema`);
+		await expect(page.getByText(/^a guess, counted by Marmot, /)).toBeVisible();
+		await page.getByText('order_id', { exact: true }).first().click();
+		await expect(page.getByText("Both columns only count up, so this could be chance. It's a guess that Ask Marmot and agents aren't told.")).toBeVisible();
+		await checkA11y(page, 'a table with a join to confirm');
+		await page.getByRole('button', { name: "That's right" }).click();
+		await expect(page.getByText(/^Confirmed by Ada, /)).toBeVisible();
+		await expect(page.getByText("What Marmot found since then doesn't fit this. Check whether it still holds.")).toBeVisible();
+		await expect(page.getByText('40 of 6,000 values in this column are in shop.orders.')).toBeVisible();
+		await page.getByRole('button', { name: 'Not right' }).click();
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await expect(page.getByRole('button', { name: "That's right" })).toBeVisible();
+		expect(sent).toEqual(['PUT j1/right', 'DELETE j1', 'PUT j1']);
+	} finally {
+		await request.delete(`/api/v1/assets/${id}`, { headers: key });
+	}
+});
+
 test('somebody who may not settle it is shown it without a button', async ({ page }) => {
 	await home(page, { ...some, to_confirm: [guess('readings', false)] });
 	await page.goto('/');

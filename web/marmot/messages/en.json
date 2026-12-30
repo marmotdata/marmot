@@ -3229,6 +3229,22 @@
 	"home_jump_viewed": "{kind} · Viewed {when}",
 	"home_learned_ask": "Only a person can tell",
 	"home_learned_ask_done": "Settled.",
+	"home_learned_counts_up": "The values match, but both columns only count up, so it could be chance",
+	"home_learned_counts_up_all": "All {formatted} values match, but both columns only count up, so it could be chance",
+	"home_learned_counts_up_some": "{found} of {formatted} values match, but both columns only count up, so it could be chance",
+	"home_learned_few": "The values match, but there are so few that it could be chance",
+	"home_learned_few_all": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "The only value matches, which could be chance",
+				"countPlural=other": "All {formatted} values match, but there are so few that it could be chance"
+			}
+		}
+	],
+	"home_learned_few_some": "{found} of {formatted} values match, but there are so few that it could be chance",
+	"home_learned_join_maybe": "{of} probably joins to {other} by {columns}",
 	"home_learned_failed": "That could not be saved. Try again.",
 	"home_learned_lately": "Lately",
 	"home_learned_likely": "Likely",
@@ -5944,7 +5960,9 @@
 	"schema_known_columns_point": "{columns} together point to",
 	"schema_known_columns_point_in": "{columns} together point to {target} in",
 	"schema_known_confirmed": "Confirmed by {name}, {day}",
+	"schema_known_confirmed_short": "confirmed by {name}, {day}",
 	"schema_known_counted": "counted by Marmot, {day}",
+	"schema_known_counted_guess": "a guess, counted by Marmot, {day}",
 	"schema_known_counted_in": "Counted by Marmot in {source}, {day}",
 	"schema_known_counted_rows": "Counted by Marmot over {rows} rows in {source}, {day}",
 	"schema_known_declared": "declared in {provider}",
@@ -5952,6 +5970,9 @@
 	"schema_known_empty": "No value in {share} of rows",
 	"schema_known_guess": "Nothing says that {columns} can be added up, so this is a guess that Ask Marmot and agents aren't told.",
 	"schema_known_join_all": "All {count} values in this column are in {table}.",
+	"schema_known_join_against": "What Marmot found since then doesn't fit this. Check whether it still holds.",
+	"schema_known_join_guess_counts_up": "Both columns only count up, so this could be chance. It's a guess that Ask Marmot and agents aren't told.",
+	"schema_known_join_guess_few": "There are so few values that this could be chance. It's a guess that Ask Marmot and agents aren't told.",
 	"schema_known_join_seen": "SQL that people wrote joins them this way too.",
 	"schema_known_join_seen_in": "Also joined this way in {place}.",
 	"schema_known_join_some": "{found} of {count} values in this column are in {table}.",
@@ -6018,6 +6039,7 @@
 	"schema_known_tested": "Tested by {source}, {day}",
 	"schema_known_tested_short": "tested by {source}, {day}",
 	"schema_known_unsure": "a guess",
+	"schema_known_unsure_since": "but the last count doesn't fit",
 	"schema_known_turned_off": "1 line turned off, {day}.",
 	"schema_known_turned_off_by": "1 line turned off by {name}, {day}.",
 	"schema_max_constraint": "max: {value}",

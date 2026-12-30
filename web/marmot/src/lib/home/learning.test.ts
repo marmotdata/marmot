@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
 	doingNow,
+	doubtWords,
 	known,
 	lessonWords,
 	pace,
@@ -130,4 +131,18 @@ test('Home asks soon after a change and ever more seldom while the answer is the
 	assert.deepEqual(waits(false), [5, 10, 20, 40, 80, 120, 120]);
 	assert.equal(pace(120_000, false, true), 5000);
 	assert.equal(pace(120_000, true, false), 10_000);
+});
+
+test('a join that may be chance is said to be likely, with what leaves it open', () => {
+	const q = { ...join, standing: 'likely', doubt: 'counts_up' } as const;
+	assert.equal(said(q), 'parts probably joins to colours by color_id');
+	assert.equal(
+		doubtWords({ ...q, values: 6000, values_found: 6000 }),
+		'All 6,000 values match, but both columns only count up, so it could be chance'
+	);
+	assert.match(doubtWords({ ...q, values: 6000, values_found: 5990 }), /^5,990 of 6,000 values/);
+	assert.match(doubtWords({ ...q, doubt: 'few', values: 3, values_found: 3 }), /^All 3 .* so few/);
+	assert.match(doubtWords({ ...q, doubt: 'few', values: 1, values_found: 1 }), /^The only value /);
+	const personal = { ...q, values: undefined, values_found: undefined };
+	assert.doesNotMatch(doubtWords(personal) + doubtWords({ ...personal, doubt: 'few' }), /\d/);
 });

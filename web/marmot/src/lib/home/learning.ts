@@ -44,12 +44,16 @@ export interface Lesson {
 	said?: string;
 	standing: 'fact' | 'likely';
 	at: string;
+	/** Who said that a join is right, where that is what it rests on. */
+	confirmed?: { by: string; at: string };
 }
 
 /** A guess that a person can settle. */
 export interface Question extends Lesson {
 	/** The line of the table's facts that says it. */
 	line?: string;
+	/** What leaves a join open: its values only count up, or are few. */
+	doubt?: 'counts_up' | 'few';
 	may_confirm?: boolean;
 }
 
@@ -137,11 +141,26 @@ export function lessonWords(l: Lesson): Piece[] {
 		});
 }
 
+/** Why a join is only a guess: what matches, and why that may be chance. */
+export function doubtWords(q: Question): string {
+	const few = q.doubt === 'few';
+	if (!q.values || q.values_found === undefined)
+		return few ? m.home_learned_few() : m.home_learned_counts_up();
+	const { count: all, formatted } = count(q.values);
+	if (q.values_found >= all)
+		return few
+			? m.home_learned_few_all({ count: all, formatted })
+			: m.home_learned_counts_up_all({ formatted });
+	const some = { found: formatNumber(q.values_found), formatted };
+	return few ? m.home_learned_few_some(some) : m.home_learned_counts_up_some(some);
+}
+
 function sentenceOf(l: Lesson): string {
 	const name = { of: OF, other: WITH };
 	const columns = columnList(l.columns ?? []);
 	switch (l.what) {
 		case 'join': {
+			if (l.standing === 'likely') return m.home_learned_join_maybe({ ...name, columns });
 			if (!l.values || l.values_found === undefined)
 				return m.home_learned_join({ ...name, columns });
 			const { count: all, formatted } = count(l.values);

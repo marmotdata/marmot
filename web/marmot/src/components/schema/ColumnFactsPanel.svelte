@@ -104,6 +104,14 @@
 	{/if}
 {/snippet}
 
+{#snippet right(id: string)}
+	{#if canEdit}
+		<mm-button size="sm" variant="ghost" icon="check" disabled={busy} onclick={() => onright(id)}>
+			{m.schema_known_right()}
+		</mm-button>
+	{/if}
+{/snippet}
+
 {#snippet test(t: TestedKey)}
 	<p class="from">
 		{t.tested
@@ -176,6 +184,19 @@
 			<p class="from">
 				{m.schema_known_counted_in({ day: formatDate(j.checked_at), source: j.source })}
 			</p>
+			{#if j.guess}
+				<p class="from">
+					{j.doubt === 'few'
+						? m.schema_known_join_guess_few()
+						: m.schema_known_join_guess_counts_up()}
+				</p>
+				{@render right(j.id)}
+			{:else if j.confirmed}
+				<p class="from">
+					{m.schema_known_confirmed({ name: j.confirmed.by, day: formatDate(j.confirmed.at) })}
+				</p>
+				{#if j.against}<p>{m.schema_known_join_against()}</p>{/if}
+			{/if}
 			{@render notRight(j.id)}
 		</div>
 	{/each}
@@ -197,17 +218,7 @@
 					<p class="from">
 						{m.schema_known_guess({ columns: columnList(r.same.map((s) => s.column)) })}
 					</p>
-					{#if canEdit}
-						<mm-button
-							size="sm"
-							variant="ghost"
-							icon="check"
-							disabled={busy}
-							onclick={() => onright(r.id)}
-						>
-							{m.schema_known_right()}
-						</mm-button>
-					{/if}
+					{@render right(r.id)}
 				{:else if r.confirmed}
 					<p class="from">
 						{m.schema_known_confirmed({ name: r.confirmed.by, day: formatDate(r.confirmed.at) })}
