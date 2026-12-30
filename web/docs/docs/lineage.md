@@ -68,7 +68,7 @@ curl -X POST https://marmot.example.com/api/v1/lineage/batch \
   }]'
 ```
 
-MRNs in the older form without a kind, such as `mrn://table/postgresql/orders`, are accepted too. Sending an edge that already exists refreshes its column lineage, so a pipeline can send its lineage on every run. An edge of another `type` between the same two assets is an edge of its own, and a pipeline that stops sending one leaves the other. The graph draws a single line for them, the one that data moves along if there is one. `POST /api/v1/lineage/direct` records a single edge without column lineage. The [API reference](api-reference.md) has the full schema.
+MRNs in the older form without a kind, such as `mrn://table/postgresql/orders`, are accepted too. Sending an edge that already exists refreshes its column lineage, so a pipeline can send its lineage on every run. An edge of another `type` between the same two assets is an edge of its own, and a pipeline that stops sending one leaves the other. The graph draws a single line for them, the one that data moves along if there is one. Two assets can have up to 20 edges of types that Marmot doesn't know, and any number of the ones it does, such as `FEEDS`, `DEPENDS_ON` and `REFERENCES`. An edge beyond that is left out, and the answer or the run says so. `POST /api/v1/lineage/direct` records a single edge without column lineage. The [API reference](api-reference.md) has the full schema.
 
 ## Next steps
 

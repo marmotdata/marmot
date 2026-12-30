@@ -16,6 +16,8 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+const tooManyRelations = "These two assets already have too many links of unusual types. Use a type such as FEEDS or DEPENDS_ON, or delete one of them first"
+
 // @Summary Get direct lineage by ID
 // @Description Get a specific direct lineage connection by its ID
 // @Tags lineage
@@ -111,7 +113,7 @@ func (h *Handler) createDirectLineage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, lineage.ErrManyRelations) {
-			common.RespondError(w, http.StatusBadRequest, "These two assets already have too many links of unusual types. Use a type such as FEEDS or DEPENDS_ON, or delete one of them first")
+			common.RespondError(w, http.StatusBadRequest, tooManyRelations)
 			return
 		}
 		common.RespondError(w, http.StatusInternalServerError, "Failed to create lineage")

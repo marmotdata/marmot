@@ -861,6 +861,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	}
 
 	s.removeWithdrawn(ctx, run, lastCheckpoints, current, kept, !inheritedBaseline, response)
+	response.Warnings = append(response.Warnings, leftOut(response.Lineage)...)
 	if !inheritedBaseline && len(notRead) == 0 && !emptied {
 		// The first run says nothing, since the same file may run another zone right after this one. Nor does a run with parts it could not read, as only the earlier runs may hold those.
 		s.warnOfEarlierZones(ctx, run, response)

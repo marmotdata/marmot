@@ -44,6 +44,7 @@ func TestABatchDeclaresTwoRelationsOfOnePair(t *testing.T) {
 	}
 	assert.Equal(t, []string{"created", "created", "duplicate", "created", "duplicate"}, statuses("REFERENCES", "FEEDS", "feeds", "", "DIRECT"))
 	assert.Equal(t, []string{"existing", "existing"}, statuses("FEEDS", "REFERENCES"))
+	assert.Equal(t, []string{"existing", "duplicate"}, statuses("FEEDS", " feeds "))
 
 	rows, err := db.Query(t.Context(), `SELECT type || ' ' || declared_by || ' ' || sent_by FROM lineage_edges ORDER BY 1`)
 	require.NoError(t, err)

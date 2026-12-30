@@ -22,10 +22,10 @@ type Declared struct {
 	ColumnLineage                []ColumnEdge
 }
 
-// Declaration is what came of one edge. Written is false for one that the caller still has to declare by itself, with DeclareLineage.
+// Declaration is what came of one edge. Written is false for one that the caller still has to declare by itself, with DeclareLineage, unless it is Refused, with ErrManyRelations.
 type Declaration struct {
 	DeclareOutcome
-	Written bool
+	Written, Refused bool
 }
 
 // DeclareLineages declares many edges in one transaction, each as DeclareLineage would, and leaves those that need more care to the caller. What alongside queues is written with the edges or not at all. An error means that nothing was written.
@@ -148,6 +148,9 @@ func (r *PostgresRepository) DeclareLineages(ctx context.Context, edges []Declar
 				}
 				between := [2]string{p.source, p.target}
 				if !fits(p.kind, senderOf(ctx), s.others+others[between]) {
+					for _, edge := range p.edges {
+						out[edge].Refused = true
+					}
 					continue
 				}
 				if !knownRelation(p.kind) {
@@ -214,7 +217,7 @@ func lockPairs(ctx context.Context, tx pgx.Tx, pairs []*declaredPair, declaredBy
 		FROM (SELECT s, t, `+relationSQL("type")+` AS relation, c, n FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) WITH ORDINALITY AS sent(s, t, type, c, n)) u
 		LEFT JOIN LATERAL (SELECT f.id, f.column_lineage FROM lineage_edges f WHERE f.source_mrn = u.s AND f.target_mrn = u.t AND `+relationSQL("f.type")+` = u.relation
 			ORDER BY f.origin = 'declared' DESC, f.id LIMIT 1) e ON true
-		ORDER BY u.n`, sources, targets, kinds, columns, declaredBy, senderOf(ctx), slices.Concat(flows, unmoved))
+		ORDER BY u.n`, sources, targets, kinds, columns, declaredBy, senderOf(ctx), known)
 	if err != nil {
 		return nil, fmt.Errorf("reading edges: %w", err)
 	}

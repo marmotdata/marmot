@@ -1,10 +1,9 @@
 package lineage
 
 import (
-	"cmp"
 	"encoding/json"
+	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/lineage"
@@ -61,7 +60,7 @@ func (h *Handler) batchCreateLineage(w http.ResponseWriter, r *http.Request) {
 	seenEdges := make(map[string]struct{})
 
 	for _, edge := range edges {
-		edgeKey := edge.Source + "->" + edge.Target + ":" + cmp.Or(strings.ToUpper(edge.Type), "DIRECT")
+		edgeKey := edge.Source + "->" + edge.Target + ":" + lineage.Relation(edge.Type)
 		if _, exists := seenEdges[edgeKey]; exists {
 			results = append(results, BatchLineageResult{
 				Edge:   edge,
@@ -78,7 +77,11 @@ func (h *Handler) batchCreateLineage(w http.ResponseWriter, r *http.Request) {
 				Str("source", edge.Source).
 				Str("target", edge.Target).
 				Msg("Failed to create lineage edge")
-			results = append(results, BatchLineageResult{Edge: edge, Status: batchStatusFailed, Error: "Failed to create lineage edge"})
+			reason := "Failed to create lineage edge"
+			if errors.Is(err, lineage.ErrManyRelations) {
+				reason = tooManyRelations
+			}
+			results = append(results, BatchLineageResult{Edge: edge, Status: batchStatusFailed, Error: reason})
 			continue
 		}
 
