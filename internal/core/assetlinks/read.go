@@ -139,7 +139,7 @@ func (s *Service) Of(ctx context.Context, viewer auth.Principal, assetID string)
 			UNION ALL
 			(SELECT false, p.relation, p.evidence, p.value, p.made_at, p.asset_id, p.writer, i.asset_id, i.writer
 				FROM asset_identifiers i CROSS JOIN LATERAL (
-					SELECT p.*, l.made_at FROM asset_links l JOIN asset_identifiers p ON p.id = l.pointer_id WHERE l.answer_id = i.id AND `+bestPointer+` ORDER BY l.pointer_id LIMIT $2) p
+					SELECT p.*, l.made_at FROM (SELECT * FROM asset_links WHERE answer_id = i.id ORDER BY pointer_id OFFSET 0) l JOIN asset_identifiers p ON p.id = l.pointer_id WHERE `+bestPointer+` ORDER BY l.pointer_id LIMIT $2) p
 				WHERE i.asset_id = $1 AND i.relation = '' ORDER BY p.id LIMIT $2)
 		) l
 		JOIN assets a ON a.id = CASE WHEN l.outgoing THEN l.answering ELSE l.pointing END AND NOT a.is_stub
