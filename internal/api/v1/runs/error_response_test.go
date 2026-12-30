@@ -117,6 +117,10 @@ func (storeFailingRuns) StartRunAs(context.Context, string, string, string, stri
 	return nil, errStoreDetail
 }
 
+func (storeFailingRuns) GetByRunID(context.Context, string) (*plugin.Run, error) {
+	return nil, errStoreDetail
+}
+
 func (storeFailingRuns) CompleteRun(context.Context, string, plugin.RunStatus, *plugin.RunSummary, string) error {
 	return errStoreDetail
 }

@@ -331,7 +331,7 @@ func (h *Handler) renewRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Batch create assets
-// @Description Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set, which is refused for a run somebody else started.
+// @Description Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, and only until the run has ended.
 // @Tags runs
 // @Accept json
 // @Produce json
@@ -339,6 +339,9 @@ func (h *Handler) renewRun(w http.ResponseWriter, r *http.Request) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 200 {object} BatchCreateResponse
+// @Failure 403 {object} common.ErrorResponse "Somebody else started the run"
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse "The run has ended"
 // @ID postRunsAssetsBatch
 // @Router /api/v1/runs/assets/batch [post]
 func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
@@ -347,7 +350,7 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
-	if req.RemoveAll && !h.startedRun(w, r, req.RunID) {
+	if !h.startedRun(w, r, req.RunID) {
 		return
 	}
 	assets := make([]runs.CreateAssetInput, len(req.Assets))
@@ -476,7 +479,11 @@ func (h *Handler) startedRun(w http.ResponseWriter, r *http.Request, runID strin
 		return false
 	}
 	if owner := runOwner(principal); run.Owner != owner && !strings.HasPrefix(run.Owner, owner+"/") {
-		common.RespondError(w, http.StatusForbidden, "Only whoever started a run can remove everything with it")
+		common.RespondError(w, http.StatusForbidden, "Only whoever started a run can send what it found. Start a run of your own, or use the account that started this one")
+		return false
+	}
+	if run.Status != plugin.StatusRunning {
+		common.RespondError(w, http.StatusConflict, "This run has already ended. Run it again")
 		return false
 	}
 	return true

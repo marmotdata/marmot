@@ -177,7 +177,7 @@ func TestBatchCreate_KeepsThePartsTheRunCouldNotRead(t *testing.T) {
 	assert.True(t, e.exists(t, ordersMRN))
 }
 
-func TestBatchCreate_OnlyWhoeverStartedARunRemovesEverythingWithIt(t *testing.T) {
+func TestBatchCreate_OnlyWhoeverStartedARunSendsWithIt(t *testing.T) {
 	for owner, others := range map[string][]string{
 		"user:ana":      {"", "bob", "an", "ana2"},
 		"user:ana/home": {"", "bob", "an"},
@@ -186,16 +186,22 @@ func TestBatchCreate_OnlyWhoeverStartedARunRemovesEverythingWithIt(t *testing.T)
 	} {
 		t.Run(owner, func(t *testing.T) {
 			e := newBatchEnv(t)
-			code, _ := e.postAs(t, "ana", owner, "warehouse", twoTables)
-			require.Equal(t, http.StatusOK, code)
+			// Scheduled runs and those from before runs had owners send nothing through the API.
+			run, err := e.runs.StartRunAs(t.Context(), "warehouse", "postgresql", "tester", owner, plugin.RawPluginConfig{})
+			require.NoError(t, err)
+			_, err = e.runs.ProcessEntities(t.Context(), run.RunID, []runs.CreateAssetInput{{Name: "orders", Type: "Table", Providers: []string{"PostgreSQL"}}}, nil, nil, nil, nil, "warehouse", "postgresql")
+			require.NoError(t, err)
+			require.NoError(t, e.runs.CompleteRun(t.Context(), run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
 
 			for _, other := range others {
 				want := http.StatusForbidden
 				if other == "" {
 					want = http.StatusUnauthorized
 				}
-				code, _ = e.postAs(t, other, owner, "warehouse", `{"remove_all":true}`)
-				assert.Equal(t, want, code, "as %q", other)
+				for _, body := range []string{`{"remove_all":true}`, twoTables} {
+					code, _ := e.postAs(t, other, owner, "warehouse", body)
+					assert.Equal(t, want, code, "as %q", other)
+				}
 				assert.True(t, e.exists(t, ordersMRN), "as %q", other)
 			}
 		})

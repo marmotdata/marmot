@@ -371,7 +371,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	if err != nil {
 		return nil, fmt.Errorf("getting run: %w", err)
 	}
-	if run.Status == plugin.StatusFailed || run.Status == plugin.StatusCancelled {
+	if run.Status != plugin.StatusRunning {
 		// Another may have run since, and what this one read earlier would undo what that one found.
 		return nil, fmt.Errorf("%w: this run has already ended. Run it again", ErrInvalidStatus)
 	}
