@@ -347,6 +347,9 @@ __all__ = [
     "HealthStatement",
     "HistogramBucket",
     "HistogramResponse",
+    "HomeNeed",
+    "HomeNeedCount",
+    "HomeNeeds",
     "HostIdentities",
     "HostIdentity",
     "IdentityPreviewRequest",
@@ -1386,6 +1389,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.health_statement import HealthStatement as HealthStatement
     from marmot.generated.models.histogram_bucket import HistogramBucket as HistogramBucket
     from marmot.generated.models.histogram_response import HistogramResponse as HistogramResponse
+    from marmot.generated.models.home_need import HomeNeed as HomeNeed
+    from marmot.generated.models.home_need_count import HomeNeedCount as HomeNeedCount
+    from marmot.generated.models.home_needs import HomeNeeds as HomeNeeds
     from marmot.generated.models.host_identities import HostIdentities as HostIdentities
     from marmot.generated.models.host_identity import HostIdentity as HostIdentity
     from marmot.generated.models.identity_preview_request import (
@@ -2498,6 +2504,9 @@ else:
         "HealthStatement": ".models.health_statement",
         "HistogramBucket": ".models.histogram_bucket",
         "HistogramResponse": ".models.histogram_response",
+        "HomeNeed": ".models.home_need",
+        "HomeNeedCount": ".models.home_need_count",
+        "HomeNeeds": ".models.home_needs",
         "HostIdentities": ".models.host_identities",
         "HostIdentity": ".models.host_identity",
         "IdentityPreviewRequest": ".models.identity_preview_request",

@@ -97,7 +97,7 @@ type ListToolActionsParams struct {
 
 	// Waiting.
 	//
-	// Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out
+	// Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out. Those that name them come first, then those that name a team of theirs, and of each the ones that run out soonest
 	Waiting *bool
 
 	HTTPClient *http.Client

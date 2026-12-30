@@ -3475,7 +3475,7 @@ class ActionsApi:
         waiting: Annotated[
             StrictBool | None,
             Field(
-                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out. Those that name them come first, then those that name a team of theirs, and of each the ones that run out soonest"
             ),
         ] = None,
         follow_up: Annotated[
@@ -3507,7 +3507,7 @@ class ActionsApi:
         :type status: str
         :param pipeline: Only changes to the pipeline with this ID
         :type pipeline: str
-        :param waiting: Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out
+        :param waiting: Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out. Those that name them come first, then those that name a team of theirs, and of each the ones that run out soonest
         :type waiting: bool
         :param follow_up: Only changes somebody still has to follow up on, by making the same change where the target is defined
         :type follow_up: bool
@@ -3582,7 +3582,7 @@ class ActionsApi:
         waiting: Annotated[
             StrictBool | None,
             Field(
-                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out. Those that name them come first, then those that name a team of theirs, and of each the ones that run out soonest"
             ),
         ] = None,
         follow_up: Annotated[
@@ -3614,7 +3614,7 @@ class ActionsApi:
         :type status: str
         :param pipeline: Only changes to the pipeline with this ID
         :type pipeline: str
-        :param waiting: Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out
+        :param waiting: Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out. Those that name them come first, then those that name a team of theirs, and of each the ones that run out soonest
         :type waiting: bool
         :param follow_up: Only changes somebody still has to follow up on, by making the same change where the target is defined
         :type follow_up: bool
@@ -3689,7 +3689,7 @@ class ActionsApi:
         waiting: Annotated[
             StrictBool | None,
             Field(
-                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out. Those that name them come first, then those that name a team of theirs, and of each the ones that run out soonest"
             ),
         ] = None,
         follow_up: Annotated[
@@ -3721,7 +3721,7 @@ class ActionsApi:
         :type status: str
         :param pipeline: Only changes to the pipeline with this ID
         :type pipeline: str
-        :param waiting: Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out
+        :param waiting: Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out. Those that name them come first, then those that name a team of theirs, and of each the ones that run out soonest
         :type waiting: bool
         :param follow_up: Only changes somebody still has to follow up on, by making the same change where the target is defined
         :type follow_up: bool
@@ -3792,7 +3792,7 @@ class ActionsApi:
         waiting: Annotated[
             StrictBool | None,
             Field(
-                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out. Those that name them come first, then those that name a team of theirs, and of each the ones that run out soonest"
             ),
         ] = None,
         follow_up: Annotated[
@@ -3853,7 +3853,7 @@ class ActionsApi:
         waiting: Annotated[
             StrictBool | None,
             Field(
-                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out. Those that name them come first, then those that name a team of theirs, and of each the ones that run out soonest"
             ),
         ] = None,
         follow_up: Annotated[
@@ -3914,7 +3914,7 @@ class ActionsApi:
         waiting: Annotated[
             StrictBool | None,
             Field(
-                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out"
+                description="Only changes the person asking may approve now. One on hold, such as while its agent is paused or its runner is away, is left out. Those that name them come first, then those that name a team of theirs, and of each the ones that run out soonest"
             ),
         ] = None,
         follow_up: Annotated[

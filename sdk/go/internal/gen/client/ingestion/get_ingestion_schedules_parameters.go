@@ -73,6 +73,11 @@ type GetIngestionSchedulesParams struct {
 	// Limit
 	Limit *int64
 
+	// Mine.
+	//
+	// Only pipelines the caller looks after: those they or a team of theirs own, those they set up that nobody owns and, for someone who may manage pipelines, every other that nobody owns
+	Mine *bool
+
 	// Offset.
 	//
 	// Offset
@@ -167,6 +172,17 @@ func (o *GetIngestionSchedulesParams) SetLimit(limit *int64) {
 	o.Limit = limit
 }
 
+// WithMine adds the mine to the get ingestion schedules params.
+func (o *GetIngestionSchedulesParams) WithMine(mine *bool) *GetIngestionSchedulesParams {
+	o.SetMine(mine)
+	return o
+}
+
+// SetMine adds the mine to the get ingestion schedules params.
+func (o *GetIngestionSchedulesParams) SetMine(mine *bool) {
+	o.Mine = mine
+}
+
 // WithOffset adds the offset to the get ingestion schedules params.
 func (o *GetIngestionSchedulesParams) WithOffset(offset *int64) *GetIngestionSchedulesParams {
 	o.SetOffset(offset)
@@ -236,6 +252,23 @@ func (o *GetIngestionSchedulesParams) WriteToRequest(r runtime.ClientRequest, re
 		if qLimit != "" {
 
 			if err := r.SetQueryParam("limit", qLimit); err != nil {
+				return err
+			}
+		}
+	}
+
+	if o.Mine != nil {
+
+		// query param mine
+		var qrMine bool
+
+		if o.Mine != nil {
+			qrMine = *o.Mine
+		}
+		qMine := conv.FormatBool(qrMine)
+		if qMine != "" {
+
+			if err := r.SetQueryParam("mine", qMine); err != nil {
 				return err
 			}
 		}

@@ -1414,6 +1414,12 @@ class IngestionApi:
                 description="Latest run status: failed, succeeded, cancelled, running (queued or under way) or never (no runs)"
             ),
         ] = None,
+        mine: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only pipelines the caller looks after: those they or a team of theirs own, those they set up that nobody owns and, for someone who may manage pipelines, every other that nobody owns"
+            ),
+        ] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
         _request_timeout: None
@@ -1433,6 +1439,8 @@ class IngestionApi:
         :type search: str
         :param status: Latest run status: failed, succeeded, cancelled, running (queued or under way) or never (no runs)
         :type status: str
+        :param mine: Only pipelines the caller looks after: those they or a team of theirs own, those they set up that nobody owns and, for someone who may manage pipelines, every other that nobody owns
+        :type mine: bool
         :param limit: Limit
         :type limit: int
         :param offset: Offset
@@ -1463,6 +1471,7 @@ class IngestionApi:
             enabled=enabled,
             search=search,
             status=status,
+            mine=mine,
             limit=limit,
             offset=offset,
             _request_auth=_request_auth,
@@ -1496,6 +1505,12 @@ class IngestionApi:
                 description="Latest run status: failed, succeeded, cancelled, running (queued or under way) or never (no runs)"
             ),
         ] = None,
+        mine: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only pipelines the caller looks after: those they or a team of theirs own, those they set up that nobody owns and, for someone who may manage pipelines, every other that nobody owns"
+            ),
+        ] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
         _request_timeout: None
@@ -1515,6 +1530,8 @@ class IngestionApi:
         :type search: str
         :param status: Latest run status: failed, succeeded, cancelled, running (queued or under way) or never (no runs)
         :type status: str
+        :param mine: Only pipelines the caller looks after: those they or a team of theirs own, those they set up that nobody owns and, for someone who may manage pipelines, every other that nobody owns
+        :type mine: bool
         :param limit: Limit
         :type limit: int
         :param offset: Offset
@@ -1545,6 +1562,7 @@ class IngestionApi:
             enabled=enabled,
             search=search,
             status=status,
+            mine=mine,
             limit=limit,
             offset=offset,
             _request_auth=_request_auth,
@@ -1578,6 +1596,12 @@ class IngestionApi:
                 description="Latest run status: failed, succeeded, cancelled, running (queued or under way) or never (no runs)"
             ),
         ] = None,
+        mine: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only pipelines the caller looks after: those they or a team of theirs own, those they set up that nobody owns and, for someone who may manage pipelines, every other that nobody owns"
+            ),
+        ] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
         _request_timeout: None
@@ -1597,6 +1621,8 @@ class IngestionApi:
         :type search: str
         :param status: Latest run status: failed, succeeded, cancelled, running (queued or under way) or never (no runs)
         :type status: str
+        :param mine: Only pipelines the caller looks after: those they or a team of theirs own, those they set up that nobody owns and, for someone who may manage pipelines, every other that nobody owns
+        :type mine: bool
         :param limit: Limit
         :type limit: int
         :param offset: Offset
@@ -1627,6 +1653,7 @@ class IngestionApi:
             enabled=enabled,
             search=search,
             status=status,
+            mine=mine,
             limit=limit,
             offset=offset,
             _request_auth=_request_auth,
@@ -1656,6 +1683,12 @@ class IngestionApi:
                 description="Latest run status: failed, succeeded, cancelled, running (queued or under way) or never (no runs)"
             ),
         ] = None,
+        mine: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only pipelines the caller looks after: those they or a team of theirs own, those they set up that nobody owns and, for someone who may manage pipelines, every other that nobody owns"
+            ),
+        ] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
         _request_timeout: None
@@ -1676,6 +1709,7 @@ class IngestionApi:
                 enabled=enabled,
                 search=search,
                 status=status,
+                mine=mine,
                 limit=limit,
                 offset=offset,
                 _request_timeout=_request_timeout,
@@ -1699,6 +1733,12 @@ class IngestionApi:
                 description="Latest run status: failed, succeeded, cancelled, running (queued or under way) or never (no runs)"
             ),
         ] = None,
+        mine: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only pipelines the caller looks after: those they or a team of theirs own, those they set up that nobody owns and, for someone who may manage pipelines, every other that nobody owns"
+            ),
+        ] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
         _request_timeout: None
@@ -1719,6 +1759,7 @@ class IngestionApi:
                 enabled=enabled,
                 search=search,
                 status=status,
+                mine=mine,
                 limit=limit,
                 offset=offset,
                 _request_timeout=_request_timeout,
@@ -1742,6 +1783,12 @@ class IngestionApi:
                 description="Latest run status: failed, succeeded, cancelled, running (queued or under way) or never (no runs)"
             ),
         ] = None,
+        mine: Annotated[
+            StrictBool | None,
+            Field(
+                description="Only pipelines the caller looks after: those they or a team of theirs own, those they set up that nobody owns and, for someone who may manage pipelines, every other that nobody owns"
+            ),
+        ] = None,
         limit: Annotated[StrictInt | None, Field(description="Limit")] = None,
         offset: Annotated[StrictInt | None, Field(description="Offset")] = None,
         _request_timeout: None
@@ -1762,6 +1809,7 @@ class IngestionApi:
                 enabled=enabled,
                 search=search,
                 status=status,
+                mine=mine,
                 limit=limit,
                 offset=offset,
                 _request_timeout=_request_timeout,
@@ -1777,6 +1825,7 @@ class IngestionApi:
         enabled,
         search,
         status,
+        mine,
         limit,
         offset,
         _request_auth,
@@ -1806,6 +1855,9 @@ class IngestionApi:
 
         if status is not None:
             _query_params.append(("status", status))
+
+        if mine is not None:
+            _query_params.append(("mine", mine))
 
         if limit is not None:
             _query_params.append(("limit", limit))
