@@ -19,8 +19,10 @@ Everyone who can view assets in Marmot sees what the plugin catalogues, so a pag
 Wiki.js keeps who may see a page in the page rules of its groups, which the plugin reads at the start of a run. A page counts as open when one of these holds:
 
 - Guests may read it.
-- Every group with a rule that lets it read the whole wiki may read it, and the groups that may read it hold more than half of the wiki's people. Someone in two groups counts twice. Administrators and groups with nobody in them don't count.
+- Every group with a rule that lets it read the whole wiki may read it, and the groups that may read it hold more than half of the wiki's people. Administrators and groups with nobody in them don't count.
 - Only administrators have accounts.
+
+Someone in two groups counts twice, so where everyone is in one group and teams have groups of their own, the half may not show. Such a page is catalogued as long as the groups that may read the whole wiki hold no fewer people than any group that may not read the page, but search and assistants don't read its text, and `text_closed_reason` says why.
 
 A page rule with a pattern the plugin can't read counts as not letting the group in.
 

@@ -70,6 +70,10 @@ func TestPagesOnlySomeMaySeeAreLeftOut(t *testing.T) {
 		"a small group that sees little": {groups: append(staff(), readers(5, 5, rule("EXACT", "home", false)))},
 		"a group without the right to read pages": {groups: []fakeGroup{{id: 3, users: 20, rules: []map[string]any{whole}}, readers(5, 3, whole)},
 			gone: []int64{home, runbooks, deploy, french}},
+		"a login's own group sees more than the others": {groups: []fakeGroup{readers(3, 20, rule("EXACT", "home", false)), readers(5, 1, whole)},
+			gone: []int64{runbooks, deploy, french}},
+		"teams that each see their own part": {groups: []fakeGroup{readers(3, 30, rule("START", "engineering", false)), readers(5, 25, rule("START", "sales", false)), readers(6, 25, rule("START", "people", false)), readers(7, 1, whole)},
+			gone: []int64{home, runbooks, deploy, french}},
 		"no one but administrators": {groups: []fakeGroup{{id: 1, users: 2, perms: []string{"manage:system"}}, {id: 2, users: 1}, readers(4, 0, whole)}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -94,6 +98,19 @@ func TestPagesOnlySomeMaySeeAreLeftOut(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTeamsBesideAGroupOfEveryoneLimitNoPage(t *testing.T) {
+	const home, deploy = 1, 3
+	f := newFake(t)
+	// Everyone is in the first group, and most are in a team's as well.
+	f.groups = wikiGroups(readers(5, 12, rule("START", "engineering", false)), readers(6, 10, rule("START", "sales", false)))
+	res := discover(t, f, nil)
+	got, opened := assetsByMRN(res), texts(t, res)
+	require.NotNil(t, got[f.pageMRN(home)].MRN, "a page everyone may see stays")
+	assert.False(t, opened[f.pageMRN(home)], "its 20 readers may be fewer than half of 42")
+	assert.Contains(t, got[f.pageMRN(home)].Metadata["text_closed_reason"], "include_limited")
+	assert.True(t, opened[f.pageMRN(deploy)], "32 of 42 may read it")
 }
 
 func TestIncludeLimitedTakesInEveryPageAndAsksForNoGroup(t *testing.T) {
