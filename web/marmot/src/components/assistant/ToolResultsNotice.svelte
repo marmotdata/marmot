@@ -15,7 +15,7 @@
 	// Says that the model which answers is not given what tools return, where someone switches them on or an answer has stopped for it, and lets whoever manages models allow it there. Nothing shows while the model may have it.
 	let { onagain, brief = false }: Props = $props();
 
-	const mayAllow = auth.hasPermission('models', 'manage');
+	const mayAllow = $derived(auth.hasPermission('models', 'manage'));
 	/** Whether Marmot's configuration sets the rule, once it is known. */
 	let fixed = $state<boolean>();
 	let asking = $state(false);
