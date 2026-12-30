@@ -298,8 +298,13 @@ test('a long provider name stays in its button', async ({ browser }) => {
 
 test('beside Ask Marmot Home and Browse knowledge are laid out by the room that is left', async ({ page }) => {
 	await page.setViewportSize({ width: 1092, height: 844 });
+	// Something stale, so that Home has a second column, and no setup list, which stands in place of both
+	await page.route('**/api/v1/assets/stale*', (route) =>
+		route.fulfill({ json: { assets: [{ id: cat.tableID, name: cat.table, mrn: cat.tableMRN, type: 'Table' }], total: 1 } })
+	);
+	await page.addInitScript(() => localStorage.setItem('marmot.home.setup-hidden', '1'));
 	await page.goto('/');
-	const columns = page.locator('.mm-split').first();
+	const columns = page.locator('.mm-split:has(mm-panel:not([loading]))').first();
 	const perRow = () => columns.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
 	await expect.poll(perRow).toBe(2);
 	await page.getByRole('button', { name: 'Ask Marmot', exact: true }).click();

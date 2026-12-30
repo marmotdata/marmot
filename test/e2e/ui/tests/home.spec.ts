@@ -1,0 +1,129 @@
+import { expect, test, type Page } from '@playwright/test';
+import { bare, company, insideOf } from '../../../../web/marmot/src/lib/land/testing/made.ts';
+import { checkA11y } from './a11y';
+
+// The land is drawn from made-up answers here, so that every state can be shown on any Marmot. What the server counts is tested where it counts it.
+async function land(page: Page, body: ReturnType<typeof company> | null) {
+	const seen = { asked: 0, body };
+	await page.route(/\/api\/v1\/land(\/|\?|$)/, (route) => {
+		const id = /land\/([^?]+)/.exec(route.request().url())?.[1];
+		if (!id) seen.asked++;
+		const found = id && seen.body ? insideOf(seen.body, decodeURIComponent(id)) : seen.body;
+		return found ? route.fulfill({ json: found }) : route.fulfill({ status: 404, json: { error: 'Place not found' } });
+	});
+	// The setup list is no part of what is tested
+	await page.addInitScript(() => localStorage.setItem('marmot.home.setup-hidden', '1'));
+	return seen;
+}
+
+const region = (page: Page) => page.getByRole('region', { name: 'What Marmot knows' });
+const place = (page: Page, name: string) => region(page).getByRole('link', { name: new RegExp(`^${name} `) });
+
+test('Home draws the places, and a person goes in and back', async ({ page }) => {
+	await land(page, company());
+	await page.goto('/');
+	await expect(region(page).getByText('Most depends on Orders, Customers, and Payments.')).toBeVisible();
+	await expect(region(page).getByRole('button', { name: '68 Wrong now' })).toBeVisible();
+	await checkA11y(page, '/ with the land');
+
+	await place(page, 'Orders').hover();
+	await expect(region(page).getByText('45,811 things elsewhere depend on it, most in Payments and Delivery.')).toBeVisible();
+	await place(page, 'Orders').click();
+	await expect(page).toHaveURL(/\/\?land=p0$/);
+	await expect(region(page).getByRole('heading', { name: 'Orders' })).toBeVisible();
+	await expect(place(page, '“Refunds”')).toBeVisible();
+	await page.goBack();
+	await expect(page).toHaveURL(/\/$/);
+	await expect(place(page, 'Orders')).toBeVisible();
+});
+
+test('the land can be walked by keyboard', async ({ page }) => {
+	await land(page, company());
+	await page.goto('/');
+	await expect(place(page, 'Orders')).toBeVisible();
+	await place(page, 'Orders').focus();
+	await page.keyboard.press('ArrowRight');
+	await expect(place(page, 'Orders')).not.toBeFocused();
+	await expect(region(page).locator('[data-at]:focus')).toHaveCount(1);
+	await place(page, 'Orders').focus();
+	await page.keyboard.press('Enter');
+	await expect(region(page).getByRole('heading', { name: 'Orders' })).toBeVisible();
+	await expect(region(page).locator('[data-at]:focus')).toHaveCount(1);
+});
+
+test('the same numbers can be read as a list', async ({ page }) => {
+	await land(page, company());
+	await page.goto('/');
+	await region(page).getByRole('button', { name: 'Read as a list' }).click();
+	const table = region(page).getByRole('grid', { name: 'What Marmot knows' });
+	await expect(table.getByRole('row', { name: /Orders 21,790 45,811/ })).toBeVisible();
+	await checkA11y(page, '/ with the land as a list');
+	await table.getByRole('link', { name: 'Orders' }).click();
+	await expect(page).toHaveURL(/\/\?land=p0$/);
+});
+
+test('what nobody read is said to be unread, and is no nought', async ({ page }) => {
+	await land(page, bare(company()));
+	await page.goto('/');
+	await expect(region(page).getByText('Nothing read says what depends on these yet')).toBeVisible();
+	await expect(region(page).getByText("Health isn't read here yet")).toBeVisible();
+	await expect(region(page).getByRole('button', { name: /Wrong now|New today|Not understood/ })).toHaveCount(0);
+	await place(page, 'Orders').hover();
+	await expect(region(page).getByText('Orders holds 21,790 things.', { exact: true })).toBeVisible();
+	await region(page).getByRole('button', { name: 'Read as a list' }).click();
+	await expect(region(page).getByRole('columnheader', { name: 'Things' })).toBeVisible();
+	await expect(region(page).getByRole('columnheader', { name: 'Depend on it' })).toHaveCount(0);
+});
+
+test('a handful of things is a table, and nothing at all is neither', async ({ page }) => {
+	const few = bare(company());
+	const seen = await land(page, { ...few, things: 30, places: few.places.slice(0, 2), more: undefined, unsorted: undefined });
+	await page.goto('/');
+	await expect(region(page).getByRole('grid')).toBeVisible();
+	await expect(region(page).getByText('The land appears when there is more than one place to walk between.')).toBeVisible();
+	await expect(region(page).locator('canvas')).toHaveCount(0);
+	seen.body = null;
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Jump back in' })).toBeVisible();
+	await expect(region(page)).toHaveCount(0);
+});
+
+test('a place that is gone leads back to the whole', async ({ page }) => {
+	await land(page, company());
+	await page.goto('/?land=gone');
+	await expect(place(page, 'Orders')).toBeVisible();
+	await expect(page).toHaveURL(/\/$/);
+});
+
+test('the land asks again while it is looked at, and never under a hand or beside the open chat', async ({ page }) => {
+	await page.clock.install();
+	const seen = await land(page, company());
+	await page.goto('/');
+	await expect(place(page, 'Orders')).toBeVisible();
+	const asked = seen.asked;
+	await place(page, 'Orders').hover();
+	await page.clock.runFor('05:00');
+	expect(seen.asked).toBe(asked);
+	await page.mouse.move(2, 2);
+	await page.clock.runFor('02:00');
+	await expect.poll(() => seen.asked).toBe(asked + 1);
+	await page.getByRole('button', { name: 'Ask Marmot', exact: true }).click();
+	await page.clock.runFor('05:00');
+	expect(seen.asked).toBe(asked + 1);
+});
+
+test.describe('on a phone', () => {
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+	test('the first touch tells and the second goes in', async ({ page }) => {
+		await land(page, company());
+		await page.goto('/');
+		await place(page, 'Orders').tap();
+		await expect(region(page).getByText('45 wrong now.')).toBeVisible();
+		await expect(region(page).getByRole('link', { name: 'Go in' })).toBeVisible();
+		await expect(page).toHaveURL(/\/$/);
+		await place(page, 'Orders').tap();
+		await expect(page).toHaveURL(/\/\?land=p0$/);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+	});
+});

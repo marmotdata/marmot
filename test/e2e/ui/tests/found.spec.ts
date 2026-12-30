@@ -58,7 +58,7 @@ test('Home says what was found, and nothing once there is nothing', async ({ pag
 	state.names = [];
 	await page.reload();
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-	await expect(page.locator('mm-kpi-tile[loading]')).toHaveCount(0);
+	await expect(page.locator('mm-panel[loading]')).toHaveCount(0);
 	await expect(page.getByText(/Found, not connected/)).toHaveCount(0);
 });
 
