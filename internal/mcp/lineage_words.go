@@ -31,7 +31,9 @@ const (
 func edgeTypeOf(e lineage.LineageEdge) string { return strings.ToUpper(strings.TrimSpace(e.Type)) }
 
 // movesData reports whether an edge is lineage in the plain sense: what the source holds ends up in the target.
-func movesData(e lineage.LineageEdge) bool { return answers.MovesData(e.Type, e.Source) }
+func movesData(e lineage.LineageEdge) bool {
+	return edgeTypeOf(e) != edgeLeadsTo && answers.MovesData(e.Type, e.Source)
+}
 
 // doesWork reports whether an edge says what something does to another, and not only that it holds or names it.
 func doesWork(e lineage.LineageEdge) bool {

@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/sight"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -346,6 +348,59 @@ func TestARelationNobodyKnowsIsNamedAndNotFollowed(t *testing.T) {
 	a := w.ask(Stops, "a")
 	assert.Equal(t, SaysStopsNothing, a.Says.Code)
 	assert.Equal(t, []string{NotOnlyRead, NotFollowed + " SPROUTS", NotFollowed}, gapsOf(a), "a text in the field is not repeated")
+}
+
+// linked links two assets of different sources by an address that the first answers to and the second names.
+func (w world) linked(answers, points string, relation pluginsdk.Relation) {
+	w.t.Helper()
+	host, ok := pluginsdk.HostIdentifier(answers + ".example.com:443")
+	require.True(w.t, ok)
+	for id, said := range map[string]assetlinks.Said{
+		answers: {AnswersTo: []pluginsdk.Identifier{host}},
+		points:  {PointsAt: []pluginsdk.Pointer{host.As(relation, pluginsdk.EvidenceAddress)}},
+	} {
+		said.AssetID = id
+		writer := "run:" + id + "/test#user:a"
+		w.exec(`INSERT INTO asset_contributions (asset_id, writer, role) VALUES ($1, $2, 'native')`, id, writer)
+		_, err := w.between.Record(w.t.Context(), assetlinks.Run{Writer: writer, Standing: assetlinks.RanHere, Here: true, Assets: []assetlinks.Said{said}})
+		require.NoError(w.t, err)
+	}
+	require.NoError(w.t, w.between.Join(w.t.Context()))
+}
+
+// A stop goes on into another source, and from there on by that source's own links.
+func TestAStopGoesOnAcrossSources(t *testing.T) {
+	hidden := closed{}
+	for _, all := range []bool{true, false} {
+		var sees sight.Sight
+		if !all {
+			sees = hidden
+		}
+		w := newWorld(t, sees)
+		w.things("Volume", "disk")
+		w.things("Service", "loki")
+		w.things("DataSource", "logs", "copy")
+		w.things("Panel", "errors")
+		w.things("Repository", "charts")
+		w.link("volume-disk", "FEEDS", "service-loki")
+		w.link("datasource-logs", "FEEDS", "panel-errors")
+		w.linked("service-loki", "datasource-logs", pluginsdk.RelationServedBy)
+
+		a := w.ask(Stops, "disk")
+		assert.ElementsMatch(t, []string{"service-loki", "datasource-logs", "panel-errors"}, ids(a, ListStops))
+		assert.NotContains(t, gapsOf(a), NotAcross)
+		assert.Contains(t, ids(w.ask(What, "logs"), ListNeeds), "service-loki")
+
+		w.linked("repository-charts", "datasource-copy", pluginsdk.RelationReachedAt)
+		assert.Contains(t, gapsOf(w.ask(Stops, "copy")), NotAcross, "what this link means for a stop isn't known")
+
+		if !all {
+			hidden["datasource-logs"] = true
+			a := w.ask(Stops, "disk")
+			assert.Equal(t, []string{"service-loki"}, ids(a, ListStops))
+			assert.NotContains(t, gapsOf(a), NotAcross)
+		}
+	}
 }
 
 func TestLimits(t *testing.T) {
@@ -692,7 +747,7 @@ func TestAHubOfAHundredThousand(t *testing.T) {
 	w.exec(`ANALYZE assets, lineage_edges`)
 
 	rows := 0
-	r := &reader{all: true, limits: w.limits, until: time.Now().Add(time.Minute)}
+	r := &reader{between: w.between, linked: map[string]bool{}, linksOf: map[string][]assetlinks.Link{}, all: true, limits: w.limits, until: time.Now().Add(time.Minute)}
 	tx, err := w.db.Begin(t.Context())
 	require.NoError(t, err)
 	r.tx = tx
@@ -744,7 +799,7 @@ func TestTimeRunsOut(t *testing.T) {
 	w := newWorld(t, nil)
 	w.things("Table", "a", "b")
 	w.link("table-a", "FEEDS", "table-b")
-	r := &reader{all: true, agents: true, limits: w.limits, until: time.Now().Add(50 * time.Millisecond)}
+	r := &reader{between: w.between, linked: map[string]bool{}, linksOf: map[string][]assetlinks.Link{}, all: true, agents: true, limits: w.limits, until: time.Now().Add(50 * time.Millisecond)}
 	tx, err := w.db.Begin(t.Context())
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(context.Background()) }()

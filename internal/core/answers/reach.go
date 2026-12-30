@@ -140,13 +140,18 @@ var relations = map[string]relation{
 	"WATCHED_BY":  {moves: true, means: notANeed},
 	"DEPLOYED_AS": {means: origin},
 	"BUILT_INTO":  {means: origin},
-	"LEADS_TO":    {means: sourceNeedsAll},
 	"SAME_AS":     {means: notANeed},
 
 	// Who looked at it, which nobody needs it for. internal/core/agent/service.go:16, internal/core/dataquery/consumers.go:19
 	agentLookup: {moves: true, means: notANeed},
 	dataQuery:   {moves: true, means: notANeed},
 }
+
+// leadsTo is what a link between sources has from an address to what is reached at it. It is not followed: the address goes on while one of them does, and nothing sends such links yet.
+const leadsTo = "LEADS_TO"
+
+// between are the relations that links between sources have.
+var between = []string{"SERVES", "STORES", "WATCHED_BY", "DEPLOYED_AS", "BUILT_INTO", leadsTo, "SAME_AS", "RUNS", "REFERENCES"}
 
 const (
 	agentLookup = "AGENT_LOOKUP"

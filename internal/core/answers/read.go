@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/auth"
 )
 
@@ -46,6 +49,11 @@ type reader struct {
 	limits  limits
 	// by is when the last of the links that an answer counts was made, for each that declared any
 	by map[string]time.Time
+	// between reads the links between sources, linked are the things that have some, for those that were asked about, and linksOf what was read of them. leftLinks is set where some weren't.
+	between   *assetlinks.Service
+	linked    map[string]bool
+	linksOf   map[string][]assetlinks.Link
+	leftLinks bool
 }
 
 // open is the SQL for what may be told of at all, by the alias of the asset: no fact that nobody has confirmed, and no asset that stands for an agent to those who may not see agents, which its task may not name yet. It is a part of every read, so that a limit counts only what is told.
@@ -127,8 +135,91 @@ const (
 
 const relationOf = `upper(btrim(COALESCE(e.type, 'DIRECT')))`
 
-// links reads the links of some relations from some things to the ones the viewer sees, a page at a time and always in the same order, until each says to stop. Each link is read by the index of its near end, so a page of a thing with very many reads no more than the page. The COALESCE is there for the planner, which takes a comparison of a worked out text to hold for next to no rows and would then read and sort them all.
+// linkedAt is how many things of one answer have their links to other sources read.
+const linkedAt = 50
+
+// links reads the links of some relations from some things to the ones the viewer sees, those of the catalog first and then those between sources, until each says to stop.
 func (r *reader) links(ctx context.Context, at []node, from side, relations []string, unlisted bool, each func(link) bool) error {
+	stopped := false
+	if err := r.stored(ctx, at, from, relations, unlisted, func(l link) bool {
+		stopped = !each(l)
+		return !stopped
+	}); err != nil || stopped || unlisted {
+		return err
+	}
+	if !slices.ContainsFunc(relations, func(name string) bool { return slices.Contains(between, name) }) {
+		return nil
+	}
+	return r.across(ctx, at, func(l link, isSource bool) bool {
+		return bool(from) != isSource || !slices.Contains(relations, l.relation) || each(l)
+	})
+}
+
+// across reads the links between sources of some things, as whatever else tells of them reads them. Each thing is read once in an answer.
+func (r *reader) across(ctx context.Context, at []node, each func(l link, isSource bool) bool) error {
+	late := func(err error) error {
+		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+			return errLate
+		}
+		return err
+	}
+	within, cancel := context.WithDeadline(ctx, r.until)
+	defer cancel()
+	var ask []string
+	for _, n := range at {
+		if _, asked := r.linked[n.id]; !asked {
+			ask = append(ask, n.id)
+		}
+	}
+	found, err := r.between.HaveLinks(within, ask)
+	if err != nil {
+		return late(err)
+	}
+	maps.Copy(r.linked, found)
+	for _, n := range at {
+		if !r.linked[n.id] {
+			continue
+		}
+		links, read := r.linksOf[n.id]
+		if !read {
+			if len(r.linksOf) == linkedAt {
+				r.leftLinks = true
+				return nil
+			}
+			var more bool
+			if links, more, err = r.between.Around(within, r.viewer, n.id); errors.Is(err, assetlinks.ErrNotFound) {
+				err = nil
+			}
+			if err != nil {
+				return late(err)
+			}
+			r.linksOf[n.id], r.leftLinks = links, r.leftLinks || more
+		}
+		ids := make([]string, len(links))
+		for i, l := range links {
+			ids[i] = l.Asset.ID
+		}
+		// No fact that nobody has confirmed and no agent, which a link may lead to as well
+		far := map[string]node{}
+		var got node
+		if err := r.query(ctx, `SELECT `+nodeColumns+` FROM assets a WHERE a.id = ANY($1) AND `+r.open("a"), []any{ids}, got.columns(), func() {
+			far[got.id] = got
+			got.providers = nil
+		}); err != nil {
+			return err
+		}
+		for _, l := range links {
+			kind, isSource, ok := l.Edge()
+			if other, open := far[l.Asset.ID]; ok && open && !each(link{near: n, far: other, relation: kind}, isSource) {
+				return nil
+			}
+		}
+	}
+	return nil
+}
+
+// stored reads the links of some relations from some things to the ones the viewer sees, a page at a time and always in the same order, until each says to stop. Each link is read by the index of its near end, so a page of a thing with very many reads no more than the page. The COALESCE is there for the planner, which takes a comparison of a worked out text to hold for next to no rows and would then read and sort them all.
+func (r *reader) stored(ctx context.Context, at []node, from side, relations []string, unlisted bool, each func(link) bool) error {
 	near, far := "source_mrn", "target_mrn"
 	if from == fromTarget {
 		near, far = far, near

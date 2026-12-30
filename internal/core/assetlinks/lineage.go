@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -36,6 +37,45 @@ var edges = map[pluginsdk.Relation]struct {
 	pluginsdk.RelationRuns:         {"RUNS", true},
 	pluginsdk.RelationSameAs:       {"SAME_AS", true},
 	pluginsdk.RelationLinksTo:      {"REFERENCES", true},
+}
+
+// Edge is the link as an edge of lineage: its type, and whether the asset asked about is its source.
+func (l Link) Edge() (kind string, isSource, ok bool) {
+	as, ok := edges[pluginsdk.Relation(l.Relation)]
+	return as.kind, l.Outgoing == as.forward, ok
+}
+
+// Around reads the links of an asset that viewer may see, without the identifiers behind them, and whether there are more.
+func (s *Service) Around(ctx context.Context, viewer auth.Principal, assetID string) (links []Link, more bool, err error) {
+	if links, err = s.of(ctx, viewer, assetID); err != nil {
+		return nil, false, err
+	}
+	for i := range links {
+		links[i].Identifier = ""
+	}
+	return links[:min(len(links), counted)], len(links) > counted, nil
+}
+
+// HaveLinks says which of the assets have links, whether anybody may see them or not.
+func (s *Service) HaveLinks(ctx context.Context, ids []string) (map[string]bool, error) {
+	linked := make(map[string]bool, len(ids))
+	if len(ids) == 0 {
+		return linked, nil
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT id, EXISTS (
+			SELECT 1 FROM asset_identifiers i JOIN asset_links k ON k.pointer_id = i.id WHERE i.asset_id = a.id AND i.relation <> ''
+			UNION ALL SELECT 1 FROM asset_identifiers i JOIN asset_links k ON k.answer_id = i.id WHERE i.asset_id = a.id AND i.relation = '')
+		FROM unnest($1::text[]) a(id)`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("looking for links: %w", err)
+	}
+	var id string
+	var is bool
+	if _, err := pgx.ForEachRow(rows, []any{&id, &is}, func() error { linked[id] = is; return nil }); err != nil {
+		return nil, fmt.Errorf("looking for links: %w", err)
+	}
+	return linked, nil
 }
 
 // Lineage reads the lineage around an asset together with the links between sources. Whoever tells what depends on something reads it here, so that all of them tell the same.
@@ -81,13 +121,13 @@ func (l *Lineage) Around(ctx context.Context, viewer auth.Principal, assetID str
 		// The node may move when others are added
 		mrn, away := node.ID, node.Depth
 		for _, link := range links {
-			as, ok := edges[pluginsdk.Relation(link.Relation)]
+			kind, isSource, ok := link.Edge()
 			if !ok {
 				continue
 			}
 			seen := link.SeenAt
-			e := lineage.LineageEdge{ID: "link:" + link.Relation + ":" + mrn + ":" + link.Asset.MRN, Source: link.Asset.MRN, Target: mrn, Type: as.kind, Origin: Origin, LastSeenAt: &seen}
-			if link.Outgoing == as.forward {
+			e := lineage.LineageEdge{ID: "link:" + link.Relation + ":" + mrn + ":" + link.Asset.MRN, Source: link.Asset.MRN, Target: mrn, Type: kind, Origin: Origin, LastSeenAt: &seen}
+			if isSource {
 				e.Source, e.Target = e.Target, e.Source
 			}
 			if a.between[[3]string{e.Source, e.Target, e.Type}] {
@@ -151,21 +191,11 @@ func (l *Lineage) next(ctx context.Context, a *around) (*lineage.LineageNode, er
 			}
 		}
 	}
-	if len(ids) > 0 {
-		rows, err := l.links.db.Query(ctx, `
-			SELECT id, EXISTS (
-				SELECT 1 FROM asset_identifiers i JOIN asset_links k ON k.pointer_id = i.id WHERE i.asset_id = a.id AND i.relation <> ''
-				UNION ALL SELECT 1 FROM asset_identifiers i JOIN asset_links k ON k.answer_id = i.id WHERE i.asset_id = a.id AND i.relation = '')
-			FROM unnest($1::text[]) a(id)`, ids)
-		if err != nil {
-			return nil, fmt.Errorf("looking for links in lineage: %w", err)
-		}
-		var id string
-		var linked bool
-		if _, err := pgx.ForEachRow(rows, []any{&id, &linked}, func() error { a.linked[id] = linked; return nil }); err != nil {
-			return nil, fmt.Errorf("looking for links in lineage: %w", err)
-		}
+	found, err := l.links.HaveLinks(ctx, ids)
+	if err != nil {
+		return nil, err
 	}
+	maps.Copy(a.linked, found)
 	var nearest *lineage.LineageNode
 	for i, n := range a.Nodes {
 		if near(n) && a.linked[n.Asset.ID] && !a.looked[n.ID] && (nearest == nil || abs(n.Depth) < abs(nearest.Depth)) {

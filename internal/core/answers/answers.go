@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/sight"
@@ -84,7 +85,7 @@ const (
 	NotFollowed = "relation"
 	// NotLately is a source that hasn't been read for longer than its schedule allows.
 	NotLately = "not_read_lately"
-	// NotAcross says that something here is linked to a thing of another source, which an answer doesn't follow.
+	// NotAcross says that something here is linked to a thing of another source and that this link wasn't followed.
 	NotAcross = "other_sources"
 	// NotRecorded is something people ask of such a thing that its source doesn't tell Marmot, so that none found is not none.
 	NotRecorded = "not_recorded"
@@ -194,13 +195,14 @@ type Service struct {
 	sight   sight.Sight
 	roles   sight.Roles
 	signals *assetsignal.Service
+	between *assetlinks.Service
 	turns   *turns
 	limits  limits
 }
 
 // New returns a service that tells each viewer what they may see.
 func New(db *pgxpool.Pool, sees sight.Sight, roles sight.Roles) *Service {
-	return &Service{db: db, sight: sees, roles: roles, signals: assetsignal.New(db), turns: newTurns(4, 1, 2*time.Second), limits: limits{things: 5000, steps: 8, page: 1000, time: 2 * time.Second}}
+	return &Service{db: db, sight: sees, roles: roles, signals: assetsignal.New(db), between: assetlinks.New(db, sees), turns: newTurns(4, 1, 2*time.Second), limits: limits{things: 5000, steps: 8, page: 1000, time: 2 * time.Second}}
 }
 
 // Ask answers a question about a thing given by its id, its MRN or its name. Each list names at most shown things. It returns *NotFound when there is no such thing for the viewer, and ErrBusy when too much is being asked at once.
@@ -221,7 +223,7 @@ func (s *Service) Ask(ctx context.Context, viewer auth.Principal, q Question, ab
 	}
 	defer done()
 
-	r := &reader{viewer: viewer, visitor: sight.IsVisitor(viewer), limits: s.limits, until: time.Now().Add(s.limits.time)}
+	r := &reader{between: s.between, linked: map[string]bool{}, linksOf: map[string][]assetlinks.Link{}, viewer: viewer, visitor: sight.IsVisitor(viewer), limits: s.limits, until: time.Now().Add(s.limits.time)}
 	if r.all, err = s.sight.SeesEverything(ctx, viewer); err != nil {
 		return nil, fmt.Errorf("asking what somebody may see: %w", err)
 	}
@@ -675,43 +677,27 @@ func (a *answering) unfollowed(ctx context.Context) error {
 	if nameless {
 		a.NotLooked = append(a.NotLooked, NotLooked{Code: NotFollowed})
 	}
-	return a.across(ctx)
+	return a.notAcross(ctx)
 }
 
-// across asks whether anything the answer rests on is linked to a thing of another source that the viewer sees. It goes by the index of either end, as asking for both at once would read every link there is.
-func (a *answering) across(ctx context.Context) error {
-	ids, used := make([]string, len(a.used)), make(map[string]bool, len(a.used))
-	for i, n := range a.used {
-		ids[i], used[n.id] = n.id, true
-	}
-	for offset := 0; ; offset += a.limits.page {
-		var got node
-		var read []node
-		if err := a.query(ctx, `
-			SELECT `+nodeColumns+` FROM (
-				SELECT far.asset_id FROM asset_identifiers near JOIN asset_links l ON l.pointer_id = near.id JOIN asset_identifiers far ON far.id = l.answer_id WHERE near.asset_id = ANY($1)
-				UNION
-				SELECT far.asset_id FROM asset_identifiers near JOIN asset_links l ON l.answer_id = near.id JOIN asset_identifiers far ON far.id = l.pointer_id WHERE near.asset_id = ANY($1)
-			) far JOIN assets a ON a.id = far.asset_id
-			WHERE `+a.open("a")+`
-			ORDER BY a.id LIMIT $2 OFFSET $3`, []any{ids, a.limits.page, offset}, got.columns(), func() {
-			read = append(read, got)
-			got.providers = nil
+// notAcross says that something here is linked to a thing of another source and that wasn't followed, as what the link means isn't known or as there are very many. Somebody who may not see everything is only told of the first, as the second may be about what is hidden.
+func (a *answering) notAcross(ctx context.Context) error {
+	left := a.leftLinks && a.all
+	for _, from := range []side{fromSource, fromTarget} {
+		if left {
+			break
+		}
+		if err := a.links(ctx, a.used, from, []string{leadsTo}, false, func(link) bool {
+			left = true
+			return false
 		}); err != nil {
 			return err
 		}
-		seen, err := a.visible(ctx, read)
-		if err != nil {
-			return err
-		}
-		if slices.ContainsFunc(read, func(n node) bool { return seen[n.id] && !used[n.id] }) {
-			a.NotLooked = append(a.NotLooked, NotLooked{Code: NotAcross})
-			return nil
-		}
-		if len(read) < a.limits.page {
-			return nil
-		}
 	}
+	if left || a.leftLinks && a.all {
+		a.NotLooked = append(a.NotLooked, NotLooked{Code: NotAcross})
+	}
+	return nil
 }
 
 const day = "2006-01-02"
