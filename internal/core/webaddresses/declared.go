@@ -189,11 +189,12 @@ func (r *Reader) formsAt(ctx context.Context, tx pgx.Tx, declared map[string][]r
 				}
 				f := form{plugin: number[plugin], host: host, shown: a.Host, account: account}
 				for i, part := range a.Parts {
-					if part == recognise.Account {
+					switch {
+					case part == recognise.Account:
 						f.by = i + 1
-					} else if i == 0 {
+					case i == 0:
 						f.first = r.PathPart(part)
-					} else {
+					default:
 						f.second = r.PathPart(part)
 					}
 				}
