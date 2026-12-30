@@ -400,9 +400,6 @@ func TestTester_WhatNobodyWroteOnGoes(t *testing.T) {
 			require.NoError(e.t, e.teams.AddAssetOwner(e.t.Context(), id, "user", anaID))
 			require.NoError(e.t, e.teams.RemoveAssetOwner(e.t.Context(), id, "user", anaID))
 		},
-		"a term a service account linked": func(e *wordsEnv, id string) {
-			require.NoError(e.t, e.assets.AddTerms(e.t.Context(), id, []string{orderID}, "service_account", ""))
-		},
 		"a rule's term": func(e *wordsEnv, id string) {
 			require.NoError(e.t, e.assets.AddTerms(e.t.Context(), id, []string{orderID}, "rule:1", ""))
 		},

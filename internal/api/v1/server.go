@@ -226,7 +226,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	metricsService.Start(context.Background())
 	recorder := metricsService.GetRecorder()
 
-	assetRepo := asset.NewPostgresRepository(db, recorder)
+	assetRepo := asset.NewPostgresRepository(db, recorder, asset.WithProtects(asset.Protects{Label: sensitivity.Protects, ColumnNote: sensitivity.NoteProtects}))
 	userRepo := userService.NewPostgresRepository(db)
 	lineageRepo := lineageService.NewPostgresRepository(db)
 	assetDocsRepo := assetdocs.NewPostgresRepository(db)
@@ -236,7 +236,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	searchRepo := searchService.NewPostgresRepository(db, recorder)
 	dataProductRepo := dataproductService.NewPostgresRepository(db, recorder)
 
-	assetSvc := asset.NewService(assetRepo, asset.WithProtects(asset.Protects{Label: sensitivity.Protects, ColumnNote: sensitivity.NoteProtects}))
+	assetSvc := asset.NewService(assetRepo)
 	settingsStore := settingsService.NewPostgresStore(db)
 	userSvc := userService.NewService(userRepo, userService.WithSettings(settingsStore))
 	common.SetLastSeenTracker(userService.NewLastSeenTracker(userRepo))

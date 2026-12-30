@@ -21,7 +21,7 @@ import (
 // newProtectedEnv judges what people wrote as the server does.
 func newProtectedEnv(t *testing.T) *pageEnv {
 	e := newPageEnv(t)
-	judged := asset.NewService(asset.NewPostgresRepository(e.db, noRecorder{}), asset.WithProtects(asset.Protects{Label: sensitivity.Protects, ColumnNote: sensitivity.NoteProtects}))
+	judged := asset.NewService(asset.NewPostgresRepository(e.db, noRecorder{}, asset.WithProtects(asset.Protects{Label: sensitivity.Protects, ColumnNote: sensitivity.NoteProtects})))
 	e.h.assetService = judged
 	_, err := e.db.Exec(t.Context(), `INSERT INTO glossary_terms (id, name, definition) VALUES
 		('00000000-0000-0000-0000-00000000000a', 'Confidential payroll', 'x'), ('00000000-0000-0000-0000-00000000000b', 'Order', 'x')`)

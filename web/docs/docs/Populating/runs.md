@@ -85,12 +85,14 @@ A service may also hide what a login may no longer see, without saying so. Marmo
 
 ## What people wrote on an asset that is removed
 
-An asset leaves Marmot when its source no longer sends it, or when somebody deletes its pipeline, whether or not people wrote on it. The descriptions, owners, tags, terms, pages and column notes they added are put away with it, for as long as it takes, and come back when the pipeline sends the asset again. A run that put any away warns how many. Facts and notes about the asset stay in the catalog, marked for a check.
+An asset leaves Marmot when its source no longer sends it, or when somebody deletes its pipeline, whether or not people wrote on it. The descriptions, owners, tags, terms, pages and column notes they added, the lines about it they turned off and that it isn't about people are put away with it, for as long as it takes, and come back when the pipeline sends the asset again. A run that put any away warns how many. Facts and notes about the asset stay in the catalog, marked for a check.
 
-- **Another pipeline that sends the same asset** creates it with its tags, terms and column marks, such as personal data. The rest waits for the first pipeline, or for an administrator to [give it back](../cli.md#marmot-put-away). A new scheduled pipeline with the same name and plugin counts as the first.
+- **Another pipeline that sends the same asset** creates it with its tags, terms and column marks, such as personal data. It gets the tag `sensitive` if a description or column note said so. The rest waits for the first pipeline, or for an administrator to [give it back](../cli.md#marmot-put-away). A scheduled pipeline counts as the first after you rename it, and so does a new one with the same name and plugin.
 - **An asset you create yourself under the same MRN**, with the API or Terraform, is protected from the start if the removed one was marked as sensitive. It gets the tag `sensitive`, or the personal data mark on the columns it has. What people wrote waits for the pipeline.
 - **An asset that got another name in the source** is a new asset. An administrator can [put what people wrote on it](../cli.md#marmot-put-away).
-- **A name that is used again**, such as a new repository under an old name, gets what people wrote on the old one.
+- **A name that is used again**, such as a new repository under an old name, gets what people wrote on the old one. If the old one had another name when it left, the new one gets only its tags, terms and column marks.
+- **An asset that OpenLineage events also mention** stays when its pipeline stops sending it, with everything people wrote on it.
+- **A document sent again with the same `source`** while the asset was away stays, with the old text below it.
 - **To keep an asset on purpose**, send it once yourself with [`PUT /api/v1/assets/by-mrn`](API.md#create-or-update-an-asset-by-mrn). It then stays in Marmot, also when its source restricts it, until you delete it.
 
 Whoever may edit a pipeline can put away what people wrote by leaving assets out with its filter, or bring it back by pointing the pipeline at another source that holds the same names. Nothing is lost either way.

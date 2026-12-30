@@ -133,13 +133,26 @@ type querier interface {
 type PostgresRepository struct {
 	db       querier
 	recorder metrics.Recorder
+	protects Protects
 }
 
-func NewPostgresRepository(db *pgxpool.Pool, recorder metrics.Recorder) *PostgresRepository {
-	return &PostgresRepository{
+// RepositoryOption changes how a repository works.
+type RepositoryOption func(*PostgresRepository)
+
+func NewPostgresRepository(db *pgxpool.Pool, recorder metrics.Recorder, options ...RepositoryOption) *PostgresRepository {
+	r := &PostgresRepository{
 		db:       db,
 		recorder: recorder,
 	}
+	for _, o := range options {
+		o(r)
+	}
+	return r
+}
+
+// within is the repository inside a transaction.
+func (r *PostgresRepository) within(tx pgx.Tx) *PostgresRepository {
+	return &PostgresRepository{db: tx, recorder: r.recorder, protects: r.protects}
 }
 
 func marshalAssetFields(asset *Asset) ([]byte, []byte, []byte, []byte, error) {
@@ -166,11 +179,18 @@ func marshalAssetFields(asset *Asset) ([]byte, []byte, []byte, []byte, error) {
 	return metadataJSON, sourcesJSON, environmentsJSON, externalLinksJSON, nil
 }
 
+// Create stores an asset together with what protected one that had its MRN and is put away.
 func (r *PostgresRepository) Create(ctx context.Context, asset *Asset) error {
-	if by := asset.protects; by != nil {
-		asset.protects = nil
-		return r.createProtected(ctx, asset, *by)
-	}
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		in := r.within(tx)
+		if err := in.insert(ctx, asset); err != nil {
+			return err
+		}
+		return in.protect(ctx, asset)
+	})
+}
+
+func (r *PostgresRepository) insert(ctx context.Context, asset *Asset) error {
 	start := time.Now()
 
 	metadataJSON, sourcesJSON, environmentsJSON, externalLinksJSON, err := marshalAssetFields(asset)
@@ -265,7 +285,7 @@ func (r *PostgresRepository) Hold(ctx context.Context, id string, do func(Reposi
 		if held.RowsAffected() == 0 {
 			return ErrNotFound
 		}
-		return do(&PostgresRepository{db: tx, recorder: r.recorder})
+		return do(r.within(tx))
 	})
 }
 

@@ -306,6 +306,10 @@ func (s *service) StartRunAs(ctx context.Context, pipelineName, sourceName, crea
 	if pipelineName == "" || sourceName == "" || createdBy == "" {
 		return nil, fmt.Errorf("%w: pipeline_name, source_name, and created_by are required", ErrInvalidInput)
 	}
+	// It would read as who the run belongs to, which stands behind one in the run's writer key.
+	if strings.Contains(sourceName, "#") {
+		return nil, fmt.Errorf("%w: source_name cannot contain #", ErrInvalidInput)
+	}
 
 	runID := uuid.New().String()
 	now := time.Now()
@@ -453,7 +457,12 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	if community != nil {
 		mayTake = func(r asset.Removed) bool { return r.Writer == writer || r.Writer == legacyWriter }
 	}
-	s.findPutAway(ctx, assets, identities, writer, legacyWriter)
+	// Those that are the same source as this run to what people wrote.
+	same := []string{writer, legacyWriter}
+	if id, scheduled := strings.CutPrefix(run.Owner, "schedule:"); scheduled {
+		same = append(same, asset.AsSchedule(writer, id)...)
+	}
+	s.findPutAway(ctx, assets, identities, same...)
 	s.findRemoved(ctx, assets, identities, mayTake)
 
 	// Checkpoints name assets by the MRN they had when written, which may be a legacy MRN or one the asset has since moved from, so they are compared by the asset's MRN today.
@@ -585,7 +594,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 				Writer:        writer,
 				Role:          role,
 				Was:           id.was,
-				Looked:        true,
+				PreviousMRNs:  ast.PreviousMRNs,
 			}
 			created, err := s.assetService.Create(ctx, createInput)
 			if created != nil {
@@ -713,7 +722,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	}
 
 	// Every asset the run found is asked for, so that what an earlier run could not give back is given now.
-	s.assetService.GiveBack(ctx, found, writer, legacyWriter)
+	s.assetService.GiveBack(ctx, found, same...)
 	response.Warnings = append(response.Warnings, awayWarnings(0, 0, marked)...)
 
 	keepFrom, keepAssetsFrom := lastCheckpoints, assetCheckpoints
@@ -1314,7 +1323,7 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 	}
 
 	if away > 0 {
-		response.Warnings = []string{fmt.Sprintf("People had written on %s of this pipeline. What they wrote left Marmot with it and comes back when a pipeline of the same name and plugin sends it again. marmot put-away lists what is away", countItems(away))}
+		response.Warnings = []string{fmt.Sprintf("People had written on %s of this pipeline. What they wrote left Marmot with it and comes back when a pipeline of the same name and plugin sends it again. `marmot put-away` lists what is away", countItems(away))}
 	}
 	completedAt := time.Now()
 	destroyRun.Status = plugin.StatusCompleted

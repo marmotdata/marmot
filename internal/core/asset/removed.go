@@ -109,24 +109,39 @@ func (r *PostgresRepository) ListRemoved(ctx context.Context, mrns []string) ([]
 // CreateAgain creates an asset a run removed under the id it had, with the note of what people took off it, so that the writer's own words, which are written next, leave that off. What people had written on it is there in the same step, and then what then does.
 func (r *PostgresRepository) CreateAgain(ctx context.Context, a *Asset, was Removed, writer, role string, then func(Repository) error) error {
 	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
-		again := &PostgresRepository{db: tx, recorder: r.recorder}
-		if err := again.Create(ctx, a); err != nil {
+		again := r.within(tx)
+		if err := again.insert(ctx, a); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO asset_contributions (asset_id, writer, role, fields) SELECT $1, $2, $3, $4::jsonb WHERE $4::jsonb <> '{}'`, a.ID, writer, role, was.Off); err != nil {
 			return fmt.Errorf("noting what people took off: %w", err)
 		}
-		var err error
+		var marked []string
 		switch {
 		case was.Words:
-			err = giveWords(ctx, tx, []string{a.ID})
+			// Another source may have had it since, and people marked it then.
+			since, err := again.strings(ctx, `SELECT o.asset_id FROM removed_rows r JOIN removed_rows o ON o.kept->>'mrn' = r.kept->>'mrn' AND o.id > r.id
+				WHERE r.asset_id = $1 AND r.table_name = '`+recordRow+`' AND o.table_name = '`+recordRow+`' AND o.asset_id <> $1 ORDER BY o.id DESC LIMIT 1`, a.ID)
+			if err != nil {
+				return fmt.Errorf("looking for marks: %w", err)
+			}
+			if err := giveWords(ctx, tx, []string{a.ID}); err != nil {
+				return err
+			}
+			marked = since
 		case was.Marks:
-			err = giveMarks(ctx, tx, was.ID, a.ID)
-		default:
-			return nil
+			marked = []string{was.ID}
 		}
-		if err != nil {
+		for _, from := range marked {
+			if err := giveMarks(ctx, tx, from, a.ID); err != nil {
+				return err
+			}
+		}
+		if err := again.protect(ctx, a, marked...); err != nil {
 			return err
+		}
+		if !was.Words && !was.Marks {
+			return nil
 		}
 		return then(again)
 	})

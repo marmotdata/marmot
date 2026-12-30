@@ -94,23 +94,19 @@ func TestTester_WhatTheHandlersStore(t *testing.T) {
 				require.ErrorIs(t, err, asset.ErrAssetNotFound)
 				var away int
 				require.NoError(t, db.QueryRow(t.Context(), `SELECT count(*) FROM removed_rows WHERE asset_id = $1`, old.ID).Scan(&away))
-				// Who wrote is stored for a term alone, so any other word counts as a person's.
-				if who == "a person" || word != "term" {
-					assert.Positive(t, away)
-					run("old", "new")
-					assert.Equal(t, before, written(), "a person's %s is gone", word)
+				// A service account's word counts as a person's, such as the term of a scanner that finds personal data.
+				assert.Positive(t, away)
+				run("old", "new")
+				assert.Equal(t, before, written(), "the %s of %s is gone", word, who)
 
-					// By hand it still goes.
-					r = httptest.NewRequest(http.MethodDelete, "/", nil).WithContext(r.Context())
-					r.SetPathValue("id", old.ID)
-					rec = httptest.NewRecorder()
-					h.deleteAsset(rec, r)
-					require.Less(t, rec.Code, 300, rec.Body.String())
-					_, err = svc.Get(t.Context(), old.ID)
-					assert.ErrorIs(t, err, asset.ErrAssetNotFound)
-				} else {
-					assert.Zero(t, away, "only a service account wrote the %s", word)
-				}
+				// By hand it still goes.
+				r = httptest.NewRequest(http.MethodDelete, "/", nil).WithContext(r.Context())
+				r.SetPathValue("id", old.ID)
+				rec = httptest.NewRecorder()
+				h.deleteAsset(rec, r)
+				require.Less(t, rec.Code, 300, rec.Body.String())
+				_, err = svc.Get(t.Context(), old.ID)
+				assert.ErrorIs(t, err, asset.ErrAssetNotFound)
 			})
 		}
 	}

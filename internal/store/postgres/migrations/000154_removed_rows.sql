@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS removed_rows (
 CREATE INDEX IF NOT EXISTS idx_removed_rows_asset ON removed_rows (asset_id);
 -- A run asks by MRN whether what it is about to create is put away.
 CREATE INDEX IF NOT EXISTS idx_removed_rows_mrn ON removed_rows ((kept->>'mrn')) WHERE table_name = 'removed_assets';
+-- Also by one it had before.
+CREATE INDEX IF NOT EXISTS idx_removed_rows_old_mrns ON removed_rows USING gin ((kept->'old_mrns')) WITH (fastupdate = off) WHERE table_name = 'removed_assets';
 -- What comes back asks whether an entry is also about something else that is still away.
 CREATE INDEX IF NOT EXISTS idx_removed_rows_entry ON removed_rows ((kept->>'entry_id')) WHERE table_name = 'knowledge_links';
 

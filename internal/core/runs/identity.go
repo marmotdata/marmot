@@ -297,7 +297,7 @@ func (s *service) findRemoved(ctx context.Context, assets []CreateAssetInput, id
 // errAwayUnread fails what a run is about to create when it can't tell whether people had written on it, as among that may be the marks that keep it from a model.
 const errAwayUnread = "could not check what people had written on it before, so the next run tries again"
 
-// findPutAway works out which assets the run is about to create had been written on when a run removed them: by the MRN they had, one they had before or the same without a zone. What the plugin says the asset was before gives it the marks alone. An MRN guessed from a name counts for nothing, as anybody can name an item so.
+// findPutAway works out which assets the run is about to create had been written on when a run removed them: by the MRN they had, one they had before or the same without a zone. What the plugin says the asset was before gives it the marks alone, as does the MRN of one that had another since. An MRN guessed from a name counts for nothing, as anybody can name an item so.
 func (s *service) findPutAway(ctx context.Context, assets []CreateAssetInput, ids []assetIdentity, writers ...string) {
 	before := map[int][]string{}
 	var asked []string
@@ -337,7 +337,7 @@ func (s *service) findPutAway(ctx context.Context, assets []CreateAssetInput, id
 		}
 	}
 	taken := map[int]bool{}
-	for _, had := range []map[string]int{now, old} {
+	for round, had := range []map[string]int{now, old} {
 		for i := range assets {
 			for _, m := range before[i] {
 				k, is := had[m]
@@ -345,7 +345,8 @@ func (s *service) findPutAway(ctx context.Context, assets []CreateAssetInput, id
 					continue
 				}
 				was := away[k]
-				if was.Words && (taken[k] || m != ids[i].mrn && m != withoutZone(ids[i].mrn)) {
+				// A name it had before may be something else's by now, but for its own without a zone.
+				if was.Words && (taken[k] || m != ids[i].mrn && m != withoutZone(ids[i].mrn) || round > 0 && m != withoutZone(was.MRN)) {
 					was.Words, was.Marks, was.Off = false, true, "{}"
 				}
 				taken[k] = taken[k] || was.Words
@@ -587,13 +588,13 @@ func (s *service) removeStale(ctx context.Context, run *plugin.Run, runID, write
 func awayWarnings(away, stuck, marked int) []string {
 	var out []string
 	if away > 0 {
-		out = append(out, fmt.Sprintf("The source no longer sends %s people had written on. What they wrote left Marmot with it and comes back with it. Check the login and filter of the pipeline if that was not meant. marmot put-away lists what is away", countItems(away)))
+		out = append(out, fmt.Sprintf("The source no longer sends %s people had written on. What they wrote left Marmot with it and comes back with it. Check the login and filter of the pipeline if that was not meant. `marmot put-away` lists what is away", countItems(away)))
 	}
 	if stuck > 0 {
 		out = append(out, fmt.Sprintf("%s the source no longer sends could not be removed. The next run tries again", countItems(stuck)))
 	}
 	if marked > 0 {
-		out = append(out, fmt.Sprintf("People had written on %s while another pipeline sent them. They have their tags, terms and column marks again, and the rest stays put away until an administrator gives it back: marmot put-away", countItems(marked)))
+		out = append(out, fmt.Sprintf("People had written on %s while another pipeline sent them. They have their tags, terms and column marks again, and the rest stays put away until an administrator gives it back with `marmot put-away`", countItems(marked)))
 	}
 	return out
 }

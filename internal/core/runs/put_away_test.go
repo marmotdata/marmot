@@ -46,6 +46,9 @@ func TestEachKindOfWritingAloneIsPutAwayAndComesBack(t *testing.T) {
 		"a tag":                           `INSERT INTO asset_contributions (asset_id, writer, role, fields) VALUES ($1, 'api:user:00000000-0000-0000-0000-000000000001', 'manual', '{"tags": ["month-end"]}')`,
 		"a tag of a service account":      `INSERT INTO asset_contributions (asset_id, writer, role, fields) VALUES ($1, 'api:service_account:00000000-0000-0000-0000-000000000003', 'manual', '{"tags": ["month-end"]}')`,
 		"personal data in a column":       `INSERT INTO asset_field_annotations (asset_id, field_path, pii) VALUES ($1, 'total', true)`,
+		"a term of a service account":     `INSERT INTO asset_terms (asset_id, glossary_term_id, source) VALUES ($1, '00000000-0000-0000-0000-000000000002', 'service_account')`,
+		"a line turned off":               `INSERT INTO asset_facts (asset_id, field_path, kind, fact, source) VALUES ($1, 'total', 'refused', '{"by": "Ana"}', 'line-1')`,
+		"that it is not about people":     `INSERT INTO asset_facts (asset_id, field_path, kind, fact, source) VALUES ($1, '', 'refused', '{"name": "old", "by": "Ana"}', 'not about people')`,
 		"a certified column":              `INSERT INTO asset_field_annotations (asset_id, field_path, certified) VALUES ($1, 'total', true)`,
 	}
 	for name, write := range peoplesWords {

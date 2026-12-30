@@ -364,6 +364,14 @@ func (r *PostgresRepository) MoveMRN(ctx context.Context, assetID, newMRN, reaso
 		oldMRN, assetID, reason); err != nil {
 		return fmt.Errorf("recording alias: %w", err)
 	}
+	in := r.within(tx)
+	moved, err := in.Get(ctx, assetID)
+	if err != nil {
+		return fmt.Errorf("reading the moved asset: %w", err)
+	}
+	if err := in.protect(ctx, moved); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
@@ -456,7 +464,7 @@ func (r *PostgresRepository) MergeAssets(ctx context.Context, loserID, winnerID 
 	return nil
 }
 
-// moveWritten carries over what marmot_merge_assets does not: the description people wrote and their notes on columns, below the winner's own where both have one, the other markers on columns, what one person changed on both apart from the name, the tags, links and terms people took off, and that a person linked a term a rule or a pipeline had linked too.
+// moveWritten carries over what marmot_merge_assets does not: the description people wrote and their notes on columns, below the winner's own where both have one, the other markers on columns, what one person changed on both apart from the name, the tags, links and terms people took off, that a person linked a term a rule or a pipeline had linked too, the lines they turned off and that the table is not about people.
 var moveWritten = []string{
 	`UPDATE assets w SET user_description = CASE WHEN btrim(COALESCE(w.user_description, '')) = '' THEN l.user_description ELSE w.user_description || E'\n\n' || l.user_description END
 		FROM assets l WHERE l.id = $1 AND w.id = $2 AND btrim(COALESCE(l.user_description, '')) <> '' AND l.user_description IS DISTINCT FROM l.description AND l.user_description IS DISTINCT FROM w.user_description`,
@@ -477,6 +485,8 @@ var moveWritten = []string{
 		FROM asset_contributions l WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.writer = w.writer AND (l.writer = '` + uiWriter + `' OR starts_with(l.writer, 'api:user:') OR starts_with(l.writer, 'api:') AND COALESCE(l.fields->>'type', '') = '')`,
 	`UPDATE asset_contributions w SET fields = ` + withoutTakenOff("w.fields", "l.fields", "false") + ` FROM asset_contributions l
 		WHERE l.asset_id = $1 AND w.asset_id = $2 AND l.writer = w.writer AND (l.fields ?| ARRAY['tags_off', 'links_off', 'terms_off'])`,
+	`INSERT INTO asset_facts (asset_id, schema_name, field_path, kind, fact, source, measured_at)
+		SELECT a.id, f.schema_name, f.field_path, f.kind, f.fact, f.source, f.measured_at FROM asset_facts f JOIN assets a ON a.id = $2 WHERE f.asset_id = $1 AND f.kind = 'refused' ON CONFLICT DO NOTHING`,
 	`DELETE FROM asset_field_annotations WHERE asset_id = $1 AND EXISTS (SELECT 1 FROM assets WHERE id = $2)`,
 	`UPDATE removed_rows SET asset_id = $2 WHERE asset_id = $1`,
 }
@@ -868,11 +878,12 @@ func isEdit(writer string, fields ContributionFields) bool {
 // Edited reports whether a contribution is only what a person changed on an asset others describe.
 func (c Contribution) Edited() bool { return isEdit(c.Writer, c.Fields) }
 
-// writtenByPeople is whether an asset holds what people wrote in Marmot: a description, an owner, a glossary term, tags and other edits, markers on its columns, pages, a document that no run sent, or a knowledge entry about it or that it is itself. Terms that a rule, a pipeline or a service account linked, facts nobody confirmed, views, stars and data products are not. A description the same as the source's own was copied from it when the two were split, and the asset page sends the source's tags, $2, along with a person's.
+// writtenByPeople is whether an asset holds what people wrote in Marmot: a description, an owner, a glossary term, tags and other edits, markers on its columns, pages, a document that no run sent, a line about it they turned off, that it is not about people, or a knowledge entry about it or that it is itself. Terms that a rule or a pipeline linked, facts nobody confirmed, views, stars and data products are not. A description the same as the source's own was copied from it when the two were split, and the asset page sends the source's tags, $2, along with a person's.
 const writtenByPeople = `
 	SELECT (a.user_description ~ '\S' AND a.user_description IS DISTINCT FROM a.description) IS TRUE
 		OR EXISTS (SELECT 1 FROM asset_owners WHERE asset_id = a.id)
-		OR EXISTS (SELECT 1 FROM asset_terms t JOIN glossary_terms g ON g.id = t.glossary_term_id WHERE t.asset_id = a.id AND t.source = 'user' AND g.deleted_at IS NULL)
+		OR EXISTS (SELECT 1 FROM asset_terms t JOIN glossary_terms g ON g.id = t.glossary_term_id WHERE t.asset_id = a.id AND t.source IN ('user', 'service_account') AND g.deleted_at IS NULL)
+		OR EXISTS (SELECT 1 FROM asset_facts WHERE asset_id = a.id AND kind = 'refused')
 		OR EXISTS (SELECT 1 FROM asset_contributions c, jsonb_each(c.fields) f WHERE c.asset_id = a.id AND ` + edits + `
 			AND CASE f.key WHEN 'tags' THEN NOT f.value <@ $2::jsonb ELSE f.value NOT IN ('null', '[]', '{}', '""') END)
 		OR EXISTS (SELECT 1 FROM asset_field_annotations f WHERE f.asset_id = a.id AND (f.pii OR f.certified OR f.description ~ '\S'

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,7 +18,7 @@ import (
 func newWrittenEnv(t *testing.T) (*attachEnv, *pgxpool.Pool) {
 	t.Helper()
 	db := pgtest.TempDB(t)
-	assets := asset.NewService(asset.NewPostgresRepository(db, recorderStub{}))
+	assets := asset.NewService(asset.NewPostgresRepository(db, recorderStub{}, asset.WithProtects(asset.Protects{Label: sensitivity.Protects, ColumnNote: sensitivity.NoteProtects})))
 	edges := lineage.NewService(lineage.NewPostgresRepository(db), assets)
 	return &attachEnv{service: NewService(NewPostgresRepository(db), assets, edges, nil, nil, recorderStub{}), assets: assets, lineage: edges}, db
 }

@@ -88,8 +88,14 @@ var keptTables = []keptTable{
 		still: `EXISTS (SELECT 1 FROM doc_pages WHERE id = x.page_id)`,
 	},
 	{
-		// A run's own go with what the run no longer sends.
+		// A run's own go with what the run no longer sends. One that was sent anew meanwhile stands above the old one, so that neither is lost.
 		name: "documentation", rows: `t.mrn = (SELECT mrn FROM assets WHERE id = $1) AND NOT starts_with(t.source, 'run:')`, set: map[string]string{"mrn": `a.mrn`},
+		first:  `a.mrn, x.source`,
+		joined: `(mrn, source) DO UPDATE SET content = documentation.content || E'\n\n' || EXCLUDED.content WHERE strpos(documentation.content, EXCLUDED.content) = 0`,
+	},
+	{
+		// The rest is measured in the source, and measured again. That a table is not about people opens its rows, so these are never among the marks another source gets.
+		name: "asset_facts", rows: `t.asset_id = $1 AND t.kind = 'refused'`, set: map[string]string{"asset_id": assetOfRow},
 	},
 	{
 		name: "knowledge_links", rows: `t.target_id = $1`,
@@ -105,7 +111,6 @@ var keptTables = []keptTable{
 var letGo = map[string]string{
 	"agent_runs":               "what an agent did, which its own log holds",
 	"agent_tool_calls":         "goes with agent_runs",
-	"asset_facts":              "measured in the source, and measured again",
 	"asset_partitions":         "worked out from lineage and tags",
 	"asset_rule_memberships":   "worked out by the rules",
 	"asset_schedules":          "which pipeline sends it, noted anew by its run",
@@ -132,9 +137,20 @@ var nameless = []string{
 	`UPDATE knowledge_checks c SET found = '', state = 'unknown', since = NULL FROM assets a WHERE a.id = $1 AND (c.asset_id = a.id OR c.found <> '' AND c.found IN (left(a.name, 200), left(a.mrn, 200)))`,
 }
 
-// sameSource is, in SQL, what a writer has in common with the runs of every scheduled pipeline of its name and plugin, as one that is set up again gets another ID. A name may hold any character, so only the last # counts.
+// sameSource is, in SQL, what a writer has in common with the runs of every scheduled pipeline of its name and plugin, as one that is set up again gets another ID. A name may hold any character, so only the last # counts, and no / comes after it, which stands before the plugin.
 func sameSource(writer string) string {
-	return `regexp_replace(` + writer + `, '^(run:.*#schedule:)[^#]*$', '\1')`
+	return `regexp_replace(` + writer + `, '^(run:.*#schedule:)[^#/]*$', '\1')`
+}
+
+// samePipeline is, in SQL, what a writer has in common with the runs of its scheduled pipeline and plugin under any name.
+func samePipeline(writer string) string {
+	return `substring(` + writer + ` FROM '^run:.*/([^#/]*#schedule:[^#/]+)$')`
+}
+
+// AsSchedule names, for PutAway and GiveBack, all that a scheduled pipeline is the same source as beside its own writer key: a pipeline of its name and plugin, and itself under another name. It is for the caller to know that a schedule runs it, as a key may be made to look like one's.
+func AsSchedule(writer, scheduleID string) []string {
+	source := strings.TrimSuffix(writer, scheduleID)
+	return []string{source, source[strings.LastIndex(source, "/")+1:] + scheduleID}
 }
 
 // noteWriter remembers a source that had sent an asset, once.
@@ -178,15 +194,17 @@ func hasRecord(id string) string {
 	return `EXISTS (SELECT 1 FROM removed_rows rec WHERE rec.asset_id = ` + id + ` AND rec.table_name = '` + recordRow + `')`
 }
 
-// mayTake is, in SQL, whether one of the writers in $2 may bring back what is put away in the record r.
-var mayTake = `EXISTS (SELECT 1 FROM removed_rows w WHERE w.asset_id = r.asset_id AND (w.table_name = '` + freedRow + `'
-	OR w.table_name = '` + writerRow + `' AND ` + sameSource(`w.kept->>'writer'`) + ` IN (SELECT ` + sameSource("x") + ` FROM unnest($2::text[]) x)))`
+// lineageWriter sends OpenLineage events, which anything may mention an asset in.
+const lineageWriter = "openlineage"
+
+// mayTake is, in SQL, whether one of the writers in $2 may bring back what is put away in the record r. Any run may once an administrator said so, but no OpenLineage event.
+var mayTake = `EXISTS (SELECT 1 FROM removed_rows w WHERE w.asset_id = r.asset_id AND (w.table_name = '` + freedRow + `' AND NOT '` + lineageWriter + `' = ALL($2::text[])
+	OR w.table_name = '` + writerRow + `' AND (w.kept->>'writer' = ANY($2) OR ` + sameSource(`w.kept->>'writer'`) + ` = ANY($2) OR ` + samePipeline(`w.kept->>'writer'`) + ` = ANY($2))))`
 
 // foundAway is, in SQL, the records of the assets put away that had one of the MRNs $1, now or before.
 const foundAway = `
-		WITH asked AS (SELECT DISTINCT m FROM unnest($1::text[]) m),
-		found AS (SELECT id FROM removed_rows JOIN asked ON kept->>'mrn' = m WHERE table_name = '` + recordRow + `'
-			UNION SELECT id FROM (SELECT id, jsonb_array_elements_text(kept->'old_mrns') AS old FROM removed_rows WHERE table_name = '` + recordRow + `' AND kept->'old_mrns' <> '[]') o JOIN asked ON old = m)`
+		WITH found AS (SELECT id, asset_id, kept->>'mrn' AS mrn FROM removed_rows WHERE table_name = '` + recordRow + `' AND kept->>'mrn' = ANY($1::text[])
+			UNION SELECT id, asset_id, kept->>'mrn' FROM removed_rows WHERE table_name = '` + recordRow + `' AND kept->'old_mrns' ?| $1::text[])`
 
 // ListPutAway lists the assets of which something is put away that had one of the MRNs, now or before, and says whether one of the writers brings back what people wrote on it or its marks alone. Of several that had the same MRN last it is the latest the writers may have.
 func (r *PostgresRepository) ListPutAway(ctx context.Context, mrns, writers []string) ([]Removed, error) {
@@ -447,13 +465,13 @@ type PutAwayItem struct {
 	Freed bool `json:"freed"`
 }
 
-// ListAllPutAway lists every asset of which something is put away, the latest first, or only the one of an ID.
+// ListAllPutAway lists every asset of which something is put away, the latest first, or only the one of an ID or those of an MRN.
 func (r *PostgresRepository) ListAllPutAway(ctx context.Context, id string) ([]PutAwayItem, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT asset_id, COALESCE(max(kept->>'mrn') FILTER (WHERE table_name = '`+recordRow+`'), ''), max(removed_at),
 			COALESCE(array_agg(kept->>'writer' ORDER BY id) FILTER (WHERE table_name = '`+writerRow+`'), '{}'),
 			count(*) FILTER (WHERE table_name NOT IN ('`+recordRow+`', '`+writerRow+`', '`+freedRow+`')), COALESCE(bool_or(table_name = '`+freedRow+`'), false)
-		FROM removed_rows WHERE $1 IN ('', asset_id) GROUP BY asset_id HAVING bool_or(table_name NOT IN ('`+writerRow+`', '`+freedRow+`')) ORDER BY 3 DESC, 1`, id)
+		FROM removed_rows WHERE $1 IN ('', asset_id) OR asset_id IN (SELECT asset_id FROM removed_rows WHERE table_name = '`+recordRow+`' AND kept->>'mrn' = $1) GROUP BY asset_id HAVING bool_or(table_name NOT IN ('`+writerRow+`', '`+freedRow+`')) ORDER BY 3 DESC, 1`, id)
 	if err != nil {
 		return nil, fmt.Errorf("listing what is put away: %w", err)
 	}
