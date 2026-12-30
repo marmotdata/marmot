@@ -333,16 +333,16 @@ func (g *governed) Query(ctx context.Context, source, statement string, maxRows 
 		)
 		switch {
 		case errors.As(err, &denied):
-			return nil, &agent.ToolError{Denied: true, QueryID: denied.Refusal.QueryID, From: agent.FromCatalog, Message: denied.Refusal.Reason}
+			return nil, &agent.ToolError{Denied: true, QueryID: denied.Refusal.QueryID, From: agent.FromCatalog, Message: denied.Refusal.Reason, Note: g.failedNote(ctx, id, source, statement)}
 		case errors.As(err, &failed):
 			// A database may quote the value it stumbled over, so its words are as sensitive as the rows
 			read := queryReadOf(source, statement, &dataquery.QueryResult{ReferencedMRNs: failed.ReferencedMRNs})
 			g.recordRead(read)
-			return nil, &agent.ToolError{Message: err.Error(), From: *read.From}
+			return nil, &agent.ToolError{Message: err.Error(), Note: g.failedNote(ctx, id, source, statement), From: *read.From}
 		case errors.Is(err, dataquery.ErrQueryFailed), errors.Is(err, dataquery.ErrInvalidInput),
 			errors.Is(err, dataquery.ErrQueryUnsupported), errors.Is(err, dataquery.ErrPluginsLoading):
 			// The database refused it before it ran, and may quote a value all the same
-			return nil, &agent.ToolError{From: agent.Untraced("Was told why a query could not be run"), Message: err.Error()}
+			return nil, &agent.ToolError{From: agent.Untraced("Was told why a query could not be run"), Message: err.Error(), Note: g.failedNote(ctx, id, source, statement)}
 		case errors.Is(err, dataquery.ErrSourceNotFound):
 			return nil, &agent.ToolError{From: agent.FromCatalog, Message: fmt.Sprintf("No source %q that this task can query.", source)}
 		}
@@ -398,6 +398,66 @@ func (g *governed) tableNotes(ctx context.Context, id Identity, statement string
 		}
 	}
 	return out, from
+}
+
+// failedNote is what the catalogue says of the tables a failed statement names, for those the principal may see, as in Ask Marmot and over MCP.
+func (g *governed) failedNote(ctx context.Context, id Identity, source, statement string) string {
+	return sensitivity.NoAddress(tablefacts.Failed(statement, func(ident string) (*tablefacts.Described, []string) {
+		_, name := tablefacts.NameIn(ident)
+		tables, err := g.svc.queries.ListSourceTables(ctx, id.Principal(), source, name, 10)
+		if err != nil {
+			log.Warn().Err(err).Msg("Could not look up a table that a failed query names")
+			return nil, nil
+		}
+		if !id.SeesEveryAsset("view") {
+			tables = slices.DeleteFunc(tables, func(t dataquery.SourceTable) bool {
+				ok, err := id.SeesAsset(ctx, "view", t.MRN)
+				return err != nil || !ok
+			})
+		}
+		listed := make([]tablefacts.Named, len(tables))
+		for i, t := range tables {
+			listed[i] = tablefacts.Named{Schema: t.Schema, Name: t.Name}
+		}
+		i, near := tablefacts.Match(ident, listed)
+		if i < 0 {
+			return nil, near
+		}
+		a, err := g.svc.catalog.GetByMRN(ctx, tables[i].MRN)
+		if err != nil {
+			log.Warn().Err(err).Str("mrn", tables[i].MRN).Msg("Could not read a table that a failed query names")
+			return nil, nil
+		}
+		return g.described(ctx, a), nil
+	}))
+}
+
+// described is a table as a failed query's answer tells of it, with the columns that are sensitive told apart.
+func (g *governed) described(ctx context.Context, a *asset.Asset) *tablefacts.Described {
+	tested, err := g.svc.measured.Tested(ctx, a)
+	if err != nil {
+		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read which keys tests showed of a table")
+	}
+	told, _ := g.svc.measured.Told(ctx, a) //nolint:errcheck // logged above, and with an error it holds nothing that a test showed
+	a = told[0]
+	d := &tablefacts.Described{MRN: deref(a.MRN), Name: deref(a.Name), Providers: a.Providers, Description: deref(a.Description), UserDescription: deref(a.UserDescription), Metadata: a.Metadata, Schema: a.Schema, Tested: tested}
+	if !slices.ContainsFunc(asset.Columns(a.Schema), asset.SchemaColumn.Lists) {
+		return d
+	}
+	// Nobody knows which columns are marked until both are read
+	d.Held = func(string) bool { return true }
+	terms, err := g.svc.catalog.GetTerms(ctx, a.ID)
+	if err != nil {
+		return d
+	}
+	marks, err := g.svc.marks.ListFieldAnnotations(ctx, a.ID)
+	if err != nil {
+		return d
+	}
+	if about, err := sensitivity.DescribeAsSaid(ctx, g.svc.marks, a, terms, marks); err == nil {
+		d.Held = about.ColumnHeld
+	}
+	return d
 }
 
 // views asks which assets the principal may view.

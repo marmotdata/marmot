@@ -162,3 +162,56 @@ func TestAnAgentIsNotToldAForeignKeyTestThatWasTurnedOff(t *testing.T) {
 	assert.Empty(t, column)
 	assert.NotContains(t, notes, "clients")
 }
+
+// An agent's failed query is answered as one is in Ask Marmot and over MCP, with what the principal it runs as may see.
+func TestAnAgentsFailedQueryIsAnsweredWithTheColumnsOfItsTables(t *testing.T) {
+	a := newActionHarness(t)
+	table := orderLinesAsset()
+	table.UserDescription = new("Every line. Ask bob@example.com")
+	table.Schema["columns"] = strings.TrimSuffix(table.Schema["columns"], "]") + `,{"column_name":"state","data_type":"Enum8('open' = 1)"},{"column_name":"diagnosis","data_type":"Enum8('flu' = 1)"}]`
+	a.catalog.assets = map[string]*asset.Asset{orderLinesMRN: table}
+	a.queries.tables = []dataquery.SourceTable{{MRN: orderLinesMRN, Schema: "shop", Name: "order_lines"}}
+	const statement, columns = "SELECT totl FROM shop.order_lines", "- The columns of order_lines: order_id integer -> shop.orders.id, line_no integer, qty integer, state Enum8('open' = 1), diagnosis Enum8"
+	g := &governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}
+	for _, err := range []error{
+		&dataquery.FailedError{Message: `column "totl" does not exist`, ReferencedMRNs: []string{orderLinesMRN}},
+		dataquery.ErrInvalidInput,
+		&dataquery.DeniedError{Refusal: dataquery.Refusal{Reason: "assets:query is needed"}},
+	} {
+		a.queries.err = err
+		_, got := g.Query(t.Context(), "warehouse", statement, 10)
+		var failed *agent.ToolError
+		require.ErrorAs(t, got, &failed)
+		assert.Contains(t, failed.Note, columns)
+		assert.Contains(t, failed.Note, orderLinesKey)
+		assert.Contains(t, failed.Note, "Every line.")
+		assert.NotContains(t, failed.Note, "example.com")
+		assert.NotContains(t, failed.Note, "flu", "a column about somebody's health is told without its values")
+		assert.NotContains(t, failed.Message, "The columns of")
+	}
+	for _, p := range a.queries.principals {
+		assert.Equal(t, a.aliceU.ID, p.ID())
+	}
+	seen := func(visible bool, statement string) string {
+		return g.failedNote(t.Context(), scopedIdentity{Identity: identityWith(asUser(person("alice"))), visible: map[string]bool{orderLinesMRN: visible}}, "warehouse", statement)
+	}
+	assert.Contains(t, seen(true, "SELECT 1 FROM order_line"), "- There is no order_line in this source. Tables with a like name: shop.order_lines")
+	assert.Empty(t, seen(false, "SELECT 1 FROM order_line"), "nor the name of a table it may not see")
+	assert.Empty(t, seen(false, statement))
+
+	// The run tells the model, whole and inside the data tag
+	a.queries.err = &dataquery.FailedError{Message: strings.Repeat("no such column ", 200), ReferencedMRNs: []string{orderLinesMRN}}
+	a.model.replies = []func(llm.Turn) *llm.Reply{
+		reply(toolCall("c1", "run_query", map[string]any{"source": "warehouse", "statement": statement})),
+		reply(toolCall("c2", "submit_result", map[string]any{"outcome": "completed", "summary": "Orders came in."})),
+	}
+	task, err := a.svc.Create(t.Context(), a.alice, ordersTask())
+	require.NoError(t, err)
+	_, err = a.svc.RunNow(t.Context(), a.alice, task.ID)
+	require.NoError(t, err)
+	a.runOne(t)
+	require.GreaterOrEqual(t, len(a.model.turns), 2)
+	told := a.model.turns[1].Results[0].Content
+	assert.Contains(t, told, columns)
+	assert.Less(t, strings.Index(told, columns), strings.LastIndex(told, "</"))
+}

@@ -93,6 +93,9 @@ type fakeQueries struct {
 	served []string
 	// result, when set, is what every query returns.
 	result *dataquery.QueryResult
+	// err, when set, is why every query fails, and tables are what every source lists.
+	err    error
+	tables []dataquery.SourceTable
 }
 
 func (f *fakeQueries) Query(_ context.Context, p auth.Principal, in dataquery.QueryInput, client string) (*dataquery.QueryResult, error) {
@@ -104,6 +107,9 @@ func (f *fakeQueries) Query(_ context.Context, p auth.Principal, in dataquery.Qu
 	id := fmt.Sprintf("00000000-0000-0000-0000-%012d", len(f.inputs))
 	if f.deny {
 		return nil, &dataquery.DeniedError{Refusal: dataquery.Refusal{QueryID: id, Reason: "assets:query is needed on orders"}}
+	}
+	if f.err != nil {
+		return nil, f.err
 	}
 	if f.result != nil {
 		out := *f.result
@@ -122,7 +128,7 @@ func (f *fakeQueries) ListSources(context.Context, dataquery.SourceFilter) ([]*d
 }
 
 func (f *fakeQueries) ListSourceTables(context.Context, auth.Principal, string, string, int) ([]dataquery.SourceTable, error) {
-	return nil, nil
+	return slices.Clone(f.tables), nil
 }
 
 type fakeCatalog struct {

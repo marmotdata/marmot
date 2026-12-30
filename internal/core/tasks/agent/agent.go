@@ -730,7 +730,7 @@ func (r *run) call(ctx context.Context, call llm.ToolCall) (content string, isEr
 		}
 		// The message can quote the database or the catalog, so it is
 		// data like any other tool output.
-		return llm.WrapData(r.nonce, truncateRunes(message, 2000)), true
+		return llm.WrapData(r.nonce, truncateRunes(message, 2000)+clean(toolErr.Note)), true
 	default:
 		log.Error().Str("error", clean(err.Error())).Str("task", r.cfg.TaskName).Str("tool", call.Name).Msg("task tool failed")
 		step.Status = StepError

@@ -73,7 +73,7 @@ type Described struct {
 	Held func(column string) bool
 }
 
-// Failed is what a statement that failed is answered with beside its error, in Ask Marmot and over MCP: the columns and the key of each table it names, what the catalogue says of it, and the tables with a like name for one there is none of. find looks a name up as whoever asked and gives the table, or nil when there is none or they may not read it, and then what Match called near.
+// Failed is what a statement that failed is answered with beside its error, in Ask Marmot, over MCP and in an agent's run: the columns and the key of each table it names, what the catalogue says of it, and the tables with a like name for one there is none of. find looks a name up as whoever asked and gives the table, or nil when there is none or they may not read it, and then what Match called near.
 func Failed(statement string, find func(ident string) (table *Described, near []string)) string {
 	var tables []*Described
 	var lines, missing []string

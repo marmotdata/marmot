@@ -36,6 +36,8 @@ type ToolError struct {
 	// QueryID is the query audit entry, when the governed query made one.
 	QueryID string
 	Message string
+	// Note is what the catalog says of the tables a failed query names. The model is told it after Message, and the run's record keeps Message alone.
+	Note string
 	// From says where Message came from. Unset, it cannot be traced, as with what a plugin or a database said.
 	From sensitivity.Origin
 }
