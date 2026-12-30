@@ -1,8 +1,12 @@
 package cmd
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/marmotdata/marmot/internal/cmd/output"
 	marmot "github.com/marmotdata/marmot/sdk/go"
@@ -150,9 +154,9 @@ var runsEntitiesCmd = &cobra.Command{
 
 var runsRemoveMissingCmd = &cobra.Command{
 	Use:   "remove-missing <id>",
-	Short: "Remove the assets a run kept because it found none of their type",
-	Long: `Remove the assets a run kept because it found none of their type, once you
-know that they are gone from the source. Only the latest run of a pipeline can be named.`,
+	Short: "Remove what a run kept because it found nothing where there was something",
+	Long: `Remove what a run kept because it found nothing where there was something, once
+you know that it is gone from the source. Only the latest run of a pipeline can be named.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		p := getPrinter()
@@ -176,6 +180,9 @@ know that they are gone from the source. Only the latest run of a pipeline can b
 		if err != nil {
 			return err
 		}
+		if removed, err = waitForRemoval(cmd.Context(), c, args[0], removed); err != nil {
+			return err
+		}
 		if p.IsRaw() {
 			data, err := marshalPayload(removed)
 			if err != nil {
@@ -187,7 +194,7 @@ know that they are gone from the source. Only the latest run of a pipeline can b
 			fmt.Printf("%s removed them already.\n", r.Summary.Missing.RemovedBy)
 			return nil
 		}
-		fmt.Printf("Assets removed: %d.\n", removed.AssetsDeleted)
+		fmt.Println(removedMissing(removed.Missing))
 		for _, warning := range removed.Warnings {
 			fmt.Printf("Warning: %s\n", warning)
 		}
@@ -195,8 +202,47 @@ know that they are gone from the source. Only the latest run of a pipeline can b
 	},
 }
 
+// removalPoll is how often the CLI asks how far a removal is.
+var removalPoll = 2 * time.Second
+
+// waitForRemoval asks until a removal that takes longer than one answer is done.
+func waitForRemoval(ctx context.Context, c *marmot.Client, id string, removed *marmot.RemovedMissing) (*marmot.RemovedMissing, error) {
+	for removed.Missing != nil && removed.Missing.Removing {
+		fmt.Fprintf(os.Stderr, "Removed %d of %d\n", removed.Missing.Removed+removed.Missing.StillDescribed, removed.Missing.Count)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(removalPoll):
+		}
+		r, err := c.Runs.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if r.Summary == nil || r.Summary.Missing == nil {
+			return nil, fmt.Errorf("run %s no longer says what it kept", id)
+		}
+		if !r.Summary.Missing.Removing && r.Summary.Missing.RemovedAt == "" {
+			return nil, errors.New("not everything could be removed. Try again")
+		}
+		removed = &marmot.RemovedMissing{AssetsDeleted: r.Summary.Missing.Removed, Missing: r.Summary.Missing}
+	}
+	return removed, nil
+}
+
+// removedMissing says how many assets went, and how many stay because somebody else describes them.
+func removedMissing(missing *marmot.MissingAssets) string {
+	said := fmt.Sprintf("Assets removed: %d.", missing.Removed)
+	if missing.StillDescribed > 0 {
+		said += fmt.Sprintf(" Another pipeline or a person still describes %d of them, so they stay.", missing.StillDescribed)
+	}
+	return said
+}
+
 // missingTypes lists what a run kept, such as "View (12), Table (3)".
 func missingTypes(missing *marmot.MissingAssets) string {
+	if len(missing.Types) == 0 {
+		return "the links, documents and glossary terms"
+	}
 	types := make([]string, 0, len(missing.Types))
 	for _, t := range missing.Types {
 		types = append(types, fmt.Sprintf("%s (%d)", t.Type, t.Count))
@@ -239,7 +285,7 @@ func runSummaryRows(r *marmot.Run) [][2]string {
 		rows = append(rows, [2]string{"Warning", warning})
 	}
 	if r.Summary.Missing != nil && r.Summary.Missing.RemovedAt != "" {
-		rows = append(rows, [2]string{"Removed by " + r.Summary.Missing.RemovedBy, missingTypes(r.Summary.Missing)})
+		rows = append(rows, [2]string{"Removed by " + r.Summary.Missing.RemovedBy, removedMissing(r.Summary.Missing)})
 	}
 	return append(rows, [2]string{"Errors", fmt.Sprintf("%d", r.Summary.ErrorsCount)})
 }

@@ -357,6 +357,9 @@ func (c *apiClient) completeRun(ctx context.Context, request CompleteRunRequest)
 	return c.do(req, nil)
 }
 
+// batchAgain is how long an ingest waits before it sends a batch again that the server told to wait.
+var batchAgain = 2 * time.Second
+
 // errRunEnded is why an ingest stops whose run Marmot has ended.
 var errRunEnded = errors.New("This run has already ended in Marmot, so it stops here. Run it again if you still need it") //nolint:staticcheck // ST1005: shown as it is
 
@@ -462,17 +465,30 @@ func (c *apiClient) renewRun(ctx context.Context, runID string) error {
 }
 
 func (c *apiClient) batchCreateAssets(ctx context.Context, request BatchCreateRequest) (*BatchCreateResponse, error) {
-	req, err := c.newRequest(ctx, http.MethodPost, apiRunsAssetsBatch, request)
-	if err != nil {
-		return nil, err
-	}
+	for waited := false; ; waited = true {
+		req, err := c.newRequest(ctx, http.MethodPost, apiRunsAssetsBatch, request)
+		if err != nil {
+			return nil, err
+		}
 
-	var response BatchCreateResponse
-	if err := c.do(req, &response); err != nil {
-		return nil, err
+		var response BatchCreateResponse
+		err = c.do(req, &response)
+		if refused := (*statusError)(nil); !errors.As(err, &refused) || refused.name != "wait" {
+			if err != nil {
+				return nil, err
+			}
+			return &response, nil
+		}
+		// Nothing of the batch was taken in while somebody has the assets removed that an earlier run did not find.
+		if !waited {
+			printStep("Waiting until what an earlier run didn't find is removed...")
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(batchAgain):
+		}
 	}
-
-	return &response, nil
 }
 
 func (c *apiClient) destroyPipeline(ctx context.Context, pipelineName string) (*DestroyRunResponse, error) {

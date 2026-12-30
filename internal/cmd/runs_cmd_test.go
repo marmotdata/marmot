@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -53,7 +54,7 @@ func TestRunSummaryRows_AreEmptyWithoutASummary(t *testing.T) {
 
 func TestRemoveMissingAsksWithTheTypesAndRemovesOnce(t *testing.T) {
 	var asked []string
-	missing := `{"types":[{"type":"Table","count":2},{"type":"View","count":12}],"warning":0}`
+	missing := `{"types":[{"type":"Table","count":2},{"type":"View","count":12}],"count":14,"removed":12,"still_described":2}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked = append(asked, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
@@ -80,6 +81,35 @@ func TestRemoveMissingAsksWithTheTypesAndRemovesOnce(t *testing.T) {
 
 	run := decodeRun(t, `{"summary":{"missing":`+missing+`}}`)
 	assert.Equal(t, "Table (2), View (12)", missingTypes(run.Summary.Missing))
-	missing = strings.Replace(missing, `"warning":0`, `"warning":-1,"removed_by":"ana","removed_at":"2026-12-30T04:00:00Z"`, 1)
-	assert.Contains(t, runSummaryRows(decodeRun(t, `{"summary":{"missing":`+missing+`}}`)), [2]string{"Removed by ana", "Table (2), View (12)"})
+	missing = strings.Replace(missing, `"count":14`, `"count":14,"removed_by":"ana","removed_at":"2026-12-30T04:00:00Z"`, 1)
+	assert.Contains(t, runSummaryRows(decodeRun(t, `{"summary":{"missing":`+missing+`}}`)), [2]string{"Removed by ana", "Assets removed: 12. Another pipeline or a person still describes 2 of them, so they stay."})
+}
+
+func TestRemoveMissingWaitsUntilALongRemovalIsDone(t *testing.T) {
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = io.WriteString(w, `{"assets_deleted":300,"missing":{"types":[],"count":2000,"removed":300,"removing":true}}`)
+			return
+		}
+		asked++
+		state := `"removed":900,"removing":true`
+		if asked == 1 {
+			state = `"removed":0`
+		} else if asked > 3 {
+			state = `"removed":2000,"removed_by":"ana","removed_at":"2026-12-30T04:00:00Z"`
+		}
+		_, _ = io.WriteString(w, `{"id":"r1","summary":{"missing":{"types":[],"count":2000,`+state+`}}}`)
+	}))
+	defer srv.Close()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	host, key, poll := globalHost, globalAPIKey, removalPoll
+	globalHost, globalAPIKey, removalPoll = srv.URL, "k", time.Millisecond
+	defer func() { globalHost, globalAPIKey, removalPoll = host, key, poll }()
+	_, _, err := runChanges(t, runsRemoveMissingCmd, "r1", "--yes")
+	require.NoError(t, err)
+	assert.Equal(t, 4, asked)
 }

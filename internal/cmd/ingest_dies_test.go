@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -179,4 +180,36 @@ func TestAnIngestSaysOnlyWhatIsKnownOfItsEnd(t *testing.T) {
 			assert.Equal(t, "This run has already ended in Marmot, so it stops here. Run it again if you still need it", said, body)
 		}
 	}
+}
+
+// The server takes nothing in while somebody has removed what an earlier run did not find, and answers before the client gives up.
+func TestAnIngestSendsItsBatchAgainWhenToldToWait(t *testing.T) {
+	again := batchAgain
+	batchAgain = time.Millisecond
+	defer func() { batchAgain = again }()
+	var sent []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		sent = append(sent, string(body))
+		if len(sent) < 4 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, `{"error":"Send it again","code":"wait"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"warnings":["done"]}`)
+	}))
+	defer server.Close()
+	client, err := newAPIClient(server.URL, "", false)
+	require.NoError(t, err)
+	got, err := client.batchCreateAssets(t.Context(), BatchCreateRequest{RunID: "r"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"done"}, got.Warnings)
+	require.Len(t, sent, 4)
+	assert.Equal(t, sent[0], sent[3])
+
+	sent = nil
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = client.batchCreateAssets(ctx, BatchCreateRequest{RunID: "r"})
+	require.ErrorIs(t, err, context.Canceled)
 }
