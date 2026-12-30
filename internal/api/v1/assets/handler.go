@@ -15,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/search"
+	"github.com/marmotdata/marmot/internal/core/sight"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -42,6 +43,7 @@ type Handler struct {
 	signals          *assetsignal.Service
 	db               *pgxpool.Pool
 	search           search.Service
+	sight            sight.Sight
 	links            *assetlinks.Service
 }
 
@@ -78,6 +80,12 @@ func NewHandler(
 // WithDetails adds field annotations and tab counts to the asset page's endpoints; without it those endpoints are not registered.
 func (h *Handler) WithDetails(details *assetdetail.Store) *Handler {
 	h.details = details
+	return h
+}
+
+// WithSight sets which assets each reader may view. Without it whoever a route lets in may view them all.
+func (h *Handler) WithSight(s sight.Sight) *Handler {
+	h.sight = s
 	return h
 }
 

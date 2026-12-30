@@ -74,6 +74,12 @@ func (h *Handler) WithColumnWords(marks sensitivity.FieldMarks) *Handler {
 	return h
 }
 
+// WithSight passes which assets each caller may view through to the MCP tools.
+func (h *Handler) WithSight(sees func(auth.Principal) tablefacts.Sees) *Handler {
+	h.mcpServer.WithSight(sees)
+	return h
+}
+
 // WithLinks passes the links between assets of different sources through to the MCP tools.
 func (h *Handler) WithLinks(links mcp.LinkReader) *Handler {
 	h.mcpServer.WithLinks(links)

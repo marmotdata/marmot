@@ -13,6 +13,7 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/sight"
 	"github.com/marmotdata/marmot/internal/fault"
 )
 
@@ -34,14 +35,14 @@ const (
 // Service keeps what assets answer to and point at, makes the links and reads them.
 type Service struct {
 	db   *pgxpool.Pool
-	sees Sees
+	sees sight.Sight
 	wake chan struct{}
 }
 
-// New returns a service. sees says which assets somebody may view, or is nil where whoever may view assets may view them all.
-func New(db *pgxpool.Pool, sees Sees) *Service {
+// New returns a service. sees says which assets somebody may view, or is nil where whoever may view assets may view them all and there are no visitors.
+func New(db *pgxpool.Pool, sees sight.Sight) *Service {
 	if sees == nil {
-		sees = seesAll
+		sees = sight.ByPermission(nil)
 	}
 	return &Service{db: db, sees: sees, wake: make(chan struct{}, 1)}
 }

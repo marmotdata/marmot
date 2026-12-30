@@ -96,6 +96,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	serviceaccountService "github.com/marmotdata/marmot/internal/core/serviceaccount"
 	settingsService "github.com/marmotdata/marmot/internal/core/settings"
+	"github.com/marmotdata/marmot/internal/core/sight"
 	"github.com/marmotdata/marmot/internal/core/sourcetext"
 	"github.com/marmotdata/marmot/internal/core/subscription"
 	"github.com/marmotdata/marmot/internal/core/suggest"
@@ -446,7 +447,8 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	ownEndpoints, ownPorts, ownDirs := communityApprovals.OwnAddresses(config)
 	communityPlugins := communityApprovals.New(communityApprovals.Config{DB: db, ListenDSN: config.BuildDirectDSN(), Settings: config.Plugins.Community, OwnEndpoints: ownEndpoints, OwnPorts: ownPorts, OwnDirs: ownDirs})
 	runsSvc.SetCommunityApprovals(communityPlugins)
-	links := assetlinks.New(db, nil)
+	assetSight := sight.ByPermission(userSvc)
+	links := assetlinks.New(db, assetSight)
 	runsSvc.SetIdentifiers(links)
 	links.Start(context.Background())
 	if pluginVersions != nil {
@@ -918,6 +920,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	authHandler := auth.NewHandler(authSvc, oauthManager, userSvc, config, oauthFositeProvider).WithMFA(totpService)
 
 	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithNotes(notesSvc).WithSourceTexts(sourceTexts).WithSignals(assetsignal.New(db)).WithColumnWords(assetdetail.NewStore(db)).WithMeasured(measured).WithLinks(links).
+		WithSight(func(viewer authService.Principal) tablefacts.Sees { return sight.ByMRN(db, assetSight, viewer) }).
 		WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService}).
 		WithTasks(server.agents, server.actions.service)
 	actionsHandler := actionsAPI.NewHandler(server.actions.service, db, userSvc, authSvc, config)
@@ -950,7 +953,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 
 	server.handlers = []interface{ Routes() []common.Route }{
 		health.NewHandler(),
-		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetDetails).WithMeasured(measured).WithSignals(assetsignal.New(db)).WithIdentity(db).WithSearch(searchSvc).WithLinks(links),
+		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetDetails).WithMeasured(measured).WithSignals(assetsignal.New(db)).WithIdentity(db).WithSearch(searchSvc).WithLinks(links).WithSight(assetSight),
 		users.NewHandler(userSvc, authSvc, config).WithMFA(totpService).WithTeams(teamSvc).WithSetup(setup),
 		authHandler,
 		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder).WithMeasured(measured),

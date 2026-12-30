@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/sight"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
@@ -35,9 +36,21 @@ type fixture struct {
 	db *pgxpool.Pool
 }
 
-func newFixture(t *testing.T, sees Sees) fixture {
+// sightOf hides what a function doesn't say is seen.
+type sightOf func(ctx context.Context, viewer auth.Principal, ids []string) (map[string]bool, error)
+
+func (s sightOf) Sees(ctx context.Context, viewer auth.Principal, ids []string) (map[string]bool, error) {
+	return s(ctx, viewer, ids)
+}
+
+func (sightOf) SeesEverything(context.Context, auth.Principal) (bool, error) { return false, nil }
+
+func newFixture(t *testing.T, sees sight.Sight) fixture {
 	t.Helper()
 	db := pgtest.TempDB(t)
+	if sees == nil {
+		sees = sight.ByPermission(user.NewPostgresRepository(db))
+	}
 	return fixture{New(db, sees), t, db}
 }
 
@@ -212,7 +225,7 @@ func TestTwoAnswersAreNoLink(t *testing.T) {
 		}
 		return seen, nil
 	}
-	f := newFixture(t, sees)
+	f := newFixture(t, sightOf(sees))
 	f.record("home", RanHere, nil, f.asset("one", "home", []string{public}, ""))
 	f.record("grafana", RanHere, nil, f.asset("ds", "grafana", nil, "", public))
 	require.Equal(t, []string{"one"}, ends(f.of(reader, "ds")))
@@ -250,7 +263,7 @@ func TestALinkIsSeenByWhoSeesBothEnds(t *testing.T) {
 		}
 		return seen, nil
 	}
-	f := newFixture(t, sees)
+	f := newFixture(t, sightOf(sees))
 	f.record("home", RanHere, nil, f.asset("hidden", "home", []string{public}, ""), f.asset("shown", "home", []string{"shown.example.com:443"}, ""))
 	f.record("grafana", RanHere, nil,
 		f.asset("ds", "grafana", nil, "", public, "shown.example.com:443"), f.asset("alone", "grafana", nil, "", public),
@@ -285,13 +298,19 @@ func TestVisitorsGetTheLinkAlone(t *testing.T) {
 	f := newFixture(t, nil)
 	f.record("home", RanHere, nil, f.asset("loki", "home", []string{public, lokiName}, homeCluster), f.asset("two", "home", []string{"both.example.com:443"}, ""), f.asset("three", "home", []string{"both.example.com:443"}, ""))
 	f.record("grafana", RanHere, nil, f.asset("ds", "grafana", nil, "", public, lokiName, "both.example.com:443"))
-	visitor := auth.NewUserPrincipal(&user.User{Username: "anonymous", Roles: []user.Role{{Name: auth.AdminRoleName}}})
+	visitor := auth.NewUserPrincipal(&user.User{Username: "anonymous", Roles: []user.Role{{Name: "user"}}})
 	got := f.of(visitor, "ds")
 	require.Equal(t, []string{"loki"}, ends(got))
 	assert.Empty(t, got.Links[0].Identifier)
 	assert.Empty(t, got.Doubts)
 	assert.Empty(t, got.Places)
 	assert.Nil(t, got.Said)
+	// As an administrator, which anonymous access can be set to, they get no more, and with a role that may not view assets nothing.
+	admin := auth.NewUserPrincipal(&user.User{Username: "anonymous", Roles: []user.Role{{Name: auth.AdminRoleName}}})
+	assert.Equal(t, got, f.of(admin, "ds"))
+	f.exec(`DELETE FROM role_permissions rp USING roles r, permissions p WHERE rp.role_id = r.id AND rp.permission_id = p.id AND r.name = 'user' AND p.resource_type = 'assets' AND p.action = 'view'`)
+	_, err := f.Of(context.Background(), visitor, "ds")
+	require.ErrorIs(t, err, ErrNotFound)
 }
 
 // Pages list a few links and say how many there are.

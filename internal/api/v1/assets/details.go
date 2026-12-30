@@ -13,6 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/core/sight"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/rs/zerolog/log"
 )
@@ -272,7 +273,12 @@ func (h *Handler) turnOnFact(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) sees(r *http.Request) tablefacts.Sees {
-	return tablefacts.SeesAll(common.HasPermission(r.Context(), "assets", "view"))
+	p, _ := common.PrincipalFromContext(r.Context())
+	if h.sight != nil && h.db != nil {
+		return sight.ByMRN(h.db, h.sight, p)
+	}
+	// Who gets this far may view assets, which a visitor's role does not say here
+	return tablefacts.SeesAll(common.IsVisitor(p) || common.HasPermission(r.Context(), "assets", "view"))
 }
 
 // tableFacts is what whoever asks is told of a table, with whatever could be read of it beside an error.
@@ -281,11 +287,10 @@ func (h *Handler) tableFacts(r *http.Request, a *asset.Asset) (TableFactsRespons
 	var counted, joined, tested, known, pointed error
 	out.Joins, joined = h.measured.Joins(r.Context(), a, h.sees(r))
 	out.TestedKeys, tested = h.measured.Tested(r.Context(), a)
-	reader, of, sees, visitor := h.measured, a, h.sees(r), false
+	reader, of, visitor := h.measured, a, false
 	// What comes from a table's rows, who changed it and the pipeline it is from are not for people without an account
 	if p, _ := common.PrincipalFromContext(r.Context()); common.IsVisitor(p) {
-		// Who gets this far may view assets, which a visitor's role does not say here
-		reader, sees, visitor, out.Joins = nil, tablefacts.SeesAll(true), true, nil
+		reader, visitor, out.Joins = nil, true, nil
 		// Nor is what was turned off for them
 		told, err := h.measured.Told(r.Context(), a)
 		if err != nil {
@@ -293,7 +298,7 @@ func (h *Handler) tableFacts(r *http.Request, a *asset.Asset) (TableFactsRespons
 		}
 		of = told[0]
 	}
-	out.PointedFrom, pointed = h.measured.PointedFrom(r.Context(), a, sees, !visitor)
+	out.PointedFrom, pointed = h.measured.PointedFrom(r.Context(), a, h.sees(r), !visitor)
 	out.ColumnFacts, counted = reader.Of(r.Context(), a)
 	out.TableFacts, known = reader.Page(r.Context(), of, len(out.ColumnFacts) > 0)
 	if h.details != nil {

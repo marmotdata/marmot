@@ -11,11 +11,18 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/tablefacts"
 )
 
 // LinkReader reads the links between assets of different sources that somebody may see.
 type LinkReader interface {
 	Of(ctx context.Context, viewer auth.Principal, assetID string) (*assetlinks.Links, error)
+}
+
+// WithSight sets which assets each caller may view. Without it whoever may view assets may view them all.
+func (s *Server) WithSight(sight func(auth.Principal) tablefacts.Sees) *Server {
+	s.sight = sight
+	return s
 }
 
 // WithLinks adds the links between assets of different sources to the card of an asset.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/sight"
 )
 
 const (
@@ -23,19 +24,6 @@ const (
 	maxAnswers = 5
 	maxPlaces  = 10
 )
-
-// Sees says which of some assets somebody may view.
-type Sees func(ctx context.Context, viewer auth.Principal, assetIDs []string) (map[string]bool, error)
-
-func seesAll(_ context.Context, viewer auth.Principal, assetIDs []string) (map[string]bool, error) {
-	seen := make(map[string]bool, len(assetIDs))
-	if viewer != nil && viewer.HasPermission("assets", "view") {
-		for _, id := range assetIDs {
-			seen[id] = true
-		}
-	}
-	return seen, nil
-}
 
 // Asset is the other end of a link.
 type Asset struct {
@@ -96,13 +84,8 @@ type Links struct {
 	Said *Place `json:"said,omitempty"`
 } // @name AssetLinks
 
-// isVisitor reports whether nobody has signed in.
-func isVisitor(p auth.Principal) bool {
-	return p == nil || p.AsUser() != nil && p.AsUser().Username == "anonymous"
-}
-
 func managesPipelines(p auth.Principal) bool {
-	return !isVisitor(p) && p.HasPermission("ingestion", "manage")
+	return !sight.IsVisitor(p) && p.HasPermission("ingestion", "manage")
 }
 
 // ErrNotFound is returned for an asset that isn't there or that whoever asks may not view.
@@ -110,7 +93,7 @@ var ErrNotFound = errors.New("asset not found")
 
 // Of returns what an asset is linked to. It is the only way links are read, and leaves out every link whose other end the viewer may not see, without a trace of it.
 func (s *Service) Of(ctx context.Context, viewer auth.Principal, assetID string) (*Links, error) {
-	if seen, err := s.sees(ctx, viewer, []string{assetID}); err != nil {
+	if seen, err := s.sees.Sees(ctx, viewer, []string{assetID}); err != nil {
 		return nil, fmt.Errorf("reading who may view an asset: %w", err)
 	} else if !seen[assetID] {
 		return nil, ErrNotFound
@@ -149,14 +132,14 @@ func (s *Service) Of(ctx context.Context, viewer auth.Principal, assetID string)
 	for i, l := range links {
 		ids[i] = l.Asset.ID
 	}
-	seen, err := s.sees(ctx, viewer, ids)
+	seen, err := s.sees.Sees(ctx, viewer, ids)
 	if err != nil {
 		return nil, fmt.Errorf("reading who may view linked assets: %w", err)
 	}
 	links = slices.DeleteFunc(links, func(l Link) bool { return !seen[l.Asset.ID] })
 	out := &Links{Total: min(len(links), counted), More: len(links) > counted}
 	out.Links = append([]Link{}, links[:min(len(links), Shown)]...)
-	if isVisitor(viewer) {
+	if sight.IsVisitor(viewer) {
 		for i := range out.Links {
 			out.Links[i].Identifier = ""
 		}
@@ -210,7 +193,7 @@ func (s *Service) forManagers(ctx context.Context, viewer auth.Principal, assetI
 	for i, c := range found {
 		ids[i] = c.asset.ID
 	}
-	seen, err := s.sees(ctx, viewer, ids)
+	seen, err := s.sees.Sees(ctx, viewer, ids)
 	if err != nil {
 		return fmt.Errorf("reading who may view linked assets: %w", err)
 	}

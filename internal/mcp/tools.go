@@ -55,6 +55,7 @@ type ToolContext struct {
 	marks              sensitivity.FieldMarks
 	measured           *tablefacts.Reader
 	links              LinkReader
+	sight              func(auth.Principal) tablefacts.Sees
 	previewKey         []byte
 	signals            StaleChecker
 	activity           Activity
@@ -1015,6 +1016,22 @@ func (tc *ToolContext) told(ctx context.Context, a *asset.Asset) *asset.Asset {
 	return told[0]
 }
 
+// sees tells which assets the caller may view.
+func (tc *ToolContext) sees(ctx context.Context) tablefacts.Sees {
+	if tc.sight == nil {
+		return tablefacts.SeesAll(tc.may(ctx, "assets", "view"))
+	}
+	return tc.sight(tc.principal)
+}
+
+// seesUnlessVisitor is sees for what comes from a table's rows, which is not for people without an account.
+func (tc *ToolContext) seesUnlessVisitor(ctx context.Context) tablefacts.Sees {
+	if common.IsVisitor(tc.principal) {
+		return tablefacts.SeesAll(false)
+	}
+	return tc.sees(ctx)
+}
+
 // factsOf is what the catalogue knows of a table, and what people marked on its columns.
 func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.Table, []assetdetail.FieldAnnotation) {
 	facts := tablefacts.Of(a.Providers, a.Schema, a.Metadata)
@@ -1027,7 +1044,7 @@ func (tc *ToolContext) factsOf(ctx context.Context, a *asset.Asset) (tablefacts.
 	if err != nil {
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what was measured of a table's columns")
 	}
-	joins, err := tc.measured.Joins(ctx, a, tablefacts.SeesAll(tc.may(ctx, "assets", "view") && !common.IsVisitor(tc.principal)))
+	joins, err := tc.measured.Joins(ctx, a, tc.seesUnlessVisitor(ctx))
 	if err != nil {
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read the joins found from a table")
 	}
@@ -1071,7 +1088,7 @@ func (tc *ToolContext) withoutHeld(ctx context.Context, facts tablefacts.Table, 
 
 // pointedFrom is what points to a table, a line for each of its columns that something does.
 func (tc *ToolContext) pointedFrom(ctx context.Context, a *asset.Asset) []string {
-	from, err := tc.measured.PointedFrom(ctx, a, tablefacts.SeesAll(tc.may(ctx, "assets", "view")), !common.IsVisitor(tc.principal))
+	from, err := tc.measured.PointedFrom(ctx, a, tc.sees(ctx), !common.IsVisitor(tc.principal))
 	if err != nil {
 		log.Warn().Err(err).Str("asset", a.ID).Msg("Could not read what points to a table")
 	}
