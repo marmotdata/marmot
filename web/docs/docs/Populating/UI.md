@@ -58,7 +58,7 @@ This works for every plugin with a **Certificate fingerprint** setting. Only peo
 
 **Run now** on a pipeline's row starts it straight away. The menu on the row has **View runs**, for its run history and the log of each run, **Edit pipeline** and delete. [Read pipeline runs](runs.md) covers what a run records.
 
-Saved passwords, tokens and keys never go back to the browser, so **Edit pipeline** shows them hidden. Marmot keeps a saved one when you save or select **Test connection**, as long as the plugin's other settings are unchanged. Tags, external links and filters can change freely. If you change any other setting, such as the host, port, account or URL, enter the password or token again first, or Marmot refuses the change and says which ones to enter. A pipeline set up with **Connect to GitHub** is disconnected and connected again instead.
+Saved passwords, tokens and keys never go back to the browser, so **Edit pipeline** shows them hidden. Marmot keeps a saved one when you save or select **Test connection**, as long as the plugin's other settings are unchanged. Tags, external links, filters and the **Cluster name** of a Kubernetes, EKS or GKE pipeline can change freely. If you change any other setting, such as the host, port, account or URL, enter the password or token again first, or Marmot refuses the change and says which ones to enter. A pipeline set up with **Connect to GitHub** is disconnected and connected again instead.
 
 ## Next steps
 

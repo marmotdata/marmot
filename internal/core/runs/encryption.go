@@ -108,6 +108,9 @@ func redactMissing(missing *plugin.MissingAssets, config map[string]interface{})
 	return &redacted
 }
 
+// namesOnly are the settings of Marmot's own plugins that only name what they find, so that a stored secret goes nowhere else when one changes. EKS and GKE have others for the cluster they reach.
+var namesOnly = map[string]string{"kubernetes": "cluster_name", "eks": "cluster_name", "gke": "cluster_name"}
+
 // ToolSwitches is what whoever saves a pipeline may do with its tools, and what is switched on.
 type ToolSwitches struct {
 	// Managed is set for someone who may manage tools and only when what is switched on was read.
@@ -122,6 +125,13 @@ func RestoreMaskedScheduleConfig(pluginID string, config, previous map[string]in
 		return fmt.Errorf("getting plugin: %w", err)
 	}
 
+	if name := namesOnly[pluginID]; name != "" && previous != nil {
+		previous = maps.Clone(previous)
+		delete(previous, name)
+		if v, ok := config[name]; ok {
+			previous[name] = v
+		}
+	}
 	var free []string
 	if tools.Managed {
 		free = plugin.ToolListSettings(pluginID, tools.On, entry.Meta.Tools)
