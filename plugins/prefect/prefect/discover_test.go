@@ -281,6 +281,8 @@ func TestDiscover_EmitsFailForAFailedRun(t *testing.T) {
 	history := runHistoryFor(t, result, "mrn://asset/pipeline/prefect/broken-report")
 	require.Len(t, history.Runs, 2)
 	assert.Equal(t, "FAIL", history.Runs[1].EventType)
+	assert.Equal(t, map[string]any{"message": "Flow run encountered an exception: ValueError: intentional failure"}, history.Runs[1].RunFacets["errorMessage"])
+	assert.NotContains(t, history.Runs[0].RunFacets, "errorMessage", "only the event that ends the run has its error")
 }
 
 func TestDiscover_RunHistoryIsFiledUnderThePrefectNamespace(t *testing.T) {

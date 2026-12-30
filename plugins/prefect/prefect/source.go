@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/url"
 	"regexp"
@@ -533,7 +534,12 @@ func (s *Source) runHistory(pipelineMRN, flowName string, deployments []Deployme
 			events = append(events, newEvent("START", started))
 		}
 		if !finished.IsZero() {
-			events = append(events, newEvent(eventTypeForState(stateOf(run)), finished))
+			ended := newEvent(eventTypeForState(stateOf(run)), finished)
+			if ended.EventType == "FAIL" && run.State != nil {
+				ended.RunFacets = maps.Clone(facets)
+				withRunError(ended.RunFacets, run.State.Message)
+			}
+			events = append(events, ended)
 		}
 	}
 
