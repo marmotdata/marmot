@@ -244,6 +244,31 @@ test('the form shows TLS as the Kafka plugin takes it, and an edit beside it doe
 	}
 });
 
+test('a changed list that a switched on change goes by asks for the kept secrets again', () => {
+	const fields = [
+		{ ...field('token', 'password'), label: 'Token' },
+		{ ...field('auth', 'object'), fields: [{ ...field('key'), label: 'Key', sensitive: true }] },
+		{ ...field('tools', 'object'), fields: [field('books', 'multiselect')] }
+	];
+	const saved = { token: '********', auth: { key: '********' }, tools: { books: ['a'] } };
+	const asks = (config: ConfigObject, lists = ['tools.books'], shown: ConfigObject = saved) =>
+		askedAgain(config, { saved: shown, shown }, lists, fields);
+
+	const changed = { ...saved, tools: { books: ['a', 'b'] } };
+	assert.deepEqual(asks(changed), ['Token', 'Key']);
+	assert.deepEqual(asks(changed, []), [], 'no change is switched on');
+	assert.deepEqual(asks(saved), []);
+	assert.deepEqual(asks({ ...changed, token: 'new' }), ['Key'], 'one is entered');
+	assert.deepEqual(asks({ ...changed, token: 'new', auth: {} }), []);
+	assert.deepEqual(
+		asks({ token: '********', tools: { books: ['b'] } }, undefined, { token: '********' }),
+		['Token']
+	);
+	const empty = { token: '********', tools: { books: [] } };
+	assert.deepEqual(asks(empty, undefined, { token: '********' }), [], 'nothing was added');
+	assert.deepEqual(empty, { token: '********', tools: { books: [] } });
+});
+
 test('a setting in a group is changed where it stands, and its group is made when there is none', () => {
 	const config: ConfigObject = { tls: { enabled: true, ca_cert_path: '/ca.pem' }, port: 1 };
 	for (const [path, value] of [
@@ -375,29 +400,4 @@ test('a connection is filled in once every field it needs and shows has a value'
 	assert.equal(hasRequired(spec, { host: 'h', port: 0 }), true, 'zero is a value');
 	assert.equal(hasRequired(spec, { host: 'h', port: 1, mode: 'key' }), false);
 	assert.equal(hasRequired(null, {}), true);
-});
-
-test('a changed list that a switched on change goes by asks for the kept secrets again', () => {
-	const fields = [
-		{ ...field('token', 'password'), label: 'Token' },
-		{ ...field('auth', 'object'), fields: [{ ...field('key'), label: 'Key', sensitive: true }] },
-		{ ...field('tools', 'object'), fields: [field('books', 'multiselect')] }
-	];
-	const saved = { token: '********', auth: { key: '********' }, tools: { books: ['a'] } };
-	const asks = (config: ConfigObject, lists = ['tools.books'], shown: ConfigObject = saved) =>
-		askedAgain(config, { saved: shown, shown }, lists, fields);
-
-	const changed = { ...saved, tools: { books: ['a', 'b'] } };
-	assert.deepEqual(asks(changed), ['Token', 'Key']);
-	assert.deepEqual(asks(changed, []), [], 'no change is switched on');
-	assert.deepEqual(asks(saved), []);
-	assert.deepEqual(asks({ ...changed, token: 'new' }), ['Key'], 'one is entered');
-	assert.deepEqual(asks({ ...changed, token: 'new', auth: {} }), []);
-	assert.deepEqual(
-		asks({ token: '********', tools: { books: ['b'] } }, undefined, { token: '********' }),
-		['Token']
-	);
-	const empty = { token: '********', tools: { books: [] } };
-	assert.deepEqual(asks(empty, undefined, { token: '********' }), [], 'nothing was added');
-	assert.deepEqual(empty, { token: '********', tools: { books: [] } });
 });
