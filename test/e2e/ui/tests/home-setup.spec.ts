@@ -214,6 +214,7 @@ async function clientStep(page: Page, hosts: string[] = []) {
 }
 const pick = (page: Page, name: string) => open(page).getByRole('radio', { name, exact: true }).check({ force: true });
 const link = (page: Page, name: string) => open(page).getByRole('link', { name: new RegExp(`^Add to ${name}( |$)`) });
+const trouble = (page: Page) => open(page).getByRole('button', { name: "If it doesn't work" });
 const base64 = (text: string) => encodeURIComponent(Buffer.from(text).toString('base64'));
 
 test('a client is added with one button, and what to paste stays beside it', async ({ page, baseURL }) => {
@@ -223,12 +224,19 @@ test('a client is added with one button, and what to paste stays beside it', asy
 
 	await pick(page, 'Cursor');
 	await expect(link(page, 'Cursor')).toHaveAttribute('href', `cursor://anysphere.cursor-deeplink/mcp/install?name=marmot&config=${base64(`{"url":"${mcp}"}`)}`);
+	await expect(open(page).getByText('Then sign in to Marmot when asked.')).toBeVisible();
+	// The rest waits in a fold
+	await expect(open(page).getByText('.cursor/mcp.json')).toBeHidden();
+	await expect(open(page).getByText(/an admin needs to allow/)).toBeHidden();
+	await trouble(page).click();
 	await expect(open(page).getByText('.cursor/mcp.json')).toBeVisible();
 	await expect(open(page).getByText(/an admin needs to allow www\.cursor\.com/)).toBeVisible();
 	await checkA11y(page, '/ adding Marmot to Cursor');
 
 	await pick(page, 'VS Code');
 	await expect(link(page, 'VS Code')).toHaveAttribute('href', `vscode:mcp/install?${encodeURIComponent(`{"name":"marmot","type":"http","url":"${mcp}"}`)}`);
+	await expect(open(page).getByText('.vscode/mcp.json')).toBeHidden();
+	await trouble(page).click();
 	await expect(open(page).getByText('.vscode/mcp.json')).toBeVisible();
 
 	await open(page).getByRole('button', { name: 'Other clients' }).click();
@@ -299,10 +307,13 @@ test('the dialog offers the same buttons, also on a phone', async ({ page }) => 
 	await clientStep(page);
 	// The panel cuts off what is too wide for it, which the page's own width does not show. Measured before one is picked, which would scroll it into sight.
 	const step = (await steps(page).boundingBox())!;
+	const rows = new Set<number>();
 	for (const name of ['Claude Code', 'Claude', 'Cursor', 'VS Code']) {
 		const at = (await open(page).getByRole('radio', { name, exact: true }).boundingBox())!;
 		expect(at.x + at.width, name).toBeLessThan(step.x + step.width);
+		rows.add(at.y);
 	}
+	expect(rows.size, 'one row').toBe(1);
 	for (const name of ['Claude', 'Cursor', 'VS Code']) {
 		await pick(page, name);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(390);

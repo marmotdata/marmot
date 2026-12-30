@@ -50,6 +50,7 @@
 			{m.home_connect_add_to({ client: name })}
 		</mm-button>
 	</div>
+	{@render note(m.home_connect_then_sign_in())}
 {/snippet}
 
 {#snippet note(text: string)}
@@ -63,7 +64,7 @@
 	</mm-text>
 {/snippet}
 
-<div class="mm-stack" style="--mm-gap: var(--space-3)">
+<div class="clients mm-stack" style="--mm-gap: var(--space-3)">
 	<mm-segmented-control
 		label={m.home_connect_client()}
 		hide-label
@@ -85,21 +86,33 @@
 			{@render adminFirst(m.home_connect_claude_admin())}
 		{:else}
 			{@render add('Claude', claudeLink(mcpUrl), true)}
-			{@render note(m.home_connect_claude_paste())}
-			<mm-code-sample language="text" label={m.home_connect_mcp_url()} code={mcpUrl}
-			></mm-code-sample>
+			<mm-disclosure summary={m.home_connect_trouble()}>
+				<div class="mm-stack" style="--mm-gap: var(--space-3)">
+					{@render note(m.home_connect_claude_paste())}
+					<mm-code-sample language="text" label={m.home_connect_mcp_url()} code={mcpUrl}
+					></mm-code-sample>
+				</div>
+			</mm-disclosure>
 		{/if}
 	{:else if client === 'cursor'}
 		{@render add('Cursor', cursorLink(mcpUrl))}
-		{@render note(m.home_connect_paste_file())}
-		<mm-code-sample language="json" filename=".cursor/mcp.json" code={cursor}></mm-code-sample>
-		{#if refuses('www.cursor.com')}
-			{@render adminFirst(m.home_connect_cursor_admin())}
-		{/if}
+		<mm-disclosure summary={m.home_connect_trouble()}>
+			<div class="mm-stack" style="--mm-gap: var(--space-3)">
+				{@render note(m.home_connect_paste_file())}
+				<mm-code-sample language="json" filename=".cursor/mcp.json" code={cursor}></mm-code-sample>
+				{#if refuses('www.cursor.com')}
+					{@render adminFirst(m.home_connect_cursor_admin())}
+				{/if}
+			</div>
+		</mm-disclosure>
 	{:else}
 		{@render add('VS Code', vsCodeLink(mcpUrl))}
-		{@render note(m.home_connect_paste_file())}
-		<mm-code-sample language="json" filename=".vscode/mcp.json" code={vsCode}></mm-code-sample>
+		<mm-disclosure summary={m.home_connect_trouble()}>
+			<div class="mm-stack" style="--mm-gap: var(--space-3)">
+				{@render note(m.home_connect_paste_file())}
+				<mm-code-sample language="json" filename=".vscode/mcp.json" code={vsCode}></mm-code-sample>
+			</div>
+		</mm-disclosure>
 	{/if}
 	<mm-disclosure summary={m.home_connect_other_clients()}>
 		<div class="mm-stack" style="--mm-gap: var(--space-3)">
@@ -118,12 +131,24 @@
 </div>
 
 <style>
-	/* On a phone the clients take a second row rather than be cut off */
+	.clients {
+		container-type: inline-size;
+	}
+	/* The clients stay in one row: closer together on a phone, and scrolled sideways where even that is too wide */
 	mm-segmented-control {
 		max-inline-size: 100%;
+		overflow-x: auto;
+		scrollbar-width: none;
 	}
 	mm-segmented-control::part(track) {
-		flex-wrap: wrap;
-		block-size: auto;
+		max-inline-size: none;
+	}
+	mm-segment {
+		flex: none;
+	}
+	@container (max-width: 20rem) {
+		mm-segment {
+			padding-inline: var(--space-1);
+		}
 	}
 </style>
