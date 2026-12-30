@@ -801,6 +801,9 @@ func TestWhyAConnectionGivesNoTokenIsSaidTheSameOnEveryRoad(t *testing.T) {
 func TestAReadWaitsForToolsThatAreStarting(t *testing.T) {
 	r := newChatRig(t)
 	r.narrowKey()
+	registry := plugin.GetRegistry()
+	require.NoError(t, registry.Register(pluginsdk.Meta{ID: "kubernetes", Name: "Kubernetes", SupportsTools: true, Tools: toolManifest()}, runnableSource{}))
+	t.Cleanup(func() { registry.RemoveCore("kubernetes") })
 	r.state = map[string]standing{"prod": {starting: true}}
 	const read = `{"pipeline":"prod","tool":"status"}`
 	for _, who := range []string{"alice", "agents"} {
@@ -899,7 +902,7 @@ func TestARefusedSignInSaysWhatToDoOnEveryRoad(t *testing.T) {
 	r.runner.failing = map[string]string{"prod": "/api/datasources: Unauthorized: Invalid API key"}
 	const args = `{"pipeline":"prod","tool":"status"}`
 	const kept = `The system behind pipeline "prod" did not accept the account it signs in with. An administrator can check the sign-in`
-	for who, want := range map[string]string{"ada": "The read was /api/datasources: Unauthorized: Invalid API key. You can check the sign-in in the pipeline's settings.", "alice": kept + " in the pipeline's settings.", "agents": kept + "."} {
+	for who, want := range map[string]string{"ada": "The read was refused: /api/datasources: Unauthorized: Invalid API key. You can check the sign-in in the pipeline's settings.", "alice": kept + " in the pipeline's settings.", "agents": kept + "."} {
 		got := r.over(who, "run_action", args)
 		assert.Contains(t, got, want, who)
 		assert.Equal(t, who == "ada", strings.Contains(got, "/api/datasources"), "%s: what the system said is for who may change its settings", who)
