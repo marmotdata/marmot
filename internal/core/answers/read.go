@@ -44,6 +44,8 @@ type reader struct {
 	visitor bool
 	until   time.Time
 	limits  limits
+	// by is when the last of the links that an answer counts was made, for each that declared any
+	by map[string]time.Time
 }
 
 // open is the SQL for what may be told of at all, by the alias of the asset: no fact that nobody has confirmed, and no asset that stands for an agent to those who may not see agents. It is a part of every read, so that a limit counts only what is told.
@@ -100,6 +102,19 @@ func (r *reader) visible(ctx context.Context, nodes []node) (map[string]bool, er
 type link struct {
 	near, far node
 	relation  string
+	// by is the pipeline or person that declared it last, and made when it was first
+	by   string
+	made time.Time
+}
+
+// rest notes that an answer rests on a link.
+func (r *reader) rest(l link) {
+	if r.by == nil {
+		r.by = map[string]time.Time{}
+	}
+	if l.made.After(r.by[l.by]) {
+		r.by[l.by] = l.made
+	}
 }
 
 // side is which end of a link a walk stands on.
@@ -123,9 +138,9 @@ func (r *reader) links(ctx context.Context, at []node, from side, relations []st
 		in = "<> ALL($2)"
 	}
 	sql := fmt.Sprintf(`
-		SELECT s.n, e.id::text, e.%[2]s, e.relation, `+strings.ReplaceAll(nodeColumns, "a.", "e.a_")+`
+		SELECT s.n, e.id::text, e.%[2]s, e.relation, e.declared_by, e.created_at, `+strings.ReplaceAll(nodeColumns, "a.", "e.a_")+`
 		FROM unnest($1::text[]) WITH ORDINALITY AS s(mrn, n) CROSS JOIN LATERAL (
-			SELECT e.id, e.%[2]s, %[3]s AS relation, a.id AS a_id, a.mrn AS a_mrn, a.name AS a_name, a.type AS a_type, a.providers AS a_providers, a.metadata AS a_metadata
+			SELECT e.id, e.%[2]s, %[3]s AS relation, COALESCE(e.declared_by, '') AS declared_by, e.created_at, a.id AS a_id, a.mrn AS a_mrn, a.name AS a_name, a.type AS a_type, a.providers AS a_providers, a.metadata AS a_metadata
 			FROM lineage_edges e JOIN assets a ON a.mrn = e.%[2]s
 			WHERE e.%[1]s = s.mrn AND e.%[2]s <> e.%[1]s AND COALESCE(%[3]s %[4]s, false) AND e.%[2]s >= CASE s.n WHEN 1 THEN $3 ELSE '' END AND (s.n > 1 OR (e.%[2]s, e.id) > ($3, $4::uuid)) AND %[5]s
 			ORDER BY e.%[2]s, e.id LIMIT $5
@@ -139,13 +154,15 @@ func (r *reader) links(ctx context.Context, at []node, from side, relations []st
 		var (
 			n    int
 			name string
+			by   string
+			made time.Time
 			got  node
 			page []link
 			last int
 		)
-		scan := append([]any{&n, &afterID, &after, &name}, got.columns()...)
+		scan := append([]any{&n, &afterID, &after, &name, &by, &made}, got.columns()...)
 		if err := r.query(ctx, sql, []any{mrns, relations, after, afterID, r.limits.page}, scan, func() {
-			page, last = append(page, link{at[n-1], got, name}), n
+			page, last = append(page, link{at[n-1], got, name, by, made}), n
 			got.providers = nil
 		}); err != nil {
 			return fmt.Errorf("reading links: %w", err)

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -690,10 +691,34 @@ func (a *answering) known(ctx context.Context) error {
 		a.Known = append(a.Known, Known{How: "read", Source: shownWord(source), Day: at.UTC().Format(day)})
 	}
 	slices.SortFunc(a.Known, func(x, y Known) int { return strings.Compare(x.Source, y.Source) })
+	sent, err := a.sent(ctx)
+	if err != nil {
+		return err
+	}
+	if sent.After(told) {
+		told = sent
+	}
 	if !told.IsZero() {
 		a.Known = append(a.Known, Known{How: "told", Day: told.UTC().Format(day)})
 	}
 	return nil
+}
+
+// sent is when the last of the links that an answer counts was made that no pipeline of this server declares. A name is all that a link keeps of who declared it, so one sent under a pipeline's name still passes for read.
+func (a *answering) sent(ctx context.Context) (time.Time, error) {
+	pipelines := slices.Collect(maps.Keys(a.by))
+	var name string
+	ours := map[string]bool{}
+	if err := a.query(ctx, `SELECT name FROM ingestion_schedules WHERE name = ANY($1)`, []any{pipelines}, []any{&name}, func() { ours[name] = true }); err != nil {
+		return time.Time{}, err
+	}
+	var last time.Time
+	for by, at := range a.by {
+		if !ours[by] && at.After(last) {
+			last = at
+		}
+	}
+	return last, nil
 }
 
 // stale names the sources that haven't been read for longer than their schedule allows, with the day that the oldest of what the answer rests on was read.

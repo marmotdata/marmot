@@ -342,6 +342,7 @@ func TestWhereAThingIsChanged(t *testing.T) {
 	w.link("table-raw", "DEPENDS_ON", "table-orders")
 	w.exec(`INSERT INTO ingestion_schedules (id, name, plugin_id, config, cron_expression, enabled) VALUES ('11111111-1111-1111-1111-111111111111', 'warehouse', 'postgresql', '{}', '0 * * * *', true)`)
 	w.exec(`INSERT INTO asset_schedules (asset_id, schedule_id, updated_at) VALUES ('table-orders', '11111111-1111-1111-1111-111111111111', now() - interval '3 days')`)
+	w.exec(`UPDATE lineage_edges SET declared_by = 'warehouse' WHERE target_mrn = 'mrn://asset/test/test/table-orders'`)
 
 	a := w.ask(Changed, "web-server-x")
 	assert.Equal(t, SaysChangedAt, a.Says.Code)

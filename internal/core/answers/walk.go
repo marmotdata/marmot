@@ -84,6 +84,7 @@ func (r *reader) spreadFrom(ctx context.Context, about []node) (*spread, error) 
 			from := s.at[l.near.mrn]
 			switch meaningOf(l.relation, l.near, l.far) {
 			case targetNeeds:
+				r.rest(l)
 				if isBoard(l.far) {
 					if s.at[l.far.mrn] == nil && !slices.ContainsFunc(boardsHit, func(n node) bool { return n.mrn == l.far.mrn }) {
 						boardsHit = append(boardsHit, l.far)
@@ -95,6 +96,7 @@ func (r *reader) spreadFrom(ctx context.Context, about []node) (*spread, error) 
 				if !from.own && isBoard(l.near) {
 					return true
 				}
+				r.rest(l)
 				if !add(&next, l.far, from.own) {
 					return false
 				}
@@ -102,7 +104,11 @@ func (r *reader) spreadFrom(ctx context.Context, about []node) (*spread, error) 
 					s.at[l.far.mrn].told = false
 				}
 			case installs:
-				return passesBy(l.relation, l.far) || add(&next, l.far, from.own)
+				if passesBy(l.relation, l.far) {
+					return true
+				}
+				r.rest(l)
+				return add(&next, l.far, from.own)
 			}
 			return true
 		})
@@ -110,6 +116,7 @@ func (r *reader) spreadFrom(ctx context.Context, about []node) (*spread, error) 
 			err = r.links(ctx, at, fromTarget, relationsFor(sourceNeeds, sourceNeedsAll, contains), false, func(l link) bool {
 				switch meaningOf(l.relation, l.far, l.near) {
 				case sourceNeeds:
+					r.rest(l)
 					return add(&next, l.far, false)
 				case contains, sourceNeedsAll:
 					if l.far.partitioned && strings.EqualFold(l.near.kind, "Table") {
@@ -127,6 +134,7 @@ func (r *reader) spreadFrom(ctx context.Context, about []node) (*spread, error) 
 						c = &container{node: l.far, relation: l.relation, lost: map[string]bool{}}
 						holding[l.relation+l.far.mrn], order = c, append(order, c)
 					}
+					r.rest(l)
 					c.lost[l.near.mrn] = true
 				}
 				return true
@@ -227,6 +235,7 @@ func (r *reader) waitsFor(ctx context.Context, about []node) (first, then []node
 				stopped = stoppedThings
 				return false
 			}
+			r.rest(l)
 			seen[l.far.mrn] = true
 			next = append(next, l.far)
 			return true
@@ -273,6 +282,7 @@ func (r *reader) beside(ctx context.Context, at []node, from side, want ...meani
 		if more = len(found) == r.limits.things; more {
 			return false
 		}
+		r.rest(l)
 		seen[l.far.mrn] = true
 		found = append(found, l.far)
 		return true
