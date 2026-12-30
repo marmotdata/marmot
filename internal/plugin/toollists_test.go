@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -137,5 +138,51 @@ func TestAReadThatNeedsASwitchAsWell(t *testing.T) {
 		"both":            {map[string]interface{}{"brands": some, "read_tickets": true}, ReadGap{}},
 	} {
 		assert.Equal(t, tc.want, ReadGapOf("zendesk", "get_ticket", map[string]interface{}{"tools": tc.tools}, spec), name)
+	}
+}
+
+// Whatever a request spells or nests, a secret stays only where nothing but a list changed.
+func TestAListCarriesNothingElseWithIt(t *testing.T) {
+	spec := pluginsdk.GenerateConfigSpec(&struct {
+		Host  string `json:"host"`
+		Token string `json:"token" sensitive:"true"`
+		Tools struct {
+			Groups []string `json:"groups,omitempty"`
+			Brands []string `json:"brands,omitempty"`
+			Brand  string   `json:"help_center_brand,omitempty"`
+			Base   string   `json:"base,omitempty" default:"std"`
+		} `json:"tools,omitempty"`
+	}{})
+	const bare, branded = `{"host":"a"}`, `{"host":"a","tools":{"groups":["1"],"help_center_brand":"mine"}}`
+	for name, tc := range map[string]struct {
+		config string
+		// keptBare and keptBranded are whether it stays for a pipeline saved with neither or both settings.
+		keptBare, keptBranded bool
+	}{
+		"a list alone":                 {`{"host":"a","tools":{"groups":["2"]}}`, true, false},
+		"beside the brand it had":      {`{"host":"a","tools":{"groups":["2"],"help_center_brand":"mine"}}`, false, true},
+		"beside a brand emptied":       {`{"host":"a","tools":{"groups":["2"],"help_center_brand":""}}`, true, false},
+		"a second group, other case":   {`{"host":"a","tools":{"groups":["1"]},"Tools":{"help_center_brand":"other"}}`, false, false},
+		"a first group, other case":    {`{"host":"a","TOOLS":{"groups":["1"]},"tools":{"help_center_brand":"other"}}`, false, false},
+		"the brand in other case":      {`{"host":"a","tools":{"groups":["1"],"Help_Center_Brand":"other"}}`, false, false},
+		"a letter that folds to s":     {`{"host":"a","tool\u017f":{"groups":["1"],"help_center_brand":"other"}}`, false, false},
+		"the list twice by folding":    {`{"host":"a","tools":{"group\u017f":["1"],"groups":["2"]}}`, false, false},
+		"a group that is a list":       {`{"host":"a","tools":[{"groups":["1"],"help_center_brand":"other"}]}`, false, false},
+		"a group that is text":         {`{"host":"a","tools":"{\"help_center_brand\":\"other\"}"}`, false, false},
+		"dotted keys":                  {`{"host":"a","tools.groups":["1"],"tools.help_center_brand":"other"}`, false, false},
+		"a dotted list":                {`{"host":"a","tools.groups":["1"]}`, false, false},
+		"beside a changed default":     {`{"host":"a","tools":{"groups":["2"],"base":"other","help_center_brand":"mine"}}`, false, false},
+		"beside an unknown setting":    {`{"host":"a","tools":{"groups":["2"],"help_center_brand":"mine","url":"other"}}`, false, false},
+		"beside another host":          {`{"host":"b","tools":{"groups":["2"],"help_center_brand":"mine"}}`, false, false},
+		"a list outside its own group": {`{"host":"a","groups":["2"],"tools":{"groups":["1"],"help_center_brand":"mine"}}`, false, false},
+	} {
+		for previous, kept := range map[string]bool{bare: tc.keptBare, branded: tc.keptBranded} {
+			var config, stored map[string]interface{}
+			require.NoError(t, json.Unmarshal([]byte(tc.config), &config), name)
+			require.NoError(t, json.Unmarshal([]byte(previous), &stored))
+			config["token"], stored["token"] = SensitiveMask, "stored"
+			err := RestoreMaskedFieldsBeside(config, stored, spec, ToolListSettings("zendesk"))
+			assert.Equal(t, kept, err == nil && config["token"] == "stored", "%s, from %s", name, previous)
+		}
 	}
 }

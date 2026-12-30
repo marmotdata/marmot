@@ -22,7 +22,7 @@ type ReadGap struct {
 	List, Switch string
 }
 
-// toolLists are the lists of the core plugins whose reads need one, by plugin. A list belongs here only when the plugin compares what it holds with what a tool asks for and never builds the address a secret is sent to from it, since someone may change it without entering the secret again (D-14). Zendesk's help_center_brand names an address and so is not one.
+// toolLists are the lists of the core plugins whose reads need one, by plugin. A list belongs here only when the plugin compares what it holds with what a tool asks for and never builds the address a secret is sent to from it, since someone may change it without entering the secret again (D-14). The table goes by plugin and not by version, so a later version of a plugin has to keep the meaning of its lists here. Zendesk's help_center_brand names an address and so is not one.
 var toolLists = map[string][]ToolList{
 	"atlassian": {
 		{Settings: []string{"tools.jira_projects"}, Tools: []string{"get_issue", "search_issues"}},
