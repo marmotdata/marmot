@@ -166,25 +166,29 @@ func (s *Store) Report(ctx context.Context, viewer auth.Principal, ask Ask) (*Re
 	if all && ask.AssetID == "" {
 		unmatched = usable
 	}
-	const told = `FROM health_statements h JOIN health_reads r ON r.source = h.source
+	const (
+		// What Grafana names an alert of a rule that had no data or failed: nobody knows then what the rule would say
+		fresh = `h.read_at >= $4 AND NOT (r.provider = 'grafana' AND h.name IN ('DatasourceNoData', 'DatasourceError'))`
+		told  = `FROM health_statements h JOIN health_reads r ON r.source = h.source
 		WHERE (h.asset_id = ANY($1) OR h.asset_id IS NULL AND h.source = ANY($2)) AND (h.ended_at IS NULL OR $3)`
-	var fresh, old int
+	)
+	var wrong, unsure int
 	oldest := s.now().Add(-freshFor)
-	if err := s.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE h.ended_at IS NULL AND h.read_at >= $4), COUNT(*) FILTER (WHERE h.ended_at IS NULL AND h.read_at < $4) `+told,
-		seen, unmatched, ask.Ended, oldest).Scan(&out.Total, &fresh, &old); err != nil {
+	if err := s.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE h.ended_at IS NULL AND `+fresh+`), COUNT(*) FILTER (WHERE h.ended_at IS NULL AND NOT (`+fresh+`)) `+told,
+		seen, unmatched, ask.Ended, oldest).Scan(&out.Total, &wrong, &unsure); err != nil {
 		return nil, fmt.Errorf("counting what is wrong: %w", err)
 	}
 	switch {
-	case fresh > 0:
+	case wrong > 0:
 		out.State = StateWrong
-	case old > 0:
+	case unsure > 0:
 		out.State = StateNotKnown
 	}
 	rows, err := s.db.Query(ctx, `
-		SELECT h.id::text, COALESCE(h.asset_id, ''), CASE WHEN h.ended_at IS NOT NULL THEN '`+StateEnded+`' WHEN h.read_at >= $4 THEN '`+StateWrong+`' ELSE '`+StateNotKnown+`' END,
+		SELECT h.id::text, COALESCE(h.asset_id, ''), CASE WHEN h.ended_at IS NOT NULL THEN '`+StateEnded+`' WHEN `+fresh+` THEN '`+StateWrong+`' ELSE '`+StateNotKnown+`' END,
 			h.code, h.way, r.provider, CASE WHEN $5 THEN h.source ELSE '' END,
 			CASE WHEN h.source = ANY($6) THEN h.name ELSE '' END, CASE WHEN h.source = ANY($6) THEN h.quote ELSE '' END, h.since, h.read_at, h.ended_at `+told+`
-		ORDER BY h.ended_at IS NOT NULL, h.read_at < $4, h.since DESC, h.id LIMIT $7 OFFSET $8`, seen, unmatched, ask.Ended, oldest, names, usable, ask.Limit, ask.Offset)
+		ORDER BY h.ended_at IS NOT NULL, NOT (`+fresh+`), h.since DESC, h.id LIMIT $7 OFFSET $8`, seen, unmatched, ask.Ended, oldest, names, usable, ask.Limit, ask.Offset)
 	if err != nil {
 		return nil, fmt.Errorf("reading what is wrong: %w", err)
 	}

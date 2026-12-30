@@ -586,10 +586,10 @@ for statement in report.statements or []:
 |---|---|
 | `wrong` | An alert is firing |
 | `nothing_reported` | Every source was read and no alert is firing. Something can still be wrong |
-| `not_known` | A source couldn't be read in the last 3 minutes, or had more alerts than one read returns |
+| `not_known` | A source couldn't be read in the last 3 minutes or had more alerts than one read returns, or an alert rule had no data or failed |
 | `not_read` | No source is read |
 
-An alert only counts for an asset if its labels name exactly that asset. Its name and text are left out for people who can't use the pipeline's tools.
+An alert only counts for an asset if its labels name exactly that asset. Its name and text are left out for people who can't use the pipeline's tools. An alert that somebody silences, or whose rule is paused, counts as ended.
 
 ## Lineage
 
