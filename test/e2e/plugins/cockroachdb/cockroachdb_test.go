@@ -105,6 +105,35 @@ func TestCockroachDB(t *testing.T) {
 		t.Errorf("a query with no database set answered %q %s, want [[3]]", got, failure)
 	}
 
+	// With tables in more databases, each query runs in the one that has them.
+	do := func(statements string) {
+		t.Helper()
+		fx.Exec(t, "cockroach", nil, "cockroach", "sql", "--insecure", "-e", statements)
+	}
+	do("CREATE DATABASE billing; CREATE TABLE billing.public.invoices (id INT); INSERT INTO billing.public.invoices VALUES (1), (2); CREATE DATABASE hr; CREATE TABLE hr.public.salaries (id INT)")
+	many := c.CreateQueryable(t, "cockroachdb", map[string]any{"host": "127.0.0.1", "port": portNum, "user": "root", "zone": zone + "-many", "exclude_databases": []string{"system", "hr"}})
+	harness.RequireSucceeded(t, c.RunPipeline(t, many.ID, 3*time.Minute))
+	for statement, rows := range map[string]string{
+		"SELECT count(*) FROM orders":                                                 "[[3]]",
+		"SELECT count(*) FROM invoices":                                               "[[2]]",
+		"SELECT count(*) FROM billing.public.invoices":                                "[[2]]",
+		"SELECT count(*) FROM shop.public.orders o, billing.public.invoices i":        "[[6]]",
+		"WITH orders AS (SELECT id FROM invoices WHERE id = 1) SELECT id FROM orders": "[[1]]",
+	} {
+		if got, failure := c.Query(t, many.Name, statement); got != rows {
+			t.Errorf("%s: rows %q %s, want %s", statement, got, failure, rows)
+		}
+	}
+	for statement, why := range map[string]string{
+		"SELECT 1 FROM orders, invoices": "these tables are in different databases: invoices is in billing; orders is in shop. Write the database of each too, as in billing.public.invoices.",
+		"SELECT id FROM salaries":        "does not exist",
+	} {
+		if got, failure := c.Query(t, many.Name, statement); got != "" || !strings.Contains(failure, why) {
+			t.Errorf("%s: rows %q %q, want %q", statement, got, failure, why)
+		}
+	}
+	do("DROP DATABASE billing CASCADE; DROP DATABASE hr CASCADE")
+
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 
