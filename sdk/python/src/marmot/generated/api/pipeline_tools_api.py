@@ -1338,7 +1338,7 @@ class PipelineToolsApi:
     ) -> PipelineToolRepositories:
         """List a pipeline's GitHub repositories
 
-        List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why.
+        List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why, and problems says what keeps the tools that are on from reading some of it.
 
         :param pipeline: Pipeline ID (required)
         :type pipeline: str
@@ -1402,7 +1402,7 @@ class PipelineToolsApi:
     ) -> ApiResponse[PipelineToolRepositories]:
         """List a pipeline's GitHub repositories
 
-        List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why.
+        List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why, and problems says what keeps the tools that are on from reading some of it.
 
         :param pipeline: Pipeline ID (required)
         :type pipeline: str
@@ -1466,7 +1466,7 @@ class PipelineToolsApi:
     ) -> RESTResponseType:
         """List a pipeline's GitHub repositories
 
-        List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why.
+        List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why, and problems says what keeps the tools that are on from reading some of it.
 
         :param pipeline: Pipeline ID (required)
         :type pipeline: str

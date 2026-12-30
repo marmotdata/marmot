@@ -72,9 +72,10 @@ type Identity interface {
 
 // Connections gives tools tokens for pipelines that sign in through a connection. *githubconnect.Providers satisfies it.
 type Connections interface {
-	CheckTool(ctx context.Context, config map[string]any, call githubconnect.ToolCall) error
+	CheckTool(ctx context.Context, config map[string]any, call githubconnect.ToolCall) (less *githubconnect.Error, err error)
 	ToolToken(ctx context.Context, config map[string]any, call githubconnect.ToolCall) (*githubconnect.ToolToken, error)
 	ToolRepositories(ctx context.Context, config map[string]any) ([]githubconnect.ToolRepository, error)
+	ToolProblems(ctx context.Context, config map[string]any, on githubconnect.ToolsNow) []githubconnect.ToolProblem
 }
 
 // Options configures the local runner of one server.

@@ -98,6 +98,8 @@ type toolRefusal struct {
 	reason string
 	// policy is set when the local policy refused, so the refusal names it.
 	policy bool
+	// connection is set when a connection gave the call no token.
+	connection *githubconnect.Error
 }
 
 func (r *toolRefusal) Error() string { return r.reason }
@@ -116,6 +118,9 @@ func (p *pluginService) refuse(op pb.Operation, q *pb.Query, digest string, r *t
 	ev.Msg("Refused tool")
 	if r.policy {
 		return status.Errorf(codes.PermissionDenied, "refused by the serving process's local policy %s: %s", p.policy.Name(), r.reason)
+	}
+	if r.connection != nil {
+		return noConnection(r.connection)
 	}
 	return status.Errorf(codes.PermissionDenied, "refused by the serving process: %s", r.reason)
 }
@@ -261,7 +266,11 @@ func (p *pluginService) connected(ctx context.Context, src LocalSource, q *pb.Qu
 	}
 	token, err := p.connect(ctx, q.Nonce)
 	if err != nil {
-		return nil, &toolRefusal{reason: err.Error()}
+		refusal := &toolRefusal{reason: err.Error()}
+		if errors.As(err, &refusal.connection) {
+			refusal.reason = refusal.connection.Message
+		}
+		return nil, refusal
 	}
 	given.add(token.Value)
 	config := maps.Clone(src.Config)

@@ -49,6 +49,7 @@ type Runner interface {
 	Tools() *core.Store
 	Repositories(ctx context.Context, schedule *runs.Schedule) ([]githubconnect.ToolRepository, error)
 	ConnectionRepositories(ctx context.Context, config map[string]any) ([]githubconnect.ToolRepository, error)
+	ConnectionProblems(ctx context.Context, schedule *runs.Schedule, settings *core.Settings, found []githubconnect.ToolRepository) []*core.Why
 }
 
 // Handler serves /api/v1/pipeline-tools and /api/v1/local-runner.
@@ -193,7 +194,17 @@ type Repositories struct {
 	Repositories []Repository `json:"repositories"`
 	// CanRead says why tools can read nothing through the connection, when they cannot.
 	CanRead common.Option `json:"can_read"`
+	// Problems are what keeps tools that are on from reading some of what they should.
+	Problems []RepositoryProblem `json:"problems,omitempty"`
 } // @name PipelineToolRepositories
+
+// RepositoryProblem is one thing in the way of the tools that are on, and the page where the person asking can put it right.
+type RepositoryProblem struct {
+	Code   string `json:"code"`
+	Reason string `json:"reason"`
+	Path   string `json:"path,omitempty"`
+	Label  string `json:"label,omitempty"`
+} // @name PipelineToolRepositoryProblem
 
 // Repository is one repository of a connection. Tools read a private one only once it is chosen, and a public one without.
 type Repository struct {
@@ -398,7 +409,7 @@ func (h *Handler) check(w http.ResponseWriter, r *http.Request) {
 
 // repositories lists what a pipeline's tools could read through its GitHub connection
 // @Summary List a pipeline's GitHub repositories
-// @Description List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why.
+// @Description List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why, and problems says what keeps the tools that are on from reading some of it.
 // @Tags pipeline-tools
 // @Produce json
 // @Security ApiKeyAuth
@@ -422,7 +433,16 @@ func (h *Handler) repositories(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	found, err := h.runner.Repositories(r.Context(), schedule)
-	h.answerRepositories(w, r, found, settings.PrivateRepos, err)
+	var problems []RepositoryProblem
+	if err == nil {
+		by, _ := common.PrincipalFromContext(r.Context())
+		for _, why := range h.runner.ConnectionProblems(r.Context(), schedule, settings, found) {
+			why = why.For(by)
+			path, label := why.Page()
+			problems = append(problems, RepositoryProblem{Code: string(why.Connection.Reason), Reason: why.Error(), Path: path, Label: label})
+		}
+	}
+	h.answerRepositories(w, r, found, settings.PrivateRepos, problems, err)
 }
 
 // connectionRepositories lists what tools could read through a GitHub connection before its pipeline is saved
@@ -448,11 +468,11 @@ func (h *Handler) connectionRepositories(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	found, err := h.runner.ConnectionRepositories(r.Context(), map[string]any{githubconnect.ConnectionKey: req.Connection})
-	h.answerRepositories(w, r, found, nil, err)
+	h.answerRepositories(w, r, found, nil, nil, err)
 }
 
-func (h *Handler) answerRepositories(w http.ResponseWriter, r *http.Request, found []githubconnect.ToolRepository, chosen []int64, err error) {
-	out := Repositories{Repositories: []Repository{}, CanRead: common.Option{Allowed: true}}
+func (h *Handler) answerRepositories(w http.ResponseWriter, r *http.Request, found []githubconnect.ToolRepository, chosen []int64, problems []RepositoryProblem, err error) {
+	out := Repositories{Repositories: []Repository{}, CanRead: common.Option{Allowed: true}, Problems: problems}
 	var refused *githubconnect.Error
 	switch {
 	case errors.As(err, &refused):

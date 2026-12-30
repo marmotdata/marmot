@@ -438,6 +438,7 @@ __all__ = [
     "PipelineToolRepositories",
     "PipelineToolRepositoriesRequest",
     "PipelineToolRepository",
+    "PipelineToolRepositoryProblem",
     "PipelineTools",
     "PipelineToolsList",
     "PipelineTrigger",
@@ -1533,6 +1534,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.pipeline_tool_repository import (
         PipelineToolRepository as PipelineToolRepository,
     )
+    from marmot.generated.models.pipeline_tool_repository_problem import (
+        PipelineToolRepositoryProblem as PipelineToolRepositoryProblem,
+    )
     from marmot.generated.models.pipeline_tools import PipelineTools as PipelineTools
     from marmot.generated.models.pipeline_tools_list import PipelineToolsList as PipelineToolsList
     from marmot.generated.models.pipeline_trigger import PipelineTrigger as PipelineTrigger
@@ -2503,6 +2507,7 @@ else:
         "PipelineToolRepositories": ".models.pipeline_tool_repositories",
         "PipelineToolRepositoriesRequest": ".models.pipeline_tool_repositories_request",
         "PipelineToolRepository": ".models.pipeline_tool_repository",
+        "PipelineToolRepositoryProblem": ".models.pipeline_tool_repository_problem",
         "PipelineTools": ".models.pipeline_tools",
         "PipelineToolsList": ".models.pipeline_tools_list",
         "PipelineTrigger": ".models.pipeline_trigger",

@@ -233,8 +233,8 @@ func TestASourceNothingServesSaysWhetherItsRunnerIsStarting(t *testing.T) {
 		want         string
 	}{
 		{false, false, nil, `There is no pipeline "elsewhere" that you can use`},
-		{true, true, nil, `The runner for pipeline "elsewhere" is starting. Try again in a moment`},
-		{true, false, nil, `The runner for pipeline "elsewhere" is not running. An administrator can see what it needs in Settings > Plugins`},
+		{true, true, nil, `The tools of pipeline "elsewhere" are still starting. Try again in a moment`},
+		{true, false, nil, `The tools of pipeline "elsewhere" are not running. An administrator can see what they need in Settings > Plugins`},
 		{false, false, errors.New("no database"), "no database"},
 	} {
 		a.svc.starting = func(context.Context, string) (bool, bool, error) { return c.on, c.starting, c.err }

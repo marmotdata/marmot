@@ -462,7 +462,7 @@ func TestAChangeAskedForWhileTheRunnerStartsIsToldSo(t *testing.T) {
 
 	r.turnOn(runner, s)
 	_, err = svc.Propose(r.ctx, r.request("shop", "set_count", map[string]any{"count": 1}))
-	require.ErrorContains(t, err, `The runner for pipeline "shop" is starting.`)
+	require.ErrorContains(t, err, `The tools of pipeline "shop" are still starting.`)
 
 	on, _, err := runner.Starting(r.ctx, "no such pipeline")
 	require.NoError(t, err)

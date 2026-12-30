@@ -89,13 +89,24 @@ func (s *Service) WithTools(t ExtraTools) *Service {
 	return s
 }
 
+// startingKey holds how a turn is told that what one of its tools works on is still starting.
+type startingKey struct{}
+
+// Starting tells the person whose turn ctx belongs to that name is starting, for ExtraTools whose call waits for it.
+func Starting(ctx context.Context, name string) {
+	if tell, ok := ctx.Value(startingKey{}).(func(string)); ok {
+		tell(name)
+	}
+}
+
 // extraTimeout bounds one request to ExtraTools a person made. It is longer than the longest change through a plugin tool takes to run and be recorded.
 const extraTimeout = 3 * time.Minute
 
 // extraTool runs a call to one of ExtraTools' tools. An approval it asks for is held as any change is, and carded reports that its card is shown. One that is Open or waits for someone else holds nothing up: the model hears the result beside it and goes on.
 func (s *Service) extraTool(ctx, saveCtx context.Context, tr *transport, c Caller, convID, turnID, nonce string, call llm.ToolCall, rows *turnRows, sink Sink) (result modelconn.Result, action *Action, carded bool) {
 	c.ConversationID = convID
-	r, asked := s.extras.Call(origin.WithAssistant(ctx), c, turnID, call)
+	calling := context.WithValue(origin.WithAssistant(ctx), startingKey{}, func(name string) { sink.Event("starting", map[string]string{"name": name}) })
+	r, asked := s.extras.Call(calling, c, turnID, call)
 	if asked != nil && asked.Page != "" {
 		s.offerOnce(ctx, saveCtx, convID, tr, asked.Page, asked.PageLabel, rows, sink)
 		asked = nil

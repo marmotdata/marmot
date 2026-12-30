@@ -352,6 +352,7 @@ export type PipelineTool = S["PipelineTool"];
 export type PipelineToolRepositories = S["PipelineToolRepositories"];
 export type PipelineToolRepositoriesRequest = S["PipelineToolRepositoriesRequest"];
 export type PipelineToolRepository = S["PipelineToolRepository"];
+export type PipelineToolRepositoryProblem = S["PipelineToolRepositoryProblem"];
 export type PipelineTools = S["PipelineTools"];
 export type PipelineToolsList = S["PipelineToolsList"];
 export type PipelineTrigger = S["PipelineTrigger"];

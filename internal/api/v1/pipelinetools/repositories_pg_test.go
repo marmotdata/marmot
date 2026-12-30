@@ -32,7 +32,8 @@ type keyUsers struct {
 }
 
 func (k *keyUsers) ValidateAPIKey(context.Context, string) (*user.User, error) {
-	return &user.User{ID: "3d5c1a52-0000-4000-8000-000000000001", Username: "ana", Active: true}, nil
+	manages := user.Role{Name: "manages", Permissions: []user.Permission{{ResourceType: "ingestion", Action: "view"}, {ResourceType: "ingestion", Action: "manage"}, {ResourceType: "tool", Action: "manage"}}}
+	return &user.User{ID: "3d5c1a52-0000-4000-8000-000000000001", Username: "ana", Active: true, Roles: []user.Role{manages}}, nil
 }
 
 func (k *keyUsers) Get(context.Context, string) (*user.User, error) {
@@ -48,6 +49,11 @@ type connectedRunner struct {
 	tools  *core.Store
 	refuse error
 	asked  map[string]any
+	whys   []*core.Why
+}
+
+func (c *connectedRunner) ConnectionProblems(context.Context, *runs.Schedule, *core.Settings, []githubconnect.ToolRepository) []*core.Why {
+	return c.whys
 }
 
 func (c *connectedRunner) Tools() *core.Store { return c.tools }
@@ -120,6 +126,19 @@ func TestPrivateRepositoriesAreChosenByName(t *testing.T) {
 	require.Equal(t, http.StatusOK, ask(http.MethodGet, listed, s.ID, "", &got).Code)
 	assert.True(t, got.CanRead.Allowed)
 	assert.Equal(t, []Repository{{10, "a", true, false}, {11, "b", true, true}, {12, "site", false, false}}, got.Repositories)
+	assert.Empty(t, got.Problems)
+	runner.whys = []*core.Why{
+		{Cause: core.CauseConnection, Pipeline: "gh", ID: s.ID, Connection: &githubconnect.Error{Reason: githubconnect.ReasonAppLacks, Missing: []string{"checks", "statuses"}}},
+		{Cause: core.CauseConnection, Pipeline: "gh", ID: s.ID, Repo: "b", Connection: &githubconnect.Error{Reason: githubconnect.ReasonPersonLost, Person: "ana-gh"}},
+	}
+	require.Equal(t, http.StatusOK, ask(http.MethodGet, listed, s.ID, "", &got).Code)
+	require.Len(t, got.Problems, 2)
+	assert.Equal(t, "app_lacks", got.Problems[0].Code)
+	assert.Equal(t, "/settings/integrations", got.Problems[0].Path)
+	assert.Contains(t, got.Problems[0].Reason, "may not read checks and commit statuses")
+	assert.Contains(t, got.Problems[1].Reason, "ana-gh")
+	assert.Contains(t, got.Problems[1].Path, s.ID)
+	runner.whys, got = nil, Repositories{}
 	require.Equal(t, http.StatusOK, ask(http.MethodPut, one, s.ID, `{"tools":["read_file"],"triggers":{}}`, nil).Code)
 	require.Equal(t, http.StatusOK, ask(http.MethodGet, listed, s.ID, "", &got).Code)
 	assert.True(t, got.Repositories[1].Chosen, "a save that does not name them leaves them")

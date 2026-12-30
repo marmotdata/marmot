@@ -49,6 +49,8 @@ type Error struct {
 	Person string
 	// Account is whose installation of the App it is about.
 	Account string
+	// RetryAfter is how long GitHub asked to be left alone, zero when it did not say.
+	RetryAfter time.Duration
 }
 
 func (e *Error) Error() string {

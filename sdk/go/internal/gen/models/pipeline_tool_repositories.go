@@ -24,6 +24,9 @@ type PipelineToolRepositories struct {
 		AllowedOption
 	} `json:"can_read,omitempty"`
 
+	// Problems are what keeps tools that are on from reading some of what they should.
+	Problems []*PipelineToolRepositoryProblem `json:"problems"`
+
 	// repositories
 	Repositories []*PipelineToolRepository `json:"repositories"`
 }
@@ -33,6 +36,10 @@ func (m *PipelineToolRepositories) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateCanRead(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateProblems(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -49,6 +56,36 @@ func (m *PipelineToolRepositories) Validate(formats strfmt.Registry) error {
 func (m *PipelineToolRepositories) validateCanRead(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.CanRead) { // not required
 		return nil
+	}
+
+	return nil
+}
+
+func (m *PipelineToolRepositories) validateProblems(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Problems) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Problems); i++ {
+		if m.Problems[i] == nil {
+			return validate.Required("problems"+"."+strconv.Itoa(i), "body", m.Problems[i])
+		}
+
+		if m.Problems[i] != nil {
+			if err := m.Problems[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("problems" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("problems" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
 	}
 
 	return nil
@@ -92,6 +129,10 @@ func (m *PipelineToolRepositories) ContextValidate(ctx context.Context, formats 
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateProblems(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateRepositories(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -103,6 +144,35 @@ func (m *PipelineToolRepositories) ContextValidate(ctx context.Context, formats 
 }
 
 func (m *PipelineToolRepositories) contextValidateCanRead(ctx context.Context, formats strfmt.Registry) error {
+
+	return nil
+}
+
+func (m *PipelineToolRepositories) contextValidateProblems(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Problems); i++ {
+
+		if m.Problems[i] != nil {
+
+			if typeutils.IsZero(m.Problems[i]) { // not required
+				continue
+			}
+
+			if err := m.Problems[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("problems" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("problems" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
 
 	return nil
 }

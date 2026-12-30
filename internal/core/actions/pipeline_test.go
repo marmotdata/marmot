@@ -11,10 +11,12 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/pipelinetools"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -448,6 +450,46 @@ func TestASystemThatDoesNotTrustThePipelineIsToldApart(t *testing.T) {
 				return
 			}
 			assert.Contains(t, r.Message, tc.want)
+		})
+	}
+}
+
+// A connection may lose its token between the check before a read and the read itself, and the reason is in the same words then.
+func TestAReadThatIsGivenNoTokenAtTheLastMomentSaysWhy(t *testing.T) {
+	h := newHarness(t)
+	refuse := func(reason, missing, wait string) error {
+		st, err := status.New(codes.PermissionDenied, "refused by the serving process: x").WithDetails(&errdetails.ErrorInfo{Reason: reason, Domain: "connection.marmotdata.io", Metadata: map[string]string{"missing": missing, "retry_after": wait}})
+		require.NoError(t, err)
+		return st.Err()
+	}
+	for name, tc := range map[string]struct {
+		receipt *pluginserve.ToolReceipt
+		err     error
+		now     bool
+		want    string
+	}{
+		"a limit":            {nil, refuse("limited", "", "1m30s"), false, `GitHub takes no more requests for pipeline "k8s" for now. Try again in 2 minutes.`},
+		"GitHub is down":     {nil, refuse("no_answer", "", ""), false, `GitHub did not answer for pipeline "k8s". Try again in a moment.`},
+		"a right":            {nil, refuse("app_lacks", "checks,statuses", ""), false, `The GitHub App of pipeline "k8s" may not read checks and commit statuses. An administrator can allow it on GitHub, from Settings > Integrations.`},
+		"asked once more":    {nil, refuse("not_connected", "", ""), true, `Whoever connected pipeline "k8s" to GitHub can no longer read "a". An administrator can connect it to GitHub again in its settings.`},
+		"a plugin says it":   {verified("x"), refuse("limited", "", ""), false, `The read was refused: x`},
+		"any other refusal":  {nil, status.Error(codes.PermissionDenied, "refused by the serving process: no"), false, `The read was refused: no`},
+		"a plugin's refusal": {verified("x"), status.Error(codes.PermissionDenied, "outside the tools scope"), false, `The read was refused: outside the tools scope`},
+		"it took too long":   {verified("x"), status.Error(codes.DeadlineExceeded, "context deadline exceeded"), false, `The read took over 2 minutes, so it was stopped. Try again, or ask for less.`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			asked := 0
+			h.deps.MayConnect = func(_ context.Context, id, tool string, _ map[string]any) (*pipelinetools.Why, error) {
+				if asked++; asked == 1 || !tc.now {
+					return nil, nil
+				}
+				return nil, &pipelinetools.Why{Cause: pipelinetools.CauseConnection, Pipeline: pipeline, ID: id, Tool: tool, Repo: "a", Connection: &githubconnect.Error{Reason: githubconnect.ReasonPersonLost, Person: "ana"}}
+			}
+			h.hub.onRead = func(pluginserve.ToolCall) (*pluginsdk.ToolResult, *pluginserve.ToolReceipt, error) {
+				return nil, tc.receipt, tc.err
+			}
+			_, err := h.Propose(t.Context(), h.request("bob", "workload_status"))
+			require.EqualError(t, err, tc.want)
 		})
 	}
 }

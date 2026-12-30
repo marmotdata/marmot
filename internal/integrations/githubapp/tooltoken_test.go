@@ -38,6 +38,8 @@ type toolGitHub struct {
 	// during runs while a mint is under way.
 	during             func()
 	repoErr, personErr error
+	// dead are tokens GitHub no longer takes.
+	dead map[string]bool
 }
 
 func (g *toolGitHub) mint(ctx context.Context, installation int64, ids []int64, perms map[string]string) (*InstallationToken, error) {
@@ -75,6 +77,9 @@ func (g *toolGitHub) repository(_ context.Context, token, owner, name string) (*
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.lookups = append(g.lookups, token)
+	if g.dead[token] {
+		return nil, &apiError{Status: http.StatusUnauthorized, Op: "read repository"}
+	}
 	if g.repoErr != nil {
 		return nil, g.repoErr
 	}
@@ -301,26 +306,142 @@ func TestNoTokenForAConnectionThatIsNotGood(t *testing.T) {
 	assert.Empty(t, gh.mints)
 }
 
+func second[A, B any](_ A, b B) B { return b }
+
 func TestAToolSaysWhichRightTheAppLacks(t *testing.T) {
+	ctx := context.Background()
 	s, gh, grant := toolApp(t, maps.Clone(readPermissions))
 	gh.info = &appInfo{ID: 4242, Permissions: readPermissions}
-	_, err := s.ToolToken(context.Background(), grant, toolCall("read_file", "a"))
+	_, err := s.ToolToken(ctx, grant, toolCall("read_file", "a"))
 	require.NoError(t, err, "what today's App holds is enough for files")
 	minted := len(gh.toolMints())
-	_, err = s.ToolToken(context.Background(), grant, toolCall("read_pull_request", "a"))
-	var refused *githubconnect.Error
-	require.ErrorAs(t, err, &refused)
-	assert.Equal(t, []string{"checks", "statuses"}, refused.Missing)
-	assert.Equal(t, githubconnect.ReasonAppLacks, refused.Reason)
+	runs := toolCall("get_workflow_run", "a")
+	_, err = s.ToolToken(ctx, grant, runs)
+	refused := refusedFor(t, err, githubconnect.ReasonAppLacks)
+	assert.Equal(t, []string{"actions"}, refused.Missing)
 	assert.Len(t, gh.toolMints(), minted)
 
 	// The App asks for it now, and acme has not said yes.
 	gh.info = &appInfo{ID: 4242, Permissions: appPermissions}
-	_, err = s.ToolToken(context.Background(), grant, toolCall("read_pull_request", "a"))
+	_, err = s.ToolToken(ctx, grant, runs)
 	assert.Equal(t, "acme", refusedFor(t, err, githubconnect.ReasonNotAccepted).Account)
 	gh.inst.Permissions = appPermissions
-	_, err = s.ToolToken(context.Background(), grant, toolCall("read_pull_request", "a"))
+	_, err = s.ToolToken(ctx, grant, runs)
 	require.NoError(t, err, "at once when it has")
+}
+
+// An App made before tools had a connection reads a pull request, and says what it leaves out.
+func TestAPullRequestIsReadWithoutWhatTheAppMayNotRead(t *testing.T) {
+	ctx := context.Background()
+	pr := toolCall("read_pull_request", "a")
+	for name, tc := range map[string]struct {
+		holds, asks map[string]string
+		less        []string
+		reason      githubconnect.Reason
+	}{
+		"an App made by the last release": {readPermissions, readPermissions, []string{"checks", "statuses"}, githubconnect.ReasonAppLacks},
+		"one that asks for more since":    {readPermissions, appPermissions, []string{"checks", "statuses"}, githubconnect.ReasonNotAccepted},
+		"one with half of it":             {map[string]string{"metadata": "read", "contents": "read", "pull_requests": "read", "checks": "read"}, readPermissions, []string{"statuses"}, githubconnect.ReasonAppLacks},
+		"one with all of it":              {holdsEveryRead, holdsEveryRead, nil, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, gh, grant := toolApp(t, maps.Clone(tc.holds))
+			gh.info = &appInfo{ID: 4242, Permissions: tc.asks}
+			less, err := s.CheckTool(ctx, grant, pr)
+			require.NoError(t, err)
+			if tc.less == nil {
+				assert.Nil(t, less)
+			} else {
+				require.NotNil(t, less)
+				assert.Equal(t, tc.less, less.Missing)
+				assert.Equal(t, tc.reason, less.Reason)
+			}
+			_, err = s.ToolToken(ctx, grant, pr)
+			require.NoError(t, err)
+			want := map[string]string{"metadata": "read", "pull_requests": "read", "checks": "read", "statuses": "read"}
+			for _, right := range tc.less {
+				delete(want, right)
+			}
+			mints := gh.toolMints()
+			assert.Equal(t, want, mints[len(mints)-1].perms, "the token asks for what the App holds and nothing else")
+		})
+	}
+	s, gh, grant := toolApp(t, map[string]string{"metadata": "read", "contents": "read"})
+	gh.info = &appInfo{ID: 4242, Permissions: readPermissions}
+	_, err := s.ToolToken(ctx, grant, pr)
+	assert.Equal(t, []string{"pull_requests"}, refusedFor(t, err, githubconnect.ReasonNotAccepted).Missing)
+}
+
+func TestGitHubThatDoesNotAnswerIsSaidSo(t *testing.T) {
+	ctx := context.Background()
+	for name, tc := range map[string]struct {
+		err    error
+		reason githubconnect.Reason
+		wait   time.Duration
+	}{
+		"down":        {&apiError{Status: http.StatusBadGateway, Op: "x"}, githubconnect.ReasonNoAnswer, 0},
+		"unreachable": {errors.New("dial tcp: refused"), githubconnect.ReasonNoAnswer, 0},
+		"a limit":     {&apiError{Status: http.StatusForbidden, Op: "x", Limited: true, Wait: 90 * time.Second}, githubconnect.ReasonLimited, 90 * time.Second},
+	} {
+		for at, set := range map[string]func(*toolGitHub, error){
+			"mint":       func(g *toolGitHub, err error) { g.mintErr = err },
+			"repository": func(g *toolGitHub, err error) { g.repoErr = err },
+			"person":     func(g *toolGitHub, err error) { g.personErr = err },
+		} {
+			t.Run(name+" at "+at, func(t *testing.T) {
+				s, gh, grant := toolApp(t, holdsEveryRead)
+				set(gh, tc.err)
+				_, err := s.ToolToken(ctx, grant, toolCall("read_file", "a"))
+				refused := refusedFor(t, err, tc.reason)
+				assert.Equal(t, tc.wait, refused.RetryAfter)
+				assert.NotContains(t, refused.Message, "token")
+			})
+		}
+	}
+}
+
+// GitHub ends every token of an App that is uninstalled, so the one that looks names up is refused before anybody asks for another.
+func TestAnUninstalledAppIsSaidSoAlsoWhileALookupTokenIsKept(t *testing.T) {
+	ctx := context.Background()
+	s, gh, grant := toolApp(t, holdsEveryRead)
+	read := toolCall("read_file", "a")
+	require.NoError(t, second(s.CheckTool(ctx, grant, read)))
+	s.tools.clear()
+	gh.repoErr, gh.personErr = &apiError{Status: http.StatusUnauthorized, Op: "x"}, &apiError{Status: http.StatusUnauthorized, Op: "x"}
+	gh.mintErr = &apiError{Status: http.StatusNotFound, Op: "mint"}
+	for range 2 {
+		_, err := s.ToolToken(ctx, grant, read)
+		_ = refusedFor(t, err, githubconnect.ReasonConnectAgain)
+	}
+
+	s, gh, grant = toolApp(t, holdsEveryRead)
+	require.NoError(t, second(s.CheckTool(ctx, grant, read)))
+	s.tools.clear()
+	gh.dead = map[string]bool{gh.lookups[0]: true}
+	require.NoError(t, second(s.CheckTool(ctx, grant, read)), "one that only ended is made anew")
+}
+
+func TestWhatIsInTheWayOfTheReadsThatAreOnIsSaidBeforeAnybodyAsks(t *testing.T) {
+	ctx := context.Background()
+	s, gh, grant := toolApp(t, maps.Clone(readPermissions))
+	gh.info = &appInfo{ID: 4242, Permissions: readPermissions}
+	on := githubconnect.ToolsNow{Tools: []string{"read_file"}, Chosen: []githubconnect.ToolRepository{{ID: 10, Name: "acme/a", Private: true}}}
+	assert.Empty(t, s.ToolProblems(ctx, grant, on))
+	assert.Empty(t, s.ToolProblems(ctx, grant, githubconnect.ToolsNow{Chosen: on.Chosen}), "nothing is on")
+
+	on.Tools = []string{"read_file", "read_pull_request", "get_workflow_run"}
+	problems := s.ToolProblems(ctx, grant, on)
+	require.Len(t, problems, 1)
+	assert.Equal(t, []string{"actions", "checks", "statuses"}, problems[0].Missing)
+
+	gh.access["alice-gh acme/a"] = "none"
+	s.tools.clear()
+	on.Tools = []string{"read_file"}
+	problems = s.ToolProblems(ctx, grant, on)
+	require.Len(t, problems, 1)
+	assert.Equal(t, githubconnect.ReasonPersonLost, problems[0].Reason)
+	assert.Equal(t, "a", problems[0].Repo)
+	assert.Empty(t, gh.toolMints(), "asking makes no token for a tool")
 }
 
 var (
@@ -412,7 +533,7 @@ func TestAPrivateRepositoryIsReadOnlyWhileWhoConnectedItCan(t *testing.T) {
 		s, gh, grant := toolApp(t, holdsEveryRead)
 		gh.personErr = &apiError{Status: http.StatusBadGateway, Op: "read collaborator"}
 		_, err := s.ToolToken(ctx, grant, read)
-		_ = refusedFor(t, err, "")
+		_ = refusedFor(t, err, githubconnect.ReasonNoAnswer)
 		gh.personErr = &apiError{Status: http.StatusForbidden, Op: "read collaborator", Limited: true}
 		_, err = s.ToolToken(ctx, grant, read)
 		_ = refusedFor(t, err, githubconnect.ReasonLimited)
@@ -441,15 +562,16 @@ func TestAPrivateRepositoryIsReadOnlyWhenChosen(t *testing.T) {
 	for _, chosen := range [][]int64{nil, {11}, {12}} {
 		call := toolCall("read_file", "a")
 		call.Chosen = chosen
-		_ = refusedFor(t, s.CheckTool(ctx, grant, call), githubconnect.ReasonNotChosen)
-		_, err := s.ToolToken(ctx, grant, call)
+		_, err := s.CheckTool(ctx, grant, call)
+		_ = refusedFor(t, err, githubconnect.ReasonNotChosen)
+		_, err = s.ToolToken(ctx, grant, call)
 		refused := refusedFor(t, err, githubconnect.ReasonNotChosen)
 		_, err = s.ToolToken(ctx, grant, toolCall("read_file", "missing"))
 		assert.Equal(t, refusedFor(t, err, githubconnect.ReasonNotConnected).Message, refused.Message, "whoever asked is not told that it is there")
 	}
 	public := toolCall("read_file", "b")
 	public.Chosen = nil
-	require.NoError(t, s.CheckTool(ctx, grant, public))
+	require.NoError(t, second(s.CheckTool(ctx, grant, public)))
 	assert.Empty(t, gh.toolMints(), "checking mints none")
 
 	// It was public when it was looked up and is private by the time of the mint.
@@ -495,7 +617,7 @@ func TestATokenForSomethingElseIsEndedAndNotUsed(t *testing.T) {
 func TestATokenMadeAfterItsCallEndedIsEnded(t *testing.T) {
 	s, gh, grant := toolApp(t, holdsEveryRead)
 	ctx, cancel := context.WithCancel(context.Background())
-	require.NoError(t, s.CheckTool(ctx, grant, toolCall("read_file", "a")))
+	require.NoError(t, second(s.CheckTool(ctx, grant, toolCall("read_file", "a"))))
 	gh.during = cancel
 	_, err := s.ToolToken(ctx, grant, toolCall("read_file", "a"))
 	require.ErrorIs(t, err, context.Canceled)

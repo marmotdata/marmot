@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -46,9 +47,25 @@ func (s *Service) report(ctx context.Context, pipeline string) (*pluginserve.Ser
 	if s.deps.Hub == nil {
 		return nil, false, ErrUnavailable
 	}
-	served, connected, err := s.deps.Hub.ServedTools(ctx, pipeline)
-	if errors.Is(err, pluginserve.ErrNotConnected) {
-		return nil, false, s.notServed(ctx, pipeline)
+	var (
+		served    *pluginserve.ServedTools
+		connected bool
+		err, why  error
+	)
+	pipelinetools.Started(ctx, func() (bool, string) {
+		if served, connected, err = s.deps.Hub.ServedTools(ctx, pipeline); !errors.Is(err, pluginserve.ErrNotConnected) {
+			why = nil
+			return false, ""
+		}
+		why = s.notServed(ctx, pipeline)
+		var r *Refusal
+		if !errors.As(why, &r) || !r.Starting {
+			return false, ""
+		}
+		return true, r.starts
+	})
+	if why != nil {
+		return nil, false, why
 	}
 	if err != nil && !errors.Is(err, pluginserve.ErrNoToolsAllowed) {
 		return nil, false, fmt.Errorf("reading the tools pipeline %q serves: %w", pipeline, err)
@@ -70,10 +87,10 @@ func (s *Service) explain(ctx context.Context, pipeline, tool string) (*pipeline
 	}})
 }
 
-// mayReadSomething fails with a *pipelinetools.Why for a read that could see nothing: whatever it asks for, or in the repository it names.
-func (s *Service) mayReadSomething(ctx context.Context, p *Proposal) error {
+// mayReadSomething fails with a *pipelinetools.Why for a read that could see nothing: whatever it asks for, or in the repository it names. Beside no error, less is what it will see nothing of.
+func (s *Service) mayReadSomething(ctx context.Context, p *Proposal) (less *pipelinetools.Why, err error) {
 	if p.PipelineID == "" {
-		return nil
+		return nil, nil
 	}
 	if s.deps.ReadGap != nil {
 		gap, err := s.deps.ReadGap(ctx, p.PipelineID, p.Action)
@@ -81,23 +98,23 @@ func (s *Service) mayReadSomething(ctx context.Context, p *Proposal) error {
 			// The plugin still says it, only less well
 			log.Warn().Err(err).Str("pipeline", p.Source).Msg("Could not read what a pipeline's tools may read")
 		} else if gap != (plugin.ReadGap{}) {
-			return &pipelinetools.Why{Cause: pipelinetools.CauseEmptyList, Pipeline: p.Source, ID: p.PipelineID, Tool: p.Action, ReadGap: gap}
+			return nil, &pipelinetools.Why{Cause: pipelinetools.CauseEmptyList, Pipeline: p.Source, ID: p.PipelineID, Tool: p.Action, ReadGap: gap}
 		}
 	}
 	if s.deps.MayConnect == nil {
-		return nil
+		return nil, nil
 	}
-	err := s.deps.MayConnect(ctx, p.PipelineID, p.Action, p.Params)
+	less, err = s.deps.MayConnect(ctx, p.PipelineID, p.Action, p.Params)
 	var refused *githubconnect.Error
 	switch {
 	case err == nil, errors.As(err, new(*pipelinetools.Why)):
-		return err
+		return less, err
 	case errors.As(err, &refused):
-		return &Refusal{Message: "Nothing was read from pipeline " + fmt.Sprintf("%q", p.Source) + ": " + refused.Message + "."}
+		return nil, &Refusal{Message: "Nothing was read from pipeline " + fmt.Sprintf("%q", p.Source) + ": " + refused.Message + "."}
 	}
 	// The runner asks again for the call itself, and gets no token if it still fails
 	log.Warn().Err(err).Str("pipeline", p.Source).Msg("Could not check a pipeline's connection")
-	return nil
+	return nil, nil
 }
 
 // notServed says why nothing serves a pipeline's tools, as far as that can be told.
@@ -108,7 +125,7 @@ func (s *Service) notServed(ctx context.Context, pipeline string) error {
 	}
 	switch why.Cause {
 	case pipelinetools.CauseStarting:
-		return &Refusal{Starting: true, Message: why.Error()}
+		return &Refusal{Starting: true, Message: why.Error(), starts: cmp.Or(why.Plugin, pipeline)}
 	case pipelinetools.CauseNotRunning:
 		return refused("%s", why.Error())
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/mcp"
 )
@@ -96,6 +97,7 @@ var listing = []string{"find_actions", "describe_action"}
 // Call runs one of the tools for a turn. A change becomes a card that stays when the person writes on, since others may be asked to approve it too.
 func (p *pluginTools) Call(ctx context.Context, c assistant.Caller, turnID string, call llm.ToolCall) (modelconn.Result, *assistant.Action) {
 	ctx = actions.InConversation(ctx, c.ConversationID)
+	ctx = pipelinetools.Await(ctx, pipelinetools.StartWait, func(name string) { assistant.Starting(ctx, name) })
 	got := p.tools.Call(ctx, c.Principal, actions.Origin(actions.OriginChatTurn, turnID), call.Name, call.Input)
 	result := modelconn.Result{ToolResult: llm.ToolResult{CallID: call.ID, Content: got.Text, IsError: got.Failed}, From: assistant.FromTool}
 	switch {

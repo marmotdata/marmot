@@ -26,7 +26,12 @@ const (
 	ReasonOnlyReads Reason = "only_reads"
 	// ReasonLimited is GitHub, or Marmot on its behalf, taking no more for a while.
 	ReasonLimited Reason = "limited"
+	// ReasonNoAnswer is GitHub not answering, or answering that something is wrong there.
+	ReasonNoAnswer Reason = "no_answer"
 )
+
+// Passes reports whether a reason goes away by itself, so that asking again later is all there is to do.
+func (r Reason) Passes() bool { return r == ReasonLimited || r == ReasonNoAnswer }
 
 // ToolCall is one call of a GitHub tool, as the server sent it.
 type ToolCall struct {
@@ -51,14 +56,28 @@ type ToolRepository struct {
 	Private bool   `json:"private"`
 }
 
+// ToolsNow is what somebody switched on for a pipeline: the tools that read, and the private repositories they may read.
+type ToolsNow struct {
+	Tools  []string
+	Chosen []ToolRepository
+}
+
+// ToolProblem is why some of what is switched on reads nothing, or less. Repo is the repository it is about, by name, empty for all of them.
+type ToolProblem struct {
+	*Error
+	Repo string
+}
+
 // ToolProvider is a Provider whose tokens can be narrowed to one repository and one tool.
 type ToolProvider interface {
-	// CheckTool fails with an *Error for a call that would be given no token.
-	CheckTool(ctx context.Context, grant string, call ToolCall) error
+	// CheckTool fails with an *Error for a call that would be given no token. Beside no error, less says what the call has to do without, nil when that is nothing.
+	CheckTool(ctx context.Context, grant string, call ToolCall) (less *Error, err error)
 	// ToolToken gives the call a token of its own.
 	ToolToken(ctx context.Context, grant string, call ToolCall) (*ToolToken, error)
 	// ToolRepositories lists what a connection covers that tools could read.
 	ToolRepositories(ctx context.Context, grant string) ([]ToolRepository, error)
+	// ToolProblems says what is in the way of what is switched on, before anybody asks for it.
+	ToolProblems(ctx context.Context, grant string, now ToolsNow) []ToolProblem
 }
 
 func refusal(reason Reason, message string) *Error {
@@ -124,11 +143,11 @@ func (p *Providers) toolCall(config map[string]any, call ToolCall) (ToolProvider
 	return tp, grant, call, err
 }
 
-// CheckTool fails with an *Error for a call that would be given no token on a pipeline with this decrypted config, which says who the owner is.
-func (p *Providers) CheckTool(ctx context.Context, config map[string]any, call ToolCall) error {
+// CheckTool fails with an *Error for a call that would be given no token on a pipeline with this decrypted config, which says who the owner is. less is ToolProvider's.
+func (p *Providers) CheckTool(ctx context.Context, config map[string]any, call ToolCall) (less *Error, err error) {
 	tp, grant, call, err := p.toolCall(config, call)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	return tp.CheckTool(ctx, grant, call)
 }
@@ -153,6 +172,19 @@ func (p *Providers) ToolRepositories(ctx context.Context, config map[string]any)
 		return nil, err
 	}
 	return tp.ToolRepositories(ctx, grant)
+}
+
+// ToolProblems says what is in the way of what is switched on for a pipeline with this decrypted config. It is nil for a connection that gives nothing, which ToolRepositories says.
+func (p *Providers) ToolProblems(ctx context.Context, config map[string]any, now ToolsNow) []ToolProblem {
+	grant, err := connectionOf(config)
+	if err != nil {
+		return nil
+	}
+	tp, err := p.toolProvider(grant)
+	if err != nil {
+		return nil
+	}
+	return tp.ToolProblems(ctx, grant, now)
 }
 
 // SetToolToken puts a call's token in its own copy of a config, in place of the connection.

@@ -283,17 +283,17 @@ func (s *Service) Token(ctx context.Context, grant string, write bool) (*githubc
 func mintError(err error) *githubconnect.Error {
 	var ae *apiError
 	if !errors.As(err, &ae) {
-		return &githubconnect.Error{Op: "mint token", Status: http.StatusBadGateway, Message: "GitHub did not issue a token"}
+		return &githubconnect.Error{Op: "mint token", Status: http.StatusBadGateway, Message: "GitHub did not answer; try again in a moment", Reason: githubconnect.ReasonNoAnswer}
 	}
 	switch {
 	case ae.Limited:
-		return &githubconnect.Error{Op: "mint token", Status: http.StatusTooManyRequests, Message: "GitHub takes no more requests from this App for now; try again in a few minutes", Reason: githubconnect.ReasonLimited}
+		return &githubconnect.Error{Op: "mint token", Status: http.StatusTooManyRequests, Message: "GitHub takes no more requests from this App for now; try again in a few minutes", Reason: githubconnect.ReasonLimited, RetryAfter: ae.Wait}
 	case ae.Status == http.StatusNotFound || ae.Status == http.StatusUnauthorized || ae.Status == http.StatusForbidden:
 		return &githubconnect.Error{Op: "mint token", Status: http.StatusForbidden, Message: "the GitHub App is no longer installed or no longer grants access; connect to GitHub again", Reason: githubconnect.ReasonConnectAgain}
 	case ae.Status == http.StatusUnprocessableEntity:
 		return &githubconnect.Error{Op: "mint token", Status: http.StatusConflict, Message: "some repositories are no longer available to the GitHub App; connect to GitHub again", Reason: githubconnect.ReasonConnectAgain}
 	}
-	return &githubconnect.Error{Op: "mint token", Status: http.StatusBadGateway, Message: "GitHub did not issue a token"}
+	return &githubconnect.Error{Op: "mint token", Status: http.StatusBadGateway, Message: "GitHub did not answer; try again in a moment", Reason: githubconnect.ReasonNoAnswer}
 }
 
 // writeSet is writePermissions with each of writeExtras the installation holds, at its level there but no higher than writeExtras allows. When GitHub cannot say what the installation holds it is writePermissions alone.

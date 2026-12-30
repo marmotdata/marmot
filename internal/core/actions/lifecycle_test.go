@@ -872,9 +872,9 @@ func TestAPipelineNothingServesSaysWhetherItsRunnerIsStarting(t *testing.T) {
 	}
 	assert.Contains(t, ask(), "Tools are switched off", "its tools are off")
 	on, starting = true, true
-	assert.Equal(t, `The runner for pipeline "`+pipeline+`" is starting. Try again in a moment.`, ask())
+	assert.Equal(t, `The tools of pipeline "`+pipeline+`" are still starting. Try again in a moment.`, ask())
 	starting = false
-	assert.Equal(t, `The runner for pipeline "`+pipeline+`" is not running. An administrator can see what it needs in Settings > Plugins.`, ask())
+	assert.Equal(t, `The tools of pipeline "`+pipeline+`" are not running. An administrator can see what they need in Settings > Plugins.`, ask())
 	fails = errors.New("no database")
 	assert.NotContains(t, ask(), "switched off", "nobody can say that they are off")
 }

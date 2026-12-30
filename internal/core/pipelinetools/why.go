@@ -1,11 +1,14 @@
 package pipelinetools
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -74,6 +77,8 @@ type Why struct {
 	// Connection is why a GitHub connection gives no token, and Repo the repository the call named.
 	Connection *githubconnect.Error
 	Repo       string
+	// Less is set when the call was answered all the same, without what Connection says is missing.
+	Less bool
 	// Served is set for a pipeline whose plugin runs outside Marmot, which holds none of its settings.
 	Served bool
 
@@ -108,9 +113,9 @@ func (w *Why) Error() string {
 		}
 		return "Tools cannot be switched on for pipeline " + name + ": " + reason + ". " + who + do + "."
 	case CauseStarting:
-		return "The runner for pipeline " + name + " is starting. Try again in a moment."
+		return "The tools of pipeline " + name + " are still starting. Try again in a moment."
 	case CauseNotRunning:
-		return "The runner for pipeline " + name + " is not running. " + who + "see what it needs in Settings > Plugins."
+		return "The tools of pipeline " + name + " are not running. " + who + "see what they need in Settings > Plugins."
 	case CauseAway:
 		return "The runner that serves pipeline " + name + " from outside Marmot is not connected. Whoever runs it can start it."
 	case CauseNoneServed:
@@ -258,7 +263,7 @@ func (w *Why) inTools() bool {
 
 // InSettings reports whether whoever this was told to with For can put it right in the pipeline's settings.
 func (w *Why) InSettings() bool {
-	return w.may && !w.hidden && w.ID != "" && (w.Cause == CauseQueriesOff || w.Cause == CauseSignIn || w.Cause == CauseEmptyList || w.Cause == CauseConnection && w.Connection.Reason != githubconnect.ReasonNotChosen)
+	return w.may && !w.hidden && w.ID != "" && (w.Cause == CauseQueriesOff || w.Cause == CauseSignIn || w.Cause == CauseEmptyList || w.Cause == CauseConnection && w.Connection.Reason != githubconnect.ReasonNotChosen && !w.Connection.Reason.Passes())
 }
 
 // ToldTo is err for by: a Why in the words For gives, and any other error as it is.
@@ -270,14 +275,36 @@ func ToldTo(err error, by auth.Principal) error {
 	return w.For(by)
 }
 
-// NoToken is why a connection gives a call no token as a Why made of about, err itself when it is something that passes, or nil.
+// NoToken is why a connection gives a call no token as a Why made of about, err itself when GitHub gave no reason, or nil.
 func NoToken(err error, about Why) error {
 	var refused *githubconnect.Error
-	if !errors.As(err, &refused) || refused.Reason == "" || refused.Reason == githubconnect.ReasonLimited {
+	if !errors.As(err, &refused) || refused.Reason == "" {
 		return err
 	}
 	about.Cause, about.Connection = CauseConnection, refused
 	return &about
+}
+
+// WithLess is what a call was answered without as a Why made of about, or nil when it had everything.
+func WithLess(less *githubconnect.Error, about Why) *Why {
+	if less == nil {
+		return nil
+	}
+	about.Cause, about.Connection, about.Less = CauseConnection, less, true
+	return &about
+}
+
+// later is when to ask again of something that passes.
+func later(wait time.Duration) string {
+	switch minutes := int(math.Ceil(wait.Minutes())); {
+	case wait <= 0:
+		return "Try again in a few minutes."
+	case minutes == 1:
+		return "Try again in a minute."
+	case minutes < 55:
+		return fmt.Sprintf("Try again in %d minutes.", minutes)
+	}
+	return "Try again in an hour."
 }
 
 // connection words a CauseConnection. who starts with a person and "can".
@@ -289,6 +316,10 @@ func (w *Why) connection(name, who string) string {
 		reason = githubconnect.ReasonNotConnected
 	}
 	switch reason {
+	case githubconnect.ReasonLimited:
+		return "GitHub takes no more requests for pipeline " + name + " for now. " + later(w.Connection.RetryAfter)
+	case githubconnect.ReasonNoAnswer:
+		return "GitHub did not answer for pipeline " + name + ". Try again in a moment."
 	case githubconnect.ReasonPersonLost:
 		person := "Whoever connected pipeline " + name + " to GitHub"
 		if w.said && w.Connection.Person != "" {
@@ -300,11 +331,17 @@ func (w *Why) connection(name, who string) string {
 	case githubconnect.ReasonNotConnected:
 		return "There is no repository " + repo + " that tools may read for pipeline " + name + ". Check its name, or ask whoever connected GitHub to add it."
 	case githubconnect.ReasonAppLacks:
+		if w.Less {
+			return "This leaves out " + rights(w.Connection.Missing) + ", which the GitHub App of pipeline " + name + " may not read. " + who + "allow it on GitHub, from Settings > Integrations."
+		}
 		return "The GitHub App of pipeline " + name + " may not read " + rights(w.Connection.Missing) + ". " + who + "allow it on GitHub, from Settings > Integrations."
 	case githubconnect.ReasonNotAccepted:
 		account := "The account that pipeline " + name + " reads"
 		if w.said && w.Connection.Account != "" {
 			account = safetext.Truncate(safetext.Line(w.Connection.Account), 100)
+		}
+		if w.Less {
+			return "This leaves out " + rights(w.Connection.Missing) + ", since " + strings.Replace(account, "The account", "the account", 1) + " has not accepted yet that its GitHub App reads them. An owner of it can on GitHub, from Settings > Integrations."
 		}
 		return account + " has not accepted yet that its GitHub App reads " + rights(w.Connection.Missing) + ". An owner of it can on GitHub, from Settings > Integrations."
 	case githubconnect.ReasonOnlyReads:
@@ -315,11 +352,14 @@ func (w *Why) connection(name, who string) string {
 	return "Tools cannot use the GitHub connection of pipeline " + name + " as it is. " + again
 }
 
-// rights names GitHub permissions as its settings do.
+// rightWords are GitHub permissions as what they let somebody read.
+var rightWords = map[string]string{"actions": "workflow runs", "checks": "checks", "contents": "files", "issues": "issues", "metadata": "repositories", "pull_requests": "pull requests", "statuses": "commit statuses"}
+
+// rights says what GitHub permissions let somebody read.
 func rights(names []string) string {
 	out := make([]string, len(names))
 	for i, n := range names {
-		out[i] = strings.ReplaceAll(n, "_", " ")
+		out[i] = cmp.Or(rightWords[n], strings.ReplaceAll(n, "_", " "))
 	}
 	if len(out) < 2 {
 		return strings.Join(out, "")
@@ -390,6 +430,9 @@ func Explain(ctx context.Context, db Querier, a Asked) (*Why, error) {
 		return nil, fmt.Errorf("reading why pipeline %q has no tools: %w", a.Pipeline, err)
 	}
 	w.ID = id
+	if entry, err := plugin.GetRegistry().Get(pluginID); err == nil {
+		w.Plugin = safetext.Truncate(safetext.Line(entry.Meta.Name), 60)
+	}
 	if served {
 		w.Cause = CauseAway
 		return w, nil

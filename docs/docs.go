@@ -14443,7 +14443,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why.",
+                "description": "List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why, and problems says what keeps the tools that are on from reading some of it.",
                 "produces": [
                     "application/json"
                 ],
@@ -35299,6 +35299,13 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "problems": {
+                    "description": "Problems are what keeps tools that are on from reading some of what they should.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/PipelineToolRepositoryProblem"
+                    }
+                },
                 "repositories": {
                     "type": "array",
                     "items": {
@@ -35332,6 +35339,23 @@ const docTemplate = `{
                 },
                 "private": {
                     "type": "boolean"
+                }
+            }
+        },
+        "PipelineToolRepositoryProblem": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
                 }
             }
         },

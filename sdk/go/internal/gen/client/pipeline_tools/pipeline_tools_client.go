@@ -371,7 +371,7 @@ func (a *Client) ListConnectionRepositoriesContext(ctx context.Context, params *
 
 // ListPipelineToolRepositories lists a pipelines git hub repositories.
 //
-// List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why..
+// List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why, and problems says what keeps the tools that are on from reading some of it..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -390,7 +390,7 @@ func (a *Client) ListPipelineToolRepositories(params *ListPipelineToolRepositori
 
 // ListPipelineToolRepositoriesContext lists a pipelines git hub repositories.
 //
-// List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why..
+// List the repositories a pipeline's GitHub connection covers, and which of the private ones were chosen for its tools. When tools can read nothing through the connection, can_read says why, and problems says what keeps the tools that are on from reading some of it..
 //
 // Do not use the deprecated [ListPipelineToolRepositoriesParams.Context] with this method: it would be ignored.
 func (a *Client) ListPipelineToolRepositoriesContext(ctx context.Context, params *ListPipelineToolRepositoriesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListPipelineToolRepositoriesOK, error) {

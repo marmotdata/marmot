@@ -109,12 +109,16 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 	p.Risk, p.Reversibility, p.ManifestDigest = int(sa.spec.Risk), string(sa.spec.Reversibility), sa.digest
 	p.ToolTitle = cleanLine(sa.spec.Title, 200)
 	if sa.spec.ReadOnly() {
-		if err := s.mayReadSomething(ctx, p); err != nil {
+		less, err := s.mayReadSomething(ctx, p)
+		if err != nil {
 			return nil, told(err, req.By)
 		}
 		read, err := s.read(ctx, p, sa)
 		if err != nil {
-			return nil, told(err, req.By)
+			return nil, told(s.connectionNow(ctx, p, err), req.By)
+		}
+		if less != nil {
+			read.Warnings = append(read.Warnings, less.For(req.By).Error())
 		}
 		return &Outcome{Read: read}, nil
 	}
@@ -346,6 +350,18 @@ func (s *Service) read(ctx context.Context, p *Proposal, sa *servedTool) (*ReadR
 	return out, nil
 }
 
+// connectionNow is err with what the runner does not know of a connection that gave the call no token, such as who made it, when GitHub changed its mind after the call was let through.
+func (s *Service) connectionNow(ctx context.Context, p *Proposal, err error) error {
+	var why *pipelinetools.Why
+	if !errors.As(err, &why) || why.Cause != pipelinetools.CauseConnection || why.Connection.Reason.Passes() {
+		return err
+	}
+	if _, now := s.mayReadSomething(ctx, p); errors.As(now, new(*pipelinetools.Why)) {
+		return now
+	}
+	return err
+}
+
 // logRefusal records a request that was planned or run and refused.
 func (s *Service) logRefusal(ctx context.Context, kind string, p *Proposal, why error) {
 	e := p.entry(kind, p.actor, map[string]any{"source": p.Source, "action": p.Action, "origin": p.Origin, "reason": cleanLine(why.Error(), 500)})
@@ -356,15 +372,30 @@ func (s *Service) logRefusal(ctx context.Context, kind string, p *Proposal, why 
 	}
 }
 
+// plainly is what a runner said without its name for itself, which nobody who asks for a tool knows.
+func plainly(msg string) string {
+	if rest, ok := strings.CutPrefix(msg, refusedByProcess); ok {
+		return "refused: " + rest
+	}
+	return strings.Replace(msg, "refused by the serving process's local policy", "refused by the policy", 1)
+}
+
 // hubRefusal words an error from the hub for people and the model. With a receipt the words are the plugin's, so they are not taken for the runner's or Marmot's own.
 func hubRefusal(what string, p *Proposal, receipt *pluginserve.ToolReceipt, err error) error {
 	if isOldPlugin(p.Origin, err) {
 		return pluginOutdated(p.Source, p.binding == nil)
 	}
-	msg := status.Convert(err).Message()
+	if receipt == nil && p.binding != nil {
+		// Only Marmot's own runner asks for a connection's token, and only it is believed about one
+		repo, _ := p.Params["repo"].(string)
+		if refused := pluginserve.NoConnection(err); refused != nil {
+			return pipelinetools.NoToken(refused, pipelinetools.Why{Pipeline: p.Source, ID: p.PipelineID, Tool: p.Action, Repo: repo})
+		}
+	}
+	msg := plainly(status.Convert(err).Message())
 	forReader := dataquery.WithoutNames(msg)
 	if !dataquery.SignInRefused(err) {
-		forReader = dataquery.ForAReader(err)
+		forReader = plainly(dataquery.ForAReader(err))
 	}
 	msg, forReader = cleanLine(msg, 500), cleanLine(forReader, 500)
 	switch {
@@ -373,12 +404,17 @@ func hubRefusal(what string, p *Proposal, receipt *pluginserve.ToolReceipt, err 
 	case errors.Is(err, pluginserve.ErrReceiptNotVerified):
 		return refused("%s was not used: the runner's receipt did not verify.", what)
 	case status.Code(err) == codes.PermissionDenied:
+		if !strings.HasPrefix(msg, "refused") {
+			msg, forReader = "refused: "+msg, "refused: "+forReader
+		}
 		return &Refusal{Denied: true, Outside: true, Message: fmt.Sprintf("%s was %s", what, msg), forReader: fmt.Sprintf("%s was %s", what, forReader)}
 	case receipt == nil && pluginserve.IsNotSent(err):
 		log.Error().Err(err).Msg("Asking a runner for a tool failed")
-		return refused("Marmot could not reach the runner for this pipeline. Try again in a moment.")
+		return refused("Marmot could not reach the tools of this pipeline. Try again in a moment.")
 	case receipt == nil && notConnected(err):
-		return refused("The runner for this pipeline is not connected. Try again once it is back.")
+		return refused("The tools of this pipeline are not running. Try again once they are back.")
+	case status.Code(err) == codes.DeadlineExceeded:
+		return refused("%s took over %d minutes, so it was stopped. Try again, or ask for less.", what, int(executeTimeout.Minutes()))
 	}
 	return &Refusal{Outside: true, Message: fmt.Sprintf("%s failed: %s", what, msg), forReader: fmt.Sprintf("%s failed: %s", what, forReader)}
 }

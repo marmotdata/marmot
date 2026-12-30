@@ -52,10 +52,17 @@ type fakeConnections struct {
 	// refuse is what a call is told in place of a token, and mint runs before one is given.
 	refuse error
 	mint   func()
+	// less is what a call has to do without, and problems what is in the way of what is on.
+	less     *githubconnect.Error
+	problems []githubconnect.ToolProblem
 }
 
-func (c *fakeConnections) CheckTool(context.Context, map[string]any, githubconnect.ToolCall) error {
-	return c.refuse
+func (c *fakeConnections) CheckTool(context.Context, map[string]any, githubconnect.ToolCall) (*githubconnect.Error, error) {
+	return c.less, c.refuse
+}
+
+func (c *fakeConnections) ToolProblems(context.Context, map[string]any, githubconnect.ToolsNow) []githubconnect.ToolProblem {
+	return c.problems
 }
 
 func (c *fakeConnections) ToolToken(_ context.Context, _ map[string]any, call githubconnect.ToolCall) (*githubconnect.ToolToken, error) {
@@ -208,12 +215,26 @@ func TestACallThatIsRefusedOrGoneLeavesNoToken(t *testing.T) {
 	require.ErrorContains(t, err, "nobody chose a for tools")
 	assert.NotContains(t, err.Error(), "Ana")
 	require.NoFileExists(t, file, "the plugin is not called without one")
-	why := runner.MayConnect(r.ctx, s.ID, "read_file", map[string]any{"repo": "a"})
+	_, why := runner.MayConnect(r.ctx, s.ID, "read_file", map[string]any{"repo": "a"})
 	var reason *pipelinetools.Why
 	require.ErrorAs(t, why, &reason)
 	assert.Equal(t, pipelinetools.CauseConnection, reason.Cause)
-	gh.refuse = nil
-	require.NoError(t, runner.MayConnect(r.ctx, s.ID, "read_file", map[string]any{"repo": "a"}))
+	refused := pluginserve.NoConnection(err)
+	require.NotNil(t, refused, "the reason comes back beside the words")
+	assert.Equal(t, githubconnect.ReasonNotChosen, refused.Reason)
+
+	gh.refuse = &githubconnect.Error{Reason: githubconnect.ReasonLimited, Message: "too many", RetryAfter: 90 * time.Second}
+	_, err = r.readFile(r.ctx, runner, s, "file")
+	refused = pluginserve.NoConnection(err)
+	require.NotNil(t, refused)
+	assert.Equal(t, githubconnect.ReasonLimited, refused.Reason)
+	assert.Equal(t, 90*time.Second, refused.RetryAfter)
+
+	gh.refuse, gh.less = nil, &githubconnect.Error{Reason: githubconnect.ReasonAppLacks, Missing: []string{"checks"}}
+	less, err := runner.MayConnect(r.ctx, s.ID, "read_file", map[string]any{"repo": "a"})
+	require.NoError(t, err)
+	assert.Equal(t, `This leaves out checks, which the GitHub App of pipeline "gh" may not read. An administrator can allow it on GitHub, from Settings > Integrations.`, less.Error())
+	gh.less = nil
 
 	// Whoever asked goes away while the plugin is at it.
 	hold := r.state + "-hold"

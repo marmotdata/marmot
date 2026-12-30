@@ -63,6 +63,15 @@ type connectionAsk struct {
 type connectionAnswer struct {
 	Token   string `json:"token"`
 	AppSlug string `json:"app_slug,omitempty"`
+	// Refused is why there is no token, in words for whoever asked for the tool, and names nobody.
+	Refused *connectionRefusal `json:"refused,omitempty"`
+}
+
+type connectionRefusal struct {
+	Reason     githubconnect.Reason `json:"reason"`
+	Message    string               `json:"message"`
+	Missing    []string             `json:"missing,omitempty"`
+	RetryAfter time.Duration        `json:"retry_after,omitempty"`
 }
 
 // enrolServer is what the local runner calls, to enrol and to ask for a token during a tool call. It listens on loopback with a certificate made for it alone, whose hash the child is given, so the credential in the request reaches this process and no other user's that took the port.
@@ -152,23 +161,25 @@ func startEnrolServer(validate func(ctx context.Context, key string) (*serviceac
 			http.Error(w, "the request does not decode", http.StatusBadRequest)
 			return
 		}
+		answer := func(a connectionAnswer) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			_ = json.NewEncoder(w).Encode(a)
+		}
 		token, err := connect(r.Context(), ask.Nonce)
 		var refused *githubconnect.Error
 		switch {
 		case errors.As(err, &refused):
-			// Its words are for whoever asked for the tool, and name nobody
 			log.Info().Err(err).Msg("A tool call was given no GitHub token")
-			http.Error(w, refused.Message, http.StatusForbidden)
+			answer(connectionAnswer{Refused: &connectionRefusal{Reason: refused.Reason, Message: refused.Message, Missing: refused.Missing, RetryAfter: refused.RetryAfter}})
 		case errors.Is(err, errNoConnection):
 			log.Warn().Err(err).Msg("Refused the local runner a GitHub token")
 			http.Error(w, errNoConnection.Error(), http.StatusForbidden)
 		case err != nil:
 			log.Error().Err(err).Msg("Could not get the local runner a GitHub token")
-			http.Error(w, "Marmot could not get a GitHub token; its log says why", http.StatusInternalServerError)
+			http.Error(w, "Marmot could not sign in to GitHub; its log says why", http.StatusInternalServerError)
 		default:
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Cache-Control", "no-store")
-			_ = json.NewEncoder(w).Encode(connectionAnswer{Token: token.Value, AppSlug: token.AppSlug})
+			answer(connectionAnswer{Token: token.Value, AppSlug: token.AppSlug})
 		}
 	})
 	s := &enrolServer{
@@ -320,6 +331,9 @@ func connectWith(url string, certSum []byte, apiKey string) pluginserve.MintConn
 		}
 		if err != nil {
 			return nil, err
+		}
+		if no := res.Refused; no != nil {
+			return nil, &githubconnect.Error{Op: "tool token", Status: http.StatusForbidden, Reason: no.Reason, Message: no.Message, Missing: no.Missing, RetryAfter: no.RetryAfter}
 		}
 		if res.Token == "" {
 			return nil, errors.New("the answer holds no GitHub token")

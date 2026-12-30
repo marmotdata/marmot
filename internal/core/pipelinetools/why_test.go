@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
@@ -53,7 +54,7 @@ func TestEachReasonIsOneSentenceAndOneThingToDo(t *testing.T) {
 			`Tools are switched off for pipeline "x", which could read: Read logs. You can switch them on in its Tools tab.`, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
 		"one off":               {Why{Cause: CauseToolOff, ID: "7", Tool: "logs"}, `"logs" is switched off for pipeline "x". An administrator can switch it on in its Tools tab.`, `"logs" is switched off for pipeline "x". You can switch it on in its Tools tab.`, ""},
 		"no tool":               {Why{Cause: CauseNoTool, Tool: "logz"}, `Pipeline "x" has no tool "logz". Check its name.`, "", ""},
-		"starting":              {Why{Cause: CauseStarting}, `The runner for pipeline "x" is starting. Try again in a moment.`, "", ""},
+		"starting":              {Why{Cause: CauseStarting}, `The tools of pipeline "x" are still starting. Try again in a moment.`, "", ""},
 		"elsewhere":             {Why{Cause: CauseAway}, `The runner that serves pipeline "x" from outside Marmot is not connected. Whoever runs it can start it.`, "", `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
 		"community":             {Why{Cause: CauseNotEligible, Err: refuse(runs.Schedule{PluginID: "alice/thing"})}, `Tools cannot be switched on for pipeline "x": the tools of community plugins do not run on the local runner. No setting changes that.`, "", `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
 		"queries off":           {Why{Cause: CauseQueriesOff}, `Queries are switched off for pipeline "x". An administrator can switch them on in its settings.`, `Queries are switched off for pipeline "x". You can switch them on in its settings.`, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
@@ -109,11 +110,17 @@ func TestAConnectionThatGivesNoTokenSaysWhyAndWhatToDo(t *testing.T) {
 		"not chosen": {githubconnect.Error{Reason: githubconnect.ReasonNotChosen}, none,
 			`The private repository "a" is not one that tools may read for pipeline "x". You can choose it in its Tools tab.`, "/runs/7?tab=tools"},
 		"the App lacks": {githubconnect.Error{Reason: githubconnect.ReasonAppLacks, Missing: []string{"checks", "statuses"}},
-			`The GitHub App of pipeline "x" may not read checks and statuses. An administrator can allow it on GitHub, from Settings > Integrations.`,
-			`The GitHub App of pipeline "x" may not read checks and statuses. You can allow it on GitHub, from Settings > Integrations.`, "/settings/integrations"},
+			`The GitHub App of pipeline "x" may not read checks and commit statuses. An administrator can allow it on GitHub, from Settings > Integrations.`,
+			`The GitHub App of pipeline "x" may not read checks and commit statuses. You can allow it on GitHub, from Settings > Integrations.`, "/settings/integrations"},
 		"not accepted": {githubconnect.Error{Reason: githubconnect.ReasonNotAccepted, Account: "acme", Missing: []string{"actions"}},
-			`The account that pipeline "x" reads has not accepted yet that its GitHub App reads actions. An owner of it can on GitHub, from Settings > Integrations.`,
-			`acme has not accepted yet that its GitHub App reads actions. An owner of it can on GitHub, from Settings > Integrations.`, "/settings/integrations"},
+			`The account that pipeline "x" reads has not accepted yet that its GitHub App reads workflow runs. An owner of it can on GitHub, from Settings > Integrations.`,
+			`acme has not accepted yet that its GitHub App reads workflow runs. An owner of it can on GitHub, from Settings > Integrations.`, "/settings/integrations"},
+		"GitHub's limit": {githubconnect.Error{Reason: githubconnect.ReasonLimited, RetryAfter: 90 * time.Second},
+			`GitHub takes no more requests for pipeline "x" for now. Try again in 2 minutes.`, `GitHub takes no more requests for pipeline "x" for now. Try again in 2 minutes.`, ""},
+		"a limit of no known length": {githubconnect.Error{Reason: githubconnect.ReasonLimited},
+			`GitHub takes no more requests for pipeline "x" for now. Try again in a few minutes.`, `GitHub takes no more requests for pipeline "x" for now. Try again in a few minutes.`, ""},
+		"GitHub is down": {githubconnect.Error{Reason: githubconnect.ReasonNoAnswer},
+			`GitHub did not answer for pipeline "x". Try again in a moment.`, `GitHub did not answer for pipeline "x". Try again in a moment.`, ""},
 		"another kind": {githubconnect.Error{Reason: githubconnect.ReasonUnsupported},
 			`Tools cannot use the GitHub connection of pipeline "x". An administrator can use an access token in its settings instead.`,
 			`Tools cannot use the GitHub connection of pipeline "x". You can use an access token in its settings instead.`, "/pipelines/7/edit"},
@@ -124,15 +131,23 @@ func TestAConnectionThatGivesNoTokenSaysWhyAndWhatToDo(t *testing.T) {
 		assert.Equal(t, tc.may, why.For(manager).Error(), name)
 		page, label := why.For(manager).Page()
 		assert.Equal(t, tc.page, page, name)
-		assert.NotEmpty(t, label, name)
+		assert.Equal(t, page != "", label != "", name)
 		for _, by := range []auth.Principal{viewer, narrow, nil} {
 			assert.Equal(t, tc.person, why.For(by).Error(), name)
 			page, _ = why.For(by).Page()
 			assert.Empty(t, page, name)
 		}
 	}
-	passes := &githubconnect.Error{Reason: githubconnect.ReasonLimited, Message: "GitHub takes no more requests for a while"}
-	assert.Equal(t, error(passes), NoToken(passes, Why{}), "it is no setting's fault")
+	other := &githubconnect.Error{Message: "GitHub answered for something other than this repository"}
+	assert.Equal(t, error(other), NoToken(other, Why{}), "one with no reason has words of its own")
+
+	about := Why{Pipeline: "x", ID: "7", Tool: "read_pull_request", Repo: "a"}
+	assert.Nil(t, WithLess(nil, about))
+	lacks := WithLess(&githubconnect.Error{Reason: githubconnect.ReasonAppLacks, Missing: []string{"checks", "statuses"}}, about)
+	assert.Equal(t, `This leaves out checks and commit statuses, which the GitHub App of pipeline "x" may not read. You can allow it on GitHub, from Settings > Integrations.`, lacks.For(manager).Error())
+	waits := WithLess(&githubconnect.Error{Reason: githubconnect.ReasonNotAccepted, Account: "acme", Missing: []string{"checks"}}, about)
+	assert.Equal(t, `This leaves out checks, since acme has not accepted yet that its GitHub App reads them. An owner of it can on GitHub, from Settings > Integrations.`, waits.For(manager).Error())
+	assert.NotContains(t, waits.For(narrow).Error(), "acme")
 	require.NoError(t, NoToken(nil, Why{}))
 }
 

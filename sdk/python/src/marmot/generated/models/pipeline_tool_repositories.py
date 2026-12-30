@@ -22,6 +22,7 @@ from typing_extensions import Self
 
 from marmot.generated.models.allowed_option import AllowedOption
 from marmot.generated.models.pipeline_tool_repository import PipelineToolRepository
+from marmot.generated.models.pipeline_tool_repository_problem import PipelineToolRepositoryProblem
 
 
 class PipelineToolRepositories(BaseModel):
@@ -33,8 +34,12 @@ class PipelineToolRepositories(BaseModel):
         default=None,
         description="CanRead says why tools can read nothing through the connection, when they cannot.",
     )
+    problems: list[PipelineToolRepositoryProblem] | None = Field(
+        default=None,
+        description="Problems are what keeps tools that are on from reading some of what they should.",
+    )
     repositories: list[PipelineToolRepository] | None = None
-    __properties: ClassVar[list[str]] = ["can_read", "repositories"]
+    __properties: ClassVar[list[str]] = ["can_read", "problems", "repositories"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -76,6 +81,12 @@ class PipelineToolRepositories(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of can_read
         if self.can_read:
             _dict["can_read"] = self.can_read.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of each item in problems (list)
+        _items = []
+        if self.problems:
+            for _item_problems in self.problems:
+                _items.append(_item_problems.to_dict() if _item_problems is not None else None)
+            _dict["problems"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in repositories (list)
         _items = []
         if self.repositories:
@@ -99,6 +110,11 @@ class PipelineToolRepositories(BaseModel):
             {
                 "can_read": AllowedOption.from_dict(obj["can_read"])
                 if obj.get("can_read") is not None
+                else None,
+                "problems": [
+                    PipelineToolRepositoryProblem.from_dict(_item) for _item in obj["problems"]
+                ]
+                if obj.get("problems") is not None
                 else None,
                 "repositories": [
                     PipelineToolRepository.from_dict(_item) for _item in obj["repositories"]

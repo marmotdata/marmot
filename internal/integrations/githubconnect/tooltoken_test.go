@@ -14,9 +14,13 @@ type toolPrefixProvider struct {
 	calls []ToolCall
 }
 
-func (p *toolPrefixProvider) CheckTool(_ context.Context, _ string, call ToolCall) error {
+func (p *toolPrefixProvider) CheckTool(_ context.Context, _ string, call ToolCall) (*Error, error) {
 	p.calls = append(p.calls, call)
-	return nil
+	return nil, nil
+}
+
+func (p *toolPrefixProvider) ToolProblems(context.Context, string, ToolsNow) []ToolProblem {
+	return []ToolProblem{{Error: &Error{Reason: ReasonPersonLost}}}
 }
 
 func (p *toolPrefixProvider) ToolToken(_ context.Context, _ string, call ToolCall) (*ToolToken, error) {
@@ -57,7 +61,7 @@ func TestAToolCallIsGivenATokenOnlyForGitHubItself(t *testing.T) {
 			p := &Providers{App: app, Fallback: &prefixProvider{prefix: "mgg1."}}
 			call := ToolCall{Pipeline: "gh", Tool: "read_file", Owner: "whoever-asks-says-so", Repo: "a", Chosen: []int64{10}}
 			_, tokenErr := p.ToolToken(ctx, tc.config, call)
-			checkErr := p.CheckTool(ctx, tc.config, call)
+			_, checkErr := p.CheckTool(ctx, tc.config, call)
 			if tc.reason == "" {
 				require.NoError(t, tokenErr)
 				require.NoError(t, checkErr)

@@ -108,23 +108,49 @@ func (r *Runner) mintConnection(ctx context.Context, hub *pluginserve.Hub, nonce
 	return &pluginserve.ConnectionToken{Value: token.Value, AppSlug: token.AppSlug}, nil
 }
 
-// MayConnect says why a call would be given no token, for a pipeline that signs in through a connection. For any other it is nil. The words for whoever asked are a *pipelinetools.Why.
-func (r *Runner) MayConnect(ctx context.Context, pipelineID, tool string, params map[string]any) error {
+// MayConnect says why a call would be given no token, for a pipeline that signs in through a connection, or beside no error what it has to do without. For any other pipeline both are nil. The words for whoever asked are a *pipelinetools.Why.
+func (r *Runner) MayConnect(ctx context.Context, pipelineID, tool string, params map[string]any) (*pipelinetools.Why, error) {
 	schedule, err := r.opts.Schedules.GetSchedule(ctx, pipelineID)
 	if err != nil || schedule.Served() || r.opts.Connections == nil {
-		return err
+		return nil, err
 	}
 	p, err := r.pipelineFor(schedule, &pipelinetools.Settings{})
 	if err != nil || p.connected == nil {
-		return err
+		return nil, err
 	}
 	settings, err := r.tools.Get(ctx, schedule.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	repo, _ := params["repo"].(string)
-	err = r.opts.Connections.CheckTool(ctx, p.connected, githubconnect.ToolCall{Pipeline: schedule.Name, Tool: tool, Repo: repo, Chosen: settings.PrivateRepos})
-	return pipelinetools.NoToken(err, pipelinetools.Why{Pipeline: schedule.Name, ID: schedule.ID, Tool: tool, Repo: repo})
+	about := pipelinetools.Why{Pipeline: schedule.Name, ID: schedule.ID, Tool: tool, Repo: repo}
+	less, err := r.opts.Connections.CheckTool(ctx, p.connected, githubconnect.ToolCall{Pipeline: schedule.Name, Tool: tool, Repo: repo, Chosen: settings.PrivateRepos})
+	if err != nil {
+		return nil, pipelinetools.NoToken(err, about)
+	}
+	return pipelinetools.WithLess(less, about), nil
+}
+
+// ConnectionProblems says what is in the way of the reads that are on for a pipeline that signs in through a connection. found is what Repositories listed.
+func (r *Runner) ConnectionProblems(ctx context.Context, schedule *runs.Schedule, settings *pipelinetools.Settings, found []githubconnect.ToolRepository) []*pipelinetools.Why {
+	p, err := r.pipelineFor(schedule, &pipelinetools.Settings{})
+	if err != nil || p.connected == nil || r.opts.Connections == nil {
+		return nil
+	}
+	on := githubconnect.ToolsNow{Tools: settings.Tools}
+	for _, f := range found {
+		if f.Private && slices.Contains(settings.PrivateRepos, f.ID) {
+			on.Chosen = append(on.Chosen, f)
+		}
+	}
+	var out []*pipelinetools.Why
+	for _, problem := range r.opts.Connections.ToolProblems(ctx, p.connected, on) {
+		var why *pipelinetools.Why
+		if errors.As(pipelinetools.NoToken(problem.Error, pipelinetools.Why{Pipeline: schedule.Name, ID: schedule.ID, Repo: problem.Repo}), &why) {
+			out = append(out, why)
+		}
+	}
+	return out
 }
 
 // Repositories lists what tools could read through a pipeline's connection. Its error is a *githubconnect.Error for a connection that gives none.

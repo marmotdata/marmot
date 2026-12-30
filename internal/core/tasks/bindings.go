@@ -41,9 +41,19 @@ func (s *Service) lookupServed(ctx context.Context, source, action string) (*ser
 	if s.triggers == nil {
 		return nil, ErrActionsUnavailable
 	}
-	served, _, err := s.triggers.ServedTools(ctx, source)
-	if errors.Is(err, pluginserve.ErrNotConnected) {
-		return nil, s.notServed(ctx, source)
+	var served *pluginserve.ServedTools
+	var err error
+	pipelinetools.Started(ctx, func() (bool, string) {
+		served, _, err = s.triggers.ServedTools(ctx, source)
+		if !errors.Is(err, pluginserve.ErrNotConnected) {
+			return false, ""
+		}
+		err = s.notServed(ctx, source)
+		var why *pipelinetools.Why
+		return errors.As(err, &why) && why.Cause == pipelinetools.CauseStarting, source
+	})
+	if errors.As(err, new(*notServedError)) || errors.Is(err, errReportUnknown) {
+		return nil, err
 	}
 	if err != nil && !errors.Is(err, pluginserve.ErrNoToolsAllowed) {
 		return nil, fmt.Errorf("%w %q serves: %w", errReportUnknown, source, err)

@@ -102,6 +102,8 @@ type apiError struct {
 	Op     string
 	// Limited is a 403 or 429 for asking too much, which GitHub also uses 403 for.
 	Limited bool
+	// Wait is how long a Limited answer asks to be left alone, zero when it does not say.
+	Wait time.Duration
 }
 
 func (e *apiError) Error() string { return fmt.Sprintf("github %s: status %d", e.Op, e.Status) }
@@ -137,7 +139,7 @@ func (c *githubClient) do(ctx context.Context, op, method, rawURL, bearer string
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		said, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponse))
-		return nil, &apiError{Status: resp.StatusCode, Op: op, Limited: rateLimited(resp, said)}
+		return nil, &apiError{Status: resp.StatusCode, Op: op, Limited: rateLimited(resp, said), Wait: waitOf(resp.Header, c.now())}
 	}
 	if out != nil {
 		dec := json.NewDecoder(io.LimitReader(resp.Body, maxResponse))
@@ -157,6 +159,19 @@ func rateLimited(resp *http.Response, said []byte) bool {
 		return resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "" || bytes.Contains(bytes.ToLower(said), []byte("rate limit"))
 	}
 	return false
+}
+
+// waitOf is how long an answer asks to be left alone: Retry-After, or until the hourly limit starts afresh once it is used up.
+func waitOf(h http.Header, now time.Time) time.Duration {
+	if s, err := strconv.Atoi(h.Get("Retry-After")); err == nil && s > 0 {
+		return min(time.Duration(s)*time.Second, time.Hour)
+	}
+	if h.Get("X-RateLimit-Remaining") == "0" {
+		if at, err := strconv.ParseInt(h.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+			return min(max(time.Unix(at, 0).Sub(now), 0), time.Hour)
+		}
+	}
+	return 0
 }
 
 // InstallationToken is a token minted for an installation, with what GitHub says it covers.

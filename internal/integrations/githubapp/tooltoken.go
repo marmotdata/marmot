@@ -18,15 +18,18 @@ import (
 	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 )
 
-// toolRights are the permissions a token for each tool holds, all to read. A tool that is not here gets none, so one that makes changes never does.
+// toolRights are the permissions a token for each tool holds, all to read, without which it reads nothing. A tool that is not here gets none, so one that makes changes never does.
 var toolRights = map[string][]string{
 	"read_file":          {"metadata", "contents"},
 	"list_files":         {"metadata", "contents"},
 	"list_pull_requests": {"metadata", "pull_requests"},
-	"read_pull_request":  {"metadata", "pull_requests", "checks", "statuses"},
+	"read_pull_request":  {"metadata", "pull_requests"},
 	"list_workflow_runs": {"metadata", "actions"},
 	"get_workflow_run":   {"metadata", "actions"},
 }
+
+// toolExtras are permissions a tool reads more with, which its token holds when the installation does.
+var toolExtras = map[string][]string{"read_pull_request": {"checks", "statuses"}}
 
 const (
 	// maxToolTokens is how many calls may have a token of one installation at once, and toolTokensAMinute how many may start in a minute, over chat, MCP and agents. GitHub's own limit is shared with discovery.
@@ -41,6 +44,8 @@ const (
 	mintTimeout   = 15 * time.Second
 	revokeTimeout = 10 * time.Second
 	maxKept       = 10000
+	// maxPeopleAsked is how many repositories ToolProblems asks GitHub about at a time. Those it said yes to are kept, so the next time goes on from there.
+	maxPeopleAsked = 10
 )
 
 var (
@@ -53,11 +58,26 @@ type toolState struct {
 	mu      sync.Mutex
 	repos   map[string]kept[ghRepo]
 	people  map[string]kept[bool]
-	rights  map[int64]kept[map[string]string]
+	rights  map[int64]kept[installed]
 	calls   map[int64]*window
 	lookups map[int64]*window
 	// waits are the pauses before each try to end a token; nil is the real ones.
 	waits []time.Duration
+}
+
+// installed is what an installation lets the App read and, when that is not all that tools read, what the App asks for.
+type installed struct {
+	holds, asks map[string]string
+	account     string
+}
+
+func (i installed) lacks(rights []string) (missing []string) {
+	for _, right := range rights {
+		if levels[i.holds[right]] < levels["read"] {
+			missing = append(missing, right)
+		}
+	}
+	return missing
 }
 
 type kept[T any] struct {
@@ -147,11 +167,11 @@ func noToken(reason githubconnect.Reason, message string) *githubconnect.Error {
 }
 
 func tooMany() *githubconnect.Error {
-	return &githubconnect.Error{Op: "tool token", Status: http.StatusTooManyRequests, Message: "GitHub is being read too often for now; try again in a minute", Reason: githubconnect.ReasonLimited}
+	return &githubconnect.Error{Op: "tool token", Status: http.StatusTooManyRequests, Message: "GitHub is being read too often for now; try again in a minute", Reason: githubconnect.ReasonLimited, RetryAfter: time.Minute}
 }
 
 func noAnswer() *githubconnect.Error {
-	return &githubconnect.Error{Op: "tool token", Status: http.StatusBadGateway, Message: "GitHub did not answer; try again in a moment"}
+	return &githubconnect.Error{Op: "tool token", Status: http.StatusBadGateway, Message: "GitHub did not answer; try again in a moment", Reason: githubconnect.ReasonNoAnswer}
 }
 
 // readable is a call that may have a token, with the repository it is for.
@@ -162,6 +182,8 @@ type readable struct {
 	repo   ghRepo
 	repoAt string
 	rights []string
+	// less is what the call has to do without.
+	less *githubconnect.Error
 }
 
 // connected opens a grant for tools, which needs one that names who connected.
@@ -183,10 +205,30 @@ func (s *Service) connected(ctx context.Context, grant string) (*record, gitHub,
 	return rec, gh, g, nil
 }
 
-// lookupToken reads names and who may read what, over everything the grant covers. It never leaves the server.
-func (s *Service) lookupToken(ctx context.Context, gh gitHub, grant string, g *Grant) (string, error) {
+// lookUp asks GitHub something with a token that reads names and who may read what, over everything the grant covers. The token never leaves the server. GitHub ends it when the App is uninstalled, so a token it does not take is made anew once, which then says why there is none.
+func (s *Service) lookUp(ctx context.Context, gh gitHub, grant string, g *Grant, ask func(token string) error) error {
 	sum := sha256.Sum256([]byte("lookup\x00" + grant))
 	key := string(sum[:])
+	_, had := s.cache.get(key, s.now())
+	for {
+		token, err := s.lookupToken(ctx, gh, key, g)
+		if err != nil {
+			return err
+		}
+		if !s.tools.mayLookUp(g.Installation, s.now()) {
+			return tooMany()
+		}
+		err = ask(token)
+		var ae *apiError
+		if !had || !errors.As(err, &ae) || ae.Limited || (ae.Status != http.StatusUnauthorized && ae.Status != http.StatusForbidden) {
+			return err
+		}
+		had = false
+		s.cache.drop(key)
+	}
+}
+
+func (s *Service) lookupToken(ctx context.Context, gh gitHub, key string, g *Grant) (string, error) {
 	if tok, ok := s.cache.get(key, s.now()); ok {
 		return tok.Token, nil
 	}
@@ -215,21 +257,20 @@ func (s *Service) mayRead(ctx context.Context, grant string, call githubconnect.
 	if !ownerName.MatchString(call.Owner) || !repoName.MatchString(call.Repo) || strings.Trim(call.Repo, ".") == "" {
 		return nil, notConnected
 	}
-	lookup, err := s.lookupToken(ctx, gh, grant, g)
-	if err != nil {
-		return nil, err
-	}
 	r := &readable{rec: rec, gh: gh, grant: g, rights: rights, repoAt: fmt.Sprintf("%d/%s/%s", g.Installation, strings.ToLower(call.Owner), strings.ToLower(call.Repo))}
 	var known bool
 	if r.repo, known = recall(&s.tools, &s.tools.repos, r.repoAt, s.now()); !known {
-		if !s.tools.mayLookUp(g.Installation, s.now()) {
-			return nil, tooMany()
-		}
-		found, err := gh.repository(ctx, lookup, call.Owner, call.Repo)
+		var found *ghRepo
+		err := s.lookUp(ctx, gh, grant, g, func(token string) (err error) {
+			found, err = gh.repository(ctx, token, call.Owner, call.Repo)
+			return err
+		})
 		var ae *apiError
 		switch {
+		case errors.As(err, new(*githubconnect.Error)):
+			return nil, err
 		case errors.As(err, &ae) && ae.Limited:
-			return nil, tooMany()
+			return nil, mintError(err)
 		case errors.As(err, &ae) && ae.Status < http.StatusInternalServerError:
 			return nil, notConnected
 		case err != nil:
@@ -246,28 +287,52 @@ func (s *Service) mayRead(ctx context.Context, grant string, call githubconnect.
 			// In the words for one that is not there, since they reach whoever asked
 			return nil, noToken(githubconnect.ReasonNotChosen, notConnected.Message)
 		}
-		if err := s.personCanRead(ctx, gh, lookup, g, r.repo.ID, call); err != nil {
+		if err := s.personCanRead(ctx, gh, grant, g, r.repo.ID, call.Owner, call.Repo); err != nil {
 			return nil, err
 		}
 	}
-	return r, s.holds(ctx, rec, gh, g, rights)
+	extras := toolExtras[call.Tool]
+	now, err := s.installed(ctx, gh, g, rights, extras)
+	if err != nil {
+		return nil, err
+	}
+	if missing := now.lacks(rights); len(missing) > 0 {
+		return nil, now.refuses(rec, missing)
+	}
+	less := now.lacks(extras)
+	for _, right := range extras {
+		if !slices.Contains(less, right) {
+			r.rights = append(slices.Clone(r.rights), right)
+		}
+	}
+	if len(less) > 0 {
+		r.less = now.refuses(rec, less)
+	}
+	return r, nil
+}
+
+func personKey(g *Grant, repo int64) string {
+	return fmt.Sprintf("%d/%d/%d/%s", g.Installation, repo, g.PersonID, g.Person)
 }
 
 // personCanRead asks GitHub whether who connected can still read a private repository. Only a yes is kept, so somebody who may again does not wait.
-func (s *Service) personCanRead(ctx context.Context, gh gitHub, lookup string, g *Grant, repo int64, call githubconnect.ToolCall) error {
-	key := fmt.Sprintf("%d/%d/%d/%s", g.Installation, repo, g.PersonID, g.Person)
+func (s *Service) personCanRead(ctx context.Context, gh gitHub, grant string, g *Grant, repo int64, owner, name string) error {
+	key := personKey(g, repo)
 	if yes, ok := recall(&s.tools, &s.tools.people, key, s.now()); ok && yes {
 		return nil
 	}
-	if !s.tools.mayLookUp(g.Installation, s.now()) {
-		return tooMany()
-	}
 	asked := s.now()
-	who, err := gh.collaborator(ctx, lookup, call.Owner, call.Repo, g.Person)
+	var who *collaborator
+	err := s.lookUp(ctx, gh, grant, g, func(token string) (err error) {
+		who, err = gh.collaborator(ctx, token, owner, name, g.Person)
+		return err
+	})
 	var ae *apiError
 	switch {
+	case errors.As(err, new(*githubconnect.Error)):
+		return err
 	case errors.As(err, &ae) && ae.Limited:
-		return tooMany()
+		return mintError(err)
 	case err != nil && (!errors.As(err, &ae) || ae.Status != http.StatusNotFound):
 		return noAnswer()
 	case err != nil, who.User.ID != g.PersonID, !slices.Contains([]string{"read", "write", "admin"}, who.Permission):
@@ -279,47 +344,106 @@ func (s *Service) personCanRead(ctx context.Context, gh gitHub, lookup string, g
 	return nil
 }
 
-// holds fails when the installation lacks a permission the tool needs, saying whether the App asks for it. What it lacked is asked again, so accepting it on GitHub works at once.
-func (s *Service) holds(ctx context.Context, rec *record, gh gitHub, g *Grant, rights []string) error {
-	lacks := func(perms map[string]string) (missing []string) {
-		for _, right := range rights {
-			if levels[perms[right]] < levels["read"] {
-				missing = append(missing, right)
-			}
-		}
-		return missing
-	}
-	if perms, ok := recall(&s.tools, &s.tools.rights, g.Installation, s.now()); ok && len(lacks(perms)) == 0 {
-		return nil
+// installed is what the installation lets the App read. What lacks something a tool cannot do without is asked again each time, so accepting it on GitHub works at once, and what lacks something it can within a minute.
+func (s *Service) installed(ctx context.Context, gh gitHub, g *Grant, rights, extras []string) (installed, error) {
+	if now, ok := recall(&s.tools, &s.tools.rights, g.Installation, s.now()); ok && len(now.lacks(rights)) == 0 {
+		return now, nil
 	}
 	if !s.tools.mayLookUp(g.Installation, s.now()) {
-		return tooMany()
+		return installed{}, tooMany()
 	}
 	inst, err := gh.installation(ctx, g.Installation)
 	if err != nil {
-		if e := mintError(err); e.Status != http.StatusBadGateway {
-			return e
+		return installed{}, mintError(err)
+	}
+	now, stay := installed{holds: inst.Permissions, account: inst.Account.Login}, personKept
+	if len(now.lacks(slices.Concat(rights, extras, allRights()))) > 0 {
+		stay = lookupKept
+		if info, err := gh.app(ctx); err == nil && info != nil {
+			now.asks = info.Permissions
 		}
-		return noAnswer()
 	}
-	remember(&s.tools, &s.tools.rights, g.Installation, inst.Permissions, s.now().Add(personKept))
-	missing := lacks(inst.Permissions)
-	if len(missing) == 0 {
-		return nil
+	remember(&s.tools, &s.tools.rights, g.Installation, now, s.now().Add(stay))
+	return now, nil
+}
+
+// allRights are the permissions tools read with.
+func allRights() []string {
+	var out []string
+	for _, rights := range []map[string][]string{toolRights, toolExtras} {
+		for _, names := range rights {
+			out = append(out, names...)
+		}
 	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// refuses says that the App may not read missing, and whether that is because it does not ask or because the account has not said yes.
+func (i installed) refuses(rec *record, missing []string) *githubconnect.Error {
 	reason, message := githubconnect.ReasonAppLacks, "the GitHub App "+appName(rec)+" may not read "+permissionList(missing)
-	if info, err := gh.app(ctx); err == nil && info != nil && len(lacks(info.Permissions)) == 0 {
-		reason, message = githubconnect.ReasonNotAccepted, inst.Account.Login+" has not accepted yet that the GitHub App "+appName(rec)+" reads "+permissionList(missing)
+	if i.asks != nil && len(installed{holds: i.asks}.lacks(missing)) == 0 {
+		reason, message = githubconnect.ReasonNotAccepted, i.account+" has not accepted yet that the GitHub App "+appName(rec)+" reads "+permissionList(missing)
 	}
 	e := noToken(reason, message)
-	e.Missing, e.Account = missing, inst.Account.Login
+	e.Missing, e.Account = missing, i.account
 	return e
 }
 
 // CheckTool implements githubconnect.ToolProvider.
-func (s *Service) CheckTool(ctx context.Context, grant string, call githubconnect.ToolCall) error {
-	_, err := s.mayRead(ctx, grant, call)
-	return err
+func (s *Service) CheckTool(ctx context.Context, grant string, call githubconnect.ToolCall) (*githubconnect.Error, error) {
+	r, err := s.mayRead(ctx, grant, call)
+	if err != nil {
+		return nil, err
+	}
+	return r.less, nil
+}
+
+// ToolProblems implements githubconnect.ToolProvider. One repository is enough to say that whoever connected lost access, since connecting again is what helps with every other.
+func (s *Service) ToolProblems(ctx context.Context, grant string, on githubconnect.ToolsNow) []githubconnect.ToolProblem {
+	rec, gh, g, err := s.connected(ctx, grant)
+	if err != nil {
+		return nil
+	}
+	var out []githubconnect.ToolProblem
+	add := func(err error, repo string) {
+		var problem *githubconnect.Error
+		if errors.As(err, &problem) {
+			out = append(out, githubconnect.ToolProblem{Error: problem, Repo: repo})
+		}
+	}
+	var rights []string
+	for _, tool := range on.Tools {
+		rights = append(rights, slices.Concat(toolRights[tool], toolExtras[tool])...)
+	}
+	slices.Sort(rights)
+	rights = slices.Compact(rights)
+	if len(rights) == 0 {
+		return nil
+	}
+	now, err := s.installed(ctx, gh, g, rights, nil)
+	if err != nil {
+		add(err, "")
+		return out
+	}
+	if missing := now.lacks(rights); len(missing) > 0 {
+		add(now.refuses(rec, missing), "")
+	}
+	asked := 0
+	for _, repo := range on.Chosen {
+		owner, name, ok := strings.Cut(repo.Name, "/")
+		if yes, known := recall(&s.tools, &s.tools.people, personKey(g, repo.ID), s.now()); !ok || known && yes {
+			continue
+		}
+		if asked++; asked > maxPeopleAsked {
+			break
+		}
+		if err := s.personCanRead(ctx, gh, grant, g, repo.ID, owner, name); err != nil {
+			add(err, name)
+			break
+		}
+	}
+	return out
 }
 
 // ToolToken implements githubconnect.ToolProvider. The token is for this call alone: one repository, what the tool reads, never kept. Whoever gets it calls Revoke when the call ends.
@@ -342,7 +466,12 @@ func (s *Service) ToolToken(ctx context.Context, grant string, call githubconnec
 	tok, err := r.gh.mint(asking, installation, []int64{r.repo.ID}, perms)
 	if err != nil {
 		s.tools.end(installation)
-		return nil, mintError(err)
+		refused := mintError(err)
+		if !refused.Reason.Passes() {
+			// What was kept of the installation may be why
+			s.tools.clear()
+		}
+		return nil, refused
 	}
 	var once sync.Once
 	revoke := func() {
@@ -358,7 +487,7 @@ func (s *Service) ToolToken(ctx context.Context, grant string, call githubconnec
 		revoke()
 		s.tools.clear()
 		log.Warn().Str("pipeline", call.Pipeline).Int64("repository", r.repo.ID).Msg("GitHub gave a token for something other than what was asked; it was not used")
-		return nil, noToken("", "GitHub gave a token for something other than this repository, so it was not used; try again")
+		return nil, noToken("", "GitHub answered for something other than this repository, so nothing was read; try again")
 	}
 	if err := ctx.Err(); err != nil {
 		revoke()
@@ -410,19 +539,16 @@ func (s *Service) ToolRepositories(ctx context.Context, grant string) ([]githubc
 	if err != nil {
 		return nil, err
 	}
-	lookup, err := s.lookupToken(ctx, gh, grant, g)
-	if err != nil {
+	var repos []ghRepo
+	err = s.lookUp(ctx, gh, grant, g, func(token string) (err error) {
+		repos, err = gh.repositories(ctx, token)
+		return err
+	})
+	switch {
+	case errors.As(err, new(*githubconnect.Error)):
 		return nil, err
-	}
-	if !s.tools.mayLookUp(g.Installation, s.now()) {
-		return nil, tooMany()
-	}
-	repos, err := gh.repositories(ctx, lookup)
-	if err != nil {
-		if e := mintError(err); e.Status != http.StatusBadGateway {
-			return nil, e
-		}
-		return nil, noAnswer()
+	case err != nil:
+		return nil, mintError(err)
 	}
 	out := make([]githubconnect.ToolRepository, 0, len(repos))
 	for _, r := range repos {

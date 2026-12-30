@@ -40,6 +40,13 @@ class TestPipelineToolRepositories(unittest.TestCase):
                         'recent_sign_in'
                         ],
                     reason = '', ),
+                problems = [
+                    marmot.generated.models.pipeline_tool_repository_problem.PipelineToolRepositoryProblem(
+                        code = '',
+                        label = '',
+                        path = '',
+                        reason = '', )
+                    ],
                 repositories = [
                     marmot.generated.models.pipeline_tool_repository.PipelineToolRepository(
                         chosen = True,

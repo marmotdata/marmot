@@ -169,19 +169,31 @@ func (a *ActionTools) Tools() []*mcpsdk.Tool {
 
 func (a *ActionTools) entries(by auth.Principal, root string) []toolEntry {
 	return []toolEntry{
-		entry(findActionsTool, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in FindActionsInput) (*mcpsdk.CallToolResult, any, error) {
-			res, _ := a.find(ctx, by, in)
+		entry(findActionsTool, func(ctx context.Context, req *mcpsdk.CallToolRequest, in FindActionsInput) (*mcpsdk.CallToolResult, any, error) {
+			res, _ := a.find(waitFor(ctx, req), by, in)
 			return res, nil, nil
 		}),
-		entry(describeActionTool, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in DescribeActionInput) (*mcpsdk.CallToolResult, any, error) {
-			res, _ := a.describe(ctx, by, in)
+		entry(describeActionTool, func(ctx context.Context, req *mcpsdk.CallToolRequest, in DescribeActionInput) (*mcpsdk.CallToolResult, any, error) {
+			res, _ := a.describe(waitFor(ctx, req), by, in)
 			return res, nil, nil
 		}),
-		entry(runActionTool, func(ctx context.Context, _ *mcpsdk.CallToolRequest, in RunActionInput) (*mcpsdk.CallToolResult, any, error) {
-			res, _, _ := a.run(ctx, by, actions.Origin(actions.OriginMCPCall, uuid.NewString()), root, in)
+		entry(runActionTool, func(ctx context.Context, req *mcpsdk.CallToolRequest, in RunActionInput) (*mcpsdk.CallToolResult, any, error) {
+			res, _, _ := a.run(waitFor(ctx, req), by, actions.Origin(actions.OriginMCPCall, uuid.NewString()), root, in)
 			return res, nil, nil
 		}),
 	}
+}
+
+// waitFor has a call wait for tools that are still starting, and says so to a client that asked to hear how it goes.
+func waitFor(ctx context.Context, req *mcpsdk.CallToolRequest) context.Context {
+	return pipelinetools.Await(ctx, pipelinetools.StartWait, func(name string) {
+		if req == nil || req.Session == nil || req.Params == nil || req.Params.GetProgressToken() == nil {
+			return
+		}
+		if err := req.Session.NotifyProgress(ctx, &mcpsdk.ProgressNotificationParams{ProgressToken: req.Params.GetProgressToken(), Message: "Starting " + oneLine(name)}); err != nil {
+			log.Debug().Err(err).Msg("Could not tell an MCP client that a pipeline's tools are starting")
+		}
+	})
 }
 
 // ActionAnswer is what one of the tools answered.
@@ -302,6 +314,7 @@ func (a *ActionTools) find(ctx context.Context, by auth.Principal, in FindAction
 
 // pipelines lists the pipelines that have tools. Someone who may not see pipelines is told the names of those with a tool they may ask for, which asking for it needs, and nothing of the others.
 func (a *ActionTools) pipelines(ctx context.Context, by auth.Principal, before string) *mcpsdk.CallToolResult {
+	ctx = pipelinetools.NoWait(ctx)
 	names, err := a.sources.WithTools(ctx)
 	if err != nil {
 		log.Warn().Err(err).Msg("Listing the pipelines with tools failed")

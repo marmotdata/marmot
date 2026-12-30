@@ -63,7 +63,11 @@ type toolRunner struct {
 	failing map[string]string
 	// deny are those whose runner allows no tools.
 	deny map[string]bool
+	// wakes is how often a pipeline that is starting is still not there.
+	wakes map[string]int
 }
+
+func init() { pipelinetools.StartWait = 2 * time.Second }
 
 func toolManifest() []pluginsdk.ToolSpec {
 	targets := []pluginsdk.TargetKind{"kubernetes/deployment"}
@@ -76,6 +80,12 @@ func toolManifest() []pluginsdk.ToolSpec {
 }
 
 func (f *toolRunner) ServedTools(_ context.Context, pipeline string) (*pluginserve.ServedTools, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.wakes[pipeline] > 0 {
+		f.wakes[pipeline]--
+		return nil, false, pluginserve.ErrNotConnected
+	}
 	if f.away[pipeline] {
 		return nil, false, pluginserve.ErrNotConnected
 	}
@@ -182,6 +192,8 @@ type standing struct {
 	gap      plugin.ReadGap
 	// connection is why a GitHub connection gives a call no token.
 	connection *githubconnect.Error
+	// less is what a call has to do without.
+	less *githubconnect.Error
 }
 
 func (r *chatRig) ToolOn(_ context.Context, pipeline, tool string) (bool, error) {
@@ -228,12 +240,12 @@ func newChatRig(t *testing.T, replies ...any) *chatRig {
 			err := db.QueryRow(ctx, `SELECT name FROM ingestion_schedules WHERE id = $1`, id).Scan(&name)
 			return r.state[name].gap, err
 		},
-		MayConnect: func(ctx context.Context, id, tool string, params map[string]any) error {
+		MayConnect: func(ctx context.Context, id, tool string, params map[string]any) (*pipelinetools.Why, error) {
 			var name string
 			if err := db.QueryRow(ctx, `SELECT name FROM ingestion_schedules WHERE id = $1`, id).Scan(&name); err != nil || r.state[name].connection == nil {
-				return err
+				return pipelinetools.WithLess(r.state[name].less, pipelinetools.Why{Pipeline: name, ID: id, Tool: tool, Repo: "a"}), err
 			}
-			return pipelinetools.NoToken(r.state[name].connection, pipelinetools.Why{Pipeline: name, ID: id, Tool: tool, Repo: "a"})
+			return nil, pipelinetools.NoToken(r.state[name].connection, pipelinetools.Why{Pipeline: name, ID: id, Tool: tool, Repo: "a"})
 		},
 		ChatApprovals: func(context.Context) (bool, error) { return r.fromChat, nil }})
 	for _, kind := range []actions.OriginKind{actions.OriginChatTurn, actions.OriginMCPCall} {
@@ -730,8 +742,8 @@ func TestWhyAReadIsNotPossibleIsSaidTheSameOnEveryRoad(t *testing.T) {
 		"one off":              {"prod", "scale", `"scale" is switched off for pipeline "prod". An administrator can switch it on in its Tools tab.`, ""},
 		"a community plugin":   {"refused", "status", `Tools cannot be switched on for pipeline "refused": the tools of community plugins do not run on the local runner. No setting changes that.`, nothing("refused")},
 		"a runner of your own": {"away", "status", `The runner that serves pipeline "away" from outside Marmot is not connected. Whoever runs it can start it.`, nothing("away")},
-		"starting":             {"starting", "status", `The runner for pipeline "starting" is starting. Try again in a moment.`, ""},
-		"not running":          {"stopped", "status", `The runner for pipeline "stopped" is not running. An administrator can see what it needs in Settings > Plugins.`, ""},
+		"starting":             {"starting", "status", `The tools of pipeline "starting" are still starting. Try again in a moment.`, ""},
+		"not running":          {"stopped", "status", `The tools of pipeline "stopped" are not running. An administrator can see what they need in Settings > Plugins.`, ""},
 		"an empty list": {"list", "status", `"status" reads nothing yet for pipeline "list", since "Jira projects tools may use" is empty. An administrator can add to it in the pipeline's settings.`,
 			`"status" reads nothing yet for pipeline "list". An administrator can add what it may read in the pipeline's settings.`},
 		"an empty list and a switch": {"both", "status", `"status" reads nothing yet for pipeline "both", since "Groups tools may use" is empty and "Read tickets" is off. An administrator can change both in the pipeline's settings.`,
@@ -756,7 +768,7 @@ func TestWhyAReadIsNotPossibleIsSaidTheSameOnEveryRoad(t *testing.T) {
 func TestWhyAConnectionGivesNoTokenIsSaidTheSameOnEveryRoad(t *testing.T) {
 	r := newChatRig(t)
 	r.narrowKey()
-	for _, name := range []string{"again", "gone", "private", "busy"} {
+	for _, name := range []string{"again", "gone", "private", "busy", "down"} {
 		r.exec(`INSERT INTO ingestion_schedules (name, plugin_id, cron_expression) VALUES ($1, 'kubernetes', '')`, name)
 		r.exec(`INSERT INTO pipeline_tools (schedule_id, tools) SELECT id, '{status}' FROM ingestion_schedules WHERE name = $1`, name)
 	}
@@ -764,13 +776,15 @@ func TestWhyAConnectionGivesNoTokenIsSaidTheSameOnEveryRoad(t *testing.T) {
 		"again":   {connection: &githubconnect.Error{Reason: githubconnect.ReasonConnectAgain}},
 		"gone":    {connection: &githubconnect.Error{Reason: githubconnect.ReasonPersonLost, Person: "ana-on-github"}},
 		"private": {connection: &githubconnect.Error{Reason: githubconnect.ReasonNotChosen}},
-		"busy":    {connection: &githubconnect.Error{Reason: githubconnect.ReasonLimited, Message: "GitHub takes no more requests for a while; try again later"}},
+		"busy":    {connection: &githubconnect.Error{Reason: githubconnect.ReasonLimited, RetryAfter: time.Minute}},
+		"down":    {connection: &githubconnect.Error{Reason: githubconnect.ReasonNoAnswer}},
 	}
 	for name, tc := range map[string]struct{ pipeline, tool, says string }{
 		"a connection to make again":     {"again", "status", `Tools cannot use the GitHub connection of pipeline "again" as it is. An administrator can connect it to GitHub again in its settings.`},
 		"whoever connected left":         {"gone", "status", `Whoever connected pipeline "gone" to GitHub can no longer read "a". An administrator can connect it to GitHub again in its settings.`},
 		"a repository that isn't chosen": {"private", "status", `There is no repository "a" that tools may read for pipeline "private". Check its name, or ask whoever connected GitHub to add it.`},
-		"GitHub's limit":                 {"busy", "status", `Nothing was read from pipeline "busy": GitHub takes no more requests for a while; try again later.`},
+		"GitHub's limit":                 {"busy", "status", `GitHub takes no more requests for pipeline "busy" for now. Try again in a minute.`},
+		"GitHub is down":                 {"down", "status", `GitHub did not answer for pipeline "down". Try again in a moment.`},
 	} {
 		args := `{"pipeline":"` + tc.pipeline + `","tool":"` + tc.tool + `"}`
 		person, key := r.over("alice", "run_action", args), r.over("agents", "run_action", args)
@@ -780,6 +794,35 @@ func TestWhyAConnectionGivesNoTokenIsSaidTheSameOnEveryRoad(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, r.inChat("run_action", args), strings.Trim(string(inJSON), `"`), name)
 		assert.NotContains(t, person+key, "ana-on-github", name)
+	}
+}
+
+// The first question after a start is answered on every road, and is not one to ask again.
+func TestAReadWaitsForToolsThatAreStarting(t *testing.T) {
+	r := newChatRig(t)
+	r.narrowKey()
+	r.state = map[string]standing{"prod": {starting: true}}
+	const read = `{"pipeline":"prod","tool":"status"}`
+	for _, who := range []string{"alice", "agents"} {
+		r.runner.wakes = map[string]int{"prod": 2}
+		assert.Contains(t, r.over(who, "run_action", read), "healthy", who)
+	}
+	r.runner.wakes = map[string]int{"prod": 2}
+	r.model.Replies = append(r.model.Replies, &llm.Reply{Calls: []llm.ToolCall{{ID: "c", Name: "run_action", Input: json.RawMessage(read)}}, Stop: llm.StopToolUse}, says("ok"))
+	w := r.as["alice"](http.MethodPost, "/api/v1/assistant/messages", `{"text":"how is it?"}`)
+	assert.Contains(t, r.heard(), "healthy")
+	assert.Equal(t, 1, strings.Count(w.Body.String(), "event: starting\ndata: {\"name\":\"Kubernetes\"}"), w.Body.String())
+}
+
+// What a read had to do without is one line of the answer, on every road.
+func TestWhatAReadLeavesOutIsSaidWithTheAnswer(t *testing.T) {
+	r := newChatRig(t)
+	r.narrowKey()
+	r.state = map[string]standing{"prod": {less: &githubconnect.Error{Reason: githubconnect.ReasonAppLacks, Missing: []string{"checks", "statuses"}}}}
+	const read, says = `{"pipeline":"prod","tool":"status"}`, `This leaves out checks and commit statuses, which the GitHub App of pipeline`
+	for name, got := range map[string]string{"a person": r.over("alice", "run_action", read), "a key": r.over("agents", "run_action", read), "chat": r.inChat("run_action", read)} {
+		assert.Contains(t, got, "healthy", name)
+		assert.Contains(t, got, says, name)
 	}
 }
 
