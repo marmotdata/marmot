@@ -40,6 +40,7 @@ func TestEveryRuleIsTrueWhateverChanges(t *testing.T) {
 			}
 			add(60 + r.IntN(200))
 			c.refresh()
+			c.age()
 			for range 25 {
 				touched := map[string]bool{}
 				before := c.lies()

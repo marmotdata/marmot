@@ -79,6 +79,12 @@ func (c *catalog) refresh() {
 	c.sound()
 }
 
+// age has the first day of the land be over.
+func (c *catalog) age() {
+	c.t.Helper()
+	c.exec(`UPDATE land_places SET first_at = now() - interval '2 days' WHERE parent_id IS NULL`)
+}
+
 // sound checks that every count is right and that everything a source lists is accounted for.
 func (c *catalog) sound() {
 	c.t.Helper()

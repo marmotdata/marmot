@@ -91,7 +91,11 @@ type place struct {
 	// inside are the containers that have places further in.
 	inside map[string]bool
 	// fold keeps a container whole that isn't large and in which no other is clear. It is off only where the land would have too few places with it.
-	fold    bool
+	fold bool
+	// opened are the containers that held more than half of everything, so that those in them lie beside them, and worded those whose things lie by the words of their names where they can.
+	opened, worded map[string]bool
+	// sources are those of all things.
+	sources []string
 	touched bool
 	added   bool
 }
@@ -185,7 +189,11 @@ func (p *place) below(t *item) []string {
 		chain = chain[at+1:]
 	}
 	if p.split != nil {
-		chain = chain[:min(len(chain), *p.split+1)]
+		deep := min(len(chain), *p.split+1)
+		for deep > 0 && deep < len(chain) && p.opened[chain[deep-1]] {
+			deep++
+		}
+		chain = chain[:deep]
 	}
 	return chain
 }
@@ -230,7 +238,7 @@ func (l *ladder) seatOf(t *item) *seat {
 	return &t.seat
 }
 
-// aims are the containers a thing may lie in, the nearest first, and whether it goes by its words instead.
+// aims are the containers a thing may lie in, the nearest first, and whether it goes by its words instead, or before when there are both.
 func (p *place) aims(t *item, held holdings) (keys []string, byWord bool) {
 	chain := p.below(t)
 	if len(chain) == 0 {
@@ -244,14 +252,14 @@ func (p *place) aims(t *item, held holdings) (keys []string, byWord bool) {
 			keys = append(keys, key)
 			break
 		}
-		if !p.inside[key] && (p.container(key) != nil || p.fold && held.all[key] <= large && held.fullest[key] < clear) {
+		if !p.opened[key] && !p.inside[key] && (p.container(key) != nil || p.fold && held.all[key] <= large && held.fullest[key] < clear) {
 			keys = append(keys, key)
 			break
 		}
 		keys = append(keys, key)
 	}
 	slices.Reverse(keys)
-	return keys, false
+	return keys, p.worded[keys[0]]
 }
 
 // holdings are how many things each container holds, and how many the fullest of the containers in it does.
@@ -288,7 +296,7 @@ func (l *ladder) divide(p *place, things []*item) {
 	groups := func() map[string]int {
 		held, sizes := p.held(things), map[string]int{}
 		for _, t := range things {
-			if keys, _ := p.aims(t, held); len(keys) > 0 {
+			if keys, words := p.aims(t, held); len(keys) > 0 && !words {
 				sizes[keys[0]] += t.count()
 			}
 		}
@@ -305,6 +313,9 @@ func (l *ladder) divide(p *place, things []*item) {
 					sum, largest = sum+n, max(largest, n)
 				}
 				if len(sizes) >= enough && sum*2 >= all && (!even || largest*2 <= all) {
+					if p.rung == rungLand {
+						l.open(p, things, groups)
+					}
 					return
 				}
 			}
@@ -330,6 +341,74 @@ func (l *ladder) divide(p *place, things []*item) {
 	}
 }
 
+// open has what is in a container that holds more than half of everything lie beside it, again until none does or it can't be told apart. What is left keeps its name.
+func (l *ladder) open(p *place, things []*item, groups func() map[string]int) {
+	p.opened, p.worded = map[string]bool{}, map[string]bool{}
+	// renamed are those opened for one container that holds as good as all, which is worth it only when that one is opened too
+	var renamed []string
+	for {
+		sizes, key := groups(), ""
+		for k, n := range sizes {
+			if n*2 > l.all {
+				key = k
+			}
+		}
+		if key == "" {
+			return
+		}
+		if !p.opened[key] {
+			p.opened[key] = true
+			if after := groups(); after[key] < sizes[key] {
+				fresh, biggest := 0, 0
+				for k, n := range after {
+					if _, ok := sizes[k]; !ok {
+						fresh, biggest = fresh+1, max(biggest, n)
+					}
+				}
+				switch {
+				case fresh == 1 && biggest*2 > l.all:
+					renamed = append(renamed, key)
+				case fresh > 0:
+					renamed = nil
+				}
+				if fresh > 0 {
+					continue
+				}
+			}
+			delete(p.opened, key)
+		}
+		held, stems, words := p.held(things), map[string]int{}, 0
+		for _, t := range things {
+			if keys, byWord := p.aims(t, held); !byWord && len(keys) > 0 && keys[0] == key {
+				stems[t.firstWord()] += t.count()
+			}
+		}
+		for stem, n := range stems {
+			if stem != "" && n >= born {
+				words++
+			}
+		}
+		if words >= enough {
+			p.worded[key] = true
+			return
+		}
+		for _, k := range renamed {
+			delete(p.opened, k)
+		}
+		return
+	}
+}
+
+// overfull says whether a container holds more than half of everything.
+func (p *place) overfull() bool {
+	for _, k := range p.kids {
+		if k.state == live && k.rung == rungContainer && k.things*2 > p.things {
+			return true
+		}
+	}
+	return false
+}
+
 // put gives things that lie nowhere in p a place there, and says of those that find none what they wait for.
 func (l *ladder) put(ctx context.Context, p *place, things []*item) error {
 	var left []*item
@@ -344,18 +423,31 @@ func (l *ladder) put(ctx context.Context, p *place, things []*item) error {
 		}
 	}
 	held := p.held(left)
-	aims, byWord := make(map[*item][]string, len(left)), []*item(nil)
-	var inContainers []*item
+	aims := make(map[*item][]string, len(left))
+	var inContainers, byWord, after []*item
 	for _, t := range left {
 		keys, words := p.aims(t, held)
-		switch {
-		case !words:
-			aims[t] = keys
+		aims[t] = keys
+		if !words {
 			inContainers = append(inContainers, t)
-		default:
-			byWord = append(byWord, t)
+			continue
+		}
+		byWord = append(byWord, t)
+		if len(keys) > 0 {
+			after = append(after, t)
 		}
 	}
+	if err := l.byContainers(ctx, p, inContainers, aims); err != nil {
+		return err
+	}
+	if err := l.byWords(ctx, p, byWord); err != nil {
+		return err
+	}
+	return l.byContainers(ctx, p, slices.DeleteFunc(after, func(t *item) bool { return l.seatOf(t).in != nil || t.count() == 0 }), aims)
+}
+
+// byContainers places things in the nearest container that enough of them lie in.
+func (l *ladder) byContainers(ctx context.Context, p *place, inContainers []*item, aims map[*item][]string) error {
 	for step := 0; len(inContainers) > 0; step++ {
 		groups := map[string][]*item{}
 		for _, t := range inContainers {
@@ -393,7 +485,7 @@ func (l *ladder) put(ctx context.Context, p *place, things []*item) error {
 			}
 		}
 	}
-	return l.byWords(ctx, p, byWord)
+	return nil
 }
 
 // byWords places things by the first word of their names. The words that most begin with come first, as many as are shown, and those that begin with another lie with the most particular thing they name there, before any more words make places.

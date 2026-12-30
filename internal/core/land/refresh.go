@@ -55,14 +55,14 @@ type pass struct {
 	// inHand are the things placed anew, and lost the ids of those that lie nowhere any more.
 	inHand []*item
 	lost   []string
+	// young says that the land is in its first day, cameSince that a source came after it was laid out and cameLately that one did in the last day, as a run may take hours.
+	young, cameSince, cameLately bool
 	// dead are the ids of the places that fell apart.
 	dead []string
 }
 
 func (p *pass) run(ctx context.Context) (more bool, err error) {
-	p.reader = newReader(p.tx)
-	p.ladder = &ladder{names: p.reader, chains: chains{}}
-	p.read = map[*place]bool{}
+	p.start()
 	if err := p.readLand(ctx); err != nil {
 		return false, err
 	}
@@ -105,7 +105,16 @@ func (p *pass) run(ctx context.Context) (more bool, err error) {
 	if err := p.write(ctx, nil); err != nil {
 		return false, err
 	}
+	if err := p.arrive(ctx); err != nil {
+		return false, err
+	}
 	return drained == atOnce || p.land.state == growing && p.land.things >= 2*p.land.splitWith, nil
+}
+
+func (p *pass) start() {
+	p.reader = newReader(p.tx)
+	p.ladder = &ladder{names: p.reader, chains: chains{}}
+	p.read = map[*place]bool{}
 }
 
 const placeColumns = `id::text, rung, key, name, named_by, state, things, shown, split, split_with, folds, chain`
@@ -117,8 +126,21 @@ func (p *pass) readLand(ctx context.Context) error {
 		return err
 	}
 	p.land = kids[0].place
+	var opened, worded []string
+	if err := p.tx.QueryRow(ctx, `SELECT opened, worded, sources, COALESCE(came_at, '-infinity'::timestamptz) > laid_at, COALESCE(came_at, '-infinity'::timestamptz) > now() - interval '1 day', first_at > now() - interval '1 day' FROM land_places WHERE parent_id IS NULL`).Scan(&opened, &worded, &p.land.sources, &p.cameSince, &p.cameLately, &p.young); err != nil {
+		return fmt.Errorf("reading the land: %w", err)
+	}
+	p.land.opened, p.land.worded = setOf(opened), setOf(worded)
 	p.reader.places[p.land.id] = p.land
 	return p.readKids(ctx, []*place{p.land})
+}
+
+func setOf(keys []string) map[string]bool {
+	set := map[string]bool{}
+	for _, k := range keys {
+		set[k] = true
+	}
+	return set
 }
 
 type readPlace struct {
@@ -190,6 +212,31 @@ func (p *pass) rename(ctx context.Context) error {
 	return rows.Err()
 }
 
+// arrive notes the sources that came, and lays the land out again where that is due. In its first day it is whenever it has doubled, so that it doesn't show for good in which order the first sources came. Later it is when a source came and a container holds more than half of everything: one that only grew stays closed.
+func (p *pass) arrive(ctx context.Context) error {
+	known := setOf(p.land.sources)
+	for _, t := range p.inHand {
+		if source := sourceOf(t.mrn); !known[source] {
+			known[source], p.cameSince, p.cameLately = true, true, true
+		}
+	}
+	if len(known) > len(p.land.sources) {
+		if _, err := p.tx.Exec(ctx, `UPDATE land_places SET sources = $1, came_at = now() WHERE parent_id IS NULL`, slices.Sorted(maps.Keys(known))); err != nil {
+			return fmt.Errorf("saving which sources there are: %w", err)
+		}
+	}
+	doubled := p.land.things >= settled && p.land.things >= 2*p.land.splitWith
+	if !(p.young && doubled) && !(p.cameLately && (p.cameSince || doubled) && p.land.overfull()) {
+		return nil
+	}
+	again := &pass{tx: p.tx}
+	again.start()
+	if err := again.readLand(ctx); err != nil {
+		return err
+	}
+	return again.anew(ctx)
+}
+
 // anew works out the whole land. Places that come out as they were keep their ids.
 func (p *pass) anew(ctx context.Context) error {
 	if _, err := p.tx.Exec(ctx, `DELETE FROM land_changed`); err != nil {
@@ -205,6 +252,7 @@ func (p *pass) anew(ctx context.Context) error {
 	for _, k := range p.land.kids {
 		k.end(open)
 	}
+	p.land.opened, p.land.worded = nil, nil
 	p.land.inside, p.land.tools = nil, map[string][]*place{}
 	g, err := gather(ctx, p.tx, p.reader, p.ladder.chains)
 	if err != nil {
@@ -218,7 +266,17 @@ func (p *pass) anew(ctx context.Context) error {
 	if p.land.things >= settled && len(p.land.living()) >= enough {
 		p.land.state = live
 	}
-	return p.write(ctx, g)
+	if err := p.write(ctx, g); err != nil {
+		return err
+	}
+	sources := map[string]bool{}
+	for _, k := range g.kins {
+		sources[sourceOf(k.mrn)] = true
+	}
+	if _, err := p.tx.Exec(ctx, `UPDATE land_places SET opened = $1, worded = $2, sources = $3, laid_at = now() WHERE parent_id IS NULL`, slices.Sorted(maps.Keys(p.land.opened)), slices.Sorted(maps.Keys(p.land.worded)), slices.Sorted(maps.Keys(sources))); err != nil {
+		return fmt.Errorf("saving how the land is laid out: %w", err)
+	}
+	return nil
 }
 
 // end has a place and all in it fall apart.

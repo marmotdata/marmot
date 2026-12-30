@@ -22,6 +22,14 @@ CREATE TABLE IF NOT EXISTS land_places (
     folds      BOOLEAN NOT NULL DEFAULT TRUE,
     -- The containers down to this one, when it is one.
     chain      TEXT[],
+    -- Of the land alone. The containers that held more than half of everything, so that the containers in them, or the words that names in them begin with, lie beside them and not inside.
+    opened     TEXT[],
+    worded     TEXT[],
+    -- Of the land alone. The sources there are, when the last new one came and when the whole land was laid out, last and first.
+    sources    TEXT[],
+    came_at    TIMESTAMPTZ,
+    laid_at    TIMESTAMPTZ,
+    first_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     made_on    DATE NOT NULL DEFAULT CURRENT_DATE,
     changed_on DATE NOT NULL DEFAULT CURRENT_DATE
 );
