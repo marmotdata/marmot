@@ -73,13 +73,13 @@ func TestTheTruthFollowsFromTheFiles(t *testing.T) {
 	several := map[string]bool{}
 	for _, b := range w.boards {
 		for _, p := range b.panels {
-			if p.store != nil && strings.Contains(p.asks.text, `cluster="`) {
+			if p.store != nil && fixed.MatchString(p.asks.text) {
 				several[p.store.uid] = true
 			}
 		}
 	}
 	for _, r := range w.rules {
-		if strings.Contains(r.asks.text, `cluster="`) {
+		if fixed.MatchString(r.asks.text) {
 			several[r.store.uid] = true
 		}
 	}
@@ -87,10 +87,10 @@ func TestTheTruthFollowsFromTheFiles(t *testing.T) {
 		if !inHome[a.UID] {
 			return
 		}
-		// Where any query on a store names a cluster it holds several, and one that names none is about no one of them
+		// Where any query on a store names a cluster outright it holds several, and one that names none is about no one of them
 		if several[a.UID] {
 			a.Expr = selector.ReplaceAllStringFunc(a.Expr, func(s string) string {
-				if strings.Contains(s, `cluster="`) {
+				if fixed.MatchString(s) {
 					return s
 				}
 				return ""
@@ -227,6 +227,7 @@ func split(t *testing.T, address string) (string, int) {
 
 var (
 	selector = regexp.MustCompile(`\{[^{}]*\}`)
+	fixed    = regexp.MustCompile(`\bcluster="[^"$]+"`)
 	matcher  = regexp.MustCompile(`(\w+)(=~|!=|!~|=)"([^"]*)"`)
 )
 
@@ -243,6 +244,9 @@ func selected(expr string, home, lab []read) []Thing {
 		// What the exporter called namespace was renamed when it was read
 		if ns := exact["exported_namespace"]; ns != "" {
 			exact["namespace"] = ns
+		}
+		if strings.HasPrefix(exact["cluster"], "$") {
+			continue
 		}
 		cluster, objects := "home", home
 		if exact["cluster"] == "lab" {

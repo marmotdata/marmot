@@ -5,9 +5,9 @@ Asks what Marmot knows across systems, and whether it's true. A made company has
 | In it | How many |
 |---|---|
 | Clusters | `home` with Flux, and `lab`, which repeats names and addresses of `home`. They're control planes of k3s without a node, so no pod runs |
-| Things to link | 22 data sources, 18 dashboards, 28 alert rules and 6 routes |
-| True links between systems | 55, of five kinds |
-| Traps | 33 in the company, and nine more that are set once the links are judged |
+| Things to link | 22 data sources, 19 dashboards, 28 alert rules and 6 routes |
+| True links between systems | 56, of five kinds |
+| Traps | 35 in the company, and nine more that are set once the links are judged |
 
 `world/` makes the company and writes its truth in the same calls, and never reads Marmot. `world_test.go` works the truth out a second time from the files alone. `truth.json` names each link with its evidence and each trap with its reason.
 
@@ -66,7 +66,7 @@ Of the first ten questions the same model passed 2 through Ask Marmot, up from n
 
 The same day, with dashboards and alert rules linked to what their queries name, all 14 dashboard links and all 13 rule links were there and no wrong one between systems. The two wrong links inside a cluster are those of the baseline. Routes and the dashboard an alert rule is shown on aren't built. The questions weren't asked again.
 
-The company got a data source that holds both clusters after that, with two traps and one more true link. A query there is only about a cluster it names. The rule about the lab's games moved to it from Metrics, since a cluster named there would have made Metrics such a store too. All 15 dashboard links and 13 rule links were there, and again no wrong one between systems.
+The company got a data source that holds both clusters after that, where a query is only about a cluster it names. The rule about the lab's games moved to it from Metrics, since a cluster named outright there would have made Metrics such a store too. It also got a dashboard like those that come with Prometheus, whose cluster is a variable. That variable leaves its own query without a link and takes none from the others on Metrics. All 16 dashboard links and 13 rule links were there, and again no wrong one between systems.
 
 ## What it doesn't show
 
