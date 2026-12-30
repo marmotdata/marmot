@@ -30,6 +30,10 @@ func TestSuggestLocation(t *testing.T) {
 		// A hosted model served through a local address
 		{"http://localhost:11434/v1", "gpt-oss:120b-cloud", LocationExternal},
 		{"http://nas.local/v1", "Qwen-Cloud", LocationExternal},
+		{"http://localhost:4000/v1", "claude-haiku-4-5", LocationExternal},
+		{"http://localhost:4000/v1", "azure/gpt-5-mini", LocationExternal},
+		{"http://localhost:4000/v1", "models/gemini-3-flash", LocationExternal},
+		{"http://localhost:4000/v1", "openai/gpt-oss-20b", LocationLocal},
 
 		{"", "claude-haiku-4-5", LocationExternal},
 		{"https://api.openai.com/v1", "gpt-5", LocationExternal},
@@ -45,6 +49,9 @@ func TestSuggestLocation(t *testing.T) {
 		// 8.8.8.8 written as one number
 		{"http://134744072/v1", "qwen3", LocationExternal},
 		{"http://0x08080808/v1", "qwen3", LocationExternal},
+		// Stops of other scripts, which a resolver reads as full stops
+		{"http://models\u3002example\u3002com/v1", "qwen3", LocationExternal},
+		{"http://models%EF%BC%8Eexample%EF%BC%8Ecom/v1", "qwen3", LocationExternal},
 		{"not a url", "qwen3", LocationExternal},
 		{"http://%zz/v1", "qwen3", LocationExternal},
 	} {

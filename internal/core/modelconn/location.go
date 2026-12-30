@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // Location is where a connection's model runs, as someone declared it. The empty value means nobody has, and counts as external.
@@ -138,6 +139,10 @@ func localHost(host string) LocationReason {
 		case ip.IsPrivate(), ip.IsLinkLocalUnicast(), cgnat.Contains(ip):
 			return ReasonPrivateRange
 		}
+		return ""
+	}
+	// A resolver may read more in these, such as a full stop of another script
+	if strings.ContainsFunc(host, func(r rune) bool { return r > unicode.MaxASCII }) {
 		return ""
 	}
 	switch {
