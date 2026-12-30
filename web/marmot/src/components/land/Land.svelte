@@ -155,8 +155,13 @@
 	});
 
 	let stands = false;
+	let beginning: string | null = null;
 	async function begin(to: string) {
+		// Mounting and the first look at the address both ask. A second start of the same level would put out what an answer lit
+		if (beginning === to) return;
+		beginning = to;
 		if (await scene?.start(to)) stands = true;
+		if (beginning === to) beginning = null;
 	}
 
 	async function go(to: string) {
