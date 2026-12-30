@@ -114,3 +114,70 @@ func TestACommunityPluginCannotMarkItsTexts(t *testing.T) {
 	require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT count(*) FROM documentation WHERE open_as_of IS NOT NULL`).Scan(&marked))
 	assert.Zero(t, marked)
 }
+
+// A page that only some may see by now is no longer found. When Marmot keeps it, as the run may just not have been able to read it, its text closes until a run finds it again.
+func TestATextThatARunKeptWithoutFindingItIsClosed(t *testing.T) {
+	const space, handbook = "mrn://asset/space/confluence/fin", "mrn://asset/space/confluence/hr"
+	pages := []string{"mrn://asset/page/confluence/7", "mrn://asset/page/confluence/8"}
+	for name, notRead := range map[string][]NotReadInput{
+		"none of its kind":        nil,
+		"a part it was kept from": {{Under: space, Reason: "The space answered 403."}},
+	} {
+		e := newDocsTestEnv(t)
+		send := func(found bool, notRead ...NotReadInput) {
+			run, err := e.service.StartRunAs(t.Context(), "wiki", "atlassian", "tester", "schedule:1", plugin.RawPluginConfig{})
+			require.NoError(t, err)
+			var assets []CreateAssetInput
+			for _, m := range []string{space, handbook} {
+				assets = append(assets, CreateAssetInput{Name: m, MRN: &m, Type: "Space", Providers: []string{"Confluence"}})
+			}
+			var links []LineageInput
+			var docs []DocumentationInput
+			var marks []StatisticInput
+			for _, m := range pages {
+				if found {
+					assets = append(assets, CreateAssetInput{Name: m, MRN: &m, Type: "Page", Providers: []string{"Confluence"}})
+					links = append(links, LineageInput{Source: space, Target: m, Type: "CONTAINS"})
+					docs = append(docs, DocumentationInput{AssetMRN: m, Type: "confluence", Content: "Within 30 days."})
+					marks = append(marks, StatisticInput{AssetMRN: m, MetricName: assetdocs.OpenStatistic, Value: 1})
+				}
+			}
+			_, err = e.service.ProcessEntities(ReadInFull(t.Context()), run.RunID, assets, links, docs, marks, nil, "wiki", "atlassian", notRead...)
+			require.NoError(t, err)
+			require.NoError(t, e.service.CompleteRun(t.Context(), run.RunID, plugin.StatusCompleted, &plugin.RunSummary{}, ""))
+		}
+		for _, step := range []struct {
+			found, open bool
+		}{{true, true}, {false, false}, {false, false}, {true, true}} {
+			if step.found {
+				send(true)
+			} else {
+				send(false, notRead...)
+			}
+			for _, m := range pages {
+				got := e.stored(t, m)
+				require.Len(t, got, 1, "%s: the text is kept", name)
+				d := got["run:wiki/atlassian|confluence"]
+				assert.Equal(t, step.open, d.Open(), "%s: %+v", name, step)
+				var searched bool
+				require.NoError(t, e.pool.QueryRow(t.Context(), `SELECT `+assetdocs.OpenSQL("w")+` FROM document_words w JOIN assets a ON a.id = w.of_id WHERE a.mrn = $1`, m).Scan(&searched))
+				assert.Equal(t, step.open, searched, "%s: %+v", name, step)
+			}
+		}
+	}
+}
+
+// Two people run the same pipeline, and the one who can no longer tell who may see the page sends it as it was.
+func TestARunThatCannotTellClosesATextWhateverItSays(t *testing.T) {
+	e := newDocsTestEnv(t)
+	const source = "run:wiki/atlassian|confluence"
+	s := e.service.(*service)
+	require.NoError(t, s.storeDocumentation(t.Context(), ordersMRN, source, "as one laptop writes it", StatusCreated, true))
+	require.NoError(t, s.storeDocumentation(t.Context(), ordersMRN, source, "as the other does", StatusUnchanged, false))
+	d := e.stored(t, ordersMRN)[source]
+	assert.Equal(t, "as one laptop writes it", d.Content)
+	assert.False(t, d.Open())
+	require.NoError(t, s.storeDocumentation(t.Context(), ordersMRN, source, "as the other does", StatusUnchanged, true))
+	d = e.stored(t, ordersMRN)[source]
+	assert.False(t, d.Open(), "a mark opens only the text it came with")
+}

@@ -242,6 +242,7 @@ type GlossarySyncer interface {
 type DocumentationStore interface {
 	Upsert(ctx context.Context, mrn, source, content string, open bool) error
 	Confirm(ctx context.Context, mrn, source, content string, open bool) error
+	Close(ctx context.Context, mrn, source string) error
 	Delete(ctx context.Context, mrn, source string) (bool, error)
 }
 

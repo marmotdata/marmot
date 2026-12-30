@@ -21,6 +21,7 @@ type Repository interface {
 	CreateGlobalDocumentation(ctx context.Context, doc GlobalDocumentation) error
 	GetGlobalDocumentation(ctx context.Context, source string) (string, error)
 	ConfirmDocumentation(ctx context.Context, mrn, source, content string, open bool) error
+	CloseDocumentation(ctx context.Context, mrn, source string) error
 	DeleteDocumentation(ctx context.Context, mrn, source string) (bool, error)
 }
 
@@ -97,17 +98,25 @@ func (r *PostgresRepository) CreateDocumentation(ctx context.Context, doc Docume
 	return nil
 }
 
-// ConfirmDocumentation stores a document when the asset has none from that source yet. One that is there is opened or closed only if it says the same, as another owner's run may have written it, and a mark vouches for nothing but the text it came with.
+// ConfirmDocumentation stores a document when the asset has none from that source yet. One that is there is opened only if it says the same, as another owner's run may have written it, and a mark vouches for nothing but the text it came with. It is closed whatever it says, since both are the same page.
 func (r *PostgresRepository) ConfirmDocumentation(ctx context.Context, mrn, source, content string, open bool) error {
 	_, err := r.db.Exec(ctx, `
         INSERT INTO documentation (mrn, content, source, created_at, updated_at, open_as_of)
         VALUES ($1, $2, $3, $4, $4, CASE WHEN $5 THEN $4::timestamptz END)
         ON CONFLICT (mrn, source) DO UPDATE SET open_as_of = CASE WHEN $5 THEN documentation.updated_at END
-        WHERE documentation.content = EXCLUDED.content
+        WHERE (documentation.content = EXCLUDED.content OR NOT $5)
           AND COALESCE(documentation.open_as_of = documentation.updated_at, false) <> $5`,
 		mrn, content, source, time.Now(), open && mayMark(source))
 	if err != nil {
 		return fmt.Errorf("confirming documentation: %w", err)
+	}
+	return nil
+}
+
+// CloseDocumentation takes back that everybody may see a document.
+func (r *PostgresRepository) CloseDocumentation(ctx context.Context, mrn, source string) error {
+	if _, err := r.db.Exec(ctx, `UPDATE documentation SET open_as_of = NULL WHERE mrn = marmot_canonical_asset_mrn($1) AND source = $2 AND open_as_of IS NOT NULL`, mrn, source); err != nil {
+		return fmt.Errorf("closing documentation: %w", err)
 	}
 	return nil
 }

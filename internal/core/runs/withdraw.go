@@ -25,6 +25,9 @@ func (s *service) removeWithdrawn(ctx context.Context, run *plugin.Run, baseline
 		}
 		if kept.keeps(cp, key) {
 			s.keepInBaseline(ctx, run, cp, key)
+			if cp.EntityType == "documentation" {
+				s.closeKeptDocumentation(ctx, run, key)
+			}
 			continue
 		}
 		if !remove {
