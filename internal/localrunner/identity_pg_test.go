@@ -340,9 +340,10 @@ func TestMintedTokensAreKnownWhileTheyWork(t *testing.T) {
 	m.now = func() time.Time { return now }
 	m.add("eyJ.one.x")
 	now = now.Add(4 * time.Minute)
-	m.add("eyJ.two.x")
-	assert.Equal(t, "a [redacted] b [redacted]", m.clean("a eyJ.one.x b eyJ.two.x"))
+	m.add("eyJ.two.c2lnbmF0dXJl")
+	assert.Equal(t, "a [redacted] b [redacted]", m.clean("a eyJ.one.x b eyJ.two.c2lnbmF0dXJl"))
+	assert.Equal(t, "Bearer [redacted]...", m.clean("Bearer eyJ.two.c2lnbmF0dX..."), "the end of a long line is cut off")
 	now = now.Add(2 * time.Minute)
-	assert.Equal(t, "eyJ.one.x [redacted]", m.clean("eyJ.one.x eyJ.two.x"), "one that no longer works is not kept")
+	assert.Equal(t, "eyJ.one.x [redacted]", m.clean("eyJ.one.x eyJ.two.c2lnbmF0dXJl"), "one that no longer works is not kept")
 	assert.Len(t, m.tokens, 1)
 }

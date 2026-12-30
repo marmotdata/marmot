@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -74,7 +75,8 @@ type mintedTokens struct {
 }
 
 type mintedToken struct {
-	token   string
+	// pattern finds the token by all but its signature, so also one whose end was cut off with the end of a long line.
+	pattern *regexp.Regexp
 	expires time.Time
 }
 
@@ -91,7 +93,12 @@ func (m *mintedTokens) current() time.Time {
 func (m *mintedTokens) add(token string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.tokens = append(m.tokens, mintedToken{token, m.current().Add(workloadidentity.TokenTTL)})
+	expires := m.current().Add(workloadidentity.TokenTTL)
+	signed := token[:strings.LastIndex(token, ".")+1]
+	if signed == "" {
+		signed = token
+	}
+	m.tokens = append(m.tokens, mintedToken{regexp.MustCompile(regexp.QuoteMeta(signed) + `[\w-]*`), expires})
 }
 
 func (m *mintedTokens) clean(s string) string {
@@ -99,7 +106,7 @@ func (m *mintedTokens) clean(s string) string {
 	defer m.mu.Unlock()
 	m.current()
 	for _, t := range m.tokens {
-		s = strings.ReplaceAll(s, t.token, plugin.RedactedText)
+		s = t.pattern.ReplaceAllLiteralString(s, plugin.RedactedText)
 	}
 	return s
 }
