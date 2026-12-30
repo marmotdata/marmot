@@ -161,6 +161,7 @@ func TestAKindThatIsMissingWholeIsKept(t *testing.T) {
 		"boards closed with their cards":    {closing(boardsWithout("board", "card"), "board plan", "board ship"), []string{"board plan", "board ship", "card c1", "card c2", "card c3"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			p := newBoardPipeline(t, true, map[string]any{"token": "t"})
 			require.Empty(t, p.run(t, boardsWithout()))
 			require.Empty(t, p.gone(t))
@@ -206,6 +207,7 @@ func TestAKindThatIsMissingWholeIsKeptForAPluginThatDoesNotNameWhatItCouldNotRea
 
 func TestAPersonSaysThatAKindIsReallyGone(t *testing.T) {
 	t.Run("by deleting the assets", func(t *testing.T) {
+		t.Parallel()
 		p := newBoardPipeline(t, true, map[string]any{"token": "t"})
 		p.run(t, boardsWithout())
 		p.run(t, boardsWithout("person", "card"))
@@ -216,6 +218,7 @@ func TestAPersonSaysThatAKindIsReallyGone(t *testing.T) {
 		assert.NotContains(t, warnings[0], "person")
 	})
 	t.Run("by deleting what held them", func(t *testing.T) {
+		t.Parallel()
 		p := newBoardPipeline(t, true, map[string]any{"token": "t"})
 		p.run(t, boardsWithout())
 		p.run(t, boardsWithout("card"))
@@ -241,6 +244,7 @@ func TestAChangedSettingRemovesAKind(t *testing.T) {
 		"a filter for the cards": {map[string]any{}, map[string]any{"filter": map[string]any{"exclude": []any{"^c[0-9]$"}}}, []string{"card c1", "card c2", "card c3"}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			with := func(settings map[string]any) map[string]any {
 				config := map[string]any{"token": "t"}
 				for k, v := range settings {
@@ -257,6 +261,7 @@ func TestAChangedSettingRemovesAKind(t *testing.T) {
 		})
 	}
 	t.Run("after it was kept", func(t *testing.T) {
+		t.Parallel()
 		p := newBoardPipeline(t, true, map[string]any{"token": "t"})
 		p.run(t, boardsWithout())
 		p.run(t, boardsWithout("card"))
