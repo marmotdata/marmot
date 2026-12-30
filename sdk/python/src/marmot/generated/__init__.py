@@ -97,6 +97,7 @@ __all__ = [
     "AssetContribution",
     "AssetContributionFields",
     "AssetCount",
+    "AssetDocumentation",
     "AssetExternalLink",
     "AssetHeldBy",
     "AssetIdentityResponse",
@@ -843,6 +844,7 @@ if _typing.TYPE_CHECKING:
         AssetContributionFields as AssetContributionFields,
     )
     from marmot.generated.models.asset_count import AssetCount as AssetCount
+    from marmot.generated.models.asset_documentation import AssetDocumentation as AssetDocumentation
     from marmot.generated.models.asset_external_link import AssetExternalLink as AssetExternalLink
     from marmot.generated.models.asset_held_by import AssetHeldBy as AssetHeldBy
     from marmot.generated.models.asset_identity_response import (
@@ -2166,6 +2168,7 @@ else:
         "AssetContribution": ".models.asset_contribution",
         "AssetContributionFields": ".models.asset_contribution_fields",
         "AssetCount": ".models.asset_count",
+        "AssetDocumentation": ".models.asset_documentation",
         "AssetExternalLink": ".models.asset_external_link",
         "AssetHeldBy": ".models.asset_held_by",
         "AssetIdentityResponse": ".models.asset_identity_response",

@@ -26,6 +26,7 @@ from marmot.generated.api_response import ApiResponse
 from marmot.generated.models.add_asset_owner_request import AddAssetOwnerRequest
 from marmot.generated.models.add_terms_request import AddTermsRequest
 from marmot.generated.models.asset import Asset
+from marmot.generated.models.asset_documentation import AssetDocumentation
 from marmot.generated.models.asset_identity_response import AssetIdentityResponse
 from marmot.generated.models.asset_owner_message_response import AssetOwnerMessageResponse
 from marmot.generated.models.asset_owners_response import AssetOwnersResponse
@@ -3505,7 +3506,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> list[Documentation]:
+    ) -> list[AssetDocumentation]:
         """Get plugin-sourced asset documentation (query)
 
         Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
@@ -3543,7 +3544,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "List[Documentation]",
+            "200": "List[AssetDocumentation]",
             "400": "ErrorResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
@@ -3566,7 +3567,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[list[Documentation]]:
+    ) -> ApiResponse[list[AssetDocumentation]]:
         """Get plugin-sourced asset documentation (query)
 
         Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
@@ -3604,7 +3605,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "List[Documentation]",
+            "200": "List[AssetDocumentation]",
             "400": "ErrorResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
@@ -3665,7 +3666,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "List[Documentation]",
+            "200": "List[AssetDocumentation]",
             "400": "ErrorResponse",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
@@ -3684,7 +3685,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> list[Documentation]:
+    ) -> list[AssetDocumentation]:
         """Get plugin-sourced asset documentation (query) (synchronous)
 
         Synchronous variant of :meth:`get_assets_documentation`. It calls the asynchronous
@@ -3712,7 +3713,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[list[Documentation]]:
+    ) -> ApiResponse[list[AssetDocumentation]]:
         """Get plugin-sourced asset documentation (query) (synchronous)
 
         Synchronous variant of :meth:`get_assets_documentation_with_http_info`. It calls the
@@ -3819,7 +3820,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> list[Documentation]:
+    ) -> list[AssetDocumentation]:
         """(Deprecated) Get plugin-sourced asset documentation
 
         Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.
@@ -3862,7 +3863,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "List[Documentation]",
+            "200": "List[AssetDocumentation]",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -3884,7 +3885,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[list[Documentation]]:
+    ) -> ApiResponse[list[AssetDocumentation]]:
         """(Deprecated) Get plugin-sourced asset documentation
 
         Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.
@@ -3927,7 +3928,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "List[Documentation]",
+            "200": "List[AssetDocumentation]",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -3992,7 +3993,7 @@ class AssetsApi:
         )
 
         _response_types_map: dict[str, str | None] = {
-            "200": "List[Documentation]",
+            "200": "List[AssetDocumentation]",
             "404": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -4010,7 +4011,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> list[Documentation]:
+    ) -> list[AssetDocumentation]:
         """(Deprecated) Get plugin-sourced asset documentation (synchronous)
 
         Synchronous variant of :meth:`get_assets_documentation_mrn`. It calls the asynchronous
@@ -4038,7 +4039,7 @@ class AssetsApi:
         _content_type: StrictStr | None = None,
         _headers: dict[StrictStr, Any] | None = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[list[Documentation]]:
+    ) -> ApiResponse[list[AssetDocumentation]]:
         """(Deprecated) Get plugin-sourced asset documentation (synchronous)
 
         Synchronous variant of :meth:`get_assets_documentation_mrn_with_http_info`. It calls the

@@ -26,6 +26,7 @@ export type ApproveToolActionRequest = S["ApproveToolActionRequest"];
 export type Asset = S["Asset"];
 export type AssetContribution = S["AssetContribution"];
 export type AssetCount = S["AssetCount"];
+export type AssetDocumentation = S["AssetDocumentation"];
 export type AssetExternalLink = S["AssetExternalLink"];
 export type AssetHeldBy = S["AssetHeldBy"];
 export type AssetIdentityResponse = S["AssetIdentityResponse"];

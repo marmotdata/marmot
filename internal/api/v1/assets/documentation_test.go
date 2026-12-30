@@ -67,6 +67,13 @@ func TestDocumentationForAModelLeavesOutWhatMayBeLimited(t *testing.T) {
 	}
 	person, model := read(t.Context()), read(origin.WithAssistant(t.Context()))
 	assert.Contains(t, person, "canary")
+	var got []AssetDocumentation
+	require.NoError(t, json.Unmarshal([]byte(person), &got))
+	limited := map[string]bool{}
+	for _, d := range got {
+		limited[d.Name] = d.Limited
+	}
+	assert.Equal(t, map[string]bool{"Confluence": false, "notion": true}, limited, "the console leaves out what is limited")
 	assert.NotContains(t, model, "canary")
 	assert.Contains(t, model, "open words")
 	assert.Contains(t, model, "can't tell who may see it")

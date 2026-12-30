@@ -2448,7 +2448,7 @@
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/Documentation"
+                                "$ref": "#/definitions/AssetDocumentation"
                             }
                         }
                     },
@@ -2619,7 +2619,7 @@
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/Documentation"
+                                "$ref": "#/definitions/AssetDocumentation"
                             }
                         }
                     },
@@ -26910,6 +26910,55 @@
                 },
                 "count": {
                     "type": "integer"
+                }
+            }
+        },
+        "AssetDocumentation": {
+            "type": "object",
+            "properties": {
+                "changed_at": {
+                    "description": "ChangedAt is when it last changed at the source, where the source says so.",
+                    "type": "string"
+                },
+                "content": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "global_docs": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "limited": {
+                    "description": "Limited says that Marmot can't tell who may see the document at its source, so the console doesn't show it and no model reads it.",
+                    "type": "boolean"
+                },
+                "mrn": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is the provider that holds the document, or the name it was added under through the API.",
+                    "type": "string"
+                },
+                "read_at": {
+                    "description": "ReadAt is when a run last read it at the source.",
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "url": {
+                    "description": "URL is where the source shows it.",
+                    "type": "string"
                 }
             }
         },

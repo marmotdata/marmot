@@ -38,6 +38,21 @@ type BatchDocumentationResult struct {
 	Error         string                  `json:"error,omitempty"`
 } // @name BatchDocumentationResult
 
+// AssetDocumentation is a document of an asset with where it is from.
+type AssetDocumentation struct {
+	assetdocs.Documentation
+	// Name is the provider that holds the document, or the name it was added under through the API.
+	Name string `json:"name"`
+	// URL is where the source shows it.
+	URL string `json:"url,omitempty"`
+	// ReadAt is when a run last read it at the source.
+	ReadAt *time.Time `json:"read_at,omitempty"`
+	// ChangedAt is when it last changed at the source, where the source says so.
+	ChangedAt *time.Time `json:"changed_at,omitempty"`
+	// Limited says that Marmot can't tell who may see the document at its source, so the console doesn't show it and no model reads it.
+	Limited bool `json:"limited,omitempty"`
+} // @name AssetDocumentation
+
 // @Summary Create asset documentation
 // @Description Create or update documentation for an asset
 // @Tags assets
@@ -87,7 +102,7 @@ func (h *Handler) createAssetDocumentation(w http.ResponseWriter, r *http.Reques
 // @Param mrn path string true "Asset MRN" format(url)
 // @Security ApiKeyAuth
 // @Security BearerAuth
-// @Success 200 {array} assetdocs.Documentation
+// @Success 200 {array} AssetDocumentation
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getAssetsDocumentationMrn
@@ -108,13 +123,7 @@ func (h *Handler) getAssetDocumentation(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	var docs []assetdocs.Documentation
-	var err error
-	if origin.IsAssistant(r.Context()) {
-		docs, err = h.documentationForModel(r.Context(), mrn)
-	} else {
-		docs, err = h.assetDocsService.Get(r.Context(), mrn)
-	}
+	docs, err := h.documentationOf(r.Context(), mrn)
 	if err != nil {
 		log.Error().Err(err).Str("mrn", mrn).Msg("Failed to get documentation")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to get documentation")
@@ -129,25 +138,57 @@ func (h *Handler) getAssetDocumentation(w http.ResponseWriter, r *http.Request) 
 	common.RespondJSON(w, http.StatusOK, docs)
 }
 
-// documentationForModel is an asset's documentation as Ask Marmot may read it, which is less than what a person who looks for it sees: a document that isn't for a model says why in place of its content.
-func (h *Handler) documentationForModel(ctx context.Context, mrn string) ([]assetdocs.Documentation, error) {
-	a, err := h.assetService.GetByMRN(ctx, mrn)
-	if errors.Is(err, asset.ErrAssetNotFound) || errors.Is(err, asset.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
+// documentationOf is an asset's documentation with where each document is from. Ask Marmot hears less than a person who looks for it: a document that isn't for a model says why in place of its content.
+func (h *Handler) documentationOf(ctx context.Context, mrn string) ([]AssetDocumentation, error) {
+	stored, err := h.assetDocsService.Get(ctx, mrn)
+	if err != nil || len(stored) == 0 {
 		return nil, err
 	}
-	texts, err := sourcetext.New(h.assetDocsService, h.assetService).Of(ctx, a)
-	docs := make([]assetdocs.Documentation, 0, len(texts))
-	for _, t := range texts {
-		content := t.Content
-		if t.Withheld != "" {
-			content = t.NotShown()
+	texts := map[string]sourcetext.Text{}
+	a, err := h.assetService.GetByMRN(ctx, mrn)
+	switch {
+	case errors.Is(err, asset.ErrAssetNotFound) || errors.Is(err, asset.ErrNotFound):
+	case err != nil:
+		return nil, err
+	default:
+		found, err := sourcetext.New(documents(stored), h.assetService).Of(ctx, a)
+		if err != nil {
+			return nil, err
 		}
-		docs = append(docs, assetdocs.Documentation{MRN: *a.MRN, Source: t.Source, Content: content, CreatedAt: t.StoredAt, UpdatedAt: t.StoredAt})
+		for _, t := range found {
+			texts[t.Source] = t
+		}
 	}
-	return docs, err
+	docs := make([]AssetDocumentation, 0, len(stored))
+	for _, d := range stored {
+		t, known := texts[d.Source]
+		if origin.IsAssistant(ctx) {
+			if !known {
+				continue
+			}
+			if d.Content = t.Content; t.Withheld != "" {
+				d.Content = t.NotShown()
+			}
+		}
+		out := AssetDocumentation{Documentation: d, Name: t.Name, URL: t.URL, ReadAt: at(t.ReadAt), ChangedAt: at(t.ChangedAt), Limited: !assetdocs.Open(d.Source)}
+		if out.Name == "" {
+			out.Name = assetdocs.Name(d.Source)
+		}
+		docs = append(docs, out)
+	}
+	return docs, nil
+}
+
+// documents are stored documents that were read already.
+type documents []assetdocs.Documentation
+
+func (d documents) Get(context.Context, string) ([]assetdocs.Documentation, error) { return d, nil }
+
+func at(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
 
 // @Summary Batch create documentation
@@ -212,7 +253,7 @@ func (h *Handler) batchCreateDocumentation(w http.ResponseWriter, r *http.Reques
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Param mrn query string true "Asset MRN"
-// @Success 200 {array} assetdocs.Documentation
+// @Success 200 {array} AssetDocumentation
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
