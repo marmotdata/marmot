@@ -88,7 +88,7 @@ type GetSearchParams struct {
 
 	// Part.
 	//
-	// Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both
+	// Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too
 	Part *string
 
 	// Providers.

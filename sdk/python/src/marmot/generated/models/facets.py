@@ -16,12 +16,13 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.facet_value import FacetValue
 from marmot.generated.models.owner_facet_value import OwnerFacetValue
+from marmot.generated.models.result_type import ResultType
 
 
 class Facets(BaseModel):
@@ -34,7 +35,18 @@ class Facets(BaseModel):
     providers: list[FacetValue] | None = None
     tags: list[FacetValue] | None = None
     types: dict[str, StrictInt] | None = None
-    __properties: ClassVar[list[str]] = ["asset_types", "owners", "providers", "tags", "types"]
+    types_at_least: list[ResultType] | None = Field(
+        default=None,
+        description="TypesAtLeast are the kinds of which more may match than types says, or some may when it leaves one out.",
+    )
+    __properties: ClassVar[list[str]] = [
+        "asset_types",
+        "owners",
+        "providers",
+        "tags",
+        "types",
+        "types_at_least",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -125,5 +137,6 @@ class Facets(BaseModel):
                 if obj.get("tags") is not None
                 else None,
                 "types": obj.get("types"),
+                "types_at_least": obj.get("types_at_least"),
             }
         )

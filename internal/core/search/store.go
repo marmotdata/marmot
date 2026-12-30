@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
@@ -25,12 +27,16 @@ const (
 	// DefaultSearchTimeout prevents runaway queries from exhausting connections
 	DefaultSearchTimeout = 10 * time.Second
 
+	// alikeLimit is how long a search that has found something may go on looking for names that are only a little like its text, or counting them, and slipLimit how long one that has found nothing may, as then somebody has most likely mistyped.
+	alikeLimit = time.Second
+	slipLimit  = 5 * time.Second
+
 	// Maximum results for facet aggregations
 	maxFacetResults = 50
 )
 
 type Repository interface {
-	Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, DocumentsSearched, error)
+	Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, Searched, error)
 	GetMetadata(ctx context.Context, resultType ResultType, ids []string) (map[string]map[string]interface{}, error)
 }
 
@@ -42,6 +48,8 @@ type PostgresRepository struct {
 	passagePlaces []int
 	// textLimit is what the package's textLimit says, but in tests.
 	textLimit time.Duration
+	// alikeLimit and slipLimit are what the package's say, but in tests.
+	alikeLimit, slipLimit time.Duration
 }
 
 func NewPostgresRepository(db *pgxpool.Pool, recorder metrics.Recorder) *PostgresRepository {
@@ -52,6 +60,8 @@ func NewPostgresRepository(db *pgxpool.Pool, recorder metrics.Recorder) *Postgre
 
 		passagePlaces: passagePlaces,
 		textLimit:     textLimit,
+		alikeLimit:    alikeLimit,
+		slipLimit:     slipLimit,
 	}
 }
 
@@ -76,16 +86,26 @@ func popularJoin(sort Sort) string {
 	return " LEFT JOIN (" + assetsignal.ViewsSQL + ") pv ON type = 'asset' AND pv.asset_id = entity_id "
 }
 
-// steady makes Postgres read a table in the same way each time, for one transaction. Of a word that matches much of a catalog a search looks at the first structuredResultWindow rows only, and every page of its results must be cut from the same ones. Sorting all that match would do as well but takes a hundred milliseconds and more.
-const steady = `SELECT set_config('plan_cache_mode', 'force_custom_plan', true), set_config('max_parallel_workers_per_gather', '0', true), set_config('synchronize_seqscans', 'off', true)`
+// steady makes Postgres read a table in the same way each time, for one transaction. Of a word that matches much of a catalog a search looks at the first structuredResultWindow rows only, and every page of its results must be cut from the same ones. Sorting all that match would do as well but takes a hundred milliseconds and more. $1 is how much like a text a name must be for %>.
+const steady = `SELECT set_config('plan_cache_mode', 'force_custom_plan', true), set_config('max_parallel_workers_per_gather', '0', true), set_config('synchronize_seqscans', 'off', true), set_config('pg_trgm.word_similarity_threshold', $1, true)`
+
+// alikeName is how much like a text the names are that a search goes on to when better matches don't fill its page.
+const alikeName = 0.6
+
+// openTimeout is what a search that did not count every match may take to say what else there is to filter by.
+const openTimeout = time.Second
 
 // sendSteady sends a query along with steady, in one round trip. The query's rows are the next result of the batch. A limit of 0 is none but the server's own.
-func (r *PostgresRepository) sendSteady(ctx context.Context, sql string, params []any, limit time.Duration) pgx.BatchResults {
+func (r *PostgresRepository) sendSteady(ctx context.Context, sql string, params []any, limit time.Duration, alike bool) pgx.BatchResults {
 	batch := &pgx.Batch{}
 	if limit > 0 {
 		batch.Queue(`SELECT set_config('statement_timeout', $1, true)`, fmt.Sprint(max(1, limit.Milliseconds())))
 	}
-	batch.Queue(steady)
+	likeness := nearName
+	if alike {
+		likeness = alikeName
+	}
+	batch.Queue(steady, fmt.Sprint(likeness))
 	batch.Queue(sql, params...)
 	results := r.db.SendBatch(ctx, batch)
 	if limit > 0 {
@@ -95,9 +115,15 @@ func (r *PostgresRepository) sendSteady(ctx context.Context, sql string, params 
 	return results
 }
 
+// ranOut reports whether an error is a search running out of its time, here or in Postgres, whose code for it is 57014.
+func ranOut(err error) bool {
+	var pg *pgconn.PgError
+	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &pg) && pg.Code == "57014"
+}
+
 // Search performs a unified search across all entity types using the search_index table.
 // It routes queries to optimized paths based on query characteristics.
-func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, DocumentsSearched, error) {
+func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Result, int, *Facets, Searched, error) {
 	start := time.Now()
 
 	ctx, cancel := context.WithTimeout(ctx, DefaultSearchTimeout)
@@ -106,20 +132,21 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 	kindFilters := extractKindFilters(filter.Query)
 	if len(kindFilters) > 0 {
 		if len(kindFilters) == 1 && kindFilters[0] == "__CONTRADICTION__" {
-			return []*Result{}, 0, emptyFacets(), AllDocuments, nil
+			return []*Result{}, 0, emptyFacets(), Searched{}, nil
 		}
 		filter.Types = kindFilters
 	}
 	filter = filter.withVisibleTypes()
 	if len(filter.Types) == 0 {
-		return []*Result{}, 0, emptyFacets(), AllDocuments, nil
+		return []*Result{}, 0, emptyFacets(), Searched{}, nil
 	}
-	hidden, err := r.MirrorAssets(ctx)
-	if err != nil {
-		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
-		return nil, 0, nil, AllDocuments, err
+	var err error
+	if !filter.EveryAsset {
+		if filter.HiddenAssets, err = r.MirrorAssets(ctx); err != nil {
+			r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
+			return nil, 0, nil, Searched{}, err
+		}
 	}
-	filter.HiddenAssets = hidden
 
 	searchQuery := stripKindFilter(filter.Query)
 
@@ -128,74 +155,174 @@ func (r *PostgresRepository) Search(ctx context.Context, filter Filter) ([]*Resu
 	if err != nil {
 		parsedQuery = &query.Query{FreeText: searchQuery}
 	}
-	if slices.Contains(filter.Types, ResultTypeAsset) {
+	if slices.Contains(filter.Types, ResultTypeAsset) && !filter.EveryAsset {
 		if filter.fold, err = r.foldFor(ctx, parsedQuery.GetFreeText(), filter, parsedQuery); err != nil {
 			r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
-			return nil, 0, nil, AllDocuments, err
+			return nil, 0, nil, Searched{}, err
 		}
 	}
 
 	var results []*Result
+	// Only the best matches can do without the names that are a little like the text
+	filter.alike = !filter.byRelevance()
 	listing := classifyQuery(parsedQuery.GetFreeText()) == queryTypeEmpty
+	if filter.alike && !listing && slices.Contains(filter.Types, ResultTypeAsset) {
+		// Another order reads everything that matches, which is dear enough to do once, so the documents are found before it
+		filter.texts = r.findTexts(ctx, parsedQuery.GetFreeText(), filter, parsedQuery, false)
+	}
+	// Documents move what comes after them down, so a page also needs what stands just before it without them
+	var places []int
+	if !listing && slices.Contains(filter.Types, ResultTypeAsset) {
+		places = r.placesFor(parsedQuery.GetFreeText(), filter)
+	}
+	lead := min(filter.Offset, len(places))
+	filter.Offset, filter.Limit = filter.Offset-lead, filter.Limit+lead
 	if listing && filter.Part == PartCounts {
 		results = []*Result{}
 	} else {
 		results, err = r.page(ctx, filter, parsedQuery)
 	}
-	if err == nil && !listing && slices.Contains(filter.Types, ResultTypeAsset) {
+	searched := Searched{}
+	text := parsedQuery.GetFreeText()
+	if kind, _, _, _, _ := wordsOf(text); err == nil && !listing && kind == queryTypeFuzzy && !filter.alike && len(results) < filter.Limit {
+		// Names that are only a little like the word are many and dear to rank, so they wait until the rest leaves room on the page
+		limit := r.alikeLimit
+		if len(results) == 0 {
+			limit = r.slipLimit
+		}
+		filter.alike, filter.texts.limit = true, limit
+		more, late := r.page(ctx, filter, parsedQuery)
+		filter.texts.limit = 0
+		switch {
+		case late == nil:
+			results = more
+		case ranOut(late):
+			log.Warn().Err(late).Msg("A search answers without the names that are only a little like its text, as they could not be read in time")
+			filter.alike, searched.Incomplete = false, true
+		default:
+			err = late
+		}
+	}
+	filter.Offset, filter.Limit = filter.Offset+lead, filter.Limit-lead
+	before := results[:min(lead, len(results))]
+	results = results[len(before):]
+	if err == nil && !listing && filter.byRelevance() && slices.Contains(filter.Types, ResultTypeAsset) && (filter.Part != PartResults || len(results) < filter.Limit || len(places) > 0) {
 		// A page that is full without documents only needs their number, which is not worth waiting for
-		places := r.placesFor(parsedQuery.GetFreeText(), filter)
-		began := time.Now()
-		full := len(results) >= filter.Limit && (filter.Sort == "" || filter.Sort == SortRelevance) && len(places) == 0
+		full := len(results) >= filter.Limit && len(places) == 0
 		filter.texts = r.findTexts(ctx, parsedQuery.GetFreeText(), filter, parsedQuery, full)
 		filter.texts.places = places
 		switch {
 		case full || len(filter.texts.ids) == 0:
 		case len(places) > 0 && len(results) >= filter.Limit:
-			// A full page of names can do without the documents, so moving them up gets what finding them left of their time
-			if placed, late := r.pageWithin(ctx, r.textLimit-time.Since(began), filter, parsedQuery); late == nil {
-				results = placed
+			// A full page of names can do without the documents. Yet a page that has them moved up and the next one that does not would repeat or leave out what they moved, so this waits longer than the little it needs
+			if best, late := r.bestTexts(ctx, r.alikeLimit, filter, parsedQuery); late == nil {
+				results = lifted(slices.Concat(before, results), best, places, filter)
 			} else {
 				log.Debug().Err(late).Msg("A search lists documents after everything else, as they could not be moved up in time")
 			}
 		default:
-			results, err = r.page(ctx, filter, parsedQuery)
+			placed, late := r.page(ctx, filter, parsedQuery)
+			switch {
+			case late == nil:
+				results = placed
+			case ranOut(late) && len(results) > 0:
+				searched.Incomplete = true
+			default:
+				err = late
+			}
 		}
 	}
 	if err != nil {
 		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
-		return nil, 0, nil, AllDocuments, err
+		return nil, 0, nil, Searched{}, err
 	}
 
-	if listing && filter.Part == PartResults {
+	if filter.Part == PartResults {
+		r.NameMatchedColumns(ctx, text, results)
 		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), true)
-		return results, 0, nil, AllDocuments, nil
+		searched.Documents = filter.texts.searched
+		return results, 0, nil, searched, nil
 	}
-	facets, total, err := r.buildFacetsParallel(ctx, parsedQuery.GetFreeText(), filter, parsedQuery)
+	facets, total, err := r.count(ctx, text, filter, parsedQuery, &searched)
+	counted := err == nil
+	if err != nil && ranOut(err) && len(results) > 0 {
+		log.Warn().Err(err).Msg("A search answers without its counts, as they could not be read in time")
+		facets, total, err = emptyFacets(), filter.Offset+len(results), nil
+		searched.Incomplete = true
+	}
 	if err != nil {
 		r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), false)
-		return nil, 0, nil, AllDocuments, fmt.Errorf("building facets: %w", err)
+		return nil, 0, nil, Searched{}, fmt.Errorf("building facets: %w", err)
 	}
 
 	r.NameMatchedColumns(ctx, parsedQuery.GetFreeText(), results)
 
 	r.recorder.RecordDBQuery(ctx, "unified_search", time.Since(start), true)
-	return results, total, facets, filter.texts.searched, nil
+	searched.Documents = filter.texts.searched
+	searched.TotalAtLeast = searched.TotalAtLeast || searched.Incomplete || total >= structuredResultWindow && (!listing || parsedQuery.HasStructuredFilters())
+	if counted && searched.TotalAtLeast {
+		r.openFacets(ctx, text, filter, parsedQuery, facets)
+	}
+	return results, total, facets, searched, nil
 }
 
-// pageWithin is page with a limit on its time.
-func (r *PostgresRepository) pageWithin(ctx context.Context, limit time.Duration, filter Filter, parsedQuery *query.Query) ([]*Result, error) {
+// count is buildFacetsParallel, which for a text looks for the names that are only a little like it as long as alikeLimit allows and then counts without them.
+func (r *PostgresRepository) count(ctx context.Context, text string, filter Filter, parsedQuery *query.Query, searched *Searched) (*Facets, int, error) {
+	if kind, _, _, _, _ := wordsOf(text); kind == queryTypeFuzzy && !searched.Incomplete {
+		filter.alike, filter.texts.limit = true, r.alikeLimit
+		facets, total, err := r.buildFacetsParallel(ctx, text, filter, parsedQuery)
+		if !ranOut(err) {
+			return facets, total, err
+		}
+		searched.TotalAtLeast = true
+	}
+	filter.alike, filter.texts.limit = false, 0
+	return r.buildFacetsParallel(ctx, text, filter, parsedQuery)
+}
+
+// bestTexts reads the results that go to the places documents have, within a limit. They do not depend on what else matches, so that is not read again.
+func (r *PostgresRepository) bestTexts(ctx context.Context, limit time.Duration, filter Filter, parsedQuery *query.Query) ([]*Result, error) {
 	// As in readTexts, Postgres itself keeps to the limit and the context is for what comes before it
 	ctx, cancel := context.WithTimeout(ctx, limit+r.textLimit)
 	defer cancel()
-	filter.texts.limit = max(limit, time.Millisecond)
-	return r.page(ctx, filter, parsedQuery)
+	arms, params := textArms(parsedQuery.GetFreeText(), nil, filter.texts, false)
+	texts := arms[len(arms)-1]
+	whereClauses, params, _ := r.buildFilterClauses(filter, parsedQuery, params, len(params))
+	fold, params := foldClause(filter.fold, params)
+	return r.read(ctx, fmt.Sprintf(`
+		SELECT type, entity_id, name, description, url_path, (%s)::real AS rank,
+		       updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
+		%s
+		ORDER BY rank DESC, updated_at DESC, entity_id LIMIT %d`, texts.rank, texts.rows(strings.Join(whereClauses, " AND "), fold, nil, ""), len(filter.texts.places)), params, max(limit, time.Millisecond), filter.alike)
+}
+
+// lifted is a page with the best documents at their places. others are the results without them, from as many before the page as there are places, or from the first one.
+func lifted(others, texts []*Result, places []int, filter Filter) []*Result {
+	from := max(0, filter.Offset-len(places))
+	page := make([]*Result, 0, filter.Limit)
+	for at := filter.Offset; at < filter.Offset+filter.Limit; at++ {
+		before := 0
+		for before < len(texts) && places[before]-1 < at {
+			before++
+		}
+		if before < len(texts) && places[before]-1 == at {
+			page = append(page, texts[before])
+			continue
+		}
+		page = append(page, others[at-before-from])
+	}
+	return page
 }
 
 // page reads the results that a filter asks for.
 func (r *PostgresRepository) page(ctx context.Context, filter Filter, parsedQuery *query.Query) ([]*Result, error) {
 	sqlQuery, params := r.buildOptimizedSearchQuery(parsedQuery.GetFreeText(), filter, parsedQuery)
-	batch := r.sendSteady(ctx, sqlQuery, params, filter.texts.limit)
+	return r.read(ctx, sqlQuery, params, filter.texts.limit, filter.alike)
+}
+
+// read runs a query for results.
+func (r *PostgresRepository) read(ctx context.Context, sql string, params []any, limit time.Duration, alike bool) ([]*Result, error) {
+	batch := r.sendSteady(ctx, sql, params, limit, alike)
 	defer func() { _ = batch.Close() }()
 	rows, err := batch.Query()
 	if err != nil {
@@ -392,6 +519,18 @@ func OtherNumbers(word string) []string {
 // textArm is one way a row can match a search's text.
 type textArm struct {
 	from, where string
+	// named, in place of from, is where the arm reads the names it looks at, shortest first. narrowed says that the search has filters that may leave few of them.
+	named    string
+	narrowed bool
+	// few is a condition that holds when the filters leave so little that it is quicker to look through that than through the names.
+	few string
+	// sorted says that order is the order a search asks for.
+	sorted bool
+	// order says which rows an arm looks at first when more match than its window holds. The arm reads them in this order from an index.
+	order string
+	// again is set for an arm that can come upon the rows of the name arms before it. It is only looked at while those have too few rows that rank as high as enough, which nothing of this arm goes before.
+	again  bool
+	enough float64
 	// but leaves out what an earlier arm has. It is checked last, on the rows that match everything else: comparing a name or a text costs more than any filter.
 	but string
 	// rank orders what matched, where a row of an earlier arm goes before those of a later one.
@@ -418,26 +557,113 @@ func wordsOf(searchQuery string) (kind queryType, asked, fn, text, ranker string
 	return kind, searchQuery, fn, text, "ts_rank_cd"
 }
 
-// textArms are the ways a row can match a search's text, best first, and the parameters they use. No row is in two of them. The list of results and its counts both use them, so they never disagree about what matched.
-func textArms(searchQuery string, texts foundTexts) ([]textArm, []any) {
+// nameWord is what search_name_words has as a word of a name.
+var nameWord = regexp.MustCompile(`[\p{L}\p{N}]+`)
+
+// nameWalk is how many names with a word a search with filters looks through, shortest first, for structuredResultWindow that pass them.
+const nameWalk = 20 * structuredResultWindow
+
+// likeEscaper has a text stand for itself in a LIKE.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// heldArms are the names that hold every word of a text, and those that hold a word starting with its last one, as somebody may still be typing it. Of the names with a word the shortest are the most like it, so they are read in that order from search_name_words. add gives the place of a parameter. Without types there are none, for who only wants to know what matches.
+func heldArms(text, name string, types []ResultType, add func(any) string) []textArm {
+	var words []string
+	letters := 0
+	for _, w := range nameWord.FindAllString(strings.ToLower(text), -1) {
+		if !slices.Contains(words, w) {
+			words, letters = append(words, w), letters+len([]rune(w))+1
+		}
+	}
+	if len(words) == 0 || len(types) == 0 {
+		return nil
+	}
+	kinds, last := add(resultTypesToStrings(types)), len(words)-1
+	// Every name must hold the words before the last one, which are looked up by their index whichever is the rarer
+	from, where := "", ""
+	places := make([]string, len(words))
+	for i, w := range words {
+		places[i] = add(w)
+	}
+	for i, w := range places[:last] {
+		if i == 0 {
+			from, where = "search_name_words w0", "w0.word = "+w+" AND w0.of_type = ANY("+kinds+")"
+			continue
+		}
+		from += fmt.Sprintf(" JOIN search_name_words w%[1]d ON w%[1]d.word = %[2]s AND w%[1]d.trgms = w0.trgms AND w%[1]d.of_type = w0.of_type AND w%[1]d.of_id = w0.of_id", i, w)
+	}
+	whole, start := "", ""
+	if last == 0 {
+		of := "FROM search_name_words w0 WHERE w0.of_type = ANY(" + kinds + ") AND w0.word "
+		whole, start = of+"= "+places[0], of+"LIKE "+places[0]+" || '%'"
+	} else {
+		same := " AND l.trgms = w0.trgms AND l.of_type = w0.of_type AND l.of_id = w0.of_id"
+		whole = "FROM " + from + " JOIN search_name_words l ON l.word = " + places[last] + same + " WHERE " + where
+		start = "FROM " + from + " WHERE " + where + " AND EXISTS (SELECT 1 FROM search_name_words l WHERE l.word LIKE " + places[last] + " || '%'" + same + ")"
+	}
+	arm := func(held string) textArm {
+		return textArm{
+			named: held,
+			// A name may have changed while its words were first filled in
+			where: name, order: "trgms, of_type, of_id", windowed: true,
+		}
+	}
+	// A text of n three-letter pieces shares all but its end with a name that goes on after it
+	enough := math.Floor(100*100*float64(letters-1)/float64(letters)) / 100
+	starting := arm(start)
+	starting.again, starting.enough = true, enough
+	return []textArm{arm(whole), starting}
+}
+
+// textArms are the ways a row can match a search's text, best first, and the parameters they use. No row is in two of them. The list of results and its counts both use them, so they never disagree about what matched. How much like the text a name must be for %> is set by sendSteady. whole has every row that a name matches by taken, as another order than the best first needs.
+func textArms(searchQuery string, types []ResultType, texts foundTexts, whole bool) ([]textArm, []any) {
 	const likeness = "word_similarity($1, name)"
-	var name, nameRank, tsquery string
+	var name, tsquery string
+	var names []textArm
 	var params []any
+	add := func(v any) string {
+		params = append(params, v)
+		return fmt.Sprintf("$%d", len(params))
+	}
 	kind, searchQuery, fn, text, ranker := wordsOf(searchQuery)
 	switch kind {
 	case queryTypePrefix:
-		name = "(lower(name) = $1 OR lower(name) LIKE $1 || '%')"
-		nameRank = "CASE WHEN lower(name) = $1 THEN 1000.0 ELSE 500.0 END"
-		tsquery, params = fn+"('english', $2)", []any{strings.ToLower(searchQuery), text}
+		asked := strings.ToLower(searchQuery)
+		params = []any{asked, text, likeEscaper.Replace(asked) + "%"}
+		tsquery = fn + "('english', $2)"
+		name = "lower(name) LIKE $3"
+		if whole {
+			names = []textArm{{from: "search_index", where: "(lower(name) = $1 OR " + name + ")", rank: "CASE WHEN lower(name) = $1 THEN 1000.0 ELSE 500.0 END"}}
+			break
+		}
+		// Half a catalog can start with a letter, and of names that all rank the same the newest go first
+		names = []textArm{
+			{from: "search_index", where: "lower(name) = $1", rank: "1000.0"},
+			{from: "search_index", where: name + " AND lower(name) <> $1", rank: "500.0", order: "updated_at DESC, entity_id", windowed: true},
+		}
 	case queryTypeFuzzy:
+		params = []any{searchQuery, text, OtherNumbers(searchQuery)}
+		tsquery = fn + "('english', $2)"
 		name = "(name %> $1 OR lower(name) = ANY($3))"
-		tsquery, params = fn+"('english', $2)", []any{searchQuery, text, OtherNumbers(searchQuery)}
 		// The word itself ranks 101 and its plural just after it, before the names that only hold it
-		nameRank = fmt.Sprintf(`CASE
+		rank := fmt.Sprintf(`CASE
 			WHEN lower(name) = ANY($3) THEN 100.999
 			WHEN %[1]s >= %[2]g THEN %[1]s * 100 + similarity(name, $1)
 			WHEN search_text @@ %[3]s THEN 1 + ts_rank(search_text, %[3]s, 32)
 			ELSE COALESCE((SELECT ts_rank(words, %[3]s, 32) FROM search_words WHERE of_type = type AND of_id = entity_id AND words @@ %[3]s), %[1]s / 1000) END`, likeness, nearName, tsquery)
+		alike := textArm{from: "search_index", where: name, rank: rank}
+		if whole {
+			types = nil
+		}
+		if held := heldArms(searchQuery, "name %> $1", types, add); len(held) > 0 {
+			held[0].but = "lower(name) <> ALL($3)"
+			for i := range held {
+				held[i].rank = rank
+			}
+			alike.again, alike.enough = true, held[1].enough
+			names = append([]textArm{{from: "search_index", where: "lower(name) = ANY($3)", rank: "100.999"}}, held...)
+		}
+		names = append(names, alike)
 	default:
 		tsquery, params = fn+"('english', $1)", []any{text}
 	}
@@ -454,9 +680,8 @@ func textArms(searchQuery string, texts foundTexts) ([]textArm, []any) {
 	}
 	if len(texts.ids) > 0 {
 		// The text of documents, which ranks below 0 so that a long page never goes before what is named or described by the word
-		params = append(params, texts.ids, texts.ranks)
 		arms = append(arms, textArm{
-			from:  fmt.Sprintf("unnest($%d::text[], $%d::real[]) found(of_id, of_rank) JOIN search_index ON type = 'asset' AND entity_id = of_id", len(params)-1, len(params)),
+			from:  fmt.Sprintf("unnest(%s::text[], %s::real[]) found(of_id, of_rank) JOIN search_index ON type = 'asset' AND entity_id = of_id", add(texts.ids), add(texts.ranks)),
 			where: "TRUE", rank: "of_rank - 1", windowed: true,
 			but: "NOT " + inIndex + " AND NOT EXISTS (SELECT 1 FROM search_words w WHERE w.of_type = type AND w.of_id = entity_id AND w.words @@ " + tsquery + ")",
 		})
@@ -467,11 +692,10 @@ func textArms(searchQuery string, texts foundTexts) ([]textArm, []any) {
 	for i := range arms {
 		arms[i].but = strings.TrimPrefix(arms[i].but+" AND NOT "+name, " AND ")
 	}
-	arms = append([]textArm{{from: "search_index", where: name, rank: nameRank}}, arms...)
+	arms = append(names, arms...)
 	if parts := Levels(searchQuery); len(parts) > 1 {
 		// marts.refunds in full is the table refunds in marts, before what only mentions both
-		params = append(params, strings.ToLower(parts[len(parts)-1]))
-		there := fmt.Sprintf("(lower(name) = $%d AND COALESCE(right(mrn, length($1) + 1) IN ('.' || lower($1), '/' || lower($1)), FALSE))", len(params))
+		there := fmt.Sprintf("(lower(name) = %s AND COALESCE(right(mrn, length($1) + 1) IN ('.' || lower($1), '/' || lower($1)), FALSE))", add(strings.ToLower(parts[len(parts)-1])))
 		for i := range arms {
 			arms[i].but = strings.TrimPrefix(arms[i].but+" AND NOT "+there, " AND ")
 		}
@@ -480,51 +704,179 @@ func textArms(searchQuery string, texts foundTexts) ([]textArm, []any) {
 	return arms, params
 }
 
-// rows is the FROM and WHERE of an arm. OFFSET 0 keeps Postgres from moving the checks for earlier arms and for partitions down to the rows of the whole catalog.
-func (a textArm) rows(filters, fold string) string {
-	matching := fmt.Sprintf("FROM %s WHERE %s AND %s", a.from, a.where, filters)
+// walk is the FROM of an arm that reads names. When a filter leaves fewer than one in twenty of the first names, looking through the rest would be for nothing, so the arm finds none and leaves them to the arm that looks at every name. So it does when what an owner owns, or what has a tag, a type or a provider, is less than there are names to look through.
+func (a textArm) walk(filters string) string {
+	// Two words of a name can start alike, so each name is taken once. OFFSET 0 has the names looked up one after the other, where Postgres would rather read every name that is like the text
+	names := func(limit string) string {
+		return fmt.Sprintf("(SELECT DISTINCT trgms, of_type, of_id FROM (SELECT w0.trgms, w0.of_type, w0.of_id %s ORDER BY w0.trgms, w0.of_type, w0.of_id LIMIT %s) named) named CROSS JOIN LATERAL (SELECT * FROM search_index WHERE type = of_type AND entity_id = of_id OFFSET 0) search_index", a.named, limit)
+	}
+	limit := fmt.Sprint(nameWalk)
+	if a.narrowed {
+		limit = fmt.Sprintf("(SELECT CASE WHEN COUNT(*) < %[1]d OR COUNT(*) FILTER (WHERE %[2]s) >= %[3]d THEN %[4]d ELSE 0 END FROM %[5]s)", structuredResultWindow, filters, structuredResultWindow*structuredResultWindow/nameWalk, nameWalk, names(fmt.Sprint(structuredResultWindow)))
+	}
+	if a.few != "" {
+		limit = fmt.Sprintf("(CASE WHEN %s THEN 0 ELSE %s END)", a.few, limit)
+	}
+	return names(limit)
+}
+
+// narrowed tells the arms that read names which filters a search has.
+func narrowed(arms []textArm, filter Filter, parsedQuery *query.Query, params []any) []any {
+	few := ""
+	for i := range arms {
+		if arms[i].named == "" {
+			continue
+		}
+		// Only with an arm that uses them, as Postgres refuses a parameter that nothing does
+		if few == "" {
+			few, params = fewLeft(filter, params)
+		}
+		arms[i].narrowed, arms[i].few = filter.narrows(parsedQuery), few
+	}
+	return params
+}
+
+// fewLeft is a condition that holds when one of the filters of a search leaves fewer things than nameWalk, by the counts that are kept.
+func fewLeft(filter Filter, params []any) (string, []any) {
+	var few []string
+	if len(filter.Owners) > 0 {
+		params = append(params, ownerIDs(filter.Owners))
+		few = append(few, fmt.Sprintf("(SELECT COUNT(*) FROM (%s LIMIT %d) owned) < %d", ownedBy(len(params)), nameWalk, nameWalk))
+	}
+	for _, f := range []struct {
+		dimension string
+		keys      []string
+	}{{"tag", filter.Tags}, {"type", filter.AssetTypes}, {"provider", filter.Providers}} {
+		if len(f.keys) > 0 {
+			params = append(params, f.keys)
+			few = append(few, fmt.Sprintf("(SELECT COALESCE(SUM(count), 0) FROM summary_counts WHERE dimension = '%s' AND key = ANY($%d)) < %d", f.dimension, len(params), nameWalk))
+		}
+	}
+	return strings.Join(few, " OR "), params
+}
+
+// narrows reports whether a search asks for some of the catalog only.
+func (f Filter) narrows(parsedQuery *query.Query) bool {
+	return len(f.AssetTypes)+len(f.Providers)+len(f.Tags)+len(f.Owners) > 0 || (parsedQuery != nil && parsedQuery.HasStructuredFilters())
+}
+
+// rows is the FROM and WHERE of an arm, and the order it reads its rows in, if any. earlier are the arms before it, and gate is a condition on those alone. OFFSET 0 keeps Postgres from moving the checks for earlier arms and for partitions down to the rows of the whole catalog, where an arm with an order stops as soon as its window is full.
+func (a textArm) rows(filters, fold string, earlier []string, gate string) string {
+	from := a.from
+	if a.named != "" {
+		from = a.walk(filters)
+	}
+	matching := fmt.Sprintf("FROM %s WHERE %s AND %s", from, a.where, filters)
 	var last []string
 	for _, clause := range []string{a.but, fold} {
 		if clause != "" {
 			last = append(last, clause)
 		}
 	}
-	if len(last) == 0 {
-		return matching
+	if a.again && len(earlier) > 0 {
+		last = append(last, "(type, entity_id) NOT IN (SELECT type, entity_id FROM ("+strings.Join(earlier, " UNION ALL ")+") earlier)")
 	}
-	return fmt.Sprintf("FROM (SELECT * %s OFFSET 0) matching WHERE %s", matching, strings.Join(last, " AND "))
+	if len(last) > 0 && a.order == "" {
+		matching = fmt.Sprintf("FROM (SELECT * %s OFFSET 0) matching WHERE TRUE", matching)
+	}
+	if gate != "" {
+		last = append(last, gate)
+	}
+	matching = strings.Join(append([]string{matching}, last...), " AND ")
+	if a.order != "" {
+		matching += " ORDER BY " + a.order
+	}
+	return matching
+}
+
+// byRelevance reports whether the best matches go first.
+func (f Filter) byRelevance() bool {
+	return f.Sort == "" || f.Sort == SortRelevance
+}
+
+// shortText reports whether a text is only the start of a word, of one or two letters.
+func shortText(text string) bool {
+	kind, _, _, _, _ := wordsOf(text)
+	return kind == queryTypePrefix
+}
+
+// sortedArms has the arms that take every row they match read them in the order a search asks for, so that they can stop at the end of the page. By popularity what was seen is an arm of its own, as that is far less than what matches a common word. few says that the search may leave little of the catalog, by its filters or as it is the start of a word.
+func sortedArms(arms []textArm, sort Sort, few bool) []textArm {
+	// Names with the same start lie together, so the index of names would be read from its first one up to them: the order is one that no index has
+	order := map[Sort]string{SortName: "(lower(name) || ''), entity_id", SortUpdated: "updated_at DESC, entity_id", SortPopular: "updated_at DESC, entity_id"}[sort]
+	if order == "" {
+		return arms
+	}
+	if few {
+		// The newest rows would be read until a page of them matches and passes the filters, so the names are looked up instead
+		order = strings.Replace(order, "updated_at DESC", "(updated_at + INTERVAL '0') DESC", 1)
+	}
+	var sorted []textArm
+	for _, arm := range arms {
+		if arm.windowed {
+			sorted = append(sorted, arm)
+			continue
+		}
+		arm.sorted, arm.order = true, order
+		if sort == SortPopular {
+			seen := arm
+			seen.from, seen.order = "("+assetsignal.ViewsSQL+") pv JOIN search_index ON type = 'asset' AND entity_id = pv.asset_id", "pv.views DESC, "+order
+			sorted = append(sorted, seen)
+			arm.but = strings.TrimPrefix(arm.but+" AND NOT (type = 'asset' AND entity_id IN (SELECT asset_id FROM ("+assetsignal.ViewsSQL+") pv))", " AND ")
+		}
+		sorted = append(sorted, arm)
+	}
+	return sorted
 }
 
 // buildTextSearchQuery lists what a search's text matches: names like it first, then what the full text holds.
 func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Filter, parsedQuery *query.Query) (string, []interface{}) {
-	arms, params := textArms(searchQuery, filter.texts)
+	byRelevance := filter.byRelevance()
+	arms, params := textArms(searchQuery, filter.Types, filter.texts, !byRelevance || filter.narrows(parsedQuery) && shortText(searchQuery))
+	arms = sortedArms(arms, filter.Sort, shortText(searchQuery) || filter.narrows(parsedQuery))
+	params = narrowed(arms, filter, parsedQuery, params)
 	whereClauses, params, _ := r.buildFilterClauses(filter, parsedQuery, params, len(params))
 	filters := strings.Join(whereClauses, " AND ")
 	fold, params := foldClause(filter.fold, params)
 	limitParam, offsetParam := len(params)+1, len(params)+2
 	params = append(params, filter.Limit, filter.Offset)
 
-	byRelevance := filter.Sort == "" || filter.Sort == SortRelevance
 	places := filter.texts.places
 	if len(filter.texts.ids) == 0 {
 		places = nil
 	}
 	var ctes, all []string
 	for i, arm := range arms {
-		limit := ""
+		// While the page is full of better matches, there is no need to look for more
+		enough, wanted, gate, limit := arm.enough, fmt.Sprintf("$%d::int + $%d::int", limitParam, offsetParam), "", ""
+		switch {
+		case arm.again && byRelevance:
+			// Pages end with the window
+			wanted = fmt.Sprintf("LEAST(%s, %d)", wanted, structuredResultWindow)
+		case arm.again:
+			wanted = fmt.Sprint(structuredResultWindow)
+		case arm.windowed && arm.order == "" && i > 0 && byRelevance && (arm.below > 0 || len(places) == 0):
+			enough = float64(arm.below)
+		default:
+			wanted = ""
+		}
+		if wanted != "" {
+			gate = fmt.Sprintf("(SELECT COUNT(*) FROM (%s) better WHERE rank >= %g::real) < %s", strings.Join(all, " UNION ALL "), enough, wanted)
+		}
 		if arm.windowed {
 			limit = fmt.Sprintf("LIMIT %d", structuredResultWindow)
-			if i > 0 && byRelevance && (arm.below > 0 || len(places) == 0) {
-				// The page is full of better matches, so there is no need to look for more.
-				limit = fmt.Sprintf("AND (SELECT COUNT(*) FROM (%s) better WHERE rank >= %d) < $%d::int + $%d::int ", strings.Join(all, " UNION ALL "), arm.below, limitParam, offsetParam) + limit
-			}
+		}
+		rows := arm.rows(filters, fold, all, gate)
+		if arm.sorted {
+			// No page goes further than this, and only what can be on it is worth ranking
+			rows, limit = fmt.Sprintf("FROM (SELECT search_index.* %s LIMIT $%d::int + $%d::int) search_index", rows, limitParam, offsetParam), ""
 		}
 		ctes = append(ctes, fmt.Sprintf(`arm%d AS (
-			SELECT type, entity_id, name, description, url_path, %s AS rank,
+			SELECT type, entity_id, name, description, url_path, (%s)::real AS rank,
 			       updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
 			%s
 			%s
-		)`, i, arm.rank, arm.rows(filters, fold), limit))
+		)`, i, arm.rank, rows, limit))
 		all = append(all, fmt.Sprintf("SELECT * FROM arm%d", i))
 	}
 	from, order := "("+strings.Join(all, " UNION ALL ")+") matches", orderBy(filter.Sort, "rank DESC, updated_at DESC")
@@ -533,7 +885,7 @@ func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Fil
 	}
 	return fmt.Sprintf(`
 		WITH %s
-		SELECT type, entity_id, name, description, url_path, rank::real,
+		SELECT type, entity_id, name, description, url_path, rank,
 		       updated_at, asset_type, primary_provider, providers, tags, mrn, created_by, created_at
 		FROM %s%s
 		ORDER BY %s
@@ -541,22 +893,23 @@ func (r *PostgresRepository) buildTextSearchQuery(searchQuery string, filter Fil
 	`, strings.Join(ctes, ", "), from, popularJoin(filter.Sort), order, limitParam, offsetParam), params
 }
 
-// windowSQL selects columns of the first structuredResultWindow rows that match a search's text and filters.
-func (r *PostgresRepository) windowSQL(columns, searchQuery string, filter Filter, parsedQuery *query.Query) (string, []interface{}) {
+// windowSQL selects columns of the first rows, as many as the window, that match a search's text and filters.
+func (r *PostgresRepository) windowSQL(columns, searchQuery string, filter Filter, parsedQuery *query.Query, window int) (string, []interface{}) {
 	arms, params := []textArm{{from: "search_index", where: "TRUE"}}, []any(nil)
 	if strings.TrimSpace(searchQuery) != "" {
-		arms, params = textArms(searchQuery, filter.texts)
+		arms, params = textArms(searchQuery, filter.Types, filter.texts, window > structuredResultWindow || filter.narrows(parsedQuery) && shortText(searchQuery))
 	}
+	params = narrowed(arms, filter, parsedQuery, params)
 	whereClauses, params, _ := r.buildFilterClauses(filter, parsedQuery, params, len(params))
 	filters := strings.Join(whereClauses, " AND ")
 	fold, params := foldClause(filter.fold, params)
 	var ctes, all []string
 	for i, arm := range arms {
-		left := fmt.Sprint(structuredResultWindow)
+		left := fmt.Sprint(window)
 		if i > 0 {
-			left = fmt.Sprintf("%d - (SELECT COUNT(*) FROM (%s) better)", structuredResultWindow, strings.Join(all, " UNION ALL "))
+			left = fmt.Sprintf("%d - (SELECT COUNT(*) FROM (%s) better)", window, strings.Join(all, " UNION ALL "))
 		}
-		ctes = append(ctes, fmt.Sprintf("arm%d AS (SELECT %s %s LIMIT %s)", i, columns, arm.rows(filters, fold), left))
+		ctes = append(ctes, fmt.Sprintf("arm%d AS (SELECT %s %s LIMIT %s)", i, columns, arm.rows(filters, fold, all, ""), left))
 		all = append(all, fmt.Sprintf("SELECT * FROM arm%d", i))
 	}
 	return fmt.Sprintf("WITH %s %s", strings.Join(ctes, ", "), strings.Join(all, " UNION ALL ")), params
@@ -769,7 +1122,7 @@ func (r *PostgresRepository) buildFacetsParallel(ctx context.Context, searchQuer
 	if len(filter.Owners) > 0 {
 		// What someone owns is little enough to be kept while it is counted
 		listed, params := r.listedSQL(filter)
-		return r.countMatches(ctx, "SELECT type, entity_id, asset_type, providers, tags "+listed, ownersOfMatches, params)
+		return r.countMatches(ctx, "SELECT type, entity_id, asset_type, providers, tags "+listed, ownersOfMatches, params, filter)
 	}
 	filtered := len(filter.AssetTypes)+len(filter.Providers)+len(filter.Tags) > 0
 	// Owners take as long as all the other counts together, so they are counted beside them
@@ -859,12 +1212,91 @@ func mostFirst(counts map[string]int) []FacetValue {
 
 // buildWindowFacets counts the first structuredResultWindow rows that match a search's text and filters, all in one query so that the rows are found once.
 func (r *PostgresRepository) buildWindowFacets(ctx context.Context, searchQuery string, filter Filter, parsedQuery *query.Query) (*Facets, int, error) {
-	matches, params := r.windowSQL("type, entity_id, asset_type, providers, tags", searchQuery, filter, parsedQuery)
-	return r.countMatches(ctx, matches, "SELECT owner_id, owner_kind, MAX(owner_name), COUNT(*) FROM matches JOIN ("+entityOwnersSQL("ARRAY(SELECT entity_id FROM matches)")+") o ON o.entity_type = matches.type AND o.entity_id = matches.entity_id GROUP BY 1, 2", params)
+	matches, params := r.windowSQL("type, entity_id, asset_type, providers, tags", searchQuery, filter, parsedQuery, structuredResultWindow)
+	return r.countMatches(ctx, matches, "SELECT owner_id, owner_kind, MAX(owner_name), COUNT(*) FROM matches JOIN ("+entityOwnersSQL("ARRAY(SELECT entity_id FROM matches)")+") o ON o.entity_type = matches.type AND o.entity_id = matches.entity_id GROUP BY 1, 2", params, filter)
+}
+
+// openFacets has the counts of a search that did not look at every match say so. What was counted is then only of the first matches, so each count is one of at least that many, and every other value of the catalog may match as well. The kinds of things that are not assets are few, so those are counted whole.
+func (r *PostgresRepository) openFacets(ctx context.Context, searchQuery string, filter Filter, parsedQuery *query.Query, facets *Facets) {
+	// What was found is there already, and does not wait long for this
+	ctx, cancel := context.WithTimeout(ctx, openTimeout)
+	defer cancel()
+	for _, values := range [][]FacetValue{facets.AssetTypes, facets.Providers, facets.Tags} {
+		for i := range values {
+			values[i].AtLeast = true
+		}
+	}
+	for i := range facets.Owners {
+		facets.Owners[i].AtLeast = true
+	}
+	others := slices.DeleteFunc(slices.Clone(filter.Types), func(t ResultType) bool { return t == ResultTypeAsset })
+	facets.TypesAtLeast = filter.Types
+	if len(others) > 0 {
+		if counts, err := r.countOthers(ctx, searchQuery, filter, parsedQuery, others); err != nil {
+			log.Warn().Err(err).Msg("Failed to count what matches a search beside assets")
+		} else {
+			facets.TypesAtLeast = []ResultType{}
+			for _, kind := range others {
+				if facets.Types[kind] = counts[kind]; counts[kind] == 0 {
+					delete(facets.Types, kind)
+				}
+			}
+		}
+	}
+	if len(others) == len(filter.Types) {
+		return
+	}
+	if len(facets.TypesAtLeast) == 0 {
+		facets.TypesAtLeast = []ResultType{ResultTypeAsset}
+	}
+	every, _, err := r.buildFacetsParallel(ctx, "", Filter{Types: filter.Types, Viewer: filter.Viewer, HiddenAssets: filter.HiddenAssets, EveryAsset: filter.EveryAsset}, nil)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to list the other values that a search can be filtered by")
+		return
+	}
+	if len(filter.AssetTypes) == 0 {
+		facets.AssetTypes = withOthers(facets.AssetTypes, every.AssetTypes)
+	}
+	facets.Providers, facets.Tags = withOthers(facets.Providers, every.Providers), withOthers(facets.Tags, every.Tags)
+	for _, o := range every.Owners {
+		if !slices.ContainsFunc(facets.Owners, func(has OwnerFacetValue) bool { return has.Value == o.Value }) {
+			o.Count, o.AtLeast = 0, true
+			facets.Owners = append(facets.Owners, o)
+		}
+	}
+}
+
+// withOthers adds the values that are missing from a facet, whose counts are not known.
+func withOthers(values, every []FacetValue) []FacetValue {
+	for _, v := range every {
+		if !slices.ContainsFunc(values, func(has FacetValue) bool { return has.Value == v.Value }) {
+			values = append(values, FacetValue{Value: v.Value, AtLeast: true})
+		}
+	}
+	return values
+}
+
+// countOthers counts everything that matches a search among kinds that are not assets.
+func (r *PostgresRepository) countOthers(ctx context.Context, searchQuery string, filter Filter, parsedQuery *query.Query, kinds []ResultType) (map[ResultType]int, error) {
+	filter.Types, filter.fold, filter.alike, filter.texts = kinds, asset.Fold{}, true, foundTexts{limit: r.alikeLimit}
+	matches, params := r.windowSQL("type", searchQuery, filter, parsedQuery, math.MaxInt32)
+	batch := r.sendSteady(ctx, "SELECT type, COUNT(*) FROM ("+matches+") matches GROUP BY type", params, filter.texts.limit, filter.alike)
+	defer func() { _ = batch.Close() }()
+	rows, err := batch.Query()
+	if err != nil {
+		return nil, fmt.Errorf("counting kinds: %w", err)
+	}
+	counts := map[ResultType]int{}
+	var kind string
+	var n int
+	if _, err := pgx.ForEachRow(rows, []any{&kind, &n}, func() error { counts[ResultType(kind)] = n; return nil }); err != nil {
+		return nil, fmt.Errorf("reading the counts of kinds: %w", err)
+	}
+	return counts, nil
 }
 
 // countMatches counts the rows of a query in all and by each facet, reading them once. Owners is the query for those of its rows, which go by the name of matches, as an id, a kind, a name and a count.
-func (r *PostgresRepository) countMatches(ctx context.Context, matches, owners string, params []any) (*Facets, int, error) {
+func (r *PostgresRepository) countMatches(ctx context.Context, matches, owners string, params []any, filter Filter) (*Facets, int, error) {
 	facets := emptyFacets()
 	batch := r.sendSteady(ctx, fmt.Sprintf(`
 		WITH matches AS (%s)
@@ -877,7 +1309,7 @@ func (r *PostgresRepository) countMatches(ctx context.Context, matches, owners s
 		SELECT 'tag', t, COUNT(*), '', '' FROM matches, LATERAL (SELECT DISTINCT tag FROM unnest(tags) tag WHERE tag <> '') once(t) GROUP BY t
 		UNION ALL
 		SELECT 'owner', o.owner_id, o.n, o.owner_kind, o.owner_name FROM (%s) o(owner_id, owner_kind, owner_name, n)
-		ORDER BY 3 DESC, 5 ASC, 2 ASC`, matches, owners), params, 0)
+		ORDER BY 3 DESC, 5 ASC, 2 ASC`, matches, owners), params, filter.texts.limit, filter.alike)
 	defer func() { _ = batch.Close() }()
 	rows, err := batch.Query()
 	if err != nil {

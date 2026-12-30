@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -34,17 +34,27 @@ class SearchResponse(BaseModel):
         description='DocumentsSearched is left out when the text of every document was looked at, as far as this search has a use for it. "some" and "none" say that a document with the words may be missing.',
     )
     facets: Facets | None = None
+    incomplete: StrictBool | None = Field(
+        default=None,
+        description="Incomplete says that the search ran out of time, so something that matches may be missing.",
+    )
     limit: StrictInt | None = None
     offset: StrictInt | None = None
     results: list[Result] | None = None
     total: StrictInt | None = None
+    total_at_least: StrictBool | None = Field(
+        default=None,
+        description="TotalAtLeast says that more may match than the total: a search with words or conditions counts its first 1,000 matches, and one that runs out of time what it has found.",
+    )
     __properties: ClassVar[list[str]] = [
         "documents_searched",
         "facets",
+        "incomplete",
         "limit",
         "offset",
         "results",
         "total",
+        "total_at_least",
     ]
 
     @field_validator("documents_searched")
@@ -120,11 +130,13 @@ class SearchResponse(BaseModel):
                 "facets": Facets.from_dict(obj["facets"])
                 if obj.get("facets") is not None
                 else None,
+                "incomplete": obj.get("incomplete"),
                 "limit": obj.get("limit"),
                 "offset": obj.get("offset"),
                 "results": [Result.from_dict(_item) for _item in obj["results"]]
                 if obj.get("results") is not None
                 else None,
                 "total": obj.get("total"),
+                "total_at_least": obj.get("total_at_least"),
             }
         )

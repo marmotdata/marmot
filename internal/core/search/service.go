@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -103,13 +104,13 @@ func ParseSort(v string) (Sort, bool) {
 	return "", false
 }
 
-// Part is what of its answer a listing gives. The results come from an index where the counts read every match, so whoever shows them can ask for one and then the other.
+// Part is what of its answer a search gives. The results come from an index where the counts read every match, so whoever shows them can ask for one and then the other.
 type Part string
 
 const (
 	// PartResults leaves out the total and the facets.
 	PartResults Part = "results"
-	// PartCounts leaves out the results.
+	// PartCounts leaves out the results of a listing. Those of a search with words come from the same matches, so it gives them too.
 	PartCounts Part = "counts"
 )
 
@@ -124,20 +125,25 @@ type Filter struct {
 	Sort       Sort         `json:"sort,omitempty"`
 	Limit      int          `json:"limit" validate:"omitempty,gte=1,lte=100"`
 	Offset     int          `json:"offset" validate:"omitempty,gte=0"`
-	// Part has no effect on a search with words, whose results and counts come from the same matches.
-	Part Part `json:"part,omitempty" validate:"omitempty,oneof=results counts"`
+	Part       Part         `json:"part,omitempty" validate:"omitempty,oneof=results counts"`
 
 	// Viewer is who the search is for, set by the caller and never from the request. Without one, results leave out every type that needs a permission.
 	Viewer auth.Principal `json:"-" validate:"-"`
+	// EveryAsset keeps the partitions of the tables found and the assets that stand for agents, which a search of everything leaves out.
+	EveryAsset bool `json:"-" validate:"-"`
 	// HiddenAssets are the ids of assets to leave out, set by the search service.
 	HiddenAssets []string `json:"-" validate:"-"`
 	fold         asset.Fold
 	texts        foundTexts
+	// alike has names count that are only a little like the text.
+	alike bool
 }
 
 type FacetValue struct {
 	Value string `json:"value"`
 	Count int    `json:"count"`
+	// AtLeast says that more may match than the count, which is then of the first matches only. A count of 0 says that it is not known.
+	AtLeast bool `json:"at_least,omitempty"`
 } // @name FacetValue
 
 // OwnerFacetValue is an owner in the owner facet, with the name and kind to show it by.
@@ -146,14 +152,18 @@ type OwnerFacetValue struct {
 	Label string `json:"label"`
 	Kind  string `json:"kind"` // "user" or "team"
 	Count int    `json:"count"`
+	// AtLeast is as in FacetValue.
+	AtLeast bool `json:"at_least,omitempty"`
 } // @name OwnerFacetValue
 
 type Facets struct {
-	Types      map[ResultType]int `json:"types"`
-	AssetTypes []FacetValue       `json:"asset_types"`
-	Providers  []FacetValue       `json:"providers"`
-	Tags       []FacetValue       `json:"tags"`
-	Owners     []OwnerFacetValue  `json:"owners"`
+	Types map[ResultType]int `json:"types"`
+	// TypesAtLeast are the kinds of which more may match than types says, or some may when it leaves one out.
+	TypesAtLeast []ResultType      `json:"types_at_least,omitempty"`
+	AssetTypes   []FacetValue      `json:"asset_types"`
+	Providers    []FacetValue      `json:"providers"`
+	Tags         []FacetValue      `json:"tags"`
+	Owners       []OwnerFacetValue `json:"owners"`
 } // @name Facets
 
 type Response struct {
@@ -164,7 +174,21 @@ type Response struct {
 	Offset  int       `json:"offset"`
 	// DocumentsSearched is left out when the text of every document was looked at, as far as this search has a use for it. "some" and "none" say that a document with the words may be missing.
 	DocumentsSearched DocumentsSearched `json:"documents_searched,omitempty" swaggertype:"string" enums:"some,none"`
+	// TotalAtLeast says that more may match than the total: a search with words or conditions counts its first 1,000 matches, and one that runs out of time what it has found.
+	TotalAtLeast bool `json:"total_at_least,omitempty"`
+	// Incomplete says that the search ran out of time, so something that matches may be missing.
+	Incomplete bool `json:"incomplete,omitempty"`
 } // @name SearchResponse
+
+// ErrTooSlow is a search that found nothing before its time was up, which says nothing of whether something matches.
+var ErrTooSlow = errors.New("the search took too long")
+
+// Searched says how much a search looked at.
+type Searched struct {
+	Documents DocumentsSearched
+	// TotalAtLeast and Incomplete are those of the Response.
+	TotalAtLeast, Incomplete bool
+}
 
 // DocumentsSearched says how much of the text of documents a search looked at.
 type DocumentsSearched string
@@ -219,7 +243,10 @@ func (s *service) Search(ctx context.Context, filter Filter) (*Response, error) 
 	}
 
 	// Execute search
-	results, total, facets, documents, err := s.repo.Search(ctx, filter)
+	results, total, facets, searched, err := s.repo.Search(ctx, filter)
+	if ranOut(err) && ctx.Err() == nil {
+		return nil, fmt.Errorf("%w: %w", ErrTooSlow, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("searching: %w", err)
 	}
@@ -232,7 +259,9 @@ func (s *service) Search(ctx context.Context, filter Filter) (*Response, error) 
 		Limit:   filter.Limit,
 		Offset:  filter.Offset,
 
-		DocumentsSearched: documents,
+		DocumentsSearched: searched.Documents,
+		TotalAtLeast:      searched.TotalAtLeast,
+		Incomplete:        searched.Incomplete,
 	}, nil
 }
 

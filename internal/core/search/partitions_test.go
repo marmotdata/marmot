@@ -73,8 +73,8 @@ func TestASearchThatFindsATableLeavesOutItsPartitions(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, len(tc.want), resp.Facets.Types[ResultTypeAsset])
 			if len(tc.want) > 0 {
-				assert.Equal(t, []FacetValue{{"Table", len(tc.want)}}, resp.Facets.AssetTypes)
-				assert.Equal(t, []FacetValue{{"PostgreSQL", len(tc.want)}}, resp.Facets.Providers)
+				assert.Equal(t, []FacetValue{{Value: "Table", Count: len(tc.want)}}, resp.Facets.AssetTypes)
+				assert.Equal(t, []FacetValue{{Value: "PostgreSQL", Count: len(tc.want)}}, resp.Facets.Providers)
 			}
 			for _, r := range resp.Results {
 				assert.Equal(t, map[string]int{"payment": 24}[r.Name], r.Partitions, r.Name)

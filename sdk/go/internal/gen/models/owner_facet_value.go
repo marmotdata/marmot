@@ -14,6 +14,9 @@ import (
 // swagger:model OwnerFacetValue
 type OwnerFacetValue struct {
 
+	// AtLeast is as in FacetValue.
+	AtLeast bool `json:"at_least,omitempty"`
+
 	// count
 	Count int64 `json:"count,omitempty"`
 

@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -26,9 +26,13 @@ class FacetValue(BaseModel):
     FacetValue
     """
 
+    at_least: StrictBool | None = Field(
+        default=None,
+        description="AtLeast says that more may match than the count, which is then of the first matches only. A count of 0 says that it is not known.",
+    )
     count: StrictInt | None = None
     value: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["count", "value"]
+    __properties: ClassVar[list[str]] = ["at_least", "count", "value"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -77,4 +81,6 @@ class FacetValue(BaseModel):
         if not isinstance(obj, dict):
             return cls.model_validate(obj)
 
-        return cls.model_validate({"count": obj.get("count"), "value": obj.get("value")})
+        return cls.model_validate(
+            {"at_least": obj.get("at_least"), "count": obj.get("count"), "value": obj.get("value")}
+        )

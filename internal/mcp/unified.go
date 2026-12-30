@@ -79,6 +79,7 @@ type SearchOutput struct {
 	Counts  map[string]int `json:"counts,omitempty"`
 	// documents is for Note, which says it in words.
 	documents  search.DocumentsSearched
+	incomplete bool
 	NextCursor string `json:"next_cursor,omitempty"`
 	// DiscoverURL opens the whole list in Discover, given when there are more results than shown.
 	DiscoverURL string `json:"discover_url,omitempty"`
@@ -296,13 +297,16 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 		return unavailable("search"), SearchOutput{}, nil
 	}
 	resp, err := tc.searchService.Search(ctx, filter)
+	if errors.Is(err, search.ErrTooSlow) {
+		return toolError(codeUnavailable, tooSlowNote), SearchOutput{}, nil
+	}
 	if err != nil {
 		log.Warn().Err(err).Msg("MCP search failed")
 		return unavailable("search"), SearchOutput{}, nil
 	}
 
 	results := resp.Results
-	out := SearchOutput{Total: resp.Total, Results: []SearchHit{}, documents: resp.DocumentsSearched}
+	out := SearchOutput{Total: resp.Total, Results: []SearchHit{}, documents: resp.DocumentsSearched, incomplete: resp.Incomplete}
 	if textSearch {
 		if countsOnly {
 			out.Total, out.HasMore = len(results), len(results) == filter.Limit
@@ -575,6 +579,17 @@ func (tc *ToolContext) namedBySource(ctx context.Context, hits []SearchHit, at m
 	}
 }
 
+// tooSlowNote says that a search ended before it had looked at everything.
+const tooSlowNote = "The search ran out of time before it had looked at every name, so something that matches may be missing. Don't conclude that it isn't there: use more or rarer words, or add a filter."
+
+// unsearched says what a search did not look at.
+func unsearched(d search.DocumentsSearched, incomplete bool) string {
+	if incomplete {
+		return strings.TrimSpace(tooSlowNote + " " + documentsNote(d))
+	}
+	return documentsNote(d)
+}
+
 // documentsNote says that a search did not look at the text of every document, so that nobody takes what is missing for not there.
 func documentsNote(d search.DocumentsSearched) string {
 	switch d {
@@ -611,7 +626,7 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 	if ownerName != "" {
 		what += " owned by " + oneLine(ownerName)
 	}
-	atLeast, unread := "", documentsNote(out.documents)
+	atLeast, unread := "", unsearched(out.documents, out.incomplete)
 	if out.HasMore && in.Query != "" {
 		atLeast = "at least "
 	}

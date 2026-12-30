@@ -462,8 +462,10 @@
 
 	const search: PaletteSearch = async (query, signal) => {
 		const response = await fetchApi(`/search?q=${encodeURIComponent(query)}&limit=8`, { signal });
-		if (!response.ok) return [];
-		const data: { results?: SearchResult[] } = await response.json();
+		// The palette says that the search failed, as nothing found would read as nothing there
+		if (!response.ok) throw new Error(`search: ${response.status}`);
+		const data: { results?: SearchResult[]; incomplete?: boolean } = await response.json();
+		if (data.incomplete && !data.results?.length) throw new Error('search: out of time');
 		return (data.results ?? []).map((r): PaletteResult => {
 			const meta = r.metadata ?? {};
 			const providers = meta.providers;

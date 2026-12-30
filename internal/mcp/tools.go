@@ -380,7 +380,9 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		held   int
 		facets asset.AvailableFilters
 		unread string
-		err    error
+		// atLeast goes before a total that is only of what was counted
+		atLeast string
+		err     error
 	)
 	partitions := map[string]int{}
 	// The search service ranks text queries better, but can't apply metadata filters, so it lists and counts plain text only.
@@ -389,7 +391,10 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 		resp, err = tc.searchService.Search(ctx, search.Filter{Query: query, Types: []search.ResultType{search.ResultTypeAsset}, AssetTypes: args.Types, Providers: args.Providers, Tags: args.Tags, Limit: filter.Limit, Offset: filter.Offset, Viewer: tc.principal})
 		if err == nil {
 			assets, held = tc.notHeld(ctx, searchResultsToAssets(resp.Results))
-			total, unread = resp.Total, documentsNote(resp.DocumentsSearched)
+			total, unread = resp.Total, unsearched(resp.DocumentsSearched, resp.Incomplete)
+			if resp.TotalAtLeast {
+				atLeast = "At least "
+			}
 			if countsOnly {
 				facets = assetFacets(resp.Facets)
 			}
@@ -405,6 +410,9 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	if err != nil {
 		if errors.Is(err, asset.ErrInvalidQuery) {
 			return toolError(codeInvalidArgument, "Marmot couldn't read that query. Use plain words without quotes or brackets.", step{"try plain words", "discover_data", map[string]any{"query": strings.Trim(query, `"'()`)}}), nil, nil
+		}
+		if errors.Is(err, search.ErrTooSlow) {
+			return toolError(codeUnavailable, tooSlowNote), nil, nil
 		}
 		log.Warn().Err(err).Msg("MCP discover_data search failed")
 		return unavailable("search the catalog"), nil, nil
@@ -437,9 +445,12 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	total = max(0, total-held)
 
 	if countsOnly {
-		counts := tc.catalogCounts(total, capped, facets, query, args, rewrites)
+		counts := atLeast + tc.catalogCounts(total, capped, facets, query, args, rewrites)
 		if unread != "" {
 			counts += "\n\n" + unread
+		}
+		if atLeast != "" && len(facets.Types)+len(facets.Providers)+len(facets.Tags) > 0 {
+			counts += "\n\nThe counts by type, provider and tag are of the matches that were counted, so there may be more of each, and of others."
 		}
 		return textResult(counts), nil, nil
 	}
@@ -447,14 +458,16 @@ func (tc *ToolContext) searchAssets(ctx context.Context, args DiscoverDataInput)
 	var b strings.Builder
 	desc := describeSearch(query, args)
 	switch {
+	case total == 0 && atLeast != "":
+		fmt.Fprintf(&b, "No assets were found for %s.", desc)
 	case total == 0:
 		fmt.Fprintf(&b, "No assets match %s.", desc)
 	case len(assets) == 0 && held > 0:
-		fmt.Fprintf(&b, "%d assets match %s, but those on this page are knowledge held back until someone looks at it.", total, desc)
+		fmt.Fprintf(&b, atLeast+"%d assets match %s, but those on this page are knowledge held back until someone looks at it.", total, desc)
 	case len(assets) == 0:
-		fmt.Fprintf(&b, "%d assets match %s, but none are left after offset %d.", total, desc, offset)
+		fmt.Fprintf(&b, atLeast+"%d assets match %s, but none are left after offset %d.", total, desc, offset)
 	default:
-		fmt.Fprintf(&b, "%d assets match %s; showing %d to %d.", total, desc, offset+1, offset+len(assets))
+		fmt.Fprintf(&b, atLeast+"%d assets match %s; showing %d to %d.", total, desc, offset+1, offset+len(assets))
 	}
 	if unread != "" {
 		b.WriteString(" " + unread)
@@ -643,7 +656,10 @@ func assetFacets(f *search.Facets) asset.AvailableFilters {
 	counts := func(values []search.FacetValue) map[string]int {
 		m := make(map[string]int, len(values))
 		for _, v := range values {
-			m[v.Value] = v.Count
+			// One without a count is a value that may match, which says nothing here
+			if v.Count > 0 {
+				m[v.Value] = v.Count
+			}
 		}
 		return m
 	}

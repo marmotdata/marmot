@@ -976,7 +976,7 @@ func (tc *ToolContext) discoverLink(ctx context.Context, _ *mcpsdk.CallToolReque
 		filter := link.SearchFilter()
 		filter.Viewer = tc.principal
 		if resp, err := tc.searchService.Search(ctx, filter); err == nil && resp != nil {
-			total, unread = resp.Total, documentsNote(resp.DocumentsSearched)
+			total, unread = resp.Total, unsearched(resp.DocumentsSearched, resp.Incomplete)
 		}
 	}
 	u := tc.pageURL(link.Path)

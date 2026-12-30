@@ -19497,7 +19497,7 @@ const docTemplate = `{
                             "counts"
                         ],
                         "type": "string",
-                        "description": "Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both",
+                        "description": "Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too",
                         "name": "part",
                         "in": "query"
                     }
@@ -19517,6 +19517,12 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "The search ran out of time",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -31568,6 +31574,10 @@ const docTemplate = `{
         "FacetValue": {
             "type": "object",
             "properties": {
+                "at_least": {
+                    "description": "AtLeast says that more may match than the count, which is then of the first matches only. A count of 0 says that it is not known.",
+                    "type": "boolean"
+                },
                 "count": {
                     "type": "integer"
                 },
@@ -31607,6 +31617,13 @@ const docTemplate = `{
                     "type": "object",
                     "additionalProperties": {
                         "type": "integer"
+                    }
+                },
+                "types_at_least": {
+                    "description": "TypesAtLeast are the kinds of which more may match than types says, or some may when it leaves one out.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ResultType"
                     }
                 }
             }
@@ -34738,6 +34755,10 @@ const docTemplate = `{
         "OwnerFacetValue": {
             "type": "object",
             "properties": {
+                "at_least": {
+                    "description": "AtLeast is as in FacetValue.",
+                    "type": "boolean"
+                },
                 "count": {
                     "type": "integer"
                 },
@@ -37478,6 +37499,10 @@ const docTemplate = `{
                 "facets": {
                     "$ref": "#/definitions/Facets"
                 },
+                "incomplete": {
+                    "description": "Incomplete says that the search ran out of time, so something that matches may be missing.",
+                    "type": "boolean"
+                },
                 "limit": {
                     "type": "integer"
                 },
@@ -37492,6 +37517,10 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                },
+                "total_at_least": {
+                    "description": "TotalAtLeast says that more may match than the total: a search with words or conditions counts its first 1,000 matches, and one that runs out of time what it has found.",
+                    "type": "boolean"
                 }
             }
         },

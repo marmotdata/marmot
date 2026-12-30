@@ -37,11 +37,13 @@ class TestSearchResponse(unittest.TestCase):
                 facets = marmot.generated.models.facets.Facets(
                     asset_types = [
                         marmot.generated.models.facet_value.FacetValue(
+                            at_least = True,
                             count = 56,
                             value = '', )
                         ],
                     owners = [
                         marmot.generated.models.owner_facet_value.OwnerFacetValue(
+                            at_least = True,
                             count = 56,
                             kind = '',
                             label = '',
@@ -49,17 +51,23 @@ class TestSearchResponse(unittest.TestCase):
                         ],
                     providers = [
                         marmot.generated.models.facet_value.FacetValue(
+                            at_least = True,
                             count = 56,
                             value = '', )
                         ],
                     tags = [
                         marmot.generated.models.facet_value.FacetValue(
+                            at_least = True,
                             count = 56,
                             value = '', )
                         ],
                     types = {
                         'key' : 56
-                        }, ),
+                        },
+                    types_at_least = [
+                        'asset'
+                        ], ),
+                incomplete = True,
                 limit = 56,
                 offset = 56,
                 results = [
@@ -90,7 +98,8 @@ class TestSearchResponse(unittest.TestCase):
                         updated_at = '',
                         url = '', )
                     ],
-                total = 56
+                total = 56,
+                total_at_least = True
             )
         else:
             return SearchResponse(

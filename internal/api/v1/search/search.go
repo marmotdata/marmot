@@ -1,6 +1,7 @@
 package search
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,12 +24,13 @@ import (
 // @Param sort query string false "Result order" Enums(relevance, popular, updated, name) default(relevance)
 // @Param limit query int false "Limit" default(20)
 // @Param offset query int false "Offset" default(0)
-// @Param part query string false "Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both" Enums(results, counts)
+// @Param part query string false "Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too" Enums(results, counts)
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 200 {object} search.Response
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
+// @Failure 503 {object} common.ErrorResponse "The search ran out of time"
 // @ID getSearch
 // @Router /api/v1/search [get]
 func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
@@ -129,6 +131,11 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response, err := h.searchService.Search(r.Context(), filter)
+	if errors.Is(err, search.ErrTooSlow) {
+		log.Warn().Err(err).Str("query", query).Msg("A search ran out of time")
+		common.RespondError(w, http.StatusServiceUnavailable, "The search took too long, so something may match that was not found. Add a word or a filter, or try again.")
+		return
+	}
 	if err != nil {
 		log.Error().Err(err).Str("query", query).Msg("Failed to execute search")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to execute search")

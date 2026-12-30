@@ -3168,7 +3168,7 @@
         "name": "part",
         "in": "query",
         "type": "string",
-        "description": "Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
+        "description": "Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too"
       }
     ]
   },

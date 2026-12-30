@@ -63,7 +63,7 @@ class SearchApi:
         part: Annotated[
             StrictStr | None,
             Field(
-                description="Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
+                description="Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too"
             ),
         ] = None,
         _request_timeout: None
@@ -96,7 +96,7 @@ class SearchApi:
         :type limit: int
         :param offset: Offset
         :type offset: int
-        :param part: Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both
+        :param part: Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too
         :type part: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -141,6 +141,7 @@ class SearchApi:
             "200": "SearchResponse",
             "400": "ErrorResponse",
             "500": "ErrorResponse",
+            "503": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -180,7 +181,7 @@ class SearchApi:
         part: Annotated[
             StrictStr | None,
             Field(
-                description="Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
+                description="Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too"
             ),
         ] = None,
         _request_timeout: None
@@ -213,7 +214,7 @@ class SearchApi:
         :type limit: int
         :param offset: Offset
         :type offset: int
-        :param part: Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both
+        :param part: Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too
         :type part: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -258,6 +259,7 @@ class SearchApi:
             "200": "SearchResponse",
             "400": "ErrorResponse",
             "500": "ErrorResponse",
+            "503": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         await response_data.read()
@@ -297,7 +299,7 @@ class SearchApi:
         part: Annotated[
             StrictStr | None,
             Field(
-                description="Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
+                description="Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too"
             ),
         ] = None,
         _request_timeout: None
@@ -330,7 +332,7 @@ class SearchApi:
         :type limit: int
         :param offset: Offset
         :type offset: int
-        :param part: Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both
+        :param part: Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too
         :type part: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -375,6 +377,7 @@ class SearchApi:
             "200": "SearchResponse",
             "400": "ErrorResponse",
             "500": "ErrorResponse",
+            "503": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
         return response_data.response
@@ -410,7 +413,7 @@ class SearchApi:
         part: Annotated[
             StrictStr | None,
             Field(
-                description="Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
+                description="Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too"
             ),
         ] = None,
         _request_timeout: None
@@ -477,7 +480,7 @@ class SearchApi:
         part: Annotated[
             StrictStr | None,
             Field(
-                description="Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
+                description="Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too"
             ),
         ] = None,
         _request_timeout: None
@@ -544,7 +547,7 @@ class SearchApi:
         part: Annotated[
             StrictStr | None,
             Field(
-                description="Answer a listing without words in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words always gives both"
+                description="Answer in two requests: results leaves out the total and the facets, counts leaves out the results. A search with words gives its results with the counts too"
             ),
         ] = None,
         _request_timeout: None

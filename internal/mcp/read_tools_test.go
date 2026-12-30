@@ -16,6 +16,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/marmotdata/marmot/pkg/config"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -316,6 +317,11 @@ func TestCountsOfASearchAreNotTheCatalogs(t *testing.T) {
 			assert.Contains(t, out, `"query":"orders"`, "the next step lists what was counted")
 		}
 	}
+}
+
+func TestAValueWithoutACountIsNotCounted(t *testing.T) {
+	facets := assetFacets(&search.Facets{Providers: []search.FacetValue{{Value: "Kafka", Count: 3, AtLeast: true}, {Value: "Looker", AtLeast: true}}})
+	assert.Equal(t, map[string]int{"Kafka": 3}, facets.Providers)
 }
 
 func TestCountsSayWhatTheyLeaveOut(t *testing.T) {

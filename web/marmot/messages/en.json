@@ -2678,6 +2678,8 @@
 	"discover_edit_notes_title": "Edit notes",
 	"discover_empty_description": "Check the spelling, or search by column name.",
 	"discover_empty_heading": "No matches",
+	"discover_empty_incomplete_description": "Something may match that was not found. Add a word or a filter, or search again.",
+	"discover_empty_incomplete_heading": "The search ran out of time",
 	"discover_empty_no_documents_description": "The text of documents wasn't searched.",
 	"discover_empty_unread_description": "The text of documents wasn't fully searched. Try rarer words, or search again.",
 	"discover_empty_unread_heading": "No matches in names and descriptions",

@@ -37,13 +37,18 @@ func entityOwnersSQL(ids string) string {
 
 // ownerFilterCondition matches rows owned by any of the users and teams whose ids are in the given parameter, see ownerIDs. It starts from what they own, which the owners tables have indexes for.
 func ownerFilterCondition(param int) string {
+	return "(type, entity_id) IN (" + ownedBy(param) + ")"
+}
+
+// ownedBy selects what the owners in a parameter own.
+func ownedBy(param int) string {
 	var owned []string
 	for _, kind := range ownedKinds {
 		for _, column := range []string{"user_id", "team_id"} {
 			owned = append(owned, fmt.Sprintf("SELECT '%s', %s FROM %s WHERE %s = ANY($%d::uuid[])", kind.of, kind.id, kind.table, column, param))
 		}
 	}
-	return "(type, entity_id) IN (" + strings.Join(owned, " UNION ALL ") + ")"
+	return strings.Join(owned, " UNION ALL ")
 }
 
 // ownerIDs leaves out what is no id of a user or a team, which nothing is owned by.

@@ -165,7 +165,7 @@ func (l *lateToPlace) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEn
 
 func (l *lateToPlace) TraceBatchStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceBatchStartData) context.Context {
 	for _, q := range data.Batch.QueuedQueries {
-		if strings.Contains(q.SQL, "of_kind") && l.tx == nil {
+		if strings.Contains(q.SQL, "found(of_id, of_rank)") && !l.held {
 			tx, err := l.db.Begin(context.Background())
 			if err != nil {
 				continue
@@ -217,6 +217,11 @@ func TestTheBestDocumentsComeNinthAndTenth(t *testing.T) {
 	want := append(append(append([]string{}, last[:8]...), "Best", "Second"), append(append([]string{}, last[8:15]...), "Third")...)
 	for _, limit := range []int{20, 10, 5, 4} {
 		assert.Equal(t, want, list("orders", limit), "pages of %d", limit)
+	}
+	for at := range len(want) {
+		resp, err := svc.Search(t.Context(), Filter{Query: "orders", Limit: 1, Offset: at})
+		require.NoError(t, err)
+		assert.Equal(t, want[at:at+1], names(resp.Results), "place %d", at+1)
 	}
 	assert.Equal(t, []string{"Best", "Second", "Third"}, list("or", 20)[15:], "two letters are the start of a name")
 

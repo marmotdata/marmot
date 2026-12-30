@@ -124,6 +124,11 @@ func TestAListingCountsWhatItsPagesHold(t *testing.T) {
 
 	both, err := svc.Search(t.Context(), Filter{Query: "refund", Part: PartCounts})
 	require.NoError(t, err)
-	assert.NotEmpty(t, both.Results, "a search with words always gives both")
+	assert.NotEmpty(t, both.Results, "a search with words gives its results with the counts")
 	assert.NotNil(t, both.Facets)
+	page, err := svc.Search(t.Context(), Filter{Query: "refund", Part: PartResults})
+	require.NoError(t, err)
+	assert.Equal(t, both.Results, page.Results)
+	assert.Zero(t, page.Total)
+	assert.Nil(t, page.Facets)
 }

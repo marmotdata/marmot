@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -26,11 +26,12 @@ class OwnerFacetValue(BaseModel):
     OwnerFacetValue
     """
 
+    at_least: StrictBool | None = Field(default=None, description="AtLeast is as in FacetValue.")
     count: StrictInt | None = None
     kind: StrictStr | None = Field(default=None, description='"user" or "team"')
     label: StrictStr | None = None
     value: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["count", "kind", "label", "value"]
+    __properties: ClassVar[list[str]] = ["at_least", "count", "kind", "label", "value"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -81,6 +82,7 @@ class OwnerFacetValue(BaseModel):
 
         return cls.model_validate(
             {
+                "at_least": obj.get("at_least"),
                 "count": obj.get("count"),
                 "kind": obj.get("kind"),
                 "label": obj.get("label"),

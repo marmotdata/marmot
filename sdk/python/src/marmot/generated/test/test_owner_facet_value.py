@@ -33,6 +33,7 @@ class TestOwnerFacetValue(unittest.TestCase):
         model = OwnerFacetValue()
         if include_optional:
             return OwnerFacetValue(
+                at_least = True,
                 count = 56,
                 kind = '',
                 label = '',

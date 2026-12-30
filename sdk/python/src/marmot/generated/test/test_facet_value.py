@@ -33,6 +33,7 @@ class TestFacetValue(unittest.TestCase):
         model = FacetValue()
         if include_optional:
             return FacetValue(
+                at_least = True,
                 count = 56,
                 value = ''
             )
