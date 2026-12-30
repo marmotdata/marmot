@@ -14,7 +14,7 @@ func TestTester5_TagsOnAKeptAssetsPage(t *testing.T) {
 	id := e.table("old").ID
 	_, err := e.svc.AddTag(t.Context(), id, "agent")
 	require.NoError(t, err)
-	e.run("new")
+	e.leave("old")
 	for _, step := range []struct {
 		who        string
 		sent, want []string
@@ -29,13 +29,13 @@ func TestTester5_TagsOnAKeptAssetsPage(t *testing.T) {
 		assert.ElementsMatch(t, step.want, e.table("old").Tags, "%v sent %v", step.who, step.sent)
 	}
 
-	// The source sends it again and stops: a person's tag still keeps it, with that tag.
+	// The source sends it again, stops and sends it once more: a person's tag is still on it.
 	e.run("old", "new")
 	e.run("new")
+	e.run("old", "new")
 	assert.Contains(t, e.table("old").Tags, "agent")
 	_, err = e.svc.RemoveTag(t.Context(), id, "agent")
 	require.NoError(t, err)
-	e.run("old", "new")
 	e.run("new")
 	_, err = e.svc.Get(t.Context(), id)
 	assert.Error(t, err, "nobody's word is left on it")

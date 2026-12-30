@@ -62,6 +62,23 @@ func (e *pageEnv) run(names ...string) []string {
 	return out.Warnings
 }
 
+// leave takes the pipeline off a table as earlier releases did, so it stays for what people wrote on it alone.
+func (e *pageEnv) leave(name string) {
+	e.t.Helper()
+	a := e.table(name)
+	contribs, err := e.svc.Contributions(e.t.Context(), a.ID)
+	require.NoError(e.t, err)
+	for _, c := range contribs {
+		if strings.HasPrefix(c.Writer, "run:") {
+			left, err := e.svc.Withdraw(e.t.Context(), a.ID, c.Writer)
+			require.NoError(e.t, err)
+			require.True(e.t, left.Written)
+		}
+	}
+	_, err = e.db.Exec(e.t.Context(), `UPDATE run_checkpoints SET operation = 'deleted' WHERE entity_mrn = $1`, *a.MRN)
+	require.NoError(e.t, err)
+}
+
 func (e *pageEnv) table(name string) *asset.Asset {
 	e.t.Helper()
 	a, err := e.svc.GetByMRN(e.t.Context(), "mrn://asset/table/postgresql/wh.raw."+name)
@@ -85,19 +102,27 @@ func TestTester2_ATagFromTheAssetPageLeavesAKeptAssetAsItWas(t *testing.T) {
 	e.run("old", "new")
 	id := e.table("old").ID
 	e.save(id, map[string]any{"user_description": "Refunds are left out"})
-	e.run("new")
+	e.leave("old")
 	require.Equal(t, "7", e.table("old").Metadata["rows"], "kept as its source left it")
 	e.save(id, map[string]any{"tags": []string{"raw", "month-end"}})
 	assert.Equal(t, "7", e.table("old").Metadata["rows"], "a tag added on the page empties what the last source left")
 }
 
-func TestTester2_ATableTaggedOnItsPageIsWarnedAboutAndStaysAsItWas(t *testing.T) {
+func TestTester2_ATableTaggedOnItsPageIsWarnedAboutAndComesBackAsItWas(t *testing.T) {
 	e := newPageEnv(t)
 	e.run("old", "new")
-	e.save(e.table("old").ID, map[string]any{"user_description": "Refunds are left out", "tags": []string{"raw", "month-end"}})
+	id := e.table("old").ID
+	e.save(id, map[string]any{"user_description": "Refunds are left out", "tags": []string{"raw", "month-end"}})
 	warnings := strings.Join(e.run("new"), " ")
-	assert.Contains(t, warnings, "kept because people wrote on them", "no source describes it any more, and nobody is told")
-	assert.Equal(t, "7", e.table("old").Metadata["rows"], "it is rewritten from the tags alone")
+	assert.Contains(t, warnings, "1 item people had written on", "no source describes it any more, and nobody is told")
+	_, err := e.svc.Get(t.Context(), id)
+	require.ErrorIs(t, err, asset.ErrAssetNotFound)
+	e.run("old", "new")
+	back := e.table("old")
+	assert.Equal(t, id, back.ID)
+	assert.Equal(t, "7", back.Metadata["rows"], "it is rewritten from the tags alone")
+	assert.ElementsMatch(t, []string{"raw", "month-end"}, back.Tags)
+	assert.Equal(t, "Refunds are left out", *back.UserDescription)
 }
 
 func TestTester2_ATagPutOnAndTakenOffOnThePageIsNobodysWord(t *testing.T) {

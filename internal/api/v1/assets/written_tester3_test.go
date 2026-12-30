@@ -21,7 +21,7 @@ func TestTester3_TheSourcesTagComesOffAKeptAssetOnItsPage(t *testing.T) {
 	e.run("old", "new")
 	id := e.table("old").ID
 	e.save(id, map[string]any{"user_description": "Refunds are left out"})
-	e.run("new")
+	e.leave("old")
 	e.save(id, map[string]any{"tags": []string{}})
 	assert.Empty(t, e.table("old").Tags, "nothing sends the tag any more, the page shows it gone and a reload brings it back")
 }
@@ -41,7 +41,7 @@ func TestTester3_AKeptAssetSentWithAPersonsKeyIsDescribedAgain(t *testing.T) {
 	e := newPageEnv(t)
 	e.run("old", "new")
 	e.save(e.table("old").ID, map[string]any{"user_description": "Refunds are left out"})
-	e.run("new")
+	e.leave("old")
 	e.upsert(map[string]any{"env": "prod", "tier": "1"})
 	e.upsert(map[string]any{"env": "prod"})
 	assert.Equal(t, map[string]any{"env": "prod"}, e.table("old").Metadata, "a key taken out of the configuration stays, and so does what the old source sent")

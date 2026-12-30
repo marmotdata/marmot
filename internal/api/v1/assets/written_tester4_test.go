@@ -74,7 +74,7 @@ func TestTester4_AKeyThatSendsAKeptAssetLeavesPeoplesTags(t *testing.T) {
 			e.run("old", "new")
 			id := e.table("old").ID
 			tag(e, id)
-			e.run("new")
+			e.leave("old")
 			require.Contains(t, e.table("old").Tags, "month-end")
 			e.as(pageAna, e.h.upsertByMRN, "", byMRN(map[string]any{"tags": []string{"terraform"}}))
 			assert.Contains(t, e.table("old").Tags, "month-end", "an asset sent again comes back with the words still on it")
@@ -92,7 +92,7 @@ func TestTester4_TwoPeopleTagAKeptAssetFromPagesOpenAtOnce(t *testing.T) {
 			id := e.table("old").ID
 			e.as(pageAna, e.h.updateAsset, id, map[string]any{"user_description": "Refunds are left out"})
 			if kept {
-				e.run("new")
+				e.leave("old")
 			}
 			e.as(pageBob, e.h.updateAsset, id, map[string]any{"tags": []string{"raw", "from-bob"}})
 			e.as(pageAna, e.h.updateAsset, id, map[string]any{"tags": []string{"raw", "from-ana"}})

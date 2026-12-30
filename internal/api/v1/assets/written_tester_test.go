@@ -23,7 +23,7 @@ import (
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
-// Written by a tester who did not write the change: what the REST handlers store for a person outlives the pipeline, and a term a service account alone linked does not.
+// Written by a tester who did not write the change: what the REST handlers store for a person is put away with the asset and comes back with it, and a term a service account alone linked is not put away.
 func TestTester_WhatTheHandlersStore(t *testing.T) {
 	const ana, term = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"
 	words := map[string]func(h *Handler, id string) (http.HandlerFunc, string, any){
@@ -79,17 +79,28 @@ func TestTester_WhatTheHandlersStore(t *testing.T) {
 				handler(rec, r)
 				require.Less(t, rec.Code, 300, rec.Body.String())
 
+				written := func() (rows string) {
+					require.NoError(t, db.QueryRow(t.Context(), `SELECT concat_ws('|', a.user_description,
+							(SELECT string_agg(user_id::text, ',') FROM asset_owners WHERE asset_id = a.id),
+							(SELECT string_agg(glossary_term_id::text || source, ',') FROM asset_terms WHERE asset_id = a.id),
+							(SELECT string_agg(field_path || description, ',') FROM asset_field_annotations WHERE asset_id = a.id))
+						FROM assets a WHERE a.id = $1`, old.ID).Scan(&rows))
+					return rows
+				}
+				before := written()
+				require.NotEmpty(t, before)
 				run("new")
 				_, err = svc.Get(t.Context(), old.ID)
+				require.ErrorIs(t, err, asset.ErrAssetNotFound)
+				var away int
+				require.NoError(t, db.QueryRow(t.Context(), `SELECT count(*) FROM removed_rows WHERE asset_id = $1`, old.ID).Scan(&away))
 				// Who wrote is stored for a term alone, so any other word counts as a person's.
 				if who == "a person" || word != "term" {
-					assert.NoError(t, err, "a person's %s is gone", word)
-				} else {
-					assert.ErrorIs(t, err, asset.ErrAssetNotFound, "only a service account wrote the %s", word)
-				}
+					assert.Positive(t, away)
+					run("old", "new")
+					assert.Equal(t, before, written(), "a person's %s is gone", word)
 
-				// By hand it still goes.
-				if err == nil {
+					// By hand it still goes.
 					r = httptest.NewRequest(http.MethodDelete, "/", nil).WithContext(r.Context())
 					r.SetPathValue("id", old.ID)
 					rec = httptest.NewRecorder()
@@ -97,6 +108,8 @@ func TestTester_WhatTheHandlersStore(t *testing.T) {
 					require.Less(t, rec.Code, 300, rec.Body.String())
 					_, err = svc.Get(t.Context(), old.ID)
 					assert.ErrorIs(t, err, asset.ErrAssetNotFound)
+				} else {
+					assert.Zero(t, away, "only a service account wrote the %s", word)
 				}
 			})
 		}
