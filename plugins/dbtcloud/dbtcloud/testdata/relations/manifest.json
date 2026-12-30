@@ -1,0 +1,375 @@
+{
+  "metadata": {
+    "dbt_version": "1.9.4",
+    "adapter_type": "postgres",
+    "project_name": "shop"
+  },
+  "nodes": {
+    "model.shop.a_table": {
+      "unique_id": "model.shop.a_table",
+      "name": "a_table",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "depends_on": {
+        "nodes": [
+          "source.shop.app.customers"
+        ]
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "data_type": "integer",
+          "description": ""
+        }
+      },
+      "compiled_code": "select id from \"wh\".\"raw\".\"customers_v2\"",
+      "config": {
+        "materialized": "table"
+      }
+    },
+    "model.shop.a_view": {
+      "unique_id": "model.shop.a_view",
+      "name": "a_view",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "depends_on": {
+        "nodes": [
+          "source.shop.app.a_view"
+        ]
+      },
+      "config": {
+        "materialized": "view"
+      }
+    },
+    "model.shop.an_incremental": {
+      "unique_id": "model.shop.an_incremental",
+      "name": "an_incremental",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "depends_on": {
+        "nodes": [
+          "source.shop.app.a_matview"
+        ]
+      },
+      "config": {
+        "materialized": "incremental"
+      }
+    },
+    "model.shop.a_matview": {
+      "unique_id": "model.shop.a_matview",
+      "name": "a_matview",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "depends_on": {
+        "nodes": [
+          "source.shop.app.an_external"
+        ]
+      },
+      "config": {
+        "materialized": "materialized_view"
+      }
+    },
+    "model.shop.a_dynamic_table": {
+      "unique_id": "model.shop.a_dynamic_table",
+      "name": "a_dynamic_table",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "depends_on": {
+        "nodes": [
+          "model.shop.a_table"
+        ]
+      },
+      "config": {
+        "materialized": "dynamic_table"
+      }
+    },
+    "model.shop.an_ephemeral": {
+      "unique_id": "model.shop.an_ephemeral",
+      "name": "an_ephemeral",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "depends_on": {
+        "nodes": [
+          "source.shop.app.plain"
+        ]
+      },
+      "config": {
+        "materialized": "ephemeral"
+      }
+    },
+    "model.shop.not_said": {
+      "unique_id": "model.shop.not_said",
+      "name": "not_said",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "depends_on": {
+        "nodes": [
+          "source.shop.app.aliased"
+        ]
+      }
+    },
+    "model.shop.fct_orders": {
+      "unique_id": "model.shop.fct_orders",
+      "name": "fct_orders",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "depends_on": {
+        "nodes": [
+          "source.shop.app.both"
+        ]
+      },
+      "alias": "orders",
+      "config": {
+        "materialized": "table"
+      }
+    },
+    "model.shop.reads_all": {
+      "unique_id": "model.shop.reads_all",
+      "name": "reads_all",
+      "resource_type": "model",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "depends_on": {
+        "nodes": [
+          "source.shop.app.plain",
+          "source.shop.app.customers",
+          "source.shop.app.aliased",
+          "source.shop.app.both",
+          "source.shop.app.no_identifier",
+          "source.shop.app.a_view",
+          "source.shop.app.a_matview",
+          "source.shop.app.a_matview_underscored",
+          "source.shop.app.an_external",
+          "source.shop.app.not_in_catalog",
+          "source.shop.app.twice",
+          "source.shop.legacy.twice",
+          "source.shop.legacy.built_here",
+          "model.shop.a_table",
+          "model.shop.a_view",
+          "model.shop.an_incremental",
+          "model.shop.a_matview",
+          "model.shop.a_dynamic_table",
+          "model.shop.an_ephemeral",
+          "model.shop.not_said",
+          "model.shop.fct_orders",
+          "seed.shop.codes",
+          "seed.shop.renamed",
+          "snapshot.shop.customers_snap"
+        ]
+      },
+      "config": {
+        "materialized": "table"
+      }
+    },
+    "seed.shop.codes": {
+      "unique_id": "seed.shop.codes",
+      "name": "codes",
+      "resource_type": "seed",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "seeds",
+      "path": "codes.csv",
+      "columns": {
+        "code": {
+          "name": "code",
+          "data_type": "text",
+          "description": ""
+        }
+      }
+    },
+    "seed.shop.renamed": {
+      "unique_id": "seed.shop.renamed",
+      "name": "renamed",
+      "resource_type": "seed",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "seeds",
+      "alias": "renamed_t"
+    },
+    "snapshot.shop.customers_snap": {
+      "unique_id": "snapshot.shop.customers_snap",
+      "name": "customers_snap",
+      "resource_type": "snapshot",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "snap",
+      "alias": "customers_history",
+      "config": {
+        "materialized": "snapshot"
+      },
+      "depends_on": {
+        "nodes": [
+          "source.shop.app.customers"
+        ]
+      }
+    }
+  },
+  "sources": {
+    "source.shop.app.plain": {
+      "unique_id": "source.shop.app.plain",
+      "name": "plain",
+      "resource_type": "source",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "raw",
+      "identifier": "plain",
+      "source_name": "app",
+      "description": "Named as it is in the warehouse"
+    },
+    "source.shop.app.customers": {
+      "unique_id": "source.shop.app.customers",
+      "name": "customers",
+      "resource_type": "source",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "raw",
+      "identifier": "customers_v2",
+      "source_name": "app",
+      "description": "Filed under its identifier",
+      "columns": {
+        "id": {
+          "name": "id",
+          "data_type": "integer",
+          "description": "Customer key"
+        }
+      }
+    },
+    "source.shop.app.aliased": {
+      "unique_id": "source.shop.app.aliased",
+      "name": "aliased",
+      "resource_type": "source",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "raw",
+      "alias": "aliased_t",
+      "source_name": "app"
+    },
+    "source.shop.app.both": {
+      "unique_id": "source.shop.app.both",
+      "name": "both",
+      "resource_type": "source",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "raw",
+      "alias": "not_this",
+      "identifier": "this_one",
+      "source_name": "app"
+    },
+    "source.shop.app.no_identifier": {
+      "unique_id": "source.shop.app.no_identifier",
+      "name": "no_identifier",
+      "resource_type": "source",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "raw",
+      "source_name": "app"
+    },
+    "source.shop.app.a_view": {
+      "unique_id": "source.shop.app.a_view",
+      "name": "a_view",
+      "resource_type": "source",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "raw",
+      "identifier": "v_countries",
+      "source_name": "app"
+    },
+    "source.shop.app.a_matview": {
+      "unique_id": "source.shop.app.a_matview",
+      "name": "a_matview",
+      "resource_type": "source",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "raw",
+      "identifier": "mv_daily",
+      "source_name": "app"
+    },
+    "source.shop.app.a_matview_underscored": {
+      "unique_id": "source.shop.app.a_matview_underscored",
+      "name": "a_matview_underscored",
+      "resource_type": "source",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "raw",
+      "identifier": "mv_weekly",
+      "source_name": "app"
+    },
+    "source.shop.app.an_external": {
+      "unique_id": "source.shop.app.an_external",
+      "name": "an_external",
+      "resource_type": "source",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "raw",
+      "identifier": "ext_files",
+      "source_name": "app"
+    },
+    "source.shop.app.not_in_catalog": {
+      "unique_id": "source.shop.app.not_in_catalog",
+      "name": "not_in_catalog",
+      "resource_type": "source",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "raw",
+      "identifier": "hidden",
+      "source_name": "app",
+      "description": "A text with a \u0000 in it"
+    },
+    "source.shop.app.twice": {
+      "unique_id": "source.shop.app.twice",
+      "name": "twice",
+      "resource_type": "source",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "raw",
+      "identifier": "shared",
+      "source_name": "app"
+    },
+    "source.shop.legacy.twice": {
+      "unique_id": "source.shop.legacy.twice",
+      "name": "twice",
+      "resource_type": "source",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "raw",
+      "identifier": "shared",
+      "source_name": "legacy",
+      "description": "Only the second source describes it",
+      "columns": {
+        "id": {
+          "name": "id",
+          "data_type": "integer",
+          "description": ""
+        }
+      }
+    },
+    "source.shop.legacy.built_here": {
+      "unique_id": "source.shop.legacy.built_here",
+      "name": "built_here",
+      "resource_type": "source",
+      "package_name": "shop",
+      "database": "wh",
+      "schema": "marts",
+      "identifier": "orders",
+      "source_name": "legacy",
+      "description": "A source that names what a model builds"
+    }
+  }
+}

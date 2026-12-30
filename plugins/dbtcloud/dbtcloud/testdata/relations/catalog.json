@@ -1,0 +1,445 @@
+{
+  "metadata": {},
+  "nodes": {
+    "model.shop.a_table": {
+      "unique_id": "model.shop.a_table",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "marts",
+        "name": "a_table",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "model.shop.a_view": {
+      "unique_id": "model.shop.a_view",
+      "metadata": {
+        "type": "VIEW",
+        "database": "wh",
+        "schema": "marts",
+        "name": "a_view",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "model.shop.an_incremental": {
+      "unique_id": "model.shop.an_incremental",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "marts",
+        "name": "an_incremental",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "model.shop.a_matview": {
+      "unique_id": "model.shop.a_matview",
+      "metadata": {
+        "type": "MATERIALIZED VIEW",
+        "database": "wh",
+        "schema": "marts",
+        "name": "a_matview",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "model.shop.a_dynamic_table": {
+      "unique_id": "model.shop.a_dynamic_table",
+      "metadata": {
+        "type": "DYNAMIC TABLE",
+        "database": "wh",
+        "schema": "marts",
+        "name": "a_dynamic_table",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "model.shop.not_said": {
+      "unique_id": "model.shop.not_said",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "marts",
+        "name": "not_said",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "model.shop.fct_orders": {
+      "unique_id": "model.shop.fct_orders",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "marts",
+        "name": "orders",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "model.shop.reads_all": {
+      "unique_id": "model.shop.reads_all",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "marts",
+        "name": "reads_all",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "seed.shop.codes": {
+      "unique_id": "seed.shop.codes",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "seeds",
+        "name": "codes",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "seed.shop.renamed": {
+      "unique_id": "seed.shop.renamed",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "seeds",
+        "name": "renamed_t",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "snapshot.shop.customers_snap": {
+      "unique_id": "snapshot.shop.customers_snap",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "snap",
+        "name": "customers_history",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    }
+  },
+  "sources": {
+    "source.shop.app.plain": {
+      "unique_id": "source.shop.app.plain",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "raw",
+        "name": "plain",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "source.shop.app.customers": {
+      "unique_id": "source.shop.app.customers",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "raw",
+        "name": "customers_v2",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "source.shop.app.aliased": {
+      "unique_id": "source.shop.app.aliased",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "raw",
+        "name": "aliased_t",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "source.shop.app.both": {
+      "unique_id": "source.shop.app.both",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "raw",
+        "name": "this_one",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "source.shop.app.no_identifier": {
+      "unique_id": "source.shop.app.no_identifier",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "raw",
+        "name": "no_identifier",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "source.shop.app.a_view": {
+      "unique_id": "source.shop.app.a_view",
+      "metadata": {
+        "type": "VIEW",
+        "database": "wh",
+        "schema": "raw",
+        "name": "v_countries",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "source.shop.app.a_matview": {
+      "unique_id": "source.shop.app.a_matview",
+      "metadata": {
+        "type": "MATERIALIZED VIEW",
+        "database": "wh",
+        "schema": "raw",
+        "name": "mv_daily",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "source.shop.app.a_matview_underscored": {
+      "unique_id": "source.shop.app.a_matview_underscored",
+      "metadata": {
+        "type": "MATERIALIZED_VIEW",
+        "database": "wh",
+        "schema": "raw",
+        "name": "mv_weekly",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "source.shop.app.an_external": {
+      "unique_id": "source.shop.app.an_external",
+      "metadata": {
+        "type": "EXTERNAL",
+        "database": "wh",
+        "schema": "raw",
+        "name": "ext_files",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "source.shop.app.twice": {
+      "unique_id": "source.shop.app.twice",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "raw",
+        "name": "shared",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "source.shop.legacy.twice": {
+      "unique_id": "source.shop.legacy.twice",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "raw",
+        "name": "shared",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    },
+    "source.shop.legacy.built_here": {
+      "unique_id": "source.shop.legacy.built_here",
+      "metadata": {
+        "type": "BASE TABLE",
+        "database": "wh",
+        "schema": "marts",
+        "name": "orders",
+        "owner": "loader"
+      },
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "index": 1,
+          "comment": "From the warehouse"
+        }
+      },
+      "stats": {}
+    }
+  },
+  "errors": null
+}

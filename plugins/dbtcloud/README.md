@@ -14,6 +14,14 @@ An environment's `manifest.json` comes from the latest successful run of the fir
 
 Projects, environments and jobs are named `<account_id>.<id>`, for example `mrn://asset/job/dbt-cloud/12345.67890`. Models, sources, seeds and the tables models build are named as the dbt plugin names them, such as `mrn://asset/model/dbt/analytics.marts.orders`, with tables under the warehouse plugin's own name. Set `target_zone` so they merge with the tables the warehouse plugin catalogues, and when environments build into different warehouses, run one pipeline per warehouse.
 
+A source is named by its `identifier` where it has one. A source that is a view needs `catalog.json` to be filed as a view. Snapshots are not catalogued.
+
+## Sources that moved to another name
+
+Earlier versions filed a source that has an `identifier` under its dbt name. It is now a new asset, and the old one isn't moved, as the warehouse may have another table of that name. The first run removes the old asset when no other pipeline describes it and nobody added a description, an owner or anything else to it in Marmot. If people did, it stays and the run's warning names it: [merge it](https://marmotdata.io/docs/MRNs#merge-two-assets) into the new asset to move what they wrote.
+
 ## Limits
+
+Unlike the dbt plugin, this one does not add what a project's tests, metrics, exposures and owners say of each table.
 
 dbt Cloud keeps run history for a limited time, so an environment with no successful run left loses its models at the next run. A run that wrote no `run_results.json` leaves its job without lineage to the models. A run that cannot read a project, an environment, a job list or an artifact fails and leaves the catalog as it was.

@@ -1,11 +1,16 @@
 package dbtcloud
 
-// This file is copied from plugins/dbt/dbt/source.go, which turns a dbt project's manifest.json, catalog.json and run_results.json into assets and lineage. Plugin modules cannot import each other, so the code is copied and must be kept in step with that file: parity_test.go runs both plugins over the same artifacts and fails on any difference in assets, MRNs or lineage.
+// This file is copied from plugins/dbt/dbt/source.go, which turns a dbt project's manifest.json, catalog.json and run_results.json into assets and lineage. Plugin modules cannot import each other, so the code is copied and must be kept in step with that file: parity_test.go runs both plugins over the same artifacts and fails on any difference in assets, MRNs or lineage. Left out on purpose is what plugins/dbt adds to tables from tests, metrics, exposures and owners (facts.go and metrics.go, include_facts).
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -160,24 +165,39 @@ type artifactSource struct {
 // parseArtifacts decodes the artifacts as plugins/dbt's loadArtifacts does. catalog and runResults may be nil when they were not fetched.
 func parseArtifacts(manifestData, catalogData, runResultsData []byte) (*DBTManifest, *DBTCatalog, *DBTRunResults, error) {
 	var manifest DBTManifest
-	if err := json.Unmarshal(manifestData, &manifest); err != nil {
+	if err := json.Unmarshal(withoutNUL(manifestData), &manifest); err != nil {
 		return nil, nil, nil, fmt.Errorf("parsing manifest.json: %w", err)
 	}
 	var catalog *DBTCatalog
 	if catalogData != nil {
 		catalog = &DBTCatalog{}
-		if err := json.Unmarshal(catalogData, catalog); err != nil {
+		if err := json.Unmarshal(withoutNUL(catalogData), catalog); err != nil {
 			return nil, nil, nil, fmt.Errorf("parsing catalog.json: %w", err)
 		}
 	}
 	var runResults *DBTRunResults
 	if runResultsData != nil {
 		runResults = &DBTRunResults{}
-		if err := json.Unmarshal(runResultsData, runResults); err != nil {
+		if err := json.Unmarshal(withoutNUL(runResultsData), runResults); err != nil {
 			return nil, nil, nil, fmt.Errorf("parsing run_results.json: %w", err)
 		}
 	}
 	return &manifest, catalog, runResults, nil
+}
+
+var jsonEscape = regexp.MustCompile(`\\(?:u0000|.)`)
+
+// withoutNUL takes the NUL character out of a JSON document's texts, as a catalog can't store a text with one.
+func withoutNUL(document []byte) []byte {
+	if !bytes.Contains(document, []byte(`\u0000`)) {
+		return document
+	}
+	return jsonEscape.ReplaceAllFunc(document, func(escape []byte) []byte {
+		if string(escape) == `\u0000` {
+			return nil
+		}
+		return escape
+	})
 }
 
 // discover is the part of plugins/dbt's Discover that follows loading the artifacts: models, sources and seeds with their lineage.
@@ -198,6 +218,8 @@ func (s *artifactSource) discover(ctx context.Context) ([]pluginsdk.Asset, []plu
 	if s.manifest != nil {
 		assets = append(assets, s.discoverSeeds()...)
 	}
+
+	assets = onePerTable(assets)
 
 	log.Debug().Int("assets", len(assets)).Int("lineages", len(lineages)).Msg("dbt artifacts turned into assets")
 	return assets, lineages
@@ -231,7 +253,8 @@ func (s *artifactSource) discoverModels(ctx context.Context) ([]pluginsdk.Asset,
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
 
-	for nodeID, node := range s.manifest.Nodes {
+	for _, nodeID := range slices.Sorted(maps.Keys(s.manifest.Nodes)) {
+		node := s.manifest.Nodes[nodeID]
 		if node.ResourceType != "model" {
 			continue
 		}
@@ -410,10 +433,11 @@ func (s *artifactSource) createMaterializedTableAsset(node ManifestNode, nodeID 
 	}
 
 	adapter := s.getAdapter()
-	assetType := adapter.AssetTypeForMaterialization(materialization)
-	if assetType == "Ephemeral" {
+	builtType := adapter.AssetTypeForMaterialization(materialization)
+	if builtType == "Ephemeral" {
 		return pluginsdk.Asset{}
 	}
+	assetType := s.relationType(node)
 
 	provider := adapter.Name()
 
@@ -494,6 +518,10 @@ func (s *artifactSource) createMaterializedTableAsset(node ManifestNode, nodeID 
 	allTags = append(allTags, s.config.Tags...)
 
 	mrnValue := s.warehouseMRN(adapter, assetType, node.Database, node.Schema, tableName)
+	previous := previousWarehouseMRNs(assetType, provider, tableFQN, mrnValue)
+	if builtType != assetType {
+		previous = append(previous, s.warehouseMRN(adapter, builtType, node.Database, node.Schema, tableName))
+	}
 
 	var description *string
 	if node.Description != "" {
@@ -505,7 +533,7 @@ func (s *artifactSource) createMaterializedTableAsset(node ManifestNode, nodeID 
 	return pluginsdk.Asset{
 		Name:         &tableName,
 		MRN:          &mrnValue,
-		PreviousMRNs: previousWarehouseMRNs(assetType, provider, tableFQN, mrnValue),
+		PreviousMRNs: previous,
 		Type:         assetType,
 		Providers:    []string{provider},
 		Description:  description,
@@ -560,10 +588,10 @@ func (s *artifactSource) createModelLineage(ctx context.Context, node ManifestNo
 	}
 	modelMRN := s.modelMRN(node.Database, node.Schema, tableName)
 
-	outputType := adapter.AssetTypeForMaterialization(materialization)
-	if outputType == "Ephemeral" {
+	if adapter.AssetTypeForMaterialization(materialization) == "Ephemeral" {
 		return lineages
 	}
+	outputType := s.relationType(node)
 	outputMRN := s.warehouseMRN(adapter, outputType, node.Database, node.Schema, tableName)
 
 	upstream := map[string]string{}
@@ -590,10 +618,6 @@ func (s *artifactSource) createModelLineage(ctx context.Context, node ManifestNo
 			continue
 		}
 
-		depName := depNode.Name
-		if depNode.Alias != "" {
-			depName = depNode.Alias
-		}
 		// A source node only becomes an asset when discover_sources is on.
 		// With discover_models on and discover_sources off, an edge here
 		// would point at an MRN the run never creates.
@@ -603,24 +627,7 @@ func (s *artifactSource) createModelLineage(ctx context.Context, node ManifestNo
 			continue
 		}
 
-		var sourceMRN string
-		switch {
-		case resourceType == "source" || resourceType == "seed":
-			sourceMRN = s.warehouseMRN(adapter, "Table", depNode.Database, depNode.Schema, depName)
-		case resourceType == "model":
-			depMaterialization := s.getMaterialization(depNode)
-			if depMaterialization == "" {
-				depMaterialization = adapter.DefaultMaterialization()
-			}
-			depType := adapter.AssetTypeForMaterialization(depMaterialization)
-			if depType == "Ephemeral" {
-				depType = "Table"
-			}
-			sourceMRN = s.warehouseMRN(adapter, depType, depNode.Database, depNode.Schema, depName)
-		default:
-			sourceMRN = s.warehouseMRN(adapter, "Table", depNode.Database, depNode.Schema, depName)
-		}
-
+		sourceMRN := s.warehouseMRN(adapter, s.relationType(depNode), depNode.Database, depNode.Schema, relationTable(depNode))
 		upstream[depNodeID] = sourceMRN
 		lineages = append(lineages, pluginsdk.LineageEdge{
 			Source: sourceMRN,
@@ -643,8 +650,8 @@ func (s *artifactSource) createModelLineage(ctx context.Context, node ManifestNo
 func (s *artifactSource) discoverSources() []pluginsdk.Asset {
 	var assets []pluginsdk.Asset
 
-	for _, sourceNode := range s.manifest.Sources {
-		asset := s.createSourceAsset(sourceNode)
+	for _, nodeID := range slices.Sorted(maps.Keys(s.manifest.Sources)) {
+		asset := s.createSourceAsset(s.manifest.Sources[nodeID])
 		assets = append(assets, asset)
 	}
 
@@ -652,10 +659,9 @@ func (s *artifactSource) discoverSources() []pluginsdk.Asset {
 }
 
 func (s *artifactSource) createSourceAsset(node ManifestNode) pluginsdk.Asset {
-	tableName := node.Name
-	if node.Alias != "" {
-		tableName = node.Alias
-	}
+	node.ResourceType = "source"
+	tableName := relationTable(node)
+	assetType := s.relationType(node)
 
 	tableFQN := fmt.Sprintf("%s.%s.%s", node.Database, node.Schema, tableName)
 	provider := s.getProviderName()
@@ -699,7 +705,11 @@ func (s *artifactSource) createSourceAsset(node ManifestNode) pluginsdk.Asset {
 	allTags = append(allTags, s.config.Tags...)
 	allTags = append(allTags, "dbt-source")
 
-	mrnValue := s.warehouseMRN(s.getAdapter(), "Table", node.Database, node.Schema, tableName)
+	mrnValue := s.warehouseMRN(s.getAdapter(), assetType, node.Database, node.Schema, tableName)
+	previous := previousWarehouseMRNs("Table", provider, tableFQN, mrnValue)
+	if assetType != "Table" {
+		previous = append(previous, s.warehouseMRN(s.getAdapter(), "Table", node.Database, node.Schema, tableName))
+	}
 	var description *string
 	if node.Description != "" {
 		description = &node.Description
@@ -710,8 +720,8 @@ func (s *artifactSource) createSourceAsset(node ManifestNode) pluginsdk.Asset {
 	return pluginsdk.Asset{
 		Name:         &tableName,
 		MRN:          &mrnValue,
-		PreviousMRNs: previousWarehouseMRNs("Table", provider, tableFQN, mrnValue),
-		Type:         "Table",
+		PreviousMRNs: previous,
+		Type:         assetType,
 		Providers:    []string{provider},
 		Description:  description,
 		Metadata:     cleanMetadata,
@@ -729,7 +739,8 @@ func (s *artifactSource) createSourceAsset(node ManifestNode) pluginsdk.Asset {
 func (s *artifactSource) discoverSeeds() []pluginsdk.Asset {
 	var assets []pluginsdk.Asset
 
-	for nodeID, node := range s.manifest.Nodes {
+	for _, nodeID := range slices.Sorted(maps.Keys(s.manifest.Nodes)) {
+		node := s.manifest.Nodes[nodeID]
 		if node.ResourceType != "seed" {
 			continue
 		}
@@ -818,6 +829,77 @@ func (s *artifactSource) createSeedAsset(node ManifestNode, nodeID string) plugi
 			Priority:   1,
 		}},
 	}
+}
+
+// relationTable is what a node's table is called in the warehouse: a source's identifier, else its alias, else its name.
+func relationTable(node ManifestNode) string {
+	return cmp.Or(node.Identifier, node.Alias, node.Name)
+}
+
+// relationType is the asset type the warehouse's own plugin gives a node's table, so that both speak of one asset. A source is a table unless catalog.json says otherwise.
+func (s *artifactSource) relationType(node ManifestNode) string {
+	adapter := s.getAdapter()
+	built := "Table"
+	switch node.ResourceType {
+	case "source":
+		inCatalog, _ := s.catalogNode(node.UniqueID)
+		switch kind := strings.ToLower(strings.ReplaceAll(inCatalog.Metadata.Type, "_", " ")); {
+		case strings.Contains(kind, "materialized view"):
+			built = "Materialized View"
+		case strings.Contains(kind, "view"):
+			built = "View"
+		case kind == "external" && adapter.Name() == "BigQuery":
+			built = "ExternalTable"
+		}
+	case "seed", "snapshot":
+	default:
+		built = adapter.AssetTypeForMaterialization(cmp.Or(s.getMaterialization(node), adapter.DefaultMaterialization()))
+	}
+	switch {
+	case built == "Ephemeral":
+		return "Table"
+	case built == "Dynamic Table" && adapter.Name() == "Snowflake", built == "Materialized View" && adapter.Name() == "BigQuery":
+		return "Table"
+	case built == "Materialized View" && slices.Contains(viewsForMaterialized, adapter.Name()):
+		return "View"
+	}
+	return built
+}
+
+// catalogNode is what catalog.json has for a node, a source included.
+func (s *artifactSource) catalogNode(id string) (CatalogNode, bool) {
+	if s.catalog == nil {
+		return CatalogNode{}, false
+	}
+	if n, ok := s.catalog.Nodes[id]; ok {
+		return n, true
+	}
+	n, ok := s.catalog.Sources[id]
+	return n, ok
+}
+
+// viewsForMaterialized are the warehouses whose plugins file a materialised view as a view.
+var viewsForMaterialized = []string{"PostgreSQL", "Redshift", "Snowflake", "ClickHouse", "Oracle"}
+
+// onePerTable keeps the first asset of each MRN. Two sources may name one table, and a source may name what a model builds, while a run takes one asset for each MRN.
+func onePerTable(assets []pluginsdk.Asset) []pluginsdk.Asset {
+	first := map[string]int{}
+	var out []pluginsdk.Asset
+	for _, a := range assets {
+		i, seen := first[*a.MRN]
+		if !seen {
+			first[*a.MRN] = len(out)
+			out = append(out, a)
+			continue
+		}
+		if out[i].Description == nil {
+			out[i].Description = a.Description
+		}
+		if len(out[i].Schema) == 0 {
+			out[i].Schema = a.Schema
+		}
+	}
+	return out
 }
 
 // sortColumns puts columns in the warehouse's ordinal order from the catalog where it knows them, then the rest by name, so the list is the same on every run rather than following Go's random map order.
