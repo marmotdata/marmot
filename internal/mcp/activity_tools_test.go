@@ -271,7 +271,7 @@ func TestRunsListNewestFirstWithErrorsAndLinks(t *testing.T) {
 	done := start.Add(90 * time.Second)
 	r := &stubRuns{runs: []*plugin.Run{
 		{PipelineName: "warehouse", Status: plugin.StatusFailed, StartedAt: start, CompletedAt: &done, ErrorMessage: "connection refused\nretrying", Owner: "schedule:s1"},
-		{PipelineName: "kafka", Status: plugin.StatusCompleted, StartedAt: start.Add(-time.Hour), Summary: &plugin.RunSummary{AssetsCreated: 2, AssetsUpdated: 40, LineageCreated: 3}, Owner: "user:u1"},
+		{PipelineName: "kafka", Status: plugin.StatusCompleted, StartedAt: start.Add(-time.Hour), Summary: &plugin.RunSummary{AssetsCreated: 2, AssetsUpdated: 40, LineageCreated: 3, Warnings: []string{"Topic orders was not read.", "b", "c", "d"}}, Owner: "user:u1"},
 	}}
 	before := time.Now().Add(-time.Hour)
 	never := &runs.JobRun{ID: "j1", ScheduleID: strPtr("s3"), PipelineName: "lake", Status: runs.JobStatusFailed, CreatedAt: before, ErrorMessage: strPtr("secret store unreachable")}
@@ -287,7 +287,7 @@ func TestRunsListNewestFirstWithErrorsAndLinks(t *testing.T) {
 	assert.Contains(t, out, "took 1m30s")
 	assert.Contains(t, out, "error: connection refused retrying")
 	assert.Contains(t, out, "- kafka: completed ")
-	assert.Contains(t, out, "assets 2 created, 40 updated, 3 lineage edges (run from the CLI or API)")
+	assert.Contains(t, out, "assets 2 created, 40 updated, 3 lineage edges (run from the CLI or API)\n  warning: Topic orders was not read.\n  warning: b\n  warning: c\n  1 more warning")
 	assert.Less(t, strings.Index(out, "lake"), strings.Index(out, "warehouse"))
 	assert.Less(t, strings.Index(out, "warehouse"), strings.Index(out, "kafka"))
 	assert.Contains(t, out, "All pipelines and their runs: https://m.example/runs")

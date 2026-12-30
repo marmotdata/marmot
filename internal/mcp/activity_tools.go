@@ -511,6 +511,9 @@ var runStatuses = map[string]string{
 	"failed": "failed", "failure": "failed", "error": "failed", "errored": "failed", "cancelled": "cancelled", "canceled": "cancelled",
 }
 
+// maxRunWarnings bounds the warnings listed under one run.
+const maxRunWarnings = 3
+
 // runRow is a pipeline run as get_runs lists it, from a plugin run or a scheduled job that never started its plugin.
 type runRow struct {
 	pipeline string
@@ -518,6 +521,7 @@ type runRow struct {
 	at       time.Time
 	took     time.Duration
 	err      string
+	warnings []string
 	changes  string
 	path     string
 	cli      bool
@@ -622,6 +626,13 @@ func (tc *ToolContext) getRuns(ctx context.Context, _ *mcpsdk.CallToolRequest, i
 		if r.err != "" {
 			fmt.Fprintf(&b, "\n  error: %s", truncate(oneLine(r.err), 300))
 		}
+		for i, w := range r.warnings {
+			if i == maxRunWarnings {
+				fmt.Fprintf(&b, "\n  %s", plural(len(r.warnings)-i, "more warning"))
+				break
+			}
+			fmt.Fprintf(&b, "\n  warning: %s", truncate(oneLine(w), 300))
+		}
 	}
 	if u := tc.pageURL(consolepages.Pipelines); u != "" {
 		fmt.Fprintf(&b, "\n\nAll pipelines and their runs: %s", u)
@@ -637,6 +648,7 @@ func pluginRunRow(r *plugin.Run) runRow {
 	}
 	if r.Summary != nil {
 		row.changes = changesText(r.Summary.AssetsCreated, r.Summary.AssetsUpdated, r.Summary.AssetsDeleted, r.Summary.LineageCreated)
+		row.warnings = r.Summary.Warnings
 	}
 	if id, ok := strings.CutPrefix(r.Owner, "schedule:"); ok && id != "" {
 		row.path = consolepages.Pipeline(id)
