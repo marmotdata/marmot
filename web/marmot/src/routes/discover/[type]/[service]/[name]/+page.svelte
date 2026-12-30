@@ -768,6 +768,10 @@
 			</mm-callout>
 		{/if}
 
+		{#if asset.protected_by_earlier && asset.tags?.includes('sensitive')}
+			<mm-callout tone="info" compact>{m.asset_page_sensitive_earlier()}</mm-callout>
+		{/if}
+
 		<div class="mm-stack" style="--mm-gap: var(--space-6)">
 			<!-- An asset has up to eleven tabs, so the count cap is lifted and tabs move into More only when the width runs out -->
 			<mm-tabs

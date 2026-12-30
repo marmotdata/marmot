@@ -42,6 +42,8 @@ export interface Asset {
 	metadata: Record<string, unknown>;
 	schema: Record<string, unknown>;
 	parent_mrn?: string;
+	/** Marmot put the tag sensitive on it for what somebody wrote on an earlier asset with its MRN. */
+	protected_by_earlier?: boolean;
 	is_stub?: boolean; // Placeholder created from lineage before the asset was catalogued
 	last_sync_at?: string;
 	has_run_history: boolean;
