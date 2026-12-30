@@ -114,6 +114,7 @@ func TestDiscoverKnowledge(t *testing.T) {
 	assert.Equal(t, map[string]any{
 		"article_id": idArticleA, "article_number": "000001001", "url_name": "reset-password", "owner": "Dana Support",
 		"data_categories": []string{"Products:Portal"}, "url": f.url() + "/lightning/r/Knowledge__kav/" + idVersionA + "/view",
+		"text_closed_reason": closedReason,
 	}, a.Metadata)
 
 	b := assets["mrn://asset/document/salesforce@acme/"+strings.ToLower(idArticleB)]
@@ -122,6 +123,8 @@ func TestDiscoverKnowledge(t *testing.T) {
 	assert.True(t, strings.HasSuffix(*b.Description, "…"))
 	assert.LessOrEqual(t, len(*b.Description), maxDescription+len("…"))
 	assert.NotContains(t, b.Metadata, "data_categories")
+	assert.NotContains(t, b.Metadata, "text_closed_reason", "the public knowledge base is for everyone")
+	assert.Equal(t, []pluginsdk.Statistic{{AssetMRN: *b.MRN, MetricName: "marmot.text.open", Value: 1}}, res.Statistics)
 
 	require.Len(t, res.Documentation, 2)
 	assert.Equal(t, "Open the Contact record.", res.Documentation[0].Content, "tags and script elements are dropped")

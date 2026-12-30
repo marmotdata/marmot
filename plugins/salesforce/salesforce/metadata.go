@@ -29,12 +29,13 @@ type FieldFields struct {
 // ArticleFields represents Salesforce Knowledge article metadata fields
 // +marmot:metadata
 type ArticleFields struct {
-	ArticleID      string   `json:"article_id" metadata:"article_id" description:"ID of the article, the same across its versions"`
-	ArticleNumber  string   `json:"article_number" metadata:"article_number" description:"Article number, such as 000001001"`
-	URLName        string   `json:"url_name" metadata:"url_name" description:"URL name of the article"`
-	Owner          string   `json:"owner" metadata:"owner" description:"Display name of the article's owner"`
-	DataCategories []string `json:"data_categories" metadata:"data_categories" description:"Data categories the article is filed under, as group:category"`
-	URL            string   `json:"url" metadata:"url" description:"The article in Salesforce"`
+	ArticleID        string   `json:"article_id" metadata:"article_id" description:"ID of the article, the same across its versions"`
+	ArticleNumber    string   `json:"article_number" metadata:"article_number" description:"Article number, such as 000001001"`
+	URLName          string   `json:"url_name" metadata:"url_name" description:"URL name of the article"`
+	Owner            string   `json:"owner" metadata:"owner" description:"Display name of the article's owner"`
+	DataCategories   []string `json:"data_categories" metadata:"data_categories" description:"Data categories the article is filed under, as group:category"`
+	URL              string   `json:"url" metadata:"url" description:"The article in Salesforce"`
+	TextClosedReason string   `json:"text_closed_reason" metadata:"text_closed_reason" description:"Why search and assistants do not read the text of the article, and what opens it"`
 }
 
 // ReportFields represents Salesforce report metadata fields

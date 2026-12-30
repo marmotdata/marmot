@@ -68,10 +68,12 @@ type Config struct {
 	IncludeRelationships bool     `json:"include_relationships" group:"Discovery" label:"Relationships" description:"Record lookup and master-detail relationships between catalogued objects as lineage." default:"true"`
 	IncludeRecordTypes   bool     `json:"include_record_types" group:"Discovery" label:"Record types" description:"Record each object's active record types." default:"true"`
 	IncludeKnowledge     bool     `json:"include_knowledge" group:"Discovery" label:"Knowledge articles" description:"Catalog the latest published version of each Knowledge article as a document." default:"false"`
-	KnowledgeObject      string   `json:"knowledge_object,omitempty" group:"Discovery" label:"Knowledge object" description:"API name of the org's Knowledge article version object." default:"Knowledge__kav"`
-	KnowledgeBodyField   string   `json:"knowledge_body_field,omitempty" group:"Discovery" label:"Knowledge body field" description:"API name of the rich text field that holds an article's body. Empty uses the object's first custom rich text field."`
-	KnowledgeLanguage    string   `json:"knowledge_language,omitempty" group:"Discovery" label:"Knowledge language" description:"Language of the articles to read, such as en_US. An org with more than one Knowledge language must set it."`
-	IncludeReports       bool     `json:"include_reports" group:"Discovery" label:"Reports and dashboards" description:"Catalog reports and dashboards, with the objects each report reads. This reads each report and dashboard's description, one request each." default:"false"`
+
+	IncludeLimited     bool   `json:"include_limited" group:"Discovery" label:"Texts of unknown access" description:"Open the texts of articles outside the public knowledge base to search and assistants although Salesforce does not say who may see them. Turn it on when the account sees only what everyone may." default:"false"`
+	KnowledgeObject    string `json:"knowledge_object,omitempty" group:"Discovery" label:"Knowledge object" description:"API name of the org's Knowledge article version object." default:"Knowledge__kav"`
+	KnowledgeBodyField string `json:"knowledge_body_field,omitempty" group:"Discovery" label:"Knowledge body field" description:"API name of the rich text field that holds an article's body. Empty uses the object's first custom rich text field."`
+	KnowledgeLanguage  string `json:"knowledge_language,omitempty" group:"Discovery" label:"Knowledge language" description:"Language of the articles to read, such as en_US. An org with more than one Knowledge language must set it."`
+	IncludeReports     bool   `json:"include_reports" group:"Discovery" label:"Reports and dashboards" description:"Catalog reports and dashboards, with the objects each report reads. This reads each report and dashboard's description, one request each." default:"false"`
 
 	APIVersion        string `json:"api_version,omitempty" group:"Advanced" label:"API version" description:"REST API version to call." default:"62.0"`
 	MaxPicklistValues int    `json:"max_picklist_values,omitempty" group:"Advanced" label:"Most picklist values" description:"Picklist values kept for each field." default:"50" validate:"omitempty,min=1,max=500"`
@@ -374,6 +376,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 
+	sayWhoMaySee(b.result, b.config.IncludeLimited, func(mrn string) string {
+		if b.public[mrn] {
+			return ""
+		}
+		return closedReason
+	})
 	log.Info().
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).
