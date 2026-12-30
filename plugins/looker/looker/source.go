@@ -542,8 +542,8 @@ const maxPersonalRead = 200
 
 // leaveTiles names the tiles of the dashboards left out. A tile feeds its dashboard and is in nothing, so it doesn't go with the folder, and the list of dashboards has no tiles.
 func (d *discovery) leaveTiles(ctx context.Context) error {
-	// Once a run sends something, tiles go by not being sent. A name in the config that Looker doesn't have is no reason to read every personal dashboard.
-	if len(d.result.Assets) > 0 || !pluginsdk.AcceptsNotRead(ctx) {
+	// Once a run sends a tile, the others go by not being sent. Without one Marmot keeps them, and a dashboard that is gone doesn't explain them, as it isn't linked as what holds them.
+	if slices.ContainsFunc(d.result.Assets, func(a pluginsdk.Asset) bool { return a.Type == tileType }) || !pluginsdk.AcceptsNotRead(ctx) {
 		return nil
 	}
 	sort.SliceStable(d.personal, func(i, j int) bool {

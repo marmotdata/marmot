@@ -327,7 +327,13 @@ func TestPersonalDashboardsAreReadOnlyForATileThatWouldStay(t *testing.T) {
 		t.Run("a "+name+" the config misspells", func(t *testing.T) {
 			f := personal()
 			require.NotEmpty(t, run(f, extra).NotRead)
-			assert.Zero(t, f.count("GET /dashboards/"))
+			assert.Equal(t, maxPersonalRead, f.count("GET /dashboards/"), "without a tile sent Marmot would keep those it has")
+
+			f = personal()
+			f.set("GET /dashboards", append(f.routes["GET /dashboards"].([]any), map[string]any{"id": "32", "title": "Shared", "folder": map[string]any{"id": "1"}}))
+			f.set("GET /dashboards/32", j(`{"id":"32","title":"Shared","folder":{"id":"1"},"dashboard_elements":[{"id":"201","title":"Orders","look_id":"11"}]}`))
+			require.NotEmpty(t, run(f, extra).NotRead)
+			assert.Equal(t, 1, f.count("GET /dashboards/"), "only the shared one")
 		})
 	}
 
