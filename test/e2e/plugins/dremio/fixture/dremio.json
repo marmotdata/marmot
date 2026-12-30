@@ -22,6 +22,11 @@
       "path": ["analytics", "marts", "revenue_by_country"],
       "sql": "SELECT country, SUM(amount) AS revenue FROM orders_enriched GROUP BY country",
       "sqlContext": ["analytics"]
+    },
+    {
+      "path": ["analytics", "marts", "customer_countries"],
+      "sql": "SELECT customer, country FROM orders_enriched",
+      "sqlContext": ["analytics"]
     }
   ]
 }
