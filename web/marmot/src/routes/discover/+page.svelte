@@ -87,6 +87,8 @@
 	interface FacetValue {
 		value: string;
 		count: number;
+		/** Whether the count is of the first matches only, or not known when it is 0. */
+		at_least?: boolean;
 	}
 
 	interface OwnerFacetValue extends FacetValue {
@@ -96,6 +98,8 @@
 
 	interface Facets {
 		types: Record<string, number>;
+		/** The kinds of which more may match than their count, or some may when they have none. */
+		types_at_least?: string[];
 		asset_types: FacetValue[];
 		providers: FacetValue[];
 		tags: FacetValue[];
@@ -110,6 +114,9 @@
 		total: number;
 		facets: Facets;
 		documents_searched?: 'some' | 'none';
+		/** Whether more may match than the total. */
+		total_at_least?: boolean;
+		incomplete?: boolean;
 	}
 
 	/** The filters Discover keeps in its own URL params, read and written by the facets as well as the search bar. */
@@ -145,11 +152,14 @@
 	let results = $state<SearchResult[]>([]);
 	/** How many match, unknown while they are counted. */
 	let total = $state<number | undefined>(0);
+	let totalAtLeast = $state(false);
 	/** Whether the counts beside the list are still on their way. */
 	let counting = $state(false);
 	let uncounted = $state(false);
+	let countLine = $state<HTMLElement>();
 	/** Whether a document with the words searched for may be missing, as not all were looked at. */
 	let unread = $state<SearchResponse['documents_searched']>();
+	let incomplete = $state(false);
 	let facets = $state<Facets>({
 		types: {},
 		asset_types: [],
@@ -266,10 +276,19 @@
 		});
 	});
 
+	/** Whether a search that found something ran out of time before it had counted what it matches. */
+	function lacksCounts(data: SearchResponse) {
+		return (
+			!!data.incomplete && !!data.results?.length && !Object.keys(data.facets?.types ?? {}).length
+		);
+	}
+
 	function showCounts(data: SearchResponse, of: string) {
 		total = data.total ?? 0;
+		totalAtLeast = !!data.total_at_least;
 		facets = {
 			types: data.facets?.types ?? {},
+			types_at_least: data.facets?.types_at_least ?? [],
 			asset_types: data.facets?.asset_types ?? [],
 			providers: data.facets?.providers ?? [],
 			tags: data.facets?.tags ?? [],
@@ -300,6 +319,7 @@
 			if (!response.ok) throw new Error(`search: ${response.status}`);
 			const data: SearchResponse = await response.json();
 			if (id !== request) return;
+			if (lacksCounts(data)) throw new Error('search: out of time');
 			// Fewer filters than before would pull up a list that stands below them
 			held = stacked ? (filterColumn?.offsetHeight ?? 0) : 0;
 			showCounts(data, of);
@@ -344,7 +364,12 @@
 			if (id !== request) return;
 			results = data.results ?? [];
 			unread = data.documents_searched;
-			if (!countsApart) showCounts(data, of);
+			incomplete = !!data.incomplete;
+			if (lacksCounts(data)) {
+				uncounted = true;
+				total = undefined;
+				countedFor = '';
+			} else if (!countsApart) showCounts(data, of);
 		} catch (e) {
 			if (id !== request) return;
 			error = { status: 0, message: e instanceof Error ? e.message : m.discover_error_unknown() };
@@ -398,7 +423,8 @@
 		draftTimer = setTimeout(async () => {
 			try {
 				const res = await fetchApi(`/search?${searchParams(decompose(value), 0, 1)}`);
-				draftCount = res.ok ? ((await res.json()) as SearchResponse).total : undefined;
+				const counted: SearchResponse | undefined = res.ok ? await res.json() : undefined;
+				draftCount = counted?.total_at_least ? undefined : counted?.total;
 			} catch {
 				draftCount = undefined;
 			}
@@ -583,42 +609,50 @@
 		})
 	);
 
-	/** A count as it is shown beside a filter, where one of other filters is left out until the new one is there. */
-	const shown = (count: number) => (total === undefined ? undefined : count);
+	/** A count as it is shown beside a filter, where one of other filters is left out until the new one is there, and one of the first matches only for good. */
+	const shown = (count: number, atLeast?: boolean) =>
+		total === undefined || atLeast ? undefined : count;
+	const ofKind = (kind: string) =>
+		shown(facets.types[kind] ?? 0, facets.types_at_least?.includes(kind));
 
 	let kindOptions = $derived<MmFacetOption[]>([
 		{
 			value: 'asset',
 			label: m.discover_facet_assets(),
 			icon: 'database',
-			count: shown(facets.types.asset ?? 0)
+			count: ofKind('asset')
 		},
 		{
 			value: 'data_product',
 			label: m.discover_facet_products(),
 			icon: 'package-2',
-			count: shown(facets.types.data_product ?? 0)
+			count: ofKind('data_product')
 		},
 		{
 			value: 'glossary',
 			label: m.discover_facet_terms(),
 			icon: 'menu-book',
-			count: shown(facets.types.glossary ?? 0)
+			count: ofKind('glossary')
 		},
 		{
 			value: 'team',
 			label: m.discover_facet_teams(),
 			icon: 'groups',
-			count: shown(facets.types.team ?? 0)
+			count: ofKind('team')
 		},
 		// Kinds an edition added show only once something of theirs matches, so a catalogue without any is not offered an empty filter
 		...addedSearchKinds()
-			.filter((k) => (facets.types[k.value] ?? 0) > 0 || filters.kinds.includes(k.value))
+			.filter(
+				(k) =>
+					(facets.types[k.value] ?? 0) > 0 ||
+					facets.types_at_least?.includes(k.value) ||
+					filters.kinds.includes(k.value)
+			)
 			.map((k) => ({
 				value: k.value,
 				label: k.pluralLabel(),
 				icon: k.icon,
-				count: shown(facets.types[k.value] ?? 0)
+				count: ofKind(k.value)
 			}))
 	]);
 	let typeOptions = $derived<MmFacetOption[]>(
@@ -627,7 +661,7 @@
 			value: f.value,
 			label: typeLabel(f.value),
 			icon: kindOfType(f.value, $knowledgeKinds)?.icon ?? typeIcon(f.value),
-			count: shown(f.count)
+			count: shown(f.count, f.at_least)
 		}))
 	);
 	let providerOptions = $derived<MmFacetOption[]>(
@@ -637,11 +671,11 @@
 			...(hasProviderMark(f.value)
 				? { provider: f.value.toLowerCase() }
 				: { icon: PROVIDER_ICON_FALLBACK }),
-			count: shown(f.count)
+			count: shown(f.count, f.at_least)
 		}))
 	);
 	let tagOptions = $derived<MmFacetOption[]>(
-		facets.tags.map((f) => ({ value: f.value, label: f.value, count: shown(f.count) }))
+		facets.tags.map((f) => ({ value: f.value, label: f.value, count: shown(f.count, f.at_least) }))
 	);
 	// Owners already picked stay listed even when the counts no longer return them, so they can be cleared.
 	let ownerOptions = $derived<MmFacetOption[]>([
@@ -649,7 +683,7 @@
 			value: f.value,
 			label: f.label || f.value,
 			icon: f.kind === 'team' ? 'groups' : 'person',
-			count: shown(f.count)
+			count: shown(f.count, f.at_least)
 		})),
 		...filters.owners
 			.filter((id) => !facets.owners.some((f) => f.value === id))
@@ -823,7 +857,11 @@
 						</mm-callout>
 					{:else}
 						<mm-callout tone="danger" heading={m.discover_error_heading()}>
-							{error.status >= 500 ? m.discover_error_server() : error.message}
+							{error.status === 503
+								? m.discover_empty_incomplete_description()
+								: error.status >= 500
+									? m.discover_error_server()
+									: error.message}
 							<mm-button
 								slot="actions"
 								size="sm"
@@ -837,12 +875,18 @@
 					{/if}
 				{:else if loaded && !loading && results.length === 0}
 					<mm-empty-state
-						heading={unread ? m.discover_empty_unread_heading() : m.discover_empty_heading()}
-						description={unread === 'some'
-							? m.discover_empty_unread_description()
+						heading={incomplete
+							? m.discover_empty_incomplete_heading()
 							: unread
-								? m.discover_empty_no_documents_description()
-								: m.discover_empty_description()}
+								? m.discover_empty_unread_heading()
+								: m.discover_empty_heading()}
+						description={incomplete
+							? m.discover_empty_incomplete_description()
+							: unread === 'some'
+								? m.discover_empty_unread_description()
+								: unread
+									? m.discover_empty_no_documents_description()
+									: m.discover_empty_description()}
 						seed={5}
 					>
 						{#if hasFilters}
@@ -858,7 +902,13 @@
 					</mm-empty-state>
 				{:else}
 					<div class="mm-cluster mm-cluster--between counted">
-						<mm-text variant="dense" tone="secondary" role="status">
+						<mm-text
+							variant="dense"
+							tone="secondary"
+							role="status"
+							tabindex="-1"
+							bind:this={countLine}
+						>
 							{#if loaded && counting}
 								<mm-skeleton loading shape="text" count={1} style="width: 6rem"></mm-skeleton>
 							{:else if uncounted}
@@ -866,12 +916,20 @@
 								<mm-button
 									size="sm"
 									variant="text"
-									onclick={() => fetchCounts(request, JSON.stringify(filters))}
+									onclick={() => {
+										// The button goes, and the focus with it if it stays there
+										countLine?.focus();
+										fetchCounts(request, JSON.stringify(filters));
+									}}
 								>
 									{m.discover_try_again()}
 								</mm-button>
 							{:else}
-								{loaded && total !== undefined ? m.discover_results_count({ count: total }) : ''}
+								{loaded && total !== undefined
+									? (totalAtLeast ? m.discover_results_count_at_least : m.discover_results_count)({
+											count: total
+										})
+									: ''}
 							{/if}
 						</mm-text>
 						<mm-select
@@ -887,6 +945,11 @@
 							<mm-option value="name">{m.discover_sort_name()}</mm-option>
 						</mm-select>
 					</div>
+					{#if incomplete && !loading}
+						<mm-text variant="dense" tone="secondary" role="status">
+							{m.discover_cut_short()}
+						</mm-text>
+					{/if}
 					<mm-skeleton loading={loading && !results.length} shape="table-row" count={8}>
 						<mm-list class="results" aria-label={m.discover_results_label()} aria-busy={loading}>
 							{#each results as r (r.type + r.id)}
@@ -968,6 +1031,7 @@
 		flex-wrap: nowrap;
 	}
 	.counted mm-text {
+		outline: none;
 		white-space: nowrap;
 	}
 	.stacked {

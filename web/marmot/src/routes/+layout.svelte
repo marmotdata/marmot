@@ -460,12 +460,18 @@
 		data_product: 'data-product'
 	};
 
+	/** Whether the results in the palette are of a search that was cut short, which a line above them says. */
+	let cutShort = $state(false);
+
 	const search: PaletteSearch = async (query, signal) => {
-		const response = await fetchApi(`/search?q=${encodeURIComponent(query)}&limit=8`, { signal });
+		const response = await fetchApi(`/search?q=${encodeURIComponent(query)}&limit=8&part=results`, {
+			signal
+		});
 		// The palette says that the search failed, as nothing found would read as nothing there
 		if (!response.ok) throw new Error(`search: ${response.status}`);
 		const data: { results?: SearchResult[]; incomplete?: boolean } = await response.json();
 		if (data.incomplete && !data.results?.length) throw new Error('search: out of time');
+		cutShort = !!data.incomplete;
 		return (data.results ?? []).map((r): PaletteResult => {
 			const meta = r.metadata ?? {};
 			const providers = meta.providers;
@@ -758,6 +764,9 @@
 				search-href="/discover?q={'{query}'}"
 				{commands}
 				{search}
+				class={{ 'cut-short': cutShort }}
+				style:--cut-short={JSON.stringify(m.discover_cut_short_line())}
+				onmm-query={() => (cutShort = false)}
 				ask-label={askable ? m.assistant_open() : ''}
 				onmm-select={onPaletteSelect}
 				onmm-search-all={onSearchAll}
@@ -784,6 +793,14 @@
 	/* Beside the open panel a page's @container rules go by its own room. With the panel shut the nearest container is the shell, which is as wide as the window */
 	.beside-assistant::part(main) {
 		container: page / inline-size;
+	}
+	/* Not a row of the list, as Enter would then open it instead of the best match */
+	mm-command-palette.cut-short::part(listbox)::before {
+		content: var(--cut-short);
+		display: block;
+		padding: var(--space-1) var(--space-4);
+		color: var(--mm-text-2);
+		font: var(--text-dense);
 	}
 	.assistant-dock {
 		block-size: 100%;
