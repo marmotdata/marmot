@@ -85,10 +85,16 @@ func (s *Store) Record(ctx context.Context, r Read) error {
 		notRead = append(notRead, Nodes)
 	}
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `
-			UPDATE health_reads SET read_at = $2, next_read_at = $3, complete = $4, not_read = $5, failures = 0
-			WHERE source = $1 AND (read_at IS NULL OR read_at < $2)`, r.Source, r.At, r.Next, r.Complete, notRead)
-		if err != nil || tag.RowsAffected() == 0 {
+		var changed bool
+		err := tx.QueryRow(ctx, `
+			UPDATE health_reads h SET read_at = $2, next_read_at = $3, complete = $4, not_read = $5, failures = 0, settings = $6
+			FROM (SELECT source, settings FROM health_reads WHERE source = $1 FOR UPDATE) was
+			WHERE h.source = was.source AND (h.read_at IS NULL OR h.read_at < $2) RETURNING was.settings IS DISTINCT FROM $6`,
+			r.Source, r.At, r.Next, r.Complete, notRead, r.Settings).Scan(&changed)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
 			return err
 		}
 		said := r.said()
@@ -108,16 +114,18 @@ func (s *Store) Record(ctx context.Context, r Read) error {
 					read_at = EXCLUDED.read_at, since = CASE WHEN $10 THEN EXCLUDED.since ELSE was.since END, since_known = was.since_known OR $10`,
 				r.Source, w.fingerprint, about[i], WayWatched, w.code, words(w.name), words(w.quote), since, r.At, own)
 		}
-		if len(notRead) > 0 {
-			// Nobody reads them any more, as when a source is switched off
-			b.Queue(`DELETE FROM health_statements WHERE source = $1 AND ended_at IS NULL AND code = $2`, r.Source, CodeNodeUnhealthy)
-		}
 		if len(r.Still) > 0 {
 			held = append(held, r.Still...)
 			b.Queue(`UPDATE health_statements SET read_at = $2 WHERE source = $1 AND ended_at IS NULL AND fingerprint = ANY($3)`, r.Source, r.At, r.Still)
 		}
-		if r.Complete && !r.Unsure {
-			b.Queue(`UPDATE health_statements SET ended_at = $2, read_at = $2 WHERE source = $1 AND ended_at IS NULL AND NOT (fingerprint = ANY($3))`, r.Source, r.At, held)
+		switch {
+		case changed:
+			// Other namespaces, or another cluster, may be read now, so what is missing isn't over: nobody reads it any more, as when a source is switched off
+			b.Queue(`DELETE FROM health_statements WHERE source = $1 AND ended_at IS NULL AND NOT (fingerprint = ANY($2))`, r.Source, held)
+		case r.Complete && !r.Unsure:
+			// What is said of nodes stays as it was read where they can't be read any more, and so grows too old to be told as now
+			b.Queue(`UPDATE health_statements SET ended_at = $2, read_at = $2 WHERE source = $1 AND ended_at IS NULL AND NOT (fingerprint = ANY($3)) AND NOT ($4 AND code = $5)`,
+				r.Source, r.At, held, len(notRead) > 0, CodeNodeUnhealthy)
 		}
 		// Those that a read cut short didn't have count too, as a source that is never read in full ends none
 		b.Queue(`DELETE FROM health_statements WHERE id IN (

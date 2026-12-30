@@ -139,12 +139,14 @@ func TestHealthOfAClusterThatIsReadInPartIsNotKnown(t *testing.T) {
 	c.says = `{"unhealthy": [` + node + `,` + api + `]}`
 	h.poll(t)
 
-	// The right to nodes is taken away: nothing is said of them, neither that they are wrong nor that it is over
+	// The right to nodes is taken away: what was said of them is neither wrong now nor over, but not known
 	c.says = `{"unhealthy": [` + api + `], "not_read": ["nodes", "anything"]}`
-	h.poll(t)
+	for range 4 {
+		h.poll(t)
+	}
 	r := h.report(t, operator, health.Ask{Ended: true})
-	if r.Total != 1 || r.Statements[0].AssetID != "api" {
-		t.Errorf("only what is read is told: %+v", r.Statements)
+	if r.Total != 2 || r.Statements[0].AssetID != "api" || r.Statements[1].Code != health.CodeNodeUnhealthy || r.Statements[1].State != health.StateNotKnown {
+		t.Errorf("a node that can't be read any more isn't right again: %+v", r.Statements)
 	}
 	for _, src := range r.Sources {
 		if src.Source == clusterSource && (src.State != health.StateRead || len(src.NotRead) != 1 || src.NotRead[0] != health.Nodes) {
@@ -154,7 +156,7 @@ func TestHealthOfAClusterThatIsReadInPartIsNotKnown(t *testing.T) {
 
 	c.says = `{"unhealthy": [], "truncated": true}`
 	h.poll(t)
-	if r := h.report(t, operator, health.Ask{Ended: true}); r.Total != 1 || r.Statements[0].EndedAt != nil {
+	if r := h.report(t, operator, health.Ask{Ended: true}); r.Total != 2 || r.Statements[0].EndedAt != nil || r.Statements[1].EndedAt != nil {
 		t.Errorf("a read that was cut ends nothing: %+v", r.Statements)
 	}
 	h.workload(t, "web", "Deployment", "", "payments", "web", nil)
@@ -184,5 +186,69 @@ func TestHealthReadsNoClusterThatNobodySwitchedOn(t *testing.T) {
 		if r := h.report(t, viewsAssets, health.Ask{AssetID: "api"}); r.State != health.StateNotRead || len(c.calls) != 0 {
 			t.Errorf("%s: %d reads, %+v", name, len(c.calls), r)
 		}
+	}
+}
+
+// Only an answer that is a list says that what it lacks is over.
+func TestHealthEndsNothingForAnAnswerWithoutAList(t *testing.T) {
+	for _, says := range []string{`{}`, `null`, `{"unhealthy": null}`, `{"total": 3, "untrusted": true}`, `{"unhealthy": [], "total": 3}`} {
+		h, c := newClusterHarness(t, nil, "list_unhealthy")
+		h.workload(t, "api", "Deployment", "", "payments", "api", nil)
+		h.brought(t, "api")
+		c.says = `{"unhealthy": [{"kind": "deployment", "namespace": "payments", "name": "api", "condition": "crash_looping"}]}`
+		h.poll(t)
+		c.says = says
+		h.poll(t)
+		if r := h.report(t, viewsAssets, health.Ask{AssetID: "api", Ended: true}); r.Total != 1 || r.Statements[0].EndedAt != nil {
+			t.Errorf("%s ends nothing: %+v", says, r.Statements)
+		}
+	}
+}
+
+// Read with other settings, such as fewer namespaces or another cluster, a source no longer says anything of what it said before.
+func TestHealthTakesNothingForOverBecauseTheSettingsChanged(t *testing.T) {
+	h, c := newClusterHarness(t, nil, "list_unhealthy")
+	h.workload(t, "api", "Deployment", "", "payments", "api", nil)
+	h.workload(t, "web", "Deployment", "", "shop", "web", nil)
+	h.brought(t, "api", "web")
+	api := `{"kind": "deployment", "namespace": "payments", "name": "api", "condition": "crash_looping"}`
+	web := `{"kind": "deployment", "namespace": "shop", "name": "web", "condition": "crash_looping"}`
+	c.says = `{"unhealthy": [` + api + `,` + web + `]}`
+	h.poll(t)
+	first := h.clock
+	h.exec(t, `UPDATE ingestion_schedules SET config = '{"tools": {"namespaces": ["shop"]}}' WHERE name = $1`, clusterSource)
+	c.says = `{"unhealthy": [` + web + `]}`
+	h.poll(t)
+	if r := h.report(t, operator, health.Ask{Ended: true}); r.Total != 1 || r.Statements[0].AssetID != "web" || !r.Statements[0].Since.Equal(first) {
+		t.Errorf("what isn't read any more is forgotten, and the rest goes on: %+v", r.Statements)
+	}
+	c.says = `{"unhealthy": []}`
+	h.poll(t)
+	if r := h.report(t, operator, health.Ask{Ended: true}); r.Total != 1 || r.Statements[0].State != health.StateEnded {
+		t.Errorf("with the same settings what is gone is no longer reported: %+v", r.Statements)
+	}
+}
+
+// Nothing of a cluster is read while everything is stopped, nor kept once its pipeline is deleted.
+func TestHealthOfAClusterThatIsStoppedOrDeleted(t *testing.T) {
+	h, c := newClusterHarness(t, nil, "list_unhealthy")
+	h.workload(t, "api", "Deployment", "", "payments", "api", nil)
+	h.brought(t, "api")
+	c.says = `{"unhealthy": [{"kind": "deployment", "namespace": "payments", "name": "api", "condition": "crash_looping"}]}`
+	h.poll(t)
+	if _, err := h.actions.Pause(t.Context(), h.admin.Principal, "something is wrong"); err != nil {
+		t.Fatal(err)
+	}
+	c.says = `{"unhealthy": []}`
+	for range 5 {
+		h.poll(t)
+	}
+	if r := h.report(t, viewsAssets, health.Ask{AssetID: "api"}); len(c.calls) != 1 || r.State != health.StateNotKnown || r.Total != 1 {
+		t.Errorf("%d reads, and what was wrong is not known: %+v", len(c.calls), r)
+	}
+	h.exec(t, `DELETE FROM ingestion_schedules WHERE name = $1`, clusterSource)
+	h.poll(t)
+	if r := h.report(t, operator, health.Ask{Ended: true}); r.State != health.StateNotRead || r.Total != 0 {
+		t.Errorf("a deleted pipeline says nothing: %+v", r)
 	}
 }

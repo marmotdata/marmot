@@ -232,7 +232,9 @@ type dueRead struct {
 	// still are the fingerprints of alerts the read lacks that fire all the same, and unsure is that this could not be asked.
 	still  map[string]bool
 	unsure bool
-	err    error
+	// settings tells the settings it was read with from others.
+	settings []byte
+	err      error
 }
 
 // watchAlerts reads every watched source that is due, and forgets the ones no task listens to any more, so watching them again starts afresh. While everything is stopped it reads none, as no tool runs then, and forgets them all, as what happens meanwhile is not run.
@@ -337,9 +339,9 @@ func (s *Service) readDue(ctx context.Context, due []*dueRead, now time.Time) []
 		go func() {
 			r.err = fault.Try(fault.About{"source": r.src.name}, "Reading what is wrong on a source failed", func() (err error) {
 				if r.provider == providerKubernetes {
-					return s.readInto(ctx, r.src, &r.unhealthy, false)
+					return s.readInto(ctx, r, &r.unhealthy, false)
 				}
-				if err = s.readInto(ctx, r.src, &r.alerts, false); err != nil {
+				if err = s.readInto(ctx, r, &r.alerts, false); err != nil {
 					return err
 				}
 				return s.askOfMissing(ctx, r, now)
@@ -393,7 +395,7 @@ func (s *Service) askOfMissing(ctx context.Context, r *dueRead, now time.Time) e
 		return nil
 	}
 	var rules watchedAlerts
-	if err := s.readInto(ctx, r.src, &rules, true); err != nil {
+	if err := s.readInto(ctx, r, &rules, true); err != nil {
 		log.Warn().Str("source", r.src.name).Str("error", watchError(err)).Msg("Asking a source whether its alerts still fire failed")
 		r.unsure = true
 		return nil
@@ -427,7 +429,10 @@ func (s *Service) tellHealth(ctx context.Context, r *dueRead, now time.Time) err
 		}
 		return s.health.Failed(ctx, r.src.name, now.Add(waitAfter(r.healthFailures+1)))
 	}
-	read := health.Read{Source: r.src.name, ScheduleID: r.src.scheduleID, At: now, Next: now.Add(alertWatchInterval), Complete: !r.alerts.Truncated, Still: slices.Collect(maps.Keys(r.still)), Unsure: r.unsure}
+	read := health.Read{
+		Source: r.src.name, ScheduleID: r.src.scheduleID, At: now, Next: now.Add(alertWatchInterval), Settings: r.settings,
+		Complete: !r.alerts.Truncated, Still: slices.Collect(maps.Keys(r.still)), Unsure: r.unsure,
+	}
 	seen := map[string]bool{}
 	for _, a := range r.alerts.Alerts {
 		fp := watchEvent(r.provider, r.src.name, a, now).Fingerprint
@@ -438,7 +443,7 @@ func (s *Service) tellHealth(ctx context.Context, r *dueRead, now time.Time) err
 		read.Alerts = append(read.Alerts, health.Alert{Fingerprint: fp, Labels: a.Labels, Annotations: a.Annotations, Since: a.Since})
 	}
 	if r.provider == providerKubernetes {
-		read.Complete, read.NotRead = !r.unhealthy.Truncated, r.unhealthy.NotRead
+		read.Complete, read.NotRead = !r.unhealthy.Truncated && r.unhealthy.Total <= len(r.unhealthy.Unhealthy), r.unhealthy.NotRead
 	}
 	for _, c := range r.unhealthy.Unhealthy {
 		about := []string{c.Kind, c.Namespace, c.Name, c.Condition}
@@ -511,6 +516,7 @@ type unhealthyThings struct {
 		Reason    string `json:"reason"`
 		Since     string `json:"since"`
 	} `json:"unhealthy"`
+	Total     int      `json:"total"`
 	Truncated bool     `json:"truncated"`
 	NotRead   []string `json:"not_read"`
 }
@@ -532,7 +538,8 @@ func hasParam(spec pluginsdk.ToolSpec, name string) bool {
 }
 
 // readAlerts asks a source's runner for the alerts firing on it now, by its rules if rules is set.
-func (s *Service) readAlerts(ctx context.Context, src watchedSource, rules bool) (*pluginsdk.ToolResult, error) {
+func (s *Service) readAlerts(ctx context.Context, r *dueRead, rules bool) (*pluginsdk.ToolResult, error) {
+	src := r.src
 	call := pluginserve.ToolCall{
 		Source: src.name, ID: uuid.NewString(), ManifestDigest: src.digest,
 		Request: pluginsdk.ToolRequest{Tool: src.tool, Params: alertWatchParams(src.spec, rules), Identity: alertWatchIdentity, Origin: alertWatchOrigin},
@@ -542,29 +549,37 @@ func (s *Service) readAlerts(ctx context.Context, src watchedSource, rules bool)
 		if call.Binding, err = s.alertWatch.Bindings.Binding(ctx, src.pipelineID); err != nil {
 			return nil, fmt.Errorf("reading the source's settings: %w", err)
 		}
+		if call.Binding != nil {
+			r.settings = call.Binding.ConfigHash
+		}
 	}
 	result, _, err := s.alertWatch.Reader.ExecuteTool(ctx, call)
 	return result, err
 }
 
 // readInto reads what is wrong on one source, by its rules if rules is set.
-func (s *Service) readInto(ctx context.Context, src watchedSource, read any, rules bool) error {
+func (s *Service) readInto(ctx context.Context, r *dueRead, read any, rules bool) error {
 	ctx, cancel := context.WithTimeout(ctx, alertWatchTimeout)
 	defer cancel()
-	result, err := s.readAlerts(ctx, src, rules)
+	result, err := s.readAlerts(ctx, r, rules)
 	if err != nil {
 		return err
 	}
 	if result == nil || json.Unmarshal(result.Output, read) != nil {
 		return errors.New("the read did not return a list")
 	}
-	if alerts, ok := read.(*watchedAlerts); ok {
-		if alerts.Alerts == nil {
-			return errors.New("the read did not return a list")
+	switch read := read.(type) {
+	case *watchedAlerts:
+		if read.Alerts == nil {
+			return errors.New("the read did not say what fires")
 		}
 		// It also says so when it only shortened a text, with every alert there
-		if alerts.Total > 0 && alerts.Total == len(alerts.Alerts) {
-			alerts.Truncated = false
+		if read.Total > 0 && read.Total == len(read.Alerts) {
+			read.Truncated = false
+		}
+	case *unhealthyThings:
+		if read.Unhealthy == nil {
+			return errors.New("the read did not say what is unhealthy")
 		}
 	}
 	return nil

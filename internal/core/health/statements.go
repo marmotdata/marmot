@@ -154,6 +154,8 @@ type Read struct {
 	Conditions []Condition
 	// NotRead names what the source could not read, such as Nodes.
 	NotRead []string
+	// Settings tells the settings the source was read with from others, and is empty where Marmot doesn't have them.
+	Settings []byte
 	// Complete is false for a read that was cut short.
 	Complete bool
 	// Unsure is that what the read lacks could not be asked for again, so none of it is known to be over.
