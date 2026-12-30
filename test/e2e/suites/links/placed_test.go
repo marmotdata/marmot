@@ -18,50 +18,101 @@ import (
 	"github.com/marmotdata/marmot/test/e2e/suites/links/world"
 )
 
-// placed reads the same company with a second Marmot, which runs in a container that reaches Grafana at the address of its Service, as one inside the cluster does. Nobody says where Grafana runs, and every address link has to be there all the same.
-func (f *filled) placed(t *testing.T) {
+// TestLinksFromInside reads the company with a Marmot in a container that reaches Grafana at the address of its Service, as one inside the cluster does. Nobody says where Grafana runs, and every address link has to be there all the same.
+func TestLinksFromInside(t *testing.T) {
+	harness.RequireLocal(t, harness.LoadTarget(t))
+	all := company(t)
+	inside := func(t *testing.T, name string) map[string]any {
+		config := kubernetes(t, name)
+		config["host"] = "https://" + name + ":6443"
+		return config
+	}
+
 	t.Run("Reached_at_its_Service", func(t *testing.T) {
-		c := ownMarmot(t)
-		in := &filled{c: c, w: f.w, grafana: f.grafana, pipelines: map[string]string{}, names: map[string]string{}}
-		database = "links_placed"
-		t.Cleanup(func() { database = "marmot" })
-		inside := func(name string) map[string]any {
-			config := kubernetes(t, name)
-			config["host"] = "https://" + name + ":6443"
-			return config
-		}
+		f := all.with(ownMarmot(t, "links_inside"))
 		// The other cluster comes first, so that its Loki is the only one there is for a while
-		in.pipeline(t, "lab", "kubernetes", inside("lab"))
-		in.pipeline(t, "grafana", "grafana", map[string]any{"host": "http://grafana.monitoring.svc:3000", "api_key": f.viewer(t, "1"), "zone": "grafana"})
-		held, have := settled(t, c)
+		f.pipeline(t, "lab", "kubernetes", inside(t, "lab"))
+		f.pipeline(t, "grafana", "grafana", map[string]any{"host": "http://grafana.monitoring.svc:3000", "api_key": f.viewer(t, "1"), "zone": "grafana"})
+		held, have := settled(t, f.c)
 		for _, h := range f.w.Truth.Judge(held, have.known).Wrong {
 			t.Errorf("wrong link before the cluster of Grafana was read: %s with %s, in %s", h.A, h.B, h.Where)
 		}
-
-		in.pipeline(t, "home", "kubernetes", inside("home"))
-		held, have = settled(t, c)
+		f.pipeline(t, "home", "kubernetes", inside(t, "home"))
+		held, have = settled(t, f.c)
 		v := f.w.Truth.Judge(held, have.known)
+
 		t.Run("Counted", func(t *testing.T) { t.Logf("what a Marmot inside holds, of %d links read:\n%s", len(held), v) })
-		_, more := f.w.WithPasswords()
-		for _, h := range v.Wrong {
-			if !slices.ContainsFunc(more, func(l world.Link) bool { return world.Has([]world.Held{h}, l) }) {
+		t.Run("Found", func(t *testing.T) {
+			// TestLinks may have left data sources of its own
+			_, more := f.w.WithPasswords()
+			for _, h := range v.Wrong {
+				if h.A.Provider != h.B.Provider && !slices.ContainsFunc(more, func(l world.Link) bool { return world.Has([]world.Held{h}, l) }) {
+					t.Errorf("wrong link: %s with %s, in %s", h.A, h.B, h.Where)
+				}
+			}
+			for _, k := range v.Kinds {
+				for _, l := range k.Missing {
+					if k.Name == world.ServedBy {
+						t.Errorf("not found: %s with %s, %s", l.A, l.B, why(t, f.c, have, l.A))
+					}
+				}
+			}
+			for _, id := range have.ids {
+				if l := linksOf(t, f.c, id); len(l.Places) > 0 || l.Said != nil {
+					t.Errorf("%s asks where its source runs, which is known", have.by[id])
+				}
+			}
+		})
+		t.Run(strings.ReplaceAll(world.OtherSite, " ", "_"), func(t *testing.T) {
+			f.pipeline(t, "site", "grafana", map[string]any{"host": "http://" + world.GrafanaAddress + ":3000", "api_key": f.elsewhereToken(t), "zone": "site"})
+			after, have := settled(t, f.c)
+			if !have.any(world.IsElsewhere) {
+				t.Fatal("nothing of the other site's Grafana was read")
+			}
+			for _, h := range world.Crossing(after, world.IsElsewhere) {
 				t.Errorf("wrong link: %s with %s, in %s", h.A, h.B, h.Where)
 			}
+			for _, l := range f.w.Truth.Lost(held, after) {
+				t.Errorf("a true link is gone: %s with %s", l.A, l.B)
+			}
+		})
+		t.Run("a_pushed_run_that_claims_Grafana_for_another_cluster", func(t *testing.T) { f.elsewherePushed(t, held) })
+	})
+
+	t.Run(strings.ReplaceAll(world.TwoUnnamed, " ", "_"), func(t *testing.T) {
+		f := all.with(ownMarmot(t, "links_unnamed"))
+		for _, name := range []string{"home", "lab"} {
+			config := inside(t, name)
+			delete(config, "cluster_name")
+			delete(config, "zone")
+			f.pipeline(t, name, "kubernetes", config)
 		}
-		for _, k := range v.Kinds {
-			if k.Name != world.ServedBy {
+		f.pipeline(t, "grafana", "grafana", map[string]any{"host": "http://grafana.monitoring.svc:3000", "api_key": f.viewer(t, "1"), "zone": "grafana"})
+		held, have := settled(t, f.c)
+		// A thing without its cluster in the name is the one in home, the one in lab or both
+		both, found := f.w.InBoth(), 0
+		for _, h := range held {
+			if h.A.Provider == h.B.Provider {
 				continue
 			}
-			for _, l := range k.Missing {
-				t.Errorf("not found: %s with %s, %s", l.A, l.B, why(t, c, have, l.A))
+			x := h.B
+			if x.Provider == "Grafana" {
+				x = h.A
+			}
+			if slices.Contains(both, x) {
+				t.Errorf("wrong link: %s with %s, which stands for one in either cluster", h.A, h.B)
+				continue
+			}
+			found++
+		}
+		t.Logf("%d links to what only one cluster has", found)
+		for _, x := range have.known {
+			if x.Type == "DataSource" {
+				if said := why(t, f.c, have, x); strings.HasPrefix(said, "since") {
+					t.Logf("%s isn't linked, %s", x, said)
+				}
 			}
 		}
-		for _, id := range have.ids {
-			if l := linksOf(t, c, id); len(l.Places) > 0 || l.Said != nil {
-				t.Errorf("%s asks where its source runs, which is known", have.by[id])
-			}
-		}
-		t.Run("Pushed", func(t *testing.T) { in.elsewherePushed(t, held) })
 	})
 }
 
@@ -95,7 +146,7 @@ func why(t *testing.T, c *harness.Client, have *catalogued, x world.Thing) strin
 }
 
 // ownMarmot starts the stack's Marmot once more, in a container on the networks of the fixture and with a database of its own.
-func ownMarmot(t *testing.T) *harness.Client {
+func ownMarmot(t *testing.T, name string) *harness.Client {
 	t.Helper()
 	target := harness.LoadTarget(t)
 	bin := target.Var("MARMOT_BIN")
@@ -118,18 +169,22 @@ func ownMarmot(t *testing.T) *harness.Client {
 		}
 		return strings.TrimSpace(string(out))
 	}
-	db, name := stackDB(), fx.Project+"-marmot"
-	docker("exec", db, "createdb", "-U", "marmot", "links_placed")
+	db, dbName := stackDB(), name
+	name = fx.Project + "-" + strings.ReplaceAll(name, "_", "-")
+	docker("exec", db, "createdb", "-U", "marmot", dbName)
+	was := database
+	database = dbName
 	t.Cleanup(func() {
 		_ = exec.Command("docker", "rm", "-f", name).Run()
-		_ = exec.Command("docker", "exec", db, "dropdb", "-U", "marmot", "--force", "links_placed").Run()
+		_ = exec.Command("docker", "exec", db, "dropdb", "-U", "marmot", "--force", dbName).Run()
+		database = was
 	})
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
 	password := rand.Text()
 	args := []string{"run", "-d", "--name", name, "--memory", "1g", "-p", "127.0.0.1::8080", "-v", filepath.Dir(bin) + ":/stack:ro", "--add-host", "grafana.monitoring.svc:" + world.InsideAddress, "--entrypoint", "/stack/" + filepath.Base(bin)}
 	for k, v := range map[string]string{
-		"HOME": "/tmp", "MARMOT_DATABASE_HOST": docker("inspect", "-f", "{{(index .NetworkSettings.Networks \"bridge\").IPAddress}}", db), "MARMOT_DATABASE_PORT": "5432", "MARMOT_DATABASE_USER": "marmot", "MARMOT_DATABASE_PASSWORD": "marmot", "MARMOT_DATABASE_NAME": "links_placed",
+		"HOME": "/tmp", "MARMOT_DATABASE_HOST": docker("inspect", "-f", "{{(index .NetworkSettings.Networks \"bridge\").IPAddress}}", db), "MARMOT_DATABASE_PORT": "5432", "MARMOT_DATABASE_USER": "marmot", "MARMOT_DATABASE_PASSWORD": "marmot", "MARMOT_DATABASE_NAME": dbName,
 		"MARMOT_SERVER_PORT": "8080", "MARMOT_SERVER_ROOT_URL": "http://127.0.0.1:8080", "MARMOT_SERVER_ALLOW_UNENCRYPTED": "true", "MARMOT_SERVER_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(key), "MARMOT_AUTH_ADMIN_PASSWORD": password,
 		"MARMOT_TELEMETRY_ENABLED": "false", "MARMOT_METRICS_ENABLED": "false", "MARMOT_PLUGINS_DIR": "/stack/plugins", "MARMOT_PLUGINS_AUTOINSTALL": "false", "MARMOT_PLUGINS_UPDATES_ENABLED": "false", "MARMOT_PLUGIN_CACHE_DIR": "/tmp/plugin-cache",
 	} {
@@ -142,7 +197,7 @@ func ownMarmot(t *testing.T) *harness.Client {
 		args = append(args, "-e", k+"="+v)
 	}
 	docker(append(args, docker("inspect", "-f", "{{.Config.Image}}", db), "run")...)
-	for _, network := range []string{"default", "inside"} {
+	for _, network := range []string{"default", "inside", "site"} {
 		docker("network", "connect", fx.Project+"_"+network, name)
 	}
 	url := "http://" + docker("port", name, "8080/tcp")

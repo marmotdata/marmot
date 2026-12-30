@@ -109,7 +109,7 @@ func New() *World {
 	w.falseStore("the container's port", "Gateway by container port", "loki", "http://loki-gateway.monitoring.svc:8080", "8080 is the port of the container, and the Service listens on 80", gateway.Thing)
 	w.falseStore("an ExternalName by its name", "Warehouse", "grafana-postgresql-datasource", "warehouse.data.svc:5432", "the Service is another name for db.corp.example and serves nothing", warehouse.Thing, postgres.Thing)
 	corporate := w.falseStore("where an ExternalName points", "Corporate database", "grafana-postgresql-datasource", "db.corp.example:5432", "it's outside both clusters, and the Service only points there too", warehouse.Thing, postgres.Thing)
-	w.falseStore("an address of the other cluster", "Metrics by a stray address", "prometheus", "http://10.43.10.21:8080", "Grafana is in home, where no Service has it, and lab gives it to another", labMimir.Thing, mimir.Thing)
+	w.falseStore("an address of the other cluster", Stray, "prometheus", "http://10.43.10.21:8080", "Grafana is in home, where no Service has it, and lab gives it to another", labMimir.Thing, mimir.Thing)
 	labMetrics := w.falseStore("a store outside both clusters", "Lab metrics", "prometheus", "https://metrics.lab.example.org", "no Service or route answers to it", labMimir.Thing, mimir.Thing)
 	w.falseStore("a namespace that is gone", "Retired logs", "loki", "http://loki.retired.svc:3100", "home has no such namespace", lokis...)
 	w.falseStore("this very machine", "Sidecar", "prometheus", "http://localhost:9090", "localhost is Grafana's own", prometheus.Thing)

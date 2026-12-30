@@ -26,6 +26,8 @@ func (f *filled) later(t *testing.T, before []world.Held) {
 		}
 	}
 
+	step(world.OtherPress, func(t *testing.T) { f.pressElsewhere(t, before) })
+
 	step(world.Nameless, func(t *testing.T) {
 		config := kubernetes(t, "lab")
 		delete(config, "cluster_name")
@@ -42,12 +44,7 @@ func (f *filled) later(t *testing.T, before []world.Held) {
 	})
 
 	step(world.Unplaced, func(t *testing.T) {
-		var org struct {
-			ID json.Number `json:"orgId"`
-		}
-		f.ask(t, "1", "POST", "/api/orgs", []byte(`{"name":"Elsewhere"}`), &org)
-		f.fillGrafana(t, org.ID.String(), f.w.Elsewhere())
-		f.pipeline(t, "elsewhere", "grafana", map[string]any{"host": "http://" + world.ElsewhereAddress + ":3000", "api_key": f.viewer(t, org.ID.String()), "zone": "elsewhere"})
+		f.pipeline(t, "elsewhere", "grafana", map[string]any{"host": "http://" + world.ElsewhereAddress + ":3000", "api_key": f.elsewhereToken(t), "zone": "elsewhere"})
 		after, have := settled(t, f.c)
 		if !have.any(world.IsElsewhere) {
 			t.Fatal("nothing of the second Grafana was read")
@@ -146,6 +143,41 @@ func claims(scope string, addresses ...string) map[string]any {
 func homeScope(t *testing.T) string {
 	t.Helper()
 	return "kubernetes:" + strings.TrimSpace(fx.Exec(t, "home", nil, "kubectl", "get", "namespace", "kube-system", "-o", "jsonpath={.metadata.uid}"))
+}
+
+// pressElsewhere says of the one data source that points at an address of the other cluster that its source runs there, where Marmot asks that, and then takes it back. What was linked by what was said on another page has to stay both times.
+func (f *filled) pressElsewhere(t *testing.T, before []world.Held) {
+	stray := world.Thing{Provider: "Grafana", Type: "DataSource", Name: world.Stray}
+	_, have := settled(t, f.c)
+	id := have.id(stray)
+	l := linksOf(t, f.c, id)
+	if len(l.Places) == 0 {
+		t.Logf("%s asks nothing, so there is nothing to press", stray)
+		return
+	}
+	t.Logf("%s asks where its source runs though that was said, and offers %v", stray, l.Places)
+	for _, scope := range []string{l.Places[0].Scope, ""} {
+		said := "said"
+		if scope == "" {
+			said = "taken back"
+		}
+		f.c.JSON(t, http.MethodPut, "/api/v1/assets/links/"+id+"/place", map[string]any{"scope": scope}, http.StatusOK, nil)
+		after, _ := settled(t, f.c)
+		for _, l := range f.w.Truth.Lost(before, after) {
+			t.Errorf("once another place was %s on one data source, a true link of another is gone: %s with %s", said, l.A, l.B)
+		}
+		for _, h := range f.w.Truth.Judge(after, have.known).Wrong {
+			// Its own link is what the person said
+			if h.A.Provider == h.B.Provider || h.A == stray || h.B == stray {
+				continue
+			}
+			t.Errorf("once another place was %s on one data source, another has a wrong link: %s with %s", said, h.A, h.B)
+		}
+	}
+	f.sayPlaces(t, have)
+	if after, _ := settled(t, f.c); len(f.w.Truth.Lost(before, after)) > 0 {
+		t.Error("the links aren't back once home was said again")
+	}
 }
 
 // elsewherePushed has somebody push a cluster of their own in which something has Grafana's addresses and something else Loki's, so that Grafana would read as running there.

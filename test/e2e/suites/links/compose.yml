@@ -44,6 +44,8 @@ services:
       default:
       inside:
         ipv4_address: 10.43.10.30
+      site:
+        ipv4_address: 192.168.10.53
     mem_limit: 512m
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/health"]
@@ -56,3 +58,8 @@ networks:
     ipam:
       config:
         - subnet: 10.43.10.0/27
+  # Where it has the address of its load balancer, which is a private one that another site has too
+  site:
+    ipam:
+      config:
+        - subnet: 192.168.10.48/28

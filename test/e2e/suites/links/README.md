@@ -7,7 +7,7 @@ Asks what Marmot knows across systems, and whether it's true. A made company has
 | Clusters | `home` with Flux, and `lab`, which repeats names and addresses of `home`. They're control planes of k3s without a node, so no pod runs |
 | Things to link | 22 data sources, 16 dashboards, 27 alert rules and 6 routes |
 | True links between systems | 54, of five kinds |
-| Traps | 30 in the company, and six more that are set once the links are judged |
+| Traps | 30 in the company, and nine more that are set once the links are judged |
 
 `world/` makes the company and writes its truth in the same calls, and never reads Marmot. `world_test.go` works the truth out a second time from the files alone. `truth.json` names each link with its evidence and each trap with its reason.
 
@@ -27,7 +27,7 @@ The links a plugin draws inside its own source have no bar. That they are found 
 cd test/e2e && CGO_ENABLED=0 go run ./cmd/e2e -suite links
 ```
 
-The stack's Marmot reaches Grafana through a proxy, as it would through an ingress. Nothing then shows where Grafana runs, so the suite says so once, as somebody who manages pipelines does on an asset's page, and counts how often it had to. `placed_test.go` reads the company again with a Marmot in a container that reaches Grafana at the address of its Service, where nobody should have to say anything. A binary that needs the C library doesn't run there, hence `CGO_ENABLED=0`.
+The stack's Marmot reaches Grafana through a proxy, as it would through an ingress. Nothing then shows where Grafana runs, so the suite says so once, as somebody who manages pipelines does on an asset's page, and counts how often it had to. `TestLinksFromInside` reads the company with a Marmot in a container that reaches Grafana at the address of its Service, where nobody should have to say anything. It also reads another site's Grafana that has the same private address, and both clusters without a name. A binary that needs the C library doesn't run there, hence `CGO_ENABLED=0`.
 
 `readLinks` in `reader_test.go` reads the links from their API, and looks in every table and in lineage for others. The fields of a pushed run that claims an address are in `claims` in `later_test.go`, and the places that show links are in `placesLinksShow`.
 

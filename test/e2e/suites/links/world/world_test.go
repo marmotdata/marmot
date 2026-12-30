@@ -400,8 +400,8 @@ func TestTheLaterTraps(t *testing.T) {
 	if string(encode(w.Truth)) != truth || len(w.clusters[0].objects) != objects {
 		t.Error("a later trap changed the truth of the world it's set in")
 	}
-	if len(w.Truth.Later) != 6 {
-		t.Errorf("%d later traps, want six", len(w.Truth.Later))
+	if len(w.Truth.Later) != 9 {
+		t.Errorf("%d later traps, want nine", len(w.Truth.Later))
 	}
 	loki, _ := w.Loki()
 	fake := Thing{"Kubernetes", "Service", "monitoring/loki"}

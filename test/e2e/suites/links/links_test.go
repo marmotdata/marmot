@@ -35,16 +35,12 @@ func TestMain(m *testing.M) {
 func TestLinks(t *testing.T) {
 	c := harness.NewClient(t)
 	harness.RequireLocal(t, c.T)
-	fx.Up(t)
-
-	w := world.New()
-	save(t, "truth.json", w.Truth)
-	f := &filled{c: c, w: w, grafana: "http://127.0.0.1:" + fx.Port(t, "grafana", 3000), pipelines: map[string]string{}, names: map[string]string{}}
+	f := company(t).with(c)
+	w := f.w
 	// Grafana first, so that what it points at isn't there yet and a link has to come when the other end does
-	f.fillGrafana(t, "1", w.Grafana())
 	f.pipeline(t, "grafana", "grafana", map[string]any{"host": "http://" + world.GrafanaAddress + ":3000", "api_key": f.viewer(t, "1"), "zone": "grafana"})
 	for _, name := range []string{"home", "lab"} {
-		f.pipeline(t, name, "kubernetes", fillCluster(t, name, w))
+		f.pipeline(t, name, "kubernetes", kubernetes(t, name))
 	}
 
 	// Marmot reaches this Grafana through a proxy, as it would through an ingress, so nothing shows where it runs until somebody says so
@@ -100,7 +96,6 @@ func TestLinks(t *testing.T) {
 	// The questions are asked of the company as it is, before anything more happens to it
 	if os.Getenv("LINKS_KEEP") != "1" {
 		f.later(t, held)
-		f.placed(t)
 	}
 }
 
@@ -118,7 +113,7 @@ func judged(t *testing.T, w *world.World, name string, held []world.Held, have *
 // sayPlaces says wherever Marmot asks where a source runs that it's in home, as somebody who manages pipelines would on an asset's page, and returns how often that took.
 func (f *filled) sayPlaces(t *testing.T, have *catalogued) (presses int) {
 	t.Helper()
-	reader := f.c.NewPerson(t, "links-reads-only", "user")
+	reader := f.c.NewPerson(t, harness.UniqueName("links-reads-only"), "user")
 	for _, id := range have.ids {
 		l := linksOf(t, f.c, id)
 		if len(l.Places) == 0 {
@@ -144,15 +139,56 @@ func (f *filled) sayPlaces(t *testing.T, have *catalogued) (presses int) {
 	return presses
 }
 
-// filled is the fixture with the made company in it.
+// filled is the fixture with the made company in it, and a Marmot that reads it.
 type filled struct {
 	c       *harness.Client
 	w       *world.World
 	grafana string
+	// elsewhere is the organisation of the second Grafana, once there is one
+	elsewhere *string
 	// pipelines are the ids of the pipelines, by what each reads
 	pipelines map[string]string
 	// names are the names of the pipelines, by the same
 	names map[string]string
+}
+
+var made *filled
+
+// company brings up the fixture and fills it, once for all tests.
+func company(t *testing.T) *filled {
+	t.Helper()
+	fx.Up(t)
+	if made != nil {
+		return made
+	}
+	w := world.New()
+	save(t, "truth.json", w.Truth)
+	f := &filled{w: w, grafana: "http://127.0.0.1:" + fx.Port(t, "grafana", 3000), elsewhere: new(string)}
+	f.fillGrafana(t, "1", w.Grafana())
+	for _, name := range []string{"home", "lab"} {
+		fillCluster(t, name, w)
+	}
+	made = f
+	return f
+}
+
+// with is the same company, read by another Marmot.
+func (f *filled) with(c *harness.Client) *filled {
+	return &filled{c: c, w: f.w, grafana: f.grafana, elsewhere: f.elsewhere, pipelines: map[string]string{}, names: map[string]string{}}
+}
+
+// elsewhereToken is a token of the second Grafana, which is another organisation of the same server and is filled the first time.
+func (f *filled) elsewhereToken(t *testing.T) string {
+	t.Helper()
+	if *f.elsewhere == "" {
+		var org struct {
+			ID json.Number `json:"orgId"`
+		}
+		f.ask(t, "1", "POST", "/api/orgs", []byte(`{"name":"Elsewhere"}`), &org)
+		f.fillGrafana(t, org.ID.String(), f.w.Elsewhere())
+		*f.elsewhere = org.ID.String()
+	}
+	return f.viewer(t, *f.elsewhere)
 }
 
 // pipeline makes a pipeline and runs it.
@@ -210,7 +246,7 @@ func (f *filled) viewer(t *testing.T, org string) string {
 	var account struct {
 		ID json.Number `json:"id"`
 	}
-	f.ask(t, org, "POST", "/api/serviceaccounts", []byte(`{"name":"marmot","role":"Viewer"}`), &account)
+	f.ask(t, org, "POST", "/api/serviceaccounts", []byte(`{"name":"`+harness.UniqueName("marmot")+`","role":"Viewer"}`), &account)
 	var token struct {
 		Key string `json:"key"`
 	}
@@ -218,8 +254,8 @@ func (f *filled) viewer(t *testing.T, org string) string {
 	return token.Key
 }
 
-// fillCluster applies one cluster's objects and returns the settings of a pipeline that reads it.
-func fillCluster(t *testing.T, name string, w *world.World) map[string]any {
+// fillCluster applies one cluster's objects.
+func fillCluster(t *testing.T, name string, w *world.World) {
 	t.Helper()
 	kubectl := func(stdin []byte, args ...string) string {
 		t.Helper()
@@ -237,7 +273,6 @@ func fillCluster(t *testing.T, name string, w *world.World) map[string]any {
 		out, _ := exec.Command("docker", "exec", fx.Project+"-"+name+"-1", "kubectl", "auth", "can-i", "list", "kustomizations.kustomize.toolkit.fluxcd.io", "--as="+as).Output()
 		return strings.TrimSpace(string(out)) == "yes"
 	})
-	return kubernetes(t, name)
 }
 
 // kubernetes are the settings of a pipeline that reads one cluster with the view role.
