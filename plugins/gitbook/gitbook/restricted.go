@@ -36,6 +36,10 @@ func (l defaultLevel) told() bool {
 
 // leaveOutRestricted drops the collections, spaces and sites that not every member of their organization may open, with what is below them. A space the config names stays.
 func (r *reader) leaveOutRestricted() {
+	r.open, r.openPages = map[string]bool{}, map[string]bool{}
+	if r.config.IncludeLimited {
+		return
+	}
 	left := 0
 	var untold []string
 	for _, o := range r.orgs {
@@ -87,6 +91,7 @@ func (r *reader) leaveOutOf(orgID string, orgRole defaultLevel) (int, bool) {
 	}
 	inClosedSite, inOpenSite := map[string]bool{}, map[string]bool{}
 	unsaid := 0
+	unsaidSite := map[string]bool{}
 	for _, s := range r.sites {
 		if !inOrg(s.org) {
 			continue
@@ -97,6 +102,7 @@ func (r *reader) leaveOutOf(orgID string, orgRole defaultLevel) (int, bool) {
 		}
 		fromOrg = fromOrg || level.value == inheritLevel && (!s.site.Published || s.site.Visibility != "public")
 		for _, id := range s.spaces {
+			unsaidSite[id] = unsaidSite[id] || !level.sent
 			inClosedSite[id] = inClosedSite[id] || siteClosed(s)
 			inOpenSite[id] = inOpenSite[id] || slices.Contains(memberLevels, level.value)
 		}
@@ -122,6 +128,36 @@ func (r *reader) leaveOutOf(orgID string, orgRole defaultLevel) (int, bool) {
 			return false
 		}
 		return collectionClosed(s.Parent, 0)
+	}
+	orgOpen := slices.Contains(memberLevels, orgRole.value)
+	// everyMember reports whether GitBook names a level for every member in what holds a space, all the way up.
+	everyMember := func(s space) bool {
+		if s.Visibility == "public" || slices.Contains(memberLevels, s.DefaultLevel.value) {
+			return true
+		}
+		if s.DefaultLevel.value != inheritLevel || inClosedSite[s.ID] || unsaidSite[s.ID] || r.sitesUnsaid[orgID] {
+			return false
+		}
+		if inOpenSite[s.ID] {
+			return true
+		}
+		parent := s.Parent
+		for range 100 {
+			if parent == "" {
+				return orgOpen
+			}
+			c, ok := collections[parent]
+			if !ok || c.DefaultLevel.value != inheritLevel {
+				return ok && slices.Contains(memberLevels, c.DefaultLevel.value)
+			}
+			parent = c.Parent
+		}
+		return false
+	}
+	for _, s := range r.spaces {
+		if inOrg(s.Organization) && (slices.Contains(r.config.Spaces, s.ID) || everyMember(s)) {
+			r.open[s.ID] = true
+		}
 	}
 	// An empty list of collections doesn't tell which are closed.
 	noCollections := !slices.ContainsFunc(r.collections, func(c collection) bool { return inOrg(c.Organization) })

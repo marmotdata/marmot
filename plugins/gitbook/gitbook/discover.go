@@ -130,11 +130,16 @@ type reader struct {
 	unread []string
 	// closed are the IDs of the spaces left out because not every member may open them.
 	closed []string
+	// open are the IDs of the spaces that the config names or GitBook says every member may open, and openPages the MRNs of their pages.
+	open, openPages map[string]bool
+	// sitesUnsaid holds the organizations some of whose sites, or the spaces in them, were not read.
+	sitesUnsaid map[string]bool
 	// unplaced are the IDs of those left out because GitBook listed no collection, though the space is in one and takes its access from it.
 	unplaced []string
 }
 
 func (r *reader) read(ctx context.Context) error {
+	r.sitesUnsaid = map[string]bool{}
 	orgs, err := list[organization](ctx, r.client, "/orgs", nil)
 	if err != nil {
 		return fmt.Errorf("listing organizations: %w", err)
@@ -236,6 +241,7 @@ func (r *reader) readOrganization(ctx context.Context, o *organization) error {
 	sites, err := r.readSites(ctx, o, base)
 	if refused(err) && !r.config.IncludeSites {
 		log.Warn().Str("organization", o.ID).Msg("The token may not read this organization's sites, so a space that only a site closes is not left out; it needs site:read")
+		r.sitesUnsaid[o.ID] = true
 		return nil
 	}
 	if err != nil {
@@ -268,6 +274,7 @@ func (r *reader) readSites(ctx context.Context, o *organization, base string) ([
 		linked, err := list[siteSpace](ctx, r.client, base+"/sites/"+pathID(s.ID)+"/site-spaces", nil)
 		if refused(err) {
 			log.Warn().Str("site", s.ID).Msg("The token may not read this site's spaces, so a space that only this site closes is not left out")
+			r.sitesUnsaid[o.ID] = true
 			out = append(out, catalogSite{site: s, org: o.ID})
 			continue
 		}
@@ -508,6 +515,7 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 			}
 		}
 		if cfg.IncludeContent && strings.TrimSpace(text) != "" {
+			r.openPages[info.mrn] = r.open[p.space.ID]
 			result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: info.mrn, Content: capText(text, maxContentBytes), Source: provider})
 		}
 	}

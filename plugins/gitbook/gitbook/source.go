@@ -80,6 +80,8 @@ type Config struct {
 	IncludeContent bool `json:"include_content" group:"What to include" label:"Page text as documentation" description:"Attach each page's text, converted to Markdown, to it as documentation." default:"true"`
 	IncludeLinks   bool `json:"include_links" group:"What to include" label:"Links between pages" description:"Draw a REFERENCES edge from a page to each catalogued page it links to." default:"true"`
 	IncludeSites   bool `json:"include_sites" group:"What to include" label:"Sites" description:"Catalog the organizations' published sites and link each to the spaces it publishes. Needs the site:read scope." default:"true"`
+
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Content only some may see" description:"Also catalog the collections, spaces and sites that not every member may open, and open the texts of those GitBook does not tell about. Everyone who can view assets in Marmot then sees them." default:"false"`
 	IncludeMembers bool `json:"include_members" group:"What to include" label:"Member names" description:"List the display names of each organization's members on the organization. Email addresses and roles are never read." default:"false"`
 
 	RepositoryHosts map[string]string `json:"repository_hosts,omitempty" group:"Advanced" label:"Self-hosted repository hosts" description:"Hosts of self-hosted GitHub Enterprise or GitLab instances, as host to github or gitlab, so Git-synced spaces on them link to repositories. github.com and gitlab.com are known."`
@@ -236,6 +238,12 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := r.build()
+	sayWhoMaySee(result, config.IncludeLimited, func(mrn string) string {
+		if r.openPages[mrn] {
+			return ""
+		}
+		return closedReason
+	})
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("GitBook discovery completed")
 	return result, nil
 }

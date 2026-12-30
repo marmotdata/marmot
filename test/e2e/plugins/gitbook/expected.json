@@ -18,6 +18,7 @@
     "build pages: CONTAINS e2esp1 -> e2ep1, e2ep1 -> e2ep2, e2esp1 -> e2eg1, e2eg1 -> e2ep3, e2esp2 -> e2ep4",
     "document.go: Welcome links page e2ep3 (same space) -> REFERENCES e2ep1 -> e2ep3; the user mention renders nothing. Escalation links page e2ep2 in space e2esp1 -> REFERENCES e2ep4 -> e2ep2. Deploy's table has a users column, left blank",
     "documentation: four document pages carry text, source GitBook; Setup's is 'Install the toolchain with `make setup`.'",
+    "texts.go sayWhoMaySee: e2esp1 is public, so the texts of its pages are marked with marmot.text.open; e2esp2 inherits and the site it is on, e2esite2, says no defaultLevel, so Escalation gets closedReason as text_closed_reason",
     "run counters: 12 assets created; 15 lineage edges created (the repository edge fails as unresolved and is not counted)",
     "removal fixture: the Handbook tree drops Setup (e2ep2): the run deletes that one asset, and its CONTAINS and the REFERENCES from Escalation go with it"
   ],
@@ -229,6 +230,7 @@
         "e2e"
       ],
       "metadata": {
+        "text_closed_reason": "GitBook does not say whether every member may open the space. Use a token that sees only what everyone may and turn on include_limited.",
         "page_id": "e2ep4",
         "space_id": "e2esp2",
         "space": "On-call",

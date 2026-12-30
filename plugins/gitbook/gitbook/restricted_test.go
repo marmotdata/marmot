@@ -195,3 +195,49 @@ func TestSitesAreNotReadForSpacesTheConfigNames(t *testing.T) {
 	discover(t, f, map[string]any{"include_sites": false, "spaces": []any{"sp2"}})
 	assert.NotContains(t, f.paths(), "GET /orgs/org1/sites")
 }
+
+func TestOnlyTheTextsOfSpacesEveryMemberMayOpenAreOpen(t *testing.T) {
+	set := func(route, id string, level any) func(*fake) {
+		return func(f *fake) { f.item(route, id)["defaultLevel"] = level }
+	}
+	// Escalation is a page of sp2, which is in the collection col2 and on site2.
+	for name, tc := range map[string]struct {
+		change func(*fake)
+		extra  map[string]any
+		open   bool
+	}{
+		"a level of its own":            {change: set(secondSpaces, "sp2", "read"), open: true},
+		"a public space":                {change: func(f *fake) { f.item(secondSpaces, "sp2")["visibility"] = "public" }, open: true},
+		"an open site":                  {change: set(sitesRoute, "site2", "read"), open: true},
+		"an open collection":            {change: func(f *fake) { set(collectionsRoute, "col2", "read")(f); set(sitesRoute, "site2", inheritLevel)(f) }, open: true},
+		"an organization that says":     {change: func(f *fake) { inheritAll(f); f.item("/orgs", "org1")["defaultRole"] = "read" }, open: true},
+		"an organization that does not": {change: func(f *fake) { inheritAll(f); f.item("/orgs", "org1")["defaultRole"] = nil }},
+		"a site that does not say":      {change: func(f *fake) { delete(f.item(sitesRoute, "site2"), "defaultLevel") }},
+		"a site that is refused":        {change: func(f *fake) { f.fail["/orgs/org1/sites/site2/site-spaces"] = []int{http.StatusForbidden} }},
+		"limited but named":             {change: set(secondSpaces, "sp2", nil), extra: map[string]any{"spaces": []any{"sp2"}}, open: true},
+		"limited but included":          {change: set(secondSpaces, "sp2", nil), extra: map[string]any{"include_limited": true}, open: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			set(secondSpaces, "sp2", inheritLevel)(f)
+			tc.change(f)
+			result := discover(t, f, tc.extra)
+			found := false
+			for _, a := range result.Assets {
+				if a.Type != pageType || *a.Name != "Escalation" {
+					continue
+				}
+				found = true
+				assert.Equal(t, tc.open, slices.Contains(result.Statistics, pluginsdk.Statistic{AssetMRN: *a.MRN, MetricName: "marmot.text.open", Value: 1}))
+				assert.Equal(t, !tc.open, a.Metadata["text_closed_reason"] != nil)
+			}
+			assert.True(t, found)
+		})
+	}
+}
+
+func inheritAll(f *fake) {
+	for _, i := range [][2]string{{collectionsRoute, "col1"}, {collectionsRoute, "col2"}, {secondSpaces, "sp2"}, {sitesRoute, "site2"}} {
+		f.item(i[0], i[1])["defaultLevel"] = inheritLevel
+	}
+}
