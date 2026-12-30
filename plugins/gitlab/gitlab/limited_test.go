@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -19,13 +20,20 @@ import (
 func (f *fakeGitLab) change(paths map[string]map[string]any) {
 	next := f.srv.Config.Handler
 	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/api/v4/groups") {
+		if !strings.HasPrefix(r.URL.Path, "/api/v4/groups") && path.Dir(r.URL.EscapedPath()) != "/api/v4/projects" {
 			next.ServeHTTP(w, r)
 			return
 		}
 		rec := &recorder{ResponseWriter: w}
 		next.ServeHTTP(rec, r)
 		var items []map[string]any
+		var one map[string]any
+		if json.Unmarshal(rec.body, &one) == nil {
+			p, _ := one["path_with_namespace"].(string)
+			maps.Copy(one, paths[p])
+			_ = json.NewEncoder(w).Encode(one)
+			return
+		}
 		if json.Unmarshal(rec.body, &items) != nil {
 			_, _ = w.Write(rec.body)
 			return
@@ -139,6 +147,53 @@ func TestWhatOnlySomeMaySeeIsLeftOut(t *testing.T) {
 				}
 			}
 			assert.Equal(t, want, kinds(t, f, tc.config))
+		})
+	}
+}
+
+func TestNamingWhatIsForMembersDoesNotOpenItsTexts(t *testing.T) {
+	const pipelines = "acme/data/pipelines"
+	named := pluginsdk.RawConfig{"projects": []string{pipelines}}
+	for name, tc := range map[string]struct {
+		levels map[string]any
+		config pluginsdk.RawConfig
+		// closed are the types of the assets whose texts stay closed.
+		closed []string
+	}{
+		"open to everyone":       {forAll, nil, nil},
+		"private":                {forMembers, named, []string{issueType, mergeRequestType, projectType}},
+		"private in a group":     {forMembers, pluginsdk.RawConfig{"groups": []string{"acme/data"}}, []string{issueType, mergeRequestType, projectType}},
+		"issues for members":     {having(forAll, "issues_access_level", "private"), named, []string{issueType}},
+		"code for members":       {having(forAll, "repository_access_level", "private"), named, []string{mergeRequestType, projectType}},
+		"private, and all taken": {forMembers, pluginsdk.RawConfig{"include_limited": true}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.change(map[string]map[string]any{pipelines: tc.levels})
+			raw := pluginsdk.RawConfig{"instance_url": f.srv.URL, "token": testToken}
+			maps.Copy(raw, tc.config)
+			r, err := (&Source{}).Discover(t.Context(), raw)
+			require.NoError(t, err)
+			assets, open := map[string]pluginsdk.Asset{}, map[string]bool{}
+			for _, a := range r.Assets {
+				assets[*a.MRN] = a
+			}
+			for _, s := range r.Statistics {
+				open[s.AssetMRN] = open[s.AssetMRN] || s.MetricName == openMark
+			}
+			seen := false
+			for _, d := range r.Documentation {
+				a := assets[d.MRN]
+				if !strings.Contains(d.MRN, "pipelines") {
+					continue
+				}
+				seen = true
+				closed := slices.Contains(tc.closed, a.Type)
+				assert.Equal(t, !closed, open[d.MRN], d.MRN)
+				reason, _ := a.Metadata["text_closed_reason"].(string)
+				assert.Equal(t, closed, strings.Contains(reason, "include_limited"), d.MRN)
+			}
+			assert.True(t, seen)
 		})
 	}
 }

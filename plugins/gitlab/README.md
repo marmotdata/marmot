@@ -20,7 +20,7 @@ What is narrower than the group around it is left out, and a line in the run say
 
 Something limited later leaves the catalog with the next run. What people wrote on it in Marmot is put away and comes back with it. `read_file`, `list_files`, `read_merge_request` and `get_pipeline` leave out the same, and answer for a limited project as if it weren't there.
 
-To have a limited subgroup or project in the catalog, name it in `groups` or `projects`. One named in `tools.projects` can be read by the tools, and a trigger reads the projects its own settings name. `include_limited` brings in everything limited except confidential issues.
+To have a limited subgroup or project in the catalog, name it in `groups` or `projects`. One named in `tools.projects` can be read by the tools, and a trigger reads the projects its own settings name. Search and assistants read a README, issue or merge request only when GitLab shows it to everyone on the instance: naming a private project catalogues it, and the asset's `text_closed_reason` says what opens its texts. `include_limited` brings in everything limited except confidential issues.
 
 A private top-level group is catalogued, with the private projects in it, because GitLab makes its members members of all of them. Who the members of a group are isn't looked at, nor what each role may see. So connect with an account that sees only the groups everyone may see, or name the ones to catalogue. The check takes no request in a run, and at most one in a read tool. A run that finds no open issue at all, or no merge request or branch, also lists those kept for members, to tell Marmot which have to leave the catalog.
 

@@ -15,6 +15,9 @@ import (
 // openMark is the statistic that tells Marmot that everybody may read the texts of an asset. It keeps those without it closed to search and assistants.
 const openMark = "marmot.text.open"
 
+// closedReason says what opens a text when GitLab does not say that everybody may see it.
+const closedReason = "GitLab keeps it to the members of its project. Use an account that sees only what everyone may and turn on include_limited."
+
 // open reports whether everyone on the instance may see a group or project: anyone, or anyone signed in. One that does not say counts as private.
 func open(visibility string) bool { return visibility == "public" || visibility == "internal" }
 
@@ -144,10 +147,16 @@ func btoi(b bool) int {
 
 // membersOnly reports whether a part of a project that others may see, such as its issues, is for its members alone. A level GitLab does not send counts as that.
 func (c *Config) membersOnly(p *project, levels ...string) bool {
-	if c.IncludeLimited || !open(p.Visibility) || c.named(p.PathWithNamespace) {
-		return false
-	}
+	return !c.IncludeLimited && open(p.Visibility) && !c.named(p.PathWithNamespace) && toMembers(levels)
+}
+
+func toMembers(levels []string) bool {
 	return slices.ContainsFunc(levels, func(l string) bool { return l != "enabled" && l != "public" && l != "disabled" })
+}
+
+// everybody reports whether GitLab says that everyone on the instance may see a part of a project. Naming the project does not say so.
+func (c *Config) everybody(p *project, levels ...string) bool {
+	return c.IncludeLimited || open(p.Visibility) && !toMembers(levels)
 }
 
 // partLimited is membersOnly for discovery, which counts what it leaves out.

@@ -14,7 +14,7 @@ Every mapping matches `Authorization: Bearer glpat-e2e-token` and the exact quer
 | `GET /projects/{id}/merge_requests?state=opened...`, `/repository/branches`, `/issues?state=opened&confidential=false...` | api: a draft merge request, two branches, an issue with a milestone; web: one branch, whose first request is answered 429 `Retry later` with `Retry-After: 1` once (G3) |
 | `GET /projects/{id}/repository/files/{path}/raw?ref=main` | api: CODEOWNERS with a section and README.md; web: 404 for every CODEOWNERS candidate |
 
-`fixture/remove` returns no open issues for api. `fixture/limit` keeps api's merge requests to its members and makes web private. `fixture/break` changes api's description and drops web (P2-27).
+`fixture/remove` returns no open issues for api. `fixture/limit` keeps api's merge requests to its members and makes web private. As no merge request is left to send, the plugin lists those of api once more, to name the ones that leave. `fixture/break` changes api's description and drops web (P2-27).
 
 `fixture/tools` (`testTools` in `tools_test.go`, through `fixture/toolcall`, copied from the github fixture with its `env`
 for the proxy) serves api by path, failed pipeline 900 with its jobs for `get_pipeline`, the token's user and its issues

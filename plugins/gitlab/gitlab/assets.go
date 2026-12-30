@@ -172,7 +172,7 @@ func (b *builder) addProject(ctx context.Context, p *project) string {
 	}
 	if !code && b.config.IncludeReadme {
 		if readme := b.readReadme(ctx, p); readme != "" {
-			b.document(mrn, readme, maxReadmeBytes)
+			b.document(mrn, readme, maxReadmeBytes, b.config.everybody(p, p.RepositoryAccessLevel))
 		}
 	}
 	return mrn
@@ -428,7 +428,7 @@ func (b *builder) addMergeRequest(p *project, parent string, mr *mergeRequest) {
 	mrn := b.mrn(mergeRequestType, p.PathWithNamespace, key)
 	if b.add(mergeRequestType, p.PathWithNamespace+key, mrn, mr.Title, mr.WebURL, metadata, labels) {
 		b.contains(parent, mrn)
-		b.document(mrn, mr.Description, maxBodyBytes)
+		b.document(mrn, mr.Description, maxBodyBytes, b.config.everybody(p, p.MergeRequestsAccessLevel, p.RepositoryAccessLevel))
 	}
 }
 
@@ -465,6 +465,6 @@ func (b *builder) addIssue(p *project, parent string, is *issue) {
 	mrn := b.mrn(issueType, p.PathWithNamespace, key)
 	if b.add(issueType, p.PathWithNamespace+key, mrn, is.Title, is.WebURL, metadata, labels) {
 		b.contains(parent, mrn)
-		b.document(mrn, is.Description, maxBodyBytes)
+		b.document(mrn, is.Description, maxBodyBytes, b.config.everybody(p, p.IssuesAccessLevel))
 	}
 }

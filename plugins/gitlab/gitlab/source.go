@@ -436,14 +436,18 @@ func (b *builder) contains(parent, child string) {
 	}
 }
 
-func (b *builder) document(mrn, text string, limit int) {
+// document adds a text of the asset added last.
+func (b *builder) document(mrn, text string, limit int, everybody bool) {
 	if strings.TrimSpace(text) == "" {
 		return
 	}
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{
 		MRN: mrn, Content: capText(text, limit), Source: provider,
 	})
-	// What only some may see was left out before its text was read.
+	if !everybody {
+		b.result.Assets[len(b.result.Assets)-1].Metadata["text_closed_reason"] = closedReason
+		return
+	}
 	b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
 }
 
