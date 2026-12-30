@@ -66,6 +66,8 @@ type Asset struct {
 	UpdatedAt     time.Time `json:"updated_at,omitempty"`
 	LastSyncAt    time.Time `json:"last_sync_at,omitempty"`
 	CreatedBy     string    `json:"created_by,omitempty"`
+	// protects has Create put on it what protected the one that had its MRN.
+	protects *Protects
 } // @name Asset
 
 type Environment struct {
@@ -95,6 +97,8 @@ type CreateInput struct {
 	Role   string `json:"-"`
 	// Was is the asset a run removed that this one is, which comes back with its id. GiveBack then gives it what people had added.
 	Was *Removed `json:"-"`
+	// Looked is set by a source that has asked PutAway about the asset itself. For anybody else what protected the one that had this MRN is put on it.
+	Looked bool `json:"-"`
 }
 
 type UpdateInput struct {
@@ -371,6 +375,7 @@ type service struct {
 	validator            *validator.Validate
 	metrics              MetricsClient
 	guard                limits.Guard
+	protects             Protects
 	membershipObserver   MembershipObserver
 	membershipObservers  []MembershipObserver
 	notificationObserver NotificationObserver
@@ -665,6 +670,9 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 			asset = again
 		}
 	} else {
+		if !input.Looked {
+			asset.protects = &s.protects
+		}
 		err = s.repo.Create(ctx, asset)
 	}
 	if err != nil {

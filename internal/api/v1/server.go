@@ -236,7 +236,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	searchRepo := searchService.NewPostgresRepository(db, recorder)
 	dataProductRepo := dataproductService.NewPostgresRepository(db, recorder)
 
-	assetSvc := asset.NewService(assetRepo)
+	assetSvc := asset.NewService(assetRepo, asset.WithProtects(asset.Protects{Label: sensitivity.Protects, ColumnNote: sensitivity.NoteProtects}))
 	settingsStore := settingsService.NewPostgresStore(db)
 	userSvc := userService.NewService(userRepo, userService.WithSettings(settingsStore))
 	common.SetLastSeenTracker(userService.NewLastSeenTracker(userRepo))

@@ -182,15 +182,18 @@ func hasRecord(id string) string {
 var mayTake = `EXISTS (SELECT 1 FROM removed_rows w WHERE w.asset_id = r.asset_id AND (w.table_name = '` + freedRow + `'
 	OR w.table_name = '` + writerRow + `' AND ` + sameSource(`w.kept->>'writer'`) + ` IN (SELECT ` + sameSource("x") + ` FROM unnest($2::text[]) x)))`
 
+// foundAway is, in SQL, the records of the assets put away that had one of the MRNs $1, now or before.
+const foundAway = `
+		WITH asked AS (SELECT DISTINCT m FROM unnest($1::text[]) m),
+		found AS (SELECT id FROM removed_rows JOIN asked ON kept->>'mrn' = m WHERE table_name = '` + recordRow + `'
+			UNION SELECT id FROM (SELECT id, jsonb_array_elements_text(kept->'old_mrns') AS old FROM removed_rows WHERE table_name = '` + recordRow + `' AND kept->'old_mrns' <> '[]') o JOIN asked ON old = m)`
+
 // ListPutAway lists the assets of which something is put away that had one of the MRNs, now or before, and says whether one of the writers brings back what people wrote on it or its marks alone. Of several that had the same MRN last it is the latest the writers may have.
 func (r *PostgresRepository) ListPutAway(ctx context.Context, mrns, writers []string) ([]Removed, error) {
 	if len(mrns) == 0 {
 		return nil, nil
 	}
-	rows, err := r.db.Query(ctx, `
-		WITH asked AS (SELECT DISTINCT m FROM unnest($1::text[]) m),
-		found AS (SELECT id FROM removed_rows JOIN asked ON kept->>'mrn' = m WHERE table_name = '`+recordRow+`'
-			UNION SELECT id FROM (SELECT id, jsonb_array_elements_text(kept->'old_mrns') AS old FROM removed_rows WHERE table_name = '`+recordRow+`' AND kept->'old_mrns' <> '[]') o JOIN asked ON old = m)
+	rows, err := r.db.Query(ctx, foundAway+`
 		SELECT DISTINCT ON (r.kept->>'mrn') r.asset_id, r.kept->>'mrn', ARRAY(SELECT jsonb_array_elements_text(r.kept->'old_mrns')), COALESCE(r.kept->>'writer', ''), (r.kept->>'created_at')::timestamptz,
 			CASE WHEN m.words THEN COALESCE(r.kept->'kept'->>'off', '{}') ELSE '{}' END, m.words, NOT m.words
 		FROM removed_rows r JOIN found USING (id), LATERAL (SELECT `+mayTake+` AS words) m

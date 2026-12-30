@@ -435,6 +435,9 @@ func (a Asset) ColumnHeld(name string) bool {
 // ColumnMarked is ColumnHeld without what the names of columns and the subject of the table suggest: only a mark on the table counts, as a label or in its description, and what is said of the column.
 func (a Asset) ColumnMarked(name string) bool { return a.held(name, markedSo) }
 
+// NoteProtects reports whether what people noted of a column keeps it from a model that may not have sensitive data.
+func NoteProtects(note string) bool { return sensitiveText(note) }
+
 func markedSo(c Column) bool {
 	return slices.ContainsFunc(c.Labels, sensitiveLabel) || sensitiveText(c.Description)
 }

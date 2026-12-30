@@ -585,6 +585,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 				Writer:        writer,
 				Role:          role,
 				Was:           id.was,
+				Looked:        true,
 			}
 			created, err := s.assetService.Create(ctx, createInput)
 			if created != nil {

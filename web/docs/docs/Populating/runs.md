@@ -88,6 +88,7 @@ A service may also hide what a login may no longer see, without saying so. Marmo
 An asset leaves Marmot when its source no longer sends it, or when somebody deletes its pipeline, whether or not people wrote on it. The descriptions, owners, tags, terms, pages and column notes they added are put away with it, for as long as it takes, and come back when the pipeline sends the asset again. A run that put any away warns how many. Facts and notes about the asset stay in the catalog, marked for a check.
 
 - **Another pipeline that sends the same asset** creates it with its tags, terms and column marks, such as personal data. The rest waits for the first pipeline, or for an administrator to [give it back](../cli.md#marmot-put-away). A new scheduled pipeline with the same name and plugin counts as the first.
+- **An asset you create yourself under the same MRN**, with the API or Terraform, is protected from the start if the removed one was marked as sensitive. It gets the tag `sensitive`, or the personal data mark on the columns it has. What people wrote waits for the pipeline.
 - **An asset that got another name in the source** is a new asset. An administrator can [put what people wrote on it](../cli.md#marmot-put-away).
 - **A name that is used again**, such as a new repository under an old name, gets what people wrote on the old one.
 - **To keep an asset on purpose**, send it once yourself with [`PUT /api/v1/assets/by-mrn`](API.md#create-or-update-an-asset-by-mrn). It then stays in Marmot, also when its source restricts it, until you delete it.

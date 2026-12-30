@@ -167,6 +167,10 @@ func marshalAssetFields(asset *Asset) ([]byte, []byte, []byte, []byte, error) {
 }
 
 func (r *PostgresRepository) Create(ctx context.Context, asset *Asset) error {
+	if by := asset.protects; by != nil {
+		asset.protects = nil
+		return r.createProtected(ctx, asset, *by)
+	}
 	start := time.Now()
 
 	metadataJSON, sourcesJSON, environmentsJSON, externalLinksJSON, err := marshalAssetFields(asset)

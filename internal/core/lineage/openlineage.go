@@ -283,6 +283,7 @@ func (s *service) upsertJob(ctx context.Context, event *RunEvent, createdBy stri
 			CreatedBy:     createdBy,
 			Writer:        openLineageWriter,
 			Was:           was,
+			Looked:        true,
 			Role:          asset.RoleNative,
 			Sources:       []asset.AssetSource{source},
 		})
@@ -360,6 +361,7 @@ func (s *service) upsertDataset(ctx context.Context, ds *Dataset, producer, crea
 			IsStub:        true,
 			Writer:        openLineageWriter,
 			Was:           was,
+			Looked:        true,
 			Role:          asset.RoleReference,
 			Sources:       []asset.AssetSource{source},
 		})
