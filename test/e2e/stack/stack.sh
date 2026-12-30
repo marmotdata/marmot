@@ -13,6 +13,7 @@
 #   E2E_DB_IMAGE       Postgres image for the Marmot database (postgres:19), such as postgres:15 to run on the oldest supported version
 #   E2E_STACK_NAME     a name for a second stack (its dir is .stack-<name>, its env file .stack-<name>/env)
 #   E2E_DB_ARGS        extra Postgres server flags for the Marmot database, such as "-c log_lock_waits=on"
+#   E2E_BUILD_TAGS     Go build tags for Marmot (production, which serves the UI and builds it first); empty for one that serves the API alone
 #   E2E_EXTRA_ENV      colon-separated files of KEY=VALUE lines exported into Marmot's environment, such as the proxy's proxy.env or a plugin's stack.env
 set -euo pipefail
 
@@ -124,10 +125,11 @@ up() {
   wait_for_pg "$db_container" marmot
   docker exec "$db_container" psql -q -U marmot -d marmot -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' >/dev/null
 
-  build_ui
-  log "building marmot"
   # The production tag embeds the built UI; without it Marmot serves no pages and the browser journeys cannot run.
-  (cd "$repo" && GOWORK=off go build -tags production -o "$stack/marmot" ./cmd/main.go)
+  local tags="${E2E_BUILD_TAGS-production}"
+  [[ "$tags" != *production* ]] || build_ui
+  log "building marmot"
+  (cd "$repo" && GOWORK=off go build -tags "$tags" -o "$stack/marmot" ./cmd/main.go)
   build_plugins
 
   local key password token apikey
