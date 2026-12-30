@@ -418,6 +418,80 @@ func TestListAlerts_FiltersByLabelAndLimits(t *testing.T) {
 	assert.True(t, out.Truncated)
 }
 
+// grafanaRules is a trimmed copy of what the rules API of Grafana 13.4.1 returned just after a restart, when its Alertmanager listed nothing.
+const grafanaRules = `{"status": "success", "data": {"groups": [{"name": "g", "file": "Sales", "folderUid": "f1", "rules": [
+  {"state": "firing", "name": "Orders down", "uid": "r-fire", "health": "ok", "lastEvaluation": "0001-01-01T00:00:00Z", "alerts": [
+    {"labels": {"alertname": "Orders down", "grafana_folder": "Sales", "team": "sales", "x": "é"}, "annotations": {"summary": "Orders down is down"}, "state": "Alerting", "activeAt": "2026-12-30T13:33:40Z", "value": "1e+00"}]},
+  {"state": "firing", "name": "Web down", "uid": "r-fire2", "health": "ok", "alerts": [
+    {"labels": {"alertname": "Web down", "grafana_folder": "Sales", "team": "sales", "x": "é"}, "state": "Alerting", "activeAt": "2026-12-30T13:34:20Z", "value": "1e+00"}]},
+  {"state": "inactive", "name": "Nothing", "uid": "r-nd", "health": "ok", "alerts": [
+    {"labels": {"alertname": "Nothing", "datasource_uid": "td", "grafana_folder": "Sales", "ref_id": "A", "team": "sales", "x": "é"}, "state": "NoData", "activeAt": "2026-12-30T13:33:40Z", "value": ""}]},
+  {"state": "inactive", "name": "Broken", "uid": "r-er", "health": "ok", "alerts": [
+    {"labels": {"alertname": "Broken", "grafana_folder": "Sales", "team": "sales", "x": "é"}, "state": "Error", "activeAt": "2026-12-30T13:33:50Z", "value": ""}]},
+  {"state": "inactive", "name": "Fine", "uid": "r-ok", "health": "ok", "alerts": [
+    {"labels": {"alertname": "Fine", "grafana_folder": "Sales", "team": "sales", "x": "é"}, "state": "Normal", "activeAt": "2026-12-30T13:34:00Z", "value": ""}]}
+]}]}}`
+
+const (
+	rulesAPI  = "/api/prometheus/grafana/api/v1/rules"
+	alertsAPI = "/api/alertmanager/grafana/api/v2/alerts"
+)
+
+func TestListAlerts_FromRulesTellsAlertsAsTheAlertmanagerDoes(t *testing.T) {
+	f := newFakeToolGrafana(t)
+	f.routes[rulesAPI] = jsonHandler(grafanaRules)
+	f.routes[alertsAPI] = jsonHandler(`[]`)
+	fingerprints := func() map[string]string {
+		result, err := run(t, toolConfig(f, nil), toolListAlerts, map[string]any{"from_rules": true})
+		require.NoError(t, err)
+		var out alertsResult
+		require.NoError(t, json.Unmarshal(result.Output, &out))
+		got := map[string]string{}
+		for _, a := range out.Alerts {
+			assert.Equal(t, "firing", a.State)
+			got[a.Labels[ruleUIDLabel]] = a.Labels["alertname"] + " " + a.Fingerprint
+		}
+		return got
+	}
+	// The fingerprints are those the Alertmanager of the same Grafana gave
+	want := map[string]string{
+		"r-fire": "Orders down 9bdbfc467f98acba", "r-fire2": "Web down 2e0b3209ad5d8b87",
+		"r-nd": "DatasourceNoData 797ef5c37da299cb", "r-er": "DatasourceError b84d43fbc4a9b56f",
+	}
+	assert.Equal(t, want, fingerprints())
+	q := f.last(alertsAPI).URL.Query()
+	assert.Equal(t, []string{"false", "true", "true"}, []string{q.Get("active"), q.Get("silenced"), q.Get("inhibited")}, "only what is silenced is asked for")
+
+	f.routes[alertsAPI] = jsonHandler(`[{"fingerprint": "2e0b3209ad5d8b87", "status": {"state": "suppressed"}}]`)
+	delete(want, "r-fire2")
+	assert.Equal(t, want, fingerprints(), "a silenced alert is left out, though its rule fires")
+}
+
+func TestListAlerts_AnAnswerThatCannotBeReadIsNotNoAlerts(t *testing.T) {
+	const firing = `{"status": "success", "data": {"groups": [{"rules": [{"uid": %q, "alerts": [{"labels": {"alertname": "A"}, "state": "Alerting"}]}]}]}}`
+	for name, tc := range map[string]struct {
+		rules         bool
+		answer, quiet string
+	}{
+		"null":                      {false, `[]`, `null`},
+		"null rules":                {true, `null`, `[]`},
+		"null silenced alerts":      {true, fmt.Sprintf(firing, "r"), `null`},
+		"a rule that isn't named":   {true, fmt.Sprintf(firing, ""), `[]`},
+		"rules that aren't allowed": {true, "", `[]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeToolGrafana(t)
+			f.routes[alertsAPI] = jsonHandler(tc.quiet)
+			f.routes[rulesAPI] = jsonHandler(tc.answer)
+			if tc.answer == "" {
+				f.routes[rulesAPI] = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }
+			}
+			_, err := run(t, toolConfig(f, nil), toolListAlerts, map[string]any{"from_rules": tc.rules})
+			assert.Error(t, err)
+		})
+	}
+}
+
 func TestListAlerts_ReadsAPrometheusSourcesRules(t *testing.T) {
 	f := newFakeToolGrafana(t)
 	f.routes["/api/datasources/proxy/uid/prometheus/api/v1/alerts"] = jsonHandler(`{

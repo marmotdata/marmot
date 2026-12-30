@@ -3,10 +3,15 @@ package grafana
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"hash/fnv"
+	"maps"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -18,6 +23,9 @@ const (
 	// alertsBudget bounds the encoded alerts a read returns.
 	alertsBudget = 192 << 10
 )
+
+// errNoList is an answer that holds no list, such as null, which says nothing about what fires.
+var errNoList = errors.New("the answer holds no list")
 
 // alert is one firing alert, in the same shape whichever kind of source
 // it came from.
@@ -74,7 +82,11 @@ func (r *reader) listAlerts(ctx context.Context, req pluginsdk.ToolRequest) (*pl
 			return nil, fmt.Errorf("the Grafana Alertmanager is %w: allow \"grafana\" in tools.datasources", ErrOutOfScope)
 		}
 		ref, target, kind = resultRef{UID: grafanaAlertSource, Name: "Grafana", Type: "grafana"}, "alertmanager/grafana", kindAlertmanager
-		alerts, err = r.alertmanagerAlerts(ctx, grafanaAlertSource, req.BoolParam("include_silenced"))
+		if req.BoolParam("from_rules") {
+			alerts, err = r.ruleAlerts(ctx, req.BoolParam("include_silenced"))
+		} else {
+			alerts, err = r.alertmanagerAlerts(ctx, grafanaAlertSource, true, req.BoolParam("include_silenced"))
+		}
 	} else {
 		var ds *datasource
 		if ds, err = r.resolve(ctx, source, alertTypes); err != nil {
@@ -82,7 +94,7 @@ func (r *reader) listAlerts(ctx context.Context, req pluginsdk.ToolRequest) (*pl
 		}
 		ref, target, kind = refOf(ds), "datasource/"+ds.UID, kindDatasource
 		if ds.Type == "alertmanager" {
-			alerts, err = r.alertmanagerAlerts(ctx, ds.UID, req.BoolParam("include_silenced"))
+			alerts, err = r.alertmanagerAlerts(ctx, ds.UID, true, req.BoolParam("include_silenced"))
 		} else {
 			alerts, err = r.prometheusAlerts(ctx, ds.UID, req.BoolParam("include_pending"))
 		}
@@ -160,9 +172,9 @@ func cleanAlert(a alert) (alert, bool, bool) {
 // alertmanagerAlerts reads Alertmanager's v2 API through Grafana, which
 // serves its own Alertmanager as "grafana" and an Alertmanager data
 // source, Mimir's included, by the data source's uid.
-func (r *reader) alertmanagerAlerts(ctx context.Context, uid string, includeSilenced bool) ([]alert, error) {
+func (r *reader) alertmanagerAlerts(ctx context.Context, uid string, active, includeSilenced bool) ([]alert, error) {
 	query := url.Values{}
-	query.Set("active", "true")
+	query.Set("active", strconv.FormatBool(active))
 	query.Set("silenced", strconv.FormatBool(includeSilenced))
 	query.Set("inhibited", strconv.FormatBool(includeSilenced))
 	var resp []struct {
@@ -178,6 +190,9 @@ func (r *reader) alertmanagerAlerts(ctx context.Context, uid string, includeSile
 	if _, err := r.client.getLimited(ctx, path, query, maxQueryBytes, &resp); err != nil {
 		return nil, err
 	}
+	if resp == nil {
+		return nil, errNoList
+	}
 	alerts := make([]alert, 0, len(resp))
 	for _, a := range resp {
 		alerts = append(alerts, alert{
@@ -186,6 +201,77 @@ func (r *reader) alertmanagerAlerts(ctx context.Context, uid string, includeSile
 		})
 	}
 	return alerts, nil
+}
+
+// ruleAlerts reads what Grafana's own rules fire, as its Alertmanager lists it. The rules don't know what is silenced, so when any fires that is read too.
+func (r *reader) ruleAlerts(ctx context.Context, includeSilenced bool) ([]alert, error) {
+	groups, err := r.ruleGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var alerts []alert
+	for _, g := range groups {
+		for _, rule := range g.Rules {
+			for _, a := range rule.Alerts {
+				labels, fires := sentLabels(rule.UID, a.State, a.Labels)
+				if !fires {
+					continue
+				}
+				if rule.UID == "" {
+					return nil, errors.New("this Grafana doesn't say which rule an alert is of")
+				}
+				alerts = append(alerts, alert{
+					Labels: labels, Annotations: a.Annotations, State: "firing", Since: a.ActiveAt, Value: a.Value, Fingerprint: labelsFingerprint(labels),
+				})
+			}
+		}
+	}
+	if len(alerts) == 0 || includeSilenced {
+		return alerts, nil
+	}
+	silenced, err := r.alertmanagerAlerts(ctx, grafanaAlertSource, false, true)
+	if err != nil {
+		return nil, err
+	}
+	quiet := map[string]bool{}
+	for _, a := range silenced {
+		quiet[a.Fingerprint] = a.State == "suppressed"
+	}
+	return slices.DeleteFunc(alerts, func(a alert) bool { return quiet[a.Fingerprint] }), nil
+}
+
+// sentLabels are the labels a rule's alert has in Grafana's Alertmanager, and whether it is there at all. A state may carry its reason, as in "Alerting (NoData)".
+func sentLabels(ruleUID, state string, labels map[string]string) (map[string]string, bool) {
+	state, _, _ = strings.Cut(state, " ")
+	renamed := ""
+	switch strings.ToLower(state) {
+	case "alerting", "recovering":
+	case "nodata":
+		renamed = "DatasourceNoData"
+	case "error":
+		renamed = "DatasourceError"
+	default:
+		return nil, false
+	}
+	sent := maps.Clone(labels)
+	if sent == nil {
+		sent = map[string]string{}
+	}
+	sent[ruleUIDLabel] = ruleUID
+	if renamed != "" {
+		sent["rulename"], sent["alertname"] = labels["alertname"], renamed
+	}
+	maps.DeleteFunc(sent, func(_, v string) bool { return v == "" })
+	return sent, true
+}
+
+// labelsFingerprint is the fingerprint an Alertmanager gives an alert: FNV-1a over its sorted labels.
+func labelsFingerprint(labels map[string]string) string {
+	h := fnv.New64a()
+	for _, k := range slices.Sorted(maps.Keys(labels)) {
+		_, _ = h.Write([]byte(k + "\xff" + labels[k] + "\xff"))
+	}
+	return fmt.Sprintf("%016x", h.Sum64())
 }
 
 // prometheusAlerts reads the alerts API of a Prometheus-compatible data

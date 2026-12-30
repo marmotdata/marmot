@@ -119,6 +119,14 @@ func TestAlertFiring_AnAlertThatFiresAgainIsReportedAgain(t *testing.T) {
 	assert.NotEqual(t, events[0].Fingerprint, events[1].Fingerprint)
 }
 
+func TestAlertFiring_AnAnswerWithoutAListIsAFailedPoll(t *testing.T) {
+	f := newFakeAlertmanager(t) // answers null until its alerts are set
+	c, err := newConfigClient(t.Context(), &Config{Host: f.URL, APIKey: "glsa_secret"})
+	require.NoError(t, err)
+	w := &alertWatch{client: c, now: time.Now, seen: map[string]time.Time{}}
+	assert.ErrorIs(t, w.pollOnce(t.Context()), errNoList)
+}
+
 func TestAlertFiring_NeedsSomethingToWatchAndAKnownFolder(t *testing.T) {
 	f := newFakeAlertmanager(t)
 	_, err := watch(t, f, map[string]any{})

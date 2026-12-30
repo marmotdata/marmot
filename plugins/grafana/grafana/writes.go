@@ -305,22 +305,36 @@ type ruleState struct {
 	} `json:"alerts"`
 }
 
-// ruleStateOf reads a rule's evaluation state, matched by uid, or by
-// folder, group and title on a Grafana that leaves the uid out.
-func (r *reader) ruleStateOf(ctx context.Context, rule *foundRule) (*ruleState, error) {
+type evaluatedGroup struct {
+	Name  string      `json:"name"`
+	File  string      `json:"file"`
+	Rules []ruleState `json:"rules"`
+}
+
+// ruleGroups reads the state of every rule Grafana evaluates.
+func (r *reader) ruleGroups(ctx context.Context) ([]evaluatedGroup, error) {
 	var resp struct {
 		Data struct {
-			Groups []struct {
-				Name  string      `json:"name"`
-				File  string      `json:"file"`
-				Rules []ruleState `json:"rules"`
-			} `json:"groups"`
+			Groups []evaluatedGroup `json:"groups"`
 		} `json:"data"`
 	}
 	if _, err := r.client.getLimited(ctx, "/api/prometheus/grafana/api/v1/rules", nil, maxQueryBytes, &resp); err != nil {
 		return nil, fmt.Errorf("reading rule states: %w", err)
 	}
-	for _, g := range resp.Data.Groups {
+	if resp.Data.Groups == nil {
+		return nil, fmt.Errorf("reading rule states: %w", errNoList)
+	}
+	return resp.Data.Groups, nil
+}
+
+// ruleStateOf reads a rule's evaluation state, matched by uid, or by
+// folder, group and title on a Grafana that leaves the uid out.
+func (r *reader) ruleStateOf(ctx context.Context, rule *foundRule) (*ruleState, error) {
+	groups, err := r.ruleGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range groups {
 		for i := range g.Rules {
 			rs := &g.Rules[i]
 			if rs.UID == rule.UID || (rs.UID == "" && g.File == rule.Folder && g.Name == rule.Group && rs.Name == rule.Title) {
