@@ -19096,6 +19096,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/PluginRun"
                         }
+                    },
+                    "400": {
+                        "description": "The zone in config has a # in it",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
                     }
                 }
             }

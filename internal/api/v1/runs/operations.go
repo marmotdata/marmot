@@ -197,6 +197,7 @@ type RunEntitiesResponse struct {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 200 {object} plugin.Run
+// @Failure 400 {object} common.ErrorResponse "The zone in config has a # in it"
 // @ID postRunsStart
 // @Router /api/v1/runs/start [post]
 // startRun does not wait for Marmot's own plugins to load: a run started here belongs to a client running the plugin itself, such as the CLI, so nothing in it needs a plugin on the server.
@@ -217,6 +218,11 @@ func (h *Handler) startRun(w http.ResponseWriter, r *http.Request) {
 	owner := runOwner(principal)
 	// One person running the same pipeline against two systems, such as the dev.duckdb on two laptops, has a baseline per system: the zone is part of who owns the run.
 	if zone, _ := req.Config["zone"].(string); zone != "" {
+		// What stands behind the last # of the run's writer key is who it belongs to, so a zone with one could name a schedule there.
+		if strings.Contains(zone, "#") {
+			common.RespondError(w, http.StatusBadRequest, "A zone cannot contain #. Change zone in the pipeline's config")
+			return
+		}
 		owner += "/" + zone
 	}
 	run, err := h.runService.StartRunAs(r.Context(), req.PipelineName, req.SourceName, principal.DisplayName(), owner, req.Config)

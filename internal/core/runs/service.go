@@ -306,10 +306,6 @@ func (s *service) StartRunAs(ctx context.Context, pipelineName, sourceName, crea
 	if pipelineName == "" || sourceName == "" || createdBy == "" {
 		return nil, fmt.Errorf("%w: pipeline_name, source_name, and created_by are required", ErrInvalidInput)
 	}
-	// It would read as who the run belongs to, which stands behind one in the run's writer key.
-	if strings.Contains(sourceName, "#") {
-		return nil, fmt.Errorf("%w: source_name cannot contain #", ErrInvalidInput)
-	}
 
 	runID := uuid.New().String()
 	now := time.Now()

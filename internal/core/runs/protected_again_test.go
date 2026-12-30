@@ -192,6 +192,7 @@ func TestARenamedPipelineIsTheSameSourceAndNobodyCanPassForIt(t *testing.T) {
 	forged := map[string]struct{ owner, name, source string }{
 		"a run named after its key":            {"user:u9", "p/postgresql#schedule:" + gonePipeline, "csv"},
 		"a run without an owner, named so":     {"", "p/postgresql#schedule:" + gonePipeline, "csv"},
+		"a source named after its key":         {"user:u9", "p", "postgresql#schedule:" + gonePipeline},
 		"a zone that looks like its owner":     {"user:u9/postgresql#schedule:" + gonePipeline, "p", "postgresql"},
 		"a schedule of another plugin":         {"schedule:" + gonePipeline, "p", "csv"},
 		"another schedule under another name":  {"schedule:" + keptPipeline, "other", "postgresql"},
@@ -222,9 +223,6 @@ func TestARenamedPipelineIsTheSameSourceAndNobodyCanPassForIt(t *testing.T) {
 			assert.Empty(t, wordsAway(t, db))
 		})
 	}
-	env, _ := newWrittenEnv(t)
-	_, err := env.service.StartRunAs(t.Context(), "p", "postgresql#schedule:"+gonePipeline, "tester", "user:u9", plugin.RawPluginConfig{})
-	require.ErrorIs(t, err, ErrInvalidInput)
 }
 
 func TestAnEventDoesNotBringBackWhatAnAdministratorLetRunsHave(t *testing.T) {
