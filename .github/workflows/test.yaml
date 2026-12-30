@@ -86,6 +86,15 @@ jobs:
       - name: Run actionlint
         run: make actionlint
 
+      # A database that lives for one job needs nothing on disk.
+      - name: Have Postgres not wait for the disk
+        run: |
+          docker exec "$POSTGRES" psql -U marmot -d marmot_test \
+            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" -c "SELECT pg_reload_conf()"
+        env:
+          POSTGRES: ${{ job.services.postgres.id }}
+
       - name: Run Go tests
         run: make test
         env:
@@ -121,6 +130,15 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+
+      # A database that lives for one job needs nothing on disk.
+      - name: Have Postgres not wait for the disk
+        run: |
+          docker exec "$POSTGRES" psql -U marmot -d marmot_test \
+            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" -c "SELECT pg_reload_conf()"
+        env:
+          POSTGRES: ${{ job.services.postgres.id }}
 
       - name: Run Go tests
         run: make test
