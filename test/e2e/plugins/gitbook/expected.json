@@ -230,7 +230,7 @@
         "e2e"
       ],
       "metadata": {
-        "text_closed_reason": "GitBook does not say whether every member may open the space. Use a token that sees only what everyone may and turn on include_limited.",
+        "text_closed_reason": "GitBook does not say that every member may open the space. Give every member access to it, or use a token that sees only what everyone may and turn on include_limited.",
         "page_id": "e2ep4",
         "space_id": "e2esp2",
         "space": "On-call",

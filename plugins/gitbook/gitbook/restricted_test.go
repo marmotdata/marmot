@@ -190,9 +190,9 @@ func TestARefusedSiteIsSkippedAlone(t *testing.T) {
 	}
 }
 
-func TestSitesAreNotReadForSpacesTheConfigNames(t *testing.T) {
+func TestSitesAreNotReadWhenNobodyAsksWhoMayOpenASpace(t *testing.T) {
 	f := newFake(t)
-	discover(t, f, map[string]any{"include_sites": false, "spaces": []any{"sp2"}})
+	discover(t, f, map[string]any{"include_sites": false, "spaces": []any{"sp2"}, "include_limited": true})
 	assert.NotContains(t, f.paths(), "GET /orgs/org1/sites")
 }
 
@@ -214,7 +214,8 @@ func TestOnlyTheTextsOfSpacesEveryMemberMayOpenAreOpen(t *testing.T) {
 		"an organization that does not": {change: func(f *fake) { inheritAll(f); f.item("/orgs", "org1")["defaultRole"] = nil }},
 		"a site that does not say":      {change: func(f *fake) { delete(f.item(sitesRoute, "site2"), "defaultLevel") }},
 		"a site that is refused":        {change: func(f *fake) { f.fail["/orgs/org1/sites/site2/site-spaces"] = []int{http.StatusForbidden} }},
-		"limited but named":             {change: set(secondSpaces, "sp2", nil), extra: map[string]any{"spaces": []any{"sp2"}}, open: true},
+		"limited but named":             {change: set(secondSpaces, "sp2", nil), extra: map[string]any{"spaces": []any{"sp2"}}},
+		"open and named":                {change: set(sitesRoute, "site2", "read"), extra: map[string]any{"spaces": []any{"sp2"}, "include_sites": false}, open: true},
 		"limited but included":          {change: set(secondSpaces, "sp2", nil), extra: map[string]any{"include_limited": true}, open: true},
 	} {
 		t.Run(name, func(t *testing.T) {

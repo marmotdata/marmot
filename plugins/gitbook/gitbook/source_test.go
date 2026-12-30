@@ -163,7 +163,6 @@ func TestDiscoverWithASpaceFilter(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{mOrg, mCol1, mCol2, mSp2, mP4}, got, "only the collections above sp2 stay")
 	assert.Empty(t, f.callsTo("/spaces/sp1/content"))
-	assert.Empty(t, f.callsTo("/orgs/org1/sites"))
 	assert.NotContains(t, edges(result), mP4+" -REFERENCES-> "+mP2, "a link to a page outside the run draws no edge")
 	assert.Contains(t, docsByMRN(result)[mP4], "follow setup.", "an unknown page keeps its link text")
 }

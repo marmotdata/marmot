@@ -9,7 +9,7 @@ import (
 const openMark = "marmot.text.open"
 
 // closedReason says what opens a text whose readers the plugin does not know.
-const closedReason = "GitBook does not say whether every member may open the space. Use a token that sees only what everyone may and turn on include_limited."
+const closedReason = "GitBook does not say that every member may open the space. Give every member access to it, or use a token that sees only what everyone may and turn on include_limited."
 
 // sayWhoMaySee marks the texts that everybody may see, and says on the asset of any other what opens it. For an open one, why is empty.
 func sayWhoMaySee(result *pluginsdk.DiscoveryResult, includeLimited bool, why func(mrn string) string) {

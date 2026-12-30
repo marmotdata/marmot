@@ -130,7 +130,7 @@ type reader struct {
 	unread []string
 	// closed are the IDs of the spaces left out because not every member may open them.
 	closed []string
-	// open are the IDs of the spaces that the config names or GitBook says every member may open, and openPages the MRNs of their pages.
+	// open are the IDs of the spaces that GitBook says every member may open, and openPages the MRNs of their pages.
 	open, openPages map[string]bool
 	// sitesUnsaid holds the organizations some of whose sites, or the spaces in them, were not read.
 	sitesUnsaid map[string]bool
@@ -234,8 +234,8 @@ func (r *reader) readOrganization(ctx context.Context, o *organization) error {
 		}
 		r.members[o.ID] = names
 	}
-	// Who may open a space can hang on its site, so sites are read even when they are not catalogued, unless every space is one the config names.
-	if !r.config.IncludeSites && len(r.config.Spaces) > 0 {
+	// Who may open a space can hang on its site, so sites are read even when they are not catalogued, unless nobody asks.
+	if !r.config.IncludeSites && r.config.IncludeLimited {
 		return nil
 	}
 	sites, err := r.readSites(ctx, o, base)

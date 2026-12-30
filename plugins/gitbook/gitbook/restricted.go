@@ -155,7 +155,7 @@ func (r *reader) leaveOutOf(orgID string, orgRole defaultLevel) (int, bool) {
 		return false
 	}
 	for _, s := range r.spaces {
-		if inOrg(s.Organization) && (slices.Contains(r.config.Spaces, s.ID) || everyMember(s)) {
+		if inOrg(s.Organization) && everyMember(s) {
 			r.open[s.ID] = true
 		}
 	}
