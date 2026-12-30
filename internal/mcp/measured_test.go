@@ -108,9 +108,9 @@ func TestWhetherATableIsReadIsOnItsCard(t *testing.T) {
 	assert.NotContains(t, text, "counted reads")
 }
 
-type unrecorded struct{ metrics.Recorder }
+type noRecorder struct{ metrics.Recorder }
 
-func (unrecorded) RecordDBQuery(context.Context, string, time.Duration, bool) {}
+func (noRecorder) RecordDBQuery(context.Context, string, time.Duration, bool) {}
 
 // The pair that use alone gets wrong: a right table read once a month beside a copy that a job reads every hour. Both were read, so neither moves, and only one of which nobody read a whole month does.
 func TestWhichOfTablesOfOneNameIsRead(t *testing.T) {
@@ -144,7 +144,7 @@ func TestWhichOfTablesOfOneNameIsRead(t *testing.T) {
 	assets := &readAssets{assets: list}
 	tc := readContext(assets)
 	tc.measured = tablefacts.NewReader(db, assets, assetdetail.NewStore(db), clean{})
-	tc.searchService = search.NewService(search.NewPostgresRepository(db, unrecorded{}), search.WithReads(tc.measured))
+	tc.searchService = search.NewService(search.NewPostgresRepository(db, noRecorder{}), search.WithReads(tc.measured))
 	order := func(text string) []string {
 		var ids []string
 		for _, found := range regexp.MustCompile(`mrn://asset/table/postgresql/(\w+)\.orders`).FindAllStringSubmatch(text, 5) {
