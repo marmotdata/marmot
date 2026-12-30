@@ -772,6 +772,10 @@ func TestAPipelineWithNothingForSomeoneReadsLikeOneThatIsNotThere(t *testing.T) 
 			assert.Equal(t, strings.ReplaceAll(missing, `"none"`, `"`+name+`"`), got, "%s %s", ask.tool, ask.args)
 		}
 	}
+	// What stands in the way of a switched on one is said too, by the name they gave and never of where it runs
+	r.runner.failing = map[string]string{"prod": "Unauthorized"}
+	r.exec(`UPDATE ingestion_schedules SET served_by_type = 'user', served_by_id = gen_random_uuid() WHERE name = 'prod'`)
+	assert.Contains(t, r.over("agents", "run_action", `{"pipeline":"prod","tool":"status"}`), "Unauthorized. An administrator can check the sign-in.")
 	narrow := auth.NewServiceAccountPrincipal("1", "x", nil, []string{"tool:use", "assets:view"})
 	for name, id := range assets {
 		assert.NoError(t, r.broker.WhyNone(t.Context(), narrow, id), "they did not name %s", name)
@@ -811,8 +815,8 @@ func TestARefusedSignInSaysWhatToDoOnEveryRoad(t *testing.T) {
 	r.runner.failing = map[string]string{"prod": "/api/datasources: Unauthorized: Invalid API key"}
 	const args = `{"pipeline":"prod","tool":"status"}`
 	const said = "The read was /api/datasources: Unauthorized: Invalid API key. "
-	for who, may := range map[string]string{"ada": "You can", "alice": "An administrator can", "agents": "An administrator can"} {
-		assert.Contains(t, r.over(who, "run_action", args), said+may+" check the sign-in in the pipeline's settings.", who)
+	for who, may := range map[string]string{"ada": "You can check the sign-in in the pipeline's settings.", "alice": "An administrator can check the sign-in in the pipeline's settings.", "agents": "An administrator can check the sign-in."} {
+		assert.Contains(t, r.over(who, "run_action", args), said+may, who)
 	}
 	assert.Contains(t, r.inChat("run_action", args), said+"An administrator can check the sign-in in the pipeline's settings.")
 	r.runner.failing = map[string]string{"prod": "folder 7 is not in the tools scope"}

@@ -15,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/pluginserve"
 	"github.com/marmotdata/marmot/internal/safetext"
 )
 
@@ -70,6 +71,7 @@ type Why struct {
 	// Served is set for a pipeline whose plugin runs outside Marmot, which holds none of its settings.
 	Served bool
 
+	// hidden is set when whoever this is told to may not see pipelines, may when they can put it right.
 	hidden, may bool
 }
 
@@ -173,8 +175,8 @@ func (w *Why) For(by auth.Principal) *Why {
 		case CauseEmptyList:
 			told.ID, told.ReadGap = "", plugin.ReadGap{}
 		case CauseSignIn:
-			// The system's words are the answer to what they were let ask
-			told.ID = ""
+			// The system's words are the answer to what they were let ask, and where the pipeline runs is not
+			told = Why{Cause: CauseSignIn, Pipeline: w.Pipeline, Err: w.Err, hidden: true}
 		case CauseToolOff, CauseNoTool, CauseStarting, CauseNotRunning:
 			// Something there is for them already
 		}
@@ -187,9 +189,28 @@ func SignIn(name, id string, served bool, err error) *Why {
 	return &Why{Cause: CauseSignIn, Pipeline: name, ID: id, Served: served, Err: err}
 }
 
+// RunsNone is why a runner that is there runs none of a pipeline's tools, by what it reported, or nil when it may run some.
+func RunsNone(pipeline string, served *pluginserve.ServedTools) *Why {
+	reason := ""
+	switch {
+	case served.ManifestDigest == "" || len(served.Manifest) == 0:
+		reason = "reported no tools to Marmot"
+	case pluginsdk.ManifestDigest(served.Manifest) != served.ManifestDigest:
+		// It was checked at enrolment, and is again since it is read back from the database
+		reason = "reported tools that do not match their digest"
+	case !served.Policy.ToolsAllowed:
+		reason = "does not allow tools to run"
+	default:
+		return nil
+	}
+	return &Why{Cause: CauseNoneServed, Pipeline: pipeline, Err: errors.New(reason)}
+}
+
 // CheckSignIn is the one thing to do about a CauseSignIn, without what the system said.
 func (w *Why) CheckSignIn() string {
 	switch {
+	case w.hidden:
+		return "An administrator can check the sign-in."
 	case w.Served:
 		return "Whoever runs the pipeline's plugin can check the sign-in where it runs."
 	case w.may:
@@ -217,9 +238,6 @@ func (w *Why) inTools() bool {
 func (w *Why) InSettings() bool {
 	return w.may && !w.hidden && w.ID != "" && (w.Cause == CauseQueriesOff || w.Cause == CauseSignIn || w.Cause == CauseEmptyList)
 }
-
-// Hidden reports whether whoever this was told to with For heard only that there is nothing for them.
-func (w *Why) Hidden() bool { return w.hidden }
 
 // ToldTo is err for by: a Why in the words For gives, and any other error as it is.
 func ToldTo(err error, by auth.Principal) error {

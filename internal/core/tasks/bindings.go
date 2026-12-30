@@ -89,7 +89,7 @@ func (s *Service) notServed(ctx context.Context, source string) error {
 	return &notServedError{why}
 }
 
-// notServedError is a source nothing serves now.
+// notServedError is a source nothing serves now, or whose runner runs no tools.
 type notServedError struct{ why *pipelinetools.Why }
 
 func (e *notServedError) Error() string { return strings.TrimSuffix(e.why.Error(), ".") }
@@ -98,19 +98,12 @@ func (e *notServedError) Unwrap() error { return e.why }
 
 // pickServed finds an action in a report, or says why it cannot be used.
 func pickServed(served *pluginserve.ServedTools, source, action string) (*servedAction, error) {
-	if served.ManifestDigest == "" || len(served.Manifest) == 0 {
-		return nil, fmt.Errorf("the runner for source %q reported no action manifest", source)
-	}
-	// The report was checked at enrolment, but it is read back from the database, so the digest is checked again before anything relies on it.
-	if pluginsdk.ManifestDigest(served.Manifest) != served.ManifestDigest {
-		return nil, fmt.Errorf("the action manifest reported for source %q does not match its digest", source)
+	if why := pipelinetools.RunsNone(source, served); why != nil {
+		return nil, &notServedError{why}
 	}
 	i := slices.IndexFunc(served.Manifest, func(a pluginsdk.ToolSpec) bool { return a.Name == action })
 	if i < 0 {
 		return nil, fmt.Errorf("source %q has no action %q", source, action)
-	}
-	if !served.Policy.ToolsAllowed {
-		return nil, fmt.Errorf("the runner for source %q does not allow actions", source)
 	}
 	j := slices.IndexFunc(served.Policy.Tools, func(a pluginserve.ToolSummary) bool { return a.Name == action })
 	if j < 0 {

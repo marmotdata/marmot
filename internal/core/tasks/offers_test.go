@@ -163,6 +163,37 @@ func TestATaskCanNameWhatIsStillSwitchedOff(t *testing.T) {
 	}
 }
 
+// Saving an agent and running it give the reason chat gives for a runner that allows no tools, and no name to someone who may not see pipelines.
+func TestARunnerThatAllowsNoToolsSaysTheOneReason(t *testing.T) {
+	a := newActionHarness(t)
+	saved, err := a.svc.Create(t.Context(), a.alice, writeTask(scaleBinding()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.hub.mu.Lock()
+	served := *a.hub.served
+	served.Policy.ToolsAllowed = false
+	a.hub.served = &served
+	a.hub.mu.Unlock()
+	const reason, nothing = "does not allow tools to run. Whoever runs it can put that right", "that you can use. Check its name, or ask an administrator"
+	if _, err := a.svc.lookupOffered(t.Context(), servedSource, "scale"); err == nil || !strings.Contains(err.Error(), reason) {
+		t.Errorf("the reason: %v", err)
+	}
+	for _, may := range []bool{false, true} {
+		want := nothing
+		if may {
+			want = reason
+			a.access.perms = append(a.access.perms, "ingestion:view")
+		}
+		if _, err := a.svc.Create(t.Context(), a.alice, writeTask(scaleBinding())); err == nil || !strings.Contains(err.Error(), nothing) {
+			t.Errorf("saving, as someone who may not see pipelines: %v", err)
+		}
+		if _, _, _, _, err := a.gov(t, saved, nil).actionContext(t.Context(), servedSource, "scale", true); !strings.Contains(denial(err), want) {
+			t.Errorf("a run, seeing pipelines = %v: %v", may, err)
+		}
+	}
+}
+
 func TestWhatMarmotsRunnerCannotServeIsNotOffered(t *testing.T) {
 	a := newActionHarness(t)
 	ctx := t.Context()

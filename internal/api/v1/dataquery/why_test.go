@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -69,16 +70,48 @@ func TestTheQueryPageHearsWhyASourceAnswersNothing(t *testing.T) {
 	for _, asked := range []struct {
 		who  auth.Principal
 		want string
-	}{{person, "An administrator can"}, {key, "An administrator can"}, {editor, "You can"}} {
+	}{{person, "An administrator can check the sign-in in the pipeline's settings."}, {key, "An administrator can check the sign-in."}, {editor, "You can check the sign-in in the pipeline's settings."}} {
 		rec := httptest.NewRecorder()
 		respondServiceError(rec, p.WhyNoQueries(t.Context(), asked.who, "on", refused))
 		var body SourceUnavailableResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
-		assert.Equal(t, "query failed: Invalid password. "+asked.want+" check the sign-in in the pipeline's settings.", body.Error)
-		assert.Equal(t, asked.want == "You can", body.PipelineID != "", "only who may change them is led to the settings")
+		assert.Equal(t, "query failed: Invalid password. "+asked.want, body.Error)
+		assert.Equal(t, strings.HasPrefix(asked.want, "You can"), body.PipelineID != "", "only who may change them is led to the settings")
 	}
 	require.EqualError(t, p.WhyNoQueries(t.Context(), key, "on", dataquery.ErrSourceNotFound), nothing("on"), "it is there and has nothing for them, which they are not told")
 	assert.NoError(t, p.WhyNoQueries(t.Context(), person, "on", dataquery.ErrQueryFailed), "nothing here stands in its way, so the first error stands")
 	assert.NoError(t, p.WhyNoQueries(context.Background(), person, "off", dataquery.ErrPluginsLoading), "which goes away by itself")
+}
+
+// hasNothing lets everyone query and shows them no table of any source.
+type hasNothing struct{}
+
+func (hasNothing) Admits(context.Context, auth.Principal) bool { return true }
+
+func (hasNothing) Authorize(context.Context, auth.Principal, *dataquery.Source, []string) (dataquery.Decision, error) {
+	return dataquery.Decision{Reason: "no grant"}, nil
+}
+
+func (hasNothing) Visible(context.Context, auth.Principal) (dataquery.Visibility, error) {
+	return dataquery.Visibility{Assets: func(string, int) (string, []any) { return "FALSE", nil }}, nil
+}
+
+func TestListingTheTablesOfASourceTellsNobodyThatItIsThere(t *testing.T) {
+	db := pgtest.TempDB(t)
+	registry := plugin.GetRegistry()
+	require.NoError(t, registry.Register(pluginsdk.Meta{ID: "listsasked", Name: "Asks", SupportsQuery: true}, nil))
+	t.Cleanup(func() { registry.RemoveCore("listsasked") })
+	_, err := db.Exec(t.Context(), `INSERT INTO ingestion_schedules (name, plugin_id, cron_expression, queryable, served_by_type, served_by_id) VALUES
+		('off', 'listsasked', '', false, NULL, NULL), ('on', 'listsasked', '', true, NULL, NULL), ('elsewhere', 'listsasked', '', false, 'user', gen_random_uuid())`)
+	require.NoError(t, err)
+	svc := dataquery.NewService(dataquery.NewPostgresRepository(db), NewScheduleSourceProvider(runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))), nil, nil, nil, nil, dataquery.Options{MaxRowsDefault: 10, MaxRowsCap: 10, Authorizer: hasNothing{}})
+	key := auth.NewServiceAccountPrincipal("2", "key", nil, []string{"assets:view"})
+	for _, name := range []string{"none", "off", "on", "elsewhere"} {
+		_, err := svc.ListSourceTables(t.Context(), key, name, "", 0)
+		rec := httptest.NewRecorder()
+		respondServiceError(rec, err)
+		assert.Equal(t, http.StatusNotFound, rec.Code, name)
+		assert.JSONEq(t, `{"error":"There is no pipeline \"`+name+`\" that you can use. Check its name, or ask an administrator.","code":"source_unavailable"}`, rec.Body.String())
+	}
 }

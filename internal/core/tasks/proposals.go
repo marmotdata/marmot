@@ -114,7 +114,11 @@ func (g *governed) actionContext(ctx context.Context, source, action string, wri
 	}
 	var nobody *notServedError
 	if errors.As(err, &nobody) {
-		return nil, ActionBinding{}, nil, nil, denied("%s", nobody.why.Error())
+		id, _, err := g.identity(ctx)
+		if err != nil {
+			return nil, ActionBinding{}, nil, nil, err
+		}
+		return nil, ActionBinding{}, nil, nil, denied("%s", nobody.why.For(id.Principal()).Error())
 	}
 	if err != nil {
 		return nil, ActionBinding{}, nil, nil, denied("%s on %s cannot be used now: %v.", action, source, err)

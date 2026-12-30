@@ -52,20 +52,10 @@ func (s *Service) report(ctx context.Context, pipeline string) (*pluginserve.Ser
 	if err != nil {
 		return nil, false, fmt.Errorf("reading the tools pipeline %q serves: %w", pipeline, err)
 	}
-	if served.ManifestDigest == "" || len(served.Manifest) == 0 {
-		return nil, false, noneServed(pipeline, "reported no tools to Marmot")
-	}
-	if pluginsdk.ManifestDigest(served.Manifest) != served.ManifestDigest {
-		return nil, false, noneServed(pipeline, "reported tools that do not match their digest")
-	}
-	if !served.Policy.ToolsAllowed {
-		return nil, false, noneServed(pipeline, "does not allow tools to run")
+	if why := pipelinetools.RunsNone(pipeline, served); why != nil {
+		return nil, false, why
 	}
 	return served, connected, nil
-}
-
-func noneServed(pipeline, reason string) error {
-	return &pipelinetools.Why{Cause: pipelinetools.CauseNoneServed, Pipeline: pipeline, Err: errors.New(reason)}
 }
 
 // explain finds why a pipeline's tool, or without one any tool, cannot be used.
