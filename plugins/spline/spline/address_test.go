@@ -61,6 +61,8 @@ func TestCleanAddress(t *testing.T) {
 		"file:///srv/ana@home":                               "file:///srv/ana@home",
 		"//u:p4ss@h:3100/x?t=1":                              "//h:3100/x",
 		"//p4ss@h/x":                                         "//h/x",
+		"tcp:h.example.com,1433":                             "tcp:h.example.com,1433",
+		"tcp:u:p4ss@h,1433":                                  "tcp:h,1433",
 		"//srv/share@home":                                   "//srv/share@home",
 		"jdbc:oracle:thin:@//h:1521/shop":                    "jdbc:oracle:thin:@//h:1521/shop",
 		"jdbc:oracle:thin:@h:1521:XE":                        "jdbc:oracle:thin:@h:1521:XE",

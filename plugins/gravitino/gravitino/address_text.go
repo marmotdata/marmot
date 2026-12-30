@@ -3,6 +3,7 @@ package gravitino
 import (
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -33,6 +34,10 @@ func cleanText(text string) string {
 	if spacedPassword.MatchString(text) {
 		return ""
 	}
+	bare := strings.TrimSpace(text)
+	at := addressStart.FindStringIndex(bare)[0]
+	// A text that is an address holds quotes only in the address
+	whole := !strings.ContainsAny(bare, " \t\r\n") && (at == 0 || addressScheme.MatchString(bare[:at]))
 	var out strings.Builder
 	for {
 		found := addressStart.FindStringIndex(text)
@@ -55,7 +60,7 @@ func cleanText(text string) string {
 			}
 			start += size
 		}
-		for end < len(text) && !strings.ContainsRune(" \t\r\n\"'`<>", rune(text[end])) && !quotes(text[end:]) && !startsAnother(text[end:]) {
+		for end < len(text) && !strings.ContainsRune(" \t\r\n", rune(text[end])) && (whole || !quotes(text[end:]) || quotedPassword(text[found[1]:end], text[end:])) && !startsAnother(text[end:]) {
 			end++
 		}
 		address := text[start:end]
@@ -114,9 +119,22 @@ func startsWithUser(s string) bool {
 	return hasNumberedPort(host) || !isPort(port) && !isVersion(host) && (slashes || strings.Contains(host, "."))
 }
 
-// quotes reports whether s begins with a quote written as \" in a string.
+// quotes reports whether s begins with a quote or a bracket that ends an address, written as it is or as \" in a string.
 func quotes(s string) bool {
-	return len(s) > 1 && s[0] == '\\' && (s[1] == '"' || s[1] == '\'')
+	return strings.IndexByte("\"'`<>", s[0]) >= 0 || len(s) > 1 && s[0] == '\\' && (s[1] == '"' || s[1] == '\'')
+}
+
+// quotedPassword reports whether the quote that rest begins with is a character of a password: no @ came before it, a letter or digit follows it and the @ is in the same word.
+func quotedPassword(before, rest string) bool {
+	word := strings.TrimPrefix(rest, "\\")[1:]
+	word = word[:cutAt(word, " \t\r\n")]
+	if r, _ := utf8.DecodeRuneInString(word); !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+		return false
+	}
+	if _, authority, ok := strings.Cut(before, "//"); ok {
+		before = authority
+	}
+	return !strings.ContainsAny(before, "/?#@") && strings.Contains(word[:cutAt(word, "/?#")], "@")
 }
 
 // startsAnother reports whether s begins with a comma and another address, as in a list of them.

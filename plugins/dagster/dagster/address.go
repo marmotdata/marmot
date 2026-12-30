@@ -49,6 +49,10 @@ func cleanMasked(raw string, withPath bool) string {
 	prefix := scheme + "://"
 	if !hasScheme {
 		scheme, rest, prefix = "", raw, ""
+		if len(raw) > len("tcp:") && strings.EqualFold(raw[:len("tcp:")], "tcp:") {
+			// SQL Server writes tcp:host,port
+			prefix, rest = raw[:len("tcp:")], raw[len("tcp:"):]
+		}
 	} else if !addressScheme.MatchString(scheme) {
 		return ""
 	}
