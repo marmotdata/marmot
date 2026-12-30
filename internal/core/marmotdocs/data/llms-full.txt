@@ -5168,14 +5168,17 @@ A new member gets the default role, which is `user` unless you change **Default 
 
 ### Roles
 
-Two roles ship with Marmot. Both are built in, so they can't be edited or deleted.
+Three roles ship with Marmot. They are built in, so they can't be edited or deleted.
 
 | Role | Grants |
 | --- | --- |
 | `admin` | Every permission. |
 | `user` | Read-only: assets, the glossary, ingestion runs, teams and metrics. Also lets people use [Ask Marmot](../ask-marmot.md), which has only their own permissions, ask for changes through [plugin tools](../plugin-tools.md) and approve them on pipelines they own. |
+| `analyst` | Run queries on every source that [answers them](../data-queries.md), and nothing else. Give it to someone beside `user`. |
 
-Anything between the two is a role you create under **Settings → Roles → Create role**. You can pick permissions in the visual editor or write the role as a document of `resource:action` keys, and a built-in role can be duplicated as a starting point.
+For anything else, create a role under **Settings → Roles → Create role**. You can pick permissions in the visual editor or write the role as a document of `resource:action` keys, and a built-in role can be duplicated as a starting point.
+
+If your Marmot already had a role called `analyst`, or once had one that was deleted, an upgrade doesn't add the built-in one. Your own role stays as it is.
 
 Someone with several roles gets every permission in them. Nothing subtracts, so the only way to take a permission back is to remove the role that carries it.
 
@@ -5274,7 +5277,7 @@ curl -s https://marmot.example.com/api/v1/users/me \
 Marmot's default is a catalog everyone signed in can read, which is usually right: a catalog's value is that people find things in it. If yours holds something narrower:
 
 1. Leave [anonymous access](anonymous-access.md) off, so every reader signs in.
-2. Keep `assets:query` out of the roles you hand out broadly, so only the people who need rows can read them.
+2. Give the `analyst` role, and any other role with `assets:query`, to few people, so only the people who need rows can read them.
 3. Lower the default role (**Default role** under **Settings → Authentication → New members**) and give wider roles through group mappings.
 4. Don't catalog what must not be read. Marmot stores metadata, not data, but a column name can still be sensitive.
 
@@ -5582,7 +5585,7 @@ Using Ask Marmot needs `assistant:use`, which the built-in `admin` and `user` ro
 
 People without the permission still see **Ask Marmot** in the top bar. It tells them they don't have access.
 
-What Ask Marmot can do for someone follows from their other roles. To let people ask questions of the data, give them a role with `assets:query`. See [users, roles and access](access-control.md).
+What Ask Marmot can do for someone follows from their other roles. To let people ask questions of the data, give them the `analyst` role. See [users, roles and access](access-control.md).
 
 ### Check that it worked
 
@@ -5608,7 +5611,7 @@ Open **Ask Marmot** and ask "What can Marmot do?". An answer appears with the mo
 | "That took too many steps, so Marmot stopped. Try a narrower question." | Ask about fewer things at once. If it happens often, use a larger model. |
 | "This looks like it holds a password or key." | Marmot takes out only the password of a connection you paste. The rest of the message was sent to your model as you wrote it. If the credential is real, change it, then delete the conversation. Enter credentials on the page for a [new pipeline](../Plugins/index.md) and not in the chat. |
 | Ask Marmot can't find something you know exists | Check that the person asking can open it in **Discover**, then ask for it by its exact name. |
-| Ask Marmot can't query a source | The person needs `assets:query`, and the source needs [querying turned on](../query-data.md#turn-on-querying-for-a-source). |
+| Ask Marmot can't query a source | The person needs the `analyst` role, and the source needs [querying turned on](../query-data.md#turn-on-querying-for-a-source). |
 
 ### Next steps
 
@@ -7431,14 +7434,16 @@ Marmot comes with a runner for [plugin tools](../plugin-tools.md). It's a separa
 
 ### Which pipelines can have tools
 
-A pipeline can have tools when its plugin has them and it signs in with a stored credential, or with what the server's own environment gives it. These can't use the built-in runner:
+A pipeline can have tools when its plugin has them and it signs in with a stored credential, with [Marmot's identity](../workload-identity.md) or with what the server's own environment gives it. These can't use the built-in runner:
 
 | Pipeline | What to do |
 | --- | --- |
 | It signs in through a connection, such as a GitHub App | Use an access token |
-| It signs in with Marmot's own identity | Use a stored credential |
+| It signs in with Marmot's identity and still has a token or password | Remove the token or password |
 | It uses a community plugin | There is no way to run its tools here |
 | A runner of your own serves it | Name its tools in that runner's policy file |
+
+A pipeline that signs in with Marmot's identity can have tools but no events, because its tokens last 5 minutes and watching needs a sign-in that lasts. Use a stored credential to watch for events.
 
 The runner serves up to 100 pipelines.
 
@@ -7584,7 +7589,7 @@ Turn on [plugin storage](../Deploy/Helm.md#plugin-storage) before you rely on th
 Marmot's own plugins run as the same user as the server. A compromised one could rewrite the policy file, so treat the file as a guard against mistakes and against what a model asks for.
 
 - On macOS and Windows, a plugin might read the environment the server was started with, including its secrets. On Linux, only a plugin running as root can.
-- The runner holds the credentials of every pipeline with a tool switched on. Give each pipeline an account that can do only what its tools need.
+- The runner holds the credentials of every pipeline with a tool switched on. Give each pipeline an account that can do only what its tools need. For a pipeline that signs in with Marmot's identity it holds none and gets a 5-minute token for each call.
 
 #### What redaction covers
 
@@ -16279,11 +16284,11 @@ The statements are in the [query audit](query-audit.md) with `marmot` as the cal
 
 | Permission | Lets you | Held by default by |
 | --- | --- | --- |
-| `assets:query` | Run queries against every queryable source | `admin` |
+| `assets:query` | Run queries against every queryable source | `admin`, `analyst` |
 | `access:view` | Read everyone's queries in the query audit | `admin` |
 | `access:manage` | Choose which pipelines answer queries, and cancel anyone's running query | `admin` |
 
-Everyone can see and cancel their own queries. To let analysts query, create a role with `assets:query` and assign it; see [users and access](Configure/access-control.md).
+Everyone can see and cancel their own queries. To let someone query, give them the `analyst` role; see [users and access](Configure/access-control.md).
 
 When a query is refused, **Request access** sends the request to everyone who can manage users or service accounts.
 
@@ -17206,7 +17211,7 @@ One person can keep 50 pages.
 
 Let people ask Marmot to act on the systems you catalog, such as pausing an Airflow DAG or restarting a workload. Marmot shows what will change and waits for someone to approve it. [Approving changes](approve-changes.md) explains who can.
 
-An agent can use the tools of every plugin. Ask Marmot can use them only where the installed version of the plugin takes changes from chat, and many plugins take them only from agents. This page pauses a DAG both ways.
+An agent can use the tools of every plugin. Ask Marmot can use them too, except where the installed version of the plugin is an older one that takes changes only from agents. This page pauses a DAG both ways.
 
 ### Before you start
 
@@ -17259,9 +17264,11 @@ Open **Changes**. The first change says **Undone**, and its **History** shows [w
 
 | What you see | What to do |
 | --- | --- |
-| Ask Marmot says that the plugin runs its tools only for agents | [Ask through an agent](#ask-through-an-agent). |
+| Ask Marmot says that the plugin runs its tools only for agents | Update the plugin, or [ask through an agent](#ask-through-an-agent). |
 | Ask Marmot says it can't make the change | Check that the tool is switched on for the pipeline. |
-| The switches are locked | The tab says why, such as a sign-in method that tools can't use. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
+| The switches are locked | The tab says why, such as a sign-in through a connection. See [which pipelines can have tools](Configure/plugin-tools.md#which-pipelines-can-have-tools). |
+| Only an event's switch is locked | The pipeline signs in with Marmot's identity, whose tokens are too short-lived to watch with. Use a stored credential for events. |
+| `Marmot signed in as "pipeline:orders", which the system must trust` | Have the system trust that subject. It changes when the pipeline is renamed. See [workload identity](workload-identity.md). |
 | **The runner is not connected** | Open **Settings → Plugins** and the **Tools** tab. It says what the runner needs. |
 | A message such as `tools.dags does not let tools change` | Add the DAG to the pipeline's **Tools** settings. |
 | No **Undo** on a change that ran | The change says why. See [undo a change](approve-changes.md#undo-a-change). |
@@ -17423,7 +17430,7 @@ Run read-only SQL against a catalogued source without leaving Marmot. For how qu
 ### Before you start
 
 - A pipeline for the source uses a plugin marked **Supports querying**, such as PostgreSQL, MySQL or Google BigQuery.
-- You hold `assets:query`. Only `admin` holds it by default.
+- You hold `assets:query`. The `admin` and `analyst` roles have it.
 - To turn querying on for a pipeline, you also hold `access:manage`.
 
 ### Turn on querying for a source
@@ -17475,7 +17482,7 @@ The query appears under **History** with its row count. If a result says **The r
 
 | What you see | What to do |
 | --- | --- |
-| Query isn't in the sidebar | You don't hold `assets:query`. Ask an administrator for a role that has it |
+| Query isn't in the sidebar | You don't hold `assets:query`. Ask an administrator for the `analyst` role |
 | `querying data needs the assets:query permission` | The same. Select **Request access** to ask the people who manage users |
 | `only read queries can run through Marmot` | The statement writes, changes the schema or holds more than one statement. Send a single `SELECT` |
 | The source isn't listed | Querying is off for its pipeline. [Turn it on](#turn-on-querying-for-a-source) |
@@ -17661,6 +17668,8 @@ Every pipeline the API returns also carries an `identity` with its issuer, key s
 | `marmot.io/operation` | What the token is for: `discover`, `test`, `query`, `tool` or `get` |
 
 Every `marmot.io/` claim is present in every token, empty when it doesn't apply, because a Google Cloud attribute mapping that reads a missing claim fails the exchange. Tokens are signed with RS256, and the `kid` header names the key.
+
+A system that trusts a pipeline's subject accepts its tool calls as well as its runs, within the role it gave that subject. To tell them apart, match on `marmot.io/operation`, which is `tool` for a tool call.
 
 ### Subjects
 
