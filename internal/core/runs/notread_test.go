@@ -820,3 +820,18 @@ func TestWhatASkippedContainerWithDetailsHeldIsKept(t *testing.T) {
 		})
 	}
 }
+
+// The Markdown plugin sends entries with nothing around them, and names an unread file under every kind it could be.
+func TestUnread_AnEntryWhoseFileCannotBeReadStaysAndADeletedOneGoesOnceAllIsRead(t *testing.T) {
+	e := newTrial(t)
+	e.ok(t, things([]string{"fact/kept", "runbook/locked", "policy/deleted"}))
+	const reason = "The file locked.md could not be read: permission denied."
+	r := e.ok(t, things([]string{"fact/kept"}), NotReadInput{Under: at("fact/locked"), Reason: reason}, NotReadInput{Under: at("runbook/locked"), Reason: reason})
+	assert.True(t, e.has(t, at("runbook/locked")))
+	require.Len(t, r.Warnings, 1)
+	assert.Contains(t, r.Warnings[0], reason)
+
+	e.ok(t, things([]string{"fact/kept", "runbook/locked"}))
+	assert.True(t, e.has(t, at("runbook/locked")))
+	assert.False(t, e.has(t, at("policy/deleted")))
+}

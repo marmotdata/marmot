@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"slices"
 	"sort"
@@ -78,25 +79,27 @@ type entry struct {
 }
 
 // discoverEntries reads the selected files and builds an entry from each
-// one that has a kind. A file that cannot be read or parsed is skipped with
-// a warning rather than failing the run: one broken page should not keep
-// the rest of a handbook out of the catalog.
-func discoverEntries(ctx context.Context, c *Config, b backend) ([]*entry, error) {
+// one that has a kind. A file that cannot be parsed is skipped with a warning
+// rather than failing the run: one broken page should not keep the rest of
+// a handbook out of the catalog. One that is there and cannot be read is
+// named as not read, so Marmot keeps the entry it had.
+func discoverEntries(ctx context.Context, c *Config, b backend) ([]*entry, []pluginsdk.NotRead, error) {
 	sel, err := newSelector(c)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	files, err := b.list(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
 
 	var entries []*entry
+	var unread []unreadFile
 	byMRN := map[string]string{}
 	for _, f := range files {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if why := sel.why(f.path); why != "" {
 			log.Debug().Str("path", f.path).Str("reason", why).Msg("Skipping file")
@@ -109,9 +112,12 @@ func discoverEntries(ctx context.Context, c *Config, b backend) ([]*entry, error
 		data, err := b.read(ctx, f.path, c.maxFileBytes())
 		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				return nil, err
+				return nil, nil, err
 			}
 			log.Warn().Err(err).Str("path", f.path).Msg("Skipping file that could not be read")
+			if !errors.Is(err, errNotFound) && !errors.Is(err, errTooLarge) && !errors.Is(err, errNotRegular) && !errors.Is(err, errBadPath) {
+				unread = append(unread, unreadFile{f.path, err})
+			}
 			continue
 		}
 		e, err := buildEntry(c, b, f.path, data)
@@ -133,7 +139,42 @@ func discoverEntries(ctx context.Context, c *Config, b backend) ([]*entry, error
 		entries = append(entries, e)
 	}
 	resolveSupersedes(entries)
-	return entries, nil
+	return entries, notRead(c, unread), nil
+}
+
+// unreadFile is a file that is there and could not be read.
+type unreadFile struct {
+	path string
+	err  error
+}
+
+// maxNamedUnread bounds the unread files named one by one, as Marmot shows about that many reasons.
+const maxNamedUnread = 19
+
+// notRead names the entries of the files that could not be read. The kind in an entry's MRN is in the file, so each file is named under every kind. An entry that has an id cannot be told by its path: Marmot keeps it too, as it keeps whatever it does not find while a part is not read.
+func notRead(c *Config, files []unreadFile) []pluginsdk.NotRead {
+	var out []pluginsdk.NotRead
+	name := func(p, reason string) {
+		for _, k := range kinds {
+			mrn := c.AssetMRN(k.assetType, providerMarkdown, append([]string{c.collection()}, identity(p, "")...)...)
+			out = append(out, pluginsdk.NotRead{Under: mrn, Reason: reason})
+		}
+	}
+	const whatToDo = "Give whoever runs the plugin read access, or list such files under exclude."
+	for i, f := range files {
+		if i == maxNamedUnread {
+			name(f.path, fmt.Sprintf("%d more files could not be read. %s", len(files)-i, whatToDo))
+			break
+		}
+		why := f.err
+		// The path in it can be the temporary folder's
+		var at *fs.PathError
+		if errors.As(why, &at) {
+			why = at.Err
+		}
+		name(f.path, fmt.Sprintf("The file %s could not be read: %s. %s", f.path, why, whatToDo))
+	}
+	return out
 }
 
 // buildEntry makes one file into an entry, or returns nil for a file that

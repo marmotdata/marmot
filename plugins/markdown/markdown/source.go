@@ -302,11 +302,11 @@ func (s *Source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*plugin
 	}
 	defer b.close()
 
-	entries, err := discoverEntries(ctx, config, b)
+	entries, unread, err := discoverEntries(ctx, config, b)
 	if err != nil {
 		return nil, err
 	}
-	result := &pluginsdk.DiscoveryResult{}
+	result := &pluginsdk.DiscoveryResult{NotRead: unread}
 	for _, e := range entries {
 		result.Assets = append(result.Assets, e.asset)
 		if e.writeup != "" {
