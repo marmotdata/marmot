@@ -61,7 +61,7 @@ func healthyPod(ns, deploy, suffix string) *corev1.Pod {
 func TestReadManifest(t *testing.T) {
 	specs := ToolSpecs()
 	require.NoError(t, pluginsdk.ValidateManifest(specs))
-	for _, name := range []string{toolWorkloadStatus, toolPodLogs, toolRecentEvents} {
+	for _, name := range []string{toolWorkloadStatus, toolPodLogs, toolRecentEvents, toolListUnhealthy} {
 		i := -1
 		for j := range specs {
 			if specs[j].Name == name {

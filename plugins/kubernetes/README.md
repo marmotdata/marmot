@@ -36,6 +36,14 @@ The tools that read logs and events need these rules too. Discovery doesn't use 
     verbs: ["get", "list"]
 ```
 
+`list_unhealthy` reads with the first role. To have it list nodes as well, add this rule to a ClusterRole. Without it the tool says that nodes were not read:
+
+```yaml
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["list"]
+```
+
 Logs can hold passwords and personal data. Marmot hides what looks like a credential, and can miss one. In a ClusterRole these rules cover every namespace. To allow only some, leave them out of the ClusterRole and create this Role in each namespace instead, with a RoleBinding to the same identity:
 
 ```yaml
@@ -115,6 +123,21 @@ Flux, Argo CD, Helm and Kustomize leave a restart in place, so it is allowed on 
 ## Workloads that share an MRN
 
 An MRN joins namespace and name with a hyphen, so two workloads of one kind such as `pay/ments-api` and `pay-ments/api` get the same MRN and share one asset.
+
+## See what is unhealthy
+
+`list_unhealthy` lists what Kubernetes itself says is wrong now, and while it is switched on Marmot reads it about once a minute to tell which assets have something wrong. On a pipeline whose tools were switched on before the plugin had it, it stays off until an administrator switches on **List what is unhealthy** on the pipeline's **Tools** tab.
+
+| It says | When |
+| --- | --- |
+| `crash_looping` | A container keeps stopping and Kubernetes waits before it starts it again. It stays listed until the container has run for 10 minutes, which is when Kubernetes forgets the earlier stops |
+| `image_pull_failing` | An image can't be pulled |
+| `oom_killed` | A container was killed for using too much memory and is down |
+| `rollout_stuck` | A deployment missed its progress deadline. A rollout under way isn't listed |
+| `job_failed` | A job failed, or the last job of a cron job to finish did |
+| `node_unhealthy` | A node isn't ready, is under pressure or has no network |
+
+It gives a start time only where Kubernetes does, which it doesn't for `crash_looping` and `image_pull_failing`. On a cluster with more than 400 problems, or 50,000 objects of one kind, it says that the list is cut short, and Marmot then takes nothing for over.
 
 ## Tools and triggers
 
