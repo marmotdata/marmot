@@ -41,6 +41,28 @@ type fakePage struct {
 
 const fakeKey = "fake-api-key"
 
+type fakeGroup struct {
+	id, users int
+	perms     []string
+	rules     []map[string]any
+}
+
+func rule(match, path string, deny bool, locales ...string) map[string]any {
+	return map[string]any{"match": match, "path": path, "deny": deny, "roles": []string{"read:pages", "read:assets"}, "locales": nonNil(locales)}
+}
+
+func readers(id, users int, rules ...map[string]any) fakeGroup {
+	return fakeGroup{id: id, users: users, perms: []string{"read:pages", "read:assets"}, rules: rules}
+}
+
+// wikiGroups are Wiki.js's own two groups, a staff group that sees the whole wiki and the group of Marmot's API key, which has nobody in it.
+func wikiGroups(more ...fakeGroup) []fakeGroup {
+	return append([]fakeGroup{
+		{id: 1, users: 2, perms: []string{"manage:system"}}, {id: 2, users: 1},
+		readers(3, 20, rule("START", "", false)), readers(4, 0, rule("START", "", false)),
+	}, more...)
+}
+
 // fake is a Wiki.js 2 GraphQL endpoint holding a small wiki, answering the queries and mutations the plugin sends.
 type fake struct {
 	t       *testing.T
@@ -53,13 +75,16 @@ type fake struct {
 	titleForbidden bool
 	// failSingle makes every page read fail as Forbidden.
 	failSingle bool
-	updates    []map[string]any
-	deleted    []int64
-	clock      time.Time
+	// groups are the wiki's groups with how many people each has. groupsError answers for them when set.
+	groups      []fakeGroup
+	groupsError map[string]any
+	updates     []map[string]any
+	deleted     []int64
+	clock       time.Time
 }
 
 func newFake(t *testing.T) *fake {
-	f := &fake{t: t, pages: map[int64]*fakePage{}, nextID: 10, clock: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}
+	f := &fake{t: t, pages: map[int64]*fakePage{}, nextID: 10, groups: wikiGroups(), clock: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}
 	add := func(p *fakePage) { f.pages[p.ID] = p }
 	add(&fakePage{ID: 1, Path: "home", Locale: "en", Title: "Home", Description: "Start here", ContentType: "html", Editor: "ckeditor", Published: true,
 		CreatedAt: "2026-11-01T09:00:00.000Z", UpdatedAt: "2026-11-02T09:00:00.000Z", Author: "Ada Lovelace", AuthorEmail: "ada@private.example", Creator: "Grace Hopper", CreatorEmail: "grace@private.example",
@@ -105,6 +130,7 @@ func (f *fake) touch(p *fakePage) {
 
 var (
 	aliasPattern  = regexp.MustCompile(`p(\d+): single\(id: (\d+)\) \{((?:[^{}]|\{[^{}]*\})*)\}`)
+	groupPattern  = regexp.MustCompile(`g(\d+): single\(id: (\d+)\)`)
 	limitPattern  = regexp.MustCompile(`list\(limit:`)
 	fieldsPattern = regexp.MustCompile(`singleByPath\(path: \$path, locale: \$locale\) \{ (.*) \} \} \}`)
 )
@@ -146,6 +172,24 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		write(map[string]any{"users": map[string]any{"profile": map[string]any{"id": 1}}})
+	case strings.Contains(q, "groups {") && f.groupsError != nil:
+		write(map[string]any{"groups": nil}, f.groupsError)
+	case strings.Contains(q, "groups { list {"):
+		var out []map[string]any
+		for _, g := range f.groups {
+			out = append(out, map[string]any{"id": g.id, "userCount": g.users})
+		}
+		write(map[string]any{"groups": map[string]any{"list": out}})
+	case strings.Contains(q, "groups {"):
+		res := map[string]any{}
+		for _, m := range groupPattern.FindAllStringSubmatch(q, -1) {
+			for _, g := range f.groups {
+				if fmt.Sprint(g.id) == m[2] {
+					res["g"+m[1]] = map[string]any{"id": g.id, "permissions": nonNil(g.perms), "pageRules": nonNilMaps(g.rules)}
+				}
+			}
+		}
+		write(map[string]any{"groups": res})
 	case strings.Contains(q, "site { config"):
 		if f.titleForbidden || !authed {
 			write(map[string]any{"site": map[string]any{"config": nil}}, map[string]any{"message": "Forbidden"})

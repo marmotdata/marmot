@@ -13,7 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// The shapes below follow the Wiki.js 2 GraphQL schema (server/graph/schemas/page.graphql): PageListItem, Page, PageTag and PageLinkItem. Only the fields the plugin asks for are decoded; the author and creator email addresses the schema offers are never asked for, and nothing reads page history, comments, users or groups.
+// The shapes below follow the Wiki.js 2 GraphQL schema (server/graph/schemas/page.graphql): PageListItem, Page, PageTag and PageLinkItem. Only the fields the plugin asks for are decoded; the author and creator email addresses the schema offers are never asked for, and nothing reads page history, comments or users. Of groups it reads their size and page rules.
 
 type listItem struct {
 	ID          int64    `json:"id"`
@@ -58,6 +58,15 @@ func (p *page) tagNames() []string {
 		}
 	}
 	sort.Strings(out)
+	return out
+}
+
+// rawTags are the page's tags as Wiki.js compares them with its page rules.
+func (p *page) rawTags() []string {
+	out := make([]string, 0, len(p.Tags))
+	for _, t := range p.Tags {
+		out = append(out, t.Tag)
+	}
 	return out
 }
 
@@ -121,6 +130,9 @@ type reader struct {
 	pages  []page
 	// links maps a page ID to the locale/path keys of the pages it links to.
 	links map[int64][]string
+	// limits is nil when the pipeline takes in what only some may see.
+	limits *limits
+	left   []leftOut
 }
 
 func (r *reader) read(ctx context.Context) error {
@@ -134,6 +146,11 @@ func (r *reader) read(ctx context.Context) error {
 	}
 	r.title = title
 
+	if !cfg.IncludeLimited {
+		if r.limits, err = readLimits(ctx, r.client); err != nil {
+			return err
+		}
+	}
 	var list struct {
 		Pages struct {
 			List []listItem `json:"list"`
@@ -146,6 +163,10 @@ func (r *reader) read(ctx context.Context) error {
 	locales := map[string]bool{}
 	for _, it := range list.Pages.List {
 		if !r.keep(it.Locale, it.Path, it.IsPublished, it.IsPrivate) {
+			continue
+		}
+		if r.limits.limited(it.Locale, it.Path, it.Tags) {
+			r.leaveOut(it.ID, it.Locale, it.Path)
 			continue
 		}
 		if len(ids) >= cfg.MaxPages {
@@ -161,9 +182,14 @@ func (r *reader) read(ctx context.Context) error {
 	}
 	// A page changed between the list and its read is kept only if it still qualifies.
 	for _, p := range pages {
-		if r.keep(p.Locale, p.Path, p.IsPublished, p.IsPrivate) {
-			r.pages = append(r.pages, p)
+		if !r.keep(p.Locale, p.Path, p.IsPublished, p.IsPrivate) {
+			continue
 		}
+		if r.limits.limited(p.Locale, p.Path, p.rawTags()) {
+			r.leaveOut(p.ID, p.Locale, p.Path)
+			continue
+		}
+		r.pages = append(r.pages, p)
 	}
 	if cfg.IncludeLinks {
 		r.links = map[int64][]string{}
@@ -190,6 +216,17 @@ func (r *reader) read(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// leaveOut notes a page only some may see, with the folders it is in: they stay when another page in them is open.
+func (r *reader) leaveOut(id int64, locale, path string) {
+	r.left = append(r.left, leftOut{r.pageMRN(id), pageType})
+	segs := strings.Split(path, "/")
+	for i := 1; i < len(segs); i++ {
+		if f := (leftOut{r.folderMRN(locale, segs[:i]), folderType}); !slices.Contains(r.left, f) {
+			r.left = append(r.left, f)
+		}
+	}
 }
 
 // keep says whether a page is one the config catalogues.
@@ -341,6 +378,11 @@ func (r *reader) build() *pluginsdk.DiscoveryResult {
 		if cfg.IncludeContent {
 			if text := documentText(p); text != "" {
 				result.Documentation = append(result.Documentation, pluginsdk.Documentation{MRN: mrn, Content: capText(text, maxContentBytes), Source: provider})
+				if why := r.limits.closed(p); why != "" {
+					metadata["text_closed_reason"] = why
+				} else {
+					result.Statistics = append(result.Statistics, pluginsdk.Statistic{AssetMRN: mrn, MetricName: openMark, Value: 1})
+				}
 			}
 		}
 	}

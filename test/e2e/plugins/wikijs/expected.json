@@ -2,15 +2,17 @@
   "plugin": "wikijs",
   "trace": [
     "Written 2026-12-21 from wikijs_test.go seed and plugins/wikijs/wikijs before the first run (R-TEST-3).",
-    "Config: url http://${HOST} (127.0.0.1 and the published port), api_key the key of the Marmot group (read:pages, read:source, write:pages, manage:pages on every path), zone; loadConfig defaults include_content, include_links and include_authors to true, include_unpublished and include_private to false, max_pages 10000.",
+    "Config: url http://${HOST} (127.0.0.1 and the published port), api_key the key of the Marmot group (read:pages, read:source, write:pages, manage:pages on every path, and write:groups), zone; loadConfig defaults include_content, include_links and include_authors to true, include_unpublished, include_private and include_limited to false, max_pages 10000.",
     "MRNs: AssetMRN(type, WikiJS, host, ...) with the run's zone, so the provider part is wikijs. The wiki has the host as its only part, unquoted; folders add the locale and path segments and pages their Wiki.js ID, so the host, which holds dots, is quoted. Page IDs come from the create answers.",
     "siteTitle: site.config needs manage:system, which the Marmot group lacks, so Wiki.js answers Forbidden and the wiki is named by its host; metadata url = the configured URL.",
     "read: users.profile accepts the key; pages.list lists DEPLOY, DRAFT, RUNBOOKS and HOME; keep drops DRAFT (isPublished false). Pages are read with single, fields id path locale title description contentType editor isPublished isPrivate createdAt updatedAt tags authorName creatorName content.",
+    "Limits (limited.go): groups.list and groups.single give Administrators (manage:system, not counted), Guests (no right to read pages, as Wiki.js sets it up with read:pages and a rule for the whole wiki, which the seed takes away), Marmot (nobody in it, not counted) and Staff (Bob, one user: read:pages on the whole wiki, denied at people). So PAY, at people/pay-bands, is left out and every other page is open.",
     "Pages: name = title, description = description; metadata page_id, path, locale en, tags sorted (RUNBOOKS was created with Runbook and ops, which Wiki.js lowercases; the others none), published true, private false, editor (markdown, or ckeditor for HOME), content_type (markdown, html for HOME), author and creator = authorName/creatorName (Administrator for pages made with the admin's session, Ada Lovelace for RUNBOOKS, made with Ada's), url = base/en/<path>; created_at and updated_at are Wiki.js times, volatile.",
-    "Folders: path prefixes of the kept pages: en/engineering (from RUNBOOKS and DEPLOY) and en/engineering/runbooks (from DEPLOY); drafts is not a folder since DRAFT is left out. Name = last segment, metadata path and locale.",
+    "Folders: path prefixes of the kept pages: en/engineering (from RUNBOOKS and DEPLOY) and en/engineering/runbooks (from DEPLOY); drafts and people are not folders since DRAFT and PAY are left out. Name = last segment, metadata path and locale.",
     "Lineage: wiki CONTAINS engineering and HOME (root page); engineering CONTAINS engineering/runbooks and RUNBOOKS; engineering/runbooks CONTAINS DEPLOY. pages.links(en) gives HOME -> en/engineering/runbooks and RUNBOOKS -> en/engineering/runbooks/deploy and en/drafts/salary-review; the draft is not catalogued, so no edge. 6 assets and 7 edges, no asset tags.",
     "Documentation: DEPLOY, RUNBOOKS and HOME; HOME's HTML converted by htmlToMarkdown. The comment, the draft and both email addresses are never read.",
     "Removal: deleting DEPLOY drops it and en/engineering/runbooks, which no other kept page is in, with their three edges.",
+    "Limiting: denying Staff the home page withdraws HOME with its two edges.",
     "Break: DEPLOY is deleted before the first run, so DEPLOY, the runbooks folder and their edges are missing."
   ],
   "run": {

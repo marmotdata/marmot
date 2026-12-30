@@ -161,6 +161,8 @@ func wireError(err error) error {
 type engine struct {
 	config *Config
 	client *client
+	// limits is nil when the pipeline takes in what only some may see.
+	limits *limits
 }
 
 func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*engine, error) {
@@ -176,7 +178,13 @@ func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, req 
 	if err := c.checkSignIn(ctx); err != nil {
 		return nil, err
 	}
-	return &engine{config: config, client: c}, nil
+	e := &engine{config: config, client: c}
+	if !config.IncludeLimited {
+		if e.limits, err = readLimits(ctx, c); err != nil {
+			return nil, err
+		}
+	}
+	return e, nil
 }
 
 // PlanTool previews a write without changing anything.
@@ -264,6 +272,9 @@ func (e *engine) visible(p *page) error {
 	return nil
 }
 
+// limited reports whether only some may see a page, which the tools then answer for as if it were not there.
+func (e *engine) limited(p *page) bool { return e.limits.limited(p.Locale, p.Path, p.rawTags()) }
+
 func (e *engine) readable(path string) bool { return underAny(path, e.config.Tools.Paths) }
 func (e *engine) writable(path string) bool { return underAny(path, e.config.Tools.WritePaths) }
 
@@ -317,7 +328,7 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 		if err != nil {
 			return nil, err
 		}
-		if p == nil {
+		if p == nil || e.limited(&p.page) {
 			return nil, status.Error(codes.NotFound, "no page "+pageTarget(locale, path))
 		}
 		if err := e.visible(&p.page); err != nil {
@@ -390,7 +401,7 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 		if err != nil {
 			return nil, err
 		}
-		if p == nil {
+		if p == nil || e.limited(&p.page) {
 			return nil, status.Error(codes.NotFound, fmt.Sprintf("no page %d", id))
 		}
 		if !e.writable(p.Path) {
@@ -562,7 +573,7 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 	if err != nil {
 		return nil, err
 	}
-	if p == nil {
+	if p == nil || e.limited(&p.page) {
 		return nil, status.Error(codes.NotFound, "no page "+pageTarget(locale, path))
 	}
 	if err := e.visible(&p.page); err != nil {
@@ -627,15 +638,15 @@ func (e *engine) search(ctx context.Context, req pluginsdk.ToolRequest) (*plugin
 			ids = append(ids, id)
 		}
 	}
-	// Each hit is read again, so a private or unpublished page, or one that moved out of the allowed paths, is left out.
-	pages, err := readPages(ctx, e.client, ids, "id path locale title description isPublished isPrivate")
+	// Each hit is read again, so a private, limited or unpublished page, or one that moved out of the allowed paths, is left out.
+	pages, err := readPages(ctx, e.client, ids, "id path locale title description isPublished isPrivate tags { tag }")
 	if err != nil {
 		return nil, err
 	}
 	hits := []searchHit{}
 	for i := range pages {
 		p := &pages[i]
-		if len(hits) == maxSearchHits || e.visible(p) != nil || !e.readable(p.Path) {
+		if len(hits) == maxSearchHits || e.visible(p) != nil || e.limited(p) || !e.readable(p.Path) {
 			continue
 		}
 		hits = append(hits, searchHit{PageID: p.ID, Title: oneLine(p.Title), Description: capText(oneLine(p.Description), maxSnippet), Locale: p.Locale, Path: p.Path, URL: e.config.pageURL(p.Locale, p.Path)})

@@ -92,8 +92,11 @@ func TestDiscoverNeverReadsPrivateData(t *testing.T) {
 		assert.NotContains(t, string(raw), trap)
 	}
 	for _, q := range f.queries {
-		for _, never := range []string{"Email", "history", "comments", "version(", "groups", "users { list", "scriptCss"} {
+		for _, never := range []string{"Email", "history", "comments", "version(", "users { list", "scriptCss"} {
 			assert.NotContains(t, q, never, "discovery asked for %s", never)
+		}
+		if strings.Contains(q, "groups") {
+			assert.NotContains(t, q, "users", "discovery asked who is in a group")
 		}
 	}
 }

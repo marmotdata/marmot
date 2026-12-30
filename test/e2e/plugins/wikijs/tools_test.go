@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// The tools and the trigger run over the plugin protocol through fixture/toolcall, because the OSS server has no endpoint for them. With the full-access key and tools limited to engineering (reads) and engineering/runbooks (writes), they read and search pages, are refused outside those paths and on the unpublished draft, update the runbooks page and restore it through the undo, refuse a second execution of the same plan as stale, create a page and delete it through its undo, and watch engineering while the runbooks page changes. Each change is checked through the GraphQL API.
+// The tools and the trigger run over the plugin protocol through fixture/toolcall, because the OSS server has no endpoint for them. With the full-access key and tools limited to engineering (reads) and engineering/runbooks (writes), they read and search pages, are refused outside those paths and on the unpublished draft, find nothing at the page only administrators see, update the runbooks page and restore it through the undo, refuse a second execution of the same plan as stale, create a page and delete it through its undo, and watch engineering while the runbooks page changes. Each change is checked through the GraphQL API.
 
 func buildPlugin(t *testing.T) string {
 	t.Helper()
@@ -143,7 +143,7 @@ func (w wiki) readPage(t *testing.T, key, path string) *storedPage {
 func testTools(t *testing.T, w wiki, s seeded) {
 	binary := buildPlugin(t)
 	buildToolcall(t)
-	config := map[string]any{"url": w.base, "api_key": s.fullKey, "tools": map[string]any{"paths": []any{"engineering", "drafts"}, "write_paths": []any{"engineering/runbooks"}}}
+	config := map[string]any{"url": w.base, "api_key": s.fullKey, "tools": map[string]any{"paths": []any{"engineering", "drafts", "people"}, "write_paths": []any{"engineering/runbooks"}}}
 	const path = "engineering/runbooks"
 	original := w.readPage(t, s.fullKey, path)
 
@@ -156,6 +156,9 @@ func testTools(t *testing.T, w wiki, s seeded) {
 		if a.Code != "PermissionDenied" {
 			t.Errorf("read_page %s answered %q (%s), want PermissionDenied", refused, a.Code, a.Error)
 		}
+	}
+	if a := call(t, binary, config, "execute", toolRequest("read_page", map[string]any{"locale": "en", "path": "people/pay-bands"}, "")); a.Code != "NotFound" {
+		t.Errorf("read_page on a page only administrators see answered %q (%s), want NotFound", a.Code, a.Error)
 	}
 	search := call(t, binary, config, "execute", toolRequest("search_pages", map[string]any{"query": "runbook"}, ""))
 	if search.Result == nil || !search.Result.Untrusted || !strings.Contains(string(search.Result.Output), `"path":"engineering/runbooks"`) || strings.Contains(string(search.Result.Output), "salary") || strings.Contains(string(search.Result.Output), `"path":"home"`) {

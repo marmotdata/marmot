@@ -75,6 +75,8 @@ type Config struct {
 	IncludeUnpublished bool `json:"include_unpublished" group:"What to include" label:"Unpublished pages" description:"Also catalog pages that are not published." default:"false"`
 	IncludePrivate     bool `json:"include_private" group:"What to include" label:"Private pages" description:"Also catalog pages marked private." default:"false"`
 
+	IncludeLimited bool `json:"include_limited" group:"What to include" label:"Content only some may see" description:"Also catalog the pages that only some of the wiki's people may see. Everyone who can view assets in Marmot then sees them, and the tools read them. Unpublished and private pages have settings of their own."`
+
 	MaxPages int `json:"max_pages,omitempty" group:"Advanced" label:"Most pages" description:"Stop after this many pages in one run." default:"10000" validate:"omitempty,min=1,max=200000"`
 
 	// Tools bounds what tools may read and change. It is set with the pipeline, so a caller choosing a tool cannot widen it.
@@ -250,6 +252,19 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	result := r.build()
+	if len(r.left) > 0 {
+		pages := 0
+		for _, l := range r.left {
+			if l.assetType == pageType {
+				pages++
+			}
+		}
+		log.Info().Int("items", pages).Msg("Left out pages that only some people may see")
+	}
+	if r.limits != nil && r.limits.untold {
+		log.Warn().Msg("Wiki.js does not say who may see its pages, so search and assistants leave their texts closed. The metadata of each page says what opens it")
+	}
+	letGo(ctx, result, r.left)
 	log.Info().Int("assets", len(result.Assets)).Int("lineage", len(result.Lineage)).Int("documentation", len(result.Documentation)).Msg("Wiki.js discovery completed")
 	return result, nil
 }
