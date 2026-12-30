@@ -188,6 +188,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	log.Debug().Int("count", len(catalogs)).Msg("Discovered catalogs")
 
 	var unread []unreadPart
+	var notRead []pluginsdk.NotRead
 	for _, catalogName := range catalogs {
 		connector := s.catalogConnectors[catalogName]
 		if reason := s.config.unmappedReason(catalogName, connector); reason != "" {
@@ -225,7 +226,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			}
 
 			s.attachDDL(ctx, catalogName, schemaName, tableAssets)
-			s.collectViewDefinitions(ctx, catalogName, schemaName, tableAssets, viewSQL)
+			notRead = append(notRead, s.collectViewDefinitions(ctx, catalogName, schemaName, tableAssets, viewSQL)...)
 
 			// Catalog -> Table/View lineage
 			if s.config.IncludeCatalogs {
@@ -259,7 +260,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	return &pluginsdk.DiscoveryResult{
 		Assets:  assets,
 		Lineage: lineages,
-		NotRead: s.notReadParts(unread),
+		NotRead: append(s.notReadParts(unread), notRead...),
 		ZoneBindings: []pluginsdk.ZoneBinding{{
 			Provider: trinoProvider,
 			Host:     fmt.Sprintf("%s:%d", strings.ToLower(s.config.Host), s.config.Port),
