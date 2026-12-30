@@ -4549,11 +4549,7 @@
 	"pipelines_press_enter_hint": "Type a value and press Enter",
 	"pipelines_private_all": [
 		{
-			"declarations": [
-				"input count",
-				"input formatted",
-				"local countPlural = count: plural"
-			],
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "Choose it",
@@ -4567,11 +4563,7 @@
 	"pipelines_private_none": "Choose none",
 	"pipelines_private_public": [
 		{
-			"declarations": [
-				"input count",
-				"input formatted",
-				"local countPlural = count: plural"
-			],
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "{formatted} public repository can be read without choosing it.",
