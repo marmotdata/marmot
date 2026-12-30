@@ -83,6 +83,30 @@ func redirectHostMatches(entry string, u *url.URL) bool {
 	return strings.ToLower(entry) == hostname && port == ""
 }
 
+// clientExtraRedirectURIs are addresses that known clients register beside a loopback one, for sign-ins that Marmot does not serve unless the host is allowed. Such an address is left out of the registration instead of refusing the client: nothing is ever sent to it. Compared exactly, as the clients write them.
+var clientExtraRedirectURIs = map[string]bool{
+	// Cursor: https://cursor.com/docs/mcp and https://forum.cursor.com/t/171867
+	"cursor://anysphere.cursor-mcp/oauth/callback":     true,
+	"https://www.cursor.com/agents/mcp/oauth/callback": true,
+	// VS Code: https://code.visualstudio.com/api/extension-guides/ai/mcp and fetchDynamicRegistration in its source
+	"https://vscode.dev/redirect":          true,
+	"https://insiders.vscode.dev/redirect": true,
+}
+
+// acceptedRedirectURIs returns the addresses to register, which is none when any is refused.
+func acceptedRedirectURIs(uris, allowedHosts []string) []string {
+	var accepted []string
+	for _, uri := range uris {
+		switch {
+		case isLoopbackRedirectURI(uri) || isAllowedExternalRedirectURI(uri, allowedHosts):
+			accepted = append(accepted, uri)
+		case !clientExtraRedirectURIs[uri]:
+			return nil
+		}
+	}
+	return accepted
+}
+
 type dcrRequest struct {
 	RedirectURIs            []string `json:"redirect_uris"`
 	ClientName              string   `json:"client_name,omitempty"`
@@ -119,12 +143,11 @@ func (h *Handler) handleDCR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	for _, uri := range req.RedirectURIs {
-		if !isLoopbackRedirectURI(uri) && !isAllowedExternalRedirectURI(uri, h.config.Auth.DCR.AllowedRedirectHosts) {
-			respondOAuthError(w, http.StatusBadRequest, "invalid_redirect_uri",
-				"redirect_uris must be loopback http URLs (http://localhost, http://127.0.0.1, or http://[::1]) or https URLs on a host listed in auth.dcr.allowed_redirect_hosts")
-			return
-		}
+	redirectURIs := acceptedRedirectURIs(req.RedirectURIs, h.config.Auth.DCR.AllowedRedirectHosts)
+	if len(redirectURIs) == 0 {
+		respondOAuthError(w, http.StatusBadRequest, "invalid_redirect_uri",
+			"redirect_uris must be loopback http URLs (http://localhost, http://127.0.0.1, or http://[::1]) or https URLs on a host listed in auth.dcr.allowed_redirect_hosts")
+		return
 	}
 
 	if len(req.ClientName) > 128 {
@@ -144,7 +167,7 @@ func (h *Handler) handleDCR(w http.ResponseWriter, r *http.Request) {
 	client := &marmotOAuth2.ClientRecord{
 		ID:            clientID,
 		Name:          req.ClientName,
-		RedirectURIs:  req.RedirectURIs,
+		RedirectURIs:  redirectURIs,
 		GrantTypes:    []string{"authorization_code"},
 		ResponseTypes: []string{"code"},
 		Scopes:        []string{"openid"},
@@ -160,7 +183,7 @@ func (h *Handler) handleDCR(w http.ResponseWriter, r *http.Request) {
 	resp := dcrResponse{
 		ClientID:                clientID,
 		ClientName:              req.ClientName,
-		RedirectURIs:            req.RedirectURIs,
+		RedirectURIs:            redirectURIs,
 		GrantTypes:              []string{"authorization_code"},
 		ResponseTypes:           []string{"code"},
 		TokenEndpointAuthMethod: "none",
