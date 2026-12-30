@@ -18,6 +18,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// openStatistic marks an asset whose texts everybody around it may read, which lets models and searches read them in Marmot. What only some may see, or nothing is known of, is left out before, so every text that is sent gets it.
+const openStatistic = "marmot.text.open"
+
 const (
 	provider = "Zendesk"
 
@@ -619,6 +622,7 @@ func (b *builder) addHelpCenter(hc helpCenter, names map[int64]string) {
 		}
 		if b.config.IncludeContent && text != "" {
 			b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{MRN: m, Content: capText(text, maxDocBytes), Source: provider})
+			b.result.Statistics = append(b.result.Statistics, pluginsdk.Statistic{AssetMRN: m, MetricName: openStatistic, Value: 1})
 		}
 	}
 }
