@@ -1,5 +1,6 @@
 import { test as setup, expect } from '@playwright/test';
 import { checkA11y } from './a11y';
+import { pressSignIn } from './fixtures';
 
 const user = process.env.MARMOT_ADMIN_USER || 'admin';
 const password = process.env.MARMOT_ADMIN_PASSWORD ?? '';
@@ -20,7 +21,7 @@ setup('a wrong password is refused and the right one signs in', async ({ page })
 
 	await page.getByRole('textbox', { name: 'Username' }).fill(user);
 	await page.getByRole('textbox', { name: 'Password' }).fill(password + '-wrong');
-	await page.getByRole('button', { name: 'Sign in' }).click();
+	await pressSignIn(page);
 	await expect(page.getByText('The username or password is incorrect. Check both and try again.')).toBeVisible();
 	await expect(page).toHaveURL(/\/login/);
 	// The button stays disabled, its label dimmed, until the failed request settles.
@@ -28,7 +29,7 @@ setup('a wrong password is refused and the right one signs in', async ({ page })
 	await checkA11y(page, '/login wrong password');
 
 	await page.getByRole('textbox', { name: 'Password' }).fill(password);
-	await page.getByRole('button', { name: 'Sign in' }).click();
+	await pressSignIn(page);
 	await expect(page.getByRole('heading', { level: 1, name: homeHeading })).toBeVisible();
 	await expect(page.getByRole('button', { name: /^Account menu for / })).toBeVisible();
 	await checkA11y(page, '/');

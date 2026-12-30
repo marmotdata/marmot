@@ -1,4 +1,4 @@
-import { expect, request, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, request, test, type APIRequestContext, type Page } from '@playwright/test';
 
 // Everything a journey reads it creates first through the REST API, under a word no other object contains, so the journeys never depend on seed data.
 export function uniq(prefix: string): string {
@@ -134,12 +134,27 @@ export async function createViewer(ctx: APIRequestContext): Promise<Viewer> {
 	return { id: user.id, username, password, ownPassword: `${password}-own`, cleanup: async () => void (await ctx.fetch(`/api/v1/users/${user.id}`, { method: 'DELETE' })) };
 }
 
+// Presses Sign in, and once more after the wait the server asks for: it takes ten tries a minute from one address, and the journeys all come from one.
+export async function pressSignIn(page: Page): Promise<void> {
+	const press = async () => {
+		const answer = page.waitForResponse((r) => r.url().endsWith('/api/v1/users/login'));
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		return answer;
+	};
+	const answer = await press();
+	if (answer.status() !== 429) return;
+	const wait = (Number(answer.headers()['retry-after']) + 1) * 1000;
+	test.setTimeout(test.info().timeout + wait);
+	await new Promise((done) => setTimeout(done, wait));
+	expect((await press()).status(), 'the server takes a try again after the wait it asked for').not.toBe(429);
+}
+
 // signIn signs in through the login page; with newPassword it expects the first sign-in of an account an admin created, which must choose its own password before it goes on, and chooses newPassword as that person would.
 export async function signIn(page: Page, username: string, password: string, newPassword?: string): Promise<void> {
 	await page.goto('/login');
 	await page.getByRole('textbox', { name: 'Username' }).fill(username);
 	await page.getByRole('textbox', { name: 'Password' }).fill(password);
-	await page.getByRole('button', { name: 'Sign in' }).click();
+	await pressSignIn(page);
 	if (newPassword !== undefined) {
 		await expect(page.getByRole('heading', { level: 1, name: 'Choose a new password' })).toBeVisible();
 		await page.getByRole('textbox', { name: 'New password', exact: true }).fill(newPassword);
