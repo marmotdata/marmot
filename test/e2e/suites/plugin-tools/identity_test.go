@@ -275,7 +275,7 @@ func (w *watched) sameAnswers(t *testing.T) {
 		{"a query Prometheus refuses", "query_metrics", map[string]any{"datasource": "prom", "query": "up{"}, true, []string{"parse error"}},
 		{"a range over the limit", "query_metrics", map[string]any{"datasource": "prom", "query": "up", "range_minutes": 3000}, true, []string{"max_range_hours"}},
 		{"a parameter left out", "query_logs", map[string]any{"datasource": "loki"}, true, []string{"query"}},
-		{"a tool that is off", "expire_silence", nil, true, []string{"switched off"}},
+		{"a tool that is off", "expire_silence", nil, true, []string{"switched off", "You can switch it on in its Tools tab."}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			args := map[string]any{"pipeline": w.signsIn.Name, "tool": test.tool}
@@ -291,7 +291,9 @@ func (w *watched) sameAnswers(t *testing.T) {
 					t.Errorf("over MCP, no %q in: %s", want, theirs.text)
 				}
 			}
-			if key := mcp(t, w.reader, "run_action", args); key.failed != theirs.failed || still(key.text) != still(theirs.text) {
+			// The person is an administrator, so what the service account is to ask one for, they are told they can do
+			same := strings.Replace(theirs.text, " You can switch it on", " An administrator can switch it on", 1)
+			if key := mcp(t, w.reader, "run_action", args); key.failed != theirs.failed || still(key.text) != still(same) {
 				t.Errorf("a service account over MCP is told\n%s\nand a person\n%s", key.text, theirs.text)
 			}
 			if chat := w.inChat(t, w.admin, args); !strings.Contains(still(chat), strings.TrimSpace(still(theirs.text))) {
@@ -511,7 +513,7 @@ func (w *watched) renamedPipeline(t *testing.T) {
 	if got := w.read(t, w.signsIn.Name); !got.failed || !strings.Contains(got.text, old) || strings.Contains(got.text, "switched off") {
 		t.Errorf("the old name: %s", got.text)
 	}
-	if got := mcp(t, w.reader, "run_action", map[string]any{"pipeline": w.signsIn.Name, "tool": "list_alerts", "params": map[string]any{}}); !strings.HasSuffix(strings.TrimSpace(got.text), old) {
+	if got := mcp(t, w.reader, "run_action", map[string]any{"pipeline": w.signsIn.Name, "tool": "list_alerts", "params": map[string]any{}}); !strings.HasSuffix(strings.TrimSpace(got.text), old+" Check its name, or ask an administrator.") {
 		t.Errorf("the old name, for someone who may not see pipelines: %s", got.text)
 	}
 }
