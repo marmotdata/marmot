@@ -113,6 +113,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/tasks"
 	teamService "github.com/marmotdata/marmot/internal/core/team"
 	userService "github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/core/webaddresses"
 	webhookService "github.com/marmotdata/marmot/internal/core/webhook"
 	"github.com/marmotdata/marmot/internal/localrunner"
 	"github.com/marmotdata/marmot/internal/mcp"
@@ -185,6 +186,8 @@ type Server struct {
 	searchRepair *background.SingletonTask
 	// documentWords has searches read the documents stored by a release that did not
 	documentWords *background.SingletonTask
+	// addressesRead keeps what the texts of assets point at
+	addressesRead *background.SingletonTask
 
 	// Operator Run CRD syncer
 	operatorSyncer *operatorSync.Syncer
@@ -713,6 +716,13 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	})
 	documentWords.Start(context.Background())
 
+	addresses, err := webaddresses.NewReader(db, signingKey)
+	if err != nil {
+		log.Fatal().Err(err).Msg("Failed to set up reading what assets point at")
+	}
+	addressesRead := background.NewSingletonTask(background.SingletonConfig{Name: "web-addresses", DB: db, Interval: webaddresses.Interval, TaskFn: addresses.Run})
+	addressesRead.Start(context.Background())
+
 	var searchRepair *background.SingletonTask
 
 	if esConfig := config.Search.Elasticsearch; esConfig != nil && esConfig.Enabled {
@@ -850,6 +860,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		syncService:                syncSvc,
 		searchRepair:               searchRepair,
 		documentWords:              documentWords,
+		addressesRead:              addressesRead,
 		pluginVersions:             pluginVersions,
 		stopPluginVersions:         stopPluginVersions,
 		communityPlugins:           communityPlugins,
@@ -1136,6 +1147,9 @@ func (s *Server) Stop() {
 	}
 	if s.documentWords != nil {
 		s.documentWords.Stop()
+	}
+	if s.addressesRead != nil {
+		s.addressesRead.Stop()
 	}
 	if s.searchRepair != nil {
 		s.searchRepair.Stop()
