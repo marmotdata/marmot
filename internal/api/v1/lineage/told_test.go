@@ -48,7 +48,7 @@ func TestTheAssistantReadsNoKeyThatWasTurnedOffInLineage(t *testing.T) {
 	_, err := db.Exec(t.Context(), `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ($1, 'orders', 'mrn://asset/table/postgresql/shop.orders', 'Table', '{PostgreSQL}', 't')`, a.ID)
 	require.NoError(t, err)
 	reader := tablefacts.NewReader(db, wordless{}, assetdetail.NewStore(db), nil).WithoutCounts()
-	page, err := reader.Page(t.Context(), a, false)
+	page, err := reader.Page(t.Context(), a, tablefacts.SeesAll(true), false)
 	require.NoError(t, err)
 	require.NoError(t, reader.TurnOff(t.Context(), a, tablefacts.SeesAll(true), page.References[0].ID, "Ana"))
 	h := (&Handler{lineageService: oneTable{a: a}, lookups: quiet{}}).WithMeasured(reader)

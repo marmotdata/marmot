@@ -338,7 +338,7 @@ func (h *Handler) tableFacts(r *http.Request, a *asset.Asset) (TableFactsRespons
 	}
 	out.PointedFrom, pointed = h.measured.PointedFrom(r.Context(), a, h.sees(r), !visitor)
 	out.ColumnFacts, counted = reader.Of(r.Context(), a)
-	out.TableFacts, known = reader.Page(r.Context(), of, slices.ContainsFunc(out.ColumnFacts, func(m tablefacts.Measured) bool { return m.Rows > 0 }))
+	out.TableFacts, known = reader.Page(r.Context(), of, h.sees(r), slices.ContainsFunc(out.ColumnFacts, func(m tablefacts.Measured) bool { return m.Rows > 0 }))
 	if h.details != nil {
 		out.HeldBy = h.heldBy(r, a)
 	}

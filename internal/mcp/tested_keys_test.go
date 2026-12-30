@@ -66,7 +66,7 @@ func TestAForeignKeyATestShowedIsToldUntilItIsTurnedOff(t *testing.T) {
 	card, beside := said()
 	assert.Contains(t, card, "marts.clients.id")
 	assert.Contains(t, beside, "customer_id points to marts.clients.id.")
-	page, err := tc.measured.Page(t.Context(), a, false)
+	page, err := tc.measured.Page(t.Context(), a, tablefacts.SeesAll(true), false)
 	require.NoError(t, err)
 	require.NoError(t, tc.measured.TurnOff(t.Context(), a, tablefacts.SeesAll(true), page.References[0].ID, "Ana"))
 	card, beside = said()

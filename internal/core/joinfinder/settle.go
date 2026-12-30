@@ -9,7 +9,7 @@ import (
 //
 // A guess that is named as well becomes a fact, one that rests on very few values only where two places name it, since a single one may be a mistake that the count could not show. One whose values are missing stays a guess, and so does a column that is seen joined to two of the tables its name may mean, whatever the count said of them.
 //
-// A fact becomes a guess when its column is seen joined elsewhere and nowhere to its own table.
+// A fact becomes a guess when its column is seen joined elsewhere and nowhere to its own table, and a guess has that for one more doubt.
 func Settle(verdicts []Verdict, seen []Seen) []Verdict {
 	out := slices.Clone(verdicts)
 	groups := map[string][]int{}
@@ -43,6 +43,11 @@ func Settle(verdicts []Verdict, seen []Seen) []Verdict {
 	for i := range out {
 		if v := &out[i]; v.Standing == Fact && !slices.ContainsFunc(seen, v.isIn) && slices.ContainsFunc(seen, func(s Seen) bool { return v.isAgainst(s, out) }) {
 			v.Standing, v.Reason, v.Doubts = Guess, string(JoinedElsewhere), []Doubt{JoinedElsewhere}
+		} else if v.Standing == Guess && !slices.Contains(v.Doubts, JoinedElsewhere) && !slices.ContainsFunc(seen, v.isIn) && slices.ContainsFunc(seen, func(s Seen) bool {
+			// One that joins the same two tables in another way leads nowhere else
+			return s.A.Table != v.To.ID && s.B.Table != v.To.ID && v.isAgainst(s, out)
+		}) {
+			v.Doubts = append(slices.Clone(v.Doubts), JoinedElsewhere)
 		}
 	}
 	return out

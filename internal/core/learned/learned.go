@@ -246,6 +246,8 @@ func (s *Service) measured(ctx context.Context, viewer auth.Principal, person bo
 	if err != nil {
 		return err
 	}
+	// What a person said and what was found since speaks against is on the table's page, with both
+	joins = slices.DeleteFunc(slices.Clone(joins), func(j tablefacts.LearnedJoin) bool { return j.Against })
 	// One that a count or SQL shows is that, whoever else said so
 	bySomebody := func(j tablefacts.LearnedJoin) bool { return j.Confirmed != nil && !j.Proved }
 	learnedAt := func(j tablefacts.LearnedJoin) time.Time {

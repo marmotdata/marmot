@@ -94,3 +94,14 @@ func TestCode(t *testing.T) {
 		require.Equal(t, want, v.Code())
 	}
 }
+
+func TestAGuessSaysThatPeopleJoinElsewhere(t *testing.T) {
+	orders, customers := &Table{ID: "o", Name: "orders"}, &Table{ID: "c", Name: "customers"}
+	guess := Verdict{Join: Join{From: orders, To: customers, FromColumns: []string{"customer_id"}, ToColumns: []string{"id"}}, Standing: Guess, Doubts: []Doubt{ByChance}}
+	to := func(table, column string) []Seen {
+		return []Seen{{A: Side{"o", []string{"customer_id"}}, B: Side{table, []string{column}}}}
+	}
+	require.Equal(t, []Doubt{ByChance, JoinedElsewhere}, Settle([]Verdict{guess}, to("z", "id"))[0].Doubts)
+	require.Equal(t, []Doubt{ByChance}, Settle([]Verdict{guess}, to("c", "number"))[0].Doubts, "the same table by another column")
+	require.Equal(t, []Doubt{ByChance}, guess.Doubts)
+}

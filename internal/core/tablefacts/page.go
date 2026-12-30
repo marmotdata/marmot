@@ -117,8 +117,8 @@ func (r *Reader) WithoutCounts() *Reader {
 	return r
 }
 
-// Page is what the page of a table says of it. counted is whether Of had anything. A nil reader still gives what the source declares.
-func (r *Reader) Page(ctx context.Context, a *asset.Asset, counted bool) (*Known, error) {
+// Page is what the page of a table says of it to someone who sees by sees. counted is whether Of had anything. A nil reader still gives what the source declares.
+func (r *Reader) Page(ctx context.Context, a *asset.Asset, sees Sees, counted bool) (*Known, error) {
 	told, untold := r.Told(ctx, a)
 	t := Of(a.Providers, a.Schema, told[0].Metadata)
 	k := &Known{Key: t.Key, KeyEnforced: t.Unique}
@@ -130,7 +130,7 @@ func (r *Reader) Page(ctx context.Context, a *asset.Asset, counted bool) (*Known
 	err := untold
 	if r != nil {
 		var off, why, who error
-		k.TurnedOff, off = r.turnedOff(ctx, a)
+		k.TurnedOff, off = r.turnedOff(ctx, a, sees)
 		if !counted && !r.countsOff {
 			k.Uncounted, why = r.uncounted(ctx, a)
 		}
@@ -285,60 +285,78 @@ func (r *Reader) TurnOff(ctx context.Context, a *asset.Asset, sees Sees, id, by 
 		return err
 	}
 	// Somebody else was quicker, whose name stays
-	off, err := r.turnedOff(ctx, a)
+	off, err := r.turnedOff(ctx, a, sees)
 	if err == nil && !slices.ContainsFunc(off, func(t TurnedOff) bool { return t.ID == id }) {
 		return ErrNoLine
 	}
 	return err
 }
 
-// TurnOn takes back that a line was turned off. Of a join only who may view both tables can.
+// TurnOn takes back that a line was turned off. Of a join only who may view both tables can. What somebody said was right before, or at the same moment, does not come back with it.
 func (r *Reader) TurnOn(ctx context.Context, a *asset.Asset, sees Sees, id string) error {
 	if r == nil {
 		return ErrNoLine
 	}
-	if err := r.seesOther(ctx, a, sees, id); err != nil {
-		return err
-	}
-	done, err := r.store.db.Exec(ctx, `DELETE FROM asset_facts WHERE asset_id = $1 AND field_path <> '' AND kind = '`+kindRefused+`' AND source = $2`, a.ID, id)
-	if err != nil {
-		return fmt.Errorf("turning a line of a table on again: %w", err)
-	}
-	if done.RowsAffected() == 0 {
-		// Somebody else was quicker when it is told by now
-		_, err = r.line(ctx, a, sees, id)
-	}
-	return err
-}
-
-// seesOther gives ErrNoLine where the join that was turned off leads to a table which somebody may not view.
-func (r *Reader) seesOther(ctx context.Context, a *asset.Asset, sees Sees, id string) error {
 	list, err := r.store.refused(ctx, a.ID)
 	if err != nil {
 		return err
 	}
 	i := slices.IndexFunc(list, func(f refusal) bool { return f.id == id })
-	if i < 0 || list[i].To == "" {
-		return nil
+	if i < 0 {
+		// Somebody else was quicker when it is told by now
+		_, err = r.line(ctx, a, sees, id)
+		return err
 	}
-	to, err := r.assets.GetByIDs(ctx, []string{list[i].To})
+	seen, err := r.sighted(ctx, sees, list[i:i+1])
 	if err != nil {
-		return fmt.Errorf("reading the other table of a join: %w", err)
+		return err
 	}
-	if len(to) == 0 || to[0].MRN == nil {
-		return nil
+	if list[i].Right || len(seen) == 0 {
+		return ErrNoLine
 	}
-	seen, err := sees(ctx, []string{*to[0].MRN})
-	if err == nil && !seen[*to[0].MRN] {
-		err = ErrNoLine
+	if _, err := r.store.db.Exec(ctx, `DELETE FROM asset_facts WHERE asset_id = $1 AND field_path <> '' AND kind = '`+kindRefused+`' AND source IN ($2, $3)`, a.ID, id, rightID(id)); err != nil {
+		return fmt.Errorf("turning a line of a table on again: %w", err)
 	}
-	return err
+	return nil
 }
 
-// turnedOff are the lines that are turned off of columns that are as they were.
-func (r *Reader) turnedOff(ctx context.Context, a *asset.Asset) ([]TurnedOff, error) {
+// sighted leaves out what was said of a join to a table that somebody may not view, or that is gone, as nobody can say then whether they might.
+func (r *Reader) sighted(ctx context.Context, sees Sees, list refusals) (refusals, error) {
+	var ids, mrns []string
+	for _, f := range list {
+		if f.To != "" {
+			ids = append(ids, f.To)
+		}
+	}
+	if len(ids) == 0 {
+		return list, nil
+	}
+	ts := JoinReader{r}.tables()
+	if err := ts.load(ctx, ids); err != nil {
+		return nil, err
+	}
+	for _, t := range ts.read {
+		if t != nil && t.MRN != nil {
+			mrns = append(mrns, *t.MRN)
+		}
+	}
+	seen, err := sees(ctx, mrns)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(list), func(f refusal) bool {
+		to := ts.read[f.To]
+		return f.To != "" && (to == nil || to.MRN == nil || !seen[*to.MRN])
+	}), nil
+}
+
+// turnedOff are the lines that are turned off of columns that are as they were. Of a join only who may view both tables is told, since even an Undo that fails would tell of the other.
+func (r *Reader) turnedOff(ctx context.Context, a *asset.Asset, sees Sees) ([]TurnedOff, error) {
 	list, err := r.store.refused(ctx, a.ID)
 	if err != nil || len(list) == 0 {
+		return nil, err
+	}
+	if list, err = r.sighted(ctx, sees, list); err != nil {
 		return nil, err
 	}
 	types := map[string]string{}

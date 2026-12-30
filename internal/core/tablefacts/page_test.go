@@ -19,7 +19,7 @@ func (b *bench) page(a *asset.Asset) *Known {
 	require.NoError(b, err)
 	measured, err := b.reader.Of(context.Background(), a)
 	require.NoError(b, err)
-	k, err := b.reader.Page(context.Background(), a, len(measured) > 0)
+	k, err := b.reader.Page(context.Background(), a, allBut(), len(measured) > 0)
 	require.NoError(b, err)
 	if k == nil {
 		k = &Known{}
@@ -128,10 +128,10 @@ func TestThePageSaysWhatTheSourceDeclares(t *testing.T) {
 		"foreign_keys": []any{map[string]any{"columns": []any{"shop_id"}, "referenced_table": "shop.shops", "referenced_columns": []any{"id"}}},
 	}}
 	var r *Reader
-	k, err := r.Page(context.Background(), a, false)
+	k, err := r.Page(context.Background(), a, allBut(), false)
 	require.NoError(t, err)
 	assert.Equal(t, &Known{Key: []string{"id"}, KeyEnforced: true, References: []Reference{{Columns: []string{"shop_id"}, To: "shop.shops", ToColumns: []string{"id"}}}}, k)
-	k, err = r.Page(context.Background(), &asset.Asset{Type: "Topic"}, false)
+	k, err = r.Page(context.Background(), &asset.Asset{Type: "Topic"}, allBut(), false)
 	require.NoError(t, err)
 	assert.Nil(t, k, "nothing is known, so nothing is said")
 }

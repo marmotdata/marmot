@@ -391,7 +391,7 @@ func (p Pointing) known() string {
 	if p.Confirmed != nil {
 		s = "a person said so on " + p.Confirmed.At.UTC().Format("2 January 2006")
 		if p.Against {
-			s += ", which the last count speaks against"
+			s += ", but what was found since speaks against it"
 		}
 	}
 	if p.Seen {

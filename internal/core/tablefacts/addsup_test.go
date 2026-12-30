@@ -102,7 +102,7 @@ func TestAPersonMakesAGuessAFact(t *testing.T) {
 	found := b.repeats(a, "kind")
 	require.Len(t, found, 1)
 	assert.Equal(t, "Ana", found[0].Confirmed.By, "the first keeps the name")
-	known, err := b.reader.Page(ctx, a, true)
+	known, err := b.reader.Page(ctx, a, allBut(), true)
 	require.NoError(t, err)
 	assert.Nil(t, known, "nothing is turned off")
 	b.now = b.now.AddDate(0, 0, 31)

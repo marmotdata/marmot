@@ -210,6 +210,16 @@ func TestAJoinIsAskedAboutAndToldAsWhoSaidSo(t *testing.T) {
 	assert.NotContains(t, strings.Join(agent.Named(strconv.Quote), " "), "Ana")
 }
 
+func TestAJoinThatIsInDisputeIsNoFactOnHome(t *testing.T) {
+	b := newBench(t)
+	b.shop()
+	b.facts.joins[1].Confirmed, b.facts.joins[1].Against = &tablefacts.Confirmed{By: "Ana", At: noon.Add(time.Hour)}, true
+	got := b.of(b.service(), admin, true)
+	assert.Equal(t, Joins{Proved: 1}, got.Joins)
+	assert.False(t, slices.ContainsFunc(got.Newest, func(i Item) bool { return i.Confirmed != nil }), "nothing here says that something speaks against it")
+	assert.NotContains(t, strings.Join(b.of(b.service(), admin, false).Named(strconv.Quote), " "), "A person said that this is right")
+}
+
 func TestOnlyWhatIsSeenIsCounted(t *testing.T) {
 	b := newBench(t)
 	b.shop()
