@@ -178,7 +178,7 @@ func TestWhatIsMissingWasReadUnlessNamed(t *testing.T) {
 	for name, c := range map[string]struct{ notOffered, unread []string }{
 		"objectives":  {[]string{"objective", "keyResult"}, []string{objectiveType, keyResultType}},
 		"feature":     {[]string{"feature"}, []string{featureType}},
-		"subfeatures": {[]string{"subfeature"}, []string{featureType}},
+		"subfeatures": {[]string{"subfeature"}, nil},
 		"features":    {[]string{"feature", "subfeature"}, []string{featureType}},
 	} {
 		res, err := newFakeWithout(t, c.notOffered...).source().Discover(context.Background(), cfg)
@@ -194,14 +194,15 @@ func TestWhatIsMissingWasReadUnlessNamed(t *testing.T) {
 	assert.Empty(t, res.NotRead, "what the pipeline doesn't ask for is not unread")
 }
 
-func TestAnEmptyListCountsAsUnreadWhereOthersCame(t *testing.T) {
+// What only may be there is left to the server, which keeps a type that is missing whole when it had several.
+func TestAnEmptyListCountsAsUnreadWhereOthersShowThatThereIsMore(t *testing.T) {
 	for name, c := range map[string]struct{ gone, unread []string }{
 		"no feature":              {[]string{"feature"}, []string{featureType}},
-		"no feature or below":     {[]string{"feature", "subfeature"}, []string{featureType}},
+		"no feature or below":     {[]string{"feature", "subfeature"}, nil},
 		"no subfeature":           {[]string{"subfeature"}, nil},
 		"no product":              {[]string{"product"}, []string{productType}},
 		"no component of several": {[]string{"component"}, []string{componentType}},
-		"nothing below a product": {[]string{"component", "feature", "subfeature"}, []string{componentType, featureType}},
+		"nothing below a product": {[]string{"component", "feature", "subfeature"}, nil},
 	} {
 		f := newFake(t)
 		f.order = slices.DeleteFunc(f.order, func(id string) bool { return slices.Contains(c.gone, f.entities[id]["type"].(string)) })

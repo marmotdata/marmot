@@ -104,11 +104,14 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	return b.result, nil
 }
 
-// notOffered names the asset types Productboard doesn't offer in full, which earlier runs may have found. Subfeatures are features too, so those need both.
+// notOffered names the asset types Productboard doesn't offer, which earlier runs may have found. Subfeatures are features too, but a workspace may never have had them, and naming features for that would keep every deleted one.
 func notOffered(configs map[string]*configuration, types []string) []pluginsdk.NotRead {
 	named := map[string]bool{}
 	var out []pluginsdk.NotRead
 	for _, t := range types {
+		if t == apiSubfeature && configs[apiFeature] != nil {
+			continue
+		}
 		if assetType := assetTypes[t]; configs[t] == nil && !named[assetType] {
 			named[assetType] = true
 			out = append(out, pluginsdk.NotRead{Type: assetType, Reason: "Productboard doesn't offer all " + strings.ToLower(assetType) + "s to this token. The workspace's plan may have changed."})
@@ -117,12 +120,12 @@ func notOffered(configs map[string]*configuration, types []string) []pluginsdk.N
 	return out
 }
 
-// cameEmpty names products, components and features when a list of theirs came back empty though others show that some may be there: products hold the rest, and a feature names what it sits in. An empty list of subfeatures is believed.
+// cameEmpty names products, components and features when a list of theirs came back empty though others show that some are there: products hold the rest, and a feature or a subfeature names what it sits in. Without that Marmot itself doubts a run that finds none of several.
 func (b *builder) cameEmpty() []pluginsdk.NotRead {
 	came, orphan := map[string]bool{}, false
 	for _, e := range b.order {
 		came[e.Type] = true
-		orphan = orphan || e.Type == apiFeature && b.parentOf(e) == nil
+		orphan = orphan || e.Type == apiFeature && e.parent() != nil && b.parentOf(e) == nil
 	}
 	below := came[apiComponent] || came[apiFeature]
 	var out []pluginsdk.NotRead
@@ -131,11 +134,11 @@ func (b *builder) cameEmpty() []pluginsdk.NotRead {
 		doubtful   bool
 	}{
 		{apiProduct, below},
-		{apiComponent, came[apiProduct] && (orphan || !came[apiFeature])},
-		{apiFeature, came[apiProduct]},
+		{apiComponent, came[apiProduct] && orphan},
+		{apiFeature, came[apiSubfeature]},
 	} {
 		if l.doubtful && !came[l.entityType] && b.configs[l.entityType] != nil {
-			out = append(out, pluginsdk.NotRead{Type: assetTypes[l.entityType], Reason: "Productboard listed no " + l.entityType + ", though there may be some. The token may have lost the right to read them."})
+			out = append(out, pluginsdk.NotRead{Type: assetTypes[l.entityType], Reason: "Productboard listed no " + l.entityType + ", though there are some. The token may have lost the right to read them."})
 		}
 	}
 	return out
