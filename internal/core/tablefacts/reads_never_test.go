@@ -50,6 +50,17 @@ func watchedWith(t *testing.T, read bool) (*bench, *counting, *asset.Asset) {
 	return b, c, a
 }
 
+// watchedUntil is a source with a table nobody reads, watched from 20 December until a day.
+func watchedUntil(t *testing.T, last time.Time) (*bench, *counting, *asset.Asset) {
+	t.Helper()
+	b, c := newCounting(t)
+	a := c.counted("orders", 40)
+	b.exec(`INSERT INTO asset_schedules (asset_id, schedule_id) SELECT $1, id FROM ingestion_schedules WHERE name = 'shop'`, a.ID)
+	c.run(0)
+	c.until(last)
+	return b, c, a
+}
+
 // until runs the pipeline each day up to one.
 func (c *counting) until(last time.Time) {
 	c.b.Helper()
@@ -145,6 +156,30 @@ func TestNoReadIsNeverSaidOfATableThatMayHaveBeenRead(t *testing.T) {
 			assert.NotContains(t, b.told(a), "no read")
 		})
 	}
+}
+
+// A standby that left between two readings was there after the first of them, however quiet the second is.
+func TestAStandbyIsADoubtUntilTheReadingAfterIt(t *testing.T) {
+	t.Parallel()
+	b, c, a := watchedUntil(t, time.Date(2027, 1, 30, 9, 0, 0, 0, time.UTC))
+	c.unseen[a.ID] = true
+	c.run(day)
+	require.Equal(t, "2027-01-31", b.now.Format(time.DateOnly))
+	c.unseen[a.ID] = false
+	c.until(time.Date(2027, 3, 3, 9, 0, 0, 0, time.UTC))
+	assert.Empty(t, b.told(a), "somebody may have read it there on the first of February")
+	c.until(time.Date(2027, 4, 3, 9, 0, 0, 0, time.UTC))
+	assert.Equal(t, "Its source counted no read of it in March 2027.", b.told(a))
+}
+
+// The first of February begins in Sydney at 13:00 of the day before, and somebody who read a table that morning read it in February.
+func TestAMonthBeginsWhereverSomebodyReads(t *testing.T) {
+	t.Parallel()
+	b, c, a := watchedUntil(t, time.Date(2027, 1, 30, 9, 0, 0, 0, time.UTC))
+	c.read(a)
+	c.run(time.Date(2027, 1, 31, 23, 0, 0, 0, time.UTC).Sub(b.now))
+	c.until(time.Date(2027, 3, 3, 9, 0, 0, 0, time.UTC))
+	assert.NotContains(t, b.told(a), "no read")
 }
 
 // A line is judged when it is told and not at the next run.

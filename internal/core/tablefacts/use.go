@@ -50,9 +50,12 @@ type use struct {
 	quiet, quietBefore time.Time
 	// clean is when the counter was last read without Marmot's own scans in between, and wasClean when it was before this run, for a table that the run scans after all.
 	clean, wasClean time.Time
-	// mark is what the counter is of.
+	// mark is what the counter is of, with unseenMark behind it where the table could be read without it.
 	mark string
 }
+
+// unseenMark is kept with a counter whose table could be read without it when it was last looked at. That may have gone on until just before the next reading, whatever that one finds.
+const unseenMark = " unseen"
 
 // uses are those of the open tables of a source. A closed or marked table has none.
 type uses struct {
@@ -78,7 +81,12 @@ func (u uses) advanced(tables []string, counters map[string]dataquery.Scanned, o
 			continue
 		}
 		before, known := u.of[id]
-		next := use{counter: is.Count, tuples: is.Tuples, index: is.Index, quiet: now, quietBefore: now, perDay: before.perDay, since: now, clean: now, wasClean: now, mark: is.Mark}
+		next := use{counter: is.Count, tuples: is.Tuples, index: is.Index, perDay: before.perDay, since: now, clean: now, wasClean: now, mark: is.Mark}
+		// It may be the next month already where somebody reads it
+		next.quiet, next.quietBefore = now.Add(zonesAhead), now.Add(zonesAhead)
+		if is.Unseen {
+			next.mark += unseenMark
+		}
 		if !known || u.unsure {
 			out.of[id] = next
 			continue
@@ -86,12 +94,13 @@ func (u uses) advanced(tables []string, counters map[string]dataquery.Scanned, o
 		rose := is.Count - before.counter
 		read := is.Tuples - before.tuples
 		rows, mine := own[id]
-		if rose >= 0 && is.Mark == before.mark && now.Sub(before.clean) <= cleanAge {
+		mark, wasUnseen := strings.CutSuffix(before.mark, unseenMark)
+		if rose >= 0 && is.Mark == mark && now.Sub(before.clean) <= cleanAge {
 			next.since, next.seen, next.lastRead, next.wasClean = before.since, before.seen, before.lastRead, before.clean
 			next.readBefore, next.quiet, next.quietBefore = before.readBefore, before.quiet, before.quietBefore
 			// Marmot reads whole tables, however many workers share that, and no index
 			onlyMine := mine && rows > 0 && read == rows && is.Index == before.index
-			if is.Unseen || (rose > 0 || read != 0) && !onlyMine {
+			if is.Unseen || wasUnseen || (rose > 0 || read != 0) && !onlyMine {
 				next.mayHaveBeenRead(u.at, now)
 			}
 			if mine {
@@ -508,7 +517,7 @@ func (s store) tellOthers(ctx context.Context, source string, at time.Time, u us
 	var rose, now, read, tuples []int64
 	var others []bool
 	for id, rows := range own {
-		if is, n := u.of[id], counters[id]; is.mark == n.Mark && n.Count > is.counter {
+		if is, n := u.of[id], counters[id]; strings.TrimSuffix(is.mark, unseenMark) == n.Mark && n.Count > is.counter {
 			ids, marks, rose, now = append(ids, id), append(marks, n.Mark), append(rose, n.Count-is.counter), append(now, n.Count)
 			read, tuples = append(read, n.Tuples-is.tuples), append(tuples, n.Tuples)
 			others = append(others, rows <= 0 || n.Tuples-is.tuples != rows || n.Index != is.index)
@@ -518,7 +527,7 @@ func (s store) tellOthers(ctx context.Context, source string, at time.Time, u us
 		UPDATE asset_use u SET counter = greatest(u.counter, least(u.counter + n.rose, n.now)), tuples = greatest(u.tuples, least(u.tuples + n.read, n.tuples)),
 			quiet_since = CASE WHEN n.others THEN $9 ELSE u.quiet_since END, quiet_before = CASE WHEN n.others THEN $9 ELSE u.quiet_before END
 		FROM unnest($2::text[], $3::text[], $4::bigint[], $5::bigint[], $6::bigint[], $7::bigint[], $8::bool[]) n(id, mark, rose, now, read, tuples, others), ingestion_schedules s
-		WHERE u.asset_id = n.id AND u.mark = n.mark AND s.id = u.schedule_id AND s.name <> $1`, source, ids, marks, rose, now, read, tuples, others, at)
+		WHERE u.asset_id = n.id AND u.mark IN (n.mark, n.mark || $10) AND s.id = u.schedule_id AND s.name <> $1`, source, ids, marks, rose, now, read, tuples, others, at.Add(zonesAhead), unseenMark)
 	if err != nil {
 		return fmt.Errorf("telling other pipelines what Marmot read: %w", err)
 	}

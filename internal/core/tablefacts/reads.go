@@ -15,6 +15,9 @@ import (
 // countedLate is how long after a read its source may count it, as a session keeps its counts back until its transaction ends.
 const countedLate = 24 * time.Hour
 
+// zonesAhead is how much earlier than here a month begins where it begins first. What is read there on the first is read in that month. Where it ends last is within countedLate.
+const zonesAhead = 14 * time.Hour
+
 // readsPath is what a line about the reads of a whole table is turned off by. No column has that name.
 const readsPath = "(reads)"
 
@@ -55,6 +58,7 @@ func monthOf(t time.Time) time.Time {
 
 // mayHaveBeenRead keeps that somebody may have read the table between two readings of its counters.
 func (u *use) mayHaveBeenRead(from, to time.Time) {
+	to = to.Add(zonesAhead)
 	switch first, last := monthOf(from.Add(-countedLate)), monthOf(to); {
 	case first.Before(last):
 		// It may have been in the month before too
