@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { loadPluginIcons, pluginIcons, pluginLogo } from '#lib/plugins/logo.ts';
-	import { greetingName } from '#lib/home/greeting.ts';
 	import '@marmotdata/elements/kpi-tile.js';
 	import '@marmotdata/elements/activity-feed.js';
 	import '@marmotdata/elements/run-strip.js';
@@ -11,6 +10,8 @@
 	import SetupChecklist, { type SetupStep } from '#components/home/SetupChecklist.svelte';
 	import AskMarmot from '#components/assistant/AskMarmot.svelte';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
+	import NeedsYou from '#components/home/NeedsYou.svelte';
+	import type { AskAsset } from '#lib/assistant/suggest.ts';
 	import QueryBlade from '#components/home/QueryBlade.svelte';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import { fetchApi } from '#lib/api.ts';
@@ -301,6 +302,47 @@
 		return [...owned, ...popular].slice(0, 5);
 	});
 
+	// What the questions under the ask box are about
+	let askAssets = $derived.by<AskAsset[]>(() => {
+		const opened = recents.filter((r) => r.kind === 'asset' && r.mrn);
+		return [
+			...opened.map((r) => ({
+				name: r.name,
+				mrn: r.mrn,
+				type: '',
+				providers: r.provider ? [r.provider] : []
+			})),
+			...myAssets.map((a) => ({
+				name: a.name,
+				mrn: a.mrn,
+				type: a.type,
+				providers: a.providers ?? []
+			})),
+			...viewed.map((v) => ({
+				name: v.asset_name,
+				mrn: undefined,
+				type: v.asset_type,
+				providers: v.asset_provider ? [v.asset_provider] : []
+			}))
+		].flatMap((a) => {
+			const route = assetRouteParamsFor(a);
+			const [type, service, name] = [route.type, route.service, route.name].map(decodeURIComponent);
+			if (!type || !service || kindOfType(type, $knowledgeKinds)) return [];
+			return {
+				name: a.name,
+				href: resolve('/discover/[type]/[service]/[name]', route),
+				route: { type, service, name },
+				provider: a.providers[0]?.toLowerCase()
+			};
+		});
+	});
+
+	// Somebody who may not see pipelines cannot tell a Marmot without any from one that shows them nothing
+	let nothingThere = $derived.by(() => {
+		if (loading || unreachable || noAccess || !blank || pipelines.length > 0) return '';
+		return canViewIngestion ? m.home_needs_nothing_connected() : m.home_needs_nothing_to_see();
+	});
+
 	interface Attention {
 		key: string;
 		label: string;
@@ -426,21 +468,6 @@
 				runs.findIndex((other) => other.pipeline_name === r.pipeline_name) === i
 		)
 	);
-
-	let firstName = $derived(greetingName($userProfile));
-
-	let greeting = $derived.by(() => {
-		const hour = new Date().getHours();
-		const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
-		if (firstName) {
-			if (part === 'morning') return m.home_greeting_morning({ name: firstName });
-			if (part === 'afternoon') return m.home_greeting_afternoon({ name: firstName });
-			return m.home_greeting_evening({ name: firstName });
-		}
-		if (part === 'morning') return m.home_greeting_morning_anonymous();
-		if (part === 'afternoon') return m.home_greeting_afternoon_anonymous();
-		return m.home_greeting_evening_anonymous();
-	});
 
 	function stripStatus(s: RunState): 'succeeded' | 'failed' | 'running' | 'queued' | 'skipped' {
 		if (s === 'succeeded' || s === 'failed' || s === 'running') return s;
@@ -806,6 +833,18 @@
 {/snippet}
 
 <div class="mm-stack">
+	<h1 class="mm-visually-hidden">{m.nav_home()}</h1>
+	<!-- Kept through loading and every state below, since asking needs nothing Home loads and a question half typed must not be lost -->
+	<AskMarmot
+		gettingStarted={onboarding}
+		connected={!blank}
+		ownQuestions={canQuery && !blank}
+		failedRun={failedRun && { id: failedRun.id, pipeline: failedRun.pipeline_name ?? '' }}
+		assets={askAssets}
+		settling={loading}
+	/>
+	<NeedsYou {nothingThere} quiet={blank && (loading || onboarding)} />
+
 	<div class="head">
 		<mm-button icon="link" onclick={() => (connect = 'agent')}>{m.home_connect_button()}</mm-button>
 		{#if setupHidden.value && !setupComplete && !setupRemoved.value}
@@ -816,21 +855,6 @@
 			</mm-menu-button>
 		{/if}
 	</div>
-
-	<!-- Kept through loading and every state below, since asking needs nothing Home loads and a question half typed must not be lost -->
-	<section class="hero">
-		<h1>{greeting}</h1>
-		{#if assistant.ready}
-			<p>{m.assistant_home_intro()}</p>
-		{/if}
-		<AskMarmot
-			gettingStarted={onboarding}
-			connected={!blank}
-			ownQuestions={canQuery && !blank}
-			failedRun={failedRun && { id: failedRun.id, pipeline: failedRun.pipeline_name ?? '' }}
-			settling={loading}
-		/>
-	</section>
 
 	{#if loading}
 		<mm-kpi-row label={m.home_kpi_last_day()}>
@@ -912,27 +936,8 @@
 		justify-content: flex-end;
 		gap: var(--space-2);
 	}
-	.hero {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		justify-items: center;
-		gap: var(--space-5);
-		padding-block: var(--space-4);
-	}
 	.setup {
 		align-self: center;
 		inline-size: min(47.5rem, 100%);
-	}
-	.hero h1 {
-		margin: 0;
-		font: var(--text-display-title);
-		letter-spacing: var(--tracking-display-title);
-		text-align: center;
-		text-wrap: balance;
-	}
-	.hero p {
-		margin: calc(-1 * var(--space-3)) 0 0;
-		color: var(--mm-text-2);
-		text-align: center;
 	}
 </style>

@@ -1654,7 +1654,6 @@
 	"assistant_history_empty": "No conversations yet.",
 	"assistant_history_today": "Today",
 	"assistant_history_yesterday": "Yesterday",
-	"assistant_home_intro": "Ask about your data, or ask Marmot to do something for you.",
 	"assistant_home_label": "Ask Marmot",
 	"assistant_home_placeholder": "Ask Marmot anything",
 	"assistant_item_line": "{detail} · {when}",
@@ -1729,11 +1728,12 @@
 	"assistant_stop": "Stop",
 	"assistant_stopped": "This answer was stopped.",
 	"assistant_suggest_agents": "How do I let my AI agents use Marmot?",
-	"assistant_suggest_attention": "What needs my attention today?",
 	"assistant_suggest_capabilities": "What can Marmot do?",
-	"assistant_suggest_failed_pipelines": "Did any pipelines fail this week?",
 	"assistant_suggest_failed_pipeline": "Why did the {name} pipeline fail?",
-	"assistant_suggest_find": "Find tables about customers and tell me who owns them",
+	"assistant_suggest_owner": "Who owns {name}?",
+	"assistant_suggest_owner_this": "Who owns this?",
+	"assistant_suggest_uses": "What uses {name}?",
+	"assistant_suggest_uses_this": "What uses this?",
 	"assistant_suggest_warehouse": "How do I connect my data warehouse?",
 	"assistant_suggestions_label": "Suggested questions",
 	"assistant_thinking": "Thinking",
@@ -3202,12 +3202,6 @@
 	"home_connect_transport_http": "Streamable HTTP",
 	"home_found": "Found, not connected: {name}",
 	"home_found_more": "Found, not connected: {name} and {count} more",
-	"home_greeting_afternoon": "Good afternoon, {name}",
-	"home_greeting_afternoon_anonymous": "Good afternoon",
-	"home_greeting_evening": "Good evening, {name}",
-	"home_greeting_evening_anonymous": "Good evening",
-	"home_greeting_morning": "Good morning, {name}",
-	"home_greeting_morning_anonymous": "Good morning",
 	"home_jump_empty": "Things you open show up here.",
 	"home_jump_heading": "Jump back in",
 	"home_jump_kind_asset": "Asset",
@@ -3226,6 +3220,57 @@
 	"home_kpi_refused": "Refused",
 	"home_more_actions": "More actions",
 	"home_needs_admin": "An administrator needs to do this step.",
+	"home_needs_heading": "Needs you",
+	"home_needs_kind_changes": "changes to approve",
+	"home_needs_kind_pipelines": "your pipelines",
+	"home_needs_kind_reviews": "your entries to review",
+	"home_needs_looked": "Checked: {things}. Whether everything runs isn't known.",
+	"home_needs_may": "You can approve it",
+	"home_needs_more_changes": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} more change",
+				"countPlural=other": "{formatted} more changes"
+			}
+		}
+	],
+	"home_needs_more_pipelines": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} more failed pipeline",
+				"countPlural=other": "{formatted} more failed pipelines"
+			}
+		}
+	],
+	"home_needs_more_reviews": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} more entry to review",
+				"countPlural=other": "{formatted} more entries to review"
+			}
+		}
+	],
+	"home_needs_named": "You're named to approve it",
+	"home_needs_named_team": "Your team is named to approve it",
+	"home_needs_none": "Nothing needs you.",
+	"home_needs_nothing_connected": "Nothing is connected yet.",
+	"home_needs_nothing_to_see": "Nothing here that you can see yet.",
+	"home_needs_open": "Open",
+	"home_needs_owned": "You own it",
+	"home_needs_owned_team": "Your team owns it",
+	"home_needs_pipeline": "{name} failed its last run",
+	"home_needs_review": "{name} is due for review",
+	"home_needs_review_action": "Review",
+	"home_needs_set_up": "You set it up",
+	"home_needs_unowned": "Nobody owns it, and you manage pipelines",
+	"home_needs_unread": "What needs you couldn't be read.",
+	"home_needs_unread_some": "Couldn't be read: {things}.",
 	"home_no_access_thing": "the catalog",
 	"home_page_title": "Home - Marmot",
 	"home_pipelines_empty": "No pipelines yet. Add a data source to create one.",
@@ -5684,6 +5729,7 @@
 	"runs_serving_title": "A plugin running outside Marmot answers this source's queries over a long-running connection",
 	"runs_status_cancelled": "Cancelled",
 	"runs_status_failed": "Failed",
+	"runs_status_failed_mine": "Failed and yours",
 	"runs_status_running": "Running",
 	"runs_status_succeeded": "Succeeded",
 	"runs_status_succeeded_warning": "Succeeded with a warning",

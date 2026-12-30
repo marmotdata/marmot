@@ -5,6 +5,10 @@ export interface AskSuggestion {
 	text: string;
 	icon?: string;
 	provider?: string;
+	/** What is asked in place of text, where that names something. */
+	ask?: string;
+	/** The page the question is about, in place of Home. */
+	page?: PageContext;
 	/** What Marmot is told beside the question, such as the table it is about. */
 	detail?: string;
 	/** What picking it does in the console, such as starting a tour, in place of asking its text. */

@@ -39,7 +39,7 @@
 	const STRIP = 7;
 	const canManage = $derived(auth.hasPermission('ingestion', 'manage'));
 
-	type StatusFilter = 'all' | 'failed' | 'running' | 'succeeded' | 'never';
+	type StatusFilter = 'all' | 'failed' | 'mine' | 'running' | 'succeeded' | 'never';
 
 	interface Row extends Pipeline {
 		pluginName: string;
@@ -55,7 +55,10 @@
 	let loading = $state(true);
 	let loadError = $state('');
 	let search = $state('');
-	let status = $state<StatusFilter>('all');
+	// Home leads here with mine for the failed ones that are for whoever is looking to see to
+	let status = $state<StatusFilter>(
+		page.url.searchParams.get('status') === 'mine' ? 'mine' : 'all'
+	);
 	let plugins = $state<PluginInfo[]>([]);
 	let strips = $state<Record<string, StripRun[]>>({});
 	let queryOnly = $state(page.url.searchParams.get('query') === '1');
@@ -314,7 +317,11 @@
 				offset: String((pageNumber - 1) * PAGE_SIZE)
 			});
 			if (search.trim()) params.set('search', search.trim());
-			if (status !== 'all') params.set('status', status);
+			if (status === 'mine') {
+				params.set('status', 'failed');
+				params.set('mine', 'true');
+				params.set('enabled', 'true');
+			} else if (status !== 'all') params.set('status', status);
 			const res = await fetchApi(`/ingestion/schedules?${params}`);
 			if (!res.ok) throw new Error(m.runs_pipelines_fetch_error());
 			const data = await res.json();
@@ -567,6 +574,7 @@
 						>
 							<mm-option value="all">{m.plugins_all_statuses()}</mm-option>
 							<mm-option value="failed">{m.runs_status_failed()}</mm-option>
+							<mm-option value="mine">{m.runs_status_failed_mine()}</mm-option>
 							<mm-option value="running">{m.runs_status_running()}</mm-option>
 							<mm-option value="succeeded">{m.runs_status_succeeded()}</mm-option>
 							<mm-option value="never">{m.plugins_never_run()}</mm-option>

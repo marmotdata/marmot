@@ -7,18 +7,15 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import { pageContext } from '#lib/assistant/pageContext.ts';
-	import {
-		addedSuggestions,
-		todaysQuestions,
-		type AskSuggestion
-	} from '#lib/assistant/registry.ts';
+	import { addedSuggestions, type AskSuggestion } from '#lib/assistant/registry.ts';
+	import { suggest, type AskAsset } from '#lib/assistant/suggest.ts';
 	import { isNoModelReason } from '#lib/assistant/api.ts';
 	import { listFirstQuestions } from '#lib/dataquery/api.ts';
 	import type { FirstQuestion } from '#lib/dataquery/types.ts';
 	import { pluginLogo } from '#lib/plugins/logo.ts';
 	import AssistantUnavailable from './AssistantUnavailable.svelte';
 
-	// Home's front door to Marmot: a question typed here, or a suggestion picked, opens the panel with a new conversation, so the answer stays beside whatever the person opens next. The suggestions follow what is in this person's Marmot: a pipeline that failed, questions about their own tables, then the usual ones.
+	// Home's front door to Marmot: a question typed here, or a suggestion picked, opens the panel with a new conversation, so the answer stays beside whatever the person opens next. The suggestions follow what is in this person's Marmot: a pipeline that failed, questions about their own tables, then what they opened.
 	interface Props {
 		/** While the catalog is still being set up, the usual ones are about getting started. */
 		gettingStarted?: boolean;
@@ -28,6 +25,8 @@
 		ownQuestions?: boolean;
 		/** The last run of a pipeline that failed this week. */
 		failedRun?: { id: string; pipeline: string };
+		/** What the person opened last, owns or that is opened most. */
+		assets?: AskAsset[];
 		/** Whether the page is still finding out the above. */
 		settling?: boolean;
 	}
@@ -36,10 +35,10 @@
 		connected = false,
 		ownQuestions = false,
 		failedRun,
+		assets = [],
 		settling = false
 	}: Props = $props();
 
-	const SHOWN = 3;
 	const PATIENCE_MS = 2000;
 	const PAGE_PATIENCE_MS = 8000;
 
@@ -52,7 +51,18 @@
 	let own = $state.raw<FirstQuestion[]>();
 	const settled = $derived(suggestions.length > 0);
 	function settle() {
-		if (!settled) suggestions = added?.length ? added : suggest(own ?? []);
+		if (!settled)
+			suggestions = added?.length
+				? added
+				: suggest({
+						own: own ?? [],
+						logoOf: (plugin) => pluginLogo(plugin),
+						assets,
+						failedRun,
+						gettingStarted,
+						connected,
+						now: new Date()
+					});
 	}
 	$effect(() => {
 		if (!assistant.ready) return;
@@ -86,51 +96,20 @@
 		return () => clearTimeout(timer);
 	});
 
-	const suggest = (own: FirstQuestion[]): AskSuggestion[] =>
-		[
-			...(failedRun
-				? [
-						{
-							text: m.assistant_suggest_failed_pipeline({
-								name: failedRun.pipeline.replace(/[\s_-]*pipeline$/i, '') || failedRun.pipeline
-							}),
-							icon: 'error',
-							detail: `Marmot offered this question. It is about the pipeline ${failedRun.pipeline}, whose last run failed. The id of that run is ${failedRun.id}.`
-						}
-					]
-				: []),
-			...todaysQuestions(own, gettingStarted, new Date()).map((q) => ({
-				text: q.ask,
-				provider: pluginLogo(q.plugin_id),
-				detail: `Marmot offered this question. It is about the rows of ${q.tables.join(' and ')}, which query_data can read from the source ${q.source}.`
-			})),
-			...(gettingStarted
-				? [
-						...(connected ? [] : [{ text: m.assistant_suggest_warehouse(), icon: 'database' }]),
-						{ text: m.assistant_suggest_agents(), icon: 'smart-toy' },
-						{ text: m.assistant_suggest_capabilities(), icon: 'info' }
-					]
-				: [
-						{ text: m.assistant_suggest_attention(), icon: 'inbox' },
-						...(failedRun ? [] : [{ text: m.assistant_suggest_failed_pipelines(), icon: 'error' }]),
-						{ text: m.assistant_suggest_find(), icon: 'search' }
-					])
-		].slice(0, SHOWN);
-
 	onMount(() => {
 		// Coming back from connecting a model shows the box without a reload
 		if (assistant.availability !== null && !assistant.ready) void assistant.refresh();
 		else void assistant.check();
 	});
 
-	function ask(text: string, detail?: string) {
+	function ask(text: string, about: Pick<AskSuggestion, 'detail' | 'page'> = {}) {
 		const question = text.trim();
 		if (!question || assistant.running || assistant.limitReached) return;
 		value = '';
 		assistant.reset();
 		assistant.ask(question, {
-			...pageContext(page.route.id, page.params, page.url, ''),
-			...(detail && { detail })
+			...(about.page ?? pageContext(page.route.id, page.params, page.url, '')),
+			...(about.detail && { detail: about.detail })
 		});
 	}
 </script>
@@ -159,7 +138,7 @@
 					type="button"
 					disabled={assistant.running || assistant.limitReached}
 					onclick={() =>
-						suggestion.run ? suggestion.run() : ask(suggestion.text, suggestion.detail)}
+						suggestion.run ? suggestion.run() : ask(suggestion.ask ?? suggestion.text, suggestion)}
 				>
 					{#if suggestion.provider}
 						<mm-provider-logo provider={suggestion.provider} size="16" decorative
@@ -183,16 +162,16 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3);
-		inline-size: min(47.5rem, 100%);
+		inline-size: 100%;
 		container-type: inline-size;
 	}
-	/* Room for two rows, or three where the box is narrow, so that nothing below moves when the suggestions change */
+	/* Room for one row, or two and three where the box is narrower, so that nothing below moves when the suggestions change */
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
 		align-content: flex-start;
 		gap: var(--space-2);
-		min-block-size: calc(2 * 2rem + var(--space-2));
+		min-block-size: 2rem;
 	}
 	.chip {
 		display: inline-flex;
@@ -230,6 +209,11 @@
 		flex: none;
 		--mm-icon-size: 16px;
 		color: var(--mm-text-3);
+	}
+	@container (max-width: 56rem) {
+		.chips {
+			min-block-size: calc(2 * 2rem + var(--space-2));
+		}
 	}
 	@container (max-width: 34rem) {
 		.chips {

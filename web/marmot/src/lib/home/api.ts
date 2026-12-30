@@ -1,4 +1,5 @@
 import { fetchApi } from '#lib/api.ts';
+import type { Needs } from './needs.ts';
 
 export type RecentKind = 'asset' | 'glossary_term' | 'data_product' | 'saved_query';
 
@@ -55,6 +56,13 @@ export async function listStaleAssets(limit = 5): Promise<{ assets: StaleAsset[]
 	if (!res.ok) throw new Error(res.statusText);
 	const data = await res.json();
 	return { assets: data.assets ?? [], total: data.total ?? 0 };
+}
+
+/** What waits for the person looking. */
+export async function getNeeds(): Promise<Needs> {
+	const res = await fetchApi('/home/needs');
+	if (!res.ok) throw new Error(res.statusText);
+	return res.json();
 }
 
 type ViewBody =
