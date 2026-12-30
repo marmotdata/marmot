@@ -6,6 +6,7 @@
 	import ConnectDrawer, { type ConnectTab } from '#components/home/ConnectDrawer.svelte';
 	import SetupSteps from '#components/home/SetupSteps.svelte';
 	import WorkingOut from '#components/home/WorkingOut.svelte';
+	import AskLater from '#components/home/AskLater.svelte';
 	import AskMarmot from '#components/assistant/AskMarmot.svelte';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import NeedsYou from '#components/home/NeedsYou.svelte';
@@ -608,7 +609,10 @@
 			<mm-link href={resolve('/pipelines/new')}>{m.home_step_source_title()}</mm-link>
 		</p>
 	{/if}
-	<NeedsYou {nothingThere} quiet={blank && !nothingThere} />
+	<NeedsYou
+		{nothingThere}
+		quiet={blank && (loading || settingUp || source === 'none') && !nothingThere}
+	/>
 
 	{#if loading}
 		<div class="mm-split">
@@ -625,8 +629,10 @@
 			</mm-button>
 		</mm-callout>
 	{:else}
-		<!-- Before the catalog is in use, a panel that can only say "nothing yet" stays hidden -->
-		{#if !blank}<HomeLand {healthStep} />{/if}
+		<!-- The land takes its room before it is known whether there is one, so on an empty Marmot nothing stands below it -->
+		{#if asks && blank}<AskLater mayConnect={canManageModels} />{/if}
+		<HomeLand {healthStep} />
+		{#if asks && !blank}<AskLater mayConnect={canManageModels} />{/if}
 		{#if !settingUp && (jumpItems.length > 0 || !blank)}
 			<div class:mm-split={attention.length > 0}>
 				{@render jumpBackIn()}

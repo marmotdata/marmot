@@ -76,7 +76,7 @@
 {:else if managed}
 	<p>{m.home_step_model_config()}</p>
 {:else}
-	<p>{m.assistant_no_model_body()}</p>
+	<p>{m.home_ask_later()}</p>
 	<div class="ways">
 		{#if settled && Dialog}
 			{#if found}

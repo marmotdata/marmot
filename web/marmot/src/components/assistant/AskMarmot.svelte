@@ -9,13 +9,11 @@
 	import { pageContext } from '#lib/assistant/pageContext.ts';
 	import { addedSuggestions, type AskSuggestion } from '#lib/assistant/registry.ts';
 	import { suggest, type AskAsset } from '#lib/assistant/suggest.ts';
-	import { isNoModelReason } from '#lib/assistant/api.ts';
 	import { listFirstQuestions } from '#lib/dataquery/api.ts';
 	import type { FirstQuestion } from '#lib/dataquery/types.ts';
 	import { pluginLogo } from '#lib/plugins/logo.ts';
-	import AssistantUnavailable from './AssistantUnavailable.svelte';
 
-	// Home's front door to Marmot: a question typed here, or a suggestion picked, opens the panel with a new conversation, so the answer stays beside whatever the person opens next. The suggestions follow what is in this person's Marmot: a pipeline that failed, questions about their own tables, what they opened, then the usual ones.
+	// Home's front door to Marmot: a question typed here, or a suggestion picked, opens the panel with a new conversation, so the answer stays beside whatever the person opens next. Where Marmot can't be asked it takes no room, as the rest of Home needs no model, and AskLater says so under the map. The suggestions follow what is in this person's Marmot: a pipeline that failed, questions about their own tables, what they opened, then the usual ones.
 	interface Props {
 		/** While the catalog is still being set up, the usual ones are about getting started. */
 		gettingStarted?: boolean;
@@ -150,10 +148,6 @@
 				</button>
 			{/each}
 		</div>
-	</div>
-{:else if isNoModelReason(assistant.availability) || assistant.availability === 'no_access'}
-	<div class="ask">
-		<AssistantUnavailable />
 	</div>
 {/if}
 

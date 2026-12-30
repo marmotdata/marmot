@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkA11y } from './a11y';
 import { api, createViewer, pageText, permissionPattern, signIn } from './fixtures';
 
@@ -101,12 +101,12 @@ test('a new Marmot asks for one thing at a time, and every step can be skipped a
 	await expect(steps(page)).toHaveCount(0);
 	await expect(page.getByText('Nothing is connected yet.')).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Connect a source' })).toHaveAttribute('href', '/pipelines/new');
-	await expect(page.getByText('No model connected')).toBeVisible();
+	await expect(page.getByText('To ask questions here, Marmot needs a model.')).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Connect a model' })).toBeVisible();
 	await expect(page.getByText('Connect an AI client')).toHaveCount(0);
 	await checkA11y(page, '/ with every step skipped');
 	await page.reload();
-	await expect(page.getByText('No model connected')).toBeVisible();
+	await expect(page.getByText('To ask questions here, Marmot needs a model.')).toBeVisible();
 	await expect(steps(page)).toHaveCount(0);
 });
 
@@ -234,6 +234,29 @@ test('what is being read is told in the numbers of the run', async ({ page }) =>
 	await expect(said).toHaveCount(0);
 });
 
+test('without a model the map stands at the top under the greeting, and one line under it says what a model is for', async ({ page }) => {
+	const state = await fake(page);
+	state.pipelines = [{ ...shop, last_run_status: 'succeeded' }];
+	state.summary = { types: { Table: { count: 40 } }, providers: { Kelp: 40 } };
+	const place = (id: string, name: string) => ({ id, name, why: 'schema', mrn: `mrn://asset/schema/kelp/${id}`, things: 20, uses: 0, used_by: 0, changed: 0, queries: 0, failed: 0 });
+	await page.route(/\/api\/v1\/land(\?|$)/, (route) => route.fulfill({ json: { state: 'ready', things: 40, places: [place('a', 'orders'), place('b', 'people')], roads: [], reads: {} } }));
+	await page.goto('/');
+	await skip(page).click();
+	await skip(page).click();
+	const map = page.getByRole('region', { name: 'What Marmot knows' });
+	const line = page.getByText('To ask questions here, Marmot needs a model.');
+	await expect(line).toBeVisible();
+	await expect(map).toBeVisible();
+	await expect(page.getByText('No model connected')).toHaveCount(0);
+	const at = async (l: Locator) => (await l.boundingBox())!;
+	const greeting = await at(page.getByRole('heading', { level: 1 }));
+	// Only what waits for the person, one line here, stands between
+	expect((await at(map)).y - (greeting.y + greeting.height)).toBeLessThan(140);
+	expect((await at(line)).y).toBeGreaterThan((await at(map)).y);
+	await expect(page.getByRole('link', { name: 'Connect a model' })).toHaveAttribute('href', '/settings/models');
+	await checkA11y(page, '/ with a map and no model');
+});
+
 test('nothing is asked of somebody who may not do it', async ({ browser }) => {
 	const ctx = await api();
 	const viewer = await createViewer(ctx);
@@ -243,7 +266,7 @@ test('nothing is asked of somebody who may not do it', async ({ browser }) => {
 		await signIn(page, viewer.username, viewer.password, viewer.ownPassword);
 		await fake(page);
 		await page.goto('/');
-		await expect(page.getByText('Ask an administrator to connect one.')).toBeVisible();
+		await expect(page.getByText('Questions can be asked here once an administrator has set up a model.')).toBeVisible();
 		await expect(page.getByText(/Ask an administrator to connect a source/)).toBeVisible();
 		await expect(steps(page)).toHaveCount(0);
 		await expect(page.getByRole('link', { name: /Connect a (source|model)/ })).toHaveCount(0);
