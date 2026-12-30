@@ -38,6 +38,8 @@ An asset shows only the tabs that apply to it:
 
 ### Links to other systems
 
+These links are part of [what Marmot works out by itself](what-marmot-works-out.md).
+
 Some pages open with what the asset is linked to in other systems, such as the Kubernetes Service that serves a Grafana data source. Marmot makes such a link by itself when one asset names an address and exactly one other asset answers to it. It also links a dashboard or alert rule to the Kubernetes namespace or workload its queries name exactly. Each link says what shows it and when that was last read. When two assets answer to the same address, Marmot links neither. The same goes for two things that share an [MRN](MRNs/index.md), such as the Services of two clusters without a name.
 
 A name such as `loki.monitoring.svc` means something only inside its own cluster. Marmot follows it when it can tell which cluster the source runs in. It can when the pipeline reached the source by its Service name, such as `grafana.monitoring.svc`. An IP address alone doesn't tell, as other networks use the same ones. When Marmot can't tell, people with `ingestion:manage` see a question on the asset's page and choose the cluster once for the whole pipeline. The question says which pipeline read each cluster, or who sent it when Marmot didn't read it itself. A cluster needs a name of its own when another has things of the same name, so the page first asks for the **Cluster name** of those that lack one. The page then says who chose it and when, and they can take it back there. They can also change a cluster that Marmot found itself.

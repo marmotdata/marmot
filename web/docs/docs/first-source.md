@@ -173,6 +173,7 @@ Open the pipeline, select **Edit pipeline** and turn on **Run on a schedule**. N
 
 ## Next steps
 
+- [What Marmot works out by itself](what-marmot-works-out.md): the links, joins and counts that follow from here.
 - [Plugins](Plugins/index.md): catalog your real databases, warehouses, dbt projects and streams.
 - [Assign ownership across the catalog](ownership.md): teams that own the assets they look after.
 - [Roll out Marmot to your team](rollout.md): from one source to a catalog people use.

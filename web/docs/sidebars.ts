@@ -200,6 +200,7 @@ const sidebars: SidebarsConfig = {
             doc('agent-access', 'What an agent may do'),
           ],
         },
+        doc('what-marmot-works-out', 'What Marmot works out'),
         doc('assets', 'Assets'),
         doc('ownership', 'Ownership'),
         doc('queries', 'Search and the query language'),

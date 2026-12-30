@@ -40,6 +40,7 @@ Ask Marmot starts with the page you're on, shown as **Using this page** above th
 | Your own work | "What needs my attention today?" |
 | The data itself | "How many orders did each country place?" |
 | Systems with [tools switched on](plugin-tools.md) | "Why did the orders_daily run fail?" |
+| [What Marmot worked out by itself](what-marmot-works-out.md) | "What have you learned so far?" |
 | Marmot | "How do I connect my data warehouse?" |
 
 Answers about Marmot come from a copy of these docs that ships with the server.

@@ -73,6 +73,7 @@ MRNs in the older form without a kind, such as `mrn://table/postgresql/orders`, 
 
 ## Next steps
 
+- [What Marmot works out by itself](what-marmot-works-out.md): the links and joins beside the lineage a source declares.
 - [OpenLineage](open-lineage.md): send lineage from tools that emit OpenLineage events.
 - [Create a community plugin](Develop/create-community-plugin.md): record lineage from a plugin of your own.
 - [Data queries](data-queries.md): query a table you found through its lineage.
