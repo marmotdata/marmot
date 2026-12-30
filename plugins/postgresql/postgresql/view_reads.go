@@ -162,7 +162,7 @@ func eachRow(ctx context.Context, pool *pgxpool.Pool, query string, args, into [
 	return rows.Err()
 }
 
-// describe gives every relation the views read its MRN and its columns, from the assets by schema and name. A foreign table or a composite type is no asset, but the reader must know it, or it takes one of the same name instead.
+// describe gives every relation the views read its MRN and its columns, from the assets by schema and name or else from the database. A foreign table or a composite type is no asset, but the reader must know it, or it takes one of the same name instead.
 func (r *viewReads) describe(ctx context.Context, pool *pgxpool.Pool, dbName string, assets map[schemaTable]sqllineage.ExtractSource) error {
 	others := map[uint32]map[string]string{}
 	described := map[uint32]bool{}
@@ -174,10 +174,11 @@ func (r *viewReads) describe(ctx context.Context, pool *pgxpool.Pool, dbName str
 			described[id] = true
 			relation := r.relations[id]
 			relation.source.Database, relation.source.Schema, relation.source.Table = dbName, relation.name.schema, relation.name.table
-			if asset, ok := assets[relation.name]; ok {
-				relation.source.MRN = asset.MRN
-				relation.add(asset.Columns)
-			} else {
+			asset := assets[relation.name]
+			relation.source.MRN = asset.MRN
+			relation.add(asset.Columns)
+			// An asset has no columns when they could not be read before or are not wanted. Without them the reader would lose the links to it.
+			if len(asset.Columns) == 0 {
 				others[id] = map[string]string{}
 			}
 		}
