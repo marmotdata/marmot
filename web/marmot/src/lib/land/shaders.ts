@@ -78,7 +78,8 @@ void main() {
 		quiet = 1. - clamp((v.y + v.z) * 1.4, 0., 1.);
 		c = mix(c, go, v.y * smoothstep(v.x - .15, v.x + .5, tw) * mix(.36, .42, dark));
 		c = mix(c, mix(go, lit, .35), v.z * mix(.30, .34, dark) * smoothstep(0., .35, tw));
-		c = mix(c, go, exp(-pow((distance(g, src) - tw * 1.15) / .045, 2.)) * exp(-tw * .55) * .38);
+		// A swell and no band: it widens as it goes, and is gone before it reaches the far side
+		c = mix(c, go, exp(-pow((distance(g, src) - tw * 1.15) / (.11 + tw * .16), 2.)) * exp(-tw * .9) * smoothstep(0., .25, tw) * .13);
 	}
 	c = mix(c, paper, hush * .62 * quiet);
 	// The land fades out before the ground's own edge can show
