@@ -731,7 +731,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	if tagged, err := s.assetService.ProtectedByEarlier(ctx, arrived...); err != nil {
 		log.Warn().Err(err).Str("run_id", runID).Msg("Failed to tell which assets were tagged as sensitive")
 	} else if len(tagged) > 0 {
-		response.Warnings = append(response.Warnings, fmt.Sprintf("Marmot put the tag `sensitive` on %s because of what somebody wrote on the earlier item. Whoever may edit the asset can take the tag off, and it then stays off", countItems(len(tagged))))
+		response.Warnings = append(response.Warnings, fmt.Sprintf("Marmot put the tag `sensitive` on %s because of what somebody wrote on the earlier item. To keep it off, take the tag off on the asset's page", countItems(len(tagged))))
 	}
 
 	keepFrom, keepAssetsFrom := lastCheckpoints, assetCheckpoints

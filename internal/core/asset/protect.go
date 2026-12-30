@@ -98,10 +98,11 @@ func (r *PostgresRepository) writtenOn(ctx context.Context, ids []string) ([]wri
 	})
 }
 
-// marksOf reads why Marmot put protectedTag on the assets, by asset, and what of that and of what is put away of them a person has settled by taking the tag off.
-func (r *PostgresRepository) marksOf(ctx context.Context, ids []string) (why map[string][]reason, settled map[reason]bool, err error) {
-	rows, err := r.db.Query(ctx, `SELECT COALESCE(asset_id, ''), of_id, said FROM removed_marks
-		WHERE asset_id = ANY($1) OR asset_id IS NULL AND (of_id = ANY($1) OR of_id IN (SELECT of_id FROM removed_marks WHERE asset_id = ANY($1)))`, ids)
+// marksOf reads why Marmot put protectedTag on the assets, by asset, and what of that and of what is put away of them a person has settled by taking the tag off an asset with the first of the MRNs. It was settled for another of them only if that is the last one the item it was written on had, as an item may have a former name of another, or be the same in another zone.
+func (r *PostgresRepository) marksOf(ctx context.Context, ids, mrns []string) (why map[string][]reason, settled map[reason]bool, err error) {
+	rows, err := r.db.Query(ctx, `SELECT COALESCE(m.asset_id, ''), m.of_id, m.said FROM removed_marks m
+		WHERE m.asset_id = ANY($1) OR m.asset_id IS NULL AND (m.of_id = ANY($1) OR m.of_id IN (SELECT of_id FROM removed_marks WHERE asset_id = ANY($1)))
+			AND (m.mrn = ($2::text[])[1] OR m.mrn = ANY($2) AND EXISTS (SELECT 1 FROM removed_rows r WHERE r.asset_id = m.of_id AND r.table_name = '`+recordRow+`' AND r.kept->>'mrn' = m.mrn))`, ids, mrns)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -129,7 +130,7 @@ func (r *PostgresRepository) protection(ctx context.Context, mrns, marked []stri
 	if len(ids) == 0 {
 		return nil, nil, nil
 	}
-	tagged, settled, err := r.marksOf(ctx, ids)
+	tagged, settled, err := r.marksOf(ctx, ids, mrns)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -187,6 +188,14 @@ func (r *PostgresRepository) protection(ctx context.Context, mrns, marked []stri
 			}
 		}
 	}
+	// Whoever took the tag off without settling it, such as an agent, leaves what it was put on for.
+	for _, id := range ids {
+		for _, one := range tagged[id] {
+			if away[one] {
+				whole = append(whole, one)
+			}
+		}
+	}
 	open := func(one reason) bool { return settled[one] }
 	for i := range columns {
 		columns[i].why = slices.DeleteFunc(columns[i].why, open)
@@ -220,25 +229,23 @@ func withoutZones(first string, more ...string) []string {
 	return mrns
 }
 
-// noteMarks remembers why protectedTag was put on an asset or, without one, that a person has settled it.
-func (r *PostgresRepository) noteMarks(ctx context.Context, asset *string, why []reason) error {
+// noteMarks remembers why protectedTag was put on an asset or, without one, that a person has settled it for an MRN.
+func (r *PostgresRepository) noteMarks(ctx context.Context, asset, settledFor *string, why []reason) error {
 	of, said := make([]string, len(why)), make([]string, len(why))
 	for i, one := range why {
 		of[i], said[i] = one.of, one.said
 	}
-	if _, err := r.db.Exec(ctx, `INSERT INTO removed_marks (asset_id, of_id, said) SELECT DISTINCT $1::text, w.of_id, w.said FROM unnest($2::text[], $3::text[]) w(of_id, said)
-		WHERE NOT EXISTS (SELECT 1 FROM removed_marks m WHERE m.of_id = w.of_id AND m.said = w.said AND m.asset_id IS NOT DISTINCT FROM $1::text)`, asset, of, said); err != nil {
+	if _, err := r.db.Exec(ctx, `INSERT INTO removed_marks (asset_id, of_id, said, mrn) SELECT DISTINCT $1::text, w.of_id, w.said, $4::text FROM unnest($2::text[], $3::text[]) w(of_id, said)
+		WHERE NOT EXISTS (SELECT 1 FROM removed_marks m WHERE m.of_id = w.of_id AND m.said = w.said AND m.asset_id IS NOT DISTINCT FROM $1::text AND m.mrn IS NOT DISTINCT FROM $4::text)`, asset, of, said, settledFor); err != nil {
 		return fmt.Errorf("noting why the asset is marked: %w", err)
 	}
 	return nil
 }
 
-// Unprotect forgets why Marmot put protectedTag on an asset whose tag comes off. With meant, a person took it off, and what it was put on for protects no other asset with that tag either. Words that aren't put away any more are not settled: whoever took the tag off beside them saw that they protect the asset.
-func (r *PostgresRepository) Unprotect(ctx context.Context, assetID string, meant bool) error {
-	if meant {
-		if err := r.settle(ctx, assetID); err != nil {
-			return fmt.Errorf("settling what marked the asset: %w", err)
-		}
+// Unprotect forgets why Marmot put protectedTag on an asset whose tag a person took off, and what it was put on for doesn't put it on that item again. It does on another, such as one that had the name before or that is in another zone. Words that aren't put away any more are not settled: whoever took the tag off beside them saw that they protect the asset.
+func (r *PostgresRepository) Unprotect(ctx context.Context, assetID string) error {
+	if err := r.settle(ctx, assetID); err != nil {
+		return fmt.Errorf("settling what marked the asset: %w", err)
 	}
 	if _, err := r.db.Exec(ctx, `DELETE FROM removed_marks WHERE asset_id = $1`, assetID); err != nil {
 		return fmt.Errorf("forgetting why the asset was marked: %w", err)
@@ -247,7 +254,7 @@ func (r *PostgresRepository) Unprotect(ctx context.Context, assetID string, mean
 }
 
 func (r *PostgresRepository) settle(ctx context.Context, assetID string) error {
-	tagged, _, err := r.marksOf(ctx, []string{assetID})
+	tagged, _, err := r.marksOf(ctx, []string{assetID}, nil)
 	if err != nil {
 		return err
 	}
@@ -270,22 +277,22 @@ func (r *PostgresRepository) settle(ctx context.Context, assetID string) error {
 			}
 		}
 	}
-	if err := r.noteMarks(ctx, nil, settled); err != nil {
-		return err
-	}
-	names, err := r.strings(ctx, `SELECT mrn FROM assets WHERE id = $1 UNION ALL SELECT alias FROM mrn_aliases WHERE kind = 'asset' AND entity_id = $1`, assetID)
+	names, err := r.strings(ctx, `SELECT mrn FROM assets WHERE id = $1`, assetID)
 	if err != nil || len(names) == 0 {
 		return err
 	}
-	// The tag also waits with others that had the MRN and got it for the same.
-	_, err = r.db.Exec(ctx, foundAway+`,
-		stale AS (SELECT m.asset_id FROM removed_marks m WHERE m.asset_id IN (SELECT asset_id FROM found) GROUP BY m.asset_id
-			HAVING bool_and(EXISTS (SELECT 1 FROM removed_marks s WHERE s.asset_id IS NULL AND s.of_id = m.of_id AND s.said = m.said))
-				OR EXISTS (SELECT 1 FROM removed_marks s WHERE s.asset_id IS NULL AND s.of_id = m.asset_id AND s.said = $2)),
+	if err := r.noteMarks(ctx, nil, &names[0], settled); err != nil {
+		return err
+	}
+	// The tag also waits with others that had the MRN last and got it for the same.
+	_, err = r.db.Exec(ctx, `
+		WITH stale AS (SELECT m.asset_id FROM removed_marks m WHERE m.asset_id IN (SELECT asset_id FROM removed_rows WHERE table_name = '`+recordRow+`' AND kept->>'mrn' = $1) GROUP BY m.asset_id
+			HAVING bool_and(EXISTS (SELECT 1 FROM removed_marks s WHERE s.asset_id IS NULL AND s.mrn = $1 AND s.of_id = m.of_id AND s.said = m.said))
+				OR EXISTS (SELECT 1 FROM removed_marks s WHERE s.asset_id IS NULL AND s.mrn = $1 AND s.of_id = m.asset_id AND s.said = $2)),
 		forgotten AS (DELETE FROM removed_marks WHERE asset_id IN (SELECT asset_id FROM stale))
 		UPDATE removed_rows SET kept = jsonb_set(kept, '{fields,tags}', (kept->'fields'->'tags') - '`+protectedTag+`')
 		WHERE asset_id IN (SELECT asset_id FROM stale) AND table_name = 'asset_contributions' AND kept->>'writer' = '`+uiWriter+`' AND jsonb_typeof(kept->'fields'->'tags') = 'array'`,
-		withoutZones(names[0], names[1:]...), written{table: "asset_contributions"}.reason(protectedTag).said)
+		names[0], written{table: "asset_contributions"}.reason(protectedTag).said)
 	return err
 }
 
@@ -325,7 +332,7 @@ func (r *PostgresRepository) protect(ctx context.Context, a *Asset, marked ...st
 	if len(whole) == 0 {
 		return nil
 	}
-	if err := r.noteMarks(ctx, &a.ID, whole); err != nil {
+	if err := r.noteMarks(ctx, &a.ID, nil, whole); err != nil {
 		return err
 	}
 	// Noted even if a source sends the same tag, as it may stop.

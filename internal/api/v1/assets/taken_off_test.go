@@ -50,11 +50,16 @@ func (e *pageEnv) sends(pipeline string, names ...string) string {
 	return strings.Join(out.Warnings, "\n")
 }
 
+// signedIn is the context of a request made with a sign-in to Marmot itself.
+func signedIn(ctx context.Context, who auth.Principal) context.Context {
+	return context.WithValue(context.WithValue(ctx, common.PrincipalContextKey, who), common.ContextKey("credential"), auth.Credential{Type: auth.CredentialSession})
+}
+
 func (e *pageEnv) takesOff(who auth.Principal, id, tag string) {
 	e.t.Helper()
 	raw, _ := json.Marshal(TagRequest{Tag: tag})
 	r := httptest.NewRequest(http.MethodDelete, "/", bytes.NewReader(raw))
-	r = r.WithContext(context.WithValue(e.t.Context(), common.PrincipalContextKey, who))
+	r = r.WithContext(signedIn(e.t.Context(), who))
 	r.SetPathValue("id", id)
 	rec := httptest.NewRecorder()
 	e.h.removeTag(rec, r)

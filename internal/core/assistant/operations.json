@@ -1266,7 +1266,7 @@
     "path": "/api/v1/assets/tags/{id}",
     "tag": "assets",
     "summary": "Remove tag from asset",
-    "description": "Remove a tag from an existing asset. A person who takes off the tag sensitive that Marmot put on for what was written on an earlier asset takes it off for good; it comes back only for something else that is written.",
+    "description": "Remove a tag from an existing asset. The tag sensitive that Marmot put on for what was written on an earlier asset can come back; to keep it off, a person takes it off on the asset's page.",
     "effect": "remove",
     "group": "Editing assets, docs, glossary and products",
     "use_when": "remove a tag from an asset",

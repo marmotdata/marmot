@@ -678,7 +678,7 @@ func (a *Client) DeleteAssetsTableFactsIDLineContext(ctx context.Context, params
 
 // DeleteAssetsTagsID removes tag from asset.
 //
-// Remove a tag from an existing asset. A person who takes off the tag sensitive that Marmot put on for what was written on an earlier asset takes it off for good; it comes back only for something else that is written..
+// Remove a tag from an existing asset. The tag sensitive that Marmot put on for what was written on an earlier asset can come back; to keep it off, a person takes it off on the asset's page..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -697,7 +697,7 @@ func (a *Client) DeleteAssetsTagsID(params *DeleteAssetsTagsIDParams, authInfo r
 
 // DeleteAssetsTagsIDContext removes tag from asset.
 //
-// Remove a tag from an existing asset. A person who takes off the tag sensitive that Marmot put on for what was written on an earlier asset takes it off for good; it comes back only for something else that is written..
+// Remove a tag from an existing asset. The tag sensitive that Marmot put on for what was written on an earlier asset can come back; to keep it off, a person takes it off on the asset's page..
 //
 // Do not use the deprecated [DeleteAssetsTagsIDParams.Context] with this method: it would be ignored.
 func (a *Client) DeleteAssetsTagsIDContext(ctx context.Context, params *DeleteAssetsTagsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTagsIDOK, error) {

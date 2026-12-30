@@ -1233,8 +1233,8 @@ func (s *service) removeTag(ctx context.Context, assetId, tag string, meant bool
 	}
 
 	updated, err := s.recomputeAfter(ctx, assetId, true, func(repo Repository) (*string, error) {
-		if tag == protectedTag {
-			if err := repo.Unprotect(ctx, assetId, meant); err != nil {
+		if tag == protectedTag && meant {
+			if err := repo.Unprotect(ctx, assetId); err != nil {
 				return nil, err
 			}
 		}

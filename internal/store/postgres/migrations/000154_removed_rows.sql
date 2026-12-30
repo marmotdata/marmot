@@ -14,11 +14,12 @@ CREATE INDEX IF NOT EXISTS idx_removed_rows_old_mrns ON removed_rows USING gin (
 -- What comes back asks whether an entry is also about something else that is still away.
 CREATE INDEX IF NOT EXISTS idx_removed_rows_entry ON removed_rows ((kept->>'entry_id')) WHERE table_name = 'knowledge_links';
 
--- Why Marmot tagged an asset as sensitive: a digest of what people wrote on the earlier asset of_id, which is put away. Without asset_id a person took the tag off, so that this no longer puts it on.
+-- Why Marmot tagged an asset as sensitive: a digest of what people wrote on the earlier asset of_id, which is put away. Without asset_id a person took the tag off the asset with that mrn, so that this no longer puts it on there.
 CREATE TABLE IF NOT EXISTS removed_marks (
     asset_id VARCHAR(255),
     of_id    VARCHAR(255) NOT NULL,
-    said     TEXT         NOT NULL
+    said     TEXT         NOT NULL,
+    mrn      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_removed_marks_asset ON removed_marks (asset_id);
 CREATE INDEX IF NOT EXISTS idx_removed_marks_of ON removed_marks (of_id);

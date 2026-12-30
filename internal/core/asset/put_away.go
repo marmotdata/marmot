@@ -354,6 +354,9 @@ func recordBack(ctx context.Context, tx pgx.Tx, ids []string) error {
 // marksBecome has the reasons Marmot marked an asset for, and those found on it, follow it to another.
 const marksBecome = `UPDATE removed_marks SET asset_id = CASE WHEN asset_id = $1 THEN $2 ELSE asset_id END, of_id = CASE WHEN of_id = $1 THEN $2 ELSE of_id END WHERE $1 IN (asset_id, of_id)`
 
+// noDigests forgets what was written on an asset that others are marked for, but not that they are, as a short word can be guessed from its digest.
+const noDigests = `UPDATE removed_marks SET said = '' WHERE of_id = $1 AND asset_id <> $1`
+
 // becomes has everything put away or kept of one asset belong to another.
 func becomes(ctx context.Context, tx pgx.Tx, from, to string) error {
 	for _, q := range []string{
@@ -521,7 +524,8 @@ func (r *PostgresRepository) ForgetPutAway(ctx context.Context, id string) error
 			return ErrNotPutAway
 		}
 		if _, err := tx.Exec(ctx, `WITH record AS (DELETE FROM removed_assets WHERE asset_id = $1),
-			marks AS (DELETE FROM removed_marks WHERE asset_id = $1 AND NOT EXISTS (SELECT 1 FROM assets WHERE id = $1) OR of_id = $1 AND asset_id IS NULL)
+			marks AS (DELETE FROM removed_marks WHERE asset_id = $1 AND NOT EXISTS (SELECT 1 FROM assets WHERE id = $1) OR of_id = $1 AND asset_id IS NULL),
+			digests AS (`+noDigests+`)
 			DELETE FROM removed_lineage WHERE $1 IN (source_id, target_id)`, id); err != nil {
 			return fmt.Errorf("forgetting what is put away: %w", err)
 		}
