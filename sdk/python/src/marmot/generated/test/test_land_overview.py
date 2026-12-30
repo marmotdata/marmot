@@ -33,27 +33,75 @@ class TestLandOverview(unittest.TestCase):
         model = LandOverview()
         if include_optional:
             return LandOverview(
+                known = 56,
                 more = marmot.generated.models.land_more.LandMore(
                     places = 56,
                     things = 56, ),
+                out = {
+                    'key' : [
+                        [
+                            null
+                            ]
+                        ]
+                    },
                 places = [
                     marmot.generated.models.land_place.LandPlace(
+                        depend = 56,
+                        depend_steps = 56,
+                        depend_used = 56,
+                        fog = 1.337,
+                        height = 1.337,
                         id = '',
+                        inside = 56,
+                        known = 56,
                         name = '',
                         named_by = 'person',
                         places = [
                             marmot.generated.models.land_place.LandPlace(
+                                depend = 56,
+                                depend_steps = 56,
+                                depend_used = 56,
+                                fog = 1.337,
+                                height = 1.337,
                                 id = '',
+                                inside = 56,
+                                known = 56,
                                 name = '',
                                 named_by = 'person',
+                                relief = 1.337,
                                 rule = 'product',
-                                things = 56, )
+                                things = 56,
+                                unclear = [
+                                    marmot.generated.models.land_unclear.LandUnclear(
+                                        reason = 'link',
+                                        things = 56, )
+                                    ], )
                             ],
+                        relief = 1.337,
                         rule = 'product',
-                        things = 56, )
+                        things = 56,
+                        unclear = [
+                            marmot.generated.models.land_unclear.LandUnclear(
+                                reason = 'link',
+                                things = 56, )
+                            ], )
                     ],
+                reach = {
+                    'key' : [
+                        [
+                            null
+                            ]
+                        ]
+                    },
+                reads = marmot.generated.models.land_reads.LandReads(
+                    need = True, ),
                 state = 'ready',
                 things = 56,
+                ties = [
+                    [
+                        null
+                        ]
+                    ],
                 unsorted = 56
             )
         else:

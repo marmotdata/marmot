@@ -23,7 +23,10 @@ func (j judged) Place(ctx context.Context, ids ...string) error {
 	if _, err := j.db.Exec(ctx, `INSERT INTO land_changed (asset_id) SELECT unnest($1::text[]) UNION ALL SELECT id FROM assets WHERE cardinality($1::text[]) = 0`, append([]string{}, ids...)); err != nil {
 		return err
 	}
-	return Refresh(ctx, j.db)
+	if err := Refresh(ctx, j.db); err != nil {
+		return err
+	}
+	return markLand(ctx, j.db, true)
 }
 
 func (j judged) Lies(ctx context.Context) (map[string]lying, error) {

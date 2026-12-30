@@ -18,8 +18,26 @@ import (
 // swagger:model LandThing
 type LandThing struct {
 
+	// Depend is how many things outside it would stop if it did, through at most 8 steps. It is left out when nothing that was read could say.
+	Depend int64 `json:"depend,omitempty"`
+
+	// DependSteps is how many steps away the last of them is, and DependUsed how many of them a person opened or queried in the last 30 days.
+	DependSteps int64 `json:"depend_steps,omitempty"`
+
+	// depend used
+	DependUsed int64 `json:"depend_used,omitempty"`
+
+	// Fog is 1 for a thing that isn't understood and 0 for one that is, and Lacks why. They are told, as what rests on it is, of the things of a place on which most rests, which are listed first.
+	Fog int64 `json:"fog,omitempty"`
+
+	// Height is log10(1 + depend) / 6, the same for every catalog.
+	Height float64 `json:"height,omitempty"`
+
 	// ID
 	ID string `json:"id,omitempty"`
+
+	// lacks
+	Lacks []string `json:"lacks"`
 
 	// mrn
 	Mrn string `json:"mrn,omitempty"`

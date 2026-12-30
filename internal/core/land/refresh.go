@@ -94,7 +94,8 @@ func (p *pass) run(ctx context.Context) (more bool, err error) {
 	if drained > 0 && p.land.state == growing && p.land.things < settled {
 		return false, p.anew(ctx)
 	}
-	if err := p.rename(ctx); err != nil {
+	renamed, err := p.rename(ctx)
+	if err != nil {
 		return false, err
 	}
 	if drained > 0 {
@@ -106,6 +107,9 @@ func (p *pass) run(ctx context.Context) (more bool, err error) {
 		return false, err
 	}
 	if err := p.arrive(ctx); err != nil {
+		return false, err
+	}
+	if err := p.revise(ctx, drained > 0 || renamed); err != nil {
 		return false, err
 	}
 	return drained == atOnce || p.land.state == growing && p.land.things >= 2*p.land.splitWith, nil
@@ -190,26 +194,37 @@ func (p *pass) readKids(ctx context.Context, of []*place) error {
 	return nil
 }
 
-// rename gives the places of data products the names those have now.
-func (p *pass) rename(ctx context.Context) error {
+// revise says that answers about the land differ from before.
+func (p *pass) revise(ctx context.Context, differ bool) error {
+	if !differ {
+		return nil
+	}
+	if _, err := p.tx.Exec(ctx, `UPDATE land_places SET revision = revision + 1 WHERE parent_id IS NULL`); err != nil {
+		return fmt.Errorf("saving that the land changed: %w", err)
+	}
+	return nil
+}
+
+// rename gives the places of data products the names those have now, and says whether any had another.
+func (p *pass) rename(ctx context.Context) (renamed bool, err error) {
 	rows, err := p.tx.Query(ctx, `SELECT d.id::text, d.name FROM land_places l JOIN data_products d ON d.id::text = l.key WHERE l.rung = '`+rungProduct+`' AND l.state = '`+live+`'`)
 	if err != nil {
-		return fmt.Errorf("reading the names of data products: %w", err)
+		return false, fmt.Errorf("reading the names of data products: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id, name string
 		if err := rows.Scan(&id, &name); err != nil {
-			return fmt.Errorf("reading the name of a data product: %w", err)
+			return false, fmt.Errorf("reading the name of a data product: %w", err)
 		}
 		name = shownName(name)
 		if k := p.land.liveKid(rungProduct, id); k != nil {
 			if k.name != name {
-				k.name, k.touched = name, true
+				k.name, k.touched, renamed = name, true, true
 			}
 		}
 	}
-	return rows.Err()
+	return renamed, rows.Err()
 }
 
 // arrive notes the sources that came, and lays the land out again where that is due. In its first day it is whenever it has doubled, so that it doesn't show for good in which order the first sources came. Later it is when a source came and a container holds more than half of everything: one that only grew stays closed.
@@ -276,7 +291,7 @@ func (p *pass) anew(ctx context.Context) error {
 	if _, err := p.tx.Exec(ctx, `UPDATE land_places SET opened = $1, worded = $2, sources = $3, laid_at = now() WHERE parent_id IS NULL`, slices.Sorted(maps.Keys(p.land.opened)), slices.Sorted(maps.Keys(p.land.worded)), slices.Sorted(maps.Keys(sources))); err != nil {
 		return fmt.Errorf("saving how the land is laid out: %w", err)
 	}
-	return nil
+	return p.revise(ctx, true)
 }
 
 // end has a place and all in it fall apart.

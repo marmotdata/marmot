@@ -44,13 +44,34 @@ func (h *Handler) Routes() []common.Route {
 	}
 }
 
+// unchanged answers somebody who has the land as it is already. The tag is of the land as a whole and only for those who see everything, since what others see is worked out for each answer.
+func (h *Handler) unchanged(w http.ResponseWriter, r *http.Request, principal auth.Principal) bool {
+	w.Header().Set("Cache-Control", "no-store")
+	revision, err := h.store.Revision(r.Context(), principal)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to read the revision of the land")
+	}
+	if err != nil || revision == "" {
+		return false
+	}
+	tag := `"` + revision + `"`
+	w.Header().Set("ETag", tag)
+	if r.Header.Get("If-None-Match") != tag {
+		return false
+	}
+	w.WriteHeader(http.StatusNotModified)
+	return true
+}
+
 // @Summary List the places of the catalog
 // @Description Returns the places that the assets of the catalog lie in, largest first: data products, containers such as schemas and namespaces, and words that names begin with. Assets that sources list are counted, and the caller is told only of those they may view. Up to 18 places are listed, each with up to 18 of its own, and the rest are counted.
 // @Tags land
 // @Produce json
 // @Security ApiKeyAuth
 // @Security BearerAuth
+// @Param If-None-Match header string false "The ETag of an earlier answer"
 // @Success 200 {object} land.Overview
+// @Success 304 "The land is as it was"
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
@@ -58,13 +79,15 @@ func (h *Handler) Routes() []common.Route {
 // @Router /api/v1/land [get]
 func (h *Handler) overview(w http.ResponseWriter, r *http.Request) {
 	principal, _ := common.PrincipalFromContext(r.Context())
+	if h.unchanged(w, r, principal) {
+		return
+	}
 	o, err := h.store.Overview(r.Context(), principal)
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to read the land")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to read the places of the catalog")
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	common.RespondJSON(w, http.StatusOK, o)
 }
 
@@ -112,7 +135,9 @@ func (h *Handler) where(w http.ResponseWriter, r *http.Request) {
 // @Param limit query int false "Number of assets, at most 200" default(50)
 // @Security ApiKeyAuth
 // @Security BearerAuth
+// @Param If-None-Match header string false "The ETag of an earlier answer"
 // @Success 200 {object} land.Inside
+// @Success 304 "The land is as it was"
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} common.ErrorResponse
 // @Failure 404 {object} common.ErrorResponse
@@ -125,9 +150,13 @@ func (h *Handler) place(w http.ResponseWriter, r *http.Request) {
 		limit = asked
 	}
 	principal, _ := common.PrincipalFromContext(r.Context())
+	if h.unchanged(w, r, principal) {
+		return
+	}
 	in, err := h.store.Place(r.Context(), principal, r.PathValue("id"), r.URL.Query().Get("after"), limit)
-	w.Header().Set("Cache-Control", "no-store")
 	if errors.Is(err, land.ErrNotFound) {
+		// Nobody is told by a header that there is more than one kind of not found
+		w.Header().Del("ETag")
 		common.RespondError(w, http.StatusNotFound, "Place not found")
 		return
 	}

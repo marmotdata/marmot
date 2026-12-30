@@ -61,6 +61,12 @@ GetLandParams contains all the parameters to send to the API endpoint
 	Typically these are written to a http.Request.
 */
 type GetLandParams struct {
+
+	// IfNoneMatch.
+	//
+	// The ETag of an earlier answer
+	IfNoneMatch *string
+
 	HTTPClient *http.Client
 
 	inner innerParams
@@ -118,12 +124,31 @@ func (o *GetLandParams) SetHTTPClient(client *http.Client) {
 	o.HTTPClient = client
 }
 
+// WithIfNoneMatch adds the ifNoneMatch to the get land params.
+func (o *GetLandParams) WithIfNoneMatch(ifNoneMatch *string) *GetLandParams {
+	o.SetIfNoneMatch(ifNoneMatch)
+	return o
+}
+
+// SetIfNoneMatch adds the ifNoneMatch to the get land params.
+func (o *GetLandParams) SetIfNoneMatch(ifNoneMatch *string) {
+	o.IfNoneMatch = ifNoneMatch
+}
+
 // WriteToRequest writes these params to a [runtime.ClientRequest].
 func (o *GetLandParams) WriteToRequest(r runtime.ClientRequest, reg strfmt.Registry) error {
 	if err := r.SetTimeout(o.inner.timeout); err != nil {
 		return err
 	}
 	var res []error
+
+	if o.IfNoneMatch != nil {
+
+		// header param If-None-Match
+		if err := r.SetHeaderParam("If-None-Match", *o.IfNoneMatch); err != nil {
+			return err
+		}
+	}
 
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)

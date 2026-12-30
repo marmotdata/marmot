@@ -20,11 +20,23 @@ import (
 // swagger:model LandOverview
 type LandOverview struct {
 
+	// Known is how many of the things are understood. Like every number that isn't known, it is left out until it is.
+	Known int64 `json:"known,omitempty"`
+
 	// more
 	More *LandMore `json:"more,omitempty"`
 
+	// Out is Reach for the places outside this one.
+	Out map[string][][]any `json:"out,omitempty"`
+
 	// places
 	Places []*LandPlace `json:"places"`
+
+	// Reach says for each place where the things lie that rest on it: the id of a place, or of one and a place in it with a slash between, and how many.
+	Reach map[string][][]any `json:"reach,omitempty"`
+
+	// reads
+	Reads *LandReads `json:"reads,omitempty"`
 
 	// state
 	// Enum: ["ready","pending","too_many"]
@@ -32,6 +44,9 @@ type LandOverview struct {
 
 	// Things is how many things there are, in places or not.
 	Things int64 `json:"things,omitempty"`
+
+	// Ties are the places, or the things of a place without places, that are linked: the ids of both, how near they belong from 0 to 1, the number of links in steps from 1 to 4 for 1, 10, 100 and 1,000, and "install" when all of them only say what is installed by, from or after what.
+	Ties [][]any `json:"ties"`
 
 	// Unsorted is how many things are in no place.
 	Unsorted int64 `json:"unsorted,omitempty"`
@@ -46,6 +61,10 @@ func (m *LandOverview) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validatePlaces(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateReads(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -112,6 +131,29 @@ func (m *LandOverview) validatePlaces(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *LandOverview) validateReads(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Reads) { // not required
+		return nil
+	}
+
+	if m.Reads != nil {
+		if err := m.Reads.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("reads")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("reads")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 var landOverviewTypeStatePropEnum []any
 
 func init() {
@@ -166,6 +208,10 @@ func (m *LandOverview) ContextValidate(ctx context.Context, formats strfmt.Regis
 	}
 
 	if err := m.contextValidatePlaces(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateReads(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -224,6 +270,31 @@ func (m *LandOverview) contextValidatePlaces(ctx context.Context, formats strfmt
 			}
 		}
 
+	}
+
+	return nil
+}
+
+func (m *LandOverview) contextValidateReads(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Reads != nil {
+
+		if typeutils.IsZero(m.Reads) { // not required
+			return nil
+		}
+
+		if err := m.Reads.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("reads")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("reads")
+			}
+
+			return err
+		}
 	}
 
 	return nil

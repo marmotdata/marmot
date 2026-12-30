@@ -22,6 +22,7 @@ from typing_extensions import Self
 
 from marmot.generated.models.land_more import LandMore
 from marmot.generated.models.land_place import LandPlace
+from marmot.generated.models.land_reads import LandReads
 
 
 class LandOverview(BaseModel):
@@ -29,16 +30,43 @@ class LandOverview(BaseModel):
     LandOverview
     """
 
+    known: StrictInt | None = Field(
+        default=None,
+        description="Known is how many of the things are understood. Like every number that isn't known, it is left out until it is.",
+    )
     more: LandMore | None = None
+    out: dict[str, list[list[Any]]] | None = Field(
+        default=None, description="Out is Reach for the places outside this one."
+    )
     places: list[LandPlace] | None = None
+    reach: dict[str, list[list[Any]]] | None = Field(
+        default=None,
+        description="Reach says for each place where the things lie that rest on it: the id of a place, or of one and a place in it with a slash between, and how many.",
+    )
+    reads: LandReads | None = None
     state: StrictStr | None = None
     things: StrictInt | None = Field(
         default=None, description="Things is how many things there are, in places or not."
     )
+    ties: list[list[Any]] | None = Field(
+        default=None,
+        description='Ties are the places, or the things of a place without places, that are linked: the ids of both, how near they belong from 0 to 1, the number of links in steps from 1 to 4 for 1, 10, 100 and 1,000, and "install" when all of them only say what is installed by, from or after what.',
+    )
     unsorted: StrictInt | None = Field(
         default=None, description="Unsorted is how many things are in no place."
     )
-    __properties: ClassVar[list[str]] = ["more", "places", "state", "things", "unsorted"]
+    __properties: ClassVar[list[str]] = [
+        "known",
+        "more",
+        "out",
+        "places",
+        "reach",
+        "reads",
+        "state",
+        "things",
+        "ties",
+        "unsorted",
+    ]
 
     @field_validator("state")
     def state_validate_enum(cls, value):
@@ -96,6 +124,9 @@ class LandOverview(BaseModel):
             for _item_places in self.places:
                 _items.append(_item_places.to_dict() if _item_places is not None else None)
             _dict["places"] = _items
+        # override the default output from pydantic by calling `to_dict()` of reads
+        if self.reads:
+            _dict["reads"] = self.reads.to_dict()
         return _dict
 
     @classmethod
@@ -109,12 +140,19 @@ class LandOverview(BaseModel):
 
         return cls.model_validate(
             {
+                "known": obj.get("known"),
                 "more": LandMore.from_dict(obj["more"]) if obj.get("more") is not None else None,
+                "out": obj.get("out"),
                 "places": [LandPlace.from_dict(_item) for _item in obj["places"]]
                 if obj.get("places") is not None
                 else None,
+                "reach": obj.get("reach"),
+                "reads": LandReads.from_dict(obj["reads"])
+                if obj.get("reads") is not None
+                else None,
                 "state": obj.get("state"),
                 "things": obj.get("things"),
+                "ties": obj.get("ties"),
                 "unsorted": obj.get("unsorted"),
             }
         )

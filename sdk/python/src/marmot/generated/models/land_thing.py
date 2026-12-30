@@ -16,7 +16,15 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    field_validator,
+)
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -26,7 +34,24 @@ class LandThing(BaseModel):
     LandThing
     """
 
+    depend: StrictInt | None = Field(
+        default=None,
+        description="Depend is how many things outside it would stop if it did, through at most 8 steps. It is left out when nothing that was read could say.",
+    )
+    depend_steps: StrictInt | None = Field(
+        default=None,
+        description="DependSteps is how many steps away the last of them is, and DependUsed how many of them a person opened or queried in the last 30 days.",
+    )
+    depend_used: StrictInt | None = None
+    fog: StrictInt | None = Field(
+        default=None,
+        description="Fog is 1 for a thing that isn't understood and 0 for one that is, and Lacks why. They are told, as what rests on it is, of the things of a place on which most rests, which are listed first.",
+    )
+    height: StrictFloat | StrictInt | None = Field(
+        default=None, description="Height is log10(1 + depend) / 6, the same for every catalog."
+    )
     id: StrictStr | None = None
+    lacks: list[StrictStr] | None = None
     mrn: StrictStr | None = None
     name: StrictStr | None = None
     rule: StrictStr | None = Field(
@@ -37,7 +62,20 @@ class LandThing(BaseModel):
         default=None, description="Through is the id of what it names, when that is why."
     )
     type: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["id", "mrn", "name", "rule", "through", "type"]
+    __properties: ClassVar[list[str]] = [
+        "depend",
+        "depend_steps",
+        "depend_used",
+        "fog",
+        "height",
+        "id",
+        "lacks",
+        "mrn",
+        "name",
+        "rule",
+        "through",
+        "type",
+    ]
 
     @field_validator("rule")
     def rule_validate_enum(cls, value):
@@ -100,7 +138,13 @@ class LandThing(BaseModel):
 
         return cls.model_validate(
             {
+                "depend": obj.get("depend"),
+                "depend_steps": obj.get("depend_steps"),
+                "depend_used": obj.get("depend_used"),
+                "fog": obj.get("fog"),
+                "height": obj.get("height"),
                 "id": obj.get("id"),
+                "lacks": obj.get("lacks"),
                 "mrn": obj.get("mrn"),
                 "name": obj.get("name"),
                 "rule": obj.get("rule"),

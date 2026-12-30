@@ -28,6 +28,12 @@ func (o *GetLandReader) ReadResponse(response runtime.ClientResponse, consumer r
 			return nil, err
 		}
 		return result, nil
+	case 304:
+		result := NewGetLandNotModified()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 401:
 		result := NewGetLandUnauthorized()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -115,6 +121,60 @@ func (o *GetLandOK) readResponse(response runtime.ClientResponse, consumer runti
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
 		return err
 	}
+
+	return nil
+}
+
+// NewGetLandNotModified creates a GetLandNotModified with default headers values
+func NewGetLandNotModified() *GetLandNotModified {
+	return &GetLandNotModified{}
+}
+
+// GetLandNotModified describes a response with status code 304, with default header values.
+//
+// The land is as it was
+type GetLandNotModified struct {
+}
+
+// IsSuccess returns true when this get land not modified response has a 2xx status code
+func (o *GetLandNotModified) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this get land not modified response has a 3xx status code
+func (o *GetLandNotModified) IsRedirect() bool {
+	return true
+}
+
+// IsClientError returns true when this get land not modified response has a 4xx status code
+func (o *GetLandNotModified) IsClientError() bool {
+	return false
+}
+
+// IsServerError returns true when this get land not modified response has a 5xx status code
+func (o *GetLandNotModified) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this get land not modified response a status code equal to that given
+func (o *GetLandNotModified) IsCode(code int) bool {
+	return code == 304
+}
+
+// Code gets the status code for the get land not modified response
+func (o *GetLandNotModified) Code() int {
+	return 304
+}
+
+func (o *GetLandNotModified) Error() string {
+	return fmt.Sprintf("[GET /api/v1/land][%d] getLandNotModified", 304)
+}
+
+func (o *GetLandNotModified) String() string {
+	return fmt.Sprintf("[GET /api/v1/land][%d] getLandNotModified", 304)
+}
+
+func (o *GetLandNotModified) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	return nil
 }

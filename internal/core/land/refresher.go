@@ -28,7 +28,12 @@ type Refresher struct {
 }
 
 func NewRefresher(db *pgxpool.Pool) *Refresher {
-	return &Refresher{refresh: func(ctx context.Context) error { return Refresh(ctx, db) }, every: every, wake: make(chan struct{}, 1)}
+	return &Refresher{refresh: func(ctx context.Context) error {
+		if err := Refresh(ctx, db); err != nil {
+			return err
+		}
+		return Mark(ctx, db)
+	}, every: every, wake: make(chan struct{}, 1)}
 }
 
 // IngestionFinished has what a run changed placed. It returns at once.

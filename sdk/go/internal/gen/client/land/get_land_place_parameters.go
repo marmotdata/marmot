@@ -63,6 +63,11 @@ GetLandPlaceParams contains all the parameters to send to the API endpoint
 */
 type GetLandPlaceParams struct {
 
+	// IfNoneMatch.
+	//
+	// The ETag of an earlier answer
+	IfNoneMatch *string
+
 	// After.
 	//
 	// List the assets after the one with this ID, the next of the page before
@@ -148,6 +153,17 @@ func (o *GetLandPlaceParams) SetHTTPClient(client *http.Client) {
 	o.HTTPClient = client
 }
 
+// WithIfNoneMatch adds the ifNoneMatch to the get land place params.
+func (o *GetLandPlaceParams) WithIfNoneMatch(ifNoneMatch *string) *GetLandPlaceParams {
+	o.SetIfNoneMatch(ifNoneMatch)
+	return o
+}
+
+// SetIfNoneMatch adds the ifNoneMatch to the get land place params.
+func (o *GetLandPlaceParams) SetIfNoneMatch(ifNoneMatch *string) {
+	o.IfNoneMatch = ifNoneMatch
+}
+
 // WithAfter adds the after to the get land place params.
 func (o *GetLandPlaceParams) WithAfter(after *string) *GetLandPlaceParams {
 	o.SetAfter(after)
@@ -187,6 +203,14 @@ func (o *GetLandPlaceParams) WriteToRequest(r runtime.ClientRequest, reg strfmt.
 		return err
 	}
 	var res []error
+
+	if o.IfNoneMatch != nil {
+
+		// header param If-None-Match
+		if err := r.SetHeaderParam("If-None-Match", *o.IfNoneMatch); err != nil {
+			return err
+		}
+	}
 
 	if o.After != nil {
 

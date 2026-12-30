@@ -346,7 +346,9 @@ __all__ = [
     "LandOverview",
     "LandPlace",
     "LandPlaceDetails",
+    "LandReads",
     "LandThing",
+    "LandUnclear",
     "LandWhere",
     "LandWhereabouts",
     "LessSafeSetting",
@@ -1076,7 +1078,9 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.land_overview import LandOverview
     from marmot.generated.models.land_place import LandPlace
     from marmot.generated.models.land_place_details import LandPlaceDetails
+    from marmot.generated.models.land_reads import LandReads
     from marmot.generated.models.land_thing import LandThing
+    from marmot.generated.models.land_unclear import LandUnclear
     from marmot.generated.models.land_where import LandWhere
     from marmot.generated.models.land_whereabouts import LandWhereabouts
     from marmot.generated.models.less_safe_setting import LessSafeSetting
@@ -1799,7 +1803,9 @@ else:
         "LandOverview": ".land_overview",
         "LandPlace": ".land_place",
         "LandPlaceDetails": ".land_place_details",
+        "LandReads": ".land_reads",
         "LandThing": ".land_thing",
+        "LandUnclear": ".land_unclear",
         "LandWhere": ".land_where",
         "LandWhereabouts": ".land_whereabouts",
         "LessSafeSetting": ".less_safe_setting",

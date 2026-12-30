@@ -16,13 +16,23 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    field_validator,
+)
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.land_more import LandMore
 from marmot.generated.models.land_place import LandPlace
+from marmot.generated.models.land_reads import LandReads
 from marmot.generated.models.land_thing import LandThing
+from marmot.generated.models.land_unclear import LandUnclear
 
 
 class LandPlaceDetails(BaseModel):
@@ -30,7 +40,28 @@ class LandPlaceDetails(BaseModel):
     LandPlaceDetails
     """
 
+    depend: StrictInt | None = Field(
+        default=None,
+        description="Depend is how many things outside it would stop if it did, through at most 8 steps. It is left out when nothing that was read could say.",
+    )
+    depend_steps: StrictInt | None = Field(
+        default=None,
+        description="DependSteps is how many steps away the last of them is, and DependUsed how many of them a person opened or queried in the last 30 days.",
+    )
+    depend_used: StrictInt | None = None
+    fog: StrictFloat | StrictInt | None = None
+    height: StrictFloat | StrictInt | None = Field(
+        default=None, description="Height is log10(1 + depend) / 6, the same for every catalog."
+    )
     id: StrictStr | None = None
+    inside: StrictInt | None = Field(
+        default=None,
+        description="Inside is how many things of the place around it would stop if it did, where Depend leaves those out, and Relief how high that lets it stand: always under the lowest height.",
+    )
+    known: StrictInt | None = Field(
+        default=None,
+        description="Known is how many of its things are understood, Fog the share that isn't, and Unclear why not. One thing may lack several.",
+    )
     members: list[LandThing] | None = None
     more: LandMore | None = None
     name: StrictStr | None = None
@@ -42,26 +73,53 @@ class LandPlaceDetails(BaseModel):
         default=None,
         description='Next is the "after" that lists the things that follow, when there are more.',
     )
+    out: dict[str, list[list[Any]]] | None = Field(
+        default=None, description="Out is Reach for the places outside this one."
+    )
     places: list[LandPlace] | None = None
+    reach: dict[str, list[list[Any]]] | None = Field(
+        default=None,
+        description="Reach says for each place where the things lie that rest on it: the id of a place, or of one and a place in it with a slash between, and how many.",
+    )
+    reads: LandReads | None = None
+    relief: StrictFloat | StrictInt | None = None
     rule: StrictStr | None = Field(
         default=None,
         description="Rule is what makes it a place: a data product, a container or a word that names begin with.",
     )
     things: StrictInt | None = None
+    ties: list[list[Any]] | None = Field(
+        default=None,
+        description='Ties are the places, or the things of a place without places, that are linked: the ids of both, how near they belong from 0 to 1, the number of links in steps from 1 to 4 for 1, 10, 100 and 1,000, and "install" when all of them only say what is installed by, from or after what.',
+    )
+    unclear: list[LandUnclear] | None = None
     unsorted: StrictInt | None = Field(
         default=None,
         description="Unsorted is how many of its things are in none of its places, when it has places.",
     )
     __properties: ClassVar[list[str]] = [
+        "depend",
+        "depend_steps",
+        "depend_used",
+        "fog",
+        "height",
         "id",
+        "inside",
+        "known",
         "members",
         "more",
         "name",
         "named_by",
         "next",
+        "out",
         "places",
+        "reach",
+        "reads",
+        "relief",
         "rule",
         "things",
+        "ties",
+        "unclear",
         "unsorted",
     ]
 
@@ -137,6 +195,15 @@ class LandPlaceDetails(BaseModel):
             for _item_places in self.places:
                 _items.append(_item_places.to_dict() if _item_places is not None else None)
             _dict["places"] = _items
+        # override the default output from pydantic by calling `to_dict()` of reads
+        if self.reads:
+            _dict["reads"] = self.reads.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of each item in unclear (list)
+        _items = []
+        if self.unclear:
+            for _item_unclear in self.unclear:
+                _items.append(_item_unclear.to_dict() if _item_unclear is not None else None)
+            _dict["unclear"] = _items
         return _dict
 
     @classmethod
@@ -150,7 +217,14 @@ class LandPlaceDetails(BaseModel):
 
         return cls.model_validate(
             {
+                "depend": obj.get("depend"),
+                "depend_steps": obj.get("depend_steps"),
+                "depend_used": obj.get("depend_used"),
+                "fog": obj.get("fog"),
+                "height": obj.get("height"),
                 "id": obj.get("id"),
+                "inside": obj.get("inside"),
+                "known": obj.get("known"),
                 "members": [LandThing.from_dict(_item) for _item in obj["members"]]
                 if obj.get("members") is not None
                 else None,
@@ -158,11 +232,21 @@ class LandPlaceDetails(BaseModel):
                 "name": obj.get("name"),
                 "named_by": obj.get("named_by"),
                 "next": obj.get("next"),
+                "out": obj.get("out"),
                 "places": [LandPlace.from_dict(_item) for _item in obj["places"]]
                 if obj.get("places") is not None
                 else None,
+                "reach": obj.get("reach"),
+                "reads": LandReads.from_dict(obj["reads"])
+                if obj.get("reads") is not None
+                else None,
+                "relief": obj.get("relief"),
                 "rule": obj.get("rule"),
                 "things": obj.get("things"),
+                "ties": obj.get("ties"),
+                "unclear": [LandUnclear.from_dict(_item) for _item in obj["unclear"]]
+                if obj.get("unclear") is not None
+                else None,
                 "unsorted": obj.get("unsorted"),
             }
         )

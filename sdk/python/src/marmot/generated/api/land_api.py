@@ -37,6 +37,9 @@ class LandApi:
     @validate_call
     async def get_land(
         self,
+        if_none_match: Annotated[
+            StrictStr | None, Field(description="The ETag of an earlier answer")
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -49,6 +52,8 @@ class LandApi:
 
         Returns the places that the assets of the catalog lie in, largest first: data products, containers such as schemas and namespaces, and words that names begin with. Assets that sources list are counted, and the caller is told only of those they may view. Up to 18 places are listed, each with up to 18 of its own, and the rest are counted.
 
+        :param if_none_match: The ETag of an earlier answer
+        :type if_none_match: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -72,6 +77,7 @@ class LandApi:
         """
 
         _param = self._get_land_serialize(
+            if_none_match=if_none_match,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -80,6 +86,7 @@ class LandApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "LandOverview",
+            "304": None,
             "401": "ErrorResponse",
             "403": "ErrorResponse",
             "500": "ErrorResponse",
@@ -94,6 +101,9 @@ class LandApi:
     @validate_call
     async def get_land_with_http_info(
         self,
+        if_none_match: Annotated[
+            StrictStr | None, Field(description="The ETag of an earlier answer")
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -106,6 +116,8 @@ class LandApi:
 
         Returns the places that the assets of the catalog lie in, largest first: data products, containers such as schemas and namespaces, and words that names begin with. Assets that sources list are counted, and the caller is told only of those they may view. Up to 18 places are listed, each with up to 18 of its own, and the rest are counted.
 
+        :param if_none_match: The ETag of an earlier answer
+        :type if_none_match: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -129,6 +141,7 @@ class LandApi:
         """
 
         _param = self._get_land_serialize(
+            if_none_match=if_none_match,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -137,6 +150,7 @@ class LandApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "LandOverview",
+            "304": None,
             "401": "ErrorResponse",
             "403": "ErrorResponse",
             "500": "ErrorResponse",
@@ -151,6 +165,9 @@ class LandApi:
     @validate_call
     async def get_land_without_preload_content(
         self,
+        if_none_match: Annotated[
+            StrictStr | None, Field(description="The ETag of an earlier answer")
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -163,6 +180,8 @@ class LandApi:
 
         Returns the places that the assets of the catalog lie in, largest first: data products, containers such as schemas and namespaces, and words that names begin with. Assets that sources list are counted, and the caller is told only of those they may view. Up to 18 places are listed, each with up to 18 of its own, and the rest are counted.
 
+        :param if_none_match: The ETag of an earlier answer
+        :type if_none_match: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -186,6 +205,7 @@ class LandApi:
         """
 
         _param = self._get_land_serialize(
+            if_none_match=if_none_match,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -194,6 +214,7 @@ class LandApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "LandOverview",
+            "304": None,
             "401": "ErrorResponse",
             "403": "ErrorResponse",
             "500": "ErrorResponse",
@@ -204,6 +225,9 @@ class LandApi:
     @validate_call
     def get_land_sync(
         self,
+        if_none_match: Annotated[
+            StrictStr | None, Field(description="The ETag of an earlier answer")
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -219,6 +243,7 @@ class LandApi:
         """
         return run_sync(
             self.get_land(
+                if_none_match=if_none_match,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -230,6 +255,9 @@ class LandApi:
     @validate_call
     def get_land_sync_with_http_info(
         self,
+        if_none_match: Annotated[
+            StrictStr | None, Field(description="The ETag of an earlier answer")
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -245,6 +273,7 @@ class LandApi:
         """
         return run_sync(
             self.get_land_with_http_info(
+                if_none_match=if_none_match,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -256,6 +285,9 @@ class LandApi:
     @validate_call
     def get_land_sync_without_preload_content(
         self,
+        if_none_match: Annotated[
+            StrictStr | None, Field(description="The ETag of an earlier answer")
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -271,6 +303,7 @@ class LandApi:
         """
         return run_sync(
             self.get_land_without_preload_content(
+                if_none_match=if_none_match,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -281,6 +314,7 @@ class LandApi:
 
     def _get_land_serialize(
         self,
+        if_none_match,
         _request_auth,
         _content_type,
         _headers,
@@ -301,6 +335,8 @@ class LandApi:
         # process the path parameters
         # process the query parameters
         # process the header parameters
+        if if_none_match is not None:
+            self.api_client._set_header(_header_params, "If-None-Match", if_none_match)
         # process the form parameters
         # process the body parameter
 
@@ -339,6 +375,9 @@ class LandApi:
         limit: Annotated[
             StrictInt | None, Field(description="Number of assets, at most 200")
         ] = None,
+        if_none_match: Annotated[
+            StrictStr | None, Field(description="The ETag of an earlier answer")
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -357,6 +396,8 @@ class LandApi:
         :type after: str
         :param limit: Number of assets, at most 200
         :type limit: int
+        :param if_none_match: The ETag of an earlier answer
+        :type if_none_match: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -383,6 +424,7 @@ class LandApi:
             id=id,
             after=after,
             limit=limit,
+            if_none_match=if_none_match,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -391,6 +433,7 @@ class LandApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "LandPlaceDetails",
+            "304": None,
             "401": "ErrorResponse",
             "403": "ErrorResponse",
             "404": "ErrorResponse",
@@ -416,6 +459,9 @@ class LandApi:
         limit: Annotated[
             StrictInt | None, Field(description="Number of assets, at most 200")
         ] = None,
+        if_none_match: Annotated[
+            StrictStr | None, Field(description="The ETag of an earlier answer")
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -434,6 +480,8 @@ class LandApi:
         :type after: str
         :param limit: Number of assets, at most 200
         :type limit: int
+        :param if_none_match: The ETag of an earlier answer
+        :type if_none_match: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -460,6 +508,7 @@ class LandApi:
             id=id,
             after=after,
             limit=limit,
+            if_none_match=if_none_match,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -468,6 +517,7 @@ class LandApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "LandPlaceDetails",
+            "304": None,
             "401": "ErrorResponse",
             "403": "ErrorResponse",
             "404": "ErrorResponse",
@@ -493,6 +543,9 @@ class LandApi:
         limit: Annotated[
             StrictInt | None, Field(description="Number of assets, at most 200")
         ] = None,
+        if_none_match: Annotated[
+            StrictStr | None, Field(description="The ETag of an earlier answer")
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -511,6 +564,8 @@ class LandApi:
         :type after: str
         :param limit: Number of assets, at most 200
         :type limit: int
+        :param if_none_match: The ETag of an earlier answer
+        :type if_none_match: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -537,6 +592,7 @@ class LandApi:
             id=id,
             after=after,
             limit=limit,
+            if_none_match=if_none_match,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -545,6 +601,7 @@ class LandApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "LandPlaceDetails",
+            "304": None,
             "401": "ErrorResponse",
             "403": "ErrorResponse",
             "404": "ErrorResponse",
@@ -566,6 +623,9 @@ class LandApi:
         limit: Annotated[
             StrictInt | None, Field(description="Number of assets, at most 200")
         ] = None,
+        if_none_match: Annotated[
+            StrictStr | None, Field(description="The ETag of an earlier answer")
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -584,6 +644,7 @@ class LandApi:
                 id=id,
                 after=after,
                 limit=limit,
+                if_none_match=if_none_match,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -605,6 +666,9 @@ class LandApi:
         limit: Annotated[
             StrictInt | None, Field(description="Number of assets, at most 200")
         ] = None,
+        if_none_match: Annotated[
+            StrictStr | None, Field(description="The ETag of an earlier answer")
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -623,6 +687,7 @@ class LandApi:
                 id=id,
                 after=after,
                 limit=limit,
+                if_none_match=if_none_match,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -644,6 +709,9 @@ class LandApi:
         limit: Annotated[
             StrictInt | None, Field(description="Number of assets, at most 200")
         ] = None,
+        if_none_match: Annotated[
+            StrictStr | None, Field(description="The ETag of an earlier answer")
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -662,6 +730,7 @@ class LandApi:
                 id=id,
                 after=after,
                 limit=limit,
+                if_none_match=if_none_match,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -675,6 +744,7 @@ class LandApi:
         id,
         after,
         limit,
+        if_none_match,
         _request_auth,
         _content_type,
         _headers,
@@ -703,6 +773,8 @@ class LandApi:
             _query_params.append(("limit", limit))
 
         # process the header parameters
+        if if_none_match is not None:
+            self.api_client._set_header(_header_params, "If-None-Match", if_none_match)
         # process the form parameters
         # process the body parameter
 

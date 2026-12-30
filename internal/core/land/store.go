@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -49,7 +51,45 @@ type Overview struct {
 	More   More    `json:"more"`
 	// Unsorted is how many things are in no place.
 	Unsorted int `json:"unsorted"`
+	// Known is how many of the things are understood. Like every number that isn't known, it is left out until it is.
+	Known *int `json:"known,omitempty"`
+	Level
 } // @name LandOverview
+
+// Level is what is known of the land, or of one place, beside its places.
+type Level struct {
+	Reads Reads `json:"reads"`
+	// Ties are the places, or the things of a place without places, that are linked: the ids of both, how near they belong from 0 to 1, the number of links in steps from 1 to 4 for 1, 10, 100 and 1,000, and "install" when all of them only say what is installed by, from or after what.
+	Ties [][]any `json:"ties,omitempty"`
+	// Reach says for each place where the things lie that rest on it: the id of a place, or of one and a place in it with a slash between, and how many.
+	Reach map[string][][]any `json:"reach,omitempty"`
+	// Out is Reach for the places outside this one.
+	Out map[string][][]any `json:"out,omitempty"`
+}
+
+// Reads says what the sources tell of at all.
+type Reads struct {
+	// Need is set when any link that was read says that a thing stops with another. Without it nothing is known of what rests on what.
+	Need bool `json:"need"`
+} // @name LandReads
+
+// Resting is what rests on a place or a thing.
+type Resting struct {
+	// Depend is how many things outside it would stop if it did, through at most 8 steps. It is left out when nothing that was read could say.
+	Depend *int `json:"depend,omitempty"`
+	// DependSteps is how many steps away the last of them is, and DependUsed how many of them a person opened or queried in the last 30 days.
+	DependSteps int  `json:"depend_steps,omitempty"`
+	DependUsed  *int `json:"depend_used,omitempty"`
+	// Height is log10(1 + depend) / 6, the same for every catalog.
+	Height *float64 `json:"height,omitempty"`
+}
+
+// Unclear is one reason for which things aren't understood.
+type Unclear struct {
+	// Reason is what they lack that most things of their type have, or unread for a thing that names one no source listed.
+	Reason string `json:"reason" enums:"link,origin,description,owner,fact,unread"`
+	Things int    `json:"things"`
+} // @name LandUnclear
 
 // More counts the places that are not listed, and the things in them.
 type More struct {
@@ -67,6 +107,14 @@ type Place struct {
 	Rule   string  `json:"rule" enums:"product,container,word"`
 	Things int     `json:"things"`
 	Places []Place `json:"places"`
+	// Known is how many of its things are understood, Fog the share that isn't, and Unclear why not. One thing may lack several.
+	Known   *int      `json:"known,omitempty"`
+	Fog     *float64  `json:"fog,omitempty"`
+	Unclear []Unclear `json:"unclear,omitempty"`
+	Resting
+	// Inside is how many things of the place around it would stop if it did, where Depend leaves those out, and Relief how high that lets it stand: always under the lowest height.
+	Inside *int     `json:"inside,omitempty"`
+	Relief *float64 `json:"relief,omitempty"`
 } // @name LandPlace
 
 // Inside is one place with the things in it.
@@ -78,6 +126,7 @@ type Inside struct {
 	Members  []Thing `json:"members"`
 	// Next is the "after" that lists the things that follow, when there are more.
 	Next string `json:"next,omitempty"`
+	Level
 } // @name LandPlaceDetails
 
 // Thing is an asset in a place.
@@ -90,6 +139,10 @@ type Thing struct {
 	Rule string `json:"rule" enums:"product,container,installs,word,names"`
 	// Through is the id of what it names, when that is why.
 	Through string `json:"through,omitempty"`
+	// Fog is 1 for a thing that isn't understood and 0 for one that is, and Lacks why. They are told, as what rests on it is, of the things of a place on which most rests, which are listed first.
+	Fog   *int     `json:"fog,omitempty"`
+	Lacks []string `json:"lacks,omitempty"`
+	Resting
 } // @name LandThing
 
 // Where says in which places things lie, in the order asked for.
@@ -131,10 +184,36 @@ func (s *Store) Overview(ctx context.Context, viewer auth.Principal) (*Overview,
 	}
 	o := &Overview{State: Ready, Things: land.things}
 	o.Places, o.More, o.Unsorted = land.view(2)
+	o.Level = land.level()
+	if land.marks != nil {
+		known := max(0, o.Things-o.Unsorted-land.marks.Unclear)
+		o.Known = &known
+	}
 	return o, nil
 }
 
-// Place returns one place and the things in it, in the order of their ids, from the one that follows after.
+// Revision returns what stands for all that somebody who sees everything is told of the land, and is another once any of it differs. It is empty for anybody else, and before there is a land.
+func (s *Store) Revision(ctx context.Context, viewer auth.Principal) (string, error) {
+	all, err := s.sight.SeesEverything(ctx, viewer)
+	if err != nil {
+		return "", fmt.Errorf("asking what may be seen: %w", err)
+	}
+	if !all {
+		return "", nil
+	}
+	var land string
+	var revision int64
+	if err := s.db.QueryRow(ctx, `SELECT id::text, revision FROM land_places WHERE parent_id IS NULL`).Scan(&land, &revision); errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	} else if err != nil {
+		return "", fmt.Errorf("reading the revision of the land: %w", err)
+	}
+	mac := hmac.New(sha256.New, []byte(land))
+	fmt.Fprint(mac, "revision ", revision)
+	return hex.EncodeToString(mac.Sum(nil)[:16]), nil
+}
+
+// Place returns one place and the things in it, those told of by themselves first and then in the order of their ids, from the one that follows after.
 func (s *Store) Place(ctx context.Context, viewer auth.Principal, id, after string, limit int) (*Inside, error) {
 	if parsed, err := uuid.Parse(id); err != nil || parsed.String() != id {
 		return nil, ErrNotFound
@@ -161,11 +240,19 @@ func (s *Store) Place(ctx context.Context, viewer auth.Principal, id, after stri
 		if err := s.fill(ctx, at, false); err != nil {
 			return nil, err
 		}
-		if members, err = s.membersOf(ctx, id, after, limit+1); err != nil {
+		if members, err = s.membersOf(ctx, at, after, limit+1); err != nil {
 			return nil, err
 		}
 	}
-	in := &Inside{Place: at.shownAs(), Members: members}
+	at.tell(members)
+	in := &Inside{Place: at.shownAs(false), Members: members, Level: at.level()}
+	if at.named != nil {
+		ids := map[string]string{}
+		for _, t := range members {
+			ids[t.MRN] = t.ID
+		}
+		in.Ties = nearness(at.named.Ties, ids)
+	}
 	if len(in.Members) > limit {
 		in.Members = in.Members[:limit]
 		in.Next = in.Members[limit-1].ID
@@ -226,11 +313,15 @@ func (s *Store) Where(ctx context.Context, viewer auth.Principal, ids []string) 
 
 // whole returns the land itself, nil before there is one, and for somebody who sees a part of the catalog that part.
 func (s *Store) whole(ctx context.Context, viewer auth.Principal) (*place, *part, error) {
-	land := &place{state: live}
-	if err := s.db.QueryRow(ctx, `SELECT id::text, things FROM land_places WHERE parent_id IS NULL`).Scan(&land.id, &land.things); errors.Is(err, pgx.ErrNoRows) {
+	land := &place{rung: rungLand, state: live}
+	var stored *string
+	if err := s.db.QueryRow(ctx, `SELECT id::text, things, marks::text FROM land_places WHERE parent_id IS NULL`).Scan(&land.id, &land.things, &stored); errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, nil
 	} else if err != nil {
 		return nil, nil, fmt.Errorf("reading the land: %w", err)
+	}
+	if err := land.read(stored, nil); err != nil {
+		return nil, nil, err
 	}
 	all, err := s.sight.SeesEverything(ctx, viewer)
 	if err != nil {
@@ -254,28 +345,33 @@ func scanView(row pgx.Row, more ...any) (*place, error) {
 }
 
 func (s *Store) one(ctx context.Context, id string) (*place, error) {
-	k, err := scanView(s.db.QueryRow(ctx, `SELECT `+viewColumns+` FROM land_places p WHERE p.id = $1 AND p.state = '`+live+`' AND p.parent_id IS NOT NULL`, id))
+	var stored, singly *string
+	k, err := scanView(s.db.QueryRow(ctx, `SELECT `+viewColumns+`, p.marks::text, p.named::text FROM land_places p WHERE p.id = $1 AND p.state = '`+live+`' AND p.parent_id IS NOT NULL`, id), &stored, &singly)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading a place: %w", err)
 	}
-	return k, nil
+	return k, k.read(stored, singly)
 }
 
 // fill reads the places in one, and those in each that is shown when inner.
 func (s *Store) fill(ctx context.Context, at *place, inner bool) error {
 	known, of := map[string]*place{at.id: at}, []string{at.id}
 	for len(of) > 0 {
-		rows, err := s.db.Query(ctx, `SELECT `+viewColumns+`, p.parent_id::text FROM land_places p WHERE p.parent_id = ANY($1::uuid[]) AND p.state = '`+live+`'`, of)
+		rows, err := s.db.Query(ctx, `SELECT `+viewColumns+`, p.marks::text, p.parent_id::text FROM land_places p WHERE p.parent_id = ANY($1::uuid[]) AND p.state = '`+live+`'`, of)
 		if err != nil {
 			return fmt.Errorf("reading places: %w", err)
 		}
 		of = nil
 		for rows.Next() {
 			var parent string
-			k, err := scanView(rows, &parent)
+			var stored *string
+			k, err := scanView(rows, &stored, &parent)
+			if err == nil {
+				err = k.read(stored, nil)
+			}
 			if err != nil {
 				rows.Close()
 				return fmt.Errorf("reading a place: %w", err)
@@ -293,34 +389,59 @@ func (s *Store) fill(ctx context.Context, at *place, inner bool) error {
 	return nil
 }
 
-func (s *Store) membersOf(ctx context.Context, id, after string, limit int) ([]Thing, error) {
-	rows, err := s.db.Query(ctx, `
-		SELECT * FROM (
-			(SELECT a.id, a.name, a.type, a.mrn, m.rule, COALESCE(m.through_id, '') FROM land_members m JOIN assets a ON a.id = m.asset_id WHERE m.place_id = $1 AND m.asset_id > $2 ORDER BY m.asset_id LIMIT $3)
-			UNION ALL
-			(SELECT a.id, a.name, a.type, a.mrn, m.inner_rule, COALESCE(m.inner_through_id, '') FROM land_members m JOIN assets a ON a.id = m.asset_id WHERE m.inner_id = $1 AND m.asset_id > $2 ORDER BY m.asset_id LIMIT $3)
-		) t ORDER BY 1`, id, after, limit)
-	if err != nil {
-		return nil, fmt.Errorf("reading what lies in a place: %w", err)
-	}
-	defer rows.Close()
-	out := []Thing{}
-	for rows.Next() {
-		var t Thing
-		if err := rows.Scan(&t.ID, &t.Name, &t.Type, &t.MRN, &t.Rule, &t.Through); err != nil {
+// membersOf lists the things of a place. Those told of by themselves come first, in their order.
+func (s *Store) membersOf(ctx context.Context, at *place, after string, limit int) ([]Thing, error) {
+	const read = `SELECT a.id, a.name, a.type, a.mrn, CASE WHEN m.place_id = $1 THEN m.rule ELSE m.inner_rule END, COALESCE(CASE WHEN m.place_id = $1 THEN m.through_id ELSE m.inner_through_id END, '') FROM land_members m JOIN assets a ON a.id = m.asset_id `
+	collect := func(sql string, args ...any) ([]Thing, error) {
+		rows, err := s.db.Query(ctx, sql, args...)
+		if err != nil {
 			return nil, fmt.Errorf("reading what lies in a place: %w", err)
 		}
-		out = append(out, t)
+		found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Thing, error) {
+			var t Thing
+			err := row.Scan(&t.ID, &t.Name, &t.Type, &t.MRN, &t.Rule, &t.Through)
+			return t, err
+		})
+		if err != nil {
+			return nil, fmt.Errorf("reading what lies in a place: %w", err)
+		}
+		return found, nil
 	}
-	return out, rows.Err()
+	first := at.alone()
+	out, err := collect(read+`WHERE a.mrn = ANY($2) AND $1 IN (m.place_id, m.inner_id) ORDER BY array_position($2, a.mrn::text)`, at.id, first)
+	if err != nil {
+		return nil, err
+	}
+	if i := slices.IndexFunc(out, func(t Thing) bool { return t.ID == after }); i >= 0 {
+		out, after = out[i+1:], ""
+	} else if after != "" {
+		out = []Thing{}
+	}
+	if len(out) >= limit {
+		return out[:limit], nil
+	}
+	rest, err := collect(`(`+read+`WHERE m.place_id = $1 AND m.asset_id > $2 AND a.mrn <> ALL($4) ORDER BY m.asset_id LIMIT $3) UNION ALL (`+read+`WHERE m.inner_id = $1 AND m.asset_id > $2 AND a.mrn <> ALL($4) ORDER BY m.asset_id LIMIT $3) ORDER BY 1`, at.id, after, limit-len(out), first)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, rest...), nil
 }
 
-func (p *place) shownAs() Place {
-	return Place{ID: p.id, Name: p.name, NamedBy: p.namedBy, Rule: p.rung, Things: p.things, Places: []Place{}}
+// alone are the MRNs of the things of a place that are told of by themselves.
+func (p *place) alone() []string {
+	out := []string{}
+	if p.named != nil {
+		for _, t := range p.named.Things {
+			out = append(out, t.MRN)
+		}
+	}
+	return out
 }
 
 // view lists the places of p that are shown, so many levels deep, and counts the others and the things in none.
-func (p *place) view(levels int) ([]Place, More, int) {
+func (p *place) view(levels int) ([]Place, More, int) { return p.list(levels, false) }
+
+func (p *place) list(levels int, part bool) ([]Place, More, int) {
 	places, more, unsorted := []Place{}, More{}, p.things
 	for _, k := range p.living() {
 		unsorted -= k.things
@@ -329,9 +450,9 @@ func (p *place) view(levels int) ([]Place, More, int) {
 			more.Things += k.things
 			continue
 		}
-		v := k.shownAs()
+		v := k.shownAs(part)
 		if levels > 1 {
-			v.Places, _, _ = k.view(levels - 1)
+			v.Places, _, _ = k.list(levels-1, true)
 		}
 		places = append(places, v)
 	}
@@ -380,7 +501,29 @@ func (s *Store) part(ctx context.Context, viewer auth.Principal, secret string) 
 				p.things = append(p.things, t)
 			}
 		}
-		return l.lay(ctx, p.land, p.things)
+		if err := l.lay(ctx, p.land, p.things); err != nil {
+			return err
+		}
+		shown := func(k *place) *place {
+			if k == nil || !k.shown {
+				return nil
+			}
+			return k
+		}
+		// Never nil, which would read everything
+		w, err := readWeb(ctx, tx, slices.AppendSeq([]string{}, maps.Keys(r.byMRN)), func(m, _, _ string, _ bool) (bool, bool, *place, *place) {
+			t := r.byMRN[m]
+			in, inside := shown(t.seat.in), shown(t.inner.in)
+			if in == nil {
+				inside = nil
+			}
+			return true, t.inHand && t.counts(), in, inside
+		})
+		if err != nil {
+			return err
+		}
+		w.mark(p.land)
+		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("working out the land that somebody sees: %w", err)
@@ -396,18 +539,30 @@ func (s *Store) part(ctx context.Context, viewer auth.Principal, secret string) 
 }
 
 func (p *part) membersOf(at *place, after string, limit int) []Thing {
-	out := []Thing{}
+	first, byMRN := at.alone(), map[string]Thing{}
+	var out []Thing
 	for _, t := range p.things {
-		if len(out) == limit {
-			break
-		}
 		where := t.seat
 		if t.inner.in == at {
 			where = t.inner
 		}
-		if where.in == at && t.id > after {
-			out = append(out, Thing{ID: t.id, Name: t.name, Type: t.kind, MRN: t.mrn, Rule: where.rule, Through: where.through})
+		if where.in != at {
+			continue
+		}
+		shown := Thing{ID: t.id, Name: t.name, Type: t.kind, MRN: t.mrn, Rule: where.rule, Through: where.through}
+		if slices.Contains(first, t.mrn) {
+			byMRN[t.mrn] = shown
+		} else {
+			out = append(out, shown)
 		}
 	}
-	return out
+	for i := len(first) - 1; i >= 0; i-- {
+		out = slices.Insert(out, 0, byMRN[first[i]])
+	}
+	if i := slices.IndexFunc(out, func(t Thing) bool { return t.ID == after }); i >= 0 {
+		out = out[i+1:]
+	} else if after != "" {
+		out = nil
+	}
+	return append([]Thing{}, out[:min(len(out), limit)]...)
 }

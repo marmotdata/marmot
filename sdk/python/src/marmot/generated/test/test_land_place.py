@@ -33,19 +33,45 @@ class TestLandPlace(unittest.TestCase):
         model = LandPlace()
         if include_optional:
             return LandPlace(
+                depend = 56,
+                depend_steps = 56,
+                depend_used = 56,
+                fog = 1.337,
+                height = 1.337,
                 id = '',
+                inside = 56,
+                known = 56,
                 name = '',
                 named_by = 'person',
                 places = [
                     marmot.generated.models.land_place.LandPlace(
+                        depend = 56,
+                        depend_steps = 56,
+                        depend_used = 56,
+                        fog = 1.337,
+                        height = 1.337,
                         id = '',
+                        inside = 56,
+                        known = 56,
                         name = '',
                         named_by = 'person',
+                        relief = 1.337,
                         rule = 'product',
-                        things = 56, )
+                        things = 56,
+                        unclear = [
+                            marmot.generated.models.land_unclear.LandUnclear(
+                                reason = 'link',
+                                things = 56, )
+                            ], )
                     ],
+                relief = 1.337,
                 rule = 'product',
-                things = 56
+                things = 56,
+                unclear = [
+                    marmot.generated.models.land_unclear.LandUnclear(
+                        reason = 'link',
+                        things = 56, )
+                    ]
             )
         else:
             return LandPlace(

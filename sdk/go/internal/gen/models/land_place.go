@@ -20,8 +20,29 @@ import (
 // swagger:model LandPlace
 type LandPlace struct {
 
+	// Depend is how many things outside it would stop if it did, through at most 8 steps. It is left out when nothing that was read could say.
+	Depend int64 `json:"depend,omitempty"`
+
+	// DependSteps is how many steps away the last of them is, and DependUsed how many of them a person opened or queried in the last 30 days.
+	DependSteps int64 `json:"depend_steps,omitempty"`
+
+	// depend used
+	DependUsed int64 `json:"depend_used,omitempty"`
+
+	// fog
+	Fog float64 `json:"fog,omitempty"`
+
+	// Height is log10(1 + depend) / 6, the same for every catalog.
+	Height float64 `json:"height,omitempty"`
+
 	// ID
 	ID string `json:"id,omitempty"`
+
+	// Inside is how many things of the place around it would stop if it did, where Depend leaves those out, and Relief how high that lets it stand: always under the lowest height.
+	Inside int64 `json:"inside,omitempty"`
+
+	// Known is how many of its things are understood, Fog the share that isn't, and Unclear why not. One thing may lack several.
+	Known int64 `json:"known,omitempty"`
 
 	// name
 	Name string `json:"name,omitempty"`
@@ -33,12 +54,18 @@ type LandPlace struct {
 	// places
 	Places []*LandPlace `json:"places"`
 
+	// relief
+	Relief float64 `json:"relief,omitempty"`
+
 	// Rule is what makes it a place: a data product, a container or a word that names begin with.
 	// Enum: ["product","container","word"]
 	Rule string `json:"rule,omitempty"`
 
 	// things
 	Things int64 `json:"things,omitempty"`
+
+	// unclear
+	Unclear []*LandUnclear `json:"unclear"`
 }
 
 // Validate validates this land place
@@ -54,6 +81,10 @@ func (m *LandPlace) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateRule(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateUnclear(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -183,11 +214,45 @@ func (m *LandPlace) validateRule(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *LandPlace) validateUnclear(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Unclear) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Unclear); i++ {
+		if m.Unclear[i] == nil {
+			return validate.Required("unclear"+"."+strconv.Itoa(i), "body", m.Unclear[i])
+		}
+
+		if m.Unclear[i] != nil {
+			if err := m.Unclear[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("unclear" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("unclear" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 // ContextValidate validate this land place based on the context it is used
 func (m *LandPlace) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.contextValidatePlaces(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateUnclear(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -215,6 +280,35 @@ func (m *LandPlace) contextValidatePlaces(ctx context.Context, formats strfmt.Re
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("places" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *LandPlace) contextValidateUnclear(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Unclear); i++ {
+
+		if m.Unclear[i] != nil {
+
+			if typeutils.IsZero(m.Unclear[i]) { // not required
+				continue
+			}
+
+			if err := m.Unclear[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("unclear" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("unclear" + "." + strconv.Itoa(i))
 				}
 
 				return err

@@ -57,7 +57,7 @@ func (b but) Sees(_ context.Context, _ auth.Principal, ids []string) (map[string
 	return out, nil
 }
 
-func ask(t *testing.T, h *Handler, key, target string) *httptest.ResponseRecorder {
+func ask(t *testing.T, h *Handler, key, target string, has ...string) *httptest.ResponseRecorder {
 	t.Helper()
 	mux := http.NewServeMux()
 	for _, r := range h.Routes() {
@@ -70,6 +70,9 @@ func ask(t *testing.T, h *Handler, key, target string) *httptest.ResponseRecorde
 	r := httptest.NewRequest(http.MethodGet, target, nil)
 	if key != "" {
 		r.Header.Set("X-API-Key", key)
+	}
+	for _, tag := range has {
+		r.Header.Set("If-None-Match", tag)
 	}
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
@@ -171,4 +174,40 @@ func TestWhereThingsLie(t *testing.T) {
 
 	assert.Equal(t, http.StatusBadRequest, ask(t, all, "k", path+"/where").Code)
 	assert.Equal(t, http.StatusBadRequest, ask(t, all, "k", path+"/where?ids="+strings.Repeat("a,", land.MostWhere)+"a").Code)
+}
+
+func TestAnUnchangedLandIsNotSentAgain(t *testing.T) {
+	db := pgtest.TempDB(t)
+	exec := func(sql string) {
+		t.Helper()
+		_, err := db.Exec(t.Context(), sql)
+		require.NoError(t, err)
+	}
+	exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) SELECT s || n, 't' || n, 'mrn://asset/table/postgresql/shop.' || s || '.t' || n, 'Table', '{PostgreSQL}', 'test' FROM unnest('{sales,hr,crm,web,old}'::text[]) s, generate_series(1, 14) n`)
+	require.NoError(t, land.Refresh(t.Context(), db))
+	var id string
+	require.NoError(t, db.QueryRow(t.Context(), `SELECT id::text FROM land_places WHERE name = 'sales'`).Scan(&id))
+	all := NewHandler(land.NewStore(db, whole{}), users{may: true}, nil, &config.Config{})
+	for _, target := range []string{path, path + "/" + id} {
+		tag := ask(t, all, "k", target).Header().Get("ETag")
+		require.NotEmpty(t, tag)
+		again := ask(t, all, "k", target, tag)
+		assert.Equal(t, http.StatusNotModified, again.Code)
+		assert.Empty(t, again.Body.String())
+		assert.Equal(t, http.StatusUnauthorized, ask(t, all, "wrong", target, tag).Code)
+		assert.Equal(t, http.StatusForbidden, ask(t, NewHandler(land.NewStore(db, whole{}), users{}, nil, &config.Config{}), "k", target, tag).Code)
+
+		// Who sees a part is not told whether the whole changed
+		part := NewHandler(land.NewStore(db, but{"sales1"}), users{may: true}, nil, &config.Config{})
+		seen := ask(t, part, "k", target, tag)
+		assert.NotEqual(t, http.StatusNotModified, seen.Code)
+		assert.Empty(t, seen.Header().Get("ETag"))
+
+		// A new name that moves nothing is a change all the same
+		exec(`UPDATE assets SET name = name || 'x' WHERE id = 'sales2'`)
+		require.NoError(t, land.Refresh(t.Context(), db))
+		after := ask(t, all, "k", target, tag)
+		assert.Equal(t, http.StatusOK, after.Code)
+		assert.NotEqual(t, tag, after.Header().Get("ETag"))
+	}
 }

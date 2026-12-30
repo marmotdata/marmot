@@ -98,6 +98,9 @@ type place struct {
 	sources []string
 	touched bool
 	added   bool
+
+	marks *marks
+	named *singles
 }
 
 func (p *place) kid(rung, key string) *place { return p.kids[rung+":"+key] }

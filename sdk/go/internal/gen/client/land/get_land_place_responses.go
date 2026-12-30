@@ -28,6 +28,12 @@ func (o *GetLandPlaceReader) ReadResponse(response runtime.ClientResponse, consu
 			return nil, err
 		}
 		return result, nil
+	case 304:
+		result := NewGetLandPlaceNotModified()
+		if err := result.readResponse(response, consumer, o.formats); err != nil {
+			return nil, err
+		}
+		return nil, result
 	case 401:
 		result := NewGetLandPlaceUnauthorized()
 		if err := result.readResponse(response, consumer, o.formats); err != nil {
@@ -121,6 +127,60 @@ func (o *GetLandPlaceOK) readResponse(response runtime.ClientResponse, consumer 
 	if err := consumer.Consume(response.Body(), o.Payload); err != nil && !stderrors.Is(err, io.EOF) {
 		return err
 	}
+
+	return nil
+}
+
+// NewGetLandPlaceNotModified creates a GetLandPlaceNotModified with default headers values
+func NewGetLandPlaceNotModified() *GetLandPlaceNotModified {
+	return &GetLandPlaceNotModified{}
+}
+
+// GetLandPlaceNotModified describes a response with status code 304, with default header values.
+//
+// The land is as it was
+type GetLandPlaceNotModified struct {
+}
+
+// IsSuccess returns true when this get land place not modified response has a 2xx status code
+func (o *GetLandPlaceNotModified) IsSuccess() bool {
+	return false
+}
+
+// IsRedirect returns true when this get land place not modified response has a 3xx status code
+func (o *GetLandPlaceNotModified) IsRedirect() bool {
+	return true
+}
+
+// IsClientError returns true when this get land place not modified response has a 4xx status code
+func (o *GetLandPlaceNotModified) IsClientError() bool {
+	return false
+}
+
+// IsServerError returns true when this get land place not modified response has a 5xx status code
+func (o *GetLandPlaceNotModified) IsServerError() bool {
+	return false
+}
+
+// IsCode returns true when this get land place not modified response a status code equal to that given
+func (o *GetLandPlaceNotModified) IsCode(code int) bool {
+	return code == 304
+}
+
+// Code gets the status code for the get land place not modified response
+func (o *GetLandPlaceNotModified) Code() int {
+	return 304
+}
+
+func (o *GetLandPlaceNotModified) Error() string {
+	return fmt.Sprintf("[GET /api/v1/land/{id}][%d] getLandPlaceNotModified", 304)
+}
+
+func (o *GetLandPlaceNotModified) String() string {
+	return fmt.Sprintf("[GET /api/v1/land/{id}][%d] getLandPlaceNotModified", 304)
+}
+
+func (o *GetLandPlaceNotModified) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
 
 	return nil
 }

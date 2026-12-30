@@ -33,10 +33,25 @@ class TestLandPlaceDetails(unittest.TestCase):
         model = LandPlaceDetails()
         if include_optional:
             return LandPlaceDetails(
+                depend = 56,
+                depend_steps = 56,
+                depend_used = 56,
+                fog = 1.337,
+                height = 1.337,
                 id = '',
+                inside = 56,
+                known = 56,
                 members = [
                     marmot.generated.models.land_thing.LandThing(
+                        depend = 56,
+                        depend_steps = 56,
+                        depend_used = 56,
+                        fog = 56,
+                        height = 1.337,
                         id = '',
+                        lacks = [
+                            ''
+                            ],
                         mrn = '',
                         name = '',
                         rule = 'product',
@@ -49,24 +64,77 @@ class TestLandPlaceDetails(unittest.TestCase):
                 name = '',
                 named_by = 'person',
                 next = '',
+                out = {
+                    'key' : [
+                        [
+                            null
+                            ]
+                        ]
+                    },
                 places = [
                     marmot.generated.models.land_place.LandPlace(
+                        depend = 56,
+                        depend_steps = 56,
+                        depend_used = 56,
+                        fog = 1.337,
+                        height = 1.337,
                         id = '',
+                        inside = 56,
+                        known = 56,
                         name = '',
                         named_by = 'person',
                         places = [
                             marmot.generated.models.land_place.LandPlace(
+                                depend = 56,
+                                depend_steps = 56,
+                                depend_used = 56,
+                                fog = 1.337,
+                                height = 1.337,
                                 id = '',
+                                inside = 56,
+                                known = 56,
                                 name = '',
                                 named_by = 'person',
+                                relief = 1.337,
                                 rule = 'product',
-                                things = 56, )
+                                things = 56,
+                                unclear = [
+                                    marmot.generated.models.land_unclear.LandUnclear(
+                                        reason = 'link',
+                                        things = 56, )
+                                    ], )
                             ],
+                        relief = 1.337,
                         rule = 'product',
-                        things = 56, )
+                        things = 56,
+                        unclear = [
+                            marmot.generated.models.land_unclear.LandUnclear(
+                                reason = 'link',
+                                things = 56, )
+                            ], )
                     ],
+                reach = {
+                    'key' : [
+                        [
+                            null
+                            ]
+                        ]
+                    },
+                reads = marmot.generated.models.land_reads.LandReads(
+                    need = True, ),
+                relief = 1.337,
                 rule = 'product',
                 things = 56,
+                ties = [
+                    [
+                        null
+                        ]
+                    ],
+                unclear = [
+                    marmot.generated.models.land_unclear.LandUnclear(
+                        reason = 'link',
+                        things = 56, )
+                    ],
                 unsorted = 56
             )
         else:

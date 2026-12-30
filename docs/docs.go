@@ -11077,12 +11077,23 @@ const docTemplate = `{
                 ],
                 "summary": "List the places of the catalog",
                 "operationId": "getLand",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The ETag of an earlier answer",
+                        "name": "If-None-Match",
+                        "in": "header"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/LandOverview"
                         }
+                    },
+                    "304": {
+                        "description": "The land is as it was"
                     },
                     "401": {
                         "description": "Unauthorized",
@@ -11206,6 +11217,12 @@ const docTemplate = `{
                         "description": "Number of assets, at most 200",
                         "name": "limit",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The ETag of an earlier answer",
+                        "name": "If-None-Match",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -11214,6 +11231,9 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/LandPlaceDetails"
                         }
+                    },
+                    "304": {
+                        "description": "The land is as it was"
                     },
                     "401": {
                         "description": "Unauthorized",
@@ -34696,14 +34716,43 @@ const docTemplate = `{
         "LandOverview": {
             "type": "object",
             "properties": {
+                "known": {
+                    "description": "Known is how many of the things are understood. Like every number that isn't known, it is left out until it is.",
+                    "type": "integer"
+                },
                 "more": {
                     "$ref": "#/definitions/LandMore"
+                },
+                "out": {
+                    "description": "Out is Reach for the places outside this one.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {}
+                        }
+                    }
                 },
                 "places": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/LandPlace"
                     }
+                },
+                "reach": {
+                    "description": "Reach says for each place where the things lie that rest on it: the id of a place, or of one and a place in it with a slash between, and how many.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {}
+                        }
+                    }
+                },
+                "reads": {
+                    "$ref": "#/definitions/LandReads"
                 },
                 "state": {
                     "type": "string",
@@ -34717,6 +34766,14 @@ const docTemplate = `{
                     "description": "Things is how many things there are, in places or not.",
                     "type": "integer"
                 },
+                "ties": {
+                    "description": "Ties are the places, or the things of a place without places, that are linked: the ids of both, how near they belong from 0 to 1, the number of links in steps from 1 to 4 for 1, 10, 100 and 1,000, and \"install\" when all of them only say what is installed by, from or after what.",
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {}
+                    }
+                },
                 "unsorted": {
                     "description": "Unsorted is how many things are in no place.",
                     "type": "integer"
@@ -34726,8 +34783,34 @@ const docTemplate = `{
         "LandPlace": {
             "type": "object",
             "properties": {
+                "depend": {
+                    "description": "Depend is how many things outside it would stop if it did, through at most 8 steps. It is left out when nothing that was read could say.",
+                    "type": "integer"
+                },
+                "depend_steps": {
+                    "description": "DependSteps is how many steps away the last of them is, and DependUsed how many of them a person opened or queried in the last 30 days.",
+                    "type": "integer"
+                },
+                "depend_used": {
+                    "type": "integer"
+                },
+                "fog": {
+                    "type": "number"
+                },
+                "height": {
+                    "description": "Height is log10(1 + depend) / 6, the same for every catalog.",
+                    "type": "number"
+                },
                 "id": {
                     "type": "string"
+                },
+                "inside": {
+                    "description": "Inside is how many things of the place around it would stop if it did, where Depend leaves those out, and Relief how high that lets it stand: always under the lowest height.",
+                    "type": "integer"
+                },
+                "known": {
+                    "description": "Known is how many of its things are understood, Fog the share that isn't, and Unclear why not. One thing may lack several.",
+                    "type": "integer"
                 },
                 "name": {
                     "type": "string"
@@ -34747,6 +34830,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/LandPlace"
                     }
                 },
+                "relief": {
+                    "type": "number"
+                },
                 "rule": {
                     "description": "Rule is what makes it a place: a data product, a container or a word that names begin with.",
                     "type": "string",
@@ -34758,14 +34844,46 @@ const docTemplate = `{
                 },
                 "things": {
                     "type": "integer"
+                },
+                "unclear": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/LandUnclear"
+                    }
                 }
             }
         },
         "LandPlaceDetails": {
             "type": "object",
             "properties": {
+                "depend": {
+                    "description": "Depend is how many things outside it would stop if it did, through at most 8 steps. It is left out when nothing that was read could say.",
+                    "type": "integer"
+                },
+                "depend_steps": {
+                    "description": "DependSteps is how many steps away the last of them is, and DependUsed how many of them a person opened or queried in the last 30 days.",
+                    "type": "integer"
+                },
+                "depend_used": {
+                    "type": "integer"
+                },
+                "fog": {
+                    "type": "number"
+                },
+                "height": {
+                    "description": "Height is log10(1 + depend) / 6, the same for every catalog.",
+                    "type": "number"
+                },
                 "id": {
                     "type": "string"
+                },
+                "inside": {
+                    "description": "Inside is how many things of the place around it would stop if it did, where Depend leaves those out, and Relief how high that lets it stand: always under the lowest height.",
+                    "type": "integer"
+                },
+                "known": {
+                    "description": "Known is how many of its things are understood, Fog the share that isn't, and Unclear why not. One thing may lack several.",
+                    "type": "integer"
                 },
                 "members": {
                     "type": "array",
@@ -34792,11 +34910,39 @@ const docTemplate = `{
                     "description": "Next is the \"after\" that lists the things that follow, when there are more.",
                     "type": "string"
                 },
+                "out": {
+                    "description": "Out is Reach for the places outside this one.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {}
+                        }
+                    }
+                },
                 "places": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/LandPlace"
                     }
+                },
+                "reach": {
+                    "description": "Reach says for each place where the things lie that rest on it: the id of a place, or of one and a place in it with a slash between, and how many.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {}
+                        }
+                    }
+                },
+                "reads": {
+                    "$ref": "#/definitions/LandReads"
+                },
+                "relief": {
+                    "type": "number"
                 },
                 "rule": {
                     "description": "Rule is what makes it a place: a data product, a container or a word that names begin with.",
@@ -34810,17 +34956,65 @@ const docTemplate = `{
                 "things": {
                     "type": "integer"
                 },
+                "ties": {
+                    "description": "Ties are the places, or the things of a place without places, that are linked: the ids of both, how near they belong from 0 to 1, the number of links in steps from 1 to 4 for 1, 10, 100 and 1,000, and \"install\" when all of them only say what is installed by, from or after what.",
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {}
+                    }
+                },
+                "unclear": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/LandUnclear"
+                    }
+                },
                 "unsorted": {
                     "description": "Unsorted is how many of its things are in none of its places, when it has places.",
                     "type": "integer"
                 }
             }
         },
+        "LandReads": {
+            "type": "object",
+            "properties": {
+                "need": {
+                    "description": "Need is set when any link that was read says that a thing stops with another. Without it nothing is known of what rests on what.",
+                    "type": "boolean"
+                }
+            }
+        },
         "LandThing": {
             "type": "object",
             "properties": {
+                "depend": {
+                    "description": "Depend is how many things outside it would stop if it did, through at most 8 steps. It is left out when nothing that was read could say.",
+                    "type": "integer"
+                },
+                "depend_steps": {
+                    "description": "DependSteps is how many steps away the last of them is, and DependUsed how many of them a person opened or queried in the last 30 days.",
+                    "type": "integer"
+                },
+                "depend_used": {
+                    "type": "integer"
+                },
+                "fog": {
+                    "description": "Fog is 1 for a thing that isn't understood and 0 for one that is, and Lacks why. They are told, as what rests on it is, of the things of a place on which most rests, which are listed first.",
+                    "type": "integer"
+                },
+                "height": {
+                    "description": "Height is log10(1 + depend) / 6, the same for every catalog.",
+                    "type": "number"
+                },
                 "id": {
                     "type": "string"
+                },
+                "lacks": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "mrn": {
                     "type": "string"
@@ -34845,6 +35039,26 @@ const docTemplate = `{
                 },
                 "type": {
                     "type": "string"
+                }
+            }
+        },
+        "LandUnclear": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "description": "Reason is what they lack that most things of their type have, or unread for a thing that names one no source listed.",
+                    "type": "string",
+                    "enum": [
+                        "link",
+                        "origin",
+                        "description",
+                        "owner",
+                        "fact",
+                        "unread"
+                    ]
+                },
+                "things": {
+                    "type": "integer"
                 }
             }
         },

@@ -20,8 +20,29 @@ import (
 // swagger:model LandPlaceDetails
 type LandPlaceDetails struct {
 
+	// Depend is how many things outside it would stop if it did, through at most 8 steps. It is left out when nothing that was read could say.
+	Depend int64 `json:"depend,omitempty"`
+
+	// DependSteps is how many steps away the last of them is, and DependUsed how many of them a person opened or queried in the last 30 days.
+	DependSteps int64 `json:"depend_steps,omitempty"`
+
+	// depend used
+	DependUsed int64 `json:"depend_used,omitempty"`
+
+	// fog
+	Fog float64 `json:"fog,omitempty"`
+
+	// Height is log10(1 + depend) / 6, the same for every catalog.
+	Height float64 `json:"height,omitempty"`
+
 	// ID
 	ID string `json:"id,omitempty"`
+
+	// Inside is how many things of the place around it would stop if it did, where Depend leaves those out, and Relief how high that lets it stand: always under the lowest height.
+	Inside int64 `json:"inside,omitempty"`
+
+	// Known is how many of its things are understood, Fog the share that isn't, and Unclear why not. One thing may lack several.
+	Known int64 `json:"known,omitempty"`
 
 	// members
 	Members []*LandThing `json:"members"`
@@ -39,8 +60,20 @@ type LandPlaceDetails struct {
 	// Next is the "after" that lists the things that follow, when there are more.
 	Next string `json:"next,omitempty"`
 
+	// Out is Reach for the places outside this one.
+	Out map[string][][]any `json:"out,omitempty"`
+
 	// places
 	Places []*LandPlace `json:"places"`
+
+	// Reach says for each place where the things lie that rest on it: the id of a place, or of one and a place in it with a slash between, and how many.
+	Reach map[string][][]any `json:"reach,omitempty"`
+
+	// reads
+	Reads *LandReads `json:"reads,omitempty"`
+
+	// relief
+	Relief float64 `json:"relief,omitempty"`
 
 	// Rule is what makes it a place: a data product, a container or a word that names begin with.
 	// Enum: ["product","container","word"]
@@ -48,6 +81,12 @@ type LandPlaceDetails struct {
 
 	// things
 	Things int64 `json:"things,omitempty"`
+
+	// Ties are the places, or the things of a place without places, that are linked: the ids of both, how near they belong from 0 to 1, the number of links in steps from 1 to 4 for 1, 10, 100 and 1,000, and "install" when all of them only say what is installed by, from or after what.
+	Ties [][]any `json:"ties"`
+
+	// unclear
+	Unclear []*LandUnclear `json:"unclear"`
 
 	// Unsorted is how many of its things are in none of its places, when it has places.
 	Unsorted int64 `json:"unsorted,omitempty"`
@@ -73,7 +112,15 @@ func (m *LandPlaceDetails) Validate(formats strfmt.Registry) error {
 		res = append(res, err)
 	}
 
+	if err := m.validateReads(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateRule(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateUnclear(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -211,6 +258,29 @@ func (m *LandPlaceDetails) validatePlaces(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *LandPlaceDetails) validateReads(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Reads) { // not required
+		return nil
+	}
+
+	if m.Reads != nil {
+		if err := m.Reads.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("reads")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("reads")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 var landPlaceDetailsTypeRulePropEnum []any
 
 func init() {
@@ -256,6 +326,36 @@ func (m *LandPlaceDetails) validateRule(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *LandPlaceDetails) validateUnclear(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Unclear) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Unclear); i++ {
+		if m.Unclear[i] == nil {
+			return validate.Required("unclear"+"."+strconv.Itoa(i), "body", m.Unclear[i])
+		}
+
+		if m.Unclear[i] != nil {
+			if err := m.Unclear[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("unclear" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("unclear" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 // ContextValidate validate this land place details based on the context it is used
 func (m *LandPlaceDetails) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
@@ -269,6 +369,14 @@ func (m *LandPlaceDetails) ContextValidate(ctx context.Context, formats strfmt.R
 	}
 
 	if err := m.contextValidatePlaces(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateReads(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateUnclear(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -350,6 +458,60 @@ func (m *LandPlaceDetails) contextValidatePlaces(ctx context.Context, formats st
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("places" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *LandPlaceDetails) contextValidateReads(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Reads != nil {
+
+		if typeutils.IsZero(m.Reads) { // not required
+			return nil
+		}
+
+		if err := m.Reads.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("reads")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("reads")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (m *LandPlaceDetails) contextValidateUnclear(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Unclear); i++ {
+
+		if m.Unclear[i] != nil {
+
+			if typeutils.IsZero(m.Unclear[i]) { // not required
+				continue
+			}
+
+			if err := m.Unclear[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("unclear" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("unclear" + "." + strconv.Itoa(i))
 				}
 
 				return err
