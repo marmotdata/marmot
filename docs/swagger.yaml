@@ -1056,6 +1056,19 @@ definitions:
       field:
         type: string
     type: object
+  AssistantHeldModel:
+    properties:
+      location:
+        description: Location is where it runs, as someone declared it, and empty
+          when nobody has.
+        enum:
+        - local
+        - private
+        - external
+        type: string
+      name:
+        type: string
+    type: object
   AssistantMessage:
     properties:
       body:
@@ -1164,6 +1177,11 @@ definitions:
     type: object
   AssistantStatus:
     properties:
+      agents_held:
+        allOf:
+        - $ref: '#/definitions/AssistantHeldModel'
+        description: AgentsHeld is the model agents run on by default, when it is
+          one of them.
       available:
         description: 'Available is false when no message can be answered, and Reason
           says why: no_model when no language model is connected, no_default when
@@ -1191,11 +1209,21 @@ definitions:
         type: integer
       tokens_this_month:
         type: integer
+      tool_results_fixed:
+        description: ToolResultsFixed is set when Marmot's configuration says which
+          models may be sent that, so nobody can allow it here.
+        type: boolean
       tool_results_held:
         description: ToolResultsHeld is set when the model that answers may not be
           sent what tools return, and no other takes over, so an answer that needs
           it stops.
         type: boolean
+      tool_results_held_from:
+        description: ToolResultsHeldFrom are the ids of all model connections that
+          may not be sent it, for an agent that runs on one of them.
+        items:
+          type: string
+        type: array
       turns_per_day:
         type: integer
       turns_today:

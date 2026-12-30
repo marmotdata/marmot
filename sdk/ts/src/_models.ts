@@ -65,6 +65,7 @@ export type AssistantConversationList = S["AssistantConversationList"];
 export type AssistantDecisionRequest = S["AssistantDecisionRequest"];
 export type AssistantErrorResponse = S["AssistantErrorResponse"];
 export type AssistantFieldChange = S["AssistantFieldChange"];
+export type AssistantHeldModel = S["AssistantHeldModel"];
 export type AssistantMessage = S["AssistantMessage"];
 export type AssistantPageContext = S["AssistantPageContext"];
 export type AssistantQueryCard = S["AssistantQueryCard"];

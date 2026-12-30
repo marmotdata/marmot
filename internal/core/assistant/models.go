@@ -24,6 +24,8 @@ type Models interface {
 	MayHave(ctx context.Context, id string, h sensitivity.Held) bool
 	// MayGoOn says the same of a conversation on that connection, which may go on with another.
 	MayGoOn(ctx context.Context, id string, h sensitivity.Held) bool
+	// WithheldFrom says which connections would stop there, for people to hear of it before.
+	WithheldFrom(ctx context.Context, h sensitivity.Held) (modelconn.Withheld, error)
 }
 
 // Why Status says the assistant cannot answer.

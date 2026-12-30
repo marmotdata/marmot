@@ -27594,6 +27594,23 @@
                 }
             }
         },
+        "AssistantHeldModel": {
+            "type": "object",
+            "properties": {
+                "location": {
+                    "description": "Location is where it runs, as someone declared it, and empty when nobody has.",
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "private",
+                        "external"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "AssistantMessage": {
             "type": "object",
             "properties": {
@@ -27739,6 +27756,14 @@
         "AssistantStatus": {
             "type": "object",
             "properties": {
+                "agents_held": {
+                    "description": "AgentsHeld is the model agents run on by default, when it is one of them.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AssistantHeldModel"
+                        }
+                    ]
+                },
                 "available": {
                     "description": "Available is false when no message can be answered, and Reason says why: no_model when no language model is connected, no_default when some are but none is chosen for chat, otherwise unavailable.",
                     "type": "boolean"
@@ -27771,9 +27796,20 @@
                 "tokens_this_month": {
                     "type": "integer"
                 },
+                "tool_results_fixed": {
+                    "description": "ToolResultsFixed is set when Marmot's configuration says which models may be sent that, so nobody can allow it here.",
+                    "type": "boolean"
+                },
                 "tool_results_held": {
                     "description": "ToolResultsHeld is set when the model that answers may not be sent what tools return, and no other takes over, so an answer that needs it stops.",
                     "type": "boolean"
+                },
+                "tool_results_held_from": {
+                    "description": "ToolResultsHeldFrom are the ids of all model connections that may not be sent it, for an agent that runs on one of them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "turns_per_day": {
                     "type": "integer"

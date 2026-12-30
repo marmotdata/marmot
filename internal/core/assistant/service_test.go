@@ -169,6 +169,9 @@ func (c *connected) Resolve(_ context.Context, purpose modelconn.Purpose, _ stri
 
 func (c *connected) MayHave(context.Context, string, sensitivity.Held) bool { return true }
 func (c *connected) MayGoOn(context.Context, string, sensitivity.Held) bool { return true }
+func (*connected) WithheldFrom(context.Context, sensitivity.Held) (modelconn.Withheld, error) {
+	return modelconn.Withheld{}, nil
+}
 
 func connect(m llm.ChatModel) *connected {
 	return &connected{res: &modelconn.Resolved{Model: m, Connection: modelconn.Connection{ID: "c-" + m.Name(), Name: "Scripted", ContextTokens: 200_000}}}

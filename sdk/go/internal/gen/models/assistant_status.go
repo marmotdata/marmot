@@ -18,6 +18,11 @@ import (
 // swagger:model AssistantStatus
 type AssistantStatus struct {
 
+	// AgentsHeld is the model agents run on by default, when it is one of them.
+	AgentsHeld struct {
+		AssistantHeldModel
+	} `json:"agents_held,omitempty"`
+
 	// Available is false when no message can be answered, and Reason says why: no_model when no language model is connected, no_default when some are but none is chosen for chat, otherwise unavailable.
 	Available bool `json:"available,omitempty"`
 
@@ -43,6 +48,15 @@ type AssistantStatus struct {
 	// tokens this month
 	TokensThisMonth int64 `json:"tokens_this_month,omitempty"`
 
+	// ToolResultsFixed is set when Marmot's configuration says which models may be sent that, so nobody can allow it here.
+	ToolResultsFixed bool `json:"tool_results_fixed,omitempty"`
+
+	// ToolResultsHeld is set when the model that answers may not be sent what tools return, and no other takes over, so an answer that needs it stops.
+	ToolResultsHeld bool `json:"tool_results_held,omitempty"`
+
+	// ToolResultsHeldFrom are the ids of all model connections that may not be sent it, for an agent that runs on one of them.
+	ToolResultsHeldFrom []string `json:"tool_results_held_from"`
+
 	// turns per day
 	TurnsPerDay int64 `json:"turns_per_day,omitempty"`
 
@@ -54,6 +68,10 @@ type AssistantStatus struct {
 func (m *AssistantStatus) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateAgentsHeld(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateLocation(formats); err != nil {
 		res = append(res, err)
 	}
@@ -61,6 +79,14 @@ func (m *AssistantStatus) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *AssistantStatus) validateAgentsHeld(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.AgentsHeld) { // not required
+		return nil
+	}
+
 	return nil
 }
 
@@ -109,8 +135,22 @@ func (m *AssistantStatus) validateLocation(formats strfmt.Registry) error {
 	return nil
 }
 
-// ContextValidate validates this assistant status based on context it is used
-func (m *AssistantStatus) ContextValidate(_ context.Context, _ strfmt.Registry) error {
+// ContextValidate validate this assistant status based on the context it is used
+func (m *AssistantStatus) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateAgentsHeld(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *AssistantStatus) contextValidateAgentsHeld(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

@@ -108,3 +108,35 @@ func (s *Service) MayGoOn(ctx context.Context, id string, h sensitivity.Held) bo
 	rule, err := s.sensitiveData(ctx)
 	return err == nil && rule.ContinueOn != "" && rule.ContinueOn != id && s.MayHave(ctx, rule.ContinueOn, h)
 }
+
+// Withheld is which models may not be sent something, before anyone meets that in an answer.
+type Withheld struct {
+	// IDs are the connections that may not be sent it and have no other to go on with.
+	IDs []string
+	// Agents is the default for agents when it is one of them.
+	Agents *Connection
+	// Fixed is set when the configuration says so, and nobody can allow it in Marmot.
+	Fixed bool
+}
+
+// WithheldFrom says which connections would stop at what holds h.
+func (s *Service) WithheldFrom(ctx context.Context, h sensitivity.Held) (Withheld, error) {
+	all, err := s.List(ctx)
+	if err != nil {
+		return Withheld{}, err
+	}
+	out := Withheld{Fixed: h.Class == sensitivity.UntracedText && s.fixedSensitiveData().Untraced != ""}
+	for _, c := range all {
+		if !s.MayGoOn(ctx, c.ID, h) {
+			out.IDs = append(out.IDs, c.ID)
+		}
+	}
+	defaults, err := s.DefaultsState(ctx)
+	if err != nil {
+		return Withheld{}, err
+	}
+	if i := slices.IndexFunc(all, func(c Connection) bool { return c.ID == defaults.TasksInUseID }); i >= 0 && slices.Contains(out.IDs, all[i].ID) {
+		out.Agents = &all[i]
+	}
+	return out, nil
+}

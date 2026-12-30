@@ -269,6 +269,12 @@ type Status struct {
 	Connection string `json:"connection"`
 	// ToolResultsHeld is set when the model that answers may not be sent what tools return, and no other takes over, so an answer that needs it stops.
 	ToolResultsHeld bool `json:"tool_results_held,omitempty"`
+	// ToolResultsFixed is set when Marmot's configuration says which models may be sent that, so nobody can allow it here.
+	ToolResultsFixed bool `json:"tool_results_fixed,omitempty"`
+	// ToolResultsHeldFrom are the ids of all model connections that may not be sent it, for an agent that runs on one of them.
+	ToolResultsHeldFrom []string `json:"tool_results_held_from,omitempty"`
+	// AgentsHeld is the model agents run on by default, when it is one of them.
+	AgentsHeld *HeldModel `json:"agents_held,omitempty"`
 	// Location is where the model that answers runs, as someone declared it, and empty when nobody has.
 	Location       modelconn.Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
 	LimitReached   bool               `json:"limit_reached"`
@@ -276,6 +282,13 @@ type Status struct {
 	TokensPerMonth int64              `json:"tokens_per_month,omitempty"`
 	Usage
 } // @name AssistantStatus
+
+// HeldModel is a model that may not be sent what tools return.
+type HeldModel struct {
+	Name string `json:"name"`
+	// Location is where it runs, as someone declared it, and empty when nobody has.
+	Location modelconn.Location `json:"location,omitempty" swaggertype:"string" enums:"local,private,external"`
+} // @name AssistantHeldModel
 
 // Status reports whether the assistant can answer, on which model, and the instance's use against its limits.
 func (s *Service) Status(ctx context.Context) (*Status, error) {
@@ -297,6 +310,19 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 		st.Reason = ReasonUnavailable
 	default:
 		return nil, err
+	}
+	if s.models == nil {
+		return st, nil
+	}
+	// Agents may have a model where chat has none
+	held, err := s.models.WithheldFrom(ctx, withoutLookup.Classify(ctx, FromTool))
+	if err != nil {
+		log.Warn().Err(err).Msg("Could not read which models may be sent what tools return, so nobody is told before an answer stops")
+		return st, nil
+	}
+	st.ToolResultsFixed, st.ToolResultsHeldFrom = held.Fixed, held.IDs
+	if held.Agents != nil {
+		st.AgentsHeld = &HeldModel{Name: held.Agents.Name, Location: held.Agents.Location}
 	}
 	return st, nil
 }
@@ -1193,14 +1219,18 @@ func (s *Service) runOn(ctx context.Context, c Caller, convID string, state *cla
 		}
 		if refusal != nil {
 			status = "failed"
+			byTool := heldTool(refusal, turn.Results)
 			text := explainRefusal(err, c, kept.holds)
+			if byTool {
+				text = s.toolHeldWords(saveCtx, refusal, c)
+			}
 			for _, card := range rows.cards[sent:] {
 				card.Withheld = true
 			}
 			if sent < len(rows.cards) {
 				text = ranAnyway + text
 			}
-			s.refused(ctx, saveCtx, c, convID, sess, text, heldTool(refusal, turn.Results), sink)
+			s.refused(ctx, saveCtx, c, convID, sess, text, byTool, sink)
 			s.forgetThread(saveCtx, q)
 			// Nothing of the turn stays, so the conversation is as clean as it was before it
 			chat, state.nonce, pending = nil, kept.nonce, withheldFrom(saveCtx, sess.chat, began.Results)
@@ -1973,6 +2003,31 @@ func heldTool(refusal *modelconn.RefusedError, results []modelconn.Result) bool 
 	return refusal.Reason == modelconn.ReasonUntraced && slices.ContainsFunc(results, func(r modelconn.Result) bool {
 		return r.From.Kind == sensitivity.Untraced && r.From.From.Why == FromTool.From.Why
 	})
+}
+
+// toolHeldWords says that the model was not given what a tool returned, as the web's panel does, for where there is no panel. It names only what whoever asked can do about it.
+func (s *Service) toolHeldWords(ctx context.Context, r *modelconn.RefusedError, c Caller) string {
+	where := "runs outside your network"
+	switch r.Connection.Location {
+	case modelconn.LocationExternal:
+	case modelconn.LocationPrivate:
+		where = "runs at a provider"
+	default:
+		where = "may run outside your network"
+	}
+	out := r.Connection.Name + " " + where + ", so Marmot won't give it live data."
+	held, err := s.models.WithheldFrom(ctx, withoutLookup.Classify(ctx, FromTool))
+	switch {
+	case err == nil && held.Fixed && mayManageModels(c):
+		return out + " Marmot's configuration sets this, in models.sensitive_data.untraced."
+	case err == nil && held.Fixed:
+		return out + " Marmot's configuration sets this."
+	case mayManageModels(c) && r.Connection.Location == "":
+		return out + " Allow it or say where the model runs in Settings > Models."
+	case mayManageModels(c):
+		return out + " Allow it in Settings > Models."
+	}
+	return out + " An administrator can allow this."
 }
 
 // forgetThread marks the thread that came with a message as not read, since no model kept it, so the next message reads it again rather than going on from its end.

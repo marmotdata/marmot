@@ -82,3 +82,35 @@ func TestWhetherAChatMayGoOnWithSomething(t *testing.T) {
 		})
 	}
 }
+
+func TestWhichModelsStopAtSomething(t *testing.T) {
+	s := newService(t, false)
+	ctx := t.Context()
+	untraced := sensitivity.Held{Class: sensitivity.UntracedText}
+	from := func(h sensitivity.Held) Withheld {
+		t.Helper()
+		held, err := s.WithheldFrom(ctx, h)
+		require.NoError(t, err)
+		return held
+	}
+	in := ollamaInput("Outside")
+	in.Location = LocationExternal
+	outside, err := s.Create(ctx, in, "admin")
+	require.NoError(t, err)
+	held := from(untraced)
+	assert.Equal(t, []string{outside.ID}, held.IDs)
+	require.NotNil(t, held.Agents, "agents run on the only model")
+	assert.Equal(t, "Outside", held.Agents.Name)
+	assert.False(t, held.Fixed)
+
+	in.Name, in.Location = "Inside", LocationLocal
+	_, err = s.Create(ctx, in, "admin")
+	require.NoError(t, err)
+	assert.Equal(t, []string{outside.ID}, from(untraced).IDs, "only the one outside")
+
+	s.fixedRule = SensitiveData{Untraced: UntracedSensitive}
+	assert.True(t, from(untraced).Fixed)
+	assert.False(t, from(sensitivity.Held{Class: sensitivity.Sensitive}).Fixed, "that is another part of the rule")
+	s.fixedRule = SensitiveData{Untraced: UntracedAllowed}
+	assert.Empty(t, from(untraced).IDs)
+}

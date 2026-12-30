@@ -296,6 +296,9 @@ func ExplainRefusal(err error, manages bool) string {
 		// Whoever reads this can put it right themselves
 		return out + " It may hold sensitive data, so start a new conversation to go on with this model."
 	}
+	if !manages && r.Reason == ReasonUntraced {
+		return out + " An administrator of Marmot can allow it."
+	}
 	if !manages {
 		return out + " Ask an administrator of Marmot to let this model read personal and confidential data, or to connect one that may."
 	}

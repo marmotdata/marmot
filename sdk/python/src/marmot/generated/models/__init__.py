@@ -89,6 +89,7 @@ __all__ = [
     "AssistantDecisionRequest",
     "AssistantErrorResponse",
     "AssistantFieldChange",
+    "AssistantHeldModel",
     "AssistantMessage",
     "AssistantPageContext",
     "AssistantQueryCard",
@@ -753,6 +754,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.assistant_decision_request import AssistantDecisionRequest
     from marmot.generated.models.assistant_error_response import AssistantErrorResponse
     from marmot.generated.models.assistant_field_change import AssistantFieldChange
+    from marmot.generated.models.assistant_held_model import AssistantHeldModel
     from marmot.generated.models.assistant_message import AssistantMessage
     from marmot.generated.models.assistant_page_context import AssistantPageContext
     from marmot.generated.models.assistant_query_card import AssistantQueryCard
@@ -1446,6 +1448,7 @@ else:
         "AssistantDecisionRequest": ".assistant_decision_request",
         "AssistantErrorResponse": ".assistant_error_response",
         "AssistantFieldChange": ".assistant_field_change",
+        "AssistantHeldModel": ".assistant_held_model",
         "AssistantMessage": ".assistant_message",
         "AssistantPageContext": ".assistant_page_context",
         "AssistantQueryCard": ".assistant_query_card",

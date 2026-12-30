@@ -20,12 +20,18 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.assistant_held_model import AssistantHeldModel
+
 
 class AssistantStatus(BaseModel):
     """
     AssistantStatus
     """
 
+    agents_held: AssistantHeldModel | None = Field(
+        default=None,
+        description="AgentsHeld is the model agents run on by default, when it is one of them.",
+    )
     available: StrictBool | None = Field(
         default=None,
         description="Available is false when no message can be answered, and Reason says why: no_model when no language model is connected, no_default when some are but none is chosen for chat, otherwise unavailable.",
@@ -43,9 +49,22 @@ class AssistantStatus(BaseModel):
     reason: StrictStr | None = None
     tokens_per_month: StrictInt | None = None
     tokens_this_month: StrictInt | None = None
+    tool_results_fixed: StrictBool | None = Field(
+        default=None,
+        description="ToolResultsFixed is set when Marmot's configuration says which models may be sent that, so nobody can allow it here.",
+    )
+    tool_results_held: StrictBool | None = Field(
+        default=None,
+        description="ToolResultsHeld is set when the model that answers may not be sent what tools return, and no other takes over, so an answer that needs it stops.",
+    )
+    tool_results_held_from: list[StrictStr] | None = Field(
+        default=None,
+        description="ToolResultsHeldFrom are the ids of all model connections that may not be sent it, for an agent that runs on one of them.",
+    )
     turns_per_day: StrictInt | None = None
     turns_today: StrictInt | None = None
     __properties: ClassVar[list[str]] = [
+        "agents_held",
         "available",
         "connection",
         "limit_reached",
@@ -54,6 +73,9 @@ class AssistantStatus(BaseModel):
         "reason",
         "tokens_per_month",
         "tokens_this_month",
+        "tool_results_fixed",
+        "tool_results_held",
+        "tool_results_held_from",
         "turns_per_day",
         "turns_today",
     ]
@@ -100,11 +122,15 @@ class AssistantStatus(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of agents_held
+        if self.agents_held:
+            _dict["agents_held"] = self.agents_held.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -117,6 +143,9 @@ class AssistantStatus(BaseModel):
 
         return cls.model_validate(
             {
+                "agents_held": AssistantHeldModel.from_dict(obj["agents_held"])
+                if obj.get("agents_held") is not None
+                else None,
                 "available": obj.get("available"),
                 "connection": obj.get("connection"),
                 "limit_reached": obj.get("limit_reached"),
@@ -125,6 +154,9 @@ class AssistantStatus(BaseModel):
                 "reason": obj.get("reason"),
                 "tokens_per_month": obj.get("tokens_per_month"),
                 "tokens_this_month": obj.get("tokens_this_month"),
+                "tool_results_fixed": obj.get("tool_results_fixed"),
+                "tool_results_held": obj.get("tool_results_held"),
+                "tool_results_held_from": obj.get("tool_results_held_from"),
                 "turns_per_day": obj.get("turns_per_day"),
                 "turns_today": obj.get("turns_today"),
             }
