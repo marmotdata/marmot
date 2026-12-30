@@ -10,7 +10,7 @@ The Viewer role can read everything the plugin imports except BI reports, which 
 
 ## Who may see the texts
 
-What the plugin reads of a document does not say who may see it, so search and assistants do not read those texts, and the asset's `text_closed_reason` says what opens them. People still see them in Marmot. Use an account that sees only what everyone may, then turn on `include_limited`.
+What the plugin reads of a document does not say who may see it, so search and assistants do not read those texts, and the asset's `text_closed_reason` says what opens them. People still see them in Marmot. An asset with a closed text gets no description made from it. Use an account that sees only what everyone may, then turn on `include_limited`.
 
 ## Naming
 

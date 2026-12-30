@@ -96,7 +96,7 @@ func TestDiscover_ImportsTheCatalog(t *testing.T) {
 
 	doc := assets[mDoc]
 	assert.Equal(t, "Revenue playbook", *doc.Name)
-	assert.Equal(t, "Why", *doc.Description)
+	assert.Nil(t, doc.Description, "Alation does not say who may read the text it would start")
 	assert.Equal(t, "Finance", doc.Metadata["alation"].(map[string]any)["folder"])
 	require.Len(t, res.Documentation, 1)
 	assert.Equal(t, pluginsdk.Documentation{MRN: mDoc, Content: "## Why\n\nHow we count _revenue_.\n\n- Gross", Source: "Alation"}, res.Documentation[0])

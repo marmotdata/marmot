@@ -633,7 +633,7 @@ func (c *collector) buildDocuments() {
 		a := newAsset(name, id, "Document", providerAlation, meta)
 		a.Tags = tags
 		body := parseHTML(d.Description)
-		if first := body.firstParagraph(); first != "" {
+		if first := body.firstParagraph(); first != "" && c.cfg.IncludeLimited {
 			a.Description = &first
 		}
 		if !c.add(a) {
