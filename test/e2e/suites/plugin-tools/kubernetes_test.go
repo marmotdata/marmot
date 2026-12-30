@@ -98,7 +98,6 @@ func openCluster(t *testing.T) *cluster {
 	c.waits.start(t, c.bin)
 
 	c.admin = signInFirstAdmin(t, c.waits.url)
-	c.alice = c.admin.NewPerson(t, "alice", "user", "analyst")
 	models := model.Start(t)
 	c.keeper, c.watcher = models.Model("talker"), models.Model("watcher")
 	connect(t, c.admin, models.URL)
@@ -118,8 +117,10 @@ func openCluster(t *testing.T) *cluster {
 	serving(t, c.admin, c.pipeline.ID, "workload_status", "scale")
 	if stateOf(t, c.waits, c.admin).Status == "leading" {
 		c.runs, c.waits = c.waits, c.runs
-		c.admin, c.alice.Client = on(t, c.waits, c.admin), on(t, c.waits, c.alice.Client)
+		c.admin = on(t, c.waits, c.admin)
 	}
+	// Made through the server that stays up, since the test kills the other and she is deleted where she was made.
+	c.alice = c.admin.NewPerson(t, "alice", "user", "analyst")
 	// Saved now rather than before, since an agent whose tools are off is saved paused.
 	c.scaler = c.save(t, "Shop keeper", map[string]any{"type": "manual"}, "", "workload_status", "scale")
 	c.watch = c.save(t, "Ops watcher", map[string]any{"type": "event", "on": map[string]any{
