@@ -287,18 +287,20 @@ func applicationMetadata(a application) map[string]any {
 	setString(m, "project", a.Spec.Project)
 	srcs := a.sources()
 	if len(srcs) == 1 {
-		setString(m, "repo_url", srcs[0].RepoURL)
+		setString(m, "repo_url", cleanAddress(srcs[0].RepoURL, true))
 		setString(m, "path", srcs[0].Path)
 		setString(m, "chart", srcs[0].Chart)
 		setString(m, "target_revision", srcs[0].TargetRevision)
 	} else if len(srcs) > 1 {
 		repos := make([]string, 0, len(srcs))
 		for _, s := range srcs {
-			repos = append(repos, s.RepoURL)
+			if repo := cleanAddress(s.RepoURL, true); repo != "" {
+				repos = append(repos, repo)
+			}
 		}
 		m["repo_urls"] = repos
 	}
-	setString(m, "destination_server", a.Spec.Destination.Server)
+	setString(m, "destination_server", cleanAddress(a.Spec.Destination.Server, true))
 	setString(m, "destination_name", a.Spec.Destination.Name)
 	setString(m, "destination_namespace", a.Spec.Destination.Namespace)
 	if a.autoSync() {
@@ -309,12 +311,27 @@ func applicationMetadata(a application) map[string]any {
 	return m
 }
 
+// cleanPattern is cleanAddress for a project's rule, which may be a wildcard and starts with ! to refuse what it matches.
+func cleanPattern(rule string) string {
+	address, refused := strings.CutPrefix(rule, "!")
+	if address = cleanAddress(address, true); address != "" && refused {
+		return "!" + address
+	}
+	return address
+}
+
 func projectMetadata(p appProject) map[string]any {
 	m := map[string]any{}
-	setList(m, "source_repos", p.Spec.SourceRepos)
+	repos := make([]string, 0, len(p.Spec.SourceRepos))
+	for _, r := range p.Spec.SourceRepos {
+		if r = cleanPattern(r); r != "" {
+			repos = append(repos, r)
+		}
+	}
+	setList(m, "source_repos", repos)
 	dests := make([]string, 0, len(p.Spec.Destinations))
 	for _, d := range p.Spec.Destinations {
-		target := d.Server
+		target := cleanPattern(d.Server)
 		if target == "" {
 			target = d.Name
 		}

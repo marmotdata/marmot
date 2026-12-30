@@ -291,7 +291,7 @@ func (d *discovery) discoverLookML(ctx context.Context) error {
 			"uses_git":            p.UsesGit,
 			"validation_required": p.ValidationRequired,
 		}
-		setString(m, "git_remote_url", stripCredentials(p.GitRemoteURL))
+		setString(m, "git_remote_url", cleanAddress(p.GitRemoteURL, true))
 		setString(m, "git_production_branch", p.GitProductionBranch)
 		setString(m, "pull_request_mode", p.PullRequestMode)
 		pm := d.config.AssetMRN(projectType, provider, p.ID)
@@ -796,16 +796,6 @@ func (d *discovery) link(source, target, edgeType string) {
 	}
 	d.edges[key] = true
 	d.result.Lineage = append(d.result.Lineage, pluginsdk.LineageEdge{Source: source, Target: target, Type: edgeType})
-}
-
-// stripCredentials drops any user and password from a Git URL.
-func stripCredentials(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.User == nil || u.Scheme == "" {
-		return raw
-	}
-	u.User = nil
-	return u.String()
 }
 
 // matches reports whether a configured name is an object's ID or, ignoring case, its name.

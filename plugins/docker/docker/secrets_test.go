@@ -84,7 +84,7 @@ func TestEnvNames(t *testing.T) {
 	assert.Equal(t, []string{"A", "B", "C"}, envNames([]string{"C=x=y", "B=", "A", "A=2", "=odd", "", "MIIEvZZ/+x=", "bGFzdA==", "two words=x"}))
 }
 
-func TestCleanAddress(t *testing.T) {
+func TestAddressInALabel(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://ci:" + canary + "@git.example.com/app.git":          "https://git.example.com/app.git",
 		"https://" + canary + "@git.example.com/app?token=" + canary: "https://git.example.com/app",
@@ -94,7 +94,7 @@ func TestCleanAddress(t *testing.T) {
 		"/srv/media/compose.yaml":                                    "/srv/media/compose.yaml",
 		"see http://x:y@one/a and http://z@two":                      "see http://one/a and http://two",
 	} {
-		assert.Equal(t, want, cleanAddress(in))
+		assert.Equal(t, want, cleanAddressesIn(plainText(in)))
 	}
 }
 

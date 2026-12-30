@@ -42,25 +42,6 @@ func parseRepoURL(raw string) (host string, path []string, ok bool) {
 	return strings.ToLower(host), path, true
 }
 
-// redactURL drops any credentials from a remote, so a token written into a URL never reaches the catalog.
-func redactURL(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if !strings.Contains(raw, "://") {
-		return raw
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return ""
-	}
-	if u.User != nil {
-		// The user part of ssh://git@host is not a secret, but a password is.
-		if _, hasPassword := u.User.Password(); hasPassword || u.Scheme == "http" || u.Scheme == "https" {
-			u.User = nil
-		}
-	}
-	return u.String()
-}
-
 // repoMapper names the repository a remote points at the way the GitHub and GitLab plugins name it.
 type repoMapper struct {
 	githubHosts []string

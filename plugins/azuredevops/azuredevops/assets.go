@@ -202,7 +202,7 @@ func (b *builder) addRepository(ctx context.Context, c *client, p *project, r *r
 	}
 	putIf(metadata, "default_branch", branch)
 	putIf(metadata, "url", r.WebURL)
-	putIf(metadata, "remote_url", r.RemoteURL)
+	putIf(metadata, "remote_url", cleanAddress(r.RemoteURL, true))
 	if !b.add(repositoryType, r.Name, m, "", r.WebURL, metadata, nil) {
 		return m, nil
 	}

@@ -36,7 +36,7 @@ func kubernetesMRN(assetType, clusterName, zone, serverURL string, parts ...stri
 
 // apiServerHost is the lowercase host and port of an API server URL, with the scheme's default port, as the kubernetes plugin binds it.
 func apiServerHost(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
+	u, err := url.Parse(cleanAddress(raw, false))
 	if err != nil || u.Hostname() == "" {
 		return ""
 	}

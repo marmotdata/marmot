@@ -93,7 +93,7 @@
         "fork": false,
         "default_branch": "main",
         "url": "https://dev.azure.com/marmot-e2e/Platform/_git/pipeline-templates",
-        "remote_url": "https://marmot-e2e@dev.azure.com/marmot-e2e/Platform/_git/pipeline-templates"
+        "remote_url": "https://dev.azure.com/marmot-e2e/Platform/_git/pipeline-templates"
       }
     },
     {
@@ -117,7 +117,7 @@
         "fork": false,
         "default_branch": "main",
         "url": "https://dev.azure.com/marmot-e2e/Retail/_git/orders-service",
-        "remote_url": "https://marmot-e2e@dev.azure.com/marmot-e2e/Retail/_git/orders-service"
+        "remote_url": "https://dev.azure.com/marmot-e2e/Retail/_git/orders-service"
       }
     },
     {
@@ -141,7 +141,7 @@
         "fork": false,
         "default_branch": "main",
         "url": "https://dev.azure.com/marmot-e2e/Retail/_git/dbt-models",
-        "remote_url": "https://marmot-e2e@dev.azure.com/marmot-e2e/Retail/_git/dbt-models"
+        "remote_url": "https://dev.azure.com/marmot-e2e/Retail/_git/dbt-models"
       }
     },
     {

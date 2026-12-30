@@ -52,21 +52,17 @@ func splitLabels(labels map[string]string, extra []string) (map[string]string, [
 	var names []string
 	for k, v := range labels {
 		if v != "" && (slices.Contains(shownLabels, k) || slices.Contains(extra, k)) {
-			shown[k] = cleanAddress(v)
+			if text := cleanAddressesIn(plainText(v)); text != "" {
+				shown[k] = text
+			} else {
+				names = append(names, k)
+			}
 		} else {
 			names = append(names, k)
 		}
 	}
 	slices.Sort(names)
 	return shown, names
-}
-
-// credentials are what an address can carry: a user, a password or a token before the @, and a query.
-var credentials = regexp.MustCompile(`(://)(?:[^\s/?#]*@)?([^\s?]*)(?:\?\S*)?`)
-
-// cleanAddress takes the credentials out of each address in a text that is stored, such as a source repository with a build token in it.
-func cleanAddress(s string) string {
-	return credentials.ReplaceAllString(plainText(s), "$1$2")
 }
 
 // startErrors are the reasons that stand in for Docker's error of a container that did not start. Docker's text quotes the container's settings, whole, split or escaped, so no replacing of known values makes it safe. marmot docker-proxy sends the same reasons already.

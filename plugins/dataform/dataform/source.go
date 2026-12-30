@@ -648,7 +648,7 @@ func repositoryMetadata(config *Config, repo repository, releases []releaseConfi
 	setString(m, "service_account", repo.ServiceAccount)
 	setString(m, "created_at", repo.CreateTime)
 	if repo.GitRemoteSettings != nil {
-		setString(m, "git_remote_url", repo.GitRemoteSettings.URL)
+		setString(m, "git_remote_url", cleanAddress(repo.GitRemoteSettings.URL, true))
 		setString(m, "default_branch", repo.GitRemoteSettings.DefaultBranch)
 	}
 	if len(repo.Labels) > 0 {

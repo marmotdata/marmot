@@ -702,7 +702,7 @@ func (e *toolEngine) readableApp(app *application) error {
 func sourceSummary(a *application) []map[string]string {
 	var out []map[string]string
 	for _, s := range a.sources() {
-		out = append(out, map[string]string{"repo_url": s.RepoURL, "path": s.Path, "chart": s.Chart, "target_revision": s.TargetRevision})
+		out = append(out, map[string]string{"repo_url": cleanAddress(s.RepoURL, true), "path": s.Path, "chart": s.Chart, "target_revision": s.TargetRevision})
 	}
 	return out
 }

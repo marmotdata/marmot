@@ -357,7 +357,7 @@ func (d *discovery) addItem(ctx context.Context, folder string, it item) (string
 			if u == "" {
 				u = githubRepoURL(r)
 			}
-			if u = redactURL(u); u != "" {
+			if u = cleanAddress(u, true); u != "" {
 				urls = appendUnique(urls, u)
 			}
 			if d.config.DiscoverLineage {
