@@ -56,6 +56,7 @@ type ToolContext struct {
 	measured           *tablefacts.Reader
 	links              LinkReader
 	around             LineageReader
+	answers            Answerer
 	sight              func(auth.Principal) tablefacts.Sees
 	previewKey         []byte
 	signals            StaleChecker

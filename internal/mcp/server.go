@@ -102,6 +102,7 @@ type Server struct {
 	measured           *tablefacts.Reader
 	links              LinkReader
 	around             LineageReader
+	answers            Answerer
 	sight              func(auth.Principal) tablefacts.Sees
 	signals            StaleChecker
 	// previewKey signs create_knowledge previews; it lives as long as the process, so a restart only means previewing again.
@@ -232,6 +233,7 @@ func (s *Server) toolContext(principal auth.Principal, rootURL string) *ToolCont
 		measured:           s.measured,
 		links:              s.links,
 		around:             s.around,
+		answers:            s.answers,
 		sight:              s.sight,
 		previewKey:         s.previewKey,
 		signals:            s.signals,
@@ -296,7 +298,12 @@ func (s *Server) registerTools(server *mcpsdk.Server, tc *ToolContext, canWrite,
 	}
 	mcpsdk.AddTool(server, &mcpsdk.Tool{Name: "search", Title: "Search Marmot", Description: searchDescription, Annotations: readOnlyTool, InputSchema: flatSchema[SearchInput]()}, tc.search)
 	mcpsdk.AddTool(server, &mcpsdk.Tool{Name: "fetch", Title: "Read from Marmot", Description: fetchText, Annotations: readOnlyTool, InputSchema: flatSchema[FetchInput]()}, tc.fetch)
-	mcpsdk.AddTool(server, &mcpsdk.Tool{Name: "get_lineage", Title: "Trace lineage", Description: getLineageDescription, Annotations: readOnlyTool, InputSchema: flatSchema[GetLineageInput]()}, tc.getLineage)
+	lineageText := getLineageDescription
+	if s.answers != nil {
+		lineageText += " For how many things stop or break, use answer."
+		mcpsdk.AddTool(server, &mcpsdk.Tool{Name: "answer", Title: "Answer from the catalog", Description: answerDescription, Annotations: readOnlyTool, InputSchema: flatSchema[AnswerInput]()}, tc.answer)
+	}
+	mcpsdk.AddTool(server, &mcpsdk.Tool{Name: "get_lineage", Title: "Trace lineage", Description: lineageText, Annotations: readOnlyTool, InputSchema: flatSchema[GetLineageInput]()}, tc.getLineage)
 	s.registerKnowledgeTools(server, tc)
 	if canWrite {
 		mcpsdk.AddTool(server, &mcpsdk.Tool{Name: "update_entity", Title: "Change catalog metadata", Description: updateEntityDescription, Annotations: catalogWrite, InputSchema: flatSchema[UpdateEntityInput]()}, tc.updateEntity)
@@ -343,7 +350,12 @@ func flatSchema[T any]() *jsonschema.Schema {
 func (s *Server) instructions(canWrite, canQuery bool, more ...string) string {
 	var b strings.Builder
 	b.WriteString("Marmot is this company's catalog of its data and its written knowledge: tables, topics, dashboards and pipelines, plus glossary terms, data products, teams and knowledge entries such as policies, decisions, runbooks, incident write-ups, guides and facts. Use it when an answer depends on how this company defines, owns, decides or does something: \"what does active customer mean here?\", \"who owns the orders table?\", \"can I export this data?\", \"what breaks if this changes?\", \"how do we fix this alert?\".\n\n")
-	b.WriteString("Start with search, then pass the ids it returns to fetch unchanged; fetch shows an asset's owners, documentation and the knowledge that applies to it. Use get_lineage for impact. ")
+	b.WriteString("Start with search, then pass the ids it returns to fetch unchanged; fetch shows an asset's owners, documentation and the knowledge that applies to it. ")
+	if s.answers != nil {
+		b.WriteString("Use answer for what breaks and how much, get_lineage for the path. ")
+	} else {
+		b.WriteString("Use get_lineage for impact. ")
+	}
 	if s.knowledgeService != nil {
 		b.WriteString("For rules, decisions, how-tos and facts, search_knowledge then read_knowledge, and follow what they say. Before writing docs, copy or code for this company, search_knowledge with about set to what you're working on. ")
 	}

@@ -92,6 +92,12 @@ func (h *Handler) WithLineage(around mcp.LineageReader) *Handler {
 	return h
 }
 
+// WithAnswers passes the service that counts across the catalog through to the MCP tools.
+func (h *Handler) WithAnswers(a mcp.Answerer) *Handler {
+	h.mcpServer.WithAnswers(a)
+	return h
+}
+
 // WithMeasured passes what Marmot counted in tables' columns through to the MCP tools.
 func (h *Handler) WithMeasured(measured *tablefacts.Reader) *Handler {
 	h.mcpServer.WithMeasured(measured)

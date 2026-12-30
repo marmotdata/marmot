@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/search"
@@ -29,6 +30,7 @@ var updateSnapshot = flag.Bool("update", false, "rewrite testdata/tools.json fro
 func TestToolListSnapshot(t *testing.T) {
 	s := NewServer(&ownedAssets{}, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{}).WithNotes(stubNotes{}).
 		WithSignals(stubStale{}).
+		WithAnswers(failing{}).
 		WithActivity(Activity{Runs: &stubRuns{}, Schedules: stubSchedules{}, Recent: &stubRecent{}, Metrics: stubMetrics{}}).
 		WithActions(NewActionTools(&stubBroker{}, &stubSources{}, &ownedAssets{})).
 		WithTasks(&stubTasks{}, &stubChanges{})
@@ -67,7 +69,7 @@ func TestReadersAreNotOfferedWriteTools(t *testing.T) {
 	assert.Less(t, len(readerInstructions), 2000, "instructions stay short")
 }
 
-func connect(t *testing.T, s *Server, p stubPrincipal) *mcpsdk.ClientSession {
+func connect(t *testing.T, s *Server, p auth.Principal) *mcpsdk.ClientSession {
 	t.Helper()
 	server := s.CreateMCPServer(context.Background(), p, "")
 	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test", Version: "1"}, nil)

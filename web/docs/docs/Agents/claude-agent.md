@@ -172,6 +172,7 @@ The Marmot MCP server exposes the catalog as tools, namespaced `mcp__marmot__*`:
 | `search`           | Find assets, knowledge, glossary terms, data products and teams by words, kind, tag or owner |
 | `fetch`            | Read anything in full by id, MRN, Marmot URL or name: owners, docs, schema, lineage          |
 | `get_lineage`      | What feeds an asset and what depends on it                                                   |
+| `answer`           | How much stops if an asset does, what it is part of, where it is changed                     |
 | `search_knowledge` | The policies, decisions and runbooks that apply to an asset or match a query                 |
 
 See the [MCP server page](../MCP/index.md#tools) for the full list.
