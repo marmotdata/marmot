@@ -174,7 +174,8 @@ func replace(ctx context.Context, tx pgx.Tx, writer string, assets []string, wan
 		return err
 	}
 	var add [][]any
-	var gone []int64
+	// other says something else under the same key
+	var gone, other []int64
 	for _, id := range assets {
 		for _, r := range wanted[id] {
 			old, there := was[r.key()]
@@ -183,7 +184,7 @@ func replace(ctx context.Context, tx pgx.Tx, writer string, assets []string, wan
 				continue
 			}
 			if there {
-				gone = append(gone, old.id)
+				other = append(other, old.id)
 			}
 			add = append(add, []any{r.asset, r.relation, r.evidence, r.kind, r.value, r.scope, r.unplaced, r.standing, r.shared})
 		}
@@ -191,12 +192,37 @@ func replace(ctx context.Context, tx pgx.Tx, writer string, assets []string, wan
 	for _, old := range was {
 		gone = append(gone, old.id)
 	}
-	if len(gone) > 0 {
-		slices.Sort(gone)
-		if _, err := tx.Exec(ctx, `DELETE FROM asset_identifiers WHERE id = ANY($1)`, gone); err != nil {
-			return err
-		}
+	if len(add)+len(gone) == 0 {
+		return nil
 	}
+	// Pipelines that read one source and share an asset take turns at it, since each has to see what the other says to know whether the two still mean one thing. A chunk holds few locks, as Postgres has room for some thousands.
+	if _, err := tx.Exec(ctx, `
+		SELECT pg_advisory_xact_lock(turn) FROM (
+			SELECT DISTINCT hashtextextended('links ' || marmot_writer_source($1) || ' ' || (hashtext(o.asset_id) & 63), 0) AS turn
+			FROM (SELECT DISTINCT asset_id, writer FROM asset_identifiers WHERE asset_id = ANY($2) AND writer <> $1) o
+			WHERE marmot_writer_source(o.writer) = marmot_writer_source($1) ORDER BY turn) t`, writer, assets); err != nil {
+		return err
+	}
+	if err := forget(ctx, tx, other); err != nil {
+		return err
+	}
+	if err := store(ctx, tx, writer, add); err != nil {
+		return err
+	}
+	// Last, so that the asset is never without what this pipeline says of it, which would have what others say looked at again.
+	return forget(ctx, tx, gone)
+}
+
+func forget(ctx context.Context, tx pgx.Tx, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	slices.Sort(ids)
+	_, err := tx.Exec(ctx, `DELETE FROM asset_identifiers WHERE id = ANY($1)`, ids)
+	return err
+}
+
+func store(ctx context.Context, tx pgx.Tx, writer string, add [][]any) error {
 	if len(add) == 0 {
 		return nil
 	}
@@ -211,7 +237,7 @@ func replace(ctx context.Context, tx pgx.Tx, writer string, assets []string, wan
 		args = append(args, c)
 	}
 	// An asset may have gone, or been merged into another, since the run wrote it.
-	_, err = tx.Exec(ctx, `
+	_, err := tx.Exec(ctx, `
 		INSERT INTO asset_identifiers (asset_id, writer, relation, evidence, kind, value, scope, unplaced, standing, shared)
 		SELECT c.asset_id, c.writer, n.relation, n.evidence, n.kind, n.value, n.scope, n.unplaced, n.standing, n.shared
 		FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::boolean[], $9::int[], $10::boolean[]) n(asset_id, relation, evidence, kind, value, scope, unplaced, standing, shared)
@@ -245,8 +271,7 @@ func (s *Service) recordPlace(ctx context.Context, run Run) error {
 				INSERT INTO source_places AS p (writer, reached_at) SELECT $1, $2::text[] WHERE cardinality($2::text[]) > 0 OR EXISTS (SELECT 1 FROM was)
 				ON CONFLICT (writer) DO UPDATE SET reached_at = EXCLUDED.reached_at WHERE p.reached_at <> EXCLUDED.reached_at
 				RETURNING reached_at)
-			INSERT INTO asset_identifier_changes (kind, value)
-			SELECT DISTINCT 'host', v FROM (SELECT unnest(reached_at) v FROM kept UNION ALL SELECT unnest(reached_at) FROM was WHERE EXISTS (SELECT 1 FROM kept)) u`, run.Writer, reached)
+			SELECT marmot_look_again(array_agg('host'::text), array_agg(v)) FROM (SELECT unnest(reached_at) v FROM kept UNION ALL SELECT unnest(reached_at) FROM was WHERE EXISTS (SELECT 1 FROM kept)) u`, run.Writer, reached)
 		return err
 	})
 	if err != nil {

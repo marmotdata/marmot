@@ -2,13 +2,16 @@ package assetlinks
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"net/netip"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -26,14 +29,19 @@ const (
 	// pointersEach is how many pointers at one identifier are joined in one go for each change that goes with them, and pointersLeast how many at least. The rest wait for their turn behind the other changes.
 	pointersEach  = 5
 	pointersLeast = 100
-	lockTime      = "5s"
-	// putOff is how long an identifier waits that could not be joined by itself in that time.
-	putOff = "1 hour"
+	// lockTime is how long the one who links waits for a pipeline that is storing. It is shorter than the second after which Postgres ends one of two that wait for each other, so that this is never the pipeline.
+	lockTime = "500ms"
+	// putOff is how long an identifier waits that could not be joined by itself in joinTime, and putOffLocked one that somebody was changing.
+	putOff       = "1 hour"
+	putOffLocked = "5 seconds"
 	// lookEvery is how often changes are looked for that no run told of, such as an asset somebody deleted.
 	lookEvery = time.Minute
 	// tidyEvery is how often places are forgotten whose source is gone.
 	tidyEvery = time.Hour
 )
+
+// meanwhile are what Postgres says when a pipeline was changing what was to be linked: a lock it holds, or an identifier that is gone.
+var meanwhile = []string{"55P03", "23503"}
 
 // Service keeps what assets answer to and point at, makes the links and reads them.
 type Service struct {
@@ -96,8 +104,16 @@ func (s *Service) Join(ctx context.Context) error {
 		case err != nil && limit > 1:
 			limit = max(1, limit/10)
 		case err != nil:
-			log.Warn().Err(err).Msg("Could not link what one identifier names, trying it again later")
-			if _, err := s.db.Exec(ctx, `UPDATE asset_identifier_changes SET not_before = NOW() + INTERVAL '`+putOff+`' WHERE id = (SELECT min(id) FROM asset_identifier_changes WHERE not_before <= NOW())`); err != nil {
+			wait := putOff
+			var refused *pgconn.PgError
+			if errors.As(err, &refused) && slices.Contains(meanwhile, refused.Code) {
+				wait = putOffLocked
+			} else {
+				log.Warn().Err(err).Msg("Could not link what one identifier names, trying it again later")
+			}
+			if _, err := s.db.Exec(ctx, `
+				WITH put AS (UPDATE asset_identifier_changes SET not_before = NOW() + $1::interval WHERE id = (SELECT min(id) FROM asset_identifier_changes WHERE not_before <= NOW()) RETURNING id, kind, value)
+				DELETE FROM asset_identifier_changes q USING put WHERE q.kind = put.kind AND q.value = put.value AND q.id <> put.id AND q.not_before > NOW()`, wait); err != nil {
 				return fmt.Errorf("putting off an identifier: %w", err)
 			}
 		case taken == 0:
@@ -111,15 +127,17 @@ func (s *Service) Join(ctx context.Context) error {
 func (s *Service) joinSome(ctx context.Context, limit int) (taken int, err error) {
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		for _, setting := range []string{
+			// Before there is a limit, since another server may be at it for as long as it takes
+			fmt.Sprintf(`SELECT pg_advisory_xact_lock(%d)`, joinLock),
 			`SET LOCAL lock_timeout = '` + lockTime + `'`,
 			`SET LOCAL statement_timeout = '` + joinTime + `'`,
-			fmt.Sprintf(`SELECT pg_advisory_xact_lock(%d)`, joinLock),
 		} {
 			if _, err := tx.Exec(ctx, setting); err != nil {
 				return err
 			}
 		}
-		rows, err := tx.Query(ctx, `DELETE FROM asset_identifier_changes WHERE id IN (SELECT id FROM asset_identifier_changes WHERE not_before <= NOW() ORDER BY id LIMIT $1) RETURNING kind, value, after_pointer`, limit)
+		// What a transaction that isn't over noted as well can't be taken yet, and whoever notes it from now on does so anew, or many of them in turn would hold it for ever.
+		rows, err := tx.Query(ctx, `DELETE FROM asset_identifier_changes WHERE id IN (SELECT id FROM asset_identifier_changes WHERE not_before <= NOW() ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED) RETURNING id, kind, value, after_pointer`, limit)
 		if err != nil {
 			return err
 		}
@@ -128,9 +146,10 @@ func (s *Service) joinSome(ctx context.Context, limit int) (taken int, err error
 		// firsts are where those begin that came while an identifier was being joined in steps.
 		var afters, firsts []int64
 		var kind, value string
-		var after int64
-		if _, err := pgx.ForEachRow(rows, []any{&kind, &value, &after}, func() error {
+		var id, last, after int64
+		if _, err := pgx.ForEachRow(rows, []any{&id, &kind, &value, &after}, func() error {
 			taken++
+			last = max(last, id)
 			k := [2]string{kind, value}
 			if i, ok := at[k]; ok {
 				firsts[i], afters[i] = min(firsts[i], after), max(afters[i], after)
@@ -140,6 +159,12 @@ func (s *Service) joinSome(ctx context.Context, limit int) (taken int, err error
 			kinds, values, afters, firsts = append(kinds, kind), append(values, value), append(afters, after), append(firsts, after)
 			return nil
 		}); err != nil {
+			return err
+		}
+		if taken < limit {
+			last = math.MaxInt64
+		}
+		if _, err := tx.Exec(ctx, `UPDATE asset_identifier_changes SET wanted = true WHERE id IN (SELECT id FROM asset_identifier_changes WHERE id < $1 AND NOT wanted AND not_before <= NOW() FOR NO KEY UPDATE SKIP LOCKED)`, last); err != nil {
 			return err
 		}
 		if taken == 0 {
@@ -163,18 +188,13 @@ func (s *Service) joinSome(ctx context.Context, limit int) (taken int, err error
 	return taken, err
 }
 
-// sourceOf is, in SQL, the source in a writer. The name of a pipeline may hold a # or a slash, as may a zone.
-func sourceOf(writer string) string {
-	return `COALESCE(substring(` + writer + ` FROM '^run:.*/([^/#]*)#(?:schedule|user|service_account):'), split_part(` + writer + `, '/', -1))`
-}
-
-// twoThings is, in SQL, whether another pipeline reads the same source under the MRN of the asset of identifier r and says nothing the same of it, so that the two mean different things. Two clusters without a name have such MRNs, as have a-b/c and a/b-c. A pipeline of a lower standing says nothing about one of a higher.
+// twoThings is, in SQL, whether another pipeline reads the same source under the MRN of the asset of identifier r and says nothing the same of it, so that the two mean different things. Two clusters without a name have such MRNs, as have a-b/c and a/b-c. A pipeline of a lower standing says nothing about one of a higher. The value is not looked up by its index, as very many assets may name the same one.
 func twoThings(r string) string {
-	return strings.NewReplacer("{r}", r, "{one}", fmt.Sprintf(placeOf, "one", "onep"), "{two}", fmt.Sprintf(placeOf, "two", "twop"), "{its}", sourceOf(r+".writer"), "{others}", sourceOf("o.writer")).Replace(`EXISTS (
+	return strings.NewReplacer("{r}", r, "{one}", fmt.Sprintf(placeOf, "one", "onep"), "{two}", fmt.Sprintf(placeOf, "two", "twop"), "{its}", "marmot_writer_source("+r+".writer)", "{others}", "marmot_writer_source(o.writer)").Replace(`EXISTS (
 		SELECT 1 FROM (SELECT DISTINCT o.writer FROM asset_identifiers o WHERE o.asset_id = {r}.asset_id AND o.relation = {r}.relation AND o.kind = {r}.kind AND o.standing <= {r}.standing AND o.writer <> {r}.writer
 			AND {others} = {its}) other
 		WHERE NOT EXISTS (
-			SELECT 1 FROM asset_identifiers one JOIN asset_identifiers two ON two.asset_id = one.asset_id AND two.writer = other.writer AND two.relation = one.relation AND two.kind = one.kind AND two.value = one.value
+			SELECT 1 FROM asset_identifiers one JOIN asset_identifiers two ON two.asset_id = one.asset_id AND two.writer = other.writer AND two.relation = one.relation AND two.kind = one.kind AND two.value || '' = one.value
 			LEFT JOIN source_places onep ON one.unplaced AND onep.writer = one.writer LEFT JOIN source_places twop ON two.unplaced AND twop.writer = two.writer
 			WHERE one.asset_id = {r}.asset_id AND one.writer = {r}.writer AND one.relation = {r}.relation AND one.kind = {r}.kind AND ({one} = {two} OR '' IN ({one}, {two}))))`)
 }
@@ -198,12 +218,18 @@ const placeOf = `COALESCE(NULLIF(%[1]s.scope, ''), CASE WHEN %[2]s.found_standin
 var placeOfPointer = fmt.Sprintf(placeOf, "p", "pl")
 
 // unlink takes away every link to an asset that is no longer the only one to answer, before any step, so that none is told while it waits for its turn. One that holds in some places and not in others waits for the step of its pointer.
+// It reads the same of each identifier as heads does, in one pass, since a join with heads takes a look at all of them for each.
 var unlink = `
-	WITH ` + heads + `,
+	WITH changed AS (SELECT kind, value FROM unnest($1::text[], $2::text[]) c(kind, value)),
+	answering AS (SELECT i.*, min(i.standing) OVER (PARTITION BY i.kind, i.value, i.scope) AS best FROM asset_identifiers i JOIN changed USING (kind, value) WHERE i.relation = ''),
+	scoped AS (
+		SELECT a.*, min(asset_id) FILTER (WHERE standing = best) OVER (PARTITION BY kind, value, scope) AS first, max(asset_id) FILTER (WHERE standing = best) OVER (PARTITION BY kind, value, scope) AS last FROM answering a),
+	doubted AS (
+		SELECT s.*, first <> last OR bool_or(CASE WHEN first = last AND standing = best THEN s.shared OR ` + twoThings("s") + ` END) OVER (PARTITION BY kind, value, scope) AS several FROM scoped s),
+	everywhere AS (
+		SELECT d.*, min(best) FILTER (WHERE scope = '') OVER (PARTITION BY kind, value) AS its_best, min(first) FILTER (WHERE scope = '') OVER (PARTITION BY kind, value) AS its_first, bool_or(several) FILTER (WHERE scope = '') OVER (PARTITION BY kind, value) AS its_several FROM doubted d),
 	wrong AS MATERIALIZED (
-		SELECT i.id FROM asset_identifiers i JOIN changed USING (kind, value)
-		WHERE i.relation = '' AND (NOT EXISTS (SELECT 1 FROM heads h WHERE h.kind = i.kind AND h.value = i.value AND h.scope = i.scope AND h.first = h.last AND h.first = i.asset_id)
-			OR EXISTS (SELECT 1 FROM heads h WHERE h.kind = i.kind AND h.value = i.value AND h.scope = '' AND h.standing <= i.standing AND (h.first <> i.asset_id OR h.last <> i.asset_id))))
+		SELECT id FROM everywhere WHERE several OR first <> asset_id OR COALESCE(its_best <= standing AND (its_several OR its_first <> asset_id), false))
 	DELETE FROM asset_links l USING wrong WHERE l.answer_id = wrong.id`
 
 // singleAnswer is, for each of the pointers, the one asset of the best standing that answers to it, everywhere or in its place.
@@ -289,7 +315,7 @@ func findPlaces(ctx context.Context, tx pgx.Tx, kinds, values []string) error {
 
 // joinAgain has the pointers of a source joined anew that depend on where it runs.
 func joinAgain(ctx context.Context, tx pgx.Tx, writer string) error {
-	_, err := tx.Exec(ctx, `INSERT INTO asset_identifier_changes (kind, value) SELECT DISTINCT kind, value FROM asset_identifiers WHERE writer = $1 AND relation <> '' AND scope = ''`, writer)
+	_, err := tx.Exec(ctx, `SELECT marmot_look_again(array_agg(kind), array_agg(value)) FROM asset_identifiers WHERE writer = $1 AND relation <> '' AND scope = ''`, writer)
 	return err
 }
 
