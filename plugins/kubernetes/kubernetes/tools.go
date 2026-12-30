@@ -377,6 +377,8 @@ func newToolClient(config *Config, origin string) (k8s.Interface, error) {
 	// The SDK has already refused an origin that is not printable ASCII
 	// without spaces, so it cannot split the header.
 	restConfig.UserAgent = fmt.Sprintf("marmot-plugin-kubernetes/tools (origin %s)", origin)
+	// A read across many named namespaces asks for each one by itself, and would run out of time at client-go's own 5 requests a second
+	restConfig.QPS, restConfig.Burst = 50, 100
 	return k8s.NewForConfig(restConfig)
 }
 

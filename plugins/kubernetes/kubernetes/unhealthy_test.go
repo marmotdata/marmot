@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -282,4 +284,25 @@ func TestUnhealthyFitsAReadWhateverTheNames(t *testing.T) {
 	data, err := json.Marshal(l)
 	require.NoError(t, err)
 	assert.Less(t, len(data), pluginsdk.MaxReadOutputBytes)
+}
+
+// Each namespace that is named takes four requests, and Marmot waits 30 seconds for a read.
+func TestUnhealthyReadsManyNamedNamespacesInTime(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items": []}`))
+	}))
+	defer srv.Close()
+	config := ToolsConfig{}
+	for i := range 40 {
+		config.Namespaces = append(config.Namespaces, fmt.Sprintf("team-%d", i))
+	}
+	client, err := newToolClient(&Config{Host: srv.URL}, "task_run:42")
+	require.NoError(t, err)
+	e, err := NewToolEngine(client, config)
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_, err = e.Execute(ctx, request(toolListUnhealthy, nil))
+	require.NoError(t, err)
 }
