@@ -147,3 +147,20 @@ func testQueriesOfPartitions(t *testing.T, more int) {
 	require.NoError(t, err)
 	assert.EqualValues(t, 4, *counts.Queries)
 }
+
+// Settings that say which database is read make the planner expect one table where there are thousands.
+func TestListingWhatSettingsPinIsQuick(t *testing.T) {
+	l := newListing(t)
+	l.exec(`INSERT INTO assets (id, name, mrn, type, providers, metadata, created_by, tags)
+		SELECT 'a' || n, 't' || n, 'mrn://asset/table/spanner/i.d.t' || n, 'Table', '{Spanner}', '{"instance_id": "i", "database_id": "d"}', 'test', '{}' FROM generate_series(1, 5000) n`)
+	l.exec(`INSERT INTO asset_schedules (asset_id, schedule_id) SELECT id, $1 FROM assets`, l.source)
+	l.exec(`INSERT INTO data_query_table_stats_hourly (bucket, mrn, principal_type, principal_id, audit_subject, decision, queries) SELECT date_trunc('hour', now()) - h * interval '1 hour', 'mrn://asset/table/spanner/i.d.t' || n, 'user', 'u', 'u', 'allowed', n FROM generate_series(1, 5000) n, generate_series(1, 20) h`)
+	l.exec(`ANALYZE`)
+	start := time.Now()
+	tables, _, err := l.repo.ListSourceTables(context.Background(), SourceTablesFilter{SourceID: l.source, Limit: 2, Metadata: map[string]string{"instance_id": "i", "database_id": "d"}})
+	require.NoError(t, err)
+	assert.Less(t, time.Since(start), 5*time.Second)
+	require.Len(t, tables, 2)
+	assert.Equal(t, "t5000", tables[0].Name)
+	assert.Equal(t, int64(100000), tables[0].Queries)
+}

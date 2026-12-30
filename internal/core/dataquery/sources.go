@@ -518,7 +518,7 @@ func metaString(meta map[string]any, key string) string {
 func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTablesFilter) ([]SourceTable, map[string]map[string]any, error) {
 	args := []any{f.SourceID, "%" + likeEscaper.Replace(f.Search) + "%", systemSchemas, time.Now().Add(-30 * 24 * time.Hour), f.SourceLabel}
 	prop := func(keyArg int) string {
-		return fmt.Sprintf("COALESCE(p.props->>$%d, a.metadata->>$%d)", keyArg, keyArg)
+		return fmt.Sprintf("COALESCE(props->>$%d, a.metadata->>$%d)", keyArg, keyArg)
 	}
 	where := ""
 	for key, value := range f.Metadata {
@@ -538,7 +538,9 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 		args = append(args, condArgs...)
 		where += " AND " + cond
 	}
-	queries, order := "COALESCE(u.queries, 0)", "COALESCE(u.queries, 0) DESC, a.name, a.mrn"
+	order := "COALESCE(u.queries, 0) DESC, a.name, a.mrn"
+	// The log is read once for all tables, as before PostgreSQL 18 no index finds one by its MRN alone. Settings that pin the tables make thousands look like one row to the planner, which then goes through the log or the counts again for each: hence the array, planned as ten rows, and the counts in one object
+	counted := "counted AS (SELECT mrn AS of, mrn FROM listed UNION SELECT mrn, mrn FROM unnest(ARRAY(SELECT mrn FROM listed)) mrn)"
 	match := "a.name ILIKE $2"
 	switch {
 	case f.Search == "" || f.ByWorth:
@@ -549,7 +551,7 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 	default:
 		// The one of that very name goes first, and of several the one a query reads by it, so that a limit never cuts them
 		args = append(args, f.Search)
-		first := fmt.Sprintf("(lower(COALESCE(p.props->>'table_name', a.metadata->>'table_name', a.name)) = lower($%d)) DESC, ", len(args))
+		first := fmt.Sprintf("(lower(COALESCE(props->>'table_name', a.metadata->>'table_name', a.name)) = lower($%d)) DESC, ", len(args))
 		for _, place := range f.First {
 			in := "true"
 			for _, key := range slices.Sorted(maps.Keys(place)) {
@@ -567,45 +569,50 @@ func (r *PostgresRepository) ListSourceTables(ctx context.Context, f SourceTable
 			SELECT 1 FROM lineage_edges e JOIN assets p ON p.mrn = e.source_mrn
 			WHERE e.target_mrn = a.mrn AND e.type = 'CONTAINS' AND p.metadata ? 'partition_key')`
 		// A query of a partitioned table is logged as one of each of its partitions
-		queries = `GREATEST(COALESCE(u.queries, 0), CASE WHEN a.metadata ? 'partition_key' THEN (
-			SELECT max(q.queries) FROM (
-				WITH RECURSIVE part AS (
-					SELECT e.target_mrn AS mrn FROM lineage_edges e WHERE e.source_mrn = a.mrn AND e.type = 'CONTAINS'
-					UNION
-					SELECT e.target_mrn FROM part JOIN lineage_edges e ON e.source_mrn = part.mrn AND e.type = 'CONTAINS'
-				)
-				SELECT sum(t.queries) AS queries FROM part JOIN data_query_table_stats_hourly t ON t.mrn = part.mrn
-				WHERE t.bucket >= $4 GROUP BY part.mrn) q) END)`
+		counted = `part AS (
+			SELECT a.mrn AS of, e.target_mrn AS mrn FROM listed a JOIN lineage_edges e ON e.source_mrn = a.mrn AND e.type = 'CONTAINS'
+			WHERE a.metadata ? 'partition_key'
+			UNION
+			SELECT part.of, e.target_mrn FROM part JOIN lineage_edges e ON e.source_mrn = part.mrn AND e.type = 'CONTAINS'
+		), counted AS (
+			SELECT mrn AS of, mrn FROM listed UNION SELECT of, mrn FROM part
+		)`
 		size := make([]string, len(rowCountKeys))
 		for i, key := range rowCountKeys {
 			size[i] = "CASE WHEN a.metadata->>'" + key + "' ~ '^[0-9]{1,18}$' THEN (a.metadata->>'" + key + "')::bigint END"
 		}
-		order = queries + ` DESC,
+		order = `COALESCE(u.queries, 0) DESC,
 			(SELECT count(*) FROM lineage_edges e WHERE e.target_mrn = a.mrn AND e.type = 'FOREIGN_KEY') DESC,
 			(SELECT count(DISTINCT e.target_mrn) FROM lineage_edges e WHERE e.source_mrn = a.mrn AND COALESCE(e.type, '') NOT IN ('FOREIGN_KEY', 'CONTAINS')) DESC,
 			COALESCE(` + strings.Join(size, ", ") + `, 0) DESC, a.name, a.mrn`
 	}
 
 	rows, err := r.db.Query(ctx, `
+		WITH RECURSIVE listed AS MATERIALIZED (
+			SELECT a.id, a.mrn, a.name, a.type, a.metadata, a.user_description, a.description, a.tags, p.props
+			FROM asset_schedules link
+			JOIN assets a ON a.id = link.asset_id
+			LEFT JOIN LATERAL (
+				SELECT s->'properties' AS props
+				FROM jsonb_array_elements(COALESCE(a.sources, '[]'::jsonb)) s
+				WHERE s->>'name' = $5
+				LIMIT 1
+			) p ON true
+			WHERE link.schedule_id = $1
+			  AND a.type IN ('Table', 'View')
+			  AND `+match+`
+			  AND COALESCE(a.metadata->>'schema', '') <> ALL($3)`+where+`
+		), `+counted+`, used AS (
+			SELECT of, max(queries) AS queries FROM (
+				SELECT c.of, sum(t.queries) AS queries FROM counted c JOIN data_query_table_stats_hourly t ON t.mrn = c.mrn
+				WHERE t.bucket >= $4 GROUP BY c.of, c.mrn
+			) q GROUP BY of
+		)
 		SELECT a.mrn, a.id, COALESCE(a.name, ''), a.type, COALESCE(a.metadata->>'schema', ''),
 		       COALESCE(NULLIF(a.user_description, ''), a.description, ''), COALESCE(a.tags, '{}'),
-		       `+queries+`, COALESCE(a.metadata, '{}'::jsonb) || COALESCE(p.props, '{}'::jsonb)
-		FROM asset_schedules link
-		JOIN assets a ON a.id = link.asset_id
-		LEFT JOIN LATERAL (
-			SELECT s->'properties' AS props
-			FROM jsonb_array_elements(COALESCE(a.sources, '[]'::jsonb)) s
-			WHERE s->>'name' = $5
-			LIMIT 1
-		) p ON true
-		LEFT JOIN LATERAL (
-			SELECT sum(t.queries) AS queries FROM data_query_table_stats_hourly t
-			WHERE t.mrn = a.mrn AND t.bucket >= $4
-		) u ON true
-		WHERE link.schedule_id = $1
-		  AND a.type IN ('Table', 'View')
-		  AND `+match+`
-		  AND COALESCE(a.metadata->>'schema', '') <> ALL($3)`+where+`
+		       COALESCE(u.queries, 0), COALESCE(a.metadata, '{}'::jsonb) || COALESCE(a.props, '{}'::jsonb)
+		FROM listed a
+		CROSS JOIN LATERAL (SELECT ((SELECT jsonb_object_agg(of, queries) FROM used)->>a.mrn)::numeric AS queries) u
 		ORDER BY `+order+fmt.Sprintf(`
 		LIMIT $%d`, len(args)), args...)
 	if err != nil {
@@ -773,10 +780,10 @@ func (r *PostgresRepository) SourceActivity(ctx context.Context, sources []*Sour
 	rows, err = r.db.Query(ctx, `
 		SELECT n.name, COALESCE(w.queries, 0), l.started_at
 		FROM unnest($1::text[]) AS n(name)
-		LEFT JOIN LATERAL (
-			SELECT sum(queries) AS queries FROM data_query_stats_hourly
-			WHERE source_name = n.name AND bucket >= $2
-		) w ON true
+		LEFT JOIN (
+			SELECT source_name, sum(queries) AS queries FROM data_query_stats_hourly
+			WHERE source_name = ANY($1) AND bucket >= $2 GROUP BY source_name
+		) w ON w.source_name = n.name
 		LEFT JOIN LATERAL (
 			SELECT started_at FROM data_queries
 			WHERE source_name = n.name AND principal_type <> '`+PrincipalMarmot+`'
