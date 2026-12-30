@@ -52,9 +52,14 @@ func TestPutAwayCommand(t *testing.T) {
 	assert.NotContains(t, list, "Refunds")
 	assert.Contains(t, must(putAwayAsked{id: orders, words: true}), "Refunds are left out")
 
+	const ordersMRN = "mrn://asset/table/postgresql/orders"
+	assert.Contains(t, must(putAwayAsked{id: ordersMRN, words: true}), "Refunds are left out")
+	assert.Contains(t, must(putAwayAsked{id: ordersMRN, giveBack: true}), "Items: 1")
+	_, err := run(putAwayAsked{id: "mrn://asset/table/postgresql/unheard", words: true})
+	require.ErrorContains(t, err, "nothing is put away under the MRN")
 	assert.Contains(t, must(putAwayAsked{id: orders, giveBack: true}), "Items: 1")
 	assert.Contains(t, must(putAwayAsked{giveBack: true, pipeline: "warehouse"}), "Items: 3")
-	_, err := run(putAwayAsked{giveBack: true, pipeline: "other"})
+	_, err = run(putAwayAsked{giveBack: true, pipeline: "other"})
 	require.ErrorContains(t, err, "nothing is put away that the pipeline other had sent")
 
 	now := id("orders_v2")

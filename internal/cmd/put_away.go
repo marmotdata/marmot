@@ -29,7 +29,7 @@ type putAwayAsked struct {
 }
 
 var putAwayCmd = &cobra.Command{
-	Use:   "put-away [id]",
+	Use:   "put-away [id or MRN]",
 	Short: "See and give back what people wrote on items a source no longer sends",
 	Long: `What a source stops sending leaves Marmot. What people wrote on it is put away and comes back
 when the pipeline sends it again, however long that takes. This lists what is away.
@@ -44,6 +44,7 @@ Run it where the server runs, with the server's configuration. It signs in to Ma
 so it shows whoever can run it everything that is away.`,
 	Example: `  marmot put-away
   marmot put-away 3f0c... --words
+  marmot put-away mrn://asset/table/postgresql/shop.public.orders --give-back
   marmot put-away 3f0c... --give-back
   marmot put-away 3f0c... --give-back --to 91ab...
   marmot put-away --give-back --pipeline warehouse
@@ -96,7 +97,7 @@ func (a putAwayAsked) check() error {
 	case a.pipeline != "" && (a.id != "" || a.to != ""):
 		return errors.New("--pipeline goes without an ID and without --to")
 	case (a.words || a.forget || a.giveBack && a.pipeline == "") && a.id == "":
-		return errors.New("say which item: marmot put-away lists their IDs")
+		return errors.New("say which item, by its ID or MRN: marmot put-away lists them")
 	}
 	return nil
 }
@@ -112,6 +113,24 @@ func (a putAwayAsked) run(ctx context.Context, db *pgxpool.Pool, out io.Writer, 
 			return fmt.Errorf("nothing is put away under the ID %s", a.id)
 		}
 		return err
+	}
+	if strings.HasPrefix(a.id, "mrn:") {
+		had, err := repo.ListAllPutAway(ctx, a.id)
+		if err != nil {
+			return err
+		}
+		switch len(had) {
+		case 0:
+			return fmt.Errorf("nothing is put away under the MRN %s", a.id)
+		case 1:
+			a.id = had[0].ID
+		default:
+			ids := make([]string, len(had))
+			for i, item := range had {
+				ids[i] = item.ID
+			}
+			return fmt.Errorf("several items had that MRN, so use the ID of one: %s", strings.Join(ids, ", "))
+		}
 	}
 	switch {
 	case a.forget:

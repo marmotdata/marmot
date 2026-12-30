@@ -581,7 +581,7 @@ Print a link that sets the first administrator's password, for a new Marmot whos
 ### marmot put-away
 
 ```
-marmot put-away [id] [--words | --give-back | --forget]
+marmot put-away [id or MRN] [--words | --give-back | --forget]
 ```
 
 List what people wrote on [assets that are no longer in Marmot](Populating/runs.md#what-people-wrote-on-an-asset-that-is-removed), because their source stopped sending them. It comes back by itself when the pipeline sends the asset again.
@@ -589,7 +589,7 @@ List what people wrote on [assets that are no longer in Marmot](Populating/runs.
 | Flag | What it does |
 | --- | --- |
 | `--words` | Show what people wrote on the asset. |
-| `--give-back` | Let the next run that sends the asset bring everything back, whichever pipeline it belongs to. |
+| `--give-back` | Let the next run that sends the asset bring everything back, whichever pipeline it belongs to. An OpenLineage event doesn't. |
 | `--give-back --to <asset id>` | Put it on another asset now, for one that got another name. Everyone who sees that asset sees what people wrote. |
 | `--give-back --pipeline <name>` | Do the same as `--give-back` for everything this pipeline had sent. |
 | `--forget` | Delete it for good. Asks first, unless you pass `--yes`. |
