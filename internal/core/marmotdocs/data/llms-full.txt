@@ -144,6 +144,7 @@ The Marmot MCP server exposes the catalog as tools, namespaced `mcp__marmot__*`:
 | `search`           | Find assets, knowledge, glossary terms, data products and teams by words, kind, tag or owner |
 | `fetch`            | Read anything in full by id, MRN, Marmot URL or name: owners, docs, schema, lineage          |
 | `get_lineage`      | What feeds an asset and what depends on it                                                   |
+| `answer`           | How much stops if an asset does, what it is part of, where it is changed                     |
 | `search_knowledge` | The policies, decisions and runbooks that apply to an asset or match a query                 |
 
 See the [MCP server page](../MCP/index.md#tools) for the full list.
@@ -10114,6 +10115,51 @@ Marmot adds your plugin's description, metadata and tags to the asset only when 
 
 To only link to an asset another plugin owns, send the lineage edge without the asset. While the catalog doesn't hold the other asset, the run records the edge as `waiting` and still succeeds. The link appears on your plugin's first run after the owning plugin catalogs the asset, and goes when that asset goes.
 
+#### Say what an asset is reached by and what it names
+
+Two plugins can describe two ends of one thing without knowing of each other: Grafana's data source has the address of a server, and Kubernetes has the Service behind that address. Say what an asset is reached or named by in `AnswersTo`, and what it names in `PointsAt`:
+
+```go
+if address, ok := pluginsdk.HostIdentifier("loki.example.com:3100"); ok {
+    service.AnswersTo = append(service.AnswersTo, address)
+}
+if address, ok := pluginsdk.HostIdentifier(dataSource.URL); ok {
+    asset.PointsAt = append(asset.PointsAt, address.As(pluginsdk.RelationServedBy, pluginsdk.EvidenceAddress))
+}
+```
+
+Marmot links two assets when exactly one answers to what the other points at. Send only what the source states, never a guess from a name.
+
+| Constructor | Takes |
+| --- | --- |
+| `HostIdentifier` | A host name or IP address with its port, or a URL |
+| `RepositoryIdentifier` | The address of a code repository, over HTTPS or SSH |
+| `ImageIdentifier` | A container image; its tag and digest are left out |
+| `VolumeIdentifier` | A server and a path it shares |
+| `ObjectIdentifier` | The levels of a name in its own system, such as `"namespace", "media"` |
+
+Each returns `false` for a value it can't read, and leaves out user names, passwords and query strings. The SDK cleans everything again before it leaves the plugin.
+
+- **Scope**: private IP addresses, one-word names and names such as `loki.monitoring.svc` mean something in one place only. An asset that answers to one must say where with `In`, such as `address.In("kubernetes:" + clusterID)`. Use an ID that stays the same and differs between places. `NeedsScope` reports whether a value needs one.
+- **Where the source runs**: set `ReachedAt` on the result to the host in the settings and the IP address the connection went to. Marmot works out from them which cluster the source is in, so that the names it uses there can be followed.
+- **Limits**: 200 of each for an asset. What is over is left out, and the run says so.
+- **Community plugins**: an asset can answer to hosts the plugin connected to in the run and to objects, which Marmot keeps apart for each plugin. It can point at anything.
+
+Marmot releases before these fields ignore them.
+
+#### Keep secrets out of addresses
+
+An address in a source's settings can hold a user name, a password or a token. Clean it before you store it in metadata, a link or a description:
+
+| Function | Keeps |
+| --- | --- |
+| `CleanAddress(address, withPath)` | The scheme, host and port, and the path when you ask for it |
+| `CleanAddressesIn(text)` | The text, with every address in it cleaned |
+| `CleanWebLink(link)` | A link to a page with its query, without the settings that are secrets |
+| `CleanAddressName(address)` | An address you name an asset after, as its source writes it, without a user or secret settings |
+
+Each returns an empty string for an address it can't read. Leave the address out then, and don't write it to a log or an error.
+
 #### Describe how your systems are told apart
 
 Two fields on `Meta` tell Marmot how your plugin's systems relate to others:
@@ -10798,6 +10844,7 @@ The server gives an assistant these tools:
 | `search` | Searches assets, knowledge entries, glossary terms, data products and teams by words, kind, type, provider, tag or owner. Each result shows its owners, when it changed and whether it's stale, unowned or deprecated |
 | `fetch` | Reads anything by the id `search` returned, an MRN, a Marmot URL or an exact name, up to 10 at once. An asset comes with its owners, documentation pages, the text its source holds, schema, lineage, data products and the knowledge that applies to it |
 | `get_lineage` | What feeds an asset and what it feeds, nearest first, with containment and foreign keys listed apart |
+| `answer` | Counts for one asset: what stops if it does, what it is part of and needs, where it is changed and what waits for it when it is installed. It says what it doesn't know and counts only what you may see |
 | `search_knowledge` | Finds policies, decisions, runbooks, incidents, guides, references, facts, brand voice, writing styles and design systems by words or kind, or every entry that applies to a repository, service or table |
 | `read_knowledge` | Reads one knowledge entry in full: status, owners, details, what it covers, its write-up and the text its source holds |
 | `create_knowledge` | Saves something to knowledge as a draft, after showing a preview the user approves |
@@ -12609,7 +12656,7 @@ This works for every plugin with a **Certificate fingerprint** setting. Only peo
 
 **Run now** on a pipeline's row starts it straight away. The menu on the row has **View runs**, for its run history and the log of each run, **Edit pipeline** and delete. [Read pipeline runs](runs.md) covers what a run records.
 
-Saved passwords, tokens and keys never go back to the browser, so **Edit pipeline** shows them hidden. Marmot keeps a saved one when you save or select **Test connection**, as long as the plugin's other settings are unchanged. Tags, external links and filters can change freely. If you change any other setting, such as the host, port, account or URL, enter the password or token again first, or Marmot refuses the change and says which ones to enter. A pipeline set up with **Connect to GitHub** is disconnected and connected again instead.
+Saved passwords, tokens and keys never go back to the browser, so **Edit pipeline** shows them hidden. Marmot keeps a saved one when you save or select **Test connection**, as long as the plugin's other settings are unchanged. Tags, external links, filters and the **Cluster name** of a Kubernetes, EKS or GKE pipeline can change freely. If you change any other setting, such as the host, port, account or URL, enter the password or token again first, or Marmot refuses the change and says which ones to enter. A pipeline set up with **Connect to GitHub** is disconnected and connected again instead.
 
 ### Next steps
 
@@ -14184,6 +14231,32 @@ await client.assets.addTag(assetId, "pii");
 await client.assets.removeTag(assetId, "pii");
 ```
 
+#### See what is wrong now
+
+If a Grafana pipeline has the tool that lists alerts switched on, Marmot knows which alerts are firing and which assets they name. The generated Python API reads this for one asset or, without `asset_id`, for all of them:
+
+```python
+from marmot import AssetsApi, AuthenticatedApiClient
+
+assets = AssetsApi(AuthenticatedApiClient.connect())
+
+report = assets.list_health_statements_sync(asset_id="0a1b2c3d")
+print(report.state)
+for statement in report.statements or []:
+    print(statement.name, statement.since, statement.read_at)
+```
+
+| State | Meaning |
+|---|---|
+| `wrong` | An alert is firing |
+| `nothing_reported` | Every source was read and no alert is firing. Something can still be wrong |
+| `not_known` | A source couldn't be read in the last 3 minutes or had more alerts than one read returns, or an alert rule had no data or failed |
+| `not_read` | No source is read |
+
+An alert only counts for an asset if its labels name exactly that asset. Its name and text are left out for people who can't use the pipeline's tools. An alert that somebody silences, or whose rule is paused, counts as ended.
+
+Marmot reads at most 20 Grafana pipelines. If more have the tool switched on, the state is `not_known` unless an alert is firing.
+
 ### Lineage
 
 Lineage edges identify endpoints by [MRN](../MRNs/index.md), such as `mrn://asset/table/postgresql/analytics.public.orders`. Read the graph from any node; write one edge or many at a time.
@@ -14228,6 +14301,28 @@ const graph = await client.lineage.get(assetId, {
 const upstream = await client.lineage.upstream(assetId, { depth: 2 });
 const downstream = await client.lineage.downstream(assetId, { depth: 2 });
 ```
+
+#### Ask what depends on an asset
+
+`GET /api/v1/answers` counts across the graph for you. Ask one of five questions about an asset, by its ID, MRN or name:
+
+| Question | Answers |
+|---|---|
+| `stops` | What stops working when the asset does |
+| `what` | What the asset is part of, needs and is needed by |
+| `where_changed` | Where the asset is changed, such as the release that installs it |
+| `waits` | What is installed after it |
+| `why` | What failed or stopped in its last run on the way to the asset, with when and the source's own error |
+
+```bash
+curl -G https://marmot.example.com/api/v1/answers \
+  -H "X-API-Key: $MARMOT_API_KEY" \
+  -d question=stops -d about=analytics.public.orders
+```
+
+A `why` answer that finds nothing wrong says so, and `not_looked_at` names the sources that send no results of their runs. `ids` lists every asset the answer names, with the cause first.
+
+Each list has a `total` of everything found and names the first 20 assets, or up to 500 with `shown`. `not_looked_at` says what the answer leaves out, such as a relation Marmot doesn't know, a source it hasn't read lately or what the source doesn't tell it, like which dashboards watch a service. When several unrelated assets have the name, `about` is empty and the answer lists them so you can ask again with an ID.
 
 #### Write edges
 
@@ -14969,6 +15064,8 @@ Once an administrator has [added an alert source](Configure/agents.md#add-an-ale
 
 Grafana can work without one. If a Grafana pipeline has the tool that lists alerts switched on, Marmot reads the firing alerts about once a minute. An alert source is faster.
 
+Marmot reads them even when no agent uses them, so that it can say [which assets have an alert firing](SDK/index.md#see-what-is-wrong-now), and stops within a minute of the tool being switched off.
+
 ### Webhooks
 
 Any system that can sign and send an HTTP request can start an agent. The administrator who [adds the webhook](Configure/agents.md#add-an-alert-source) gives you its address and secret.
@@ -15475,6 +15572,14 @@ An asset shows only the tabs that apply to it:
 | **Contents** | The files and folders it holds | Drives and folders |
 
 **Query table** opens the table in [Query](query-data.md) with a starter query written in the source's dialect. It appears on tables for people who can query data.
+
+#### Links to other systems
+
+Some pages open with what the asset is linked to in other systems, such as the Kubernetes Service that serves a Grafana data source. Marmot makes such a link by itself when one asset names an address and exactly one other asset answers to it. Each link says what shows it and when that was last read. When two assets answer to the same address, Marmot links neither. The same goes for two things that share an [MRN](MRNs/index.md), such as the Services of two clusters without a name.
+
+A name such as `loki.monitoring.svc` means something only inside its own cluster. Marmot follows it when it can tell which cluster the source runs in. It can when the pipeline reached the source by its Service name, such as `grafana.monitoring.svc`. An IP address alone doesn't tell, as other networks use the same ones. When Marmot can't tell, people with `ingestion:manage` see a question on the asset's page and choose the cluster once for the whole pipeline. The question says which pipeline read each cluster, or who sent it when Marmot didn't read it itself. A cluster needs a name of its own when another has things of the same name, so the page first asks for the **Cluster name** of those that lack one. The page then says who chose it and when, and they can take it back there. They can also change a cluster that Marmot found itself.
+
+You see a link only when you may view both assets. [Lineage](lineage.md) follows links too, so the graph of a Kubernetes Service goes on to the dashboards behind it. A link starts no agent or notification.
 
 ### Describe an asset
 
@@ -16899,6 +17004,7 @@ An edge that carries column-level lineage shows how many columns it maps. Select
 - **OpenLineage.** Tools that already emit [OpenLineage](open-lineage.md) events can send them to Marmot as they are.
 - **Manually.** With permission to manage assets, select an asset on the graph and choose **Add upstream** or **Add downstream**. Select an edge and press Delete to remove one.
 - **Agent runs.** When an agent records a run, such as through the [Claude Agent SDK](Agents/claude-agent.md) or [LangChain](Agents/langchain.md) integrations, Marmot records an observed edge from each asset it looked up to the agent. The key needs `assets:manage` as well as `agents:emit` for these edges.
+- **Links to other systems.** Marmot adds an edge when one asset names an address that exactly one other answers to; see [links to other systems](assets.md#links-to-other-systems). Nobody can delete these. They go when the source no longer names the address.
 - **Data queries.** When an agent's service account [queries](data-queries.md) a table, Marmot records an observed edge from the table to the agent.
 
 ### Send lineage from your own pipelines
