@@ -13265,7 +13265,7 @@ Everything Marmot accepts from OpenLineage producers, following OpenLineage 1.55
 
 | Field | Required on | When it's missing or unusual |
 | --- | --- | --- |
-| `eventTime` | Every event | A time without an offset is read as UTC |
+| `eventTime` | Every event | A time without an offset is read as UTC. A time more than five minutes ahead of the server counts as the time the event came in, and if it's less than a day ahead, the run's other events move by the same amount |
 | `run.runId` | RunEvent | Any string is accepted, not only a UUID |
 | `job.namespace`, `job.name` | RunEvent, JobEvent | |
 | `dataset.namespace`, `dataset.name` | DatasetEvent | |
@@ -13354,7 +13354,13 @@ A pipeline runs once at a time. While a run is going, **Run now** tells you so, 
 
 Stop a run of `marmot ingest` with Ctrl-C and it reads **Cancelled** straight away. If it is cut off without warning, such as by a cancelled CI job or a closed laptop, it reads **Running** for another 15 minutes, then **Failed** with "Marmot heard nothing more from the machine that ran this, so it was probably stopped. Run it again." You can run it again at once. Once the stopped one reads **Failed**, the next run puts right what it left half done.
 
-Marmot can't tell when a `marmot ingest` older than this release is cut off, so such a run goes on reading **Running**.
+Marmot can't tell when a `marmot ingest` older than this release is cut off, so such a run goes on reading **Running** until it's cancelled. Whoever started a run or an administrator can cancel it, with the run ID from **More details**:
+
+```bash
+curl -X POST "$MARMOT_HOST/api/v1/ingestion/runs/<run-id>/cancel" -H "X-API-Key: $MARMOT_API_KEY"
+```
+
+For a run that isn't in the **Runs** table, take the ID from `GET /api/v1/runs?statuses=running` and send it to `/api/v1/runs/<id>/cancel`.
 
 ### Open a run
 
@@ -17261,7 +17267,7 @@ An agent can use the tools of every plugin. Ask Marmot can use them too, except 
 
 ### Pause a DAG and undo it
 
-Many plugins change nothing until you list what they may act on. Open the pipeline, select **Edit pipeline**, open **Tools** under **Configure** and add `orders_daily` under **DAGs**. Enter the pipeline's password or token again before you save, because Marmot reuses a saved one only while the plugin's settings stay the same.
+Many plugins change nothing until you list what they may act on. Open the pipeline, select **Edit pipeline**, open **Tools** under **Configure** and add `orders_daily` under **DAGs**. Enter the pipeline's password or token again before you save, because Marmot reuses a saved one only while the plugin's settings stay the same. Lists a read needs, such as **Jira projects tools may use** in Atlassian, are an exception: if you can manage tools, you can change them without the token. Once a tool that makes changes is on, a list such changes go by takes the token again.
 
 The account the pipeline signs in with also needs permission to make the change. The plugin's own page says which.
 
@@ -17525,6 +17531,10 @@ The query appears under **History** with its row count. If a result says **The r
 | Query isn't in the sidebar | You don't hold `assets:query`. Ask an administrator for the `analyst` role |
 | `querying data needs the assets:query permission` | The same. Select **Request access** to ask the people who manage users |
 | `only read queries can run through Marmot` | The statement writes, changes the schema or holds more than one statement. Send a single `SELECT` |
+| `Queries are switched off for pipeline "…"` | An administrator [turns on querying](#turn-on-querying-for-a-source) for it |
+| `Pipeline "…" is served from outside Marmot, and its runner did not report that it answers queries` | Whoever [runs its plugin](Configure/serving-plugins.md) updates Marmot there and starts it again, if the plugin supports queries |
+| `The system behind pipeline "…" did not accept the account it signs in with` | An administrator corrects the username, password or key in the pipeline's settings. Whoever manages pipelines sees the source's own error instead |
+| `Marmot could not connect to the source` | An administrator checks that the source is up and the address in the pipeline's settings. Whoever manages pipelines sees the source's own error instead |
 | The source isn't listed | Querying is off for its pipeline. [Turn it on](#turn-on-querying-for-a-source) |
 | `relation "…" does not exist` | The table isn't in the database the source queries. When a PostgreSQL server holds tables in more than one database, set **Query Database** on the pipeline to the one to query |
 
