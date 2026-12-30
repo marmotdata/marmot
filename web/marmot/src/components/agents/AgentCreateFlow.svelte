@@ -149,6 +149,7 @@
 	let assumptions = $derived(proposed?.assumptions ?? []);
 	let dropped = $derived(proposed?.dropped ?? []);
 
+	let saveButton = $state<HTMLElement>();
 	// Said by the model it is about, before the first run stops on it
 	let heldOn = $derived(
 		readsUntraced(draft)
@@ -442,7 +443,7 @@
 			{drafting ? m.agents_redrafting() : ''}
 		</div>
 
-		{#if heldOn}<ToolResultsNotice agent={heldOn} />{/if}
+		{#if heldOn}<ToolResultsNotice agent={heldOn} returnTo={saveButton} />{/if}
 		<SwitchOnNote {needs} />
 
 		<SaveProblem heading={m.agents_error_create()} {error} {refused} {errors} />
@@ -459,6 +460,7 @@
 				{m.common_back()}
 			</mm-button>
 			<mm-button
+				bind:this={saveButton}
 				type="submit"
 				variant={pending ? 'secondary' : 'primary'}
 				loading={saving}

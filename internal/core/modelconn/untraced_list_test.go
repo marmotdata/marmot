@@ -19,45 +19,124 @@ import (
 const (
 	linePrograms = "assistant_tools_allow_results"
 	lineThread   = "assistant_tools_allow_thread"
-	lineQueries  = "assistant_tools_allow_queries"
+	lineOther    = "assistant_tools_allow_other"
 	lineAddress  = "assistant_tools_allow_text"
 	// judges is a place that hands on or decides on what one of the others labelled, and brings in no text of its own.
 	judges = ""
 )
 
-// untracedPlaces is every place that calls text untraced, by file and function, with the line that tells people of it, once for each time the function does so.
-var untracedPlaces = map[string][]string{
-	"core/assistant/extratools.go decideExtra": {linePrograms, linePrograms, linePrograms},
-	"core/assistant/origins.go apiOrigin":      {linePrograms, linePrograms, linePrograms},
-	"core/assistant/origins.go catalogOrigin":  {linePrograms},
-	"core/assistant/origins.go docsOrigin":     {lineQueries},
-	"core/assistant/origins.go fetchOrigin":    {lineQueries, lineQueries},
-	"core/assistant/origins.go held":           {judges},
-	"core/assistant/origins.go titleOrigin":    {linePrograms},
-	"core/assistant/origins.go var":            {judges, linePrograms, linePrograms},
-	"core/assistant/prompt.go from":            {lineQueries, lineThread, lineThread},
-	"core/assistant/records.go ownWords":       {linePrograms},
-	"core/assistant/service.go execute":        {linePrograms},
-	"core/datapage/link.go said":               {lineQueries},
-	"core/datapage/link.go var":                {lineQueries},
-	"core/sensitivity/card.go card":            {lineQueries},
-	"core/sensitivity/classify.go Classify":    {lineAddress},
-	"core/sensitivity/classify.go classify":    {judges},
-	"core/sensitivity/classify.go knowledge":   {lineQueries, lineQueries},
-	"core/sensitivity/classify.go record":      {linePrograms},
-	"core/sensitivity/classify.go rows":        {lineQueries, lineQueries, lineQueries},
-	"core/tasks/agent/agent.go call":           {linePrograms},
-	"core/tasks/agent/agent.go pipelineRuns":   {linePrograms},
-	"core/tasks/agent/gate.go Untraced":        {judges},
-	"core/tasks/agent/gate.go WhyFailed":       {linePrograms},
-	"core/tasks/agent/tools.go alertContext":   {linePrograms, linePrograms},
-	"core/tasks/agent/tools.go observe":        {linePrograms},
-	"core/tasks/agent/tools.go tellOf":         {linePrograms},
-	"core/tasks/agent/tools.go webhookContext": {linePrograms},
-	"core/tasks/backend.go Query":              {linePrograms},
-	"core/tasks/draft_store.go completeDraft":  {judges},
-	"core/tasks/runner.go execute":             {judges, linePrograms},
-	"core/tasks/runner.go triggerFrom":         {linePrograms},
+// untracedText is one text a place labels: the line that tells people of it, and what goes out with it, for whoever reads this to hold against the words of that line.
+type untracedText struct{ line, sample string }
+
+// untracedPlaces is every place that calls text untraced, by file and function, with one text for each time the function does so.
+var untracedPlaces = map[string][]untracedText{
+	"core/assistant/extratools.go decideExtra": {
+		{judges, "An error, with no text beside it"},
+		{judges, "An error, with no text beside it"},
+		{judges, "An error, with no text beside it"},
+	},
+	"core/assistant/origins.go apiOrigin": {
+		{lineOther, "A file or another answer of the API that is not JSON"},
+		{linePrograms, "What a database said of a query in the query history"},
+		{linePrograms, "A run's job name and error, a webhook's last error, what a plugin said an agent's change would do"},
+	},
+	"core/assistant/origins.go catalogOrigin": {
+		{lineOther, "The answer of a tool over the catalog that nobody has said the origin of"},
+	},
+	"core/assistant/origins.go docsOrigin": {
+		{lineOther, "A page of documentation that does not say which asset it is about"},
+	},
+	"core/assistant/origins.go fetchOrigin": {
+		{lineOther, "Something fetched that cannot be read"},
+		{lineOther, "Something fetched of a kind that nobody has said the origin of"},
+	},
+	"core/assistant/origins.go held": {
+		{judges, "The class of what another place labelled"},
+	},
+	"core/assistant/origins.go titleOrigin": {
+		{linePrograms, "Restart payments-api, as a plugin put it"},
+	},
+	"core/assistant/origins.go var": {
+		{judges, "The name the places above use"},
+		{judges, "The same"},
+		{linePrograms, "Lines of a log that a pipeline's tool found"},
+	},
+	"core/assistant/prompt.go from": {
+		{lineOther, "The page someone asks from, such as a pipeline run's, or a forwarded message they reply to"},
+		{lineThread, "Deploy finished, posted by a bot"},
+		{lineThread, "The same, beside an agent's report"},
+	},
+	"core/assistant/records.go ownWords": {
+		{linePrograms, "The name, namespace and error of a job that ran, whether or not it succeeded, and the steps of an agent's run"},
+	},
+	"core/assistant/service.go execute": {
+		{lineOther, "The answer to a change whose operation Marmot no longer has"},
+	},
+	"core/datapage/link.go said": {
+		{lineOther, "A result on a page whose column was renamed since"},
+	},
+	"core/datapage/link.go var": {
+		{lineOther, "A result on a page whose query never ran"},
+	},
+	"core/sensitivity/card.go card": {
+		{lineOther, "What was read of an asset that has left the catalog"},
+	},
+	"core/sensitivity/classify.go Classify": {
+		{lineAddress, "Ask ada@example.com"},
+	},
+	"core/sensitivity/classify.go classify": {
+		{lineOther, "Text nobody has labelled"},
+	},
+	"core/sensitivity/classify.go knowledge": {
+		{lineOther, "A document that does not say which entry it is"},
+		{lineOther, "A document that has left the catalog"},
+	},
+	"core/sensitivity/classify.go record": {
+		{lineOther, "A record without the names of its fields"},
+	},
+	"core/sensitivity/classify.go rows": {
+		{lineOther, "Rows of a query whose tables cannot be told"},
+		{lineOther, "Rows of a table that is not in the catalog"},
+		{lineOther, "Rows of a table whose columns are not in the catalog"},
+	},
+	"core/tasks/agent/agent.go call": {
+		{lineOther, "The answer to an agent's call that nobody has said the origin of"},
+	},
+	"core/tasks/agent/agent.go pipelineRuns": {
+		{linePrograms, "Pipeline runs with the error of one that failed"},
+	},
+	"core/tasks/agent/gate.go Untraced": {
+		{judges, "What the places below call"},
+	},
+	"core/tasks/agent/gate.go WhyFailed": {
+		{linePrograms, "Why a plugin's tool did not do what it was asked"},
+	},
+	"core/tasks/agent/tools.go alertContext": {
+		{linePrograms, "The facts of an alert"},
+		{linePrograms, "The message and labels of an alert"},
+	},
+	"core/tasks/agent/tools.go observe": {
+		{linePrograms, "Lines of a log that a tool found for an agent"},
+	},
+	"core/tasks/agent/tools.go tellOf": {
+		{linePrograms, "What a plugin said a change would do and did"},
+	},
+	"core/tasks/agent/tools.go webhookContext": {
+		{linePrograms, "The body of a request to a webhook"},
+	},
+	"core/tasks/backend.go Query": {
+		{linePrograms, "Why a database would not run a query"},
+	},
+	"core/tasks/draft_store.go completeDraft": {
+		{judges, "Asks whether a model may have it"},
+	},
+	"core/tasks/runner.go execute": {
+		{judges, "Asks whether a model may have it"},
+		{linePrograms, "The result of an agent's run, in a plugin's words about its change"},
+	},
+	"core/tasks/runner.go triggerFrom": {
+		{linePrograms, "Why the pipeline failed that started an agent"},
+	},
 }
 
 // Allowing what cannot be traced lets through what each of these places labels, so a new one fails here until the list people confirm says so too.
@@ -101,12 +180,13 @@ func TestTheListPeopleConfirmNamesAllThatIsLetThrough(t *testing.T) {
 	shown = string(raw)
 
 	want := map[string]int{}
-	for place, lines := range untracedPlaces {
-		want[place] = len(lines)
-		for _, line := range lines {
-			if line != judges {
-				assert.NotEmpty(t, words[line], line)
-				assert.Contains(t, shown, "<li>{m."+line+"()}</li>", place)
+	for place, texts := range untracedPlaces {
+		want[place] = len(texts)
+		for _, text := range texts {
+			assert.NotEmpty(t, text.sample, place)
+			if text.line != judges {
+				assert.NotEmpty(t, words[text.line], text.line)
+				assert.Contains(t, shown, "<li>{m."+text.line+"()}</li>", place)
 			}
 		}
 	}

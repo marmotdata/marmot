@@ -5,6 +5,7 @@ package assistant
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -322,7 +323,7 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	}
 	st.ToolResultsFixed, st.ToolResultsHeldFrom = held.Fixed, held.IDs
 	if held.Agents != nil {
-		st.AgentsHeld = &HeldModel{Name: held.Agents.Name, Location: held.Agents.Location}
+		st.AgentsHeld = &HeldModel{Name: cmp.Or(held.Agents.Name, held.Agents.Model), Location: held.Agents.Location}
 	}
 	return st, nil
 }

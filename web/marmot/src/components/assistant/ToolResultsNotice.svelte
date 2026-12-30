@@ -16,10 +16,12 @@
 		source?: boolean;
 		/** The model an agent runs on, in place of the one that answers in chat. */
 		agent?: HeldModel;
+		/** What the keyboard goes on from once it is allowed and this has gone. */
+		returnTo?: HTMLElement;
 	}
 
 	// Says that a model is not given what tools return, where someone switches them on, makes an agent that needs them or an answer has stopped for it, and lets whoever manages models allow it there. Nothing shows while the model may have it.
-	let { onagain, brief = false, source = false, agent }: Props = $props();
+	let { onagain, brief = false, source = false, agent, returnTo }: Props = $props();
 
 	const mayAllow = $derived(auth.hasPermission('models', 'manage'));
 	let asking = $state(false);
@@ -28,7 +30,9 @@
 	let again = $state<HTMLElement>();
 
 	const chat = $derived<HeldModel | undefined>(
-		assistant.toolResultsHeld ? { name: assistant.model, location: assistant.location } : undefined
+		assistant.toolResultsHeld
+			? { name: assistant.modelName, location: assistant.location }
+			: undefined
 	);
 	const held = $derived(agent ?? chat ?? (source ? assistant.agentsHeld : undefined));
 	const byAgents = $derived(!agent && !chat);
@@ -63,7 +67,7 @@
 			asking = false;
 			await tick();
 			// The dialog gives the focus back to a button that has gone
-			requestAnimationFrame(() => again?.focus());
+			requestAnimationFrame(() => (again ?? returnTo)?.focus());
 		} catch (e) {
 			error = e instanceof Error ? e.message : m.models_sensitive_error();
 		} finally {
@@ -132,8 +136,8 @@
 		<ul>
 			<li>{m.assistant_tools_allow_results()}</li>
 			<li>{m.assistant_tools_allow_thread()}</li>
-			<li>{m.assistant_tools_allow_queries()}</li>
 			<li>{m.assistant_tools_allow_text()}</li>
+			<li>{m.assistant_tools_allow_other()}</li>
 		</ul>
 		<mm-text block variant="dense">
 			{m.assistant_tools_allow_agents()}

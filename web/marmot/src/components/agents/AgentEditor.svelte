@@ -103,6 +103,7 @@
 	// Said before the save, since afterwards the agent is no longer its present owner's to change
 	let takeover = $derived(agent.takeover ? takeoverWords(agent) : '');
 
+	let saveButton = $state<HTMLElement>();
 	// Said by the model it is about, before the first run stops on it
 	let heldOn = $derived(
 		readsUntraced(draft)
@@ -290,7 +291,7 @@
 		{drafting ? m.agents_redrafting() : ''}
 	</div>
 
-	{#if heldOn}<ToolResultsNotice agent={heldOn} />{/if}
+	{#if heldOn}<ToolResultsNotice agent={heldOn} returnTo={saveButton} />{/if}
 	<SwitchOnNote {needs} />
 
 	<SaveProblem heading={m.agents_error_save()} {error} {refused} {errors} />
@@ -298,6 +299,7 @@
 	<footer>
 		<mm-button variant="ghost" href={cancelHref}>{m.common_cancel()}</mm-button>
 		<mm-button
+			bind:this={saveButton}
 			variant={pending ? 'secondary' : 'primary'}
 			type="submit"
 			loading={saving}

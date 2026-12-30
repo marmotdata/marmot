@@ -47,6 +47,7 @@
 	let dialogBusy = $state(false);
 	let dialogError = $state('');
 
+	let readSwitch = $state<HTMLElement>();
 	let groups = $derived(
 		data
 			? [
@@ -258,6 +259,7 @@
 					<div class="mm-stack" style="--mm-gap: var(--space-3); padding-block-end: var(--space-3)">
 						{#key off}
 							<mm-switch
+								bind:this={readSwitch}
 								label={m.pipelines_read_label()}
 								description={m.pipelines_read_hint()}
 								checked={chosen.get('reads') ?? reading}
@@ -266,7 +268,7 @@
 									switchReads(e.detail.checked)}
 							></mm-switch>
 						{/key}
-						{#if reading}<ToolResultsNotice source />{/if}
+						{#if reading}<ToolResultsNotice source returnTo={readSwitch} />{/if}
 					</div>
 				{/if}
 				<mm-list aria-label={group.heading}>

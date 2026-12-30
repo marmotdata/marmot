@@ -96,15 +96,16 @@ test('one switch lets people read a new source, and the model be sent what it re
 	await live.click();
 	await expect(page.getByRole('textbox', { name: 'Folders to read' })).toBeVisible();
 
-	const held = page.getByText("claude-opus runs outside your network, so Marmot won't give it live data.");
+	const held = page.getByText("Claude runs outside your network, so Marmot won't give it live data.");
 	await expect(held).toBeVisible();
 	await page.getByRole('button', { name: 'Allow…' }).click();
 	// The dialog's words and buttons are slotted into it, so they are found on the page
 	await expect(page.getByRole('heading', { name: 'Let outside models have live data?' })).toBeVisible();
-	for (const line of ['What tools, alerts, webhooks and failed runs or queries return', 'Messages bots post in a thread, and forwarded ones', "Query results, documents and pages Marmot can't trace", 'Text with email addresses', 'It goes for every source, and for agents too.']) await expect(page.getByText(line)).toBeVisible();
+	for (const line of ['What tools, alerts, webhooks, queries and runs of pipelines, jobs or agents return', 'Messages bots post in a thread, and forwarded ones', "Other text Marmot can't trace, such as query results, documents and pages", 'Text with email addresses', 'It goes for every source, and for agents too.']) await expect(page.getByText(line)).toBeVisible();
 	expect(seen.rules, 'nothing is allowed before the person confirms').toEqual([]);
 	await page.getByRole('button', { name: 'Allow', exact: true }).click();
 	await expect(held).toBeHidden();
+	await expect(live).toBeFocused();
 	expect(seen.rules).toEqual([{ allowed: 'local', untraced: 'allowed', continue_on: '' }]);
 
 	await page.getByRole('button', { name: 'Check and continue' }).click();
@@ -118,7 +119,7 @@ test('an answer that stopped over live data goes on from the chat once it is all
 	const seen = await fakeSource(page);
 	const asked = await stoppedAnswer(page);
 	await page.goto('/');
-	await expect(page.getByText("claude-opus runs outside your network, so Marmot won't give it live data.")).toBeVisible();
+	await expect(page.getByText("Claude runs outside your network, so Marmot won't give it live data.")).toBeVisible();
 	await expect(page.getByText('Marmot did not send this')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Models in Settings' })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Allow…' }).click();
@@ -175,7 +176,7 @@ test('a model nobody has placed can be checked instead of allowed', async ({ pag
 	await fakeSource(page, { allowed: true }, { location: undefined });
 	await stoppedAnswer(page);
 	await page.goto('/');
-	await expect(page.getByText("claude-opus may run outside your network, so Marmot won't give it live data.")).toBeVisible();
+	await expect(page.getByText("Claude may run outside your network, so Marmot won't give it live data.")).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Allow…' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Check where it runs' })).toHaveAttribute('href', '/settings/models');
 });
@@ -192,7 +193,7 @@ test('a rule in the configuration sends nobody to an administrator, and someone 
 		await fakeSource(page, { allowed: true }, status);
 		await stoppedAnswer(page);
 		await page.goto('/');
-		const held = page.getByText("claude-opus runs outside your network, so Marmot won't give it live data.");
+		const held = page.getByText("Claude runs outside your network, so Marmot won't give it live data.");
 		const ask = page.getByText('An administrator can allow this.');
 		await expect(held).toBeVisible();
 		await expect(ask).toHaveCount(0);

@@ -23,6 +23,8 @@ export interface AssistantStatus {
 	reason?: string;
 	/** The model that answers new messages. */
 	model?: string;
+	/** What people call its connection. */
+	connection?: string;
 	/** The model may not be sent what tools return, so an answer that needs it stops. */
 	tool_results_held?: boolean;
 	/** Marmot's configuration says so, and nobody can allow it here. */

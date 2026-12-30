@@ -38,6 +38,7 @@
 	}: Props = $props();
 
 	const canManage = $derived(auth.hasPermission('access', 'manage'));
+	let readSwitch = $state<HTMLElement>();
 	let reading = $derived(readLive && !!canRead?.allowed);
 </script>
 
@@ -88,6 +89,7 @@
 			<!-- Made afresh when it may be used, since a switch that was disabled can stay disabled -->
 			{#key canRead?.allowed}
 				<mm-switch
+					bind:this={readSwitch}
 					label={m.pipelines_read_label()}
 					description={canRead?.reason ?? m.pipelines_read_hint()}
 					checked={reading}
@@ -95,7 +97,7 @@
 					onmm-change={(e: CustomEvent<{ checked: boolean }>) => (readLive = e.detail.checked)}
 				></mm-switch>
 			{/key}
-			{#if reading}<ToolResultsNotice source />{/if}
+			{#if reading}<ToolResultsNotice source returnTo={readSwitch} />{/if}
 		{/if}
 	</div>
 </mm-panel>

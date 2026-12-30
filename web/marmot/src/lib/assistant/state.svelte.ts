@@ -41,6 +41,8 @@ class AssistantState {
 	limitReached = $state(false);
 	/** The model may not be sent what tools return, so an answer that needs it stops. */
 	toolResultsHeld = $state(false);
+	/** What people call the model that answers new messages, or its id where it has no name. */
+	modelName = $state('');
 	/** Marmot's configuration says which models may, so nobody can allow it here. */
 	toolResultsFixed = $state(false);
 	/** The ids of all model connections that may not. */
@@ -118,6 +120,7 @@ class AssistantState {
 		this.availability = availability;
 		this.limitReached = status?.limit_reached ?? false;
 		this.toolResultsHeld = status?.tool_results_held ?? false;
+		this.modelName = status?.connection || status?.model || '';
 		this.toolResultsFixed = status?.tool_results_fixed ?? false;
 		this.toolResultsHeldFrom = status?.tool_results_held_from ?? [];
 		this.agentsHeld = status?.agents_held;
