@@ -25,8 +25,10 @@
 		connected?: boolean;
 		/** Marmot has done with what it was at, so the page has more to show. */
 		onlearned?: () => void;
+		/** Whether something waits that this person can settle, and nothing until that is known. */
+		asking?: boolean;
 	}
-	let { healthStep = null, connected = false, onlearned }: Props = $props();
+	let { healthStep = null, connected = false, onlearned, asking = $bindable() }: Props = $props();
 
 	const AGAIN = 2 * 60 * 1000;
 	/** How soon the land is asked for again while it is still being made. */
@@ -71,6 +73,9 @@
 	);
 	const learned = $derived(learning.now && worthTelling(learning.now) ? learning.now : null);
 	let reading = $state(false);
+	$effect(() => {
+		if (learning.asked) asking = !!learned?.to_confirm.some((q) => q.may_confirm);
+	});
 
 	/** Where the things lie that Marmot is at now. Each answer of the server lets them stir once, and nothing stirs beside a lit answer. */
 	let stirring = $state.raw<Lying[]>([]);

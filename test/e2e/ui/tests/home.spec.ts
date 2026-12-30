@@ -74,7 +74,7 @@ test('the same numbers can be read as a list', async ({ page }) => {
 test('what nobody read is said to be unread, and is no nought', async ({ page }) => {
 	await land(page, bare(company()));
 	await page.goto('/');
-	await expect(region(page).getByText('Nothing read says what depends on these yet')).toBeVisible();
+	await expect(region(page).getByText('Flat for now: no source tells what is made from what')).toBeVisible();
 	await expect(region(page).getByText("Health isn't read here yet")).toHaveCount(0);
 	await expect(region(page).getByRole('button', { name: /Wrong now|New today|Not understood/ })).toHaveCount(0);
 	await place(page, 'Orders').hover();
@@ -138,6 +138,8 @@ test.describe('what waits for a person', () => {
 
 	test('with nothing it says only that nothing waits', async ({ page }) => {
 		await needs(page, {});
+		// Whatever this Marmot has counted by now, it asks nobody here
+		await page.route('**/api/v1/home/learned', (route) => route.fulfill({ json: { working: false, now: [], things: 0, links: 0, joins: { proved: 0 }, newest: [], to_confirm: [] } }));
 		await page.goto('/');
 		await expect(page.getByText('Nothing waits for you.')).toBeVisible();
 		await expect(page.getByText('Checked')).toHaveCount(0);

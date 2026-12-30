@@ -5,6 +5,8 @@ import { lastLearned, pace, phaseNow, type Learned } from './learning.ts';
 export class Learning {
 	/** Null until it is known, and where this person is told nothing. */
 	now = $state.raw<Learned | null>(null);
+	/** Whether an answer came at all, be it that nothing is told. */
+	asked = $state(false);
 	/** Counts the answers that said something runs, so that each can be shown once. */
 	beats = $state(0);
 	/** What is read out: each phase once in a stretch of work, and the end of it. */
@@ -31,6 +33,7 @@ export class Learning {
 		const text = res?.ok ? await res.text().catch(() => '') : '';
 		if (turn !== this.#turn) return;
 		const was = this.now;
+		this.asked = true;
 		if (text) {
 			if (text !== this.#text) this.now = JSON.parse(text) as Learned;
 		} else {

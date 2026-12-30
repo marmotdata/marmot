@@ -283,6 +283,9 @@
 		});
 	});
 
+	/** Whether Marmot has a question for them beside the map, and nothing until that is known. */
+	let toConfirm = $state<boolean>();
+
 	// Somebody who may not see pipelines cannot tell a Marmot without any from one that shows them nothing
 	let nothingThere = $derived.by(() => {
 		if (loading || unreachable || noAccess || !blank || pipelines.length > 0) return '';
@@ -618,6 +621,7 @@
 	<NeedsYou
 		{nothingThere}
 		quiet={blank && (loading || settingUp || source === 'none') && !nothingThere}
+		asking={toConfirm ?? !(noAccess || unreachable)}
 	/>
 
 	{#if loading}
@@ -637,7 +641,12 @@
 	{:else}
 		<!-- The land takes its room before it is known whether there is one, so on an empty Marmot nothing stands below it -->
 		{#if asks && blank}<AskLater mayConnect={canManageModels} />{/if}
-		<HomeLand {healthStep} connected={!blank || source !== 'none'} onlearned={load} />
+		<HomeLand
+			{healthStep}
+			connected={!blank || source !== 'none'}
+			onlearned={load}
+			bind:asking={toConfirm}
+		/>
 		{#if asks && !blank}<AskLater mayConnect={canManageModels} />{/if}
 		{#if !settingUp && (jumpItems.length > 0 || !blank)}
 			<div class:mm-split={attention.length > 0}>

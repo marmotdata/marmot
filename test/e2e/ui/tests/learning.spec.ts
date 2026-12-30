@@ -136,11 +136,15 @@ test('behind it stands what was learned, with what a person can settle first', a
 	const seen = await home(page, { ...some, to_confirm: [guess('readings'), guess('meters')] });
 	await page.goto('/');
 	await expect(line(page)).toContainText('2 to confirm');
+	// Beside that nothing says that nothing waits
+	const none = page.getByText('Nothing waits for you.');
+	await expect(none).toHaveCount(0);
+	const before = await map(page);
 	await line(page).press('Enter');
 	const open = drawer(page);
 	await expect(open.getByRole('heading', { level: 3 })).toHaveText(['Only a person can tell', 'Lately']);
 	await expect(open.getByText('readings may hold the same thing twice, by kind')).toBeVisible();
-	await expect(open.getByText('Rows with everything add up to the same value as all others together, in 15 of 15 years')).toHaveCount(2);
+	await expect(open.getByText('The rows where kind is everything look like a total of all the others, in 15 of 15 years')).toHaveCount(2);
 	await expect(open.getByText('parts joins to colours by color_id, all 131 values match')).toBeVisible();
 	await expect(open.getByRole('link', { name: 'colours' })).toHaveAttribute('href', '/discover/table/kelp/colours');
 	await expect(open.getByText('Likely, 3 hours ago')).toBeVisible();
@@ -162,11 +166,14 @@ test('behind it stands what was learned, with what a person can settle first', a
 	await expect(open).toHaveCount(0);
 	await expect(line(page)).toBeFocused();
 	await expect(line(page)).not.toContainText('to confirm');
+	await expect(none).toBeVisible();
+	expect(await map(page)).toBe(before);
 });
 
 test('somebody who may not settle it is shown it without a button', async ({ page }) => {
 	await home(page, { ...some, to_confirm: [guess('readings', false)] });
 	await page.goto('/');
+	await expect(page.getByText('Nothing waits for you.')).toBeVisible();
 	await line(page).click();
 	await expect(drawer(page).getByRole('link', { name: 'readings' })).toBeVisible();
 	await expect(drawer(page).getByText(/in 15 of 15 years/)).toBeVisible();

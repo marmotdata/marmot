@@ -2,7 +2,7 @@
 	import '@marmotdata/elements/drawer.js';
 	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { columnList, sameIn, sameText } from '#components/schema/columnFacts.ts';
+	import { columnList, sameIn, valueText } from '#components/schema/columnFacts.ts';
 	import { fetchApi } from '#lib/api.ts';
 	import type { Asset, RepeatedRows } from '#lib/assets/types.ts';
 	import {
@@ -51,6 +51,18 @@
 		);
 		grounds = Object.fromEntries(found.flat().map((r) => [r.id, r]));
 	});
+
+	/** Why Marmot thinks so. The table's own page says which numbers were compared. */
+	function groundWords(q: Question, r: RepeatedRows): string {
+		const said = {
+			column: columnList(q.columns ?? []),
+			value: valueText(r.value.value),
+			when: sameIn(r)
+		};
+		return r.with
+			? m.home_learned_twice({ ...said, other: valueText(r.with.value) })
+			: m.home_learned_total(said);
+	}
 
 	const pageOf = (mrn: string | undefined) => {
 		const route = mrn ? assetRouteParams(mrn) : null;
@@ -105,7 +117,7 @@
 						<li>
 							<p>{@render words(q)}</p>
 							{#if ground}
-								<p class="from">{sameText(ground)}, {sameIn(ground)}</p>
+								<p class="from">{groundWords(q, ground)}</p>
 								{#if ground.differs?.length}
 									<p class="from">
 										{m.schema_known_same_differs({ columns: columnList(ground.differs) })}

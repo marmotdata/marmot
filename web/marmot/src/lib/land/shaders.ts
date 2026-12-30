@@ -82,7 +82,7 @@ void main() {
 			float d = distance(g, stir[i].xy) / stir[i].z, rise = a.x / max(stir[i].w, .02);
 			on = max(on, exp(-d * d * 1.1) * (.3 + .7 * exp(-pow((rise - st * 1.5 + .2) / .4, 2.))));
 		}
-		c = mix(c, go, on * sin(st * 3.1416) * (.08 + .36 * rings));
+		c = mix(c, go, on * sin(st * 3.1416) * (.17 + .4 * rings));
 	}
 	c = mix(c, heat, clamp(b.y * gain.x * (.86 + .14 * sin(time * 1.3 + g.x * 3. + g.y * 5.)) * mix(.55, .72, dark), 0., .8));
 	float quiet = 1.;

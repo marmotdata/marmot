@@ -21,12 +21,15 @@
 	// What waits for whoever is looking, under the ask box on Home. It says that nothing does only when every kind they may see was read, and never that all is well. A job of the catalog that failed is told of in one line.
 	let {
 		nothingThere = '',
-		quiet = false
+		quiet = false,
+		asking = false
 	}: {
 		/** What to say in place of "Nothing waits for you" where there is nothing yet that could. */
 		nothingThere?: string;
 		/** Say nothing at all when nothing waits, as the page says it already. */
 		quiet?: boolean;
+		/** Something waits elsewhere on the page, or that isn't known yet. The line then stays empty and keeps its room. */
+		asking?: boolean;
 	} = $props();
 
 	const ICONS: Record<NeedKind, string> = {
@@ -159,6 +162,8 @@
 	<!-- The setup list says what to do -->
 {:else if nothingThere}
 	{@render line('info', nothingThere)}
+{:else if asking}
+	<div class="line"></div>
 {:else if needs.looked.length > 0}
 	{@render line('inbox', m.home_needs_none())}
 {/if}

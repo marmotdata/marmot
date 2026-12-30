@@ -3257,6 +3257,8 @@
 	"home_learned_repeats": "{of} may hold the same thing twice, by {columns}",
 	"home_learned_none": "Nothing yet. It shows here as Marmot finds it.",
 	"home_learned_title": "What Marmot learned",
+	"home_learned_total": "The rows where {column} is {value} look like a total of all the others, {when}",
+	"home_learned_twice": "The rows where {column} is {value} look like the ones where it is {other}, {when}",
 	"home_learning_counting": "Counting what is in {name}",
 	"home_learning_joining": "Comparing {name} with {other}",
 	"home_learning_joins": [
@@ -3742,7 +3744,7 @@
 	"land_key_height": "Higher: more depends on it",
 	"land_key_new": "New today",
 	"land_key_no_health": "Health isn't read here yet",
-	"land_key_no_need": "Nothing read says what depends on these yet",
+	"land_key_no_need": "Flat for now: no source tells what is made from what",
 	"land_key_unknown": "Not understood",
 	"land_key_wrong": "Wrong now",
 	"land_list": "Read as a list",
