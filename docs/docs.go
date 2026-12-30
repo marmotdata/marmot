@@ -17899,15 +17899,15 @@ const docTemplate = `{
                         }
                     },
                     "404": {
-                        "description": "Not Found",
+                        "description": "There is no such source to query, and why, with the code source_unavailable",
                         "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
+                            "$ref": "#/definitions/CodedError"
                         }
                     },
                     "409": {
-                        "description": "The query was cancelled",
+                        "description": "The query was cancelled, or the source answers no queries, and why, with the code source_unavailable",
                         "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
+                            "$ref": "#/definitions/CodedError"
                         }
                     },
                     "503": {
@@ -34849,6 +34849,10 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "description": {
+                    "type": "string"
+                },
+                "empty_list": {
+                    "description": "EmptyList is the label of the list in the pipeline's settings that has to have an entry before a read sees anything. Absent when it does, or when there is no such list.",
                     "type": "string"
                 },
                 "inverse": {

@@ -37,6 +37,10 @@ class PipelineTool(BaseModel):
         description="Approvals is how many people the runner's policy asks for, once it serves the tool. A destructive one takes two, or one admin where nobody else may approve it.",
     )
     description: StrictStr | None = None
+    empty_list: StrictStr | None = Field(
+        default=None,
+        description="EmptyList is the label of the list in the pipeline's settings that has to have an entry before a read sees anything. Absent when it does, or when there is no such list.",
+    )
     inverse: StrictStr | None = Field(
         default=None,
         description="Inverse is the tool that undoes this one, by name. Undoing needs that one switched on too.",
@@ -57,6 +61,7 @@ class PipelineTool(BaseModel):
         "always_asks",
         "approvals",
         "description",
+        "empty_list",
         "inverse",
         "name",
         "true",
@@ -140,6 +145,7 @@ class PipelineTool(BaseModel):
                 "always_asks": obj.get("always_asks"),
                 "approvals": obj.get("approvals"),
                 "description": obj.get("description"),
+                "empty_list": obj.get("empty_list"),
                 "inverse": obj.get("inverse"),
                 "name": obj.get("name"),
                 "true": obj.get("true"),

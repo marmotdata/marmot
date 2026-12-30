@@ -66,6 +66,9 @@ type Action struct {
 	Open bool `json:"-"`
 	// Say is what the person reads beside the card when no model writes about it, see Meaner.
 	Say string `json:"-"`
+	// Page and PageLabel make a button to a page of Marmot rather than a change, when a tool knows where its person can put right what stopped it. The rest is then not read.
+	Page      string `json:"-"`
+	PageLabel string `json:"-"`
 	// Stays is set for a change that is kept outside the conversation: writing a new message leaves it waiting, someone else may decide it, and its status and Details are how it stands there now.
 	Stays bool `json:"stays,omitempty"`
 	// Details is what its card shows beyond Display. For a change through a plugin's tool, whose operation is run_action, it is the ToolAction that GET /api/v1/actions/{id} answers, for the person looking, without its receipts.

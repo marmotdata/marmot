@@ -170,8 +170,11 @@ func TestWhatMarmotsRunnerCannotServeIsNotOffered(t *testing.T) {
 	if _, err := a.svc.SourceActions(ctx, "inside"); !errors.Is(err, ErrSourceNotServed) {
 		t.Errorf("its tools: %v", err)
 	}
-	if _, err := a.svc.Create(ctx, a.alice, onSource("inside", writeTask(scaleBinding()))); err == nil || !strings.Contains(err.Error(), "nothing runs tools for source") {
-		t.Errorf("saving with one: %v", err)
+	if _, err := a.svc.Create(ctx, a.alice, onSource("inside", writeTask(scaleBinding()))); err == nil || !strings.Contains(err.Error(), `There is no pipeline "inside" that you can use`) {
+		t.Errorf("saving with one, for someone who may not see pipelines: %v", err)
+	}
+	if _, err := a.svc.lookupOffered(ctx, "inside", "scale"); err == nil || !strings.Contains(err.Error(), `Tools cannot be switched on for pipeline "inside": its plugin `) {
+		t.Errorf("why, for someone who may: %v", err)
 	}
 	in := listenTo("inside", writeTask())
 	in.Trigger.On.Plugin = builtinPlugin
@@ -191,9 +194,9 @@ func TestASourceNothingServesSaysWhetherItsRunnerIsStarting(t *testing.T) {
 		err          error
 		want         string
 	}{
-		{false, false, nil, "switch its tools on or connect a runner"},
-		{true, true, nil, `the runner for source "elsewhere" is starting: try again in a moment`},
-		{true, false, nil, `the runner for source "elsewhere" is not running: try again once it is back`},
+		{false, false, nil, `There is no pipeline "elsewhere" that you can use`},
+		{true, true, nil, `The runner for pipeline "elsewhere" is starting. Try again in a moment`},
+		{true, false, nil, `The runner for pipeline "elsewhere" is not running. An administrator can see what it needs in Settings > Plugins`},
 		{false, false, errors.New("no database"), "no database"},
 	} {
 		a.svc.starting = func(context.Context, string) (bool, bool, error) { return c.on, c.starting, c.err }

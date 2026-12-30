@@ -2492,7 +2492,7 @@ func (s *Service) tool(ctx, saveCtx context.Context, c Caller, convID, nonce, tu
 	if s.extras != nil && sess.extra[call.Name] {
 		s.audit(saveCtx, c.UserID, convID, "", "tool", map[string]any{"tool": call.Name})
 		c.Holds = sess.chat.Holds()
-		r, action, carded := s.extraTool(ctx, saveCtx, c, convID, turnID, nonce, call, sink)
+		r, action, carded := s.extraTool(ctx, saveCtx, sess.tr, c, convID, turnID, nonce, call, rows, sink)
 		if !carded {
 			status := "ok"
 			if r.IsError {

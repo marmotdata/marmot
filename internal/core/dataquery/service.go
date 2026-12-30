@@ -104,6 +104,21 @@ type SourceProvider interface {
 	GetQueryableSource(ctx context.Context, name string) (*Source, error)
 }
 
+// Explainer is a SourceProvider that can say why a source answers no queries, in words principal may hear. err is what stopped the query. It returns nil when it knows no better reason, and a reason that matches ErrSourceNotFound or ErrQueryUnsupported otherwise.
+type Explainer interface {
+	WhyNoQueries(ctx context.Context, principal auth.Principal, name string, err error) error
+}
+
+// explain is why a source could not be queried, as far as the provider can tell, or else err.
+func (s *service) explain(ctx context.Context, principal auth.Principal, name string, err error) error {
+	if e, ok := s.sources.(Explainer); ok {
+		if why := e.WhyNoQueries(ctx, principal, name, err); why != nil {
+			return why
+		}
+	}
+	return err
+}
+
 // IngestTrigger enqueues an asynchronous catalog refresh for a source. A
 // nil trigger disables ingest-on-query.
 type IngestTrigger interface {
@@ -459,7 +474,7 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 
 	source, err := s.sources.GetQueryableSource(ctx, input.Source)
 	if err != nil {
-		return nil, err
+		return nil, s.explain(ctx, principal, input.Source, err)
 	}
 
 	var runner sourceRunner
@@ -482,7 +497,7 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 
 	runner, err = s.runnerFor(ctx, source)
 	if err != nil {
-		return nil, err
+		return nil, s.explain(ctx, principal, source.Name, err)
 	}
 
 	maxRows := s.opts.MaxRowsDefault
@@ -510,6 +525,11 @@ func (s *service) Query(ctx context.Context, principal auth.Principal, input Que
 	}
 	if err != nil {
 		s.recordUnplanned(ctx, principal, input, client, source, err)
+		if source.Served {
+			if why := s.explain(ctx, principal, source.Name, err); !errors.Is(why, err) {
+				return nil, why
+			}
+		}
 		return nil, fmt.Errorf("%w: %s", ErrQueryFailed, pluginMessage(err))
 	}
 

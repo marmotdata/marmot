@@ -4,9 +4,15 @@ import (
 	"context"
 	"errors"
 
+	"github.com/rs/zerolog/log"
+	"google.golang.org/grpc/status"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
+	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
 // scheduleSourceProvider adapts the ingestion schedule service to the data query
@@ -59,6 +65,29 @@ func (p *scheduleSourceProvider) GetQueryableSource(ctx context.Context, name st
 		return nil, dataquery.ErrSourceNotFound
 	}
 	return sourceFromSchedule(s), nil
+}
+
+// WhyNoQueries implements dataquery.Explainer.
+func (p *scheduleSourceProvider) WhyNoQueries(ctx context.Context, principal auth.Principal, name string, err error) error {
+	if errors.Is(err, dataquery.ErrPluginsLoading) {
+		return nil
+	}
+	s, gerr := p.schedules.GetScheduleByName(ctx, name)
+	if gerr != nil && !errors.Is(gerr, runs.ErrScheduleNotFound) {
+		log.Warn().Err(gerr).Str("source", name).Msg("Could not read why a source answers no queries")
+		return nil
+	}
+	if gerr != nil {
+		s = nil
+	}
+	why := pipelinetools.WhyNoQueries(name, s)
+	if why == nil && s != nil && s.Served() && (errors.Is(err, pluginserve.ErrNotConnected) || status.Convert(err).Message() == pluginserve.ErrNotConnected.Error()) {
+		why = &pipelinetools.Why{Cause: pipelinetools.CauseAway, Pipeline: name}
+	}
+	if why == nil {
+		return nil
+	}
+	return why.For(principal)
 }
 
 func sourceFromSchedule(s *runs.Schedule) *dataquery.Source {

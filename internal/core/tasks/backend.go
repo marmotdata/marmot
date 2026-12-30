@@ -15,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/ownership"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
@@ -295,6 +296,9 @@ func (g *governed) ListTables(ctx context.Context, source, search string) ([]age
 	}
 	tables, err := g.svc.queries.ListSourceTables(ctx, id.Principal(), source, search, 50)
 	if err != nil {
+		if told := whyNoQueries(err); told != nil {
+			return nil, told
+		}
 		if errors.Is(err, dataquery.ErrSourceNotFound) {
 			return nil, &agent.ToolError{From: agent.FromCatalog, Message: fmt.Sprintf("No source %q that this task can query.", source)}
 		}
@@ -331,7 +335,12 @@ func (g *governed) Query(ctx context.Context, source, statement string, maxRows 
 			denied *dataquery.DeniedError
 			failed *dataquery.FailedError
 		)
+		if told := whyNoQueries(err); told != nil {
+			return nil, told
+		}
 		switch {
+		case errors.As(err, &denied) && denied.Refusal.Rule == dataquery.ReasonPermission:
+			return nil, &agent.ToolError{Denied: true, QueryID: denied.Refusal.QueryID, From: agent.FromCatalog, Message: "Whoever this agent runs as may not query data. An administrator can give them the analyst role."}
 		case errors.As(err, &denied):
 			return nil, &agent.ToolError{Denied: true, QueryID: denied.Refusal.QueryID, From: agent.FromCatalog, Message: denied.Refusal.Reason, Note: g.failedNote(ctx, id, source, statement)}
 		case errors.As(err, &failed):
@@ -357,6 +366,15 @@ func (g *governed) Query(ctx context.Context, source, statement string, maxRows 
 		out.Columns = append(out.Columns, agent.QueryColumn{Name: c.Name, Type: c.Type})
 	}
 	return out, nil
+}
+
+// whyNoQueries is what a run is told of a source that answers no queries, or nil for any other error.
+func whyNoQueries(err error) error {
+	var why *pipelinetools.Why
+	if !errors.As(err, &why) {
+		return nil
+	}
+	return &agent.ToolError{From: agent.FromCatalog, Message: why.Error()}
 }
 
 // tableNotes is what the catalogue knows of the tables a query read that bears on its statement, for those the principal may see, and the origin of the result with it.

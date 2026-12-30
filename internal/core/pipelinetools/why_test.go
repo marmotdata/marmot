@@ -1,0 +1,144 @@
+package pipelinetools
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+)
+
+type who struct {
+	auth.Principal
+	may []string
+}
+
+func (w who) HasPermission(resource, action string) bool {
+	for _, p := range w.may {
+		if p == resource+":"+action {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	viewer  = who{may: []string{"ingestion:view"}}
+	manager = who{may: []string{"ingestion:view", "ingestion:manage", "tool:manage"}}
+	narrow  = who{}
+)
+
+func TestEachReasonIsOneSentenceAndOneThingToDo(t *testing.T) {
+	refuse := func(s runs.Schedule) error { _, _, err := Eligible(&s); return err }
+	for name, tc := range map[string]struct {
+		why              Why
+		person, may, key string
+	}{
+		"missing": {Why{Cause: CauseMissing}, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`, "", ""},
+		"off": {Why{Cause: CauseOff, ID: "7", Reads: []string{"Read logs"}}, `Tools are switched off for pipeline "x", which could read: Read logs. An administrator can switch them on in its Tools tab.`,
+			`Tools are switched off for pipeline "x", which could read: Read logs. You can switch them on in its Tools tab.`, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
+		"one off":   {Why{Cause: CauseToolOff, ID: "7", Tool: "logs"}, `"logs" is switched off for pipeline "x". An administrator can switch it on in its Tools tab.`, `"logs" is switched off for pipeline "x". You can switch it on in its Tools tab.`, ""},
+		"no tool":   {Why{Cause: CauseNoTool, Tool: "logz"}, `Pipeline "x" has no tool "logz". Check its name.`, "", ""},
+		"starting":  {Why{Cause: CauseStarting}, `The runner for pipeline "x" is starting. Try again in a moment.`, "", ""},
+		"elsewhere": {Why{Cause: CauseAway}, `The runner that serves pipeline "x" from outside Marmot is not connected. Whoever runs it can start it.`, "", `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
+		"community": {Why{Cause: CauseNotEligible, Err: refuse(runs.Schedule{PluginID: "alice/thing"})}, `Tools cannot be switched on for pipeline "x": the tools of community plugins do not run on the local runner. No setting changes that.`, "", `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
+		"a connection": {Why{Cause: CauseNotEligible, Err: refuse(runs.Schedule{PluginID: "github", Config: map[string]any{"connection": "grant"}})},
+			`Tools cannot be switched on for pipeline "x": it signs in through a connection, which gives a new credential to each run, and the local runner cannot get one. An administrator can use an access token instead.`,
+			`Tools cannot be switched on for pipeline "x": it signs in through a connection, which gives a new credential to each run, and the local runner cannot get one. You can use an access token instead.`, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
+		"queries off": {Why{Cause: CauseQueriesOff}, `Queries are switched off for pipeline "x". An administrator can switch them on in its settings.`, `Queries are switched off for pipeline "x". You can switch them on in its settings.`, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
+	} {
+		tc.why.Pipeline = "x"
+		if tc.may == "" {
+			tc.may = tc.person
+		}
+		if tc.key == "" {
+			tc.key = tc.person
+		}
+		assert.Equal(t, tc.person, tc.why.Error(), name)
+		assert.Equal(t, tc.person, tc.why.For(viewer).Error(), name)
+		assert.Equal(t, tc.may, tc.why.For(manager).Error(), name)
+		assert.Equal(t, tc.key, tc.why.For(narrow).Error(), name)
+		assert.Equal(t, tc.key, ToldTo(&tc.why, nil).Error(), name)
+		assert.Equal(t, tc.why.Cause == CauseOff || tc.why.Cause == CauseToolOff, tc.why.For(manager).CanSwitchOn(), name)
+		assert.False(t, tc.why.For(viewer).CanSwitchOn() || tc.why.For(narrow).CanSwitchOn(), name)
+		assert.NotContains(t, tc.why.For(manager).Error(), "tools.", name)
+	}
+	hidden := (&Why{Cause: CauseNotEligible, Pipeline: "x", ID: "7", Err: ErrNotEligible}).For(narrow)
+	assert.NotErrorIs(t, hidden, ErrNotEligible, "that it exists is not in the error either")
+	assert.Empty(t, hidden.ID)
+	other := errors.New("no database")
+	assert.Equal(t, other, ToldTo(other, narrow))
+}
+
+func TestExplainFindsWhatIsInTheWay(t *testing.T) {
+	db := pgtest.TempDB(t)
+	exec := func(sql string, args ...any) {
+		_, err := db.Exec(t.Context(), sql, args...)
+		require.NoError(t, err)
+	}
+	meta := pluginsdk.Meta{ID: "whyful", Name: "Whyful", SupportsTools: true, Tools: []pluginsdk.ToolSpec{
+		{Name: "logs", Title: "Read logs", Reversibility: pluginsdk.ReversibilityReadOnly}, {Name: "scale", Title: "Scale", Risk: 2, Reversibility: pluginsdk.ReversibilityReversible}}}
+	require.NoError(t, plugin.GetRegistry().Register(meta, nil))
+	t.Cleanup(func() { plugin.GetRegistry().RemoveCore("whyful") })
+	exec(`INSERT INTO ingestion_schedules (name, plugin_id, config, cron_expression, enabled) VALUES ('x', 'whyful', '{}', '0 0 * * *', true)`)
+	refused, starting := error(nil), false
+	ask := func(pipeline, tool string) *Why {
+		t.Helper()
+		w, err := Explain(t.Context(), db, Asked{Pipeline: pipeline, Tool: tool, Eligible: func(context.Context, string) error { return refused },
+			Starting: func(context.Context, string) (bool, bool, error) { return starting, starting, nil }})
+		require.NoError(t, err)
+		return w
+	}
+	assert.Equal(t, CauseMissing, ask("y", "logs").Cause)
+	assert.Equal(t, CauseNoTool, ask("x", "logz").Cause)
+	off := ask("x", "logs")
+	assert.Equal(t, CauseOff, off.Cause)
+	assert.Equal(t, []string{"Read logs"}, off.Reads, "a write is not something it could read")
+	require.ErrorIs(t, off, ErrToolOff)
+	exec(`INSERT INTO pipeline_tools (schedule_id, tools) SELECT id, '{scale}' FROM ingestion_schedules`)
+	assert.Equal(t, CauseToolOff, ask("x", "logs").Cause)
+	assert.Equal(t, CauseNotRunning, ask("x", "").Cause)
+	starting = true
+	assert.Equal(t, CauseStarting, ask("x", "scale").Cause)
+	refused = &notEligible{reason: "no"}
+	assert.Equal(t, CauseNotEligible, ask("x", "scale").Cause)
+	_, err := Explain(t.Context(), db, Asked{Pipeline: "x", Eligible: func(context.Context, string) error { return errors.New("no database") }})
+	require.ErrorContains(t, err, "no database")
+	exec(`UPDATE ingestion_schedules SET served_by_type = 'user', served_by_id = gen_random_uuid()`)
+	assert.Equal(t, CauseAway, ask("x", "scale").Cause)
+}
+
+func TestWhyNoQueries(t *testing.T) {
+	registry := plugin.GetRegistry()
+	require.NoError(t, registry.Register(pluginsdk.Meta{ID: "asks", Name: "Asks", SupportsQuery: true}, nil))
+	require.NoError(t, registry.Register(pluginsdk.Meta{ID: "asksnot", Name: "Asks Not"}, nil))
+	t.Cleanup(func() { registry.RemoveCore("asks"); registry.RemoveCore("asksnot") })
+	for name, tc := range map[string]struct {
+		schedule *runs.Schedule
+		says     string
+		is       error
+	}{
+		"missing":       {nil, "There is no pipeline", dataquery.ErrSourceNotFound},
+		"off":           {&runs.Schedule{PluginID: "asks"}, "Queries are switched off", dataquery.ErrSourceNotFound},
+		"cannot":        {&runs.Schedule{PluginID: "asksnot"}, "The Asks Not plugin", dataquery.ErrQueryUnsupported},
+		"not installed": {&runs.Schedule{PluginID: "gone", Queryable: true}, "is not installed", dataquery.ErrQueryUnsupported},
+		"nothing":       {&runs.Schedule{PluginID: "asks", Queryable: true}, "", nil},
+	} {
+		w := WhyNoQueries("x", tc.schedule)
+		if tc.is == nil {
+			assert.Nil(t, w, name)
+			continue
+		}
+		require.ErrorIs(t, w, tc.is, name)
+		assert.True(t, strings.Contains(w.Error(), tc.says), "%s: %s", name, w)
+	}
+}

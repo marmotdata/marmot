@@ -18,6 +18,7 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -123,6 +124,8 @@ type Deps struct {
 	Starting func(ctx context.Context, pipeline string) (on, starting bool, err error)
 	// SignsInAs says which subject a pipeline's tokens of Marmot's own identity carry and the plugin that sends them, both empty for a pipeline that signs in another way. Optional: without it a system that refuses such a token gets no advice.
 	SignsInAs func(ctx context.Context, pipelineID string) (subject, pluginID string, err error)
+	// EmptyList is the label of the list setting that keeps a tool of a pipeline Marmot runs itself from reading anything, empty when none does. Optional: without it the plugin refuses such a read in its own words.
+	EmptyList func(ctx context.Context, pipelineID, tool string) (string, error)
 	// People says who may approve. Unset, it is the instance's own roles, teams and pipeline owners.
 	People    People
 	Announcer Announcer
@@ -214,7 +217,7 @@ const (
 var (
 	ErrUnavailable = errors.New("tools need plugin serving or the local runner, and both are off on this instance")
 	ErrPaused      = errors.New("every agent and change is stopped for now")
-	ErrToolOff     = errors.New("this tool is switched off for this pipeline")
+	ErrToolOff     = pipelinetools.ErrToolOff
 	ErrNotFound    = errors.New("change not found")
 	// ErrClosed means the change is not waiting for a decision: it was decided, it ran or it expired.
 	ErrClosed          = errors.New("this change is not waiting for approval")

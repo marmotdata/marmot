@@ -20,6 +20,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -52,7 +53,7 @@ var ErrNotInAdvance = errors.New("Marmot has to ask about this each time") //nol
 var ErrNoRule = errors.New("rule not found")
 
 // ErrNoPipeline means there is no pipeline with that id or name.
-var ErrNoPipeline = errors.New("pipeline not found")
+var ErrNoPipeline = pipelinetools.ErrNoPipeline
 
 // StandingRule is what somebody said about changes that are still to come.
 type StandingRule struct {

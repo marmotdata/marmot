@@ -13,6 +13,8 @@ import (
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 
 	"github.com/marmotdata/marmot/internal/core/actions"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
+	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -54,26 +56,45 @@ var errReportUnknown = errors.New("reading the actions source")
 
 // notServed says why nothing serves a source's tools, as far as that can be told.
 func (s *Service) notServed(ctx context.Context, source string) error {
-	var on, starting bool
 	if s.starting != nil {
-		var err error
-		if on, starting, err = s.starting(ctx, source); err != nil {
+		on, starting, err := s.starting(ctx, source)
+		if err != nil {
 			return fmt.Errorf("%w %q serves: %w", errReportUnknown, source, err)
 		}
+		if on {
+			cause := pipelinetools.CauseNotRunning
+			if starting {
+				cause = pipelinetools.CauseStarting
+			}
+			return &notServedError{&pipelinetools.Why{Cause: cause, Pipeline: source}}
+		}
 	}
-	switch {
-	case starting:
-		return &notServedError{fmt.Sprintf("the runner for source %q is starting: try again in a moment", source)}
-	case on:
-		return &notServedError{fmt.Sprintf("the runner for source %q is not running: try again once it is back", source)}
+	why, err := pipelinetools.Explain(ctx, s.store.db, pipelinetools.Asked{Pipeline: source, Eligible: func(ctx context.Context, _ string) error {
+		if s.pipelines == nil {
+			return nil
+		}
+		schedule, err := s.pipelines.GetScheduleByName(ctx, source)
+		if errors.Is(err, runs.ErrScheduleNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		_, _, err = pipelinetools.Eligible(schedule)
+		return err
+	}})
+	if err != nil {
+		return fmt.Errorf("%w %q serves: %w", errReportUnknown, source, err)
 	}
-	return &notServedError{fmt.Sprintf("nothing runs tools for source %q: switch its tools on or connect a runner", source)}
+	return &notServedError{why}
 }
 
 // notServedError is a source nothing serves now.
-type notServedError struct{ msg string }
+type notServedError struct{ why *pipelinetools.Why }
 
-func (e *notServedError) Error() string { return e.msg }
+func (e *notServedError) Error() string { return strings.TrimSuffix(e.why.Error(), ".") }
+
+func (e *notServedError) Unwrap() error { return e.why }
 
 // pickServed finds an action in a report, or says why it cannot be used.
 func pickServed(served *pluginserve.ServedTools, source, action string) (*servedAction, error) {
@@ -104,7 +125,7 @@ func pickServed(served *pluginserve.ServedTools, source, action string) (*served
 }
 
 // checkBindings validates a task's bindings against what their sources offer now, switched on or not, and fills in what the manifest says. Nothing is bound that the runner rules out, and no narrowing is wider than the manifest.
-func (s *Service) checkBindings(ctx context.Context, in []ActionBinding) ([]ActionBinding, error) {
+func (s *Service) checkBindings(ctx context.Context, actor Actor, in []ActionBinding) ([]ActionBinding, error) {
 	if len(in) == 0 {
 		return []ActionBinding{}, nil
 	}
@@ -129,6 +150,10 @@ func (s *Service) checkBindings(ctx context.Context, in []ActionBinding) ([]Acti
 			return nil, invalid(field, "binds the same action twice")
 		}
 		sa, err := s.lookupOffered(ctx, b.Source, b.Action)
+		var nobody *notServedError
+		if errors.As(err, &nobody) {
+			err = &notServedError{nobody.why.For(actor.Principal)}
+		}
 		if err != nil {
 			return nil, invalid(field, err.Error())
 		}

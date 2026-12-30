@@ -93,9 +93,16 @@ func (s *Service) WithTools(t ExtraTools) *Service {
 const extraTimeout = 3 * time.Minute
 
 // extraTool runs a call to one of ExtraTools' tools. An approval it asks for is held as any change is, and carded reports that its card is shown. One that is Open or waits for someone else holds nothing up: the model hears the result beside it and goes on.
-func (s *Service) extraTool(ctx, saveCtx context.Context, c Caller, convID, turnID, nonce string, call llm.ToolCall, sink Sink) (result modelconn.Result, action *Action, carded bool) {
+func (s *Service) extraTool(ctx, saveCtx context.Context, tr *transport, c Caller, convID, turnID, nonce string, call llm.ToolCall, rows *turnRows, sink Sink) (result modelconn.Result, action *Action, carded bool) {
 	c.ConversationID = convID
 	r, asked := s.extras.Call(origin.WithAssistant(ctx), c, turnID, call)
+	if asked != nil && asked.Page != "" {
+		if !slices.Contains(rows.navigated, asked.Page) {
+			rows.navigated = append(rows.navigated, asked.Page)
+			s.offerPage(ctx, saveCtx, convID, tr, asked.Page, asked.PageLabel, sink)
+		}
+		asked = nil
+	}
 	return s.extraCard(ctx, saveCtx, c, convID, nonce, call, r, asked, sink)
 }
 

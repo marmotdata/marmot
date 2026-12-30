@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/workloadidentity"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 	"github.com/marmotdata/marmot/internal/safetext"
@@ -90,14 +91,14 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 		return nil, err
 	}
 	if err := s.mayRun(ctx, p); err != nil {
-		return nil, err
+		return nil, pipelinetools.ToldTo(err, req.By)
 	}
 	sa, err := s.lookup(ctx, p.Source, p.Action)
 	if err != nil {
-		return nil, err
+		return nil, pipelinetools.ToldTo(err, req.By)
 	}
 	if err := s.bind(ctx, p); err != nil {
-		return nil, err
+		return nil, pipelinetools.ToldTo(err, req.By)
 	}
 	if p.Params, err = checkParams(sa.spec, req.Params); err != nil {
 		return nil, refused("Nothing was run: %v.", err)
@@ -108,6 +109,9 @@ func (s *Service) Propose(ctx context.Context, req Request) (*Outcome, error) {
 	p.Risk, p.Reversibility, p.ManifestDigest = int(sa.spec.Risk), string(sa.spec.Reversibility), sa.digest
 	p.ToolTitle = cleanLine(sa.spec.Title, 200)
 	if sa.spec.ReadOnly() {
+		if err := s.mayReadSomething(ctx, p); err != nil {
+			return nil, pipelinetools.ToldTo(err, req.By)
+		}
 		read, err := s.read(ctx, p, sa)
 		if err != nil {
 			return nil, err

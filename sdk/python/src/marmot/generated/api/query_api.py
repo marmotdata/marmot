@@ -4025,8 +4025,8 @@ class QueryApi:
             "200": "QueryResult",
             "400": "ErrorResponse",
             "403": "QueryRefusedResponse",
-            "404": "ErrorResponse",
-            "409": "ErrorResponse",
+            "404": "CodedError",
+            "409": "CodedError",
             "503": "QueryUnavailableResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -4097,8 +4097,8 @@ class QueryApi:
             "200": "QueryResult",
             "400": "ErrorResponse",
             "403": "QueryRefusedResponse",
-            "404": "ErrorResponse",
-            "409": "ErrorResponse",
+            "404": "CodedError",
+            "409": "CodedError",
             "503": "QueryUnavailableResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -4169,8 +4169,8 @@ class QueryApi:
             "200": "QueryResult",
             "400": "ErrorResponse",
             "403": "QueryRefusedResponse",
-            "404": "ErrorResponse",
-            "409": "ErrorResponse",
+            "404": "CodedError",
+            "409": "CodedError",
             "503": "QueryUnavailableResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)

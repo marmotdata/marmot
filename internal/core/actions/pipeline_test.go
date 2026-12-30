@@ -358,16 +358,17 @@ func TestAPipelineThatCannotHaveToolsSaysWhy(t *testing.T) {
 	h := newHarness(t)
 	p := h.propose(h.request("bob", "scale"))
 	why := fmt.Errorf("%w: its plugin is writable by group 2000", pipelinetools.ErrNotEligible)
+	const says = `Tools cannot be switched on for pipeline "` + pipeline + `": its plugin is writable by group 2000. An administrator can see what it needs in its Tools tab.`
 	h.deps.Bindings = noBindings{why}
 	h.switches.set("scale", false)
 
 	o := h.can("alice", p.ID, time.Minute)
 	assert.Equal(t, "not_eligible", o.Approve.Code)
-	assert.Equal(t, why.Error(), o.Approve.Reason)
+	assert.Equal(t, says, o.Approve.Reason)
 	_, err := h.approve("alice", p.ID)
-	require.EqualError(t, err, why.Error())
+	require.EqualError(t, err, says)
 	_, err = h.Propose(t.Context(), h.request("bob", "scale"))
-	require.EqualError(t, err, why.Error(), "switching it on would not help")
+	require.EqualError(t, err, says, "switching it on would not help")
 
 	h.deps.Bindings = dbBindings{h.pool}
 	_, err = h.Propose(t.Context(), h.request("bob", "scale"))
@@ -392,12 +393,12 @@ func TestAPipelineThatIsNotThereIsNotCalledSwitchedOff(t *testing.T) {
 		code, message, known := CodeOf(err)
 		assert.True(t, known, what)
 		assert.Equal(t, "not_found", code, what)
-		assert.Equal(t, `there is no pipeline "old-name"`, message, what)
+		assert.Equal(t, `There is no pipeline "old-name" that you can use. Check its name, or ask an administrator.`, message, what)
 	}
 	_, err := h.Describe(t.Context(), h.principal("bob"), pipeline, "scale")
 	require.ErrorIs(t, err, ErrToolOff)
 	_, err = h.ForPipeline(t.Context(), h.principal("bob"), pipeline)
-	require.ErrorContains(t, err, "Nothing runs tools")
+	require.ErrorContains(t, err, "Tools are switched off")
 }
 
 func TestASystemThatDoesNotTrustThePipelineIsToldApart(t *testing.T) {

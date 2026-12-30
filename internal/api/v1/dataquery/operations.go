@@ -14,6 +14,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/plugin"
 )
 
@@ -49,7 +50,14 @@ type QueryUnavailableResponse struct {
 // respondServiceError maps data query service errors onto HTTP statuses.
 func respondServiceError(w http.ResponseWriter, err error) {
 	var denied *dataquery.DeniedError
+	var why *pipelinetools.Why
 	switch {
+	case errors.As(err, &why):
+		status := http.StatusConflict
+		if errors.Is(err, dataquery.ErrSourceNotFound) {
+			status = http.StatusNotFound
+		}
+		common.RespondCoded(w, status, "source_unavailable", why.Error())
 	case errors.As(err, &denied):
 		common.RespondJSON(w, http.StatusForbidden, QueryRefusedResponse{Error: err.Error(), Code: "query_denied", Refusal: denied.Refusal})
 	case errors.Is(err, dataquery.ErrCancelled), errors.Is(err, dataquery.ErrNotRunning):
@@ -225,8 +233,8 @@ func parseTime(value string) (time.Time, error) {
 // @Failure  400 {object} common.ErrorResponse
 // @Param    X-Marmot-Client header string false "editor (or web) when the query comes from the web UI's query editor"
 // @Failure  403 {object} QueryRefusedResponse
-// @Failure  404 {object} common.ErrorResponse
-// @Failure  409 {object} common.ErrorResponse "The query was cancelled"
+// @Failure  404 {object} common.CodedError "There is no such source to query, and why, with the code source_unavailable"
+// @Failure  409 {object} common.CodedError "The query was cancelled, or the source answers no queries, and why, with the code source_unavailable"
 // @Failure  503 {object} QueryUnavailableResponse "Marmot is still loading plugins after starting; retry after Retry-After"
 // @Router   /api/v1/query/run [post]
 func (h *Handler) query(w http.ResponseWriter, r *http.Request) {

@@ -120,6 +120,8 @@ type Tool struct {
 	Serving bool `json:"serving"`
 	// Approvals is how many people the runner's policy asks for, once it serves the tool. A destructive one takes two, or one admin where nobody else may approve it.
 	Approvals *int `json:"approvals,omitempty"`
+	// EmptyList is the label of the list in the pipeline's settings that has to have an entry before a read sees anything. Absent when it does, or when there is no such list.
+	EmptyList string `json:"empty_list,omitempty"`
 } // @name PipelineTool
 
 // Trigger is one kind of event a pipeline's plugin can watch for.
@@ -421,6 +423,9 @@ func (h *Handler) describe(r *http.Request, schedule *runs.Schedule, settings *c
 		if p := policy(spec.Name); p != nil {
 			t.Serving = out.Connected && t.On
 			t.Approvals = &p.Approvals
+		}
+		if t.ReadOnly {
+			t.EmptyList = line(core.EmptyList(schedule, spec.Name), 200)
 		}
 		out.Tools = append(out.Tools, t)
 	}

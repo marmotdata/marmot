@@ -24,18 +24,12 @@ var ErrPipelineDeleted = errors.New("its pipeline was deleted")
 // CodePipelineDeleted is the error code of a change closed because its pipeline was deleted.
 const CodePipelineDeleted = "pipeline_deleted"
 
-// noPipeline is ErrNoPipeline for a pipeline that was asked for by its name.
-type noPipeline struct{ name string }
-
-func (e noPipeline) Error() string { return fmt.Sprintf("there is no pipeline %q", e.name) }
-func (e noPipeline) Unwrap() error { return ErrNoPipeline }
-
 // pipelineID is the id of the pipeline that has a name now, or an ErrNoPipeline.
 func (s *Service) pipelineID(ctx context.Context, name string) (string, error) {
 	var id string
 	err := s.db.QueryRow(ctx, `SELECT id::text FROM ingestion_schedules WHERE name = $1`, name).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", noPipeline{name}
+		return "", &pipelinetools.Why{Cause: pipelinetools.CauseMissing, Pipeline: name}
 	}
 	if err != nil {
 		return "", fmt.Errorf("reading the pipeline: %w", err)
@@ -64,7 +58,7 @@ func (s *Service) pipelineNow(ctx context.Context, id string) (string, *pluginse
 	}
 	b, err := s.deps.Bindings.Binding(ctx, id)
 	if errors.Is(err, pipelinetools.ErrNotEligible) {
-		return "", nil, err
+		return "", nil, &pipelinetools.Why{Cause: pipelinetools.CauseNotEligible, Pipeline: name, ID: id, Err: err}
 	}
 	if err != nil {
 		return "", nil, fmt.Errorf("reading the settings of pipeline %q: %w", name, err)

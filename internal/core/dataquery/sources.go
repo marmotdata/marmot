@@ -807,7 +807,11 @@ func (s *service) ListSourceTables(ctx context.Context, principal auth.Principal
 	if limit <= 0 {
 		limit = 25
 	}
-	return s.sourceTables(ctx, principal, sourceName, SourceTablesFilter{Search: strings.TrimSpace(search), Limit: min(limit, maxSourceTables)})
+	tables, err := s.sourceTables(ctx, principal, sourceName, SourceTablesFilter{Search: strings.TrimSpace(search), Limit: min(limit, maxSourceTables)})
+	if errors.Is(err, ErrSourceNotFound) {
+		return nil, s.explain(ctx, principal, sourceName, err)
+	}
+	return tables, err
 }
 
 // AssetPreview is how to preview one catalogued table: the source to run it against and the statement in that source's dialect.

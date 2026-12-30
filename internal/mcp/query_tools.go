@@ -16,6 +16,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assistant/caution"
 	"github.com/marmotdata/marmot/internal/core/assistant/origin"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/fault"
@@ -159,8 +160,13 @@ func (tc *ToolContext) queryData(
 
 // queryFailed is why a query gave nothing, with what the catalogue says of the tables it names, so the next one can be right.
 func (tc *ToolContext) queryFailed(ctx context.Context, args QueryDataInput, err error) *mcpsdk.CallToolResult {
-	var res *mcpsdk.CallToolResult
+	var (
+		res *mcpsdk.CallToolResult
+		why *pipelinetools.Why
+	)
 	switch {
+	case errors.As(err, &why):
+		return toolError(whyCodes[why.Cause], oneLine(why.Error()))
 	case errors.Is(err, dataquery.ErrDenied):
 		caution.Add(ctx, caution.Denied, "")
 		res = tc.errorWithGuidance(

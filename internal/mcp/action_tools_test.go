@@ -27,6 +27,9 @@ type stubBroker struct {
 	asked []actions.Request
 	read  *actions.ReadResult
 	err   error
+	// none is why an asset's pipelines run no tools, and off why a pipeline's are not on, by name.
+	none  error
+	off   map[string]error
 	saved map[string]*actions.Proposal
 	// waits is the change every write is answered with, as one that waits already.
 	waits *actions.Proposal
@@ -48,11 +51,16 @@ func (b *stubBroker) ForAsset(_ context.Context, _ auth.Principal, id string) ([
 }
 
 func (b *stubBroker) ForPipeline(_ context.Context, _ auth.Principal, pipeline string) ([]actions.Tool, error) {
+	if err := b.off[pipeline]; err != nil {
+		return nil, err
+	}
 	if pipeline != "prod" {
 		return nil, &actions.Refusal{Message: "Nothing runs tools for it yet."}
 	}
 	return stubTools, nil
 }
+
+func (b *stubBroker) WhyNone(context.Context, auth.Principal, string) error { return b.none }
 
 func (b *stubBroker) Describe(_ context.Context, _ auth.Principal, _, tool string) (*actions.Tool, error) {
 	for _, t := range stubTools {
@@ -102,6 +110,11 @@ func (b *stubBroker) Card(_ context.Context, by auth.Principal, _ *actions.Propo
 type stubSources struct {
 	logged []actions.Entry
 	names  []string
+	could  []string
+}
+
+func (s *stubSources) Switchable(_ context.Context, limit int) ([]string, error) {
+	return s.could[:min(limit, len(s.could))], nil
 }
 
 func (s *stubSources) WithTools(context.Context) ([]string, error) {
@@ -443,4 +456,31 @@ func TestThereMayBeMorePipelinesThanAreLookedAt(t *testing.T) {
 	s, _ := actionServer(&stubBroker{}, &stubSources{})
 	said, _ := use(t, sessionFor(t, s, caller), "find_actions", nil)
 	assert.NotContains(t, said, "There may be more")
+}
+
+// Someone who asks what a system can tell hears what is in the way, rather than that there is nothing.
+func TestWhatCouldBeReadIsSaidWhereNothingIsSwitchedOn(t *testing.T) {
+	off := func(name string) *pipelinetools.Why {
+		return (&pipelinetools.Why{Cause: pipelinetools.CauseOff, Pipeline: name, ID: "7", Reads: []string{"Read logs", "Alert state"}}).For(mayUse)
+	}
+	b := &stubBroker{none: off("loki"), off: map[string]error{"loki": off("loki"), "tempo": off("tempo")}}
+	s := &stubSources{names: []string{}, could: []string{"loki"}}
+	server, tools := actionServer(b, s)
+	const says = `Tools are switched off for pipeline "loki", which could read: Read logs, Alert state. An administrator can switch them on in its Tools tab.`
+
+	got, _ := use(t, sessionFor(t, server, mayUse), "find_actions", map[string]any{})
+	assert.Equal(t, "No pipeline has tools switched on.\n- "+says, got)
+	got, failed := use(t, sessionFor(t, server, mayUse), "find_actions", map[string]any{"id": "orders"})
+	assert.True(t, failed)
+	assert.Contains(t, got, says)
+
+	answer := tools.Call(t.Context(), mayUse, "chat_turn:1", "find_actions", nil)
+	require.NotNil(t, answer.Why)
+	assert.Equal(t, "7", answer.Why.ID)
+	s.could = []string{"loki", "tempo"}
+	assert.Nil(t, tools.Call(t.Context(), mayUse, "chat_turn:1", "find_actions", nil).Why, "no one of two")
+
+	narrow := stubPrincipal{permissions: map[string]bool{"assets:view": true, "tool:use": true}}
+	got, _ = use(t, sessionFor(t, server, narrow), "find_actions", map[string]any{})
+	assert.NotContains(t, got, "loki")
 }

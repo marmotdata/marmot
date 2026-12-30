@@ -346,39 +346,48 @@ func EligibleConfig(pluginID string, config map[string]any) error {
 
 // Eligible returns the plugin a pipeline's tools would run on, or why the local runner cannot serve the pipeline. It is checked when tools are switched on and again before each start, since a pipeline or its plugin can change in between.
 func Eligible(schedule *runs.Schedule) (pluginsdk.Meta, plugin.Binary, error) {
-	refuse := func(reason string) (pluginsdk.Meta, plugin.Binary, error) {
-		return pluginsdk.Meta{}, plugin.Binary{}, fmt.Errorf("%w: %s", ErrNotEligible, reason)
+	refuse := func(reason, do string) (pluginsdk.Meta, plugin.Binary, error) {
+		return pluginsdk.Meta{}, plugin.Binary{}, &notEligible{reason: reason, do: do}
 	}
 	switch {
 	case schedule.Served():
-		return refuse("a runner of your own serves it, and that runner's policy file says which tools are on")
+		return refuse("a runner of your own serves it, and that runner's policy file says which tools are on", "")
 	case plugin.IsCommunityID(schedule.PluginID):
-		return refuse("the tools of community plugins do not run on the local runner")
+		return refuse("the tools of community plugins do not run on the local runner", "")
 	case githubconnect.UsesConnection(schedule.PluginID, schedule.Config):
-		return refuse("it signs in through a connection, which gives a new credential to each run, and the local runner cannot get one; use an access token instead")
+		return refuse("it signs in through a connection, which gives a new credential to each run, and the local runner cannot get one", "use an access token instead")
 	}
 	if _, err := identityAudience(schedule); err != nil {
 		// The error can quote an address with a password in it
-		return refuse("it signs in with Marmot's own identity, and its settings do not say which system the token is for; check the address it connects to")
+		return refuse("it signs in with Marmot's own identity, and its settings do not say which system the token is for", "check the address it connects to")
 	}
 	entry, err := plugin.GetRegistry().Get(schedule.PluginID)
 	if err != nil {
 		if why := plugin.GetRegistry().Refused(schedule.PluginID); why != nil {
-			return pluginsdk.Meta{}, plugin.Binary{}, fmt.Errorf("%w: its plugin %s is installed and %w: %s", ErrNotEligible, schedule.PluginID, ErrPluginUnusable, plugin.FileNames(why.Error()))
+			return pluginsdk.Meta{}, plugin.Binary{}, &notEligible{reason: fmt.Sprintf("its plugin %s is installed and %s: %s", schedule.PluginID, ErrPluginUnusable, plugin.FileNames(why.Error())), do: "put that right on the server", cause: ErrPluginUnusable}
 		}
-		return refuse(fmt.Sprintf("its plugin %s is not installed", schedule.PluginID))
+		return refuse(fmt.Sprintf("its plugin %s is not installed", schedule.PluginID), "install it in Settings > Plugins")
 	}
 	if !entry.Meta.SupportsTools && !entry.Meta.SupportsTriggers {
-		return refuse(fmt.Sprintf("its plugin %s has no tools", schedule.PluginID))
+		return refuse(fmt.Sprintf("its plugin %s has no tools", schedule.PluginID), "")
 	}
 	if other := otherSignIn(entry.Meta.SignIn, schedule.Config); other != "" {
-		return refuse(fmt.Sprintf("it signs in with Marmot's own identity and has a setting of another sign-in, %s, which its plugin refuses for runs too; remove one of the two", other))
+		return refuse(fmt.Sprintf("it signs in with Marmot's own identity and has a setting of another sign-in, %s, which its plugin refuses for runs too", other), "remove one of the two")
 	}
 	external, ok := entry.Source.(interface{ Binary() plugin.Binary })
 	if !ok {
-		return refuse(fmt.Sprintf("its plugin %s cannot run outside the server", schedule.PluginID))
+		return refuse(fmt.Sprintf("its plugin %s cannot run outside the server", schedule.PluginID), "")
 	}
 	return entry.Meta, external.Binary(), nil
+}
+
+// EmptyList is the label of the list setting that keeps a tool from reading anything on a pipeline Marmot runs itself, empty when none does.
+func EmptyList(schedule *runs.Schedule, tool string) string {
+	entry, err := plugin.GetRegistry().Get(schedule.PluginID)
+	if err != nil || schedule.Served() {
+		return ""
+	}
+	return plugin.EmptyToolList(schedule.PluginID, tool, schedule.Config, entry.Meta.ConfigSpec)
 }
 
 // ToolOn reports whether a tool may be asked for on the pipeline that has a name. For one a runner outside Marmot serves the answer is always yes, since that runner's own policy file says which tools are on and its report leaves out the rest. Otherwise someone must have switched the tool on, and the local runner must still be able to serve the pipeline.

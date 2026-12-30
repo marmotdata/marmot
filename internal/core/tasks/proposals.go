@@ -14,6 +14,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 )
 
@@ -111,6 +112,10 @@ func (g *governed) actionContext(ctx context.Context, source, action string, wri
 	if errors.Is(err, errReportUnknown) {
 		return nil, ActionBinding{}, nil, nil, unread("what "+source+" can do", err)
 	}
+	var nobody *notServedError
+	if errors.As(err, &nobody) {
+		return nil, ActionBinding{}, nil, nil, denied("%s", nobody.why.Error())
+	}
 	if err != nil {
 		return nil, ActionBinding{}, nil, nil, denied("%s on %s cannot be used now: %v.", action, source, err)
 	}
@@ -173,6 +178,15 @@ func (g *governed) actionError(ctx context.Context, kind string, b ActionBinding
 			from = agent.WhyFailed(cmp.Or(b.Title, b.Action), b.Source)
 		}
 		return &agent.ToolError{Denied: refusal.Denied, Declined: refusal.Declined, Message: refusal.Message, From: from}
+	}
+	var why *pipelinetools.Why
+	if errors.As(err, &why) {
+		told := &agent.ToolError{Denied: true, Message: why.Error(), From: agent.FromCatalog}
+		if errors.Is(err, pipelinetools.ErrPluginUnusable) {
+			told.From = agent.WhyFailed(cmp.Or(b.Title, b.Action), b.Source)
+		}
+		g.logRefusal(ctx, kind, b.Source, b.Action, told)
+		return told
 	}
 	for _, known := range []error{actions.ErrUnavailable, actions.ErrPaused, actions.ErrToolOff, actions.ErrNoPipeline, actions.ErrNotAllowed} {
 		if errors.Is(err, known) {

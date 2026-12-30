@@ -507,7 +507,7 @@ func (w *watched) renamedPipeline(t *testing.T) {
 	if users := w.users(t); !strings.Contains(users, "pipeline:metrics-renamed") {
 		t.Errorf("Grafana's users: %s", users)
 	}
-	old := fmt.Sprintf("There is no pipeline %q.", w.signsIn.Name)
+	old := fmt.Sprintf("There is no pipeline %q that you can use.", w.signsIn.Name)
 	if got := w.read(t, w.signsIn.Name); !got.failed || !strings.Contains(got.text, old) || strings.Contains(got.text, "switched off") {
 		t.Errorf("the old name: %s", got.text)
 	}

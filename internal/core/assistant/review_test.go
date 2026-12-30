@@ -293,6 +293,25 @@ func TestARequestToActOnALiveSystemSaysWhatIsTrue(t *testing.T) {
 	}
 }
 
+func TestAQuestionThatNeedsLiveDataIsSentToTheToolsThatReadIt(t *testing.T) {
+	for text, want := range map[string]bool{
+		"Show me the error logs of checkout":      true,
+		"Are any alerts firing?":                  true,
+		"Is the checkout service down right now?": true,
+		"Which open tickets mention orders?":      true,
+		"Who owns the orders table?":              false,
+		"Is the orders table deprecated?":         false,
+		"What is in the login table?":             false,
+	} {
+		if got := strings.Contains(liveNote(text, true), toolFindActions); got != want {
+			t.Errorf("%q: noted = %v", text, got)
+		}
+		if liveNote(text, false) != "" {
+			t.Errorf("%q: noted for a person without the tool", text)
+		}
+	}
+}
+
 // A note goes to the model alone, and the person reads the answer after it, so each kind says to write for them.
 func TestEveryNoteThatSendsAnAnswerBackSaysWhoReadsTheNext(t *testing.T) {
 	card := &QueryCard{Statement: "SELECT 1", Rows: [][]string{{"7"}}}

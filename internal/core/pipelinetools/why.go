@@ -1,0 +1,308 @@
+package pipelinetools
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+
+	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/safetext"
+)
+
+// Why a pipeline does not run a tool or answer a query. Chat, MCP, the Query page and agents all give the words made here, so a person hears one reason wherever they ask.
+
+var (
+	// ErrNoPipeline means there is no pipeline with that id or name.
+	ErrNoPipeline = errors.New("pipeline not found")
+	// ErrToolOff means nobody switched the tool on, which is all that is in its way.
+	ErrToolOff = errors.New("this tool is switched off for this pipeline")
+)
+
+// Cause is what stands in the way.
+type Cause int
+
+const (
+	CauseMissing Cause = iota
+	// CauseOff has nothing switched on, CauseToolOff only not the tool that was asked for.
+	CauseOff
+	CauseToolOff
+	CauseNoTool
+	CauseNotEligible
+	CauseStarting
+	CauseNotRunning
+	// CauseAway is a pipeline a runner outside Marmot serves, with no such runner there.
+	CauseAway
+	// CauseEmptyList is a read that is on and may see nothing until a list in the pipeline's settings has an entry.
+	CauseEmptyList
+	CauseQueriesOff
+	CauseNoQueries
+	CauseNoPlugin
+)
+
+// Why is one reason and the one thing to do about it. It names an administrator as who can do it until For is told who asks.
+type Why struct {
+	Cause    Cause
+	Pipeline string
+	Tool     string
+	// ID is the pipeline's id, empty for someone who may not see it.
+	ID string
+	// List is the label of the empty list.
+	List string
+	// Reads are the titles of what could be read if tools were on.
+	Reads []string
+	// Plugin is the plugin's name.
+	Plugin string
+	// Err is the reason a pipeline cannot have tools, an ErrNotEligible.
+	Err error
+
+	hidden, may bool
+}
+
+// maxNamed bounds the tools a reason names, to stay one short sentence.
+const maxNamed = 4
+
+func (w *Why) Error() string {
+	name := fmt.Sprintf("%q", safetext.Truncate(w.Pipeline, 255))
+	who := "An administrator can "
+	if w.may {
+		who = "You can "
+	}
+	switch w.Cause {
+	case CauseOff:
+		could := ""
+		if len(w.Reads) > 0 {
+			could = ", which could read: " + strings.Join(w.Reads, ", ")
+		}
+		return "Tools are switched off for pipeline " + name + could + ". " + who + "switch them on in its Tools tab."
+	case CauseToolOff:
+		return fmt.Sprintf("%q is switched off for pipeline %s. %sswitch it on in its Tools tab.", w.Tool, name, who)
+	case CauseNoTool:
+		return fmt.Sprintf("Pipeline %s has no tool %q. Check its name.", name, w.Tool)
+	case CauseNotEligible:
+		reason, do := ineligible(w.Err)
+		if do == "" {
+			return "Tools cannot be switched on for pipeline " + name + ": " + reason + ". No setting changes that."
+		}
+		return "Tools cannot be switched on for pipeline " + name + ": " + reason + ". " + who + do + "."
+	case CauseStarting:
+		return "The runner for pipeline " + name + " is starting. Try again in a moment."
+	case CauseNotRunning:
+		return "The runner for pipeline " + name + " is not running. " + who + "see what it needs in Settings > Plugins."
+	case CauseAway:
+		return "The runner that serves pipeline " + name + " from outside Marmot is not connected. Whoever runs it can start it."
+	case CauseEmptyList:
+		if w.List == "" {
+			return fmt.Sprintf("%q reads nothing yet for pipeline %s. %sadd what it may read in the pipeline's settings.", w.Tool, name, who)
+		}
+		return fmt.Sprintf("%q reads nothing yet for pipeline %s, since %q is empty. %sadd to it in the pipeline's settings.", w.Tool, name, w.List, who)
+	case CauseQueriesOff:
+		return "Queries are switched off for pipeline " + name + ". " + who + "switch them on in its settings."
+	case CauseNoQueries:
+		return "The " + w.Plugin + " plugin of pipeline " + name + " does not answer queries. Look in the catalog for what is known of it."
+	case CauseNoPlugin:
+		return "The " + w.Plugin + " plugin of pipeline " + name + " is not installed. " + who + "install it in Settings > Plugins."
+	}
+	// The same whether it is not there or whoever asks may not hear that it is, so it must be true of both
+	return "There is no pipeline " + name + " that you can use. Check its name, or ask an administrator."
+}
+
+// Is matches the errors callers told these apart by before there was one place for the words.
+func (w *Why) Is(target error) bool {
+	switch w.Cause {
+	case CauseMissing:
+		return target == ErrNoPipeline || target == dataquery.ErrSourceNotFound
+	case CauseOff, CauseToolOff:
+		return target == ErrToolOff
+	case CauseQueriesOff:
+		return target == dataquery.ErrSourceNotFound
+	case CauseNoQueries, CauseNoPlugin, CauseAway:
+		return target == dataquery.ErrQueryUnsupported
+	}
+	return false
+}
+
+func (w *Why) Unwrap() error { return w.Err }
+
+// For is the reason as by may hear it. Someone who may not see pipelines hears the same of one that is not there and one with nothing for them, so asking tells them no name. Someone who may put it right is told that they can.
+func (w *Why) For(by auth.Principal) *Why {
+	told := *w
+	manages := by != nil && by.HasPermission("ingestion", "manage")
+	switch w.Cause {
+	case CauseQueriesOff, CauseNoPlugin:
+		told.may = manages
+	case CauseMissing, CauseOff, CauseToolOff, CauseNoTool, CauseNotEligible, CauseStarting, CauseNotRunning, CauseAway, CauseNoQueries, CauseEmptyList:
+		told.may = manages && by.HasPermission("tool", "manage")
+	}
+	if by == nil || !by.HasPermission("ingestion", "view") {
+		switch w.Cause {
+		case CauseMissing, CauseOff, CauseNotEligible, CauseAway, CauseQueriesOff, CauseNoQueries, CauseNoPlugin:
+			// Err goes too, since it says why
+			told = Why{Cause: CauseMissing, Pipeline: w.Pipeline, hidden: true}
+		case CauseEmptyList:
+			told.ID, told.List = "", ""
+		case CauseToolOff, CauseNoTool, CauseStarting, CauseNotRunning:
+			// Something there is for them already
+		}
+	}
+	return &told
+}
+
+// CanSwitchOn reports whether tools are only switched off and whoever this was told to with For may switch them on.
+func (w *Why) CanSwitchOn() bool {
+	return w.may && !w.hidden && w.ID != "" && (w.Cause == CauseOff || w.Cause == CauseToolOff)
+}
+
+// Hidden reports whether whoever this was told to with For heard only that there is nothing for them.
+func (w *Why) Hidden() bool { return w.hidden }
+
+// ToldTo is err for by: a Why in the words For gives, and any other error as it is.
+func ToldTo(err error, by auth.Principal) error {
+	var w *Why
+	if !errors.As(err, &w) {
+		return err
+	}
+	return w.For(by)
+}
+
+// notEligible is a reason a pipeline cannot have tools and what would change that, empty when nothing does.
+type notEligible struct {
+	reason, do string
+	cause      error
+}
+
+func (e *notEligible) Error() string {
+	out := ErrNotEligible.Error() + ": " + e.reason
+	if e.do != "" {
+		out += "; " + e.do
+	}
+	return out
+}
+
+func (e *notEligible) Unwrap() []error {
+	if e.cause == nil {
+		return []error{ErrNotEligible}
+	}
+	return []error{ErrNotEligible, e.cause}
+}
+
+func ineligible(err error) (reason, do string) {
+	var e *notEligible
+	if errors.As(err, &e) {
+		return e.reason, e.do
+	}
+	return strings.TrimPrefix(err.Error(), ErrNotEligible.Error()+": "), "see what it needs in its Tools tab"
+}
+
+// Querier reads one row.
+type Querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// Asked is a tool that could not be used, and how to find out why. Tool is empty for a pipeline's tools as a whole.
+type Asked struct {
+	Pipeline, Tool string
+	// Eligible says why the pipeline with an id cannot have tools. Optional.
+	Eligible func(ctx context.Context, id string) error
+	// Starting is Runner.Starting. Optional.
+	Starting func(ctx context.Context, pipeline string) (on, starting bool, err error)
+}
+
+// Explain finds why a tool cannot be used now. It fails when that cannot be read.
+func Explain(ctx context.Context, db Querier, a Asked) (*Why, error) {
+	w := &Why{Pipeline: a.Pipeline, Tool: a.Tool}
+	var (
+		id, pluginID string
+		served       bool
+		tools        []string
+	)
+	err := db.QueryRow(ctx, `
+		SELECT s.id::text, s.plugin_id, s.served_by_id IS NOT NULL, COALESCE(t.tools, '{}')
+		FROM ingestion_schedules s LEFT JOIN pipeline_tools t ON t.schedule_id = s.id WHERE s.name = $1`, a.Pipeline).Scan(&id, &pluginID, &served, &tools)
+	if errors.Is(err, pgx.ErrNoRows) {
+		w.Cause = CauseMissing
+		return w, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading why pipeline %q has no tools: %w", a.Pipeline, err)
+	}
+	w.ID = id
+	if served {
+		w.Cause = CauseAway
+		return w, nil
+	}
+	if a.Eligible != nil {
+		if err := a.Eligible(ctx, id); errors.Is(err, ErrNotEligible) {
+			w.Cause, w.Err = CauseNotEligible, err
+			return w, nil
+		} else if err != nil {
+			return nil, fmt.Errorf("reading why pipeline %q has no tools: %w", a.Pipeline, err)
+		}
+	}
+	var meta pluginsdk.Meta
+	if entry, err := plugin.GetRegistry().Get(pluginID); err == nil {
+		meta = entry.Meta
+	}
+	var on, starting bool
+	if a.Starting != nil {
+		if on, starting, err = a.Starting(ctx, a.Pipeline); err != nil {
+			return nil, fmt.Errorf("reading whether the runner of pipeline %q is starting: %w", a.Pipeline, err)
+		}
+	}
+	switch {
+	case a.Tool != "" && len(meta.Tools) > 0 && !slices.ContainsFunc(meta.Tools, func(t pluginsdk.ToolSpec) bool { return t.Name == a.Tool }):
+		w.Cause = CauseNoTool
+	case len(tools) == 0 && !on:
+		w.Cause, w.Reads = CauseOff, titles(meta)
+	case a.Tool != "" && !slices.Contains(tools, a.Tool):
+		w.Cause = CauseToolOff
+	case starting:
+		w.Cause = CauseStarting
+	default:
+		w.Cause = CauseNotRunning
+	}
+	return w, nil
+}
+
+// titles are what a plugin's tools could read, by the plugin's own titles.
+func titles(meta pluginsdk.Meta) []string {
+	var out []string
+	for _, t := range meta.Tools {
+		if title := safetext.Truncate(strings.Join(strings.Fields(t.Title), " "), 60); t.ReadOnly() && title != "" && len(out) < maxNamed {
+			out = append(out, title)
+		}
+	}
+	return out
+}
+
+// WhyNoQueries is why a pipeline answers no queries, nil when nothing here stands in the way. schedule is nil for one that is not there.
+func WhyNoQueries(name string, schedule *runs.Schedule) *Why {
+	w := &Why{Pipeline: name}
+	if schedule == nil {
+		w.Cause = CauseMissing
+		return w
+	}
+	w.Plugin = schedule.PluginID
+	entry, err := plugin.GetRegistry().Get(schedule.PluginID)
+	if err == nil && entry.Meta.Name != "" {
+		w.Plugin = safetext.Truncate(strings.Join(strings.Fields(entry.Meta.Name), " "), 60)
+	}
+	switch {
+	case err == nil && !entry.Meta.SupportsQuery && !schedule.Served():
+		w.Cause = CauseNoQueries
+	case !schedule.Queryable:
+		w.Cause = CauseQueriesOff
+	case err != nil && !schedule.Served():
+		w.Cause = CauseNoPlugin
+	default:
+		return nil
+	}
+	return w
+}

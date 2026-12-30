@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
@@ -62,25 +63,47 @@ func (s *Service) report(ctx context.Context, pipeline string) (*pluginserve.Ser
 	return served, connected, nil
 }
 
+// explain finds why a pipeline's tool, or without one any tool, cannot be used.
+func (s *Service) explain(ctx context.Context, pipeline, tool string) (*pipelinetools.Why, error) {
+	return pipelinetools.Explain(ctx, s.db, pipelinetools.Asked{Pipeline: pipeline, Tool: tool, Starting: s.deps.Starting, Eligible: func(ctx context.Context, id string) error {
+		_, _, err := s.pipelineNow(ctx, id)
+		if why := new(*pipelinetools.Why); errors.As(err, why) {
+			return (*why).Err
+		}
+		return err
+	}})
+}
+
+// mayReadSomething fails with a *pipelinetools.Why for a read that could see nothing, whatever it asks for.
+func (s *Service) mayReadSomething(ctx context.Context, p *Proposal) error {
+	if s.deps.EmptyList == nil || p.PipelineID == "" {
+		return nil
+	}
+	list, err := s.deps.EmptyList(ctx, p.PipelineID, p.Action)
+	if err != nil {
+		// The plugin still says it, only less well
+		log.Warn().Err(err).Str("pipeline", p.Source).Msg("Could not read what a pipeline's tools may read")
+		return nil
+	}
+	if list == "" {
+		return nil
+	}
+	return &pipelinetools.Why{Cause: pipelinetools.CauseEmptyList, Pipeline: p.Source, ID: p.PipelineID, Tool: p.Action, List: list}
+}
+
 // notServed says why nothing serves a pipeline's tools, as far as that can be told.
 func (s *Service) notServed(ctx context.Context, pipeline string) error {
-	var on, starting bool
-	if s.deps.Starting != nil {
-		var err error
-		if on, starting, err = s.deps.Starting(ctx, pipeline); err != nil {
-			return fmt.Errorf("reading whether pipeline %q has tools on: %w", pipeline, err)
-		}
-	}
-	switch {
-	case starting:
-		return &Refusal{Starting: true, Message: fmt.Sprintf("The runner for pipeline %q is starting. Try again in a moment.", pipeline)}
-	case on:
-		return refused("The runner for pipeline %q is not running. Try again once it is back.", pipeline)
-	}
-	if _, err := s.pipelineID(ctx, pipeline); err != nil {
+	why, err := s.explain(ctx, pipeline, "")
+	if err != nil {
 		return err
 	}
-	return refused("Nothing runs tools for pipeline %q yet. Switch its tools on, or connect a runner that allows them.", pipeline)
+	switch why.Cause {
+	case pipelinetools.CauseStarting:
+		return &Refusal{Starting: true, Message: why.Error()}
+	case pipelinetools.CauseNotRunning:
+		return refused("%s", why.Error())
+	}
+	return why
 }
 
 func pick(served *pluginserve.ServedTools, connected bool, pipeline, tool string) (*servedTool, error) {
@@ -167,7 +190,7 @@ func (s *Service) ForPipeline(ctx context.Context, by auth.Principal, pipeline s
 	}
 	served, connected, err := s.report(ctx, pipeline)
 	if err != nil {
-		return nil, err
+		return nil, pipelinetools.ToldTo(err, by)
 	}
 	out := []Tool{}
 	for _, spec := range served.Manifest {
@@ -201,21 +224,16 @@ func (s *Service) ForAsset(ctx context.Context, by auth.Principal, assetID strin
 	if err != nil {
 		return nil, fmt.Errorf("reading the asset: %w", err)
 	}
-	rows, err := s.db.Query(ctx, `SELECT sc.name FROM asset_schedules l JOIN ingestion_schedules sc ON sc.id = l.schedule_id WHERE l.asset_id = $1 ORDER BY sc.name`, assetID)
+	pipelines, err := s.pipelinesOf(ctx, assetID)
 	if err != nil {
-		return nil, fmt.Errorf("reading the asset's pipelines: %w", err)
-	}
-	pipelines, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, fmt.Errorf("reading the asset's pipelines: %w", err)
+		return nil, err
 	}
 	out := []Tool{}
 	for _, name := range pipelines {
 		tools, err := s.ForPipeline(ctx, by, name)
 		if err != nil {
 			// One pipeline without a runner does not hide the others' tools.
-			var r *Refusal
-			if !errors.As(err, &r) {
+			if !errors.As(err, new(*Refusal)) && !errors.As(err, new(*pipelinetools.Why)) {
 				log.Warn().Err(err).Str("pipeline", name).Msg("Could not read a pipeline's tools")
 			}
 			continue
@@ -227,6 +245,43 @@ func (s *Service) ForAsset(ctx context.Context, by auth.Principal, assetID strin
 		}
 	}
 	return out, nil
+}
+
+func (s *Service) pipelinesOf(ctx context.Context, assetID string) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT sc.name FROM asset_schedules l JOIN ingestion_schedules sc ON sc.id = l.schedule_id WHERE l.asset_id = $1 ORDER BY sc.name`, assetID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the asset's pipelines: %w", err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("reading the asset's pipelines: %w", err)
+	}
+	return names, nil
+}
+
+// WhyNone is why the pipelines of an asset ForAsset has no tools for run none, in words by may hear: the first reason there is, or nil when they run tools and none is made for the asset.
+func (s *Service) WhyNone(ctx context.Context, by auth.Principal, assetID string) error {
+	if err := mayUse(by); err != nil {
+		return err
+	}
+	pipelines, err := s.pipelinesOf(ctx, assetID)
+	if err != nil {
+		return err
+	}
+	for _, name := range pipelines {
+		_, _, err := s.report(ctx, name)
+		var why *pipelinetools.Why
+		if errors.As(err, &why) {
+			if why = why.For(by); why.Hidden() {
+				continue
+			}
+			return why
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // suits reports whether a tool's target kind, such as kubernetes/deployment, is an asset's type, such as Deployment.
@@ -271,11 +326,11 @@ func (s *Service) Describe(ctx context.Context, by auth.Principal, pipeline, too
 		return nil, fmt.Errorf("reading which tools are switched on: %w", err)
 	}
 	if !on {
-		return nil, s.facts().whyOff(ctx, &Proposal{Source: pipeline})
+		return nil, pipelinetools.ToldTo(s.facts().whyOff(ctx, &Proposal{Source: pipeline, Action: tool}), by)
 	}
 	sa, err := s.lookup(ctx, pipeline, tool)
 	if err != nil {
-		return nil, err
+		return nil, pipelinetools.ToldTo(err, by)
 	}
 	t := toolOf(pipeline, sa)
 	return &t, nil

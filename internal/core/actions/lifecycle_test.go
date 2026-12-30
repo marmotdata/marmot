@@ -856,13 +856,13 @@ func TestAPipelineNothingServesSaysWhetherItsRunnerIsStarting(t *testing.T) {
 		require.Error(t, err)
 		return err.Error()
 	}
-	assert.Contains(t, ask(), "Switch its tools on", "its tools are off")
+	assert.Contains(t, ask(), "Tools are switched off", "its tools are off")
 	on, starting = true, true
 	assert.Equal(t, `The runner for pipeline "`+pipeline+`" is starting. Try again in a moment.`, ask())
 	starting = false
-	assert.Equal(t, `The runner for pipeline "`+pipeline+`" is not running. Try again once it is back.`, ask())
+	assert.Equal(t, `The runner for pipeline "`+pipeline+`" is not running. An administrator can see what it needs in Settings > Plugins.`, ask())
 	fails = errors.New("no database")
-	assert.NotContains(t, ask(), "Switch its tools on", "nobody can say that they are off")
+	assert.NotContains(t, ask(), "switched off", "nobody can say that they are off")
 }
 
 func TestWhatStandsUnderAPlansSentenceSaysOnlyWhoAsked(t *testing.T) {

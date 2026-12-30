@@ -87,6 +87,12 @@ var refusalCodes = []struct {
 	{pipelinetools.ErrNotEligible, "not_eligible"},
 }
 
+// whyCodes are the codes of what stands in the way of a pipeline's tools.
+var whyCodes = map[pipelinetools.Cause]string{
+	pipelinetools.CauseMissing: "not_found", pipelinetools.CauseOff: "tool_off", pipelinetools.CauseToolOff: "tool_off", pipelinetools.CauseNoTool: "denied",
+	pipelinetools.CauseNotEligible: "not_eligible", pipelinetools.CauseStarting: CodeStarting, pipelinetools.CauseNotRunning: "refused", pipelinetools.CauseAway: "refused", pipelinetools.CauseEmptyList: "refused",
+}
+
 // CodeOf returns the code of an error from the service and its words. known is false for one whose words may not be shown, and then both are empty.
 func CodeOf(err error) (code, message string, known bool) {
 	var r *Refusal
@@ -98,6 +104,12 @@ func CodeOf(err error) (code, message string, known bool) {
 			return CodeStarting, r.Message, true
 		}
 		return "refused", r.Message, true
+	}
+	var w *pipelinetools.Why
+	if errors.As(err, &w) {
+		if code := whyCodes[w.Cause]; code != "" {
+			return code, w.Error(), true
+		}
 	}
 	for _, c := range refusalCodes {
 		if errors.Is(err, c.err) {
@@ -352,19 +364,27 @@ func (f *facts) toolOn(ctx context.Context, pipeline, tool string) (bool, error)
 	return t.on, t.err
 }
 
-// whyOff is ErrToolOff, or why switching the tool on would not help: the pipeline is not there, or cannot have tools at all, such as for a plugin Marmot refused.
+// whyOff is why a tool that is not on cannot be used: switching it on may not be what helps.
 func (f *facts) whyOff(ctx context.Context, p *Proposal) error {
-	id := p.PipelineID
-	if id == "" {
-		var err error
-		if id, err = f.s.pipelineID(ctx, p.Source); err != nil {
+	source := p.Source
+	if p.PipelineID != "" {
+		name, _, err := f.pipeline(ctx, p.PipelineID)
+		if errors.Is(err, ErrPipelineDeleted) {
 			return err
 		}
+		if name != "" {
+			source = name
+		}
 	}
-	if _, _, err := f.pipeline(ctx, id); errors.Is(err, pipelinetools.ErrNotEligible) || errors.Is(err, ErrPipelineDeleted) {
+	why, err := f.s.explain(ctx, source, p.Action)
+	switch {
+	case err != nil:
 		return err
+	case why.Cause == pipelinetools.CauseStarting || why.Cause == pipelinetools.CauseNotRunning:
+		// It is on in the database and was not a moment ago, or a stand-in says it is off
+		return &pipelinetools.Why{Cause: pipelinetools.CauseToolOff, Pipeline: source, Tool: p.Action}
 	}
-	return ErrToolOff
+	return why
 }
 
 // electorate is read outside any transaction, for changes as they were saved.

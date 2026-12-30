@@ -772,7 +772,7 @@ func (s *Service) checkNew(ctx context.Context, actor Actor, in Input) (*Task, e
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkActions(ctx, t, in); err != nil {
+	if err := s.checkActions(ctx, actor, t, in); err != nil {
 		return nil, err
 	}
 	if err := s.checkModels(ctx, t, nil); err != nil {
@@ -807,9 +807,9 @@ func (s *Service) logCreatedFromDraft(ctx context.Context, actor Actor, t *Task,
 }
 
 // checkActions validates a definition's action bindings and event trigger against what the runners and alert sources report now.
-func (s *Service) checkActions(ctx context.Context, t *Task, in Input) error {
+func (s *Service) checkActions(ctx context.Context, actor Actor, t *Task, in Input) error {
 	var err error
-	if t.Actions, err = s.checkBindings(ctx, in.Actions); err != nil {
+	if t.Actions, err = s.checkBindings(ctx, actor, in.Actions); err != nil {
 		return err
 	}
 	t.Reach = reachOf(t.Actions)
@@ -879,7 +879,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in Input) 
 		return nil, err
 	}
 	t.ID = existing.ID
-	if err := s.checkActions(ctx, t, in); err != nil {
+	if err := s.checkActions(ctx, actor, t, in); err != nil {
 		return nil, err
 	}
 	if in.Enabled == nil {

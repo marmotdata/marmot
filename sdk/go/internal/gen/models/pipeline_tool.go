@@ -29,6 +29,9 @@ type PipelineTool struct {
 	// description
 	Description string `json:"description,omitempty"`
 
+	// EmptyList is the label of the list in the pipeline's settings that has to have an entry before a read sees anything. Absent when it does, or when there is no such list.
+	EmptyList string `json:"empty_list,omitempty"`
+
 	// Inverse is the tool that undoes this one, by name. Undoing needs that one switched on too.
 	Inverse string `json:"inverse,omitempty"`
 

@@ -27,6 +27,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/notification"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -479,7 +480,7 @@ func TestBindingsAreValidatedAndNeverWiderThanTheManifest(t *testing.T) {
 		contains string
 	}{
 		"an action the source does not have": {ActionBinding{Source: servedSource, Action: "drop_cluster"}, "has no action"},
-		"a source nothing serves":            {ActionBinding{Source: "elsewhere", Action: "scale"}, "nothing runs tools for source"},
+		"a source nothing serves":            {ActionBinding{Source: "elsewhere", Action: "scale"}, `There is no pipeline "elsewhere" that you can use. Check its name, or ask an administrator`},
 		"approvals on a read":                {ActionBinding{Source: servedSource, Action: "workload_status", Approvals: 1}, "needs no approval"},
 		"one approval for risk 3":            {ActionBinding{Source: servedSource, Action: "delete_deployment", Approvals: 1}, "at least 2"},
 		"a value the manifest refuses":       {ActionBinding{Source: servedSource, Action: "scale", Params: map[string]ParamNarrowing{"kind": {Values: []string{"daemonset"}}}}, "values"},
@@ -940,5 +941,23 @@ func TestParamsTargetChecks(t *testing.T) {
 	}
 	if err := checkPlanTarget(&actions.Plan{Target: "deployment/payments/api", TargetKind: ""}, tgt); err == nil {
 		t.Error("a plan that does not say what it acts on was accepted")
+	}
+}
+
+// A run hears why a tool can't be used in the words chat and MCP give.
+func TestARunHearsTheOneReason(t *testing.T) {
+	a := newActionHarness(t)
+	task, err := a.svc.Create(t.Context(), a.alice, writeTask(scaleBinding()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := a.gov(t, task, nil)
+	for _, why := range []*pipelinetools.Why{
+		{Cause: pipelinetools.CauseEmptyList, Pipeline: servedSource, Tool: "scale", List: "Projects"},
+		{Cause: pipelinetools.CauseMissing, Pipeline: servedSource},
+	} {
+		if got := denial(g.actionError(t.Context(), actions.EventReadRefused, task.Actions[0], fmt.Errorf("reading: %w", why))); got != why.Error() {
+			t.Errorf("told %q, not %q", got, why)
+		}
 	}
 }

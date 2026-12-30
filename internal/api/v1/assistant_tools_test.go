@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -32,6 +33,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/llm/llmtest"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/settings"
@@ -49,6 +51,8 @@ type toolRunner struct {
 	ran      int
 	// small has scale a small change that the runner's policy lets run without approval.
 	small bool
+	// away are the pipelines whose runner is not there.
+	away map[string]bool
 }
 
 func toolManifest() []pluginsdk.ToolSpec {
@@ -61,7 +65,10 @@ func toolManifest() []pluginsdk.ToolSpec {
 	}
 }
 
-func (f *toolRunner) ServedTools(context.Context, string) (*pluginserve.ServedTools, bool, error) {
+func (f *toolRunner) ServedTools(_ context.Context, pipeline string) (*pluginserve.ServedTools, bool, error) {
+	if f.away[pipeline] {
+		return nil, false, pluginserve.ErrNotConnected
+	}
 	m, needs := toolManifest(), 1
 	if f.small {
 		m[1].Risk, needs = pluginsdk.RiskBounded, 0
@@ -148,6 +155,31 @@ type chatRig struct {
 	broker *actions.Service
 	// fromChat is whether changes may be approved from a chat platform.
 	fromChat bool
+	// state says how the pipelines stand in the way of their tools, by name. Unset, nothing does.
+	state map[string]standing
+}
+
+// standing is what is in the way of a pipeline's tools beyond what the database holds.
+type standing struct {
+	off      []string
+	refused  error
+	starting bool
+	list     string
+}
+
+func (r *chatRig) ToolOn(_ context.Context, pipeline, tool string) (bool, error) {
+	return !slices.Contains(r.state[pipeline].off, tool), nil
+}
+
+func (r *chatRig) Binding(ctx context.Context, id string) (*pluginserve.Binding, error) {
+	var name string
+	if err := r.db.QueryRow(ctx, `SELECT name FROM ingestion_schedules WHERE id = $1`, id).Scan(&name); err != nil {
+		return nil, err
+	}
+	if err := r.state[name].refused; err != nil {
+		return nil, err
+	}
+	return pipelineBindings{r.db}.Binding(ctx, id)
 }
 
 func newChatRig(t *testing.T, replies ...any) *chatRig {
@@ -169,7 +201,16 @@ func newChatRig(t *testing.T, replies ...any) *chatRig {
 	r.exec(`INSERT INTO ingestion_schedules (name, plugin_id, cron_expression, owner_user_id) SELECT 'prod', 'kubernetes', '', id FROM users WHERE username = 'alice'`)
 	r.exec(`INSERT INTO pipeline_tools (schedule_id, tools) SELECT id, '{delete,scale,status}' FROM ingestion_schedules`)
 
-	broker := actions.NewService(actions.Config{}, actions.Deps{DB: db, Hub: r.runner, Switches: everyToolOn{}, Bindings: pipelineBindings{db}, Tokens: authSvc, OnBehalf: origin.IsAssistant,
+	broker := actions.NewService(actions.Config{}, actions.Deps{DB: db, Hub: r.runner, Switches: r, Bindings: r, Tokens: authSvc, OnBehalf: origin.IsAssistant,
+		Starting: func(ctx context.Context, pipeline string) (on, starting bool, err error) {
+			err = db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ingestion_schedules s JOIN pipeline_tools t ON t.schedule_id = s.id WHERE s.name = $1 AND s.served_by_id IS NULL AND cardinality(t.tools) > 0)`, pipeline).Scan(&on)
+			return on, r.state[pipeline].starting, err
+		},
+		EmptyList: func(ctx context.Context, id, _ string) (string, error) {
+			var name string
+			err := db.QueryRow(ctx, `SELECT name FROM ingestion_schedules WHERE id = $1`, id).Scan(&name)
+			return r.state[name].list, err
+		},
 		ChatApprovals: func(context.Context) (bool, error) { return r.fromChat, nil }})
 	for _, kind := range []actions.OriginKind{actions.OriginChatTurn, actions.OriginMCPCall} {
 		require.NoError(t, broker.SetGuard(kind, actions.Unguarded{}))
@@ -558,8 +599,9 @@ func TestPluginToolsOverMCPAndHTTP(t *testing.T) {
 }
 
 // A read is one request whichever way it comes: in chat, over MCP as the same person and over MCP with the key of a service account that may only view and use tools. The answer, the refusals and the limit are the same.
-func TestAReadIsTheSameInChatAndOverMCP(t *testing.T) {
-	r := newChatRig(t)
+// narrowKey gives the rig a service account named agents, which may use tools and see no pipelines.
+func (r *chatRig) narrowKey() {
+	t := r.t
 	r.exec(`WITH r AS (INSERT INTO roles (name, description) VALUES ('tool-reader', '') RETURNING id)
 		INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM r, permissions p WHERE (p.resource_type, p.action) IN (('assets', 'view'), ('glossary', 'view'), ('teams', 'view'), ('pages', 'view'), ('tool', 'use'))`)
 	accounts := serviceaccount.NewService(serviceaccount.NewPostgresRepository(r.db))
@@ -572,33 +614,44 @@ func TestAReadIsTheSameInChatAndOverMCP(t *testing.T) {
 	key, err := accounts.CreateAPIKey(t.Context(), account.ID, "agents", nil)
 	require.NoError(t, err)
 	r.keys["agents"] = key.Key
+}
 
-	chat := func(args string) string {
-		r.model.Replies = append(r.model.Replies, &llm.Reply{Calls: []llm.ToolCall{{ID: "c", Name: "run_action", Input: json.RawMessage(args)}}, Stop: llm.StopToolUse}, says("ok"))
-		r.say(r.as["alice"], "", "how is it?")
-		return r.heard()
+// inChat is what a model that asks for a tool as alice hears.
+func (r *chatRig) inChat(tool, args string) string {
+	r.model.Replies = append(r.model.Replies, &llm.Reply{Calls: []llm.ToolCall{{ID: "c", Name: tool, Input: json.RawMessage(args)}}, Stop: llm.StopToolUse}, says("ok"))
+	r.say(r.as["alice"], "", "how is it?")
+	return r.heard()
+}
+
+// over is what one of the three tools answers a client over MCP.
+func (r *chatRig) over(who, tool, args string) string {
+	t := r.t
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+tool+`","arguments":`+args+`}}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("X-API-Key", r.keys[who])
+	w := httptest.NewRecorder()
+	r.mux.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var answer struct {
+		Result struct {
+			Content []struct{ Text string } `json:"content"`
+		} `json:"result"`
 	}
-	over := func(who, args string) string {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"run_action","arguments":`+args+`}}`))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "application/json, text/event-stream")
-		req.Header.Set("X-API-Key", r.keys[who])
-		w := httptest.NewRecorder()
-		r.mux.ServeHTTP(w, req)
-		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-		var answer struct {
-			Result struct {
-				Content []struct{ Text string } `json:"content"`
-			} `json:"result"`
-		}
-		_, data, _ := strings.Cut(w.Body.String(), "data: ")
-		if data == "" {
-			data = w.Body.String()
-		}
-		require.NoError(t, json.Unmarshal([]byte(strings.TrimSpace(data)), &answer), w.Body.String())
-		require.Len(t, answer.Result.Content, 1)
-		return answer.Result.Content[0].Text
+	_, data, _ := strings.Cut(w.Body.String(), "data: ")
+	if data == "" {
+		data = w.Body.String()
 	}
+	require.NoError(t, json.Unmarshal([]byte(strings.TrimSpace(data)), &answer), w.Body.String())
+	require.Len(t, answer.Result.Content, 1)
+	return answer.Result.Content[0].Text
+}
+
+func TestAReadIsTheSameInChatAndOverMCP(t *testing.T) {
+	r := newChatRig(t)
+	r.narrowKey()
+	chat := func(args string) string { return r.inChat("run_action", args) }
+	over := func(who, args string) string { return r.over(who, "run_action", args) }
 	same := func(name, args, want string) {
 		t.Helper()
 		person := over("alice", args)
@@ -626,4 +679,100 @@ func TestAReadIsTheSameInChatAndOverMCP(t *testing.T) {
 	assert.Contains(t, past, "Too many reads")
 	assert.Equal(t, past, limited("alice"))
 	assert.Contains(t, chat(read), past, "what they read over MCP counts in chat")
+}
+
+// Whatever is in the way of a read, one reason is given in chat and over MCP, and someone who may not see pipelines isn't told of one they can't use.
+func TestWhyAReadIsNotPossibleIsSaidTheSameOnEveryRoad(t *testing.T) {
+	r := newChatRig(t)
+	r.narrowKey()
+	for _, name := range []string{"off", "refused", "away", "starting", "stopped", "list"} {
+		r.exec(`INSERT INTO ingestion_schedules (name, plugin_id, cron_expression) VALUES ($1, 'kubernetes', '')`, name)
+		if name != "off" {
+			r.exec(`INSERT INTO pipeline_tools (schedule_id, tools) SELECT id, '{status}' FROM ingestion_schedules WHERE name = $1`, name)
+		}
+	}
+	r.exec(`UPDATE ingestion_schedules SET served_by_type = 'user', served_by_id = gen_random_uuid() WHERE name = 'away'`)
+	r.runner.away = map[string]bool{"none": true, "refused": true, "away": true, "starting": true, "stopped": true}
+	_, _, community := pipelinetools.Eligible(&runs.Schedule{PluginID: "alice/thing"})
+	r.state = map[string]standing{
+		"off": {off: []string{"status", "scale", "delete"}}, "prod": {off: []string{"scale"}}, "starting": {starting: true}, "list": {list: "Jira projects tools may use"}, "refused": {off: []string{"status"}, refused: community},
+	}
+	nothing := func(name string) string {
+		return `There is no pipeline "` + name + `" that you can use. Check its name, or ask an administrator.`
+	}
+	for name, tc := range map[string]struct{ pipeline, tool, person, key string }{
+		"missing":              {"none", "status", nothing("none"), ""},
+		"all off":              {"off", "status", `Tools are switched off for pipeline "off". An administrator can switch them on in its Tools tab.`, nothing("off")},
+		"one off":              {"prod", "scale", `"scale" is switched off for pipeline "prod". An administrator can switch it on in its Tools tab.`, ""},
+		"a community plugin":   {"refused", "status", `Tools cannot be switched on for pipeline "refused": the tools of community plugins do not run on the local runner. No setting changes that.`, nothing("refused")},
+		"a runner of your own": {"away", "status", `The runner that serves pipeline "away" from outside Marmot is not connected. Whoever runs it can start it.`, nothing("away")},
+		"starting":             {"starting", "status", `The runner for pipeline "starting" is starting. Try again in a moment.`, ""},
+		"not running":          {"stopped", "status", `The runner for pipeline "stopped" is not running. An administrator can see what it needs in Settings > Plugins.`, ""},
+		"an empty list": {"list", "status", `"status" reads nothing yet for pipeline "list", since "Jira projects tools may use" is empty. An administrator can add to it in the pipeline's settings.`,
+			`"status" reads nothing yet for pipeline "list". An administrator can add what it may read in the pipeline's settings.`},
+	} {
+		if tc.key == "" {
+			tc.key = tc.person
+		}
+		args := `{"pipeline":"` + tc.pipeline + `","tool":"` + tc.tool + `"}`
+		person, key := r.over("alice", "run_action", args), r.over("agents", "run_action", args)
+		assert.Contains(t, person, tc.person, name)
+		assert.Contains(t, key, tc.key, name)
+		inJSON, err := json.Marshal(person)
+		require.NoError(t, err)
+		// json.Marshal writes > as an escape, and so does what the model is sent
+		assert.Contains(t, r.inChat("run_action", args), strings.Trim(string(inJSON), `"`), name)
+		assert.NotContains(t, person+key, "tools.", name)
+	}
+}
+
+// The button to the Tools tab is Marmot's own, for whoever may switch them on.
+func TestWhoMaySwitchToolsOnIsOfferedTheirPage(t *testing.T) {
+	for who, offered := range map[string]bool{"ada": true, "alice": false} {
+		r := newChatRig(t, &llm.Reply{Calls: []llm.ToolCall{{ID: "1", Name: "find_actions", Input: json.RawMessage(`{"pipeline":"prod"}`)}, {ID: "2", Name: "describe_action", Input: json.RawMessage(`{"pipeline":"prod","tool":"status"}`)}}, Stop: llm.StopToolUse}, says("ok"))
+		r.state = map[string]standing{"prod": {off: []string{"status", "scale", "delete"}}}
+		r.runner.away = map[string]bool{"prod": true}
+		r.exec(`UPDATE pipeline_tools SET tools = '{}'`)
+		r.exec(`INSERT INTO ingestion_schedules (name, plugin_id, cron_expression) VALUES ('other', 'kubernetes', '')`)
+		r.exec(`INSERT INTO pipeline_tools (schedule_id, tools) SELECT id, '{status}' FROM ingestion_schedules WHERE name = 'other'`)
+		var pages []string
+		for _, m := range r.say(r.as[who], "", "show me the logs of web").Messages {
+			if m.Role == "navigate" {
+				pages = append(pages, string(m.Body))
+			}
+		}
+		assert.Contains(t, r.heard(), "Tools are switched off for pipeline", who)
+		if !offered {
+			assert.Empty(t, pages, who)
+			continue
+		}
+		require.Len(t, pages, 1, "one button, however often it was asked")
+		assert.Regexp(t, `/runs/[0-9a-f-]{36}\?tab=tools`, pages[0])
+		assert.Contains(t, pages[0], "Tools of prod")
+	}
+}
+
+type switchableSources struct {
+	actionSources
+	on, could []string
+}
+
+func (s switchableSources) WithTools(context.Context) ([]string, error)       { return s.on, nil }
+func (s switchableSources) Switchable(context.Context, int) ([]string, error) { return s.could, nil }
+
+func TestOnlyFindActionsIsOfferedWhereToolsCouldBeOn(t *testing.T) {
+	who := func(perms ...string) assistant.Caller {
+		return assistant.Caller{Principal: auth.NewServiceAccountPrincipal("1", "x", nil, append(perms, "assets:view", "tool:use"))}
+	}
+	offered := func(s switchableSources, c assistant.Caller) (names []string) {
+		p := &pluginTools{tools: mcp.NewActionTools(nil, s, noAssets{}), sources: s}
+		for _, d := range p.Defs(t.Context(), c) {
+			names = append(names, d.Name)
+		}
+		return names
+	}
+	assert.Equal(t, []string{"find_actions"}, offered(switchableSources{could: []string{"loki"}}, who("ingestion:view")))
+	assert.Empty(t, offered(switchableSources{could: []string{"loki"}}, who()), "who may not see pipelines isn't told that there is one")
+	assert.Empty(t, offered(switchableSources{}, who("ingestion:view")))
+	assert.Len(t, offered(switchableSources{on: []string{"prod"}}, who()), 3)
 }

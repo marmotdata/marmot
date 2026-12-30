@@ -16,6 +16,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/actions"
 	"github.com/marmotdata/marmot/internal/core/assistant"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/llm"
 	"github.com/marmotdata/marmot/internal/core/modelconn"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
@@ -38,7 +39,7 @@ func signInOf(c assistant.Caller) actions.SignIn {
 	return actions.SignIn{Principal: c.Principal, Credential: c.Credential, Token: c.Token}
 }
 
-// Defs offers nothing until some pipeline has tools on, since every tool takes room in a model's context.
+// Defs offers nothing until some pipeline has tools on, since every tool takes room in a model's context. Where none has and one could, find_actions alone is offered to whoever may see pipelines, to say what would be read and who can switch it on.
 func (p *pluginTools) Defs(ctx context.Context, c assistant.Caller) []llm.ToolDef {
 	if !mcp.MayUseActions(c.Principal) {
 		return nil
@@ -49,10 +50,22 @@ func (p *pluginTools) Defs(ctx context.Context, c assistant.Caller) []llm.ToolDe
 		return nil
 	}
 	if len(names) == 0 {
-		return nil
+		if !c.Principal.HasPermission("ingestion", "view") {
+			return nil
+		}
+		could, err := p.sources.Switchable(ctx, 1)
+		if err != nil {
+			log.Warn().Err(err).Msg("Could not tell whether any pipeline could have tools, so chat goes without them")
+		}
+		if len(could) == 0 {
+			return nil
+		}
 	}
 	var out []llm.ToolDef
 	for _, t := range p.tools.Tools() {
+		if len(names) == 0 && t.Name != "find_actions" {
+			continue
+		}
 		def, err := toolDef(t.Name, t.Description, t.InputSchema)
 		if err != nil {
 			log.Error().Err(err).Str("tool", t.Name).Msg("A tool could not be offered in chat")
@@ -94,6 +107,10 @@ func (p *pluginTools) Call(ctx context.Context, c assistant.Caller, turnID strin
 		result.From = sensitivity.Origin{Kind: sensitivity.Derived, From: c.Holds}
 	}
 	if got.Change == nil {
+		if got.Why != nil && got.Why.CanSwitchOn() {
+			// The button is Marmot's own, so no model is asked for its address or told it switched anything
+			return result, &assistant.Action{Page: consolepages.Pipelines + "/" + got.Why.ID + "?tab=tools", PageLabel: "Tools of " + got.Why.Pipeline}
+		}
 		return result, nil
 	}
 	return result, changeCard(got.Change)

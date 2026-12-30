@@ -392,6 +392,15 @@ func (r *Runner) pipelineFor(schedule *runs.Schedule, settings *pipelinetools.Se
 	}, nil
 }
 
+// EmptyList is the label of the list setting that keeps a tool of a pipeline from reading anything, empty when none does.
+func (r *Runner) EmptyList(ctx context.Context, pipelineID, tool string) (string, error) {
+	schedule, err := r.opts.Schedules.GetSchedule(ctx, pipelineID)
+	if err != nil {
+		return "", err
+	}
+	return pipelinetools.EmptyList(schedule, tool), nil
+}
+
 // bindingKeyPurpose names what the key that hashes pipelines' settings is for.
 const bindingKeyPurpose = "marmot local runner pipeline binding v1"
 

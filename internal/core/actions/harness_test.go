@@ -374,7 +374,7 @@ func (h *harness) addUser(name, role string) {
 	h.t.Helper()
 	u := &user.User{ID: uuid.NewString(), Username: name, Active: true, Roles: []user.Role{{Name: role}}}
 	if role == "user" {
-		u.Roles[0].Permissions = []user.Permission{{ResourceType: "tool", Action: "use"}, {ResourceType: "tool", Action: "approve"}, {ResourceType: "assets", Action: "view"}}
+		u.Roles[0].Permissions = []user.Permission{{ResourceType: "tool", Action: "use"}, {ResourceType: "tool", Action: "approve"}, {ResourceType: "assets", Action: "view"}, {ResourceType: "ingestion", Action: "view"}}
 	}
 	h.exec(`INSERT INTO users (id, username, name) VALUES ($1, $2, $2)`, u.ID, name)
 	h.exec(`INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE name = $2`, u.ID, role)

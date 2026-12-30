@@ -33,6 +33,9 @@ const (
 
 const codeRefused = "refused"
 
+// maxSwitchable bounds the pipelines someone is told could have tools.
+const maxSwitchable = 5
+
 // Reads need no approval, so how many one person makes is bounded here. Asking for a change makes a plan and notifies the people who may approve it, so it is bounded more tightly.
 const (
 	readBurst     = 20
@@ -55,6 +58,8 @@ const (
 type ActionBroker interface {
 	ForAsset(ctx context.Context, by auth.Principal, assetID string) ([]actions.Tool, error)
 	ForPipeline(ctx context.Context, by auth.Principal, pipeline string) ([]actions.Tool, error)
+	// WhyNone is why an asset's pipelines run no tools, nil when they do and none is made for it.
+	WhyNone(ctx context.Context, by auth.Principal, assetID string) error
 	Describe(ctx context.Context, by auth.Principal, pipeline, tool string) (*actions.Tool, error)
 	Propose(ctx context.Context, req actions.Request) (*actions.Outcome, error)
 	Get(ctx context.Context, by auth.Principal, id string) (*actions.Proposal, error)
@@ -65,6 +70,8 @@ type ActionBroker interface {
 type ActionSources interface {
 	// WithTools names the pipelines that may have tools on, in order.
 	WithTools(ctx context.Context) ([]string, error)
+	// Switchable names up to limit pipelines that have nothing switched on and could read live data if they had.
+	Switchable(ctx context.Context, limit int) ([]string, error)
 	// Plugin is the name of a pipeline's plugin, or empty when it cannot be told.
 	Plugin(ctx context.Context, pipeline string) string
 	// Log adds an entry to the action log.
@@ -185,6 +192,17 @@ type ActionAnswer struct {
 	Change *actions.Proposal
 	// Ours is set when Text is sure to have nothing in it that a plugin said: the call failed, or the change it asked for waits already.
 	Ours bool
+	// Why is the one pipeline the answer said something is in the way of, told as by may hear it.
+	Why *pipelinetools.Why
+}
+
+// whysKey holds where Call collects the reasons its answer gives.
+type whysKey struct{}
+
+func gaveReason(ctx context.Context, why *pipelinetools.Why) {
+	if whys, ok := ctx.Value(whysKey{}).(*[]*pipelinetools.Why); ok {
+		*whys = append(*whys, why)
+	}
 }
 
 // Call runs one of the tools by name for by, whose request origin names. The answer has no link: whoever calls this shows the change itself.
@@ -197,7 +215,9 @@ func (a *ActionTools) Call(ctx context.Context, by auth.Principal, origin, name 
 		one    DescribeActionInput
 		run    RunActionInput
 		err    error
+		whys   []*pipelinetools.Why
 	)
+	ctx = context.WithValue(ctx, whysKey{}, &whys)
 	switch {
 	case !MayUseActions(by):
 		res = toolError(codePermission, "This person may not use tools.")
@@ -220,6 +240,9 @@ func (a *ActionTools) Call(ctx context.Context, by auth.Principal, origin, name 
 		res = toolError(codeInvalidArgument, err.Error()+".")
 	}
 	out := ActionAnswer{Failed: res.IsError, Change: change, Ours: ours && (res.IsError || name == toolRunAction)}
+	if len(whys) == 1 {
+		out.Why = whys[0]
+	}
 	for _, c := range res.Content {
 		if t, ok := c.(*mcpsdk.TextContent); ok {
 			out.Text += t.Text
@@ -269,6 +292,9 @@ func (a *ActionTools) find(ctx context.Context, by auth.Principal, in FindAction
 		return a.refusal(ctx, err, ""), !mayQuote(err)
 	}
 	if len(tools) == 0 {
+		if err := a.broker.WhyNone(ctx, by, found.ID); err != nil {
+			return a.refusal(ctx, err, ""), !mayQuote(err)
+		}
 		return a.pipelines(ctx, by, fmt.Sprintf("No tool is made for %s (%s). ", named(deref(found.Name)), oneLine(found.Type))), true
 	}
 	return toolList("Tools for "+named(deref(found.Name)), tools), true
@@ -296,7 +322,7 @@ func (a *ActionTools) pipelines(ctx context.Context, by auth.Principal, before s
 		}
 	}
 	if len(names) == 0 {
-		return textResult(before + "No pipeline has tools switched on. An administrator can switch them on for a pipeline in Marmot.")
+		return textResult(before + a.switchable(ctx, by))
 	}
 	var b strings.Builder
 	b.WriteString(before + "Pipelines with tools switched on:\n")
@@ -309,6 +335,27 @@ func (a *ActionTools) pipelines(ctx context.Context, by auth.Principal, before s
 	b.WriteString(more)
 	writeNext(&b, step{"see what one can do", toolFindActions, map[string]any{"pipeline": names[0]}})
 	return textResult(b.String())
+}
+
+// switchable says which pipelines could read live data if their tools were on, for someone who may see pipelines and has none with tools.
+func (a *ActionTools) switchable(ctx context.Context, by auth.Principal) string {
+	const none = "No pipeline has tools switched on."
+	names, err := a.sources.Switchable(ctx, maxSwitchable)
+	if err != nil {
+		log.Warn().Err(err).Msg("Finding the pipelines that could have tools failed")
+		return none
+	}
+	var b strings.Builder
+	b.WriteString(none)
+	for _, name := range names {
+		_, err := a.broker.ForPipeline(ctx, by, name)
+		var why *pipelinetools.Why
+		if errors.As(err, &why) {
+			gaveReason(ctx, why)
+			fmt.Fprintf(&b, "\n- %s", oneLine(why.Error()))
+		}
+	}
+	return b.String()
 }
 
 func toolList(heading string, tools []actions.Tool) *mcpsdk.CallToolResult {
@@ -661,6 +708,13 @@ func ChangeState(p *actions.Proposal, now time.Time) string {
 	return "It failed." + why
 }
 
+// whyCodes are the codes of what stands in the way of a pipeline's tools and queries.
+var whyCodes = map[pipelinetools.Cause]string{
+	pipelinetools.CauseMissing: codeNotFound, pipelinetools.CauseOff: codePermission, pipelinetools.CauseToolOff: codePermission, pipelinetools.CauseNoTool: codeNotFound,
+	pipelinetools.CauseNotEligible: codeUnavailable, pipelinetools.CauseStarting: codeRefused, pipelinetools.CauseNotRunning: codeRefused, pipelinetools.CauseAway: codeRefused, pipelinetools.CauseEmptyList: codeRefused,
+	pipelinetools.CauseQueriesOff: codePermission, pipelinetools.CauseNoQueries: codeUnavailable, pipelinetools.CauseNoPlugin: codeUnavailable,
+}
+
 // refusal words why the broker did not do something. pipeline is the one it was asked of, where there was one.
 func (a *ActionTools) refusal(ctx context.Context, err error, pipeline string) *mcpsdk.CallToolResult {
 	var r *actions.Refusal
@@ -677,6 +731,11 @@ func (a *ActionTools) refusal(ctx context.Context, err error, pipeline string) *
 			return toolError(codePermission, oneLine(r.Message))
 		}
 		return toolError(codeRefused, oneLine(r.Message))
+	}
+	var why *pipelinetools.Why
+	if errors.As(err, &why) {
+		gaveReason(ctx, why)
+		return toolError(whyCodes[why.Cause], oneLine(why.Error()))
 	}
 	if errors.Is(err, pipelinetools.ErrNotEligible) {
 		// It says what is wrong with the pipeline, which switching the tool on would not put right.

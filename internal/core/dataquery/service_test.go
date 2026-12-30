@@ -3,6 +3,7 @@ package dataquery
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strconv"
@@ -869,4 +870,27 @@ func TestAQueryWhosePlanPanicsIsInTheQueryLog(t *testing.T) {
 	assert.NotEqual(t, DecisionAllowed, q.Decision, "nobody was let through")
 	require.NotNil(t, q.Error)
 	assert.Equal(t, fault.Err.Error(), *q.Error)
+}
+
+// tellingSources is a provider that knows why a source answers nothing.
+type tellingSources struct {
+	*fakeSources
+	why error
+}
+
+func (s tellingSources) WhyNoQueries(context.Context, auth.Principal, string, error) error {
+	return s.why
+}
+
+func TestAQueryThatCannotRunSaysWhatTheProviderKnows(t *testing.T) {
+	f := newFixture(t)
+	why := fmt.Errorf("%w: switched off", ErrSourceNotFound)
+	svc := NewService(f.repo, tellingSources{f.sources, why}, f.assets, f.runner, f.trigger, nil, Options{QueryTimeout: time.Minute, MaxRowsDefault: 100, MaxRowsCap: 1000})
+	for _, source := range []string{"gone", "noquery"} {
+		_, err := svc.Query(t.Context(), fakePrincipal{admin: true}, QueryInput{Source: source, Statement: "SELECT 1"}, ClientAPI)
+		require.Equal(t, why, err, source)
+	}
+	svc = NewService(f.repo, tellingSources{f.sources, nil}, f.assets, f.runner, f.trigger, nil, Options{QueryTimeout: time.Minute, MaxRowsDefault: 100, MaxRowsCap: 1000})
+	_, err := svc.Query(t.Context(), fakePrincipal{admin: true}, QueryInput{Source: "gone", Statement: "SELECT 1"}, ClientAPI)
+	require.ErrorIs(t, err, ErrSourceNotFound)
 }
