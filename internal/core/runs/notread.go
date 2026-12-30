@@ -84,7 +84,7 @@ func checkNotRead(parts []NotReadInput, sent int) ([]NotReadInput, error) {
 }
 
 // planKept works out which of the baseline's assets the unread parts cover and adds a warning for each part to the response. What sits inside an asset is known from the CONTAINS links earlier runs of this pipeline sent, so nothing another pipeline said is kept or needed here.
-func (s *service) planKept(ctx context.Context, run *plugin.Run, parts []NotReadInput, baseline, assetBaseline map[string]*plugin.RunCheckpoint, lineage []LineageInput, response *ProcessAssetsResponse) (*keptParts, error) {
+func (s *service) planKept(ctx context.Context, run *plugin.Run, parts []NotReadInput, baseline, assetBaseline map[string]*plugin.RunCheckpoint, lineage []LineageInput, otherSystem bool, response *ProcessAssetsResponse) (*keptParts, error) {
 	if len(parts) == 0 {
 		return nil, nil
 	}
@@ -268,10 +268,13 @@ func (s *service) planKept(ctx context.Context, run *plugin.Run, parts []NotRead
 		line := notReadWarning(reason, keptFor[reason])
 		// Of a type that nothing came of, nobody can say from here whether it is gone or out of the login's sight.
 		if of := wholeTypes(parts, reason, response.Assets); of != nil && len(keptFor[reason]) > 0 {
-			line += " " + howToRemove(run.ID)
-			k.mayBeGone(line, stored, slices.Collect(maps.Keys(keptFor[reason])))
-			k.missing.Reasons = append(k.missing.Reasons, reason)
-			k.noneOf(stored, slices.Collect(maps.Keys(keptFor[reason])), of)
+			own := ownOf(slices.Collect(maps.Keys(keptFor[reason])), assetBaseline, otherSystem)
+			line += " " + howToRemove(run.ID, len(own) > 0)
+			if len(own) > 0 {
+				k.mayBeGone(line, stored, own)
+				k.missing.Reasons = append(k.missing.Reasons, reason)
+				k.noneOf(stored, own, of)
+			}
 		}
 		response.Warnings = append(response.Warnings, line)
 	}
@@ -555,6 +558,11 @@ func heldFor(cp *plugin.RunCheckpoint) string {
 		return ""
 	}
 	return cp.SourceFields[1]
+}
+
+// ownOf leaves out the assets that still are an earlier owner's, which this owner can't remove. They all are in the first run of a zone, with otherSystem.
+func ownOf(mrns []string, assetBaseline map[string]*plugin.RunCheckpoint, otherSystem bool) []string {
+	return slices.DeleteFunc(slices.Clone(mrns), func(m string) bool { return otherSystem || heldFor(assetBaseline[m]) != "" })
 }
 
 // handOver gives the run's owner the contribution runs from before owners made to an asset. When another owner took that over already, this one gets a copy, so neither can remove what the other still can't read.

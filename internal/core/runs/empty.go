@@ -178,7 +178,8 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 		}
 	}
 	fromEmptied := added
-	lost := map[string]int{}
+	// lost counts the types that vanished whole, and ownLost what of them a person may remove.
+	lost, ownLost := map[string]int{}, map[string]int{}
 	if len(kinds) > 0 {
 		changed, err := s.readOtherwise(ctx, run, assetBaseline, kinds)
 		if err != nil {
@@ -210,6 +211,9 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 		for _, m := range unread {
 			if !k.assets[m] {
 				lost[stored[m].Type]++
+				if len(ownOf([]string{m}, assetBaseline, otherSystem)) > 0 {
+					ownLost[stored[m].Type]++
+				}
 			}
 		}
 		keep(unread)
@@ -228,17 +232,23 @@ func (s *service) keepEmptied(ctx context.Context, run *plugin.Run, writer strin
 	k.rememberPlaces(links, sent)
 	if len(lost) == 0 || fromEmptied > 0 {
 		inside := emptiedNames(emptied, response.Assets)
-		line := emptiedWarning(fromEmptied, inside, len(emptied), run.ID)
+		own := ownOf(keptNow[:fromEmptied], assetBaseline, otherSystem)
+		line := emptiedWarning(fromEmptied, inside, len(emptied), howToRemove(run.ID, len(own)+others > 0))
 		response.Warnings = append(response.Warnings, line)
-		k.mayBeGone(line, stored, keptNow[:fromEmptied])
-		k.missing.Inside, k.missing.InsideCount, k.missing.Nothing, k.missing.Others = inside, len(emptied), noAssets, others
+		if len(own)+others > 0 {
+			k.mayBeGone(line, stored, own)
+			k.missing.Inside, k.missing.InsideCount, k.missing.Nothing, k.missing.Others = inside, len(emptied), noAssets, others
+		}
 	}
 	if len(lost) > 0 {
-		line := kindsWarning(lost, added-fromEmptied, run.ID)
+		own := ownOf(keptNow[fromEmptied:], assetBaseline, otherSystem)
+		line := kindsWarning(lost, added-fromEmptied, howToRemove(run.ID, len(own) > 0))
 		response.Warnings = append(response.Warnings, line)
-		k.mayBeGone(line, stored, keptNow[fromEmptied:])
-		for _, kind := range slices.Sorted(maps.Keys(lost)) {
-			k.missing.NoneOf = append(k.missing.NoneOf, plugin.MissingType{Type: kind, Count: lost[kind]})
+		if len(own) > 0 {
+			k.mayBeGone(line, stored, own)
+			for _, kind := range slices.Sorted(maps.Keys(ownLost)) {
+				k.missing.NoneOf = append(k.missing.NoneOf, plugin.MissingType{Type: kind, Count: ownLost[kind]})
+			}
 		}
 	}
 	log.Warn().Str("run_id", run.RunID).Str("pipeline", run.PipelineName).Int("kept", added).Strs("emptied", emptied).Interface("kinds", lost).Msg("Kept what a run found empty")
@@ -380,13 +390,16 @@ func WithNothing(warnings []string, nothing string, filtered bool) ([]string, bo
 	return slices.Insert(slices.Clone(warnings), 0, nothing), true
 }
 
-// howToRemove ends the warnings about what may be gone.
-func howToRemove(id string) string {
+// howToRemove ends the warnings about what may be gone. What only runs from before the zone sent can't be removed from this run.
+func howToRemove(id string, own bool) string {
+	if !own {
+		return "Runs of this pipeline without a zone still keep them, so they can't be removed from this run"
+	}
 	return "If they are gone from the source, remove them on the run's page or with: marmot runs remove-missing " + id
 }
 
 // kindsWarning says of which types a run found nothing and what it kept.
-func kindsWarning(lost map[string]int, kept int, id string) string {
+func kindsWarning(lost map[string]int, kept int, end string) string {
 	kinds, of := make([]string, 0, len(lost)), 0
 	for _, kind := range slices.Sorted(maps.Keys(lost)) {
 		kinds = append(kinds, asset.TypeInPlural(kind))
@@ -403,7 +416,7 @@ func kindsWarning(lost map[string]int, kept int, id string) string {
 	if n := kept - of; n > 0 {
 		inside = fmt.Sprintf(" and %d more that were in them", n)
 	}
-	return fmt.Sprintf(foundNo+" %s. Marmot kept the %d it knew%s. The login may not be allowed to list them any more. %s. If the pipeline shouldn't read them any more, leave them out in its settings", names, of, inside, howToRemove(id))
+	return fmt.Sprintf(foundNo+" %s. Marmot kept the %d it knew%s. The login may not be allowed to list them any more. %s. If the pipeline shouldn't read them any more, leave them out in its settings", names, of, inside, end)
 }
 
 // emptiedNames names the first of the containers a run found empty.
@@ -423,16 +436,16 @@ func emptiedNames(emptied []string, found []AssetResult) []plugin.MissingInside 
 }
 
 // emptiedWarning says what a run kept because it found nothing where there was something.
-func emptiedWarning(kept int, inside []plugin.MissingInside, containers int, id string) string {
+func emptiedWarning(kept int, inside []plugin.MissingInside, containers int, end string) string {
 	assets := fmt.Sprintf("%d assets", kept)
 	switch {
 	case kept == 0:
-		return nothingAtAll + ". Marmot kept the links, documents and glossary terms it knew. The login may be shut out, or the source may be empty. " + howToRemove(id)
+		return nothingAtAll + ". Marmot kept the links, documents and glossary terms it knew. The login may be shut out, or the source may be empty. " + end
 	case kept == 1:
 		assets = "1 asset"
 	}
 	if len(inside) == 0 {
-		return fmt.Sprintf(foundNo+" assets. Marmot kept the %s it knew. The login may be shut out, or the source may be empty. %s", assets, howToRemove(id))
+		return fmt.Sprintf(foundNo+" assets. Marmot kept the %s it knew. The login may be shut out, or the source may be empty. %s", assets, end)
 	}
 	names, them := make([]string, 0, len(inside)), "it"
 	for _, c := range inside {
@@ -445,5 +458,5 @@ func emptiedWarning(kept int, inside []plugin.MissingInside, containers int, id 
 	if more := containers - len(inside); more > 0 {
 		list += fmt.Sprintf(" and %d more", more)
 	}
-	return fmt.Sprintf(foundNo+"thing in %s. Marmot kept the %s it knew from there. The login may be shut out of %s. %s", list, assets, them, howToRemove(id))
+	return fmt.Sprintf(foundNo+"thing in %s. Marmot kept the %s it knew from there. The login may be shut out of %s. %s", list, assets, them, end)
 }

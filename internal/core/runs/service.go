@@ -760,13 +760,15 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	if inheritedBaseline && !mayTakeOver(baselineOwner) {
 		keepFrom, keepAssetsFrom = nil, nil
 	}
-	kept, err := s.planKept(ctx, run, notRead, keepFrom, keepAssetsFrom, lineage, response)
+	// The baseline is the same person's from before this zone.
+	otherSystem := inheritedBaseline && baselineOwner != ""
+	kept, err := s.planKept(ctx, run, notRead, keepFrom, keepAssetsFrom, lineage, otherSystem, response)
 	if err != nil {
 		return nil, err
 	}
 	emptied := false
 	if keepFrom != nil {
-		if kept, emptied, err = s.keepEmptied(ctx, run, writer, kept, keepFrom, keepAssetsFrom, lineage, len(lineage)+len(docs)+len(terms) == 0, inheritedBaseline && baselineOwner != "", response); err != nil {
+		if kept, emptied, err = s.keepEmptied(ctx, run, writer, kept, keepFrom, keepAssetsFrom, lineage, len(lineage)+len(docs)+len(terms) == 0, otherSystem, response); err != nil {
 			return nil, err
 		}
 	}
