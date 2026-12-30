@@ -238,3 +238,22 @@ func TestWhatWatchesAThingIsSeenByWhoSeesBoth(t *testing.T) {
 	assert.False(t, of.Links[0].Outgoing)
 	assert.Empty(t, of.Doubts)
 }
+
+// What is wrong is put on what a rule watches, by the links that hold and that this server read.
+func TestWatched(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, nil)
+	watched := func(ids ...string) map[string][]string {
+		got, err := f.Watched(context.Background(), ids)
+		require.NoError(t, err)
+		return got
+	}
+	f.record("home", RanHere, nil, f.home()...)
+	f.reads(insideHome, f.board("rule", promName, "namespace/media"), f.board("vague", promName, "namespace/gone"))
+	assert.Equal(t, map[string][]string{"rule": {"media"}}, watched("rule", "vague", "ds", "nobody"))
+	assert.Empty(t, watched())
+	f.record("fake", Pushed, insideHome, f.board("vague", promName, "namespace/media"))
+	assert.Equal(t, map[string][]string{"rule": {"media"}}, watched("rule", "vague"))
+	f.reads(insideHome, f.board("rule", promName))
+	assert.Empty(t, watched("rule"))
+}

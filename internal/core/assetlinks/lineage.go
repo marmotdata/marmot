@@ -304,3 +304,29 @@ func (l *Lineage) brings(ctx context.Context, viewer auth.Principal, assetID str
 }
 
 func abs(n int) int { return max(n, -n) }
+
+// Watched returns what each of some assets watches by a link that holds now and that a run of this server read, whether anybody may see it or not.
+func (s *Service) Watched(ctx context.Context, ids []string) (map[string][]string, error) {
+	watched := map[string][]string{}
+	if len(ids) == 0 {
+		return watched, nil
+	}
+	rows, err := s.db.Query(ctx, `
+		WITH stored AS MATERIALIZED (
+			SELECT p.id, p.kind, p.value, p.asset_id AS pointing, i.asset_id AS answering
+			FROM asset_identifiers p JOIN asset_links l ON l.pointer_id = p.id JOIN asset_identifiers i ON i.id = l.answer_id
+			WHERE p.asset_id = ANY($1) AND p.relation = $2 AND p.standing = 1),
+		changed AS (SELECT DISTINCT kind, value FROM stored),`+headsOfChanged+`,
+		these AS MATERIALIZED (SELECT * FROM asset_identifiers WHERE id IN (SELECT id FROM stored)),
+		`+pointersIn("these")+`,
+		`+singleAnswer+`
+		SELECT DISTINCT l.pointing, l.answering FROM stored l JOIN single ON single.id = l.id AND single.answering = l.answering ORDER BY 1, 2`, ids, string(pluginsdk.RelationWatches))
+	if err != nil {
+		return nil, fmt.Errorf("reading what is watched: %w", err)
+	}
+	var from, to string
+	if _, err := pgx.ForEachRow(rows, []any{&from, &to}, func() error { watched[from] = append(watched[from], to); return nil }); err != nil {
+		return nil, fmt.Errorf("reading what is watched: %w", err)
+	}
+	return watched, nil
+}

@@ -173,6 +173,8 @@ type Access struct {
 	Roles sight.Roles
 	// MayUse says whether somebody may use the tools of a source, as only they are told its words. Nil, it is the permission to use tools, for those who see every asset.
 	MayUse func(ctx context.Context, viewer auth.Principal, source string) (bool, error)
+	// Watched says what alert rules watch, by their ids. Nil, an alert is only about what its labels name.
+	Watched func(ctx context.Context, ids []string) (map[string][]string, error)
 }
 
 func (a Access) mayUse(ctx context.Context, viewer auth.Principal, source string) (bool, error) {

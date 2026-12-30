@@ -876,7 +876,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 	server.knowledgeUpkeep = knowledgeService.NewUpkeep(knowledgeSvc, db)
 	assetSvc.AddChangeObserver(server.knowledgeUpkeep)
 	server.knowledgeUpkeep.Start(context.Background())
-	healthAccess := coreHealth.Access{Sight: sight.ByPermission(userSvc), Roles: userSvc}
+	healthAccess := coreHealth.Access{Sight: sight.ByPermission(userSvc), Roles: userSvc, Watched: links.Watched}
 	agentDeps := tasks.Deps{
 		DB: db, Models: server.modelConnections, Queries: querySvc, Catalog: assetSvc, SourceSettings: queryAPI.NewSourceSettings(scheduleSvc), Knowledge: knowledgeSvc, Docs: docsSvc, SourceTexts: sourceTexts, PipelineRuns: runsSvc,
 		Access: agentAccess, ServiceAccounts: serviceAccountSvc, Pipelines: scheduleSvc, Secrets: scheduleEncryptor,

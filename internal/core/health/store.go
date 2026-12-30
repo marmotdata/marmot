@@ -80,11 +80,15 @@ func (s *Store) KeepOnly(ctx context.Context, sources []string) error {
 
 // Record keeps what a read brought: what is new, what still holds and, unless the read was cut short or is unsure, what is over. A read that began before one that is recorded already changes nothing.
 func (s *Store) Record(ctx context.Context, r Read) error {
+	watched, err := s.watched(ctx, r.ScheduleID, r.Alerts)
+	if err != nil {
+		return fmt.Errorf("recording what a source says is wrong: %w", err)
+	}
 	notRead := []string{}
 	if slices.Contains(r.NotRead, Nodes) {
 		notRead = append(notRead, Nodes)
 	}
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var changed bool
 		err := tx.QueryRow(ctx, `
 			UPDATE health_reads h SET read_at = $2, next_read_at = $3, complete = $4, not_read = $5, failures = 0, settings = $6
@@ -98,7 +102,7 @@ func (s *Store) Record(ctx context.Context, r Read) error {
 			return err
 		}
 		said := r.said()
-		about, err := match(ctx, tx, r.ScheduleID, said)
+		about, err := match(ctx, tx, r.ScheduleID, said, watched)
 		if err != nil {
 			return err
 		}
