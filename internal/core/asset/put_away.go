@@ -111,6 +111,8 @@ var keptTables = []keptTable{
 var letGo = map[string]string{
 	"agent_runs":               "what an agent did, which its own log holds",
 	"agent_tool_calls":         "goes with agent_runs",
+	"asset_identifiers":        "sent anew by the source",
+	"asset_links":              "worked out from what sources send",
 	"asset_partitions":         "worked out from lineage and tags",
 	"asset_rule_memberships":   "worked out by the rules",
 	"asset_schedules":          "which pipeline sends it, noted anew by its run",
