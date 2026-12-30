@@ -106,6 +106,8 @@ Once an administrator has [added an alert source](Configure/agents.md#add-an-ale
 
 Grafana can work without one. If a Grafana pipeline has the tool that lists alerts switched on, Marmot reads the firing alerts about once a minute. An alert source is faster.
 
+Marmot reads them even when no agent uses them, so that it can say [which assets have an alert firing](SDK/index.md#see-what-is-wrong-now), and stops within a minute of the tool being switched off.
+
 ## Webhooks
 
 Any system that can sign and send an HTTP request can start an agent. The administrator who [adds the webhook](Configure/agents.md#add-an-alert-source) gives you its address and secret.

@@ -567,6 +567,30 @@ await client.assets.removeTag(assetId, "pii");
 
 </Tabs>
 
+### See what is wrong now
+
+If a Grafana pipeline has the tool that lists alerts switched on, Marmot knows which alerts are firing and which assets they name. The generated Python API reads this for one asset or, without `asset_id`, for all of them:
+
+```python
+from marmot import AssetsApi, AuthenticatedApiClient
+
+assets = AssetsApi(AuthenticatedApiClient.connect())
+
+report = assets.list_health_statements_sync(asset_id="0a1b2c3d")
+print(report.state)
+for statement in report.statements or []:
+    print(statement.name, statement.since, statement.read_at)
+```
+
+| State | Meaning |
+|---|---|
+| `wrong` | An alert is firing |
+| `nothing_reported` | Every source was read and no alert is firing. Something can still be wrong |
+| `not_known` | A source couldn't be read in the last 3 minutes, or had more alerts than one read returns |
+| `not_read` | No source is read |
+
+An alert only counts for an asset if its labels name exactly that asset. Its name and text are left out for people who can't use the pipeline's tools.
+
 ## Lineage
 
 Lineage edges identify endpoints by [MRN](../MRNs/index.md), such as `mrn://asset/table/postgresql/analytics.public.orders`. Read the graph from any node; write one edge or many at a time.
