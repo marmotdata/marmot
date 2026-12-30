@@ -166,8 +166,14 @@ func TestCancelRun_FromOutside(t *testing.T) {
 					assert.Equal(t, runs.JobStatusCancelled, job.Status)
 				}
 				assert.Equal(t, http.StatusConflict, e.cancel(t, as, run.ID))
-				code, _ := e.call(t, person("ana"), e.handler.batchCreateAssets, pushOf(started))
-				assert.Equal(t, http.StatusConflict, code)
+				for _, body := range []func() (int, string){
+					func() (int, string) { return e.call(t, person("ana"), e.handler.batchCreateAssets, pushOf(started)) },
+					func() (int, string) { return e.call(t, person("ana"), e.handler.renewRun, `{"run_id":"`+started+`"}`) },
+				} {
+					code, said := body()
+					assert.Equal(t, http.StatusConflict, code)
+					assert.Contains(t, said, `"code":"cancelled"`)
+				}
 			})
 		}
 	}

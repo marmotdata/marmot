@@ -26,6 +26,14 @@ func MayCancel(p auth.Principal, run *plugin.Run) bool {
 	return p.IsAdmin() || Owns(p, run) || strings.HasPrefix(run.Owner, "schedule:")
 }
 
+// CancelRefusal is what somebody hears who may not cancel the run. Who started it is for those to know who may see runs.
+func CancelRefusal(p auth.Principal, run *plugin.Run) string {
+	if run.CreatedBy == "" || !p.HasPermission("ingestion", "view") {
+		return "Only whoever started this run or an administrator can cancel it"
+	}
+	return run.CreatedBy + " started this run, so only they or an administrator can cancel it"
+}
+
 // CancelRun cancels a run with its job run, if it has one. ErrInvalidStatus says that it has already ended.
 func CancelRun(ctx context.Context, svc Service, jobs *ScheduleService, run *plugin.Run) error {
 	if run.Status != plugin.StatusRunning {

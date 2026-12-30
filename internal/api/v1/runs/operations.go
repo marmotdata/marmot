@@ -316,7 +316,7 @@ func (h *Handler) completeRun(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} map[string]string
 // @Failure 403 {object} common.ErrorResponse "Somebody else started the run"
 // @Failure 404 {object} common.ErrorResponse
-// @Failure 409 {object} common.ErrorResponse "The run has ended"
+// @Failure 409 {object} common.CodedError "The run has ended, or with the code cancelled somebody cancelled it"
 // @ID postRunsRenew
 // @Router /api/v1/runs/renew [post]
 func (h *Handler) renewRun(w http.ResponseWriter, r *http.Request) {
@@ -335,7 +335,10 @@ func (h *Handler) renewRun(w http.ResponseWriter, r *http.Request) {
 			common.RespondError(w, http.StatusNotFound, "Run not found")
 			return
 		case errors.Is(err, runs.ErrJobRunNotActive):
-			common.RespondError(w, http.StatusConflict, "This run has already ended. Run it again")
+			// It may have ended since it was looked at above, and that says why.
+			if h.startedRun(w, r, req.RunID) {
+				common.RespondCoded(w, http.StatusConflict, "ended", "This run has already ended. Run it again")
+			}
 			return
 		case err != nil:
 			respondRunError(w, r, "Failed to renew run", err)
@@ -356,7 +359,7 @@ func (h *Handler) renewRun(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} BatchCreateResponse
 // @Failure 403 {object} common.ErrorResponse "Somebody else started the run"
 // @Failure 404 {object} common.ErrorResponse
-// @Failure 409 {object} common.ErrorResponse "The run has ended"
+// @Failure 409 {object} common.CodedError "The run has ended, or with the code cancelled somebody cancelled it"
 // @ID postRunsAssetsBatch
 // @Router /api/v1/runs/assets/batch [post]
 func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
@@ -482,8 +485,12 @@ func (h *Handler) startedRun(w http.ResponseWriter, r *http.Request, runID strin
 	if run == nil {
 		return false
 	}
+	if run.Status == plugin.StatusCancelled {
+		common.RespondCoded(w, http.StatusConflict, "cancelled", "This run was cancelled. Run it again if you still need it")
+		return false
+	}
 	if run.Status != plugin.StatusRunning {
-		common.RespondError(w, http.StatusConflict, "This run has already ended. Run it again")
+		common.RespondCoded(w, http.StatusConflict, "ended", "This run has already ended. Run it again")
 		return false
 	}
 	return true
@@ -773,7 +780,7 @@ func (h *Handler) cancelRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !runs.MayCancel(principal, run) {
-		common.RespondError(w, http.StatusForbidden, "Only whoever started this run or an administrator can cancel it")
+		common.RespondError(w, http.StatusForbidden, runs.CancelRefusal(principal, run))
 		return
 	}
 	err = runs.CancelRun(ctx, h.runService, h.scheduleSvc, run)

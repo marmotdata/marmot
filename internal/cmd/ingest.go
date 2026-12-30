@@ -308,6 +308,8 @@ type apiClient struct {
 type statusError struct {
 	code   int
 	reason string
+	// name is the code the server gave the refusal, which newer ones do for what a client acts on.
+	name string
 }
 
 func (e *statusError) Error() string {
@@ -358,6 +360,20 @@ func (c *apiClient) completeRun(ctx context.Context, request CompleteRunRequest)
 // errRunEnded is why an ingest stops whose run Marmot has ended.
 var errRunEnded = errors.New("Marmot heard nothing from this run for 15 minutes, such as while this machine slept, and ended it. Run it again") //nolint:staticcheck // ST1005: shown as it is
 
+// errRunCancelled is why an ingest stops whose run somebody cancelled.
+var errRunCancelled = errors.New("Somebody cancelled this run in Marmot, so it stops here. Run it again if you still need it") //nolint:staticcheck // ST1005: shown as it is
+
+// ended is why Marmot takes nothing more for a run, or nil when it refused for another reason.
+func (e *statusError) ended() error {
+	switch {
+	case e.code != http.StatusConflict:
+		return nil
+	case e.name == "cancelled":
+		return errRunCancelled
+	}
+	return errRunEnded
+}
+
 // keepRun tells Marmot every minute that the run is still going, so that it ends one that nobody is at any more. The context it returns ends when Marmot has ended the run. A signal ends the run at once and then this process. An older server knows no signs, which changes nothing.
 func (c *apiClient) keepRun(parent context.Context, runID string) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(parent)
@@ -391,8 +407,8 @@ func (c *apiClient) keepRun(parent context.Context, runID string) (context.Conte
 	say := func() (wait time.Duration) {
 		err, refused := c.renewRun(ctx, runID), (*statusError)(nil)
 		switch known := errors.As(err, &refused); {
-		case known && refused.code == http.StatusConflict:
-			cancel(errRunEnded)
+		case known && refused.ended() != nil:
+			cancel(refused.ended())
 		case err != nil && (!known || refused.code >= http.StatusInternalServerError):
 			// A server that is back after a while soon ends the runs it did not hear of.
 			return min(c.renewEvery, 5*time.Second)
@@ -424,8 +440,8 @@ func (c *apiClient) keepRun(parent context.Context, runID string) (context.Conte
 // whyStopped is err, or that Marmot has ended the run when that is the reason for it.
 func (c *apiClient) whyStopped(ctx context.Context, runID string, err error) error {
 	refused := (*statusError)(nil)
-	if errors.As(c.renewRun(ctx, runID), &refused) && refused.code == http.StatusConflict {
-		return errRunEnded
+	if errors.As(c.renewRun(ctx, runID), &refused) && refused.ended() != nil {
+		return refused.ended()
 	}
 	return err
 }
@@ -502,9 +518,10 @@ func (c *apiClient) do(req *http.Request, v interface{}) error {
 	if resp.StatusCode >= 400 {
 		var body struct {
 			Error string `json:"error"`
+			Code  string `json:"code"`
 		}
 		if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&body) == nil && body.Error != "" {
-			return &statusError{code: resp.StatusCode, reason: body.Error}
+			return &statusError{code: resp.StatusCode, reason: body.Error, name: body.Code}
 		}
 		return &statusError{code: resp.StatusCode}
 	}

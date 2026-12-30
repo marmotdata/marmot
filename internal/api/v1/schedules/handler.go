@@ -1251,7 +1251,7 @@ func (h *Handler) cancelJobRun(w http.ResponseWriter, r *http.Request) {
 		}
 		run, runErr := h.runService.GetRun(ctx, *job.PluginRunID)
 		if runErr == nil && !runs.MayCancel(principal, run) {
-			common.RespondError(w, http.StatusForbidden, "Only whoever started this run or an administrator can cancel it")
+			common.RespondError(w, http.StatusForbidden, runs.CancelRefusal(principal, run))
 			return
 		}
 		if runErr != nil && !errors.Is(runErr, runs.ErrNotFound) {

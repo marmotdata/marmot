@@ -25567,9 +25567,10 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
         "409":
-          description: The run has ended
+          description: The run has ended, or with the code cancelled somebody cancelled
+            it
           schema:
-            $ref: '#/definitions/ErrorResponse'
+            $ref: '#/definitions/CodedError'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
@@ -25682,9 +25683,10 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
         "409":
-          description: The run has ended
+          description: The run has ended, or with the code cancelled somebody cancelled
+            it
           schema:
-            $ref: '#/definitions/ErrorResponse'
+            $ref: '#/definitions/CodedError'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []

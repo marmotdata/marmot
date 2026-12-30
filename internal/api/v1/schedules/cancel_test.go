@@ -26,17 +26,19 @@ func TestCancelJobRun_EndsTheRunBehindIt(t *testing.T) {
 	account := func(id string, roles ...string) auth.Principal {
 		return auth.NewServiceAccountPrincipal(id, id, roles, []string{"ingestion:manage"})
 	}
+	said := ""
 	cancel := func(as auth.Principal, id string) int {
 		r := httptest.NewRequest(http.MethodPost, "/", nil).WithContext(context.WithValue(t.Context(), common.PrincipalContextKey, as))
 		r.SetPathValue("id", id)
 		rec := httptest.NewRecorder()
 		h.cancelJobRun(rec, r)
+		said = rec.Body.String()
 		return rec.Code
 	}
 	for name, as := range map[string]auth.Principal{"whoever started it": account("ci"), "an administrator": account("root", auth.AdminRoleName)} {
 		for _, before := range []bool{false, true} {
 			t.Run(name, func(t *testing.T) {
-				run, err := runSvc.StartRunAs(t.Context(), "warehouse", "postgresql", "ci", "service_account:ci/prod", plugin.RawPluginConfig{})
+				run, err := runSvc.StartRunAs(t.Context(), "warehouse", "postgresql", "Ana Smith", "service_account:ci/prod", plugin.RawPluginConfig{})
 				require.NoError(t, err)
 				job, err := svc.CreateCLIJobRun(t.Context(), "warehouse", "postgresql", run.ID, "ci")
 				require.NoError(t, err)
@@ -45,6 +47,10 @@ func TestCancelJobRun_EndsTheRunBehindIt(t *testing.T) {
 					require.NoError(t, svc.CancelJobRun(t.Context(), job.ID))
 				}
 				assert.Equal(t, http.StatusForbidden, cancel(account("other"), job.ID))
+				assert.NotContains(t, said, "Ana Smith")
+				seesRuns := auth.NewServiceAccountPrincipal("other", "other", nil, []string{"ingestion:manage", "ingestion:view"})
+				assert.Equal(t, http.StatusForbidden, cancel(seesRuns, job.ID))
+				assert.Contains(t, said, "Ana Smith started this run")
 				assert.Equal(t, http.StatusNoContent, cancel(as, job.ID))
 				run, err = runSvc.GetRun(t.Context(), run.ID)
 				require.NoError(t, err)

@@ -19001,9 +19001,9 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "The run has ended",
+                        "description": "The run has ended, or with the code cancelled somebody cancelled it",
                         "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
+                            "$ref": "#/definitions/CodedError"
                         }
                     }
                 }
@@ -19173,9 +19173,9 @@ const docTemplate = `{
                         }
                     },
                     "409": {
-                        "description": "The run has ended",
+                        "description": "The run has ended, or with the code cancelled somebody cancelled it",
                         "schema": {
-                            "$ref": "#/definitions/ErrorResponse"
+                            "$ref": "#/definitions/CodedError"
                         }
                     }
                 }

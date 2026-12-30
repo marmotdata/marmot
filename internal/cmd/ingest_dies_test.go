@@ -143,3 +143,21 @@ func TestAnIngestWhoseRunHasEndedSaysSoInPlainWords(t *testing.T) {
 	server.Config.Handler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	assert.Equal(t, refused, client.whyStopped(t.Context(), "r", refused))
 }
+
+// Somebody who cancels a run in Marmot is not a machine that slept.
+func TestAnIngestWhoseRunWasCancelledSaysSo(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"error":"This run was cancelled","code":"cancelled"}`))
+	}))
+	defer server.Close()
+	client, err := newAPIClient(server.URL, "", false)
+	require.NoError(t, err)
+	ctx, stop := client.keepRun(t.Context(), "r")
+	defer stop()
+	require.Error(t, ctx.Err())
+	for _, said := range []error{context.Cause(ctx), client.whyStopped(t.Context(), "r", errRunEnded)} {
+		assert.Contains(t, said.Error(), "Somebody cancelled this run")
+		assert.NotContains(t, said.Error(), "15 minutes")
+	}
+}
