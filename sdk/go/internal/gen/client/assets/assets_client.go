@@ -80,6 +80,12 @@ type ClientService interface {
 	// DeleteAssetsOwnersContext remove an owner from an asset.
 	DeleteAssetsOwnersContext(ctx context.Context, params *DeleteAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsOwnersOK, error)
 
+	// DeleteAssetsReplacedByID take back that a table is replaced.
+	DeleteAssetsReplacedByID(params *DeleteAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsReplacedByIDOK, error)
+
+	// DeleteAssetsReplacedByIDContext take back that a table is replaced.
+	DeleteAssetsReplacedByIDContext(ctx context.Context, params *DeleteAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsReplacedByIDOK, error)
+
 	// DeleteAssetsTableFactsIDLine turn off what marmot counted.
 	DeleteAssetsTableFactsIDLine(params *DeleteAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTableFactsIDLineOK, error)
 
@@ -343,6 +349,12 @@ type ClientService interface {
 
 	// PutAssetsNotAboutPeopleIDContext say that a table isnt about people.
 	PutAssetsNotAboutPeopleIDContext(ctx context.Context, params *PutAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsNotAboutPeopleIDOK, error)
+
+	// PutAssetsReplacedByID say which table replaces this one.
+	PutAssetsReplacedByID(params *PutAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsReplacedByIDOK, error)
+
+	// PutAssetsReplacedByIDContext say which table replaces this one.
+	PutAssetsReplacedByIDContext(ctx context.Context, params *PutAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsReplacedByIDOK, error)
 
 	// PutAssetsTableFactsIDLine turn on again what marmot counted.
 	PutAssetsTableFactsIDLine(params *PutAssetsTableFactsIDLineParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsTableFactsIDLineOK, error)
@@ -624,6 +636,73 @@ func (a *Client) DeleteAssetsOwnersContext(ctx context.Context, params *DeleteAs
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for deleteAssetsOwners: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// DeleteAssetsReplacedByID takes back that a table is replaced.
+//
+// Forgets which table replaces this one, at once and wherever it was told. Takes the same rights as saying it. Returns what is told of the table now..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.DeleteAssetsReplacedByIDContext] instead.
+func (a *Client) DeleteAssetsReplacedByID(params *DeleteAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsReplacedByIDOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.DeleteAssetsReplacedByIDContext(ctx, params, authInfo, opts...)
+}
+
+// DeleteAssetsReplacedByIDContext takes back that a table is replaced.
+//
+// Forgets which table replaces this one, at once and wherever it was told. Takes the same rights as saying it. Returns what is told of the table now..
+//
+// Do not use the deprecated [DeleteAssetsReplacedByIDParams.Context] with this method: it would be ignored.
+func (a *Client) DeleteAssetsReplacedByIDContext(ctx context.Context, params *DeleteAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsReplacedByIDOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewDeleteAssetsReplacedByIDParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "deleteAssetsReplacedByID",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/assets/replaced-by/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &DeleteAssetsReplacedByIDReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*DeleteAssetsReplacedByIDOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for deleteAssetsReplacedByID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -3568,6 +3647,73 @@ func (a *Client) PutAssetsNotAboutPeopleIDContext(ctx context.Context, params *P
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for putAssetsNotAboutPeopleID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PutAssetsReplacedByID says which table replaces this one.
+//
+// Says that another table replaces this one. People, Ask Marmot, agents and MCP clients that may view the other are told so wherever they come across this one, with who said it and when. Once an owner of this table has said it, or a second person where it has no owner, lists and searches put the other table before it. Whoever says what somebody else said already confirms it. Its owners are told when somebody else says it. Takes a person's own sign-in: no API key, app or agent may do it. Refused with 409 where people said the opposite. Returns what is told of the table now..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PutAssetsReplacedByIDContext] instead.
+func (a *Client) PutAssetsReplacedByID(params *PutAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsReplacedByIDOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PutAssetsReplacedByIDContext(ctx, params, authInfo, opts...)
+}
+
+// PutAssetsReplacedByIDContext says which table replaces this one.
+//
+// Says that another table replaces this one. People, Ask Marmot, agents and MCP clients that may view the other are told so wherever they come across this one, with who said it and when. Once an owner of this table has said it, or a second person where it has no owner, lists and searches put the other table before it. Whoever says what somebody else said already confirms it. Its owners are told when somebody else says it. Takes a person's own sign-in: no API key, app or agent may do it. Refused with 409 where people said the opposite. Returns what is told of the table now..
+//
+// Do not use the deprecated [PutAssetsReplacedByIDParams.Context] with this method: it would be ignored.
+func (a *Client) PutAssetsReplacedByIDContext(ctx context.Context, params *PutAssetsReplacedByIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsReplacedByIDOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPutAssetsReplacedByIDParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "putAssetsReplacedByID",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/assets/replaced-by/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PutAssetsReplacedByIDReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PutAssetsReplacedByIDOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for putAssetsReplacedByID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

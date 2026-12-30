@@ -22,6 +22,7 @@ from typing_extensions import Self
 
 from marmot.generated.models.asset_external_link import AssetExternalLink
 from marmot.generated.models.asset_held_by import AssetHeldBy
+from marmot.generated.models.asset_replaced import AssetReplaced
 from marmot.generated.models.asset_source import AssetSource
 from marmot.generated.models.column_fact import ColumnFact
 from marmot.generated.models.enriched_external_link import EnrichedExternalLink
@@ -99,6 +100,10 @@ class AssetResponse(BaseModel):
     providers: list[StrictStr] | None = None
     query: StrictStr | None = None
     query_language: StrictStr | None = None
+    replaced: AssetReplaced | None = Field(
+        default=None,
+        description="Replaced is the table that somebody said replaces this one, where the caller may view it.",
+    )
     row_count: StrictInt | None = Field(
         default=None,
         description="RowCount and ColumnCount give the asset's size for its header, read from what its plugin recorded; absent when no plugin said.",
@@ -159,6 +164,7 @@ class AssetResponse(BaseModel):
         "providers",
         "query",
         "query_language",
+        "replaced",
         "row_count",
         "schema",
         "size_bytes",
@@ -284,6 +290,9 @@ class AssetResponse(BaseModel):
                     _item_pointed_from.to_dict() if _item_pointed_from is not None else None
                 )
             _dict["pointed_from"] = _items
+        # override the default output from pydantic by calling `to_dict()` of replaced
+        if self.replaced:
+            _dict["replaced"] = self.replaced.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in sources (list)
         _items = []
         if self.sources:
@@ -374,6 +383,9 @@ class AssetResponse(BaseModel):
                 "providers": obj.get("providers"),
                 "query": obj.get("query"),
                 "query_language": obj.get("query_language"),
+                "replaced": AssetReplaced.from_dict(obj["replaced"])
+                if obj.get("replaced") is not None
+                else None,
                 "row_count": obj.get("row_count"),
                 "schema": obj.get("schema"),
                 "size_bytes": obj.get("size_bytes"),

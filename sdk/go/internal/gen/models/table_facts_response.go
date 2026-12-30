@@ -31,6 +31,9 @@ type TableFactsResponse struct {
 	// pointed from
 	PointedFrom []*PointedFrom `json:"pointed_from"`
 
+	// replaced
+	Replaced *AssetReplaced `json:"replaced,omitempty"`
+
 	// table facts
 	TableFacts *TableFacts `json:"table_facts,omitempty"`
 
@@ -55,6 +58,10 @@ func (m *TableFactsResponse) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validatePointedFrom(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateReplaced(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -185,6 +192,29 @@ func (m *TableFactsResponse) validatePointedFrom(formats strfmt.Registry) error 
 	return nil
 }
 
+func (m *TableFactsResponse) validateReplaced(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Replaced) { // not required
+		return nil
+	}
+
+	if m.Replaced != nil {
+		if err := m.Replaced.Validate(formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("replaced")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("replaced")
+			}
+
+			return err
+		}
+	}
+
+	return nil
+}
+
 func (m *TableFactsResponse) validateTableFacts(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.TableFacts) { // not required
 		return nil
@@ -255,6 +285,10 @@ func (m *TableFactsResponse) ContextValidate(ctx context.Context, formats strfmt
 	}
 
 	if err := m.contextValidatePointedFrom(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateReplaced(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -379,6 +413,31 @@ func (m *TableFactsResponse) contextValidatePointedFrom(ctx context.Context, for
 			}
 		}
 
+	}
+
+	return nil
+}
+
+func (m *TableFactsResponse) contextValidateReplaced(ctx context.Context, formats strfmt.Registry) error {
+
+	if m.Replaced != nil {
+
+		if typeutils.IsZero(m.Replaced) { // not required
+			return nil
+		}
+
+		if err := m.Replaced.ContextValidate(ctx, formats); err != nil {
+			ve := new(errors.Validation)
+			if stderrors.As(err, &ve) {
+				return ve.ValidateName("replaced")
+			}
+			ce := new(errors.CompositeError)
+			if stderrors.As(err, &ce) {
+				return ce.ValidateName("replaced")
+			}
+
+			return err
+		}
 	}
 
 	return nil

@@ -71,6 +71,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         Remove an owner from an asset
         """
 
+    async def test_delete_assets_replaced_by_id(self) -> None:
+        """Test case for delete_assets_replaced_by_id
+
+        Take back that a table is replaced
+        """
+
+    def test_delete_assets_replaced_by_id_sync(self) -> None:
+        """Test case for delete_assets_replaced_by_id (synchronous)
+
+        Take back that a table is replaced
+        """
+
     async def test_delete_assets_table_facts_id_line(self) -> None:
         """Test case for delete_assets_table_facts_id_line
 
@@ -597,6 +609,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for put_assets_not_about_people_id (synchronous)
 
         Say that a table isn't about people
+        """
+
+    async def test_put_assets_replaced_by_id(self) -> None:
+        """Test case for put_assets_replaced_by_id
+
+        Say which table replaces this one
+        """
+
+    def test_put_assets_replaced_by_id_sync(self) -> None:
+        """Test case for put_assets_replaced_by_id (synchronous)
+
+        Say which table replaces this one
         """
 
     async def test_put_assets_table_facts_id_line(self) -> None:

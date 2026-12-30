@@ -122,6 +122,8 @@ __all__ = [
     "AssetLinks",
     "AssetOwnerMessageResponse",
     "AssetOwnersResponse",
+    "AssetReplaced",
+    "AssetReplacedBy",
     "AssetResponse",
     "AssetRule",
     "AssetRuleAsset",
@@ -570,6 +572,7 @@ __all__ = [
     "ReorderDataProductRulesRequest",
     "RepeatedNumber",
     "RepeatedRows",
+    "ReplacedByRequest",
     "ResolveCommunityPluginRequest",
     "ResolveCommunityUpdateRequest",
     "ResolveMRNResponse",
@@ -919,6 +922,8 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.asset_owners_response import (
         AssetOwnersResponse as AssetOwnersResponse,
     )
+    from marmot.generated.models.asset_replaced import AssetReplaced as AssetReplaced
+    from marmot.generated.models.asset_replaced_by import AssetReplacedBy as AssetReplacedBy
     from marmot.generated.models.asset_response import AssetResponse as AssetResponse
     from marmot.generated.models.asset_rule import AssetRule as AssetRule
     from marmot.generated.models.asset_rule_asset import AssetRuleAsset as AssetRuleAsset
@@ -1813,6 +1818,7 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.repeated_number import RepeatedNumber as RepeatedNumber
     from marmot.generated.models.repeated_rows import RepeatedRows as RepeatedRows
+    from marmot.generated.models.replaced_by_request import ReplacedByRequest as ReplacedByRequest
     from marmot.generated.models.resolve_community_plugin_request import (
         ResolveCommunityPluginRequest as ResolveCommunityPluginRequest,
     )
@@ -2285,6 +2291,8 @@ else:
         "AssetLinks": ".models.asset_links",
         "AssetOwnerMessageResponse": ".models.asset_owner_message_response",
         "AssetOwnersResponse": ".models.asset_owners_response",
+        "AssetReplaced": ".models.asset_replaced",
+        "AssetReplacedBy": ".models.asset_replaced_by",
         "AssetResponse": ".models.asset_response",
         "AssetRule": ".models.asset_rule",
         "AssetRuleAsset": ".models.asset_rule_asset",
@@ -2733,6 +2741,7 @@ else:
         "ReorderDataProductRulesRequest": ".models.reorder_data_product_rules_request",
         "RepeatedNumber": ".models.repeated_number",
         "RepeatedRows": ".models.repeated_rows",
+        "ReplacedByRequest": ".models.replaced_by_request",
         "ResolveCommunityPluginRequest": ".models.resolve_community_plugin_request",
         "ResolveCommunityUpdateRequest": ".models.resolve_community_update_request",
         "ResolveMRNResponse": ".models.resolve_mrn_response",

@@ -21,6 +21,7 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.asset_held_by import AssetHeldBy
+from marmot.generated.models.asset_replaced import AssetReplaced
 from marmot.generated.models.column_fact import ColumnFact
 from marmot.generated.models.known_join import KnownJoin
 from marmot.generated.models.pointed_from import PointedFrom
@@ -37,6 +38,7 @@ class TableFactsResponse(BaseModel):
     held_by: AssetHeldBy | None = None
     joins: list[KnownJoin] | None = None
     pointed_from: list[PointedFrom] | None = None
+    replaced: AssetReplaced | None = None
     table_facts: TableFacts | None = None
     tested_keys: list[TestedKey] | None = None
     __properties: ClassVar[list[str]] = [
@@ -44,6 +46,7 @@ class TableFactsResponse(BaseModel):
         "held_by",
         "joins",
         "pointed_from",
+        "replaced",
         "table_facts",
         "tested_keys",
     ]
@@ -110,6 +113,9 @@ class TableFactsResponse(BaseModel):
                     _item_pointed_from.to_dict() if _item_pointed_from is not None else None
                 )
             _dict["pointed_from"] = _items
+        # override the default output from pydantic by calling `to_dict()` of replaced
+        if self.replaced:
+            _dict["replaced"] = self.replaced.to_dict()
         # override the default output from pydantic by calling `to_dict()` of table_facts
         if self.table_facts:
             _dict["table_facts"] = self.table_facts.to_dict()
@@ -145,6 +151,9 @@ class TableFactsResponse(BaseModel):
                 else None,
                 "pointed_from": [PointedFrom.from_dict(_item) for _item in obj["pointed_from"]]
                 if obj.get("pointed_from") is not None
+                else None,
+                "replaced": AssetReplaced.from_dict(obj["replaced"])
+                if obj.get("replaced") is not None
                 else None,
                 "table_facts": TableFacts.from_dict(obj["table_facts"])
                 if obj.get("table_facts") is not None

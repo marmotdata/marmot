@@ -694,6 +694,66 @@ definitions:
           $ref: '#/definitions/TeamOwner'
         type: array
     type: object
+  AssetReplaced:
+    properties:
+      can_confirm:
+        description: CanConfirm is whether it would be confirmed if whoever asks said
+          it too.
+        type: boolean
+      confirmed:
+        description: Confirmed is set once an owner of the replaced table said it
+          too, or a second person where it has no owner. Only then does the new table
+          go before the old one.
+        type: boolean
+      confirmed_by:
+        description: ConfirmedBy is who confirmed what another person said.
+        type: string
+      id:
+        type: string
+      mrn:
+        type: string
+      name:
+        type: string
+      owned:
+        description: Owned is whether the replaced table has an owner, who is then
+          the one to confirm it.
+        type: boolean
+      said_at:
+        type: string
+      said_by:
+        description: SaidBy is the person who said it.
+        type: string
+      then:
+        allOf:
+        - $ref: '#/definitions/AssetReplacedBy'
+        description: Then is the last of the tables that replaced that one in turn.
+    type: object
+  AssetReplacedBy:
+    properties:
+      confirmed:
+        description: Confirmed is set once an owner of the replaced table said it
+          too, or a second person where it has no owner. Only then does the new table
+          go before the old one.
+        type: boolean
+      confirmed_by:
+        description: ConfirmedBy is who confirmed what another person said.
+        type: string
+      id:
+        type: string
+      mrn:
+        type: string
+      name:
+        type: string
+      owned:
+        description: Owned is whether the replaced table has an owner, who is then
+          the one to confirm it.
+        type: boolean
+      said_at:
+        type: string
+      said_by:
+        description: SaidBy is the person who said it.
+        type: string
+    type: object
   AssetResponse:
     properties:
       attach_only:
@@ -797,6 +857,11 @@ definitions:
         type: string
       query_language:
         type: string
+      replaced:
+        allOf:
+        - $ref: '#/definitions/AssetReplaced'
+        description: Replaced is the table that somebody said replaces this one, where
+          the caller may view it.
       row_count:
         description: RowCount and ColumnCount give the asset's size for its header,
           read from what its plugin recorded; absent when no plugin said.
@@ -4281,6 +4346,8 @@ definitions:
         items:
           $ref: '#/definitions/PointedFrom'
         type: array
+      replaced:
+        $ref: '#/definitions/AssetReplaced'
       table_facts:
         $ref: '#/definitions/TableFacts'
       tested_keys:
@@ -8282,6 +8349,11 @@ definitions:
         type: string
       queries:
         type: integer
+      replaced:
+        allOf:
+        - $ref: '#/definitions/AssetReplaced'
+        description: Replaced is the table that somebody said replaces this one, which
+          the list has before it when both are on it.
       row_count:
         description: RowCount is the table's size as its plugin last reported it in
           the catalog, when it reports one.
@@ -8580,6 +8652,12 @@ definitions:
         description: With is the value the other rows have, or absent when they are
           all others.
     type: object
+  ReplacedByRequest:
+    properties:
+      asset_id:
+        description: AssetID is the ID or the MRN of the new table.
+        type: string
+    type: object
   ResolveCommunityPluginRequest:
     properties:
       identity:
@@ -8660,6 +8738,10 @@ definitions:
         type: integer
       rank:
         type: number
+      replaced:
+        allOf:
+        - $ref: '#/definitions/AssetReplaced'
+        description: Replaced is the table that somebody said replaces this one.
       row_count:
         description: RowCount is an asset's row count where its source reports one.
         type: integer
@@ -9760,6 +9842,8 @@ definitions:
         items:
           $ref: '#/definitions/PointedFrom'
         type: array
+      replaced:
+        $ref: '#/definitions/AssetReplaced'
       table_facts:
         $ref: '#/definitions/TableFacts'
       tested_keys:
@@ -16895,6 +16979,106 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Get an asset by qualified name
+      tags:
+      - assets
+  /api/v1/assets/replaced-by/{id}:
+    delete:
+      description: Forgets which table replaces this one, at once and wherever it
+        was told. Takes the same rights as saying it. Returns what is told of the
+        table now.
+      operationId: deleteAssetsReplacedByID
+      parameters:
+      - description: ID of the table that is replaced
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TableFactsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Take back that a table is replaced
+      tags:
+      - assets
+    put:
+      consumes:
+      - application/json
+      description: 'Says that another table replaces this one. People, Ask Marmot,
+        agents and MCP clients that may view the other are told so wherever they come
+        across this one, with who said it and when. Once an owner of this table has
+        said it, or a second person where it has no owner, lists and searches put
+        the other table before it. Whoever says what somebody else said already confirms
+        it. Its owners are told when somebody else says it. Takes a person''s own
+        sign-in: no API key, app or agent may do it. Refused with 409 where people
+        said the opposite. Returns what is told of the table now.'
+      operationId: putAssetsReplacedByID
+      parameters:
+      - description: ID of the table that is replaced
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The new table
+        in: body
+        name: by
+        required: true
+        schema:
+          $ref: '#/definitions/ReplacedByRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TableFactsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Say which table replaces this one
       tags:
       - assets
   /api/v1/assets/run-history-histogram/{id}:

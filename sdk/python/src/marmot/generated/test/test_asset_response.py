@@ -194,6 +194,17 @@ class TestAssetResponse(unittest.TestCase):
                     ],
                 query = '',
                 query_language = '',
+                replaced = marmot.generated.models.asset_replaced.AssetReplaced(
+                    can_confirm = True,
+                    confirmed = True,
+                    confirmed_by = '',
+                    id = '',
+                    mrn = '',
+                    name = '',
+                    owned = True,
+                    said_at = '',
+                    said_by = '',
+                    then = null, ),
                 row_count = 56,
                 var_schema = {
                     'key' : ''

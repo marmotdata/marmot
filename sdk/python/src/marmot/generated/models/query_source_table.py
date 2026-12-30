@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.asset_replaced import AssetReplaced
+
 
 class QuerySourceTable(BaseModel):
     """
@@ -44,6 +46,10 @@ class QuerySourceTable(BaseModel):
     mrn: StrictStr | None = None
     name: StrictStr | None = None
     queries: StrictInt | None = None
+    replaced: AssetReplaced | None = Field(
+        default=None,
+        description="Replaced is the table that somebody said replaces this one, which the list has before it when both are on it.",
+    )
     row_count: StrictInt | None = Field(
         default=None,
         description="RowCount is the table's size as its plugin last reported it in the catalog, when it reports one.",
@@ -61,6 +67,7 @@ class QuerySourceTable(BaseModel):
         "mrn",
         "name",
         "queries",
+        "replaced",
         "row_count",
         "sample_statement",
         "schema",
@@ -100,11 +107,15 @@ class QuerySourceTable(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of replaced
+        if self.replaced:
+            _dict["replaced"] = self.replaced.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -125,6 +136,9 @@ class QuerySourceTable(BaseModel):
                 "mrn": obj.get("mrn"),
                 "name": obj.get("name"),
                 "queries": obj.get("queries"),
+                "replaced": AssetReplaced.from_dict(obj["replaced"])
+                if obj.get("replaced") is not None
+                else None,
                 "row_count": obj.get("row_count"),
                 "sample_statement": obj.get("sample_statement"),
                 "schema": obj.get("schema"),

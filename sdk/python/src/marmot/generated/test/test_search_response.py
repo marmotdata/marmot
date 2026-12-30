@@ -92,6 +92,7 @@ class TestSearchResponse(unittest.TestCase):
                         partitions = 56,
                         popularity = 56,
                         rank = 1.337,
+                        replaced = null,
                         row_count = 56,
                         span = null,
                         stale = True,

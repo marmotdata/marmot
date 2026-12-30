@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, Stri
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.asset_replaced import AssetReplaced
 from marmot.generated.models.result_type import ResultType
 from marmot.generated.models.search_matched_passage import SearchMatchedPassage
 from marmot.generated.models.search_result_owner import SearchResultOwner
@@ -75,6 +76,9 @@ class Result(BaseModel):
         description="Popularity is an asset's level from 0 to 4, from its views over the last 30 days.",
     )
     rank: StrictFloat | StrictInt | None = None
+    replaced: AssetReplaced | None = Field(
+        default=None, description="Replaced is the table that somebody said replaces this one."
+    )
     row_count: StrictInt | None = Field(
         default=None, description="RowCount is an asset's row count where its source reports one."
     )
@@ -105,6 +109,7 @@ class Result(BaseModel):
         "partitions",
         "popularity",
         "rank",
+        "replaced",
         "row_count",
         "span",
         "stale",
@@ -159,6 +164,9 @@ class Result(BaseModel):
             for _item_owners in self.owners:
                 _items.append(_item_owners.to_dict() if _item_owners is not None else None)
             _dict["owners"] = _items
+        # override the default output from pydantic by calling `to_dict()` of replaced
+        if self.replaced:
+            _dict["replaced"] = self.replaced.to_dict()
         # override the default output from pydantic by calling `to_dict()` of span
         if self.span:
             _dict["span"] = self.span.to_dict()
@@ -194,6 +202,9 @@ class Result(BaseModel):
                 "partitions": obj.get("partitions"),
                 "popularity": obj.get("popularity"),
                 "rank": obj.get("rank"),
+                "replaced": AssetReplaced.from_dict(obj["replaced"])
+                if obj.get("replaced") is not None
+                else None,
                 "row_count": obj.get("row_count"),
                 "span": SearchResultSpan.from_dict(obj["span"])
                 if obj.get("span") is not None

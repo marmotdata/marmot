@@ -108,6 +108,11 @@ type AssetResponse struct {
 	// query language
 	QueryLanguage string `json:"query_language,omitempty"`
 
+	// Replaced is the table that somebody said replaces this one, where the caller may view it.
+	Replaced struct {
+		AssetReplaced
+	} `json:"replaced,omitempty"`
+
 	// RowCount and ColumnCount give the asset's size for its header, read from what its plugin recorded; absent when no plugin said.
 	RowCount int64 `json:"row_count,omitempty"`
 
@@ -190,6 +195,10 @@ func (m *AssetResponse) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validatePointedFrom(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateReplaced(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -482,6 +491,14 @@ func (m *AssetResponse) validatePointedFrom(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *AssetResponse) validateReplaced(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Replaced) { // not required
+		return nil
+	}
+
+	return nil
+}
+
 func (m *AssetResponse) validateSources(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Sources) { // not required
 		return nil
@@ -591,6 +608,10 @@ func (m *AssetResponse) ContextValidate(ctx context.Context, formats strfmt.Regi
 	}
 
 	if err := m.contextValidatePointedFrom(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateReplaced(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -856,6 +877,11 @@ func (m *AssetResponse) contextValidatePointedFrom(ctx context.Context, formats 
 		}
 
 	}
+
+	return nil
+}
+
+func (m *AssetResponse) contextValidateReplaced(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

@@ -73,6 +73,8 @@ __all__ = [
     "AssetLinks",
     "AssetOwnerMessageResponse",
     "AssetOwnersResponse",
+    "AssetReplaced",
+    "AssetReplacedBy",
     "AssetResponse",
     "AssetRule",
     "AssetRuleAsset",
@@ -521,6 +523,7 @@ __all__ = [
     "ReorderDataProductRulesRequest",
     "RepeatedNumber",
     "RepeatedRows",
+    "ReplacedByRequest",
     "ResolveCommunityPluginRequest",
     "ResolveCommunityUpdateRequest",
     "ResolveMRNResponse",
@@ -791,6 +794,8 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.asset_links import AssetLinks
     from marmot.generated.models.asset_owner_message_response import AssetOwnerMessageResponse
     from marmot.generated.models.asset_owners_response import AssetOwnersResponse
+    from marmot.generated.models.asset_replaced import AssetReplaced
+    from marmot.generated.models.asset_replaced_by import AssetReplacedBy
     from marmot.generated.models.asset_response import AssetResponse
     from marmot.generated.models.asset_rule import AssetRule
     from marmot.generated.models.asset_rule_asset import AssetRuleAsset
@@ -1265,6 +1270,7 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.repeated_number import RepeatedNumber
     from marmot.generated.models.repeated_rows import RepeatedRows
+    from marmot.generated.models.replaced_by_request import ReplacedByRequest
     from marmot.generated.models.resolve_community_plugin_request import (
         ResolveCommunityPluginRequest,
     )
@@ -1542,6 +1548,8 @@ else:
         "AssetLinks": ".asset_links",
         "AssetOwnerMessageResponse": ".asset_owner_message_response",
         "AssetOwnersResponse": ".asset_owners_response",
+        "AssetReplaced": ".asset_replaced",
+        "AssetReplacedBy": ".asset_replaced_by",
         "AssetResponse": ".asset_response",
         "AssetRule": ".asset_rule",
         "AssetRuleAsset": ".asset_rule_asset",
@@ -1990,6 +1998,7 @@ else:
         "ReorderDataProductRulesRequest": ".reorder_data_product_rules_request",
         "RepeatedNumber": ".repeated_number",
         "RepeatedRows": ".repeated_rows",
+        "ReplacedByRequest": ".replaced_by_request",
         "ResolveCommunityPluginRequest": ".resolve_community_plugin_request",
         "ResolveCommunityUpdateRequest": ".resolve_community_update_request",
         "ResolveMRNResponse": ".resolve_mrn_response",

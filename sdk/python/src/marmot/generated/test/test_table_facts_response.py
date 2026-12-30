@@ -121,6 +121,17 @@ class TestTableFactsResponse(unittest.TestCase):
                                 tested_by = '', )
                             ], )
                     ],
+                replaced = marmot.generated.models.asset_replaced.AssetReplaced(
+                    can_confirm = True,
+                    confirmed = True,
+                    confirmed_by = '',
+                    id = '',
+                    mrn = '',
+                    name = '',
+                    owned = True,
+                    said_at = '',
+                    said_by = '',
+                    then = null, ),
                 table_facts = marmot.generated.models.table_facts.TableFacts(
                     key = [
                         ''

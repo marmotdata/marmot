@@ -56,6 +56,17 @@ class TestResult(unittest.TestCase):
                 partitions = 56,
                 popularity = 56,
                 rank = 1.337,
+                replaced = marmot.generated.models.asset_replaced.AssetReplaced(
+                    can_confirm = True,
+                    confirmed = True,
+                    confirmed_by = '',
+                    id = '',
+                    mrn = '',
+                    name = '',
+                    owned = True,
+                    said_at = '',
+                    said_by = '',
+                    then = null, ),
                 row_count = 56,
                 span = marmot.generated.models.search_result_span.SearchResultSpan(
                     column = '',
