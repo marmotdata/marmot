@@ -297,10 +297,11 @@ func (d *discovery) discoverSchema(ctx context.Context, schema schemaRow) error 
 	}
 
 	var constraints []constraintRow
+	var constraintsErr error
 	if s.config.IncludeColumns || s.config.DiscoverForeignKeys {
-		constraints, err = s.listConstraints(ctx, schema.Name)
-		if err != nil {
-			log.Warn().Err(err).Str("schema", schema.Name).Msg("Failed to list constraints")
+		constraints, constraintsErr = s.listConstraints(ctx, schema.Name)
+		if constraintsErr != nil {
+			log.Warn().Err(constraintsErr).Str("schema", schema.Name).Msg("Failed to list constraints")
 		}
 		d.constraints = append(d.constraints, constraints...)
 	}
@@ -316,6 +317,7 @@ func (d *discovery) discoverSchema(ctx context.Context, schema schemaRow) error 
 
 	dbAsset := d.databaseAsset(schema, len(tables), len(views), len(mviews))
 	d.assets = append(d.assets, dbAsset)
+	firstObject := len(d.assets)
 
 	for _, t := range tables {
 		metadata := d.tableMetadata(t, "table", tableComments[t.Name])
@@ -402,6 +404,10 @@ func (d *discovery) discoverSchema(ctx context.Context, schema schemaRow) error 
 			d.assets = append(d.assets, asset)
 			d.addEdge(*dbAsset.MRN, *asset.MRN, "CONTAINS")
 		}
+	}
+
+	if constraintsErr != nil && s.config.DiscoverForeignKeys {
+		d.notRead = append(d.notRead, linksNotRead(d.assets[firstObject:], "Table", "foreign keys of the schema "+schema.Name)...)
 	}
 
 	log.Debug().
