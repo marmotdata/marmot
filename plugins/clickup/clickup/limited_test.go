@@ -40,6 +40,7 @@ func found(t *testing.T, f *fake, extra map[string]any) map[string]string {
 		reason, closed := a.Metadata["text_closed_reason"]
 		assert.Equal(t, state[*a.MRN] == "closed", closed, *a.MRN)
 		if closed {
+			assert.Nil(t, a.Description, "the description is the start of the text")
 			assert.Contains(t, reason, "include_limited")
 		}
 	}
@@ -63,8 +64,8 @@ func TestWhatIsPrivateIsLeftOut(t *testing.T) {
 		"a list without a description":     {change: private0("4002"), gone: []string{"4002"}},
 		"a folder with a folder in it":     {change: private0("300"), gone: []string{"300", "302", "4001", "4004"}},
 		"a space":                          {change: private(1), gone: []string{"90011", "4005"}},
-		"a private space that is named":    {change: private(0), extra: map[string]any{"spaces": []any{"90010", "90011"}}},
-		"a private list in a named space":  {change: func(f *fake) { private(0)(f); f.private[datasets] = true }, extra: map[string]any{"spaces": []any{"90010", "90011"}}, gone: []string{datasets}},
+		"a private space that is named":    {change: private(0), extra: map[string]any{"spaces": []any{"90010", "90011"}}, closed: []string{incidents, datasets}},
+		"a private list in a named space":  {change: func(f *fake) { private(0)(f); f.private[datasets] = true }, extra: map[string]any{"spaces": []any{"90010", "90011"}}, gone: []string{datasets}, closed: []string{incidents}},
 		"all of it with include_limited":   {change: func(f *fake) { private(1)(f); f.private[incidents], f.private["301"] = true, true }, extra: map[string]any{"include_limited": true}},
 		"a list ClickUp says nothing of":   {change: func(f *fake) { f.untold[incidents] = true }, closed: []string{incidents}},
 		"a folder it says nothing of":      {change: func(f *fake) { f.untold["300"] = true }, closed: []string{incidents}},

@@ -14,7 +14,7 @@ Tools change only the lists listed under `tools.lists`, which is empty unless yo
 
 A private space is left out with all it holds, unless you name it in `spaces`. So is a private folder with all it holds, and a private list. The run says how many it left out, and what became private since the last run leaves the catalogue. The tools, the triggers and the preview answer for a private list as if it weren't there. Turn on `include_limited` to catalogue all of them and let the tools reach them.
 
-The plugin asks ClickUp once per folder and once per list whether it is private, and waits when the limit per minute is reached. If ClickUp does not tell the token, the folder or list stays in the catalogue and the run logs how many there are, since a private one may be among them. Search and assistants do not read the description of such a list; its `text_closed_reason` says what opens it.
+The plugin asks ClickUp once per folder and once per list whether it is private, and waits when the limit per minute is reached. If ClickUp does not tell the token, the folder or list stays in the catalogue and the run logs how many there are, since a private one may be among them. Search and assistants do not read the description of such a list, nor that of a list in a private space you name; its `text_closed_reason` says what opens it. An asset with a closed text gets no description made from it.
 
 ## Limits
 

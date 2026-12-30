@@ -13,8 +13,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// closedReason says what opens a text when ClickUp does not tell the token who may see its list.
-const closedReason = "ClickUp does not tell this token whether the list is private. Use a token of a user who may see that, or one that sees only what everyone may and turn on include_limited."
+// closedReason says what opens a text when ClickUp does not say that everybody may see its list.
+const closedReason = "ClickUp does not tell this token that everyone in the workspace may see the list, or says that its space is private. Use a token of a user who may see who it is shared with, or one that sees only what everyone may and turn on include_limited."
 
 // openMark is the statistic that tells Marmot that everybody may read the texts of an asset. It keeps those without it closed to search and assistants.
 const openMark = "marmot.text.open"
@@ -44,14 +44,14 @@ func limited(ctx context.Context, c *client, s *space, kind, id string) (hidden,
 	return hidden, own != nil && (parent != nil || s.Private), nil
 }
 
-// leftOut are the spaces, folders and lists a run leaves out, and untold the lists ClickUp says too little of.
+// leftOut are the spaces, folders and lists a run leaves out, and closed the lists whose texts stay closed.
 type leftOut struct {
 	spaces  []space
 	folders []folder
 	lists   []list
-	// untoldFolders counts the folders ClickUp says too little of.
-	untoldFolders int
-	untold        map[string]bool
+	closed  map[string]bool
+	// untoldFolders and untoldLists count those ClickUp says too little of.
+	untoldFolders, untoldLists int
 }
 
 // leaveOutSpaces takes the private spaces that the config does not name out of spaces.
@@ -110,7 +110,7 @@ func (l *leftOut) leaveOutLists(ctx context.Context, c *client, config *Config, 
 	if config.IncludeLimited {
 		return lists, nil
 	}
-	l.untold = map[string]bool{}
+	l.closed = map[string]bool{}
 	var kept []list
 	for i := range lists {
 		li := &lists[i]
@@ -123,7 +123,12 @@ func (l *leftOut) leaveOutLists(ctx context.Context, c *client, config *Config, 
 			continue
 		}
 		if !told || li.folder != nil && li.folder.untold {
-			l.untold[string(li.ID)] = true
+			l.untoldLists++
+			li.closed = true
+		}
+		// The config can name a private space to have it catalogued, which opens nothing.
+		if li.closed = li.closed || li.space.Private; li.closed {
+			l.closed[string(li.ID)] = true
 		}
 		kept = append(kept, *li)
 	}
@@ -134,7 +139,7 @@ func (l *leftOut) leaveOutLists(ctx context.Context, c *client, config *Config, 
 func (l *leftOut) sayWhoMaySee(b *builder) {
 	closed := map[string]bool{}
 	for _, d := range b.result.Documentation {
-		if id := d.MRN[strings.LastIndex(d.MRN, "/")+1:]; l.untold[id] {
+		if id := d.MRN[strings.LastIndex(d.MRN, "/")+1:]; l.closed[id] {
 			closed[d.MRN] = true
 			continue
 		}
@@ -145,8 +150,8 @@ func (l *leftOut) sayWhoMaySee(b *builder) {
 			b.result.Assets[i].Metadata["text_closed_reason"] = closedReason
 		}
 	}
-	if l.untoldFolders+len(l.untold) > 0 {
-		log.Warn().Int("folders", l.untoldFolders).Int("lists", len(l.untold)).Msg("ClickUp does not tell this token whether some folders and lists are private, so they stay in the catalog and a private one may be among them. Search and assistants do not read their descriptions")
+	if l.untoldFolders+l.untoldLists > 0 {
+		log.Warn().Int("folders", l.untoldFolders).Int("lists", l.untoldLists).Msg("ClickUp does not tell this token whether some folders and lists are private, so they stay in the catalog and a private one may be among them. Search and assistants do not read their descriptions")
 	}
 	if n := len(l.spaces) + len(l.folders) + len(l.lists); n > 0 {
 		log.Info().Int("spaces", len(l.spaces)).Int("folders", len(l.folders)).Int("lists", len(l.lists)).Msg("Left out private spaces, folders and lists. Turn on include_limited to catalog them")
