@@ -24,33 +24,42 @@ type leaving struct {
 // linkSender is somebody whose runs still send a link.
 type linkSender struct{ pipeline, owner string }
 
-// linkSendersQuery finds who still sends the links with the keys $1, by what each one's last completed run sent and what its runs since then did, however they ended or whether they still go. A pipeline that Marmot runs is one sender whatever it was called before. Of the run $2 only that run itself counts, and nothing of the destroyed pipeline $3.
+// linkSendersQuery finds who still sends the links with the keys $1, each of the link in $4, by the last word of each on it: of what its last completed run noted and what its runs since then did, however they ended or whether they still go. A pipeline that Marmot runs is one sender whatever it was called before, and one made anew under a deleted one's name speaks for that once it has completed a run. Of the run $2 only that run itself counts, and nothing of the destroyed pipeline $3.
 const linkSendersQuery = `
 	WITH held AS (
-		SELECT c.entity_mrn, r.id, r.pipeline_name, r.source_name, r.owner, r.status, r.started_at
-		FROM run_checkpoints c JOIN runs r ON r.id = c.run_id
-		WHERE c.entity_type = 'lineage' AND c.entity_mrn = ANY($1) AND c.operation NOT IN ('deleted', 'failed') AND r.pipeline_name <> $3
-	), senders AS (
-		SELECT w.*, last.id AS last_id, last.started_at AS last_started
-		FROM (SELECT DISTINCT pipeline_name, source_name, owner FROM held) w
-		LEFT JOIN ingestion_schedules s ON w.owner = 'schedule:' || s.id::text
-		LEFT JOIN LATERAL (
-			SELECT l.id, l.started_at FROM (VALUES (w.pipeline_name, w.source_name), (s.name, s.plugin_id)) AS called(pipeline, source)
-			CROSS JOIN LATERAL (
-				SELECT r.id, r.started_at, r.completed_at FROM runs r
-				WHERE r.pipeline_name = called.pipeline AND r.source_name = called.source AND r.owner = w.owner AND r.status = 'completed'
-				  AND EXISTS (SELECT 1 FROM run_checkpoints c WHERE c.run_id = r.id)
-				ORDER BY r.completed_at DESC LIMIT 1) l
-			ORDER BY l.completed_at DESC LIMIT 1) last ON true
+		SELECT k.link, c.operation, c.created_at, r.id, r.pipeline_name, r.source_name, r.owner, r.status, r.started_at,
+			CASE WHEN starts_with(r.owner, 'schedule:') THEN r.owner ELSE concat_ws(chr(10), r.pipeline_name, r.source_name, r.owner) END AS who
+		FROM unnest($1::text[], $4::int[]) AS k(key, link) JOIN run_checkpoints c ON c.entity_mrn = k.key JOIN runs r ON r.id = c.run_id
+		WHERE c.entity_type = 'lineage' AND c.operation <> 'failed' AND r.pipeline_name <> $3
+	), called AS (
+		SELECT who, owner, pipeline_name, source_name FROM held
+		UNION SELECT h.who, h.owner, s.name, s.plugin_id FROM held h JOIN ingestion_schedules s ON h.owner = 'schedule:' || s.id::text
+	), last AS (
+		SELECT DISTINCT ON (c.who) c.who, l.id, l.started_at FROM called c CROSS JOIN LATERAL (
+			SELECT r.id, r.started_at, r.completed_at FROM runs r
+			WHERE r.pipeline_name = c.pipeline_name AND r.source_name = c.source_name AND r.owner = c.owner AND r.status = 'completed'
+			  AND EXISTS (SELECT 1 FROM run_checkpoints k WHERE k.run_id = r.id)
+			ORDER BY r.completed_at DESC LIMIT 1) l
+		ORDER BY c.who, l.completed_at DESC
+	), word AS (
+		SELECT DISTINCT ON (h.link, h.who) h.link, h.operation, h.pipeline_name, h.owner, h.started_at
+		FROM held h LEFT JOIN last l USING (who) LEFT JOIN runs mine ON mine.id = NULLIF($2, '')::uuid
+		WHERE CASE WHEN mine.owner = h.owner AND (starts_with(h.owner, 'schedule:') OR mine.pipeline_name = h.pipeline_name AND mine.source_name = h.source_name)
+			THEN h.id = mine.id
+			ELSE h.id = l.id OR h.status <> 'completed' AND h.started_at > COALESCE(l.started_at, '-infinity') END
+		ORDER BY h.link, h.who, h.created_at DESC
 	)
-	SELECT h.entity_mrn, h.pipeline_name, h.owner
-	FROM held h JOIN senders s USING (pipeline_name, source_name, owner)
-	LEFT JOIN runs mine ON mine.id = NULLIF($2, '')::uuid
-	WHERE CASE WHEN mine.owner = h.owner AND (starts_with(h.owner, 'schedule:') OR mine.pipeline_name = h.pipeline_name AND mine.source_name = h.source_name)
-		THEN h.id = mine.id
-		ELSE h.id = s.last_id OR h.status <> 'completed' AND h.started_at > COALESCE(s.last_started, '-infinity') END
-	GROUP BY 1, 2, 3
-	ORDER BY starts_with(h.owner, 'schedule:') DESC, MAX(h.started_at) DESC, 2, 3`
+	SELECT w.link, w.pipeline_name, w.owner FROM word w
+	WHERE w.operation <> 'deleted' AND NOT (starts_with(w.owner, 'schedule:') AND NOT EXISTS (SELECT 1 FROM ingestion_schedules s WHERE w.owner = 'schedule:' || s.id::text)
+		AND EXISTS (SELECT 1 FROM ingestion_schedules s JOIN runs r ON r.pipeline_name = s.name AND r.source_name = s.plugin_id AND r.owner = 'schedule:' || s.id::text AND r.status = 'completed' WHERE s.name = w.pipeline_name))
+	ORDER BY starts_with(w.owner, 'schedule:') DESC, w.started_at DESC, 2, 3`
+
+// lastWriterQuery is, of a link with the declarer $1 and the sender $4, whether runs have the declarer's name, whether whoever wrote the link last may be about to note that it did, and whether its sender may. Anybody can leave a run open under any name, so one only counts as the writer's with the sender's own key, or where a pipeline of Marmot's kept its key while somebody under another name wrote the link after it. $2 is a pipeline that is destroyed, $3 the run and $5 the pipeline that stops sending the link.
+const lastWriterQuery = `
+	WITH going AS (SELECT pipeline_name, owner FROM runs WHERE status = 'running' AND pipeline_name <> $2 AND id IS DISTINCT FROM NULLIF($3, '')::uuid)
+	SELECT EXISTS (SELECT 1 FROM runs WHERE pipeline_name = $1),
+		EXISTS (SELECT 1 FROM going WHERE pipeline_name = $1 AND (owner = $4 OR ($4 = '' OR starts_with($4, 'schedule:')) AND $1 <> $5)),
+		$4 <> '' AND EXISTS (SELECT 1 FROM going WHERE owner = $4 AND (pipeline_name = $1 OR EXISTS (SELECT 1 FROM ingestion_schedules s WHERE $4 = 'schedule:' || s.id::text AND s.name = pipeline_name)))`
 
 // settleLink has the links between two assets be those that somebody still says, after someone may have stopped saying the one that key names. A link is handed to another who sends it, and goes when it was only ever a pipeline's and no run sends it any more. One that a person or an API call declared stays. It returns the keys of those that went.
 func (s *service) settleLink(ctx context.Context, key string, by *leaving) ([]string, error) {
@@ -72,29 +81,30 @@ func (s *service) settleLink(ctx context.Context, key string, by *leaving) ([]st
 }
 
 func settle(ctx context.Context, tx pgx.Tx, source, target string, links []lineage.Said, by *leaving) error {
-	of, err := linkKeys(ctx, tx, source, target, links)
+	of, more, err := linkKeys(ctx, tx, source, target, links)
 	if err != nil {
 		return err
 	}
-	keys := make([]string, 0, len(of))
-	for key := range of {
-		keys = append(keys, key)
+	keys, at := make([]string, 0, len(of)), make([]int, 0, len(of))
+	for key, link := range of {
+		keys, at = append(keys, key), append(at, link)
 	}
 	mine, destroyed := "", by.pipeline
 	if by.run != nil {
 		mine, destroyed = by.run.ID, ""
 	}
 	senders, noted := make([][]linkSender, len(links)), make([]bool, len(links))
-	rows, err := tx.Query(ctx, linkSendersQuery, keys, mine, destroyed)
+	rows, err := tx.Query(ctx, linkSendersQuery, keys, mine, destroyed, at)
 	if err != nil {
 		return fmt.Errorf("reading who sends a link: %w", err)
 	}
 	var (
-		key string
-		who linkSender
+		key  string
+		link int
+		who  linkSender
 	)
-	if _, err := pgx.ForEachRow(rows, []any{&key, &who.pipeline, &who.owner}, func() error {
-		senders[of[key]] = append(senders[of[key]], who)
+	if _, err := pgx.ForEachRow(rows, []any{&link, &who.pipeline, &who.owner}, func() error {
+		senders[link] = append(senders[link], who)
 		return nil
 	}); err != nil {
 		return fmt.Errorf("reading who sends a link: %w", err)
@@ -108,20 +118,25 @@ func settle(ctx context.Context, tx pgx.Tx, source, target string, links []linea
 	}
 
 	for i := range links {
-		l, sends := &links[i], senders[i]
-		if by.sent[lineageCheckpointKey(l.Type, source, target)] {
+		l := &links[i]
+		said := sameRelation(links, i)
+		sends := senders[said]
+		// What was noted under names that weren't looked up may be of anybody but whoever stops.
+		if by.sent[lineageCheckpointKey(l.Type, source, target)] || more && l.SentBy != by.owner {
 			continue
 		}
-		// A run of the last who sent it may be about to note that it did.
-		var pipelines, running bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE pipeline_name = $1), EXISTS (SELECT 1 FROM runs WHERE pipeline_name = $1 AND status = 'running' AND pipeline_name <> $2 AND id IS DISTINCT FROM NULLIF($3, '')::uuid)`, l.DeclaredBy, destroyed, mine).Scan(&pipelines, &running); err != nil {
+		var pipelines, writing, sending bool
+		if err := tx.QueryRow(ctx, lastWriterQuery, l.DeclaredBy, destroyed, mine, l.SentBy, by.pipeline).Scan(&pipelines, &writing, &sending); err != nil {
 			return fmt.Errorf("reading whose a link is: %w", err)
 		}
 		scheduled := strings.HasPrefix(l.SentBy, lineage.SentBySchedule)
 		if len(sends) == 0 {
 			switch {
-			case running:
-			case pipelines && noted[i]:
+			case writing || scheduled && sending:
+				if scheduled && !sending {
+					l.SentBy = ""
+				}
+			case pipelines && noted[said]:
 				l.Gone = true
 			case scheduled || l.SentBy == by.owner:
 				l.SentBy = ""
@@ -133,30 +148,46 @@ func settle(ctx context.Context, tx pgx.Tx, source, target string, links []linea
 		}
 		// An account may have sent it outside a run, which nothing else notes.
 		known := slices.ContainsFunc(sends, func(s linkSender) bool { return s.owner == l.SentBy })
-		if !known && !running && (scheduled || l.SentBy == "" || l.SentBy == by.owner) || !scheduled && strings.HasPrefix(sends[0].owner, lineage.SentBySchedule) {
+		if !known && !sending && (scheduled || l.SentBy == "" || l.SentBy == by.owner) || !scheduled && strings.HasPrefix(sends[0].owner, lineage.SentBySchedule) {
 			l.SentBy = sends[0].owner
 		}
 	}
 	return nil
 }
 
-// linkKeys are the keys under which runs may have noted the links between two assets, by the place of each: under every MRN the two had, and in the spellings earlier releases wrote.
-func linkKeys(ctx context.Context, tx pgx.Tx, source, target string, links []lineage.Said) (map[string]int, error) {
+// sameRelation is the place of the first link that says the same as the one at i. Two assets that were merged can have two.
+func sameRelation(links []lineage.Said, i int) int {
+	return slices.IndexFunc(links, func(l lineage.Said) bool { return lineage.Relation(l.Type) == lineage.Relation(links[i].Type) })
+}
+
+// maxNames is how many names of an asset are looked up, the latest first. A push can give an asset a new one each time, and the names of two assets multiply.
+const maxNames = 20
+
+// linkKeys are the keys under which runs may have noted the links between two assets, by the place of the first that says the same: under the MRNs the two had, and in the spellings earlier releases wrote. It reports whether an asset had more names than are looked up.
+func linkKeys(ctx context.Context, tx pgx.Tx, source, target string, links []lineage.Said) (map[string]int, bool, error) {
+	more := false
 	names := func(m string) ([]string, error) {
-		rows, err := tx.Query(ctx, `SELECT $1::text UNION SELECT mrn FROM assets WHERE id = (SELECT entity_id FROM mrn_aliases WHERE kind = 'asset' AND alias = $1)
-			UNION SELECT alias FROM mrn_aliases WHERE kind = 'asset' AND entity_id IN (SELECT id FROM assets WHERE mrn = $1 UNION SELECT entity_id FROM mrn_aliases WHERE kind = 'asset' AND alias = $1)`, m)
+		rows, err := tx.Query(ctx, `
+			WITH found AS (SELECT id, mrn FROM assets WHERE mrn = $1 UNION SELECT a.id, a.mrn FROM mrn_aliases m JOIN assets a ON a.id = m.entity_id WHERE m.kind = 'asset' AND m.alias = $1)
+			SELECT name FROM (SELECT $1::text AS name, 'infinity'::timestamptz AS since UNION ALL SELECT mrn, 'infinity' FROM found
+				UNION ALL SELECT alias, created_at FROM mrn_aliases WHERE kind = 'asset' AND entity_id IN (SELECT id FROM found)) named
+			GROUP BY name ORDER BY max(since) DESC, name LIMIT $2`, m, maxNames+1)
 		if err != nil {
 			return nil, err
 		}
-		return pgx.CollectRows(rows, pgx.RowTo[string])
+		found, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if len(found) > maxNames {
+			found, more = found[:maxNames], true
+		}
+		return found, err
 	}
 	sources, err := names(source)
 	if err != nil {
-		return nil, fmt.Errorf("reading the names of an asset: %w", err)
+		return nil, false, fmt.Errorf("reading the names of an asset: %w", err)
 	}
 	targets, err := names(target)
 	if err != nil {
-		return nil, fmt.Errorf("reading the names of an asset: %w", err)
+		return nil, false, fmt.Errorf("reading the names of an asset: %w", err)
 	}
 	of := map[string]int{}
 	for i, l := range links {
@@ -167,12 +198,12 @@ func linkKeys(ctx context.Context, tx pgx.Tx, source, target string, links []lin
 		for _, t := range types {
 			for _, from := range sources {
 				for _, to := range targets {
-					of["lineage:"+t+":"+from+" -> "+to] = i
+					of["lineage:"+t+":"+from+" -> "+to] = sameRelation(links, i)
 				}
 			}
 		}
 	}
-	return of, nil
+	return of, more, nil
 }
 
 // settledPairs settles the links a run no longer sends, all those between two assets at once and once.
@@ -199,6 +230,38 @@ func (p *settledPairs) settle(ctx context.Context, key string) error {
 	return err
 }
 
+// settleRenamed settles the links that a pipeline of Marmot's read under another name and doesn't send with its first run under this one, whose baseline has nothing of them. Only between assets that the run found: one that finds nothing, as when its source can't be reached, doesn't tell that a link is gone.
+func (p *settledPairs) settleRenamed(ctx context.Context) {
+	if p.service.lineageService == nil || !strings.HasPrefix(p.run.Owner, lineage.SentBySchedule) {
+		return
+	}
+	read, err := p.service.lineageService.LinksSentBy(ctx, p.run.Owner)
+	if err != nil {
+		log.Warn().Err(err).Str("run_id", p.run.RunID).Msg("Failed to look for links read under an earlier name")
+		return
+	}
+	found := map[string]bool{}
+	for _, a := range p.response.Assets {
+		if a.MRN != "" && a.Status != StatusFailed && a.Status != StatusSkipped && !a.isClosed() {
+			found[a.MRN] = true
+		}
+	}
+	p.settleUnsent(ctx, slices.DeleteFunc(read, func(l lineage.Declared) bool { return !found[l.Source] || !found[l.Target] }))
+}
+
+// settleUnsent settles those of links that the run didn't send.
+func (p *settledPairs) settleUnsent(ctx context.Context, links []lineage.Declared) {
+	for _, l := range links {
+		key := lineageCheckpointKey(l.Type, l.Source, l.Target)
+		if p.sent[key] {
+			continue
+		}
+		if err := p.settle(ctx, key); err != nil {
+			log.Warn().Err(err).Str("entity_mrn", key).Msg("Failed to settle a link left behind")
+		}
+	}
+}
+
 // settleLeft settles the links that bear this pipeline's name, lie between assets it sent links between and say what it didn't send. An earlier release kept one link for two assets, with the type of the first who sent it and the name of the last, so the first may have stopped long ago. That needs a run that still sends something between the two: a link that somebody stopped sending through v0.16.3 stays when no later run does, and one sender doing so is enough.
 func (p *settledPairs) settleLeft(ctx context.Context) {
 	if p.service.lineageService == nil {
@@ -214,14 +277,6 @@ func (p *settledPairs) settleLeft(ctx context.Context) {
 			log.Warn().Err(err).Str("run_id", p.run.RunID).Msg("Failed to look for links left behind")
 			return
 		}
-		for _, l := range left {
-			key := lineageCheckpointKey(l.Type, l.Source, l.Target)
-			if p.sent[key] {
-				continue
-			}
-			if err := p.settle(ctx, key); err != nil {
-				log.Warn().Err(err).Str("entity_mrn", key).Msg("Failed to settle a link left behind")
-			}
-		}
+		p.settleUnsent(ctx, left)
 	}
 }

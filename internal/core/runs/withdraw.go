@@ -78,6 +78,9 @@ func (s *service) removeWithdrawn(ctx context.Context, run *plugin.Run, baseline
 		s.recordDeleted(ctx, run, cp.EntityType, key)
 	}
 	if remove {
+		if len(baseline) == 0 && kept == nil {
+			settled.settleRenamed(ctx)
+		}
 		settled.settleLeft(ctx)
 	}
 }

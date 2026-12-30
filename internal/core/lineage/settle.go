@@ -95,13 +95,7 @@ func (r *PostgresRepository) LinksLeft(ctx context.Context, sent []Declared, dec
 	if err != nil {
 		return nil, fmt.Errorf("looking for links left behind: %w", err)
 	}
-	left, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (d Declared, err error) {
-		var kind *string
-		if err = row.Scan(&d.Source, &d.Target, &kind); kind != nil {
-			d.Type = *kind
-		}
-		return d, err
-	})
+	left, err := pgx.CollectRows(rows, asDeclared)
 	if err != nil {
 		return nil, fmt.Errorf("looking for links left behind: %w", err)
 	}
@@ -110,4 +104,29 @@ func (r *PostgresRepository) LinksLeft(ctx context.Context, sent []Declared, dec
 
 func (s *service) LinksLeft(ctx context.Context, sent []Declared, declaredBy string) ([]Declared, error) {
 	return s.repo.LinksLeft(ctx, sent, declaredBy)
+}
+
+// LinksSentBy reads the whole table, as only the first run of a pipeline under a name asks.
+func (r *PostgresRepository) LinksSentBy(ctx context.Context, sender string) ([]Declared, error) {
+	rows, err := r.db.Query(ctx, `SELECT source_mrn, target_mrn, type FROM lineage_edges WHERE origin = 'declared' AND sent_by = $1`, sender)
+	if err != nil {
+		return nil, fmt.Errorf("looking for the links of a sender: %w", err)
+	}
+	links, err := pgx.CollectRows(rows, asDeclared)
+	if err != nil {
+		return nil, fmt.Errorf("looking for the links of a sender: %w", err)
+	}
+	return links, nil
+}
+
+func (s *service) LinksSentBy(ctx context.Context, sender string) ([]Declared, error) {
+	return s.repo.LinksSentBy(ctx, sender)
+}
+
+func asDeclared(row pgx.CollectableRow) (d Declared, err error) {
+	var kind *string
+	if err = row.Scan(&d.Source, &d.Target, &kind); kind != nil {
+		d.Type = *kind
+	}
+	return d, err
 }

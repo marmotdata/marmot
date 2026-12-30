@@ -30,6 +30,8 @@ type Repository interface {
 	SettleLinks(ctx context.Context, source, target string, decide func(pgx.Tx, []Said) error) ([]Said, error)
 	// LinksLeft finds the links that bear declaredBy's name, join the assets of the sent ones and say something else.
 	LinksLeft(ctx context.Context, sent []Declared, declaredBy string) ([]Declared, error)
+	// LinksSentBy finds the links that have the key of a sender.
+	LinksSentBy(ctx context.Context, sender string) ([]Declared, error)
 	GetDirectLineage(ctx context.Context, edgeID string) (*LineageEdge, error)
 	GetImmediateNeighbors(ctx context.Context, assetMRN string, direction string) ([]string, error)
 	StoreRunHistory(ctx context.Context, entry *RunHistoryEntry) error

@@ -325,9 +325,10 @@ var lastRunCheckpointsQuery = `
 			-- A pipeline that has failed for months has many, and each that got as far as writing goes over what the ones before wrote.
 			ORDER BY r.started_at DESC LIMIT 10)
 		), scripted AS MATERIALIZED (
-			-- What a script sent too in a run it never completed is not gone because a run that died sent it last. Read once, as an asset has a checkpoint in every run there ever was.
+			-- What a script sent too in a run it never completed is not gone because a run that died sent it last. Of links only the owner's own scripts matter, as settling a link asks what everybody else says of it. Read once, as an asset has a checkpoint in every run there ever was.
 			SELECT DISTINCT c.entity_type, c.entity_mrn FROM runs s JOIN run_checkpoints c ON c.run_id = s.id
 			WHERE s.pipeline_name = $1 AND s.source_name = $2 AND s.status <> 'completed' AND c.operation NOT IN ('deleted', 'failed') AND NOT ` + sendsAll("s") + `
+			  AND (c.entity_type <> 'lineage' OR s.owner = $3)
 			  AND EXISTS (SELECT 1 FROM known WHERE $4 <> '' AND id IS DISTINCT FROM (SELECT id FROM last_successful_run))
 		)
 		SELECT DISTINCT ON (c.entity_type, c.entity_mrn) c.id, c.entity_type, c.entity_mrn, c.operation, c.source_fields, c.created_at, k.run_id, k.owner
