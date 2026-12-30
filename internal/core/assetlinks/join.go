@@ -147,11 +147,16 @@ func (s *Service) joinSome(ctx context.Context, limit int) (taken int, err error
 	return taken, err
 }
 
+// sourceOf is, in SQL, the source in a writer. The name of a pipeline may hold a # or a slash, as may a zone.
+func sourceOf(writer string) string {
+	return `COALESCE(substring(` + writer + ` FROM '^run:.*/([^/#]*)#(?:schedule|user|service_account):'), split_part(` + writer + `, '/', -1))`
+}
+
 // twoThings is, in SQL, whether another pipeline reads the same source under the MRN of the asset of identifier r and says nothing the same of it, so that the two mean different things. Two clusters without a name have such MRNs, as have a-b/c and a/b-c. A pipeline of a lower standing says nothing about one of a higher.
 func twoThings(r string) string {
-	return strings.NewReplacer("{r}", r, "{one}", fmt.Sprintf(placeOf, "one", "onep"), "{two}", fmt.Sprintf(placeOf, "two", "twop")).Replace(`EXISTS (
+	return strings.NewReplacer("{r}", r, "{one}", fmt.Sprintf(placeOf, "one", "onep"), "{two}", fmt.Sprintf(placeOf, "two", "twop"), "{its}", sourceOf(r+".writer"), "{others}", sourceOf("o.writer")).Replace(`EXISTS (
 		SELECT 1 FROM (SELECT DISTINCT o.writer FROM asset_identifiers o WHERE o.asset_id = {r}.asset_id AND o.relation = {r}.relation AND o.kind = {r}.kind AND o.standing <= {r}.standing AND o.writer <> {r}.writer
-			AND split_part(split_part(o.writer, '#', 1), '/', -1) = split_part(split_part({r}.writer, '#', 1), '/', -1)) other
+			AND {others} = {its}) other
 		WHERE NOT EXISTS (
 			SELECT 1 FROM asset_identifiers one JOIN asset_identifiers two ON two.asset_id = one.asset_id AND two.writer = other.writer AND two.relation = one.relation AND two.kind = one.kind AND two.value = one.value
 			LEFT JOIN source_places onep ON one.unplaced AND onep.writer = one.writer LEFT JOIN source_places twop ON two.unplaced AND twop.writer = two.writer
@@ -217,7 +222,8 @@ func findPlaces(ctx context.Context, tx pgx.Tx, kinds, values []string) error {
 		for i := range hosts {
 			hosts[i] = string(pluginsdk.IdentifierHost)
 		}
-		rows, err := tx.Query(ctx, `WITH `+heads+` SELECT value, scope, standing, first, last FROM heads WHERE scope <> ''`, hosts, src.Reached)
+		rows, err := tx.Query(ctx, `WITH `+heads+` SELECT value, scope, standing, first, last,
+			ARRAY(SELECT DISTINCT i.writer FROM asset_identifiers i WHERE i.asset_id = h.first AND i.relation = '' AND i.kind = h.kind AND i.value = h.value AND i.scope = h.scope AND i.standing = h.standing) FROM heads h WHERE scope <> ''`, hosts, src.Reached)
 		if err != nil {
 			return err
 		}
@@ -225,6 +231,10 @@ func findPlaces(ctx context.Context, tx pgx.Tx, kinds, values []string) error {
 		if err != nil {
 			return err
 		}
+		// What somebody sent shows where a source runs only to themselves, who could have said so in the run. To others it is a place to choose.
+		found = slices.DeleteFunc(found, func(h head) bool {
+			return Standing(h.Standing) != RanHere && slices.ContainsFunc(h.Writers, func(w string) bool { return !sameAccount(w, src.Writer) })
+		})
 		scope, standing := placeFrom(src.Reached, found)
 		if scope == src.Scope && standing == src.Standing {
 			continue
@@ -250,6 +260,21 @@ type head struct {
 	Value, Scope string
 	Standing     int
 	First, Last  string
+	// Writers are who says so of the first.
+	Writers []string
+}
+
+// sameAccount reports whether one account sent both runs. The name of a pipeline and that of a zone may hold anything, so a writer that can be read in two ways is nobody's.
+func sameAccount(a, b string) bool {
+	account := func(writer string) string {
+		if strings.Count(writer, "#") != 1 {
+			return ""
+		}
+		_, owner, _ := strings.Cut(writer, "#")
+		owner, _, _ = strings.Cut(owner, "/")
+		return owner
+	}
+	return account(a) != "" && account(a) == account(b)
 }
 
 // placeFrom says in which scope a source runs that was reached at these addresses, and of which standing that is: the only one, of the best standing, where one thing answers to every IP address and to every name that means another thing elsewhere. It takes one of each: the same name is in every cluster, and the same private address on every other network.

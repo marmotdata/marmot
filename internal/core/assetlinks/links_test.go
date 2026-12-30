@@ -20,6 +20,7 @@ import (
 const (
 	homeCluster = "kubernetes:11111111-1111-1111-1111-111111111111"
 	labCluster  = "kubernetes:22222222-2222-2222-2222-222222222222"
+	fakeCluster = "kubernetes:99999999-9999-9999-9999-999999999999"
 	lokiName    = "loki.monitoring.svc:3100"
 	grafanaIP   = "10.43.0.20:3000"
 	grafanaName = "grafana.monitoring.svc:3000"
@@ -96,6 +97,20 @@ func (f fixture) record(pipeline string, standing Standing, reached []string, as
 		run.ReachedAt = append(run.ReachedAt, host(f.t, r))
 	}
 	_, err := f.Record(context.Background(), run)
+	require.NoError(f.t, err)
+	require.NoError(f.t, f.Join(context.Background()))
+}
+
+// sent records an asset of a cluster that somebody with only the right to push sends.
+func (f fixture) sent(id, writer, scope string, answers ...string) {
+	f.t.Helper()
+	f.asset(id, id, nil, "")
+	f.exec(`UPDATE asset_contributions SET writer = $2 WHERE asset_id = $1`, id, writer)
+	said := Said{AssetID: id}
+	for _, a := range answers {
+		said.AnswersTo = append(said.AnswersTo, host(f.t, a).In(scope))
+	}
+	_, err := f.Record(context.Background(), Run{Writer: writer, Standing: Pushed, Assets: []Said{said}})
 	require.NoError(f.t, err)
 	require.NoError(f.t, f.Join(context.Background()))
 }
@@ -484,12 +499,7 @@ func TestAClusterThatWasSentIsOfferedLast(t *testing.T) {
 	f := newFixture(t, nil)
 	f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, homeCluster))
 	for i := range maxPlaces + 2 {
-		id := fmt.Sprintf("fake%02d", i)
-		writer := fmt.Sprintf("run:home/test#user:mallory/z%02d", i)
-		f.asset(id, id, nil, "")
-		f.exec(`UPDATE asset_contributions SET writer = $2 WHERE asset_id = $1`, id, writer)
-		_, err := f.Record(context.Background(), Run{Writer: writer, Standing: Pushed, Assets: []Said{{AssetID: id, AnswersTo: []pluginsdk.Identifier{host(t, lokiName).In(fmt.Sprintf("kubernetes:%02d", i))}}}})
-		require.NoError(t, err)
+		f.sent(fmt.Sprintf("fake%02d", i), fmt.Sprintf("run:home/test#user:mallory/z%02d", i), fmt.Sprintf("kubernetes:%02d", i), lokiName)
 	}
 	f.record("grafana", RanHere, nil, f.asset("ds", "grafana", nil, "", lokiName))
 	places := f.of(manager, "ds").Places
@@ -498,6 +508,62 @@ func TestAClusterThatWasSentIsOfferedLast(t *testing.T) {
 	for _, p := range places[1:] {
 		assert.True(t, p.Sent)
 	}
+}
+
+// A cluster that somebody sent shows nobody else where their source runs, whatever answers in it, and keeps nobody from saying so.
+func TestASentClusterPlacesNoSourceOfAnother(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	f.record("grafana", RanHere, []string{grafanaIP, grafanaName}, f.asset("ds", "grafana", nil, "", lokiName))
+	f.sent("fake-grafana", "run:x/test#user:mallory", fakeCluster, grafanaIP, grafanaName)
+	f.sent("fake-loki", "run:y/test#user:mallory", fakeCluster, lokiName)
+	assert.Empty(t, ends(f.of(reader, "ds")))
+	assert.Len(t, f.of(manager, "ds").Places, 1, "it is one to choose")
+
+	f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, homeCluster))
+	assert.Empty(t, ends(f.of(reader, "ds")))
+	require.NoError(t, f.SayPlace(ctx, manager, "ds", homeCluster))
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds")))
+}
+
+// Whoever sends a cluster and a Grafana under one account could have said in the run where it runs, so they need no press.
+func TestOneAccountThatSendsBothPlacesItsOwn(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	f.sent("grafana", "run:k/test#service_account:ci/home", homeCluster, grafanaIP, grafanaName)
+	f.sent("loki", "run:k/test#service_account:ci/home", homeCluster, lokiName)
+	send := func(id, writer string) {
+		f.asset(id, id, nil, "")
+		f.exec(`UPDATE asset_contributions SET writer = $2 WHERE asset_id = $1`, id, writer)
+		said := Said{AssetID: id, PointsAt: []pluginsdk.Pointer{host(t, lokiName).As(pluginsdk.RelationServedBy, pluginsdk.EvidenceAddress)}}
+		_, err := f.Record(ctx, Run{Writer: writer, Standing: Pushed, ReachedAt: []pluginsdk.Identifier{host(t, grafanaIP), host(t, grafanaName)}, Assets: []Said{said}})
+		require.NoError(t, err)
+		require.NoError(t, f.Join(ctx))
+	}
+	send("ds", "run:g/test#service_account:ci")
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds")))
+	// Another's run is asked about, also when a name in it is made to look like the account.
+	for id, writer := range map[string]string{"plain": "run:g/test#user:mallory", "pipeline": "run:g#service_account:ci/test#user:mallory", "zone": "run:g/test#user:mallory/z#service_account:ci"} {
+		send(id, writer)
+		assert.Empty(t, ends(f.of(reader, id)), id)
+		assert.Len(t, f.of(manager, id).Places, 1, id)
+	}
+}
+
+// The zone of a sent run is what its sender writes, and ends the writer.
+func TestAZoneTakesOverNoPlaceOfASchedule(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, homeCluster))
+	f.record("grafana", RanHere, []string{grafanaIP}, f.asset("ds", "grafana", nil, "", lokiName))
+	require.NoError(t, f.SayPlace(ctx, manager, "ds", homeCluster))
+	_, err := f.Record(ctx, Run{Writer: "run:x/test#user:mallory/z#schedule:grafana", Standing: Pushed, ReachedAt: []pluginsdk.Identifier{host(t, "1.2.3.4:80")}, Assets: []Said{{AssetID: "nothing"}}})
+	require.NoError(t, err)
+	require.NoError(t, f.Join(ctx))
+	assert.NotNil(t, f.of(manager, "ds").Said)
 }
 
 // What somebody sent about an asset doesn't stand beside what this server read of it, nor does it come back while that names nothing.
@@ -547,6 +613,19 @@ func TestOneAssetFromTwoPipelinesIsTwoThings(t *testing.T) {
 	f.record("b", Pushed, nil, f.asset("loki", "b", []string{two}, ""))
 	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds1")))
 	assert.Empty(t, ends(f.of(reader, "ds2")))
+}
+
+// A pipeline may be called "Lab #2".
+func TestAPipelineWithASignInItsNameIsAnotherPipeline(t *testing.T) {
+	t.Parallel()
+	const one, two = "one.example.com:443", "two.example.com:443"
+	for _, names := range [][2]string{{"home", "Lab #2"}, {"Cluster #1", "Cluster #2"}, {"a/b", "x/test#2"}} {
+		f := newFixture(t, nil)
+		f.record("grafana", RanHere, nil, f.asset("ds", "grafana", nil, "", one))
+		f.record(names[0], RanHere, nil, f.asset("loki", names[0], []string{one}, ""))
+		f.record(names[1], RanHere, nil, f.asset("loki", names[1], []string{two}, ""))
+		assert.Empty(t, ends(f.of(reader, "ds")), names)
+	}
 }
 
 // Two Grafanas without a name of their own have data sources of one MRN, each with the Loki of its own cluster.

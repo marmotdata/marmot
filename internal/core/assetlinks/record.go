@@ -232,7 +232,8 @@ func (s *Service) recordPlace(ctx context.Context, run Run) error {
 	}
 	slices.Sort(reached)
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if at := strings.LastIndex(run.Writer, "#schedule:"); at >= 0 {
+		// Whoever sends a run chooses its zone, which ends its writer, so only a run of this server is known by its schedule.
+		if at := strings.LastIndex(run.Writer, "#schedule:"); at >= 0 && run.Here {
 			if _, err := tx.Exec(ctx, `UPDATE source_places p SET writer = $1 WHERE p.writer <> $1 AND right(p.writer, length($2)) = $2 AND NOT EXISTS (SELECT 1 FROM source_places WHERE writer = $1)`, run.Writer, run.Writer[at:]); err != nil {
 				return err
 			}
