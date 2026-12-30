@@ -67,7 +67,7 @@ They read the text of these plugins, which leave out what only some people may s
 
 For any other plugin the answer says that Marmot stores the text and can't tell who may see it, and gives the link to open it at the source. Its text isn't searched either. The same rule holds for Ask Marmot and for agents. Text added to an asset through the API is read, and the text of an asset marked as sensitive is not.
 
-After an upgrade, run your pipelines once. Until then, a page only some people may see that an older version of a plugin stored can still be read.
+After an upgrade, update your plugins and run your pipelines once. Until then these texts stay closed, as a plugin has to say of each text that it isn't limited. If its login may not see who can open a page, the answer names the right it needs.
 
 ## Changes to your systems
 
