@@ -71,7 +71,8 @@ const quoted = "(?:\"[^\"]*\"|'[^']*'(?:@'[^']*')?|`[^`]*`)"
 
 // named finds what may be the account or address a pipeline uses. What the first group holds stays.
 var named = []*regexp.Regexp{
-	regexp.MustCompile(`()\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+`),
+	regexp.MustCompile(`()\b[\w.+-]+@[\w.-]+\.gserviceaccount\.com\b`),
+	regexp.MustCompile(`(?i)(\b(?:user(?:name)?|account|login|principal)(?:: ?|=| ))[\w.+-]+@[\w-]+(?:\.[\w-]+)+`),
 	regexp.MustCompile(`(https?://)[^\s"'/]+`),
 	regexp.MustCompile(`()\b\d{1,3}(?:\.\d{1,3}){3}\b(?::\d+)?`),
 	regexp.MustCompile(`()\[[0-9a-fA-F:.%]*:[0-9a-fA-F:.%]*\](?::\d+)?`),
