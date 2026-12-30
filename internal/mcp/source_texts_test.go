@@ -110,7 +110,7 @@ func TestNoWriteUpIsSaidOnlyWhenThereIsNone(t *testing.T) {
 	text := must(t)(tc.readKnowledge(t.Context(), nil, ReadKnowledgeInput{ID: a1}))
 	assert.NotContains(t, text, none)
 	assert.NotContains(t, text, "canary")
-	assert.Contains(t, text, `can't tell who may see it in "Notion", so it isn't shown to you. Give the person this link to it: https://source.example.com/7`)
+	assert.Contains(t, text, `can't tell who may see it in "Notion", so it isn't shown to you. It may open after the next run with a newer plugin. Give the person this link to it: https://source.example.com/7`)
 
 	broken := "mrn://asset/page/confluence/broken"
 	a.MRN = &broken
