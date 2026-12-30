@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -291,16 +292,23 @@ func (s *service) StartRun(ctx context.Context, pipelineName, sourceName, create
 	return s.StartRunAs(ctx, pipelineName, sourceName, createdBy, "", config)
 }
 
-// maskedConfig is the config a run is stored and shown with. For a plugin that is not loaded there is no telling which of its settings are secret, so only the ones every plugin shares are left, the filter among them, which says what the run left out itself.
+// maskedConfig is the config a run is stored and shown with. For a plugin that is not loaded there is no telling which of its settings are secret, so only the ones every plugin shares are left, the filter among them, which says what the run left out itself, and the fingerprint of the others.
 func maskedConfig(sourceName string, config plugin.RawPluginConfig) plugin.RawPluginConfig {
 	if masked := plugin.MaskConfigForPlugin(sourceName, config); masked != nil {
 		return masked
 	}
-	if shared := plugin.SharedConfigFields(config); len(shared) > 0 {
+	shared := plugin.SharedConfigFields(config)
+	// The fingerprint is a hash, so anything else sent in its place is not stored.
+	if sum, _ := config[plugin.SettingsFingerprint].(string); fingerprint.MatchString(sum) {
+		shared[plugin.SettingsFingerprint] = sum
+	}
+	if len(shared) > 0 {
 		return shared
 	}
 	return nil
 }
+
+var fingerprint = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func (s *service) StartRunAs(ctx context.Context, pipelineName, sourceName, createdBy, owner string, config plugin.RawPluginConfig) (*plugin.Run, error) {
 	if pipelineName == "" || sourceName == "" || createdBy == "" {

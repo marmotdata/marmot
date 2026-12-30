@@ -222,8 +222,8 @@ func TestWhatIsMissingFromASourceReadInFullIsGone(t *testing.T) {
 	e.emptyRun(t, server())
 	e.emptyRun(t, only(shop, crm))
 	require.Equal(t, everythingRead, e.present(t))
-	response := e.harvest(t, only(shop, crm))
-	assert.Equal(t, []string{shop, crm}, e.present(t))
+	response := e.harvest(t, only(shop, crm, public, orders))
+	assert.Equal(t, []string{shop, crm, public, orders}, e.present(t))
 	assert.Empty(t, response.Warnings)
 }
 
@@ -247,7 +247,10 @@ func TestASourceReadInFullAndFoundEmptyKeepsEverything(t *testing.T) {
 		assert.Contains(t, response.Warnings[0], fmt.Sprintf("This run found no assets, so Marmot kept the %d assets it had", len(everythingRead)))
 	}
 	response := e.harvest(t, only(shop))
-	assert.Equal(t, []string{shop}, e.present(t), "with one container left it is taken at its word again")
+	assert.Equal(t, []string{shop, public, stock, orders, items}, e.present(t), "with one container left it is taken at its word again, but for the types of which nothing is left")
+	assert.Len(t, response.Warnings, 1)
+	response = e.harvest(t, only(shop, public, orders))
+	assert.Equal(t, []string{shop, public, orders}, e.present(t))
 	assert.Empty(t, response.Warnings)
 }
 

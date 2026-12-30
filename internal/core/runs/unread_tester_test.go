@@ -104,9 +104,9 @@ func TestNothingFound_AContainerFoundEmptyIsBelieved(t *testing.T) {
 	t.Parallel()
 	e := newLossEnv(t)
 	e.go_(t, lossRun{full: true}, shopFull())
-	r := e.go_(t, lossRun{full: true}, things([]string{"db/shop", "schema/s", "db/crm"}, [2]string{"db/shop", "schema/s"}))
+	r := e.go_(t, lossRun{full: true}, things([]string{"db/shop", "schema/s", "table/a", "db/crm"}, [2]string{"db/shop", "schema/s"}, [2]string{"schema/s", "table/a"}))
 	assert.Empty(t, r.Warnings)
-	assert.ElementsMatch(t, []string{"db/shop", "schema/s", "db/crm"}, e.here(t, shopNames...))
+	assert.ElementsMatch(t, []string{"db/shop", "schema/s", "table/a", "db/crm"}, e.here(t, shopNames...))
 }
 
 // A run whose only assets can't be used found nothing.

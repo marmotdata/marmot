@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
-	"sort"
 	"strings"
 	"testing"
 
@@ -261,9 +260,7 @@ func TestHoldersModel(t *testing.T) {
 						require.NoError(t, rows.Scan(&m))
 						have = append(have, short(m))
 					}
-					sort.Strings(have)
-					sort.Strings(assets)
-					require.Equal(t, assets, have, "everything was read\n%s", strings.Join(log, "\n"))
+					requireRead(t, assets, have, strings.Join(log, "\n"))
 				}
 			}
 		})

@@ -63,7 +63,7 @@ type BatchCreateRequest struct {
 	ZoneBindings []asset.ZoneBinding `json:"zone_bindings,omitempty"`
 	// NotRead are the parts of the source the run could not read. What earlier runs of the pipeline sent of them is kept, and the run gets a warning for each.
 	NotRead []plugin.NotRead `json:"not_read,omitempty"`
-	// ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. A batch with no assets removes none either way.
+	// ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. Either way a type that the batch has none of keeps its assets when there were two or more, and a batch with no assets removes none.
 	ReadInFull bool `json:"read_in_full,omitempty"`
 	// RemoveAll removes everything earlier runs of the pipeline sent that is missing from this batch, so an empty batch removes it all. Only whoever started the run may set it.
 	RemoveAll    bool                   `json:"remove_all,omitempty"`
@@ -349,7 +349,7 @@ func (h *Handler) renewRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Batch create assets
-// @Description Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
+// @Description Create/update assets within a run. A batch with no assets is accepted: its lineage, documentation and glossary terms are processed as usual, and whatever the source sent in its previous run and no longer sends is removed, except from a container that is sent with nothing in it any more, unless read_in_full is set, and except every asset of a type that the source sent two or more of and now sends none of, which remove_all removes. A batch with no assets removes nothing, unless remove_all is set. Only whoever started the run can send its batches, with any key of the same account, for the pipeline and source it was started for, and only until the run has ended.
 // @Tags runs
 // @Accept json
 // @Produce json

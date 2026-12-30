@@ -1,6 +1,8 @@
 package plugin
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -360,6 +362,70 @@ func spelledTwice(settings map[string]interface{}, fields []pluginsdk.ConfigFiel
 		}
 	}
 	return false
+}
+
+// SettingsFingerprint is the setting under which a run of the CLI sends Fingerprint of its config, for a server that has not loaded the plugin and so stores nothing else of it.
+const SettingsFingerprint = "settings_fingerprint"
+
+// notAboutReading are the groups of settings that say who reads a source or what tools may do, not what a run reads.
+var notAboutReading = []string{"Authentication", "Tools", "AI enrichment"}
+
+// signInSettings are settings of plugins that give a sign-in setting no group.
+var signInSettings = []string{"user", "username", "email", "client_id", "authentication", "auth", "credentials", "credentials_file", "credentials_path"}
+
+// readingSettings copies the settings of a config that say what a run reads, with their defaults. A new login is no wish to read less, but just when a right is lost, and a number, such as a page size or a timeout, is what somebody changes to get a run to work.
+func readingSettings(config map[string]interface{}, configSpec []pluginsdk.ConfigField) (map[string]interface{}, error) {
+	settings, err := connectionSettings(config, configSpec, extractSensitiveFieldsFromSpec(configSpec, ""), nil)
+	if err != nil {
+		return nil, err
+	}
+	maps.DeleteFunc(settings, func(key string, value interface{}) bool {
+		_, isNumber := value.(float64)
+		return isNumber || key == SettingsFingerprint || slices.ContainsFunc(signInSettings, func(name string) bool { return SameSetting(key, name) }) ||
+			slices.ContainsFunc(configSpec, func(f pluginsdk.ConfigField) bool {
+				return SameSetting(key, f.Name) && slices.Contains(notAboutReading, f.Group)
+			})
+	})
+	return settings, nil
+}
+
+// Fingerprint is a hash of the settings in a config that say what a run reads, secrets left out. It leaves out the defaults too, so that an update of the plugin with a new setting doesn't change it. It is "" for a config that can't be told apart from another.
+func Fingerprint(config RawPluginConfig, configSpec []pluginsdk.ConfigField) string {
+	settings, err := readingSettings(config, withoutDefaults(configSpec))
+	if err != nil {
+		return ""
+	}
+	data, err := json.Marshal(settings)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func withoutDefaults(fields []pluginsdk.ConfigField) []pluginsdk.ConfigField {
+	out := slices.Clone(fields)
+	for i := range out {
+		out[i].Default, out[i].Fields = nil, withoutDefaults(out[i].Fields)
+	}
+	return out
+}
+
+// ReadsOtherwise reports whether somebody changed what a pipeline reads between two of its runs, given the configs the runs are stored with. The filter doesn't count, as what it leaves out is known by name. Where the server can't tell, nothing changed.
+func ReadsOtherwise(pluginID string, before, now RawPluginConfig) bool {
+	was, _ := before[SettingsFingerprint].(string)
+	is, _ := now[SettingsFingerprint].(string)
+	if was != "" && is != "" {
+		return was != is
+	}
+	entry, err := GetRegistry().Get(pluginID)
+	// A run from before the server loaded the plugin is stored with nothing but the settings every plugin shares.
+	if err != nil || len(SharedConfigFields(before)) == len(before) || len(SharedConfigFields(now)) == len(now) {
+		return false
+	}
+	a, errA := readingSettings(before, entry.Meta.ConfigSpec)
+	b, errB := readingSettings(now, entry.Meta.ConfigSpec)
+	return errA == nil && errB == nil && !reflect.DeepEqual(a, b)
 }
 
 // isGroup reports whether a setting is a group of settings with names of their own.

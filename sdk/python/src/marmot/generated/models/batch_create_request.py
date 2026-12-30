@@ -50,7 +50,7 @@ class BatchCreateRequest(BaseModel):
     pipeline_name: StrictStr
     read_in_full: StrictBool | None = Field(
         default=None,
-        description="ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. A batch with no assets removes none either way.",
+        description="ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. Either way a type that the batch has none of keeps its assets when there were two or more, and a batch with no assets removes none.",
     )
     remove_all: StrictBool | None = Field(
         default=None,

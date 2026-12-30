@@ -817,6 +817,9 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 	}
 
 	maskedConfig := plugin.MaskSensitiveFieldsFromSpec(rawConfig, meta.ConfigSpec)
+	if sum := plugin.Fingerprint(rawConfig, meta.ConfigSpec); sum != "" && maskedConfig != nil {
+		maskedConfig[plugin.SettingsFingerprint] = sum
+	}
 	// The server stores the error a run reports and shows it to everyone who can see the run, so the secrets this config holds are swept out of it first.
 	redactSecrets := plugin.SecretRedactor(plugin.SecretValues(rawConfig, meta.ConfigSpec))
 

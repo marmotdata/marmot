@@ -531,8 +531,12 @@ func TestWhatHoldsAnAssetIsNewInThisRun(t *testing.T) {
 					assert.True(t, e.has(t, at(m)), "%s in unread run %d", m, run+1)
 				}
 			}
-			r := e.ok(t, namespaces())
-			assert.Len(t, r.StaleEntitiesRemoved, len(contents), "everything was read and none of it is there")
+			left := namespaces()
+			left.assets = append(left.assets, lab("deployment", "b"), lab("pod", "loose"))
+			r := e.ok(t, left)
+			assert.ElementsMatch(t, []string{at("deployment/a"), at("pod/a1")}, r.StaleEntitiesRemoved, "everything was read")
+			r = e.ok(t, namespaces())
+			assert.ElementsMatch(t, []string{at("deployment/b"), at("pod/loose")}, r.StaleEntitiesRemoved, "the last of each type")
 		})
 	}
 }
