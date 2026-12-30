@@ -11,8 +11,10 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetdetail"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/llm"
+	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/sensitivity"
 	"github.com/marmotdata/marmot/internal/core/tablefacts"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
@@ -225,4 +227,19 @@ func TestAnAgentsFailedQueryIsAnsweredWithTheColumnsOfItsTables(t *testing.T) {
 	told := a.model.turns[1].Results[0].Content
 	assert.Contains(t, told, columns)
 	assert.Less(t, strings.Index(told, columns), strings.LastIndex(told, "</"))
+}
+
+// What a source said of a refused sign-in reaches an agent only when it runs as someone who may manage pipelines.
+func TestAnAgentHearsOfARefusedSignInAsWhoItRunsAs(t *testing.T) {
+	a := newActionHarness(t)
+	g := &governed{svc: a.svc, runAs: RunAs{Type: RunAsUser, ID: a.aliceU.ID}}
+	refused := pipelinetools.SignIn("warehouse", "7", false, &dataquery.FailedError{Message: "password authentication failed for user reader at 10.0.0.1"})
+	for may, by := range map[bool]auth.Principal{false: auth.NewServiceAccountPrincipal("1", "x", nil, []string{"assets:query", "ingestion:view"}), true: auth.NewServiceAccountPrincipal("1", "x", nil, []string{"ingestion:view", "ingestion:manage"})} {
+		a.queries.err = refused.For(by)
+		_, got := g.Query(t.Context(), "warehouse", "SELECT 1", 10)
+		var failed *agent.ToolError
+		require.ErrorAs(t, got, &failed)
+		assert.Equal(t, may, strings.Contains(failed.Message+failed.Note, "10.0.0.1"), failed.Message)
+		assert.Contains(t, failed.Message, "check the sign-in")
+	}
 }
