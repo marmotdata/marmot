@@ -252,7 +252,7 @@ func (f *filled) viewer(t *testing.T, org string) string {
 	var token struct {
 		Key string `json:"key"`
 	}
-	f.ask(t, org, "POST", "/api/serviceaccounts/"+account.ID.String()+"/tokens", []byte(`{"name":"marmot"}`), &token)
+	f.ask(t, org, "POST", "/api/serviceaccounts/"+account.ID.String()+"/tokens", []byte(`{"name":"`+harness.UniqueName("marmot")+`"}`), &token)
 	return token.Key
 }
 

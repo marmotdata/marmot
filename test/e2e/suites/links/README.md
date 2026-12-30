@@ -58,6 +58,8 @@ On 30 December 2026, before anything was built, none of the 54 links between sys
 
 The same day, with data sources linked to Services by their address, all 12 of those links were there and no wrong one: without a word from anybody where Marmot reached Grafana at its Service, and after somebody said once where it runs where Marmot reached it through a proxy. Three traps caught wrong links: another site behind the same private address, two clusters without a name and a second place said on one data source. The other four kinds of link weren't built yet.
 
+Those three draw nothing any more. An IP address alone doesn't tell where a source runs, two clusters without a name are asked for one, and a second place has to wait until the first is taken back.
+
 Of the first ten questions the same model passed 2 through Ask Marmot, up from none, and 2 over MCP, as before.
 
 ## What it doesn't show
