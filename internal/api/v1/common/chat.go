@@ -70,7 +70,7 @@ func BeyondAudience(ctx context.Context, resourceType, action string) bool {
 
 // channelPaths are the parts of the API whose answers depend only on permissions, so what a narrowed person reads there is what their audience may read too. Everything else is refused to them, since it may answer with what is theirs alone, such as notifications, saved queries and their own account. A new route is refused until it is added here.
 var channelPaths = []string{
-	"assets", "docs", "glossary", "ingestion/runs", "knowledge", "lineage", "mcp", "metrics", "mrn", "owners", "products", "runs", "search", "teams",
+	"answers", "assets", "docs", "glossary", "ingestion/runs", "knowledge", "lineage", "mcp", "metrics", "mrn", "owners", "products", "runs", "search", "teams",
 }
 
 // channelTaskPaths are open to a narrowed person whose audience may read every agent's results. Otherwise they answer with those of the agents the person owns, which the audience may not read.

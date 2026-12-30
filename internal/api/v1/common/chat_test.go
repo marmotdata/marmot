@@ -192,6 +192,8 @@ func TestAPermissionTheAudienceLacksIsRefusedWhateverThePersonHolds(t *testing.T
 	}{
 		{"GET", "/api/v1/assets/summary", "view", http.StatusOK},
 		{"GET", "/api/v1/assets", "view", http.StatusOK},
+		{"GET", "/api/v1/answers", "view", http.StatusOK},
+		{"GET", "/api/v1/home", "view", http.StatusForbidden},
 		{"POST", "/api/v1/assets/tags/1", "manage", http.StatusForbidden},
 		{"GET", "/api/v1/users/me", "view", http.StatusForbidden},
 		{"GET", "/api/v1/notifications", "view", http.StatusForbidden},

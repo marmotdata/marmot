@@ -150,6 +150,18 @@ func TestADocumentQuotedInASearchIsJudgedByItsAsset(t *testing.T) {
 	assert.Equal(t, sensitivity.UntracedText, sensitivity.NewClassifier(nil).Classify(t.Context(), origin(`{"matched_passage":{"text":"canary"}}`)).Class)
 }
 
+// The title of a knowledge entry in an answer is judged as the entry is.
+func TestAnEntryNamedInAnAnswerIsJudgedAsTheEntry(t *testing.T) {
+	const secret = "mrn://asset/decision/marmot/pay"
+	tr := &transport{api: &fakeAPI{get: map[string]string{"/api/v1/assets/e1": `{"id":"e1","mrn":"` + secret + `"}`}}, token: "t"}
+	of := func(things string) sensitivity.Origin {
+		return (&Service{}).apiOrigin(t.Context(), tr, &Operation{Path: "/api/v1/answers"}, "/api/v1/answers?question=what&about=x", &apiResult{Status: 200, Body: []byte(`{"about":[{"id":"a1","name":"orders","type":"Table"}],"lists":[{"code":"needs","things":[` + things + `]}]}`)})
+	}
+	assert.Equal(t, sensitivity.Clean, classOf(t, of("")))
+	assert.Equal(t, sensitivity.Origin{Kind: sensitivity.Knowledge, MRNs: []string{secret}}, of(`{"id":"e1","name":"canary","type":"Decision"}`))
+	assert.NotEqual(t, sensitivity.Clean, classOf(t, of(`{"id":"gone","name":"canary","type":"decision"}`)), "nor is one that can't be looked up let through")
+}
+
 // The search tool leaves out the passage of an asset whose description says that it is confidential. Over the API the assistant gets it, so what it read counts as sensitive.
 func TestADocumentOfWhatIsDescribedAsConfidentialIsSensitive(t *testing.T) {
 	const secret, open, gone = "mrn://asset/issue/github/7", "mrn://asset/issue/github/8", "mrn://asset/issue/github/9"

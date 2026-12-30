@@ -384,7 +384,7 @@ func (s *Service) fetchOrigin(ctx context.Context, structured any) sensitivity.O
 }
 
 // catalogRoutes are the parts of the API that say what the catalogue says.
-var catalogRoutes = []string{"assets", "glossary", "products", "lineage", "mrn", "metrics", "search"}
+var catalogRoutes = []string{"assets", "glossary", "products", "lineage", "mrn", "metrics", "search", "answers"}
 
 // apiOrigin is where an operation's answer came from. path is the request's.
 func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, path string, res *apiResult) sensitivity.Origin {
@@ -420,6 +420,9 @@ func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, p
 		if parts[0] == "search" {
 			return withAddresses(ctx, together(ctx, append(s.passagesIn(ctx, body), ofCatalog)...), text)
 		}
+		if parts[0] == "answers" {
+			return withAddresses(ctx, together(ctx, append(entriesNamed(ctx, tr, body), ofCatalog)...), text)
+		}
 		from := withAddresses(ctx, ofCatalog, text)
 		if parts[0] != "assets" {
 			return from
@@ -443,6 +446,31 @@ func (s *Service) apiOrigin(ctx context.Context, tr *transport, op *Operation, p
 		origins = append(origins, derived(held))
 	}
 	return withAddresses(ctx, together(ctx, origins...), text)
+}
+
+// maxEntriesNamed is how many of the knowledge entries an answer names are looked up by themselves.
+const maxEntriesNamed = 20
+
+// entriesNamed is where the knowledge entries came from that an answer names, whose titles are judged as the entries are.
+func entriesNamed(ctx context.Context, tr *transport, body any) []sensitivity.Origin {
+	var from []sensitivity.Origin
+	seen := map[string]bool{}
+	eachObject(body, func(o map[string]any) bool {
+		id, _ := o["id"].(string)
+		kind, _ := o["type"].(string)
+		if _, entry := knowledge.KindOfType(kind); !entry || seen[id] || len(from) > maxEntriesNamed {
+			return true
+		}
+		seen[id] = true
+		if len(from) == maxEntriesNamed {
+			// The rest are as one that can't be looked up
+			from = append(from, sensitivity.Origin{Kind: sensitivity.Knowledge})
+			return true
+		}
+		from = append(from, entryOrigin(ctx, tr, id))
+		return true
+	})
+	return from
 }
 
 // passagesIn is where the documents quoted in the results of a search came from: each is judged by the marks on its asset, as a knowledge entry is, and by whether its description says that it is sensitive, as the search tool does before it quotes one.
