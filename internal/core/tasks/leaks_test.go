@@ -530,7 +530,7 @@ func TestLeaksMarkedKnowledgeAndPipelineErrors(t *testing.T) {
 
 // --- channels ---
 
-// A result written from what the catalog marks sensitive never reaches a channel (decision 50).
+// A result written from what the catalog marks sensitive never reaches a channel.
 func TestLeaksAChannelNeverGetsAResultFromSensitiveData(t *testing.T) {
 	for name, tc := range map[string]struct {
 		call  *llm.Reply
