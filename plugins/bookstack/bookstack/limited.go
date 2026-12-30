@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -65,6 +66,8 @@ type limits struct {
 	rolesRead bool
 	// readers holds the roles that may view all of each kind by default. It is nil when the token's user may not read roles.
 	readers map[string][]int64
+	// users holds how many people are in each role that readers was made from.
+	users map[int64]int64
 }
 
 func newLimits(c *client) *limits { return &limits{c: c, items: map[item]*contentPermissions{}} }
@@ -130,14 +133,31 @@ func (l *limits) of(ctx context.Context, items []item) (sight, error) {
 	if len(readers) == 0 && (fallback == nil || !*fallback) {
 		return limited, nil
 	}
-	for _, id := range readers {
-		view, set := roles[id]
-		if !set {
-			view = fallback == nil || *fallback
+	sees := func(role int64) bool {
+		if view, set := roles[role]; set {
+			return view
 		}
-		if !view {
+		if fallback != nil {
+			return *fallback
+		}
+		return slices.Contains(readers, role)
+	}
+	for _, id := range readers {
+		if !sees(id) {
 			return limited, nil
 		}
+	}
+	// The role of the token's user may be the only one that sees a wiki by default, so a role left out must not hold more people than all that see the item together.
+	var see, left int64
+	for id, users := range l.users {
+		if sees(id) {
+			see += users
+		} else {
+			left = max(left, users)
+		}
+	}
+	if left > see {
+		return limited, nil
 	}
 	return open, nil
 }
@@ -213,10 +233,11 @@ func (l *limits) readRoles(ctx context.Context) error {
 	type role struct {
 		ID          int64    `json:"id"`
 		SystemName  string   `json:"system_name"`
+		Users       int64    `json:"users_count"`
 		Permissions []string `json:"permissions"`
 	}
 	var listed []role
-	readers := map[string][]int64{}
+	readers, users := map[string][]int64{}, map[int64]int64{}
 	err := list(ctx, l.c, "/api/roles", nil, func(items []role) error {
 		listed = append(listed, items...)
 		return nil
@@ -232,6 +253,7 @@ func (l *limits) readRoles(ctx context.Context) error {
 		if err = l.c.get(ctx, "/api/roles/"+strconv.FormatInt(r.ID, 10), nil, &full); err != nil {
 			break
 		}
+		users[r.ID] = r.Users
 		for _, p := range full.Permissions {
 			for _, kind := range []string{kindBookshelf, kindBook, kindChapter, kindContentPage} {
 				if p == kind+"-view-all" {
@@ -242,7 +264,7 @@ func (l *limits) readRoles(ctx context.Context) error {
 	}
 	switch s := statusOf(err); {
 	case err == nil:
-		l.readers = readers
+		l.readers, l.users = readers, users
 	case s != http.StatusForbidden && s != http.StatusNotFound:
 		return fmt.Errorf("reading the roles: %w", err)
 	}

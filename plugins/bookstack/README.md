@@ -15,7 +15,7 @@ BookStack tells every token which items have permissions of their own, and an it
 | Role permission | Tells |
 | --- | --- |
 | **Manage all book, chapter & page permissions** | Whom an item with permissions of its own is for |
-| **Manage roles & role permissions** | Which roles see content by default, so whether one more role let in means that others are left out |
+| **Manage roles & role permissions** | Which roles see content by default, so whether one more role let in means that others are left out. In a wiki where most people see nothing by default, give the token this one, or every item without permissions of its own counts as open |
 
 Neither is required. Where the plugin can't tell who may see a page, the page is catalogued and its text stored, but search and assistants don't read that text, and `text_closed_reason` in the page's metadata says what opens it. The run's log says how many there are. The tools and the trigger work with such a page.
 
@@ -23,7 +23,7 @@ A draft that the drafts option brings in stays closed in the same way, since onl
 
 BookStack has no read-only form of these permissions. To open every text without them, use an account that sees only what everyone may and turn on `include_limited`. It catalogues everything the account sees and doesn't ask who else may.
 
-A role that may view all pages by default counts as everyone, so a page such a role may not see is left out. A role that sees nothing by default doesn't count, and if every role but Admin is like that, only what lets everyone in is catalogued. Visitors who are not signed in don't count.
+A role that may view all pages by default counts as everyone, so a page such a role may not see is left out. A role that sees nothing by default counts only when it holds more people than all the roles that may see the item: then the item is left out. So a role that you made for Marmot doesn't open a wiki whose other roles see nothing by default. If every role but Admin is like that, only what lets everyone in is catalogued. Visitors who are not signed in don't count.
 
 All this takes one more request for every 100 items with permissions of their own, one for each such item and one for each role.
 

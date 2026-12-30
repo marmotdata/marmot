@@ -61,7 +61,9 @@ type fake struct {
 	// unlisted is how many items the search counts and does not list.
 	unlisted int
 	// roles are the wiki's roles beside Admin and Public, by ID, with what each may do.
-	roles   map[int][]string
+	roles map[int][]string
+	// people are how many are in each of those roles.
+	people  map[int]int
 	pages   []*fakePage
 	deleted []int64
 	created []map[string]any
@@ -294,7 +296,7 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && p == "/api/roles":
 		data := []any{map[string]any{"id": 1, "display_name": "Admin", "system_name": "admin"}, map[string]any{"id": 3, "display_name": "Public", "system_name": "public"}}
 		for id := range f.roles {
-			data = append(data, map[string]any{"id": id, "display_name": "Role", "system_name": ""})
+			data = append(data, map[string]any{"id": id, "display_name": "Role", "system_name": "", "users_count": f.people[id]})
 		}
 		f.listing(w, q, data)
 	case r.Method == http.MethodGet && strings.HasPrefix(p, "/api/roles/"):

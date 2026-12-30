@@ -55,6 +55,7 @@ func TestWhoMaySee(t *testing.T) {
 	for name, c := range map[string]struct {
 		set    map[string]permissions
 		roles  map[int][]string
+		people map[int]int
 		refuse map[string]int
 		// closed are the items left out, by kind and ID, and untold the pages that come with their text closed.
 		closed, untold []string
@@ -74,6 +75,11 @@ func TestWhoMaySee(t *testing.T) {
 		"no role sees anything by default": {roles: map[int][]string{2: {"page-view-own"}, 4: nil}, set: map[string]permissions{"book/3": everyone},
 			closed: []string{"shelf/5", "shelf/6", "book/1", chapter, deploy, loose, "page/12"}},
 		"a role that sees nothing by default is let in": {roles: map[int][]string{2: viewAll, 4: nil}, set: map[string]permissions{loose: {roles: map[int]bool{4: true}}}},
+
+		"the login's own role alone sees the wiki by default": {roles: map[int][]string{2: viewAll, 4: nil}, people: map[int]int{2: 1, 4: 20}, set: map[string]permissions{"book/3": everyone, loose: {roles: map[int]bool{4: true}}, deploy: {roles: map[int]bool{2: true}, fallback: &no}},
+			closed: []string{"shelf/5", "shelf/6", "book/1", chapter, deploy, "page/12"}},
+		"a small role sees nothing by default":         {roles: map[int][]string{2: viewAll, 4: nil}, people: map[int]int{2: 20, 4: 5}},
+		"everyone is in a role that only gives rights": {roles: map[int][]string{2: viewAll, 4: nil}, people: map[int]int{2: 20, 4: 20}},
 
 		"no answer for a page":  {refuse: map[string]int{"/api/content-permissions/page/11": http.StatusForbidden}, set: map[string]permissions{loose: onlyRole4}, untold: []string{loose}},
 		"a page that just went": {refuse: map[string]int{"/api/content-permissions/page/11": http.StatusNotFound}, set: map[string]permissions{loose: onlyRole4}, untold: []string{loose}},
@@ -96,6 +102,7 @@ func TestWhoMaySee(t *testing.T) {
 			if c.roles != nil {
 				f.roles = c.roles
 			}
+			f.people = c.people
 			f.refuse = c.refuse
 			r := discover(t, f, nil)
 			for _, k := range c.closed {
