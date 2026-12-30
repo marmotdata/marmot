@@ -211,3 +211,56 @@ func TestAnUnchangedLandIsNotSentAgain(t *testing.T) {
 		assert.NotEqual(t, tag, after.Header().Get("ETag"))
 	}
 }
+
+// TestWhoSeesAPartIsAnsweredAsIfTheRestHadNeverBeen compares whole answers, with their headers, before and after what is hidden is taken away. What they send of an earlier answer changes nothing.
+func TestWhoSeesAPartIsAnsweredAsIfTheRestHadNeverBeen(t *testing.T) {
+	db := pgtest.TempDB(t)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		_, err := db.Exec(t.Context(), sql, args...)
+		require.NoError(t, err)
+	}
+	exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by) SELECT s || n, 't' || n, 'mrn://asset/table/postgresql/shop.' || s || '.t' || n, 'Table', '{PostgreSQL}', 'test' FROM unnest('{sales,hr,crm,web,old}'::text[]) s, generate_series(1, 14) n`)
+	exec(`INSERT INTO lineage_events (event_id, event_time, event_type, event_data) VALUES ('11111111-1111-4111-8111-111111111111', now(), 'COMPLETE', '{}')`)
+	exec(`INSERT INTO lineage_edges (event_id, source_mrn, target_mrn, type) SELECT '11111111-1111-4111-8111-111111111111', 'mrn://asset/table/postgresql/shop.' || a, 'mrn://asset/table/postgresql/shop.' || b, 'FEEDS' FROM (VALUES ('sales.t1', 'hr.t1'), ('hr.t1', 'crm.t1'), ('web.t1', 'crm.t2'), ('old.t1', 'web.t1')) l(a, b)`)
+	exec(`UPDATE assets SET description = 'x' WHERE id ~ '^(hr|old|crm)'`)
+	pass := func() {
+		t.Helper()
+		require.NoError(t, land.Refresh(t.Context(), db))
+		require.NoError(t, land.Mark(t.Context(), db))
+	}
+	pass()
+	hidden := but{"hr1", "old1", "old2", "old3", "web9"}
+	whole := ask(t, NewHandler(land.NewStore(db, whole{}), users{may: true}, nil, &config.Config{}), "k", path)
+	tag := whole.Header().Get("ETag")
+	require.NotEmpty(t, tag)
+	part := NewHandler(land.NewStore(db, hidden), users{may: true}, nil, &config.Config{})
+	var o land.Overview
+	require.NoError(t, json.Unmarshal(ask(t, part, "k", path).Body.Bytes(), &o))
+	require.Len(t, o.Places, 5)
+	targets := []string{path, path + "/" + uuid.NewString(), path + "/where?ids=hr1,hr2,none"}
+	for _, p := range o.Places {
+		targets = append(targets, path+"/"+p.ID)
+	}
+	answers := func(h *Handler) (out []*httptest.ResponseRecorder) {
+		for _, target := range targets {
+			out = append(out, ask(t, h, "k", target), ask(t, h, "k", target, tag), ask(t, h, "k", target, "*"))
+		}
+		return out
+	}
+	with := answers(part)
+	exec(`DELETE FROM lineage_edges WHERE EXISTS (SELECT 1 FROM assets WHERE id = ANY($1) AND mrn IN (source_mrn, target_mrn))`, []string(hidden))
+	exec(`DELETE FROM assets WHERE id = ANY($1)`, []string(hidden))
+	for _, again := range []bool{false, true} {
+		if again {
+			pass()
+		}
+		for i, w := range answers(NewHandler(land.NewStore(db, but{}), users{may: true}, nil, &config.Config{})) {
+			assert.Equal(t, w.Code, with[i].Code, targets[i/3])
+			assert.Equal(t, w.Body.String(), with[i].Body.String(), targets[i/3])
+			assert.Equal(t, w.Header(), with[i].Header(), targets[i/3])
+			assert.NotEqual(t, http.StatusNotModified, w.Code)
+			assert.Empty(t, w.Header().Get("ETag"))
+		}
+	}
+}

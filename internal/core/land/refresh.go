@@ -241,7 +241,7 @@ func (p *pass) arrive(ctx context.Context) error {
 		}
 	}
 	doubled := p.land.things >= settled && p.land.things >= 2*p.land.splitWith
-	if !(p.young && doubled) && !(p.cameLately && (p.cameSince || doubled) && p.land.overfull()) {
+	if (!p.young || !doubled) && (!p.cameLately || !p.cameSince && !doubled || !p.land.overfull()) {
 		return nil
 	}
 	again := &pass{tx: p.tx}

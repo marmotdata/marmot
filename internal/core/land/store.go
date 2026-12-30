@@ -209,7 +209,7 @@ func (s *Store) Revision(ctx context.Context, viewer auth.Principal) (string, er
 		return "", fmt.Errorf("reading the revision of the land: %w", err)
 	}
 	mac := hmac.New(sha256.New, []byte(land))
-	fmt.Fprint(mac, "revision ", revision)
+	_, _ = fmt.Fprint(mac, "revision ", revision)
 	return hex.EncodeToString(mac.Sum(nil)[:16]), nil
 }
 
@@ -246,6 +246,10 @@ func (s *Store) Place(ctx context.Context, viewer auth.Principal, id, after stri
 	}
 	at.tell(members)
 	in := &Inside{Place: at.shownAs(false), Members: members, Level: at.level()}
+	if at.marks == nil && land.marks != nil {
+		// Nothing was worked out of it, which doesn't say that nothing could be
+		in.Reads.Need = land.marks.Told
+	}
 	if at.named != nil {
 		ids := map[string]string{}
 		for _, t := range members {

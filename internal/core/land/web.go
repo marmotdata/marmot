@@ -60,6 +60,8 @@ type web struct {
 	classes []class
 	// thing is the thing of the ground that each is or is a part of.
 	thing []int32
+	// also are the other things that show a part, as a chart may stand on several boards.
+	also map[uint32][]int32
 	// top and inner are the places that a thing of the ground lies in.
 	top, inner []int32
 	// has are the bits of what is known of a thing, by the reasons.
@@ -88,7 +90,7 @@ type whereabouts func(mrn, top, inner string, ground bool) (counted, thing bool,
 
 // readWeb reads the catalog, or only the assets with the given MRNs.
 func readWeb(ctx context.Context, db querier, only []string, lies whereabouts) (*web, error) {
-	w := &web{tells: map[string]bool{}, number: map[*place]int32{}}
+	w := &web{tells: map[string]bool{}, number: map[*place]int32{}, also: map[uint32][]int32{}}
 	numbers := map[string]uint32{}
 	if err := w.readThings(ctx, db, only, lies, numbers); err != nil {
 		return nil, err
@@ -181,7 +183,11 @@ func (w *web) readLinks(ctx context.Context, db querier, only []string, numbers 
 		relation string
 		a, b     uint32
 	}
-	stops, relations := map[sort]answers.Stop{}, map[string]string{}
+	type says struct {
+		stop  answers.Stop
+		tells bool
+	}
+	stops, relations, told := map[sort]says{}, map[string]string{}, make([]bool, len(w.classes))
 	var ends, arcs []uint32
 	add := func(a, b, how uint32) { ends, arcs = append(ends, a), append(arcs, b<<howBits|how) }
 	for rows.Next() {
@@ -197,19 +203,30 @@ func (w *web) readLinks(ctx context.Context, db querier, only []string, numbers 
 			relation = string(raw[2])
 			relations[relation] = relation
 		}
-		s := sort{relation, w.class[a], w.class[b]}
-		stop, ok := stops[s]
+		link := sort{relation, w.class[a], w.class[b]}
+		s, ok := stops[link]
 		if !ok {
-			from, to := w.classes[s.a], w.classes[s.b]
-			stop = answers.StopOf(relation, from.kind, from.providers, to.kind)
-			stops[s] = stop
-			if stop == answers.StopsTarget || stop == answers.StopsSource || stop == answers.StopsSourceWithAll {
-				for _, p := range slices.Concat(from.providers, to.providers) {
-					w.tells[p] = true
+			from, to := w.classes[link.a], w.classes[link.b]
+			s.stop = answers.StopOf(relation, from.kind, from.providers, to.kind)
+			if stop := s.stop; stop == answers.StopsTarget || stop == answers.StopsSource || stop == answers.StopsSourceWithAll {
+				s.tells = true
+			}
+			stops[link] = s
+		}
+		if s.tells {
+			// One that was only ever named wasn't read from its source, which says nothing by it
+			for _, n := range []uint32{a, b} {
+				if c := w.class[n]; !w.stub[n] && !told[c] {
+					told[c] = true
+					for _, p := range w.classes[c].providers {
+						if p != "" {
+							w.tells[p] = true
+						}
+					}
 				}
 			}
 		}
-		switch stop {
+		switch s.stop {
 		case answers.StopsTarget:
 			add(a, b, passes)
 		case answers.StopsSource:
@@ -284,12 +301,33 @@ func (w *web) whole() {
 				continue
 			}
 			for _, arc := range w.links(a) {
-				if b := arc >> howBits; arc&howMask == inward && w.thing[b] == nowhere && !w.stub[b] {
+				b := arc >> howBits
+				if arc&howMask != inward || w.stub[b] {
+					continue
+				}
+				switch w.thing[b] {
+				case nowhere:
 					w.thing[b] = w.thing[a]
 					next = append(next, b)
+				case int32(b), w.thing[a]: //nolint:gosec // G115: as above
+				default:
+					if !slices.Contains(w.also[b], w.thing[a]) {
+						w.also[b] = append(w.also[b], w.thing[a])
+					}
 				}
 			}
 		}
+	}
+}
+
+// things calls each with the things that one is or is a part of.
+func (w *web) things(n uint32, each func(t uint32)) {
+	if w.thing[n] == nowhere {
+		return
+	}
+	each(uint32(w.thing[n])) //nolint:gosec // G115: not negative
+	for _, t := range w.also[n] {
+		each(uint32(t)) //nolint:gosec // G115: as above
 	}
 }
 
@@ -298,25 +336,22 @@ func (w *web) learn() {
 	for n := range w.mrns {
 		for _, arc := range w.links(uint32(n)) { //nolint:gosec // G115: as in readThings
 			how, m := arc&howMask, arc>>howBits
-			a, b := w.thing[n], w.thing[m]
-			if how == inward || how == outward || a == b {
+			if how == inward || how == outward || w.thing[n] == w.thing[m] {
 				continue
 			}
-			for _, end := range []struct {
-				thing int32
-				other uint32
-			}{{a, m}, {b, uint32(n)}} { //nolint:gosec // G115: as above
-				if end.thing == nowhere {
-					continue
-				}
-				w.has[end.thing] |= 1 << noLink
-				if w.stub[end.other] {
-					w.has[end.thing] |= 1 << namesUnread
-				}
+			note := func(end, other uint32, origin bool) {
+				w.things(end, func(t uint32) {
+					w.has[t] |= 1 << noLink
+					if w.stub[other] {
+						w.has[t] |= 1 << namesUnread
+					}
+					if origin {
+						w.has[t] |= 1 << noOrigin
+					}
+				})
 			}
-			if how == installing && b != nowhere {
-				w.has[b] |= 1 << noOrigin
-			}
+			note(uint32(n), m, false)             //nolint:gosec // G115: as above
+			note(m, uint32(n), how == installing) //nolint:gosec // G115: as above
 		}
 	}
 }

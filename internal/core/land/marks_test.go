@@ -371,7 +371,7 @@ func TestANameStaysWhileItIsNearTheTop(t *testing.T) {
 	for i := range 30 {
 		for range 30 - i {
 			w.mrns = append(w.mrns, uuid.NewString())
-			ends, arcs = append(ends, uint32(i)), append(arcs, uint32(n)<<howBits|passes)
+			ends, arcs = append(ends, uint32(i)), append(arcs, uint32(n)<<howBits)
 			n++
 		}
 	}

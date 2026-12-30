@@ -42,7 +42,7 @@ func (k *walker) from(things []uint32, tell func(thing uint32, step int)) {
 	// What is in them stops with them, and what they are in is not told of: that is known of who asks
 	for i := 0; i < len(k.at); i++ {
 		for _, arc := range k.links(k.at[i]) {
-			if m := arc >> howBits; arc&howMask == inward && k.own[m] != k.round {
+			if m := arc >> howBits; arc&howMask == inward && k.own[m] != k.round && !k.shownElsewhere(m) {
 				k.seen[m], k.own[m] = k.round, k.round
 				k.at = append(k.at, m)
 			}
@@ -64,10 +64,12 @@ func (k *walker) from(things []uint32, tell func(thing uint32, step int)) {
 			}
 			k.seen[m] = k.round
 			k.next = append(k.next, m)
-			if t := k.thing[m]; t != nowhere && k.told[t] != k.round {
-				k.told[t] = k.round
-				tell(uint32(t), step) //nolint:gosec // G115: not negative
-			}
+			k.things(m, func(t uint32) {
+				if k.told[t] != k.round {
+					k.told[t] = k.round
+					tell(t, step)
+				}
+			})
 		}
 		for _, n := range k.at {
 			for _, arc := range k.links(n) {
@@ -93,4 +95,12 @@ func (k *walker) from(things []uint32, tell func(thing uint32, step int)) {
 		}
 		k.at, k.next = k.next, k.at[:0]
 	}
+}
+
+// shownElsewhere says whether a part goes on because a board shows it that isn't one of those that stop first.
+func (k *walker) shownElsewhere(part uint32) bool {
+	return len(k.also[part]) > 0 && slices.ContainsFunc(k.links(part), func(arc uint32) bool {
+		m := arc >> howBits
+		return arc&howMask == outward && k.own[m] != k.round && k.classes[k.class[m]].showsParts
+	})
 }

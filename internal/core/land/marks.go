@@ -399,12 +399,9 @@ func lots(by map[lot]int) []lot {
 func (w *web) direct() []uint32 {
 	out := make([]uint32, len(w.mrns))
 	for n := range w.mrns {
-		if w.thing[n] == nowhere {
-			continue
-		}
 		for _, arc := range w.links(uint32(n)) { //nolint:gosec // G115: as in readThings
 			if how := arc & howMask; (how == passes || how == passesAll) && w.thing[arc>>howBits] != w.thing[n] {
-				out[w.thing[n]]++
+				w.things(uint32(n), func(t uint32) { out[t]++ }) //nolint:gosec // G115: as above
 			}
 		}
 	}
@@ -519,10 +516,17 @@ func (w *web) tieThings() {
 func (w *web) pairs(each func(a, b uint32, how uint32)) {
 	for n := range w.mrns {
 		for _, arc := range w.links(uint32(n)) { //nolint:gosec // G115: as in readThings
-			a, b, how := w.thing[n], w.thing[arc>>howBits], arc&howMask
-			if how != inward && how != outward && a != nowhere && b != nowhere && a != b {
-				each(uint32(a), uint32(b), how) //nolint:gosec // G115: not negative
+			how := arc & howMask
+			if how == inward || how == outward {
+				continue
 			}
+			w.things(uint32(n), func(a uint32) { //nolint:gosec // G115: as above
+				w.things(arc>>howBits, func(b uint32) {
+					if a != b {
+						each(a, b, how)
+					}
+				})
+			})
 		}
 	}
 }

@@ -17,7 +17,7 @@ func (p *place) shownAs(part bool) Place {
 	v.Known, v.Fog = &known, &fog
 	for r, n := range p.marks.Why {
 		if n > 0 {
-			v.Unclear = append(v.Unclear, Unclear{Reason: Reasons[r], Things: n})
+			v.Unclear = append(v.Unclear, Unclear{Reason: Reasons[r], Things: min(n, p.things)})
 		}
 	}
 	slices.SortStableFunc(v.Unclear, func(a, b Unclear) int { return cmp.Compare(b.Things, a.Things) })
