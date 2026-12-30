@@ -16,6 +16,7 @@
 		needsSettings,
 		selectionOf,
 		undoNeeds,
+		withReads,
 		withTool,
 		withTrigger,
 		type Selection
@@ -25,6 +26,7 @@
 	import { formatStamp } from './pipeline.ts';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 	import TriggerDialog from './TriggerDialog.svelte';
+	import ToolResultsNotice from '#components/assistant/ToolResultsNotice.svelte';
 
 	// What a pipeline's plugin can read, change and watch for, and which of it is switched on. Everyone who may see the pipeline sees the whole list; the switches answer only to those the API says may use them.
 	let { pipelineId }: { pipelineId: string } = $props();
@@ -48,8 +50,16 @@
 	let groups = $derived(
 		data
 			? [
-					{ heading: m.changes_tools_reads(), tools: data.tools.filter((t) => t.read_only) },
-					{ heading: m.changes_tools_changes(), tools: data.tools.filter((t) => !t.read_only) }
+					{
+						heading: m.changes_tools_reads(),
+						reads: true,
+						tools: data.tools.filter((t) => t.read_only)
+					},
+					{
+						heading: m.changes_tools_changes(),
+						reads: false,
+						tools: data.tools.filter((t) => !t.read_only)
+					}
 				].filter((g) => g.tools.length)
 			: []
 	);
@@ -73,10 +83,10 @@
 
 	// Saves go one after another and each starts from what the server has now, so two quick switches both count
 	let queue: Promise<unknown> = Promise.resolve();
-	function save(change: (s: Selection) => Selection): Promise<void> {
+	function save(change: (s: Selection) => Selection, readsOnly = false): Promise<void> {
 		const run = async () => {
 			const next = change(selectionOf(await getPipelineTools(pipelineId)));
-			data = await setPipelineTools(pipelineId, next.tools, next.triggers);
+			data = await setPipelineTools(pipelineId, next.tools, next.triggers, readsOnly);
 			switchedAt = now = Date.now();
 		};
 		const done = queue.then(run);
@@ -84,20 +94,32 @@
 		return done;
 	}
 
-	async function flip(key: string, on: boolean, change: (s: Selection) => Selection) {
-		chosen.set(key, on);
+	async function flip(
+		keys: string[],
+		on: boolean,
+		change: (s: Selection) => Selection,
+		readsOnly = false
+	) {
+		for (const key of keys) chosen.set(key, on);
 		try {
-			await save(change);
+			await save(change, readsOnly);
 		} catch (e) {
 			toasts.error(e instanceof Error ? e.message : m.changes_error_failed());
 			await load();
 		} finally {
-			chosen.delete(key);
+			for (const key of keys) chosen.delete(key);
 		}
 	}
 
+	/** Switches everything that only reads, and leaves changes and events as they are. */
+	function switchReads(on: boolean) {
+		const reads = data?.tools.filter((t) => t.read_only) ?? [];
+		const keys = ['reads', ...reads.map((t) => `tool:${t.name}`)];
+		void flip(keys, on, (s) => withReads(s, reads, on), true);
+	}
+
 	function switchTool(t: PipelineTool, on: boolean) {
-		void flip(`tool:${t.name}`, on, (s) => withTool(s, t.name, on));
+		void flip([`tool:${t.name}`], on, (s) => withTool(s, t.name, on));
 	}
 
 	function switchTrigger(t: PipelineTrigger, on: boolean) {
@@ -109,7 +131,7 @@
 			editing = t;
 			return;
 		}
-		void flip(`event:${t.name}`, on, (s) => withTrigger(s, t.name, on ? {} : null));
+		void flip([`event:${t.name}`], on, (s) => withTrigger(s, t.name, on ? {} : null));
 	}
 
 	async function saveSettings(settings: TriggerSettings) {
@@ -230,6 +252,23 @@
 
 		{#each groups as group (group.heading)}
 			<mm-section level={2} heading={group.heading}>
+				{#if group.reads}
+					{@const reading = group.tools.some((t) => t.on)}
+					{@const off = barred(reading)}
+					<div class="mm-stack" style="--mm-gap: var(--space-3); padding-block-end: var(--space-3)">
+						{#key off}
+							<mm-switch
+								label={m.pipelines_read_label()}
+								description={m.pipelines_read_hint()}
+								checked={chosen.get('reads') ?? reading}
+								disabled={off}
+								onmm-change={(e: CustomEvent<{ checked: boolean }>) =>
+									switchReads(e.detail.checked)}
+							></mm-switch>
+						{/key}
+						{#if reading}<ToolResultsNotice />{/if}
+					</div>
+				{/if}
 				<mm-list aria-label={group.heading}>
 					{#each group.tools as tool (tool.name)}
 						{@const badge = pill(tool)}

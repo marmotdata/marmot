@@ -33,6 +33,15 @@ export function withTool(s: Selection, name: string, on: boolean): Selection {
 	return { ...s, tools: on ? [...rest, name] : rest };
 }
 
+/** Every tool that only reads, on or off. Changes and events stay as they are. */
+export function withReads(
+	s: Selection,
+	tools: Pick<PipelineTool, 'name' | 'read_only'>[],
+	on: boolean
+): Selection {
+	return tools.filter((t) => t.read_only).reduce((next, t) => withTool(next, t.name, on), s);
+}
+
 export function withTrigger(
 	s: Selection,
 	name: string,

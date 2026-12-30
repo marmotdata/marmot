@@ -33,7 +33,8 @@ const {
 	openConfig,
 	refusedLogin,
 	shouldHideField,
-	withoutDetails
+	withoutDetails,
+	withoutSecrets
 } = await import('./pipeline.ts');
 
 const field = (name: string, type = 'string', group?: string) =>
@@ -339,4 +340,25 @@ test('an encryption switch is sent as off only where the plugin has it on', () =
 		{ secure: false, include_views: false, api_key: 'k' }
 	);
 	assert.deepEqual(configToCreate({ tls: true }, [off]), { tls: true });
+});
+
+test('a question about the settings says of a secret only that it is filled in', () => {
+	const secret = { ...field('token', 'password'), sensitive: true };
+	const nested = { ...field('tls', 'object'), fields: [{ ...field('key'), sensitive: true }] };
+	const listed = { ...field('apps', 'array'), fields: [secret, field('name')] };
+	const config = {
+		host: 'h',
+		token: 's3cret',
+		tls: { key: 's3cret', on: true },
+		apps: [{ token: 's3cret', name: 'a' }]
+	} as unknown as ConfigObject;
+	const asked = withoutSecrets(config, [field('host'), secret, nested, listed]);
+	assert.deepEqual(asked, {
+		host: 'h',
+		token: 'set',
+		tls: { key: 'set', on: true },
+		apps: [{ token: 'set', name: 'a' }]
+	});
+	assert.equal(config.token, 's3cret', 'what is saved stays as it was');
+	assert.deepEqual(withoutSecrets({ token: '' }, [secret]), { token: '' });
 });

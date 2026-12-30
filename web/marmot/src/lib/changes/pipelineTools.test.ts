@@ -8,6 +8,7 @@ import {
 	paramsOf,
 	selectionOf,
 	undoNeeds,
+	withReads,
 	withTool,
 	withTrigger
 } from './pipelineTools.ts';
@@ -35,6 +36,21 @@ test('switching one thing sends everything else back as it was', () => {
 	assert.deepEqual(withTool(now, 'read', false).tools, []);
 	assert.deepEqual(withTrigger(now, 'low', {}).triggers, { high: settings, low: {} });
 	assert.deepEqual(withTrigger(now, 'high', null), { tools: ['read'], triggers: {} });
+});
+
+test('one press sets everything that reads and leaves changes and events as they were', () => {
+	const tools = [
+		{ name: 'logs', read_only: true },
+		{ name: 'metrics', read_only: true },
+		{ name: 'pause', read_only: false },
+		{ name: 'restart', read_only: false }
+	];
+	const before = { tools: ['pause', 'logs'], triggers: { high: settings } };
+	const on = withReads(before, tools, true);
+	assert.deepEqual(on.tools.toSorted(), ['logs', 'metrics', 'pause']);
+	assert.deepEqual(on.triggers, { high: settings });
+	assert.deepEqual(withReads(on, tools, false), { tools: ['pause'], triggers: { high: settings } });
+	assert.deepEqual(withReads({ tools: [], triggers: {} }, tools, true).tools, ['logs', 'metrics']);
 });
 
 test('a tool that is on says which other one undoing it needs, until that is on too', () => {

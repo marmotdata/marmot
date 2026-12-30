@@ -284,6 +284,15 @@ export const setSensitiveData = (rule: SensitiveData, fallback: string) =>
 		fallback
 	);
 
+/** Lets what Marmot can't trace, such as what tools return, go to every model. The rest of the rule is read again and sent back as it is, since the server takes it whole and fills in a default for what is left out. */
+export async function allowToolResults(fallback: string): Promise<void> {
+	const now = await getSensitiveData(fallback);
+	// The server refuses a model to continue on that can't be used, which already stops Marmot instead
+	const unusable = now.continue_on_removed || now.continue_on_not_allowed;
+	const continue_on = unusable && !now.continue_on_from_config ? '' : now.continue_on;
+	await setSensitiveData({ allowed: now.allowed, untraced: 'allowed', continue_on }, fallback);
+}
+
 export interface UsageTotal {
 	calls: number;
 	input_tokens: number;

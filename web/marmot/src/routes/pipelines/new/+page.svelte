@@ -42,6 +42,7 @@
 		configToCreate,
 		refusedLogin,
 		withoutDetails,
+		withoutSecrets,
 		unshownErrors,
 		detectSourceType,
 		findsJoins,
@@ -59,6 +60,7 @@
 	} from '#components/runs/pipeline.ts';
 	import { addressIn, freeName, readLink, settingsIn } from '#components/runs/link.ts';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
+	import { checkPipelineTools, letRead, type Option } from '#lib/changes/api.ts';
 	import { serverIdentities } from '#lib/integrations/signIn.ts';
 
 	type Step = 'plugin' | 'basics' | 'configure' | 'schedule';
@@ -142,6 +144,9 @@
 	let queryEnabled = $state(false);
 	let ingestOnQuery = $state(false);
 	let checkTables = $state<boolean>();
+	// Whether people and agents may read live data, and whether this source could let them, in the server's words
+	let readLive = $state(false);
+	let canRead = $state<Option | null>(null);
 	let scheduled = $state(false);
 	let cronExpression = $state('');
 	let cronError = $state('');
@@ -182,6 +187,39 @@
 	let selectedPlugin = $derived(plugins.find((p) => p.id === selectedPluginId) ?? null);
 	let selectedReady = $derived(selectedPlugin !== null && isInstalled(selectedPlugin));
 	let queryCapable = $derived(selectedPlugin?.supports_query === true);
+	let reads = $derived(
+		selectedPlugin?.tools?.filter((t) => t.reversibility === 'read_only').map((t) => t.title) ?? []
+	);
+	// What decides whether this source can have tools, as text so that it is asked again only when it changed
+	let readQuestion = $derived(
+		step === 'configure' && reads.length && selectedPlugin
+			? JSON.stringify(
+					withoutSecrets(
+						configToCreate(config, selectedPlugin.config_spec),
+						selectedPlugin.config_spec
+					)
+				)
+			: ''
+	);
+	$effect(() => {
+		const id = selectedPluginId;
+		if (!readQuestion) return;
+		const settings = JSON.parse(readQuestion);
+		const stop = new AbortController();
+		const wait = setTimeout(async () => {
+			try {
+				const can = await checkPipelineTools(id, settings, stop.signal);
+				if (!stop.signal.aborted) canRead = can;
+			} catch {
+				// Saving says so if it can't be switched on
+				if (!stop.signal.aborted) canRead ??= { allowed: true };
+			}
+		}, 200);
+		return () => {
+			clearTimeout(wait);
+			stop.abort();
+		};
+	});
 	let queryCount = $derived(plugins.filter((p) => p.supports_query).length);
 	let connectedHere = $derived(
 		existing.filter((p) => p.plugin_id === selectedPluginId).map((p) => p.name)
@@ -318,6 +356,8 @@
 		queryEnabled = canQuery;
 		ingestOnQuery = canQuery;
 		checkTables = undefined;
+		readLive = false;
+		canRead = null;
 
 		if (AWS_PLUGINS.includes(pluginId)) fetchAwsStatus();
 		return true;
@@ -857,6 +897,11 @@
 			if (fromPaste) assistant.pasted = null;
 			const created: { id?: string } = await res.json().catch(() => ({}));
 
+			if (created.id && readLive && canRead?.allowed)
+				await letRead(created.id).catch((e) =>
+					toasts.error(m.pipelines_read_failed({ reason: e instanceof Error ? e.message : '' }))
+				);
+
 			// A source is only useful once it is cataloged, so its first run starts straight away
 			if (created.id) {
 				const trigger = await fetchApi(
@@ -1179,7 +1224,7 @@
 					</mm-section>
 				{:else if step === 'configure'}
 					<div class="mm-stack" style="--mm-gap: var(--space-6)">
-						{#if queryCapable}
+						{#if queryCapable || reads.length}
 							<QueryAccessSection
 								bind:queryEnabled
 								bind:ingestOnQuery
@@ -1187,6 +1232,10 @@
 								checkable={selectedPlugin?.checks_tables}
 								bills={selectedPluginId === 'bigquery'}
 								joins={findsJoins(selectedPluginId)}
+								queryable={queryCapable}
+								{reads}
+								bind:readLive
+								{canRead}
 							/>
 						{/if}
 						{@render fromLink()}
@@ -1199,6 +1248,7 @@
 								{fieldErrors}
 								{awsStatus}
 								fromLink={addressFromLink}
+								toolsOpen={readLive && canRead?.allowed}
 								onedit={onConfigEdit}
 								signIn={selectedPlugin.sign_in}
 								{identities}

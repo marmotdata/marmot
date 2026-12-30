@@ -1,5 +1,6 @@
 import { fetchApi } from '#lib/api.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { selectionOf, withReads } from './pipelineTools.ts';
 
 // The changes people and agents ask for through a plugin's tools, and what each pipeline has switched on. The server says what the person looking may do, in `can`, so nothing here works that out.
 
@@ -401,12 +402,32 @@ export const getPipelineTools = (id: string) =>
 export const setPipelineTools = (
 	id: string,
 	tools: string[],
-	triggers: Record<string, TriggerSettings>
+	triggers: Record<string, TriggerSettings>,
+	readsOnly = false
 ) =>
 	send<PipelineTools>(`/pipeline-tools/${encodeURIComponent(id)}`, {
 		method: 'PUT',
-		body: JSON.stringify({ tools, triggers })
+		body: JSON.stringify({ tools, triggers, reads_only: readsOnly || undefined })
 	});
+
+/** Whether a pipeline nobody has saved yet could have tools, and why not. Config says of each secret only that it is filled in. */
+export const checkPipelineTools = (
+	pluginId: string,
+	config: Record<string, unknown>,
+	signal: AbortSignal
+) =>
+	send<Option>('/pipeline-tools/check', {
+		method: 'POST',
+		body: JSON.stringify({ plugin_id: pluginId, config }),
+		signal
+	});
+
+/** Switches on every tool that only reads for a pipeline, and leaves the rest as it is. */
+export async function letRead(id: string): Promise<void> {
+	const now = await getPipelineTools(id);
+	const next = withReads(selectionOf(now), now.tools, true);
+	await setPipelineTools(id, next.tools, next.triggers, true);
+}
 
 /** The tools that work on an asset, and what the catalog says manages it. */
 export const getAssetTools = (assetId: string) =>

@@ -38,6 +38,8 @@ class AssistantState {
 	model = $state('');
 	connection = $state('');
 	limitReached = $state(false);
+	/** The model may not be sent what tools return, so an answer that needs it stops. */
+	toolResultsHeld = $state(false);
 	open = $state(false);
 	view = $state<'chat' | 'history'>('chat');
 	conversationId = $state<string | null>(null);
@@ -106,6 +108,7 @@ class AssistantState {
 		if (availability === 'failed' && this.ready) return;
 		this.availability = availability;
 		this.limitReached = status?.limit_reached ?? false;
+		this.toolResultsHeld = status?.tool_results_held ?? false;
 		if (this.running) return;
 		if ((status?.model ?? '') !== this.model) this.connection = '';
 		this.model = status?.model ?? '';

@@ -46,6 +46,8 @@
 		fromLink?: boolean;
 		// Called after any edit, with the path of the field that changed
 		onedit: (path: string) => void;
+		// Unfolds the settings of the plugin's tools, whose lists say what may be read
+		toolsOpen?: boolean;
 		// Whether a saved pipeline shows a top-level setting's default that nobody has chosen
 		unchosen?: (path: string) => boolean;
 		// The ways the plugin declares to sign in, and the identities this server can sign in with
@@ -72,6 +74,7 @@
 		awsStatus,
 		fromLink = false,
 		onedit,
+		toolsOpen = false,
 		unchosen,
 		signIn = [],
 		identities = [],
@@ -432,6 +435,7 @@
 			<mm-disclosure
 				summary={group.name === CLOUD_SIGN_IN ? m.pipelines_group_cloud_sign_in() : group.name}
 				open={group.fields.some((f) => hasError(f.name)) ||
+					(toolsOpen && group.name === 'Tools') ||
 					(group.name === CLOUD_SIGN_IN && group.fields.some((f) => isSet(config[f.name])))}
 				heading-level={3}
 			>

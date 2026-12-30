@@ -49,6 +49,8 @@ export interface PluginInfo {
 	// The kinds of asset the plugin documents and whether it finds lineage, read from its metadata
 	catalogs?: string[];
 	produces_lineage?: boolean;
+	/** What the plugin can do in its source beyond reading the catalog. */
+	tools?: { name: string; title: string; reversibility: string }[];
 	/** The ways to sign in that the plugin declares. */
 	sign_in?: SignInMethod[];
 	// Installed plugins carry their settings; an available one is installed when picked, and an unavailable one can't be installed on this server, for the reason in error
@@ -517,6 +519,23 @@ export function configToCreate(
 		if (isOffByDefault(f) && cleaned[f.name] === false) delete cleaned[f.name];
 	}
 	return cleaned;
+}
+
+/** A config that says of each secret only that it is filled in, for a question about the settings that needs none of them. */
+export function withoutSecrets(
+	config: ConfigObject,
+	fields: ConfigField[] | null | undefined
+): ConfigObject {
+	const out: ConfigObject = { ...config };
+	for (const f of fields ?? []) {
+		const value = out[f.name];
+		if (!value) continue;
+		if (f.sensitive || f.type === 'password') out[f.name] = 'set';
+		else if (f.fields && Array.isArray(value))
+			out[f.name] = (value as ConfigObject[]).map((v) => withoutSecrets(v, f.fields));
+		else if (f.fields) out[f.name] = withoutSecrets(value as ConfigObject, f.fields);
+	}
+	return out;
 }
 
 /** A saved pipeline's settings while they are edited. */

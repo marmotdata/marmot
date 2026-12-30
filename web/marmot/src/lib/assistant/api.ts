@@ -17,6 +17,8 @@ export interface AssistantStatus {
 	reason?: string;
 	/** The model that answers new messages. */
 	model?: string;
+	/** The model may not be sent what tools return, so an answer that needs it stops. */
+	tool_results_held?: boolean;
 	limit_reached?: boolean;
 	turns_per_day?: number;
 	tokens_per_month?: number;
@@ -126,6 +128,8 @@ export interface MessageBody {
 	code?: string;
 	/** On a model_busy error: how long the model asked to wait, in seconds, when it said. */
 	retry_after?: number;
+	/** What a pipeline's tool returned is what the model was not sent. */
+	tool_result?: boolean;
 	items?: AssistantItem[];
 	source?: string;
 	statement?: string;

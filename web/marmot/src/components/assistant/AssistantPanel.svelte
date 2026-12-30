@@ -16,6 +16,7 @@
 	import EarlierQueries from './EarlierQueries.svelte';
 	import QueryCard from './QueryCard.svelte';
 	import MakePage from './MakePage.svelte';
+	import ToolResultsNotice from './ToolResultsNotice.svelte';
 	import { daysFromToday, formatStamp } from '#lib/assistant/stamps.ts';
 	import { formatNumber } from '#lib/utils/format.ts';
 	import { tick, untrack } from 'svelte';
@@ -363,6 +364,9 @@
 		}
 		return ids;
 	});
+
+	// Allowing what tools return is offered once, where the last answer stopped for it
+	const lastHeld = $derived(assistant.messages.findLast((msg) => msg.body.tool_result)?.id);
 
 	const rowKey = (row: Row) =>
 		'earlier' in row
@@ -718,6 +722,7 @@
 				{:else if msg.role === 'error'}
 					<mm-callout tone="warning" compact>
 						{errorText(msg.body.code, msg.body.retry_after, msg.body.text)}
+						{#if msg.id === lastHeld}<ToolResultsNotice stopped />{/if}
 					</mm-callout>
 				{/if}
 			{/if}
