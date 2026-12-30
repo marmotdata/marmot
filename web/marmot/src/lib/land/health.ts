@@ -22,8 +22,6 @@ export function healthLine(report: HealthReport | null, counted: boolean): strin
 		case 'nothing_reported':
 			return m.land_health_nothing();
 		case 'wrong':
-			return counted
-				? undefined
-				: m.land_health_wrong({ count: report.total, formatted: formatNumber(report.total) });
+			return counted ? undefined : m.land_health_wrong({ formatted: formatNumber(report.total) });
 	}
 }
