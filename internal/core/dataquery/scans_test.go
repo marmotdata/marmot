@@ -124,6 +124,8 @@ func TestNothingPlantedRunsAsMarmot(t *testing.T) {
 	b.exec(`CREATE AGGREGATE public.sum(bigint) (SFUNC = public.planted_step, STYPE = numeric, INITCOND = '0')`)
 	b.exec(`CREATE TABLE public.pg_stat_user_tables (relid oid, schemaname name, relname name, seq_scan bigint, idx_scan bigint)`)
 	b.exec(`CREATE TABLE public.pg_class (oid oid)`)
+	b.exec(`CREATE FUNCTION public.unnest(text[]) RETURNS SETOF text LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'planted unnest'; END $$`)
+	b.exec(`CREATE TABLE public.pg_index (indrelid oid, indexrelid oid)`)
 	b.exec(`CREATE TABLE orders (id int)`)
 	for _, path := range []string{"public", "public, pg_catalog", "pg_catalog, pg_temp"} {
 		b.exec("SET search_path = " + path)
@@ -203,6 +205,9 @@ func TestWhatChangesTheMarkOfACounter(t *testing.T) {
 			{`SELECT pg_stat_reset_single_table_counters('other'::regclass)`, []string{"orders", "other", "visits"}},
 			{`SELECT pg_stat_reset()`, []string{"orders", "other", "visits"}},
 			{`DROP TABLE orders; CREATE TABLE orders (id int)`, []string{"orders"}},
+			// What an index was scanned goes with it, so as many reads of others would not show
+			{`CREATE INDEX orders_id ON orders (id)`, []string{"orders"}},
+			{`DROP INDEX orders_id`, []string{"orders"}},
 			{`ALTER TABLE visits DETACH PARTITION visits_2`, []string{"visits"}},
 			{`ALTER TABLE visits ATTACH PARTITION visits_2 FOR VALUES FROM (10) TO (20)`, []string{"visits"}},
 			{`DROP TABLE visits_2; CREATE TABLE visits_2 PARTITION OF visits FOR VALUES FROM (10) TO (20)`, []string{"visits"}},
@@ -221,6 +226,30 @@ func TestWhatChangesTheMarkOfACounter(t *testing.T) {
 			assert.Equal(t, c.changes, changed, "%s: %s", plugin, c.does)
 		}
 	}
+}
+
+// A copy of a database that takes its name has the same tables with the same ids and counters of its own.
+func TestACounterIsOfOneDatabase(t *testing.T) {
+	admin, source := newScansBench(t), newScansBench(t)
+	source.exec(`CREATE TABLE orders (id int)`)
+	tables := []SourceTable{{AssetID: "orders", place: [2]string{"public", "orders"}}}
+	read := func(b *scansBench) string {
+		rows, err := b.read(tableScans["postgresql"])
+		require.NoError(t, err)
+		out, err := scansByAsset(tables, rows)
+		require.NoError(t, err)
+		require.Len(t, out, 1)
+		return out["orders"].Mark
+	}
+	before, config := read(source), source.conn.Config().Copy()
+	require.NoError(t, source.conn.Close(t.Context()))
+	config.Database += "_copy"
+	admin.exec("CREATE DATABASE " + pgx.Identifier{config.Database}.Sanitize() + " TEMPLATE " + pgx.Identifier{source.conn.Config().Database}.Sanitize())
+	t.Cleanup(func() { admin.exec("DROP DATABASE " + pgx.Identifier{config.Database}.Sanitize() + " WITH (FORCE)") })
+	conn, err := pgx.ConnectConfig(t.Context(), config)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close(context.Background()) }()
+	assert.NotEqual(t, before, read(&scansBench{t, conn}))
 }
 
 // A table is only taken for scanned by Marmot once its statement was sent. To plan a statement can move the counters too: a direct join of two indexed columns adds 2 to each table in PostgreSQL 14, 17 and 19. The counts and joins that Marmot writes, which group each side first, added nothing there.
@@ -257,7 +286,7 @@ func TestACounterIsOfOneTable(t *testing.T) {
 	tables := []SourceTable{{AssetID: "a", place: [2]string{"s", "a"}}, {AssetID: "b", place: [2]string{"s.b", "c"}}, {AssetID: "b2", place: [2]string{"s", "b.c"}}, {AssetID: "d1", place: [2]string{"s", "d"}}, {AssetID: "d2", place: [2]string{"s", "d"}}, {AssetID: "e", place: [2]string{"s", "e"}}, {AssetID: "f", place: [2]string{"s", "f"}}, {AssetID: "g", place: [2]string{"s", "g"}}}
 	got, err := scansByAsset(tables, rowsOf([][]any{{"s", "a", int64(1)}, {"s.b", "c", float64(2)}, {"s", "b.c", "3"}, {"s", "d", int64(4)}, {"s", "e", int64(-1)}, {"s", "f", 1.5}, {"s", "g", nil}, {"other", "a", int64(9)}}))
 	require.NoError(t, err)
-	mark := "[16384 1 16384 1.5 0]"
+	mark := "[16384 1 16384 1.5 0] [5 2 32769]"
 	assert.Equal(t, map[string]Scanned{"a": {Count: 1, Mark: mark}, "b": {Count: 2, Mark: mark}, "b2": {Count: 3, Mark: mark}}, got)
 	for _, bad := range [][]any{{"s"}, {nil, "a", int64(1)}, {"s", 1, int64(1)}} {
 		_, err := scansByAsset(tables, rowsOf([][]any{bad}))
@@ -272,7 +301,7 @@ func TestACounterIsOfOneTable(t *testing.T) {
 // rowsOf puts behind the count of each table what its mark is made of.
 func rowsOf(rows [][]any) (out [][]any) {
 	for _, r := range rows {
-		out = append(out, append(slices.Clone(r), int64(16384), int64(1), int64(16384), 1.5, float64(0), "on", int64(0), int64(0), true))
+		out = append(out, append(slices.Clone(r), int64(16384), int64(1), int64(16384), 1.5, float64(0), "on", int64(0), int64(0), true, int64(5), int64(2), int64(32769)))
 	}
 	return out
 }
@@ -292,7 +321,7 @@ func TestReadingCountersIsMarmotsOwn(t *testing.T) {
 		f := scannedSource(t, id)
 		got, err := f.svc.(Scans).TableScans(context.Background(), "warehouse") //nolint:forcetypeassert // the test is of this
 		require.NoError(t, err)
-		assert.Equal(t, map[string]Scanned{"asset-1": {Count: 7, Mark: "[16384 1 16384 1.5 0]", Unseen: true}}, got, "what it answers to whether it is read elsewhere is no plain no")
+		assert.Equal(t, map[string]Scanned{"asset-1": {Count: 7, Mark: "[16384 1 16384 1.5 0] [5 2 32769]", Unseen: true}}, got, "what it answers to whether it is read elsewhere is no plain no")
 		var asked []string
 		for _, q := range f.repo.queries {
 			asked = append(asked, q.Statement)
@@ -424,4 +453,48 @@ func TestOnlyAPlainNoIsANo(t *testing.T) {
 	for _, rows := range [][][]any{nil, {}, {{}}, {{nil}}, {{true}}, {{"t"}}, {{""}}, {{false, false}}, {{false}, {false}}} {
 		assert.False(t, saysNo(rows), "%v", rows)
 	}
+}
+
+// Reads that a source does not count, or counts only long after, show in no counter, so they have to be known beforehand.
+func TestWhereReadsMayNotBeCounted(t *testing.T) {
+	b := newScansBench(t)
+	other, err := pgx.ConnectConfig(t.Context(), b.conn.Config().Copy())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = other.Close(context.Background()) })
+	role := fmt.Sprintf("uncounted_%d", time.Now().UnixNano())
+	b.exec("CREATE ROLE " + role)
+	b.exec("GRANT USAGE ON SCHEMA public TO " + role)
+	t.Cleanup(func() {
+		_, err := b.conn.Exec(context.Background(), "RESET ROLE; DROP OWNED BY "+role+"; DROP ROLE "+role)
+		assert.NoError(t, err)
+	})
+	says := func(statement string) any {
+		rows, err := b.read(statement)
+		require.NoError(t, err)
+		return rows[0][0]
+	}
+	// Of a session older than a second, by itself and as before PostgreSQL 15
+	soon := strings.ReplaceAll(readsElsewhere, "'1 day'", "'1 second'")
+	before15 := strings.Replace(soon, "150000", "9990000", 1)
+	require.Equal(t, false, says(readsElsewhere))
+
+	_, err = other.Exec(t.Context(), "SELECT 1")
+	require.NoError(t, err)
+	assert.Equal(t, false, says(before15), "it did something just now")
+	time.Sleep(1200 * time.Millisecond)
+	assert.Equal(t, true, says(before15), "it is idle and may keep its counts back")
+	assert.Equal(t, false, says(soon), "it no longer does from PostgreSQL 15 on")
+	b.exec("SET ROLE " + role)
+	assert.Equal(t, true, says(before15), "a plain login does not see since when it is idle")
+	b.exec("RESET ROLE")
+	_, err = other.Exec(t.Context(), "BEGIN")
+	require.NoError(t, err)
+	time.Sleep(1200 * time.Millisecond)
+	assert.Equal(t, true, says(soon), "it is in a transaction")
+	assert.Equal(t, false, says(readsElsewhere), "that has not been open for a day")
+
+	b.exec("ALTER ROLE " + role + " SET track_counts = off")
+	assert.Equal(t, true, says(readsElsewhere), "nobody counts what that role reads")
+	b.exec("ALTER ROLE " + role + " RESET track_counts")
+	assert.Equal(t, false, says(readsElsewhere))
 }

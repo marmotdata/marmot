@@ -25,7 +25,9 @@ const (
 	coalesce(pg_catalog.date_part('epoch'::pg_catalog.text, pg_catalog.pg_stat_get_db_stat_reset_time((SELECT d.oid FROM pg_catalog.pg_database d WHERE d.datname OPERATOR(pg_catalog.=) pg_catalog.current_database()))), 0::pg_catalog.float8),
 	pg_catalog.current_setting('track_counts'::pg_catalog.text),
 	pg_catalog.sum(t.byindex)::pg_catalog.int8, pg_catalog.sum(t.tuples)::pg_catalog.int8,
-	pg_catalog.bool_and(m.oid IS NOT NULL OR k.relkind OPERATOR(pg_catalog.=) 'p'::pg_catalog."char") AND pg_catalog.count(e.rel) OPERATOR(pg_catalog.=) 0::pg_catalog.int8
+	pg_catalog.bool_and(m.oid IS NOT NULL OR k.relkind OPERATOR(pg_catalog.=) 'p'::pg_catalog."char") AND pg_catalog.count(e.rel) OPERATOR(pg_catalog.=) 0::pg_catalog.int8,
+	(SELECT d.oid::pg_catalog.int8 FROM pg_catalog.pg_database d WHERE d.datname OPERATOR(pg_catalog.=) pg_catalog.current_database()),
+	pg_catalog.sum(x.many)::pg_catalog.int8, pg_catalog.sum(x.oids)::pg_catalog.int8
 	FROM (
 	SELECT s.relid AS part, coalesce(s.idx_scan, 0::pg_catalog.int8) AS byindex, coalesce(s.seq_tup_read, 0::pg_catalog.int8) AS tuples, `
 	scansFrom = ` AS rel, coalesce(s.seq_scan, 0::pg_catalog.int8) OPERATOR(pg_catalog.+) coalesce(s.idx_scan, 0::pg_catalog.int8) AS scans
@@ -38,17 +40,18 @@ LEFT JOIN (
 	JOIN pg_catalog.pg_class f ON f.oid OPERATOR(pg_catalog.=) i.inhrelid JOIN pg_catalog.pg_class p ON p.oid OPERATOR(pg_catalog.=) i.inhparent
 	WHERE f.relkind OPERATOR(pg_catalog.=) 'f'::pg_catalog."char" OR p.relkind OPERATOR(pg_catalog.=) 'r'::pg_catalog."char" GROUP BY 1
 ) e ON e.rel OPERATOR(pg_catalog.=) t.rel
+LEFT JOIN (SELECT v.indrelid AS rel, pg_catalog.count(v.indexrelid) AS many, pg_catalog.sum(v.indexrelid::pg_catalog.int8) AS oids FROM pg_catalog.pg_index v GROUP BY 1) x ON x.rel OPERATOR(pg_catalog.=) t.part
 GROUP BY n.nspname, c.relname, c.oid LIMIT 50001`
 )
 
 // Scanned is how often a table was scanned since its source began to count.
 type Scanned struct {
 	Count int64
-	// Mark changes when the counter began anew or counts something else: after a reset of one table or of all, a crash, a table made anew, and a partition that came or went. A lower count alone does not tell, as it may have risen again.
+	// Mark changes when the counter began anew or counts something else: after a reset of one table or of all, a crash, a table made anew, a partition or an index that came or went, which takes its scans with it, and in another database. A lower count alone does not tell, as it may have risen again.
 	Mark string
 	// Index is how many of the scans were of an index, and Tuples how many rows the others read. A sample, or a read by the place of the rows, is counted there alone.
 	Index, Tuples int64
-	// Unseen means that the table may be read without its source counting that: on a standby, by an extension that keeps the rows elsewhere, or in a part that is not PostgreSQL's own.
+	// Unseen means that the table may be read without its source counting that, or counting it only much later: on a standby, by an extension that keeps the rows elsewhere, in a part that is not PostgreSQL's own, by somebody whose reads are not counted, or in a session that keeps its counts back.
 	Unseen bool
 }
 
@@ -59,13 +62,19 @@ var tableScans = map[string]string{
 	LEFT JOIN pg_catalog.pg_inherits i ON i.inhrelid OPERATOR(pg_catalog.=) s.relid AND s.schemaname OPERATOR(pg_catalog.=) '_timescaledb_internal'::pg_catalog.name` + scansBy,
 }
 
-// readsElsewhere tells whether the tables of a server may be read without its counters rising: it is a standby or sends its log to one, or to anything else, it is of a kind whose replicas do not show, or it has an extension that keeps rows in tables of its own.
+// readsElsewhere tells whether the tables of a server may be read without its counters rising: it is a standby or sends its log to one, or to anything else, it is of a kind whose replicas do not show, it has an extension that keeps rows in tables of its own, or a role or a database has counting switched off.
+//
+// So may a session that keeps its counts back for more than a day, which is as long as countedLate waits for them. In every version one does until its transaction ends, and before PostgreSQL 15 an idle one also keeps those of a statement that came right after another, until its next. Of the sessions of others a plain login only sees that they are there, which before 15 is enough.
 const readsElsewhere = `SELECT pg_catalog.pg_is_in_recovery()
 	OR EXISTS (SELECT 1 FROM pg_catalog.pg_stat_replication)
 	OR EXISTS (SELECT 1 FROM pg_catalog.pg_replication_slots)
 	OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc p WHERE p.proname OPERATOR(pg_catalog.=) 'aurora_version'::pg_catalog.name)
 	OR EXISTS (SELECT 1 FROM pg_catalog.pg_settings g WHERE pg_catalog.starts_with(g.name, 'neon.'::pg_catalog.text) OR pg_catalog.starts_with(g.name, 'alloydb.'::pg_catalog.text))
-	OR EXISTS (SELECT 1 FROM pg_catalog.pg_extension x WHERE x.extname OPERATOR(pg_catalog.=) 'timescaledb'::pg_catalog.name OR x.extname OPERATOR(pg_catalog.=) 'citus'::pg_catalog.name)`
+	OR EXISTS (SELECT 1 FROM pg_catalog.pg_extension x WHERE x.extname OPERATOR(pg_catalog.=) 'timescaledb'::pg_catalog.name OR x.extname OPERATOR(pg_catalog.=) 'citus'::pg_catalog.name)
+	OR EXISTS (SELECT 1 FROM pg_catalog.pg_db_role_setting r, pg_catalog.unnest(r.setconfig) o WHERE pg_catalog.starts_with(o, 'track_counts='::pg_catalog.text))
+	OR EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity a WHERE a.datname OPERATOR(pg_catalog.=) pg_catalog.current_database() AND a.pid OPERATOR(pg_catalog.<>) pg_catalog.pg_backend_pid() AND coalesce(
+		pg_catalog.timestamptz_lt(a.xact_start, pg_catalog.now() OPERATOR(pg_catalog.-) '1 day'::pg_catalog.interval)
+		OR pg_catalog.current_setting('server_version_num'::pg_catalog.text)::pg_catalog.int4 OPERATOR(pg_catalog.<) 150000 AND coalesce(pg_catalog.timestamptz_lt(a.state_change, pg_catalog.now() OPERATOR(pg_catalog.-) '1 day'::pg_catalog.interval), true), false))`
 
 // ScanningPlugins are the plugins whose sources count scans.
 func ScanningPlugins() []string { return slices.Sorted(maps.Keys(tableScans)) }
@@ -147,7 +156,7 @@ func scansByAsset(tables []SourceTable, rows [][]any) (map[string]Scanned, error
 	}
 	out := map[string]Scanned{}
 	for _, row := range rows {
-		if len(row) != 12 {
+		if len(row) != 15 {
 			return nil, errNoScans
 		}
 		if row[8] != "on" {
@@ -160,7 +169,7 @@ func scansByAsset(tables []SourceTable, rows [][]any) (map[string]Scanned, error
 			return nil, errNoScans
 		}
 		if n, ok := wholeNumber(row[2]); ok && n >= 0 && len(assets[[2]string{schema, name}]) == 1 {
-			is := Scanned{Count: n, Mark: fmt.Sprintf("%v", row[3:8])}
+			is := Scanned{Count: n, Mark: fmt.Sprintf("%v %v", row[3:8], row[12:])}
 			index, isIndex := wholeNumber(row[9])
 			tuples, isTuples := wholeNumber(row[10])
 			whole := row[11] == true || row[11] == "t" || row[11] == "true"
