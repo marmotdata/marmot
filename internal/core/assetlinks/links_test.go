@@ -3,6 +3,7 @@ package assetlinks
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,7 +89,9 @@ func (f fixture) asset(id, pipeline string, answers []string, scope string, poin
 	return said
 }
 
-func writerOf(pipeline string) string { return "run:" + pipeline + "/test#schedule:" + pipeline }
+func writerOf(pipeline string) string {
+	return "run:" + pipeline + "/test#schedule:" + strings.ReplaceAll(pipeline, "#", "")
+}
 
 func (f fixture) record(pipeline string, standing Standing, reached []string, assets ...Said) {
 	f.t.Helper()
@@ -200,7 +203,7 @@ func TestSomebodySaysWhereASourceRuns(t *testing.T) {
 	f.record("lab", RanHere, nil, f.asset("lab-loki", "lab", []string{lokiName}, labCluster))
 	ds, later := f.asset("ds", "grafana", nil, "", lokiName), f.asset("later", "grafana", nil, "", lokiName)
 	f.record("grafana", RanHere, nil, ds)
-	require.Equal(t, []Place{{Scope: homeCluster, Pipelines: []string{"home"}}, {Scope: labCluster, Pipelines: []string{"lab"}}}, f.of(manager, "ds").Places)
+	require.Equal(t, []Place{{Scope: homeCluster, Pipelines: []string{"home"}, Identifier: lokiName}, {Scope: labCluster, Pipelines: []string{"lab"}, Identifier: lokiName}}, f.of(manager, "ds").Places)
 
 	require.ErrorIs(t, f.SayPlace(ctx, reader, "ds", homeCluster), ErrNotAllowed)
 	require.ErrorIs(t, f.SayPlace(ctx, manager, "ds", "kubernetes:33333333"), ErrNoSuchPlace)
@@ -225,7 +228,7 @@ func TestSomebodySaysWhereASourceRuns(t *testing.T) {
 	const anew = "kubernetes:44444444-4444-4444-4444-444444444444"
 	f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, anew))
 	assert.Empty(t, ends(f.of(reader, "ds")))
-	assert.Contains(t, f.of(manager, "ds").Places, Place{Scope: anew, Pipelines: []string{"home"}})
+	assert.Contains(t, f.of(manager, "ds").Places, Place{Scope: anew, Pipelines: []string{"home"}, Identifier: lokiName})
 	require.NoError(t, f.SayPlace(ctx, manager, "ds", anew))
 	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds")))
 }
@@ -490,7 +493,89 @@ func TestWhatIsSeenAndWhatIsSaid(t *testing.T) {
 
 	f.record("lab", RanHere, nil, f.asset("lab-loki", "lab", []string{lokiName}, labCluster), f.asset("lab-grafana", "lab", reached, labCluster))
 	assert.Equal(t, []string{"lab-loki"}, ends(f.of(reader, "ds")))
-	assert.Nil(t, f.of(manager, "ds").Said)
+	of := f.of(manager, "ds")
+	assert.Nil(t, of.Said)
+	require.NotNil(t, of.Found, "whoever said otherwise is told")
+	assert.Equal(t, labCluster, of.Found.Scope)
+	assert.Equal(t, []string{"lab"}, of.Found.Pipelines)
+
+	// Whoever says so of just this knows better, until something shows another place again.
+	require.NoError(t, f.SayPlace(ctx, manager, "ds", homeCluster))
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds")))
+	of = f.of(manager, "ds")
+	assert.NotNil(t, of.Said)
+	assert.Nil(t, of.Found)
+	assert.Empty(t, of.Places)
+	f.record("lab", RanHere, nil, f.asset("lab-loki", "lab", []string{lokiName}, labCluster), f.asset("lab-grafana", "lab", nil, ""))
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds")))
+	require.NoError(t, f.SayPlace(ctx, manager, "ds", ""))
+	assert.Len(t, f.of(manager, "ds").Places, 3)
+	f.record("lab", RanHere, nil, f.asset("lab-loki", "lab", []string{lokiName}, labCluster), f.asset("lab-grafana", "lab", reached, labCluster))
+	assert.Equal(t, []string{"lab-loki"}, ends(f.of(reader, "ds")), "taken back, so what is found decides again")
+	assert.Nil(t, f.of(reader, "ds").Found)
+}
+
+// However many clusters one account sends, and whenever, the one another account sent is among the first.
+func TestManySentClustersHideNoOther(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	for i := range 60 {
+		f.sent(fmt.Sprintf("early%03d", i), fmt.Sprintf("run:a%03d/test#user:mallory", i), fmt.Sprintf("kubernetes:a%03d", i), lokiName)
+	}
+	f.sent("loki", "run:prod/test#service_account:ci", labCluster, lokiName)
+	for i := range 60 {
+		f.sent(fmt.Sprintf("late%03d", i), fmt.Sprintf("run:b%03d/test#user:mallory/z", i), fmt.Sprintf("kubernetes:b%03d", i), lokiName)
+	}
+	f.record("grafana", RanHere, nil, f.asset("ds", "grafana", nil, "", lokiName))
+	places := f.of(manager, "ds").Places
+	require.Len(t, places, maxPlaces)
+	assert.Contains(t, []string{places[0].Scope, places[1].Scope}, labCluster)
+	require.NoError(t, f.SayPlace(ctx, manager, "ds", labCluster))
+	assert.Equal(t, []string{"loki"}, ends(f.of(reader, "ds")))
+}
+
+// A pipeline is called what its sender likes, so a place that was sent says who sent it, whatever else its writer says.
+func TestASentPlaceNamesItsSender(t *testing.T) {
+	t.Parallel()
+	const ana, mallory = "33333333-3333-3333-3333-333333333333", "44444444-4444-4444-4444-444444444444"
+	f := newFixture(t, nil)
+	f.exec(`INSERT INTO users (id, username, name) VALUES ($1, 'ana', 'Ana'), ($2, 'mallory', 'Mallory')`, ana, mallory)
+	f.sent("loki", "run:prod/test#user:"+ana, labCluster, lokiName)
+	f.sent("fake", "run:prod/test#user:"+mallory+"/z", fakeCluster, lokiName)
+	f.sent("fake2", "run:prod/test#user:"+ana+"/test#user:"+mallory, "kubernetes:3", lokiName)
+	f.record("grafana", RanHere, nil, f.asset("ds", "grafana", nil, "", lokiName))
+	by := map[string][]string{}
+	for _, p := range f.of(manager, "ds").Places {
+		assert.True(t, p.Sent)
+		by[p.Scope] = p.SentBy
+	}
+	assert.Equal(t, map[string][]string{labCluster: {"Ana"}, fakeCluster: {"Mallory"}, "kubernetes:3": nil}, by)
+}
+
+// Two clusters without a name are no places to choose, since a press would link nothing. What they lack is asked for first.
+func TestClustersThatNeedANameAreNotOffered(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	f.record("home", RanHere, nil, f.asset("loki", "home", []string{lokiName}, homeCluster))
+	f.record("Lab #2", RanHere, nil, f.asset("loki", "Lab #2", []string{lokiName}, labCluster))
+	f.record("grafana", RanHere, nil, f.asset("ds", "grafana", nil, "", lokiName))
+	of := f.of(manager, "ds")
+	assert.Empty(t, of.Places)
+	require.Len(t, of.Doubts, 1)
+	d := of.Doubts[0]
+	assert.Equal(t, []any{lokiName, "loki", true}, []any{d.Identifier, d.Thing, d.SharedMRN})
+	assert.Equal(t, []Pipeline{{ID: "Lab 2", Name: "Lab #2"}, {ID: "home", Name: "home"}}, d.Unnamed)
+	require.ErrorIs(t, f.SayPlace(ctx, manager, "ds", homeCluster), ErrNoSuchPlace)
+
+	// A third with a name can be chosen, and the others are still asked about.
+	const third = "kubernetes:33333333-3333-3333-3333-333333333333"
+	f.record("named", RanHere, nil, f.asset("named/loki", "named", []string{lokiName}, third))
+	of = f.of(manager, "ds")
+	require.Len(t, of.Places, 1)
+	assert.Equal(t, third, of.Places[0].Scope)
+	assert.Len(t, of.Doubts, 1)
 }
 
 // A cluster somebody sent may call itself what another is called, as often as they like. It is told apart and comes last.
@@ -504,7 +589,7 @@ func TestAClusterThatWasSentIsOfferedLast(t *testing.T) {
 	f.record("grafana", RanHere, nil, f.asset("ds", "grafana", nil, "", lokiName))
 	places := f.of(manager, "ds").Places
 	require.Len(t, places, maxPlaces)
-	assert.Equal(t, Place{Scope: homeCluster, Pipelines: []string{"home"}}, places[0])
+	assert.Equal(t, Place{Scope: homeCluster, Pipelines: []string{"home"}, Identifier: lokiName}, places[0])
 	for _, p := range places[1:] {
 		assert.True(t, p.Sent)
 	}
@@ -597,7 +682,8 @@ func TestOneAssetFromTwoPipelinesIsTwoThings(t *testing.T) {
 		of := f.of(manager, id)
 		require.Len(t, of.Doubts, 1, id)
 		assert.True(t, of.Doubts[0].SharedMRN)
-		assert.Equal(t, []string{"a", "b"}, of.Doubts[0].Unnamed)
+		assert.Equal(t, []Pipeline{{ID: "a", Name: "a"}, {ID: "b", Name: "b"}}, of.Doubts[0].Unnamed)
+		assert.Equal(t, "loki", of.Doubts[0].Thing)
 	}
 	// Both read the same thing once they have one address in common.
 	f.record("b", RanHere, nil, f.asset("loki", "b", []string{one, two}, ""))

@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS source_places (
     -- found_standing is the standing of whoever answers there, or 0
     found_standing SMALLINT NOT NULL DEFAULT 0,
     said_scope VARCHAR(200) NOT NULL DEFAULT '',
+    -- said_over is the found scope that whoever said it saw and knew to be wrong
+    said_over VARCHAR(200) NOT NULL DEFAULT '',
     said_by TEXT NOT NULL DEFAULT '',
     said_at TIMESTAMPTZ
 );

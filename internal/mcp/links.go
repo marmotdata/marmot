@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -95,18 +96,18 @@ func (tc *ToolContext) linkSection(ctx context.Context, a *asset.Asset) string {
 		if len(d.Unnamed) > 0 {
 			var pipelines []string
 			for _, p := range d.Unnamed {
-				pipelines = append(pipelines, named(p))
+				pipelines = append(pipelines, named(p.Name))
 			}
-			fmt.Fprintf(&b, "\n- Not linked: %s is named, but the pipelines %s read different things under one MRN. What each of them reads needs a name of its own in its pipeline, such as the name of the cluster.", named(d.Identifier), strings.Join(pipelines, " and "))
+			fmt.Fprintf(&b, "\n- Not linked: the pipelines %s found different things called %s, so Marmot can't tell which one %s means. Each needs a name of its own for what it reads, such as its cluster's.", strings.Join(pipelines, " and "), named(cmp.Or(d.Thing, deref(a.Name))), named(d.Identifier))
 			continue
 		}
 		if d.SharedMRN {
-			fmt.Fprintf(&b, "\n- Not linked: %s is named, but a source has two things with the same MRN, so which one is meant can't be told.", named(d.Identifier))
+			fmt.Fprintf(&b, "\n- Not linked: one pipeline found two things called %s, so Marmot can't tell which one %s means.", named(cmp.Or(d.Thing, deref(a.Name))), named(d.Identifier))
 			continue
 		}
 		fmt.Fprintf(&b, "\n- Not linked: %s answer to %s, so which one is meant can't be told.", strings.Join(names, " and "), named(d.Identifier))
 	}
-	if len(links.Places) > 0 && links.Said == nil {
+	if len(links.Places) > 0 && links.Said == nil && links.Found == nil {
 		b.WriteString("\n- Not placed: it uses an address that only means something inside one network, and nothing shows where its source runs. Somebody who manages pipelines can say so on its page.")
 	}
 	if b.Len() == 0 {

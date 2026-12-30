@@ -5,11 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
 
-	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/sight"
 )
@@ -22,7 +23,9 @@ const (
 	// maxDoubts and maxAnswers bound what somebody who manages pipelines is told of pointers with more than one answer.
 	maxDoubts  = 5
 	maxAnswers = 5
-	maxPlaces  = 10
+	maxPlaces  = 50
+	// pressWait is how long somebody who says where a source runs waits for its links, which are made after that all the same.
+	pressWait = 5 * time.Second
 )
 
 // Asset is the other end of a link.
@@ -62,16 +65,28 @@ type Doubt struct {
 	Answers    []Answer `json:"answers"`
 	// SharedMRN is set when there is no link because the asset or one that answers stands for two things a source has under the same MRN.
 	SharedMRN bool `json:"shared_mrn,omitempty"`
+	// Thing is what the two things are called, or empty where they are called as the asset itself is.
+	Thing string `json:"thing,omitempty"`
 	// Unnamed are the pipelines that read different things under that MRN, when it was not one that found both. Each needs a name of its own for what it reads, such as its cluster's.
-	Unnamed []string `json:"unnamed,omitempty"`
+	Unnamed []Pipeline `json:"unnamed,omitempty"`
 } // @name AssetLinkDoubt
+
+// Pipeline is a pipeline that says something of an asset. ID is empty when its runs are sent here, so that its settings are elsewhere.
+type Pipeline struct {
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name"`
+} // @name AssetLinkPipeline
 
 // Place is somewhere the asset's source may run, named by the pipelines that read it.
 type Place struct {
 	Scope     string   `json:"scope"`
 	Pipelines []string `json:"pipelines"`
+	// Identifier is one the asset points at that something in this place answers to.
+	Identifier string `json:"identifier,omitempty"`
 	// Sent is set when this server read nothing there itself: what it knows of the place was sent to it.
 	Sent bool `json:"sent,omitempty"`
+	// SentBy names who sent it, since a pipeline is called what they like.
+	SentBy []string `json:"sent_by,omitempty"`
 	// SaidBy names who said that the source runs here, and SaidAt is when.
 	SaidBy string     `json:"said_by,omitempty"`
 	SaidAt *time.Time `json:"said_at,omitempty"`
@@ -85,10 +100,12 @@ type Links struct {
 	More  bool `json:"more,omitempty"`
 	// Doubts, Places and Said are only for whoever manages pipelines.
 	Doubts []Doubt `json:"doubts,omitempty"`
-	// Places are where something answers to what the asset points at, if its source runs there, those this server reads itself first. Nobody has said so yet, and nothing shows it.
+	// Places are where something answers to what the asset points at, if its source runs there, those this server reads itself first and then the one each account sent first. Nobody has said so yet, and nothing shows it, or Found is set and these are the others.
 	Places []Place `json:"places,omitempty"`
 	// Said is where somebody said the source runs, for as long as nothing shows better.
 	Said *Place `json:"said,omitempty"`
+	// Found is where the address the source was reached at shows that it runs, when that decides.
+	Found *Place `json:"found,omitempty"`
 } // @name AssetLinks
 
 // bestPointer is, in SQL, whether nobody of a better standing says what the asset of pointer p has that relation to, so that what somebody sent never stands beside it.
@@ -120,8 +137,10 @@ func (s *Service) Of(ctx context.Context, viewer auth.Principal, assetID string)
 			(SELECT true AS outgoing, p.relation, p.evidence, p.value, l.made_at, p.asset_id AS pointing, p.writer AS pointer, i.asset_id AS answering, i.writer AS answerer
 				FROM asset_identifiers p JOIN asset_links l ON l.pointer_id = p.id JOIN asset_identifiers i ON i.id = l.answer_id WHERE p.asset_id = $1 AND p.relation <> '' AND `+bestPointer+` ORDER BY p.id LIMIT $2)
 			UNION ALL
-			(SELECT false, p.relation, p.evidence, p.value, l.made_at, p.asset_id, p.writer, i.asset_id, i.writer
-				FROM asset_identifiers i JOIN asset_links l ON l.answer_id = i.id JOIN asset_identifiers p ON p.id = l.pointer_id WHERE i.asset_id = $1 AND i.relation = '' AND `+bestPointer+` ORDER BY p.id LIMIT $2)
+			(SELECT false, p.relation, p.evidence, p.value, p.made_at, p.asset_id, p.writer, i.asset_id, i.writer
+				FROM asset_identifiers i CROSS JOIN LATERAL (
+					SELECT p.*, l.made_at FROM asset_links l JOIN asset_identifiers p ON p.id = l.pointer_id WHERE l.answer_id = i.id AND `+bestPointer+` ORDER BY l.pointer_id LIMIT $2) p
+				WHERE i.asset_id = $1 AND i.relation = '' ORDER BY p.id LIMIT $2)
 		) l
 		JOIN assets a ON a.id = CASE WHEN l.outgoing THEN l.answering ELSE l.pointing END AND NOT a.is_stub
 		JOIN asset_contributions pc ON pc.asset_id = l.pointing AND pc.writer = l.pointer
@@ -164,30 +183,39 @@ func (s *Service) Of(ctx context.Context, viewer auth.Principal, assetID string)
 
 // candidate is an asset that would answer to a pointer, if the pointer's source ran in its scope.
 type candidate struct {
-	pointer              int64
+	pointer, answer int64
+	// nth is how many of its sender's answers to the pointer come before this one.
+	nth                  int64
 	value, scope, writer string
 	unplaced, settled    bool
-	shared, sent         bool
+	// elsewhere is set on an answer in another place than the one found.
+	elsewhere bool
+	sent      bool
+	// shared is set when one pipeline found two things under the MRN of the one that points, and answersTwice when it did under that of the one that answers.
+	shared, answersTwice bool
 	// clashes is set when another pipeline reads another thing under the MRN of the asset that points, or of the one that answers.
 	pointerClashes, clashes bool
 	asset                   Asset
 }
 
+// twofold reports whether the asset that points or the one that answers stands for two things.
+func (c candidate) twofold() bool { return c.shared || c.answersTwice || c.pointerClashes || c.clashes }
+
 // forManagers adds what only people who manage pipelines are told: which pointers have several answers, and where the source may run. A pointer one of whose answers they may not see is left out altogether. Where somebody said a source runs counts only while something there answers, so that a cluster made anew is asked about again.
 func (s *Service) forManagers(ctx context.Context, viewer auth.Principal, assetID string, out *Links) error {
 	rows, err := s.db.Query(ctx, `
-		SELECT p.id, p.value, i.scope, i.writer, p.unplaced AND place = '' AS unplaced, l.pointer_id IS NOT NULL, p.shared OR i.shared, `+twoThings("p")+`, `+twoThings("i")+`, i.standing <> 1, a.id, a.mrn, a.name, a.type, a.providers
+		SELECT p.id, i.id, i.nth, p.value, i.scope, i.writer, p.unplaced AND place = '' AS unplaced, i.scope NOT IN ('', place) AS elsewhere, l.pointer_id IS NOT NULL, p.shared, i.shared, `+twoThings("p")+`, `+twoThings("i")+`, i.standing <> 1, a.id, a.mrn, a.name, a.type, a.providers
 		FROM (
-			SELECT p.*, `+placeOfPointer+` AS place
+			SELECT p.*, `+placeOfPointer+` AS place, p.unplaced AND `+placeOfPointer+` <> '' AND `+findDecides+` AS found
 			FROM asset_identifiers p LEFT JOIN LATERAL (
-				SELECT s.found_scope, s.found_standing, CASE WHEN EXISTS (SELECT 1 FROM asset_identifiers i WHERE i.relation = '' AND i.scope = s.said_scope) THEN s.said_scope ELSE '' END AS said_scope
+				SELECT s.found_scope, s.found_standing, s.said_over, CASE WHEN EXISTS (SELECT 1 FROM asset_identifiers i WHERE i.relation = '' AND i.scope = s.said_scope) THEN s.said_scope ELSE '' END AS said_scope
 				FROM source_places s WHERE s.writer = p.writer) pl ON true
 			WHERE p.asset_id = $1 AND p.relation <> '' AND `+bestPointer+` ORDER BY p.id LIMIT $2) p
 		LEFT JOIN asset_links l ON l.pointer_id = p.id
 		CROSS JOIN LATERAL (
-			SELECT i.*, min(i.standing) OVER (PARTITION BY CASE WHEN p.unplaced AND place = '' THEN i.scope ELSE '' END) AS best
-			FROM asset_identifiers i WHERE i.value = p.value AND i.kind = p.kind AND i.relation = '' AND (i.scope IN ('', place) OR p.unplaced AND place = '')
-			ORDER BY i.standing, i.id LIMIT 100) i
+			SELECT i.*, min(i.standing) OVER (PARTITION BY CASE WHEN i.scope NOT IN ('', place) THEN i.scope ELSE '' END) AS best, row_number() OVER (PARTITION BY i.standing, `+sentBy+` ORDER BY i.id) AS nth
+			FROM asset_identifiers i WHERE i.value = p.value AND i.kind = p.kind AND i.relation = '' AND (i.scope IN ('', place) OR p.unplaced AND place = '' OR p.found)
+			ORDER BY i.standing, nth, i.id LIMIT 100) i
 		JOIN assets a ON a.id = i.asset_id
 		WHERE i.standing = i.best
 		ORDER BY p.id, a.name, a.id, i.writer`, assetID, MaxPerAsset)
@@ -195,7 +223,7 @@ func (s *Service) forManagers(ctx context.Context, viewer auth.Principal, assetI
 		return fmt.Errorf("reading who answers: %w", err)
 	}
 	found, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (c candidate, err error) {
-		err = r.Scan(&c.pointer, &c.value, &c.scope, &c.writer, &c.unplaced, &c.settled, &c.shared, &c.pointerClashes, &c.clashes, &c.sent, &c.asset.ID, &c.asset.MRN, &c.asset.Name, &c.asset.Type, &c.asset.Providers)
+		err = r.Scan(&c.pointer, &c.answer, &c.nth, &c.value, &c.scope, &c.writer, &c.unplaced, &c.elsewhere, &c.settled, &c.shared, &c.answersTwice, &c.pointerClashes, &c.clashes, &c.sent, &c.asset.ID, &c.asset.MRN, &c.asset.Name, &c.asset.Type, &c.asset.Providers)
 		return c, err
 	})
 	if err != nil {
@@ -209,6 +237,45 @@ func (s *Service) forManagers(ctx context.Context, viewer auth.Principal, assetI
 	if err != nil {
 		return fmt.Errorf("reading who may view linked assets: %w", err)
 	}
+	// Whoever sends very many places pushes nobody else's out of sight.
+	rank := map[string][2]int64{}
+	offer := func(c candidate) {
+		out.Places = addPlace(out.Places, c)
+		at := [2]int64{c.nth, c.answer}
+		if was, ok := rank[c.scope]; !ok || slices.Compare(at[:], was[:]) < 0 {
+			rank[c.scope] = at
+		}
+	}
+	doubt := func(of []candidate) error {
+		var answers []Answer
+		for _, c := range of {
+			if n := len(answers); n > 0 && answers[n-1].Asset.ID == c.asset.ID {
+				answers[n-1].Pipelines = addOnce(answers[n-1].Pipelines, pipelineOf(c.writer))
+				continue
+			}
+			answers = append(answers, Answer{Asset: c.asset, Pipelines: []string{pipelineOf(c.writer)}})
+		}
+		d := Doubt{Identifier: of[0].value, Answers: answers[:min(len(answers), maxAnswers)]}
+		var clashing []string
+		for _, c := range of {
+			d.SharedMRN = d.SharedMRN || c.twofold()
+			if c.pointerClashes {
+				clashing = append(clashing, assetID)
+			}
+			if c.clashes {
+				clashing = append(clashing, c.asset.ID)
+			}
+			if c.clashes || c.answersTwice {
+				d.Thing = c.asset.Name
+			}
+		}
+		if of[0].settled || len(answers) < 2 && !d.SharedMRN || len(out.Doubts) == maxDoubts {
+			return nil
+		}
+		d.Unnamed, err = s.pipelinesOf(ctx, clashing)
+		out.Doubts = append(out.Doubts, d)
+		return err
+	}
 	for start := 0; start < len(found); {
 		end := start
 		for end < len(found) && found[end].pointer == found[start].pointer {
@@ -219,39 +286,35 @@ func (s *Service) forManagers(ctx context.Context, viewer auth.Principal, assetI
 		if slices.ContainsFunc(of, func(c candidate) bool { return !seen[c.asset.ID] || c.asset.ID == assetID }) {
 			continue
 		}
-		pipelineOf := func(c candidate) string { return asset.ParseWriter(c.writer).Pipeline }
 		if of[0].unplaced {
+			// A place where what answers stands for two things links nothing, so what they lack is asked for first. What only somebody else sent is not worth asking about beside a place to choose.
+			twofold := slices.DeleteFunc(slices.Clone(of), func(c candidate) bool { return !c.twofold() })
 			for _, c := range of {
-				out.Places = addPlace(out.Places, c.scope, pipelineOf(c), c.sent)
+				if !c.twofold() {
+					offer(c)
+				}
+			}
+			if len(twofold) < len(of) {
+				twofold = slices.DeleteFunc(twofold, func(c candidate) bool { return c.sent })
+			}
+			if len(twofold) > 0 {
+				if err := doubt(twofold); err != nil {
+					return err
+				}
 			}
 			continue
 		}
-		var answers []Answer
 		for _, c := range of {
-			if n := len(answers); n > 0 && answers[n-1].Asset.ID == c.asset.ID {
-				answers[n-1].Pipelines = addOnce(answers[n-1].Pipelines, pipelineOf(c))
-				continue
-			}
-			answers = append(answers, Answer{Asset: c.asset, Pipelines: []string{pipelineOf(c)}})
-		}
-		var clashing []string
-		for _, c := range of {
-			if c.pointerClashes {
-				clashing = append(clashing, assetID)
-			}
-			if c.clashes {
-				clashing = append(clashing, c.asset.ID)
+			if c.elsewhere && !c.twofold() {
+				offer(c)
 			}
 		}
-		shared := len(clashing) > 0 || slices.ContainsFunc(of, func(c candidate) bool { return c.shared })
-		if of[0].settled || len(answers) < 2 && !shared || len(out.Doubts) == maxDoubts {
+		if of = slices.DeleteFunc(of, func(c candidate) bool { return c.elsewhere }); len(of) == 0 {
 			continue
 		}
-		unnamed, err := s.pipelinesOf(ctx, clashing)
-		if err != nil {
+		if err := doubt(of); err != nil {
 			return err
 		}
-		out.Doubts = append(out.Doubts, Doubt{Identifier: of[0].value, Answers: answers[:min(len(answers), maxAnswers)], SharedMRN: shared, Unnamed: unnamed})
 	}
 	slices.SortStableFunc(out.Places, func(a, b Place) int {
 		if a.Sent != b.Sent {
@@ -260,14 +323,21 @@ func (s *Service) forManagers(ctx context.Context, viewer auth.Principal, assetI
 			}
 			return -1
 		}
+		if a.Sent {
+			x, y := rank[a.Scope], rank[b.Scope]
+			return slices.Compare(x[:], y[:])
+		}
 		return slices.Compare(a.Pipelines, b.Pipelines)
 	})
 	out.Places = out.Places[:min(len(out.Places), maxPlaces)]
-	return s.readSaid(ctx, assetID, out)
+	if err := s.readPlace(ctx, assetID, out); err != nil {
+		return err
+	}
+	return s.nameSenders(ctx, out)
 }
 
 // pipelinesOf names the pipelines that say what some assets answer to or point at.
-func (s *Service) pipelinesOf(ctx context.Context, assets []string) ([]string, error) {
+func (s *Service) pipelinesOf(ctx context.Context, assets []string) ([]Pipeline, error) {
 	if len(assets) == 0 {
 		return nil, nil
 	}
@@ -279,35 +349,92 @@ func (s *Service) pipelinesOf(ctx context.Context, assets []string) ([]string, e
 	if err != nil {
 		return nil, fmt.Errorf("reading who shares an MRN: %w", err)
 	}
-	var names []string
+	var pipelines []Pipeline
 	for _, w := range writers {
-		names = addOnce(names, asset.ParseWriter(w).Pipeline)
+		p := Pipeline{Name: pipelineOf(w)}
+		if _, owner := splitWriter(w); strings.HasPrefix(owner, "schedule:") {
+			p.ID = strings.TrimPrefix(owner, "schedule:")
+		}
+		if !slices.Contains(pipelines, p) {
+			pipelines = append(pipelines, p)
+		}
 	}
-	return names, nil
+	return pipelines, nil
 }
 
-// readSaid adds where somebody said the asset's source runs, unless this server's own reading shows where it does or nothing there answers any more.
-func (s *Service) readSaid(ctx context.Context, assetID string, out *Links) error {
-	var said Place
+// findDecides is, in SQL, whether what was found of source place pl decides where it runs, and not what somebody said.
+const findDecides = `(pl.found_standing = 1 AND pl.found_scope <> pl.said_over OR pl.said_scope = '')`
+
+// readPlace adds where the asset's source runs, as somebody said or as the address it was reached at shows. What somebody said is left out when nothing there answers any more.
+func (s *Service) readPlace(ctx context.Context, assetID string, out *Links) error {
+	var at Place
+	var found bool
 	var writers []string
 	err := s.db.QueryRow(ctx, `
-		SELECT pl.said_scope, pl.said_at, there.writers, there.sent,
-			COALESCE((SELECT u.name FROM users u WHERE pl.said_by = 'user:' || u.id), (SELECT a.name FROM service_accounts a WHERE pl.said_by = 'service_account:' || a.id), '')
-		FROM source_places pl CROSS JOIN LATERAL (
-			SELECT array_agg(DISTINCT i.writer) AS writers, min(i.standing) <> 1 AS sent FROM asset_identifiers i WHERE i.relation = '' AND i.scope = pl.said_scope) there
-		WHERE pl.said_scope <> '' AND (pl.found_scope = '' OR pl.found_standing <> 1) AND there.writers IS NOT NULL
-			AND pl.writer IN (SELECT p.writer FROM asset_identifiers p WHERE p.asset_id = $1 AND p.unplaced AND `+bestPointer+`)
-		ORDER BY pl.said_at DESC LIMIT 1`, assetID).Scan(&said.Scope, &said.SaidAt, &writers, &said.Sent, &said.SaidBy)
+		SELECT pl.scope, pl.found, CASE WHEN NOT pl.found THEN pl.said_at END, there.writers, there.sent,
+			CASE WHEN pl.found THEN '' ELSE COALESCE((SELECT u.name FROM users u WHERE pl.said_by = 'user:' || u.id), (SELECT a.name FROM service_accounts a WHERE pl.said_by = 'service_account:' || a.id), '') END
+		FROM (
+			SELECT pl.said_by, pl.said_at, `+findDecides+` AS found, CASE WHEN `+findDecides+` THEN pl.found_scope ELSE pl.said_scope END AS scope
+			FROM source_places pl WHERE pl.writer IN (SELECT p.writer FROM asset_identifiers p WHERE p.asset_id = $1 AND p.unplaced AND `+bestPointer+`)) pl
+		CROSS JOIN LATERAL (
+			SELECT array_agg(DISTINCT i.writer) FILTER (WHERE i.standing = i.best) AS writers, min(i.best) <> 1 AS sent
+			FROM (SELECT i.writer, i.standing, min(i.standing) OVER () AS best FROM asset_identifiers i WHERE i.relation = '' AND i.scope = pl.scope) i) there
+		WHERE pl.scope <> '' AND there.writers IS NOT NULL
+		ORDER BY pl.found, pl.said_at DESC LIMIT 1`, assetID).Scan(&at.Scope, &found, &at.SaidAt, &writers, &at.Sent, &at.SaidBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("reading where somebody said a source runs: %w", err)
+		return fmt.Errorf("reading where a source runs: %w", err)
 	}
 	for _, w := range writers {
-		said.Pipelines = addOnce(said.Pipelines, asset.ParseWriter(w).Pipeline)
+		at.add(w)
 	}
-	out.Said = &said
+	if found {
+		out.Found = &at
+	} else {
+		out.Said = &at
+	}
+	return nil
+}
+
+// nameSenders puts the names of accounts in the places that were sent, and leaves out who is gone.
+func (s *Service) nameSenders(ctx context.Context, out *Links) error {
+	var sent []*Place
+	for i := range out.Places {
+		sent = append(sent, &out.Places[i])
+	}
+	sent = append(sent, out.Said, out.Found)
+	var accounts []string
+	for _, p := range sent {
+		if p != nil {
+			accounts = append(accounts, p.SentBy...)
+		}
+	}
+	if len(accounts) == 0 {
+		return nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT 'user:' || id, name FROM users WHERE 'user:' || id = ANY($1) UNION ALL SELECT 'service_account:' || id, name FROM service_accounts WHERE 'service_account:' || id = ANY($1)`, accounts)
+	if err != nil {
+		return fmt.Errorf("reading who sent a place: %w", err)
+	}
+	names := map[string]string{}
+	var id, name string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &name}, func() error { names[id] = name; return nil }); err != nil {
+		return fmt.Errorf("reading who sent a place: %w", err)
+	}
+	for _, p := range sent {
+		if p == nil {
+			continue
+		}
+		var by []string
+		for _, account := range p.SentBy {
+			if n := names[account]; n != "" {
+				by = addOnce(by, n)
+			}
+		}
+		p.SentBy = by
+	}
 	return nil
 }
 
@@ -318,15 +445,24 @@ func addOnce(list []string, s string) []string {
 	return append(list, s)
 }
 
-func addPlace(places []Place, scope, pipeline string, sent bool) []Place {
-	for i := range places {
-		if places[i].Scope == scope {
-			places[i].Pipelines = addOnce(places[i].Pipelines, pipeline)
-			places[i].Sent = places[i].Sent && sent
-			return places
-		}
+// add names a writer that says what is at a place, and who sent that where this server didn't read it.
+func (p *Place) add(writer string) {
+	p.Pipelines = addOnce(p.Pipelines, pipelineOf(writer))
+	if by := accountOf(writer); p.Sent && by != "" {
+		p.SentBy = addOnce(p.SentBy, by)
 	}
-	return append(places, Place{Scope: scope, Pipelines: []string{pipeline}, Sent: sent})
+}
+
+func addPlace(places []Place, c candidate) []Place {
+	i := slices.IndexFunc(places, func(p Place) bool { return p.Scope == c.scope })
+	if i < 0 {
+		i, places = len(places), append(places, Place{Scope: c.scope, Identifier: c.value, Sent: c.sent})
+	}
+	if places[i].Sent = places[i].Sent && c.sent; !places[i].Sent {
+		places[i].SentBy = nil
+	}
+	places[i].add(c.writer)
+	return places
 }
 
 // ErrNoSuchPlace is returned when nothing the asset points at is in the place somebody says its source runs in.
@@ -345,7 +481,7 @@ func (s *Service) SayPlace(ctx context.Context, by auth.Principal, assetID, scop
 		return err
 	}
 	known := func(p Place) bool { return p.Scope == scope }
-	if scope != "" && !slices.ContainsFunc(now.Places, known) && (now.Said == nil || !known(*now.Said)) {
+	if scope != "" && !slices.ContainsFunc(now.Places, known) && (now.Said == nil || !known(*now.Said)) && (now.Found == nil || !known(*now.Found)) {
 		return ErrNoSuchPlace
 	}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
@@ -359,8 +495,8 @@ func (s *Service) SayPlace(ctx context.Context, by auth.Principal, assetID, scop
 		}
 		for _, w := range writers {
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO source_places (writer, said_scope, said_by, said_at) VALUES ($1, $2, $3, NOW())
-				ON CONFLICT (writer) DO UPDATE SET said_scope = EXCLUDED.said_scope, said_by = EXCLUDED.said_by, said_at = EXCLUDED.said_at`, w, scope, string(by.Type())+":"+by.ID()); err != nil {
+				INSERT INTO source_places AS p (writer, said_scope, said_by, said_at) VALUES ($1, $2, $3, NOW())
+				ON CONFLICT (writer) DO UPDATE SET said_scope = EXCLUDED.said_scope, said_over = CASE WHEN EXCLUDED.said_scope <> '' AND p.found_standing = 1 THEN p.found_scope ELSE '' END, said_by = EXCLUDED.said_by, said_at = EXCLUDED.said_at`, w, scope, string(by.Type())+":"+by.ID()); err != nil {
 				return err
 			}
 			if err := joinAgain(ctx, tx, w); err != nil {
@@ -372,8 +508,12 @@ func (s *Service) SayPlace(ctx context.Context, by auth.Principal, assetID, scop
 	if err != nil {
 		return fmt.Errorf("storing where a source runs: %w", err)
 	}
+	// Taking it back leaves no trace on the page.
+	log.Info().Str("asset", assetID).Str("by", string(by.Type())+":"+by.ID()).Str("scope", scope).Msg("Somebody said where a source runs")
 	// Whoever said it looks for the link next.
-	if err := s.Join(ctx); err != nil {
+	soon, cancel := context.WithTimeout(ctx, pressWait)
+	defer cancel()
+	if err := s.Join(soon); err != nil {
 		s.Wake()
 	}
 	return nil

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import {
 		neighbours,
 		type AssetLink,
@@ -29,6 +30,7 @@
 	} = $props();
 
 	const PER_LINE = 3;
+	const PLACES = 5;
 
 	let links = $state<AssetLinks | null>(null);
 	let saving = $state('');
@@ -93,7 +95,13 @@
 	});
 	let doubts = $derived(links?.doubts ?? []);
 	let places = $derived(links?.places ?? []);
+	let unplaced = $derived(
+		[...new Set(places.map((p) => p.identifier))].filter(Boolean).slice(0, PER_LINE).join(', ')
+	);
 	let said = $derived(links?.said);
+	let found = $derived(links?.found);
+	// The asset whose found place somebody is about to change
+	let changing = $state<AssetLinks | null>(null);
 
 	// When both ends were read lately, as they are while their pipelines run, the day says nothing.
 	const LATELY = 2 * 86_400_000;
@@ -111,15 +119,24 @@
 
 	function notLinked(d: NonNullable<AssetLinks['doubts']>[number]): string {
 		const identifier = d.identifier;
-		if (d.unnamed?.length) return m.asset_link_unnamed({ identifier, names: d.unnamed.join(', ') });
+		const thing = d.thing || asset.name;
+		if (d.unnamed?.length)
+			return m.asset_link_unnamed({
+				identifier,
+				thing,
+				count: d.unnamed.length
+			});
 		return d.shared_mrn
-			? m.asset_link_shared_mrn({ identifier })
+			? m.asset_link_shared_mrn({ identifier, thing })
 			: m.asset_link_several_answer({ identifier });
 	}
 
 	function placeName(p: LinkPlace): string {
 		const names = p.pipelines.join(', ');
-		return p.sent ? m.asset_link_place_sent({ names }) : m.asset_link_place({ names });
+		if (!p.sent) return m.asset_link_place({ names });
+		return p.sent_by?.length
+			? m.asset_link_place_sent_by({ names, who: p.sent_by.join(', ') })
+			: m.asset_link_place_sent({ names });
 	}
 
 	function whoSaid(p: LinkPlace): string {
@@ -151,7 +168,23 @@
 	</span>
 {/snippet}
 
-{#if lines.length > 0 || doubts.length > 0 || places.length > 0 || said}
+{#snippet choice(p: LinkPlace)}
+	<span class="end">
+		<mm-text variant="dense">{placeName(p)}</mm-text>
+		<mm-button
+			size="sm"
+			variant="secondary"
+			aria-label={`${placeName(p)}: ${m.asset_link_place_choose()}`}
+			loading={saving === p.scope}
+			disabled={saving !== ''}
+			onclick={() => place(p.scope)}
+		>
+			{m.asset_link_place_choose()}
+		</mm-button>
+	</span>
+{/snippet}
+
+{#if lines.length > 0 || doubts.length > 0 || places.length > 0 || said || found}
 	<mm-description-list>
 		{#each lines as { word, all } (word)}
 			<mm-description term={word}>
@@ -187,13 +220,23 @@
 					<mm-text variant="dense">
 						{notLinked(d)}
 					</mm-text>
-					{#each d.answers as answer (answer.asset.id)}
-						<div>
-							{@render end(answer.asset)}
-							<mm-text variant="caption" tone="secondary" block>
-								{m.asset_link_from_pipelines({ names: answer.pipelines.join(', ') })}
-							</mm-text>
-						</div>
+					{#each d.unnamed ?? [] as p (p.id || p.name)}
+						{#if p.id}
+							<mm-link href={`${resolve('/pipelines/[id]/edit', { id: p.id })}?name=1`}>
+								{p.name}
+							</mm-link>
+						{:else}
+							<mm-text variant="dense">{p.name}</mm-text>
+						{/if}
+					{:else}
+						{#each d.answers as answer (answer.asset.id)}
+							<div>
+								{@render end(answer.asset)}
+								<mm-text variant="caption" tone="secondary" block>
+									{m.asset_link_from_pipelines({ names: answer.pipelines.join(', ') })}
+								</mm-text>
+							</div>
+						{/each}
 					{/each}
 				</div>
 			</mm-description>
@@ -213,23 +256,39 @@
 				</span>
 				<mm-text variant="caption" tone="secondary" block>{whoSaid(said)}</mm-text>
 			</mm-description>
+		{:else if found && changing !== links}
+			<mm-description term={m.asset_link_source_runs_in()}>
+				<span class="end">
+					{placeName(found)}
+					{#if places.length > 0}
+						<mm-button size="sm" variant="ghost" onclick={() => (changing = links)}>
+							{m.asset_link_place_change()}
+						</mm-button>
+					{/if}
+				</span>
+				<mm-text variant="caption" tone="secondary" block>{m.asset_link_place_found()}</mm-text>
+			</mm-description>
 		{:else if places.length > 0}
 			<mm-description term={m.asset_link_source_runs_in()}>
 				<div class="ends">
-					<mm-text variant="dense">{m.asset_link_not_placed()}</mm-text>
-					<div class="mm-cluster" style="--mm-gap: var(--space-2)">
-						{#each places as p (p.scope)}
-							<mm-button
-								size="sm"
-								variant="secondary"
-								loading={saving === p.scope}
-								disabled={saving !== ''}
-								onclick={() => place(p.scope)}
-							>
-								{placeName(p)}
-							</mm-button>
-						{/each}
-					</div>
+					<mm-text variant="dense">{m.asset_link_not_placed({ address: unplaced })}</mm-text>
+					{#each places.slice(0, PLACES) as p (p.scope)}
+						{@render choice(p)}
+					{/each}
+					{#if places.length > PLACES}
+						<details>
+							<summary>
+								<mm-text variant="dense" tone="secondary">
+									{m.asset_link_places_more({ count: places.length - PLACES })}
+								</mm-text>
+							</summary>
+							<div class="ends">
+								{#each places.slice(PLACES) as p (p.scope)}
+									{@render choice(p)}
+								{/each}
+							</div>
+						</details>
+					{/if}
 				</div>
 			</mm-description>
 		{/if}

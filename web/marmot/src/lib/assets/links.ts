@@ -30,18 +30,26 @@ export interface AssetLinks {
 		answers: { asset: LinkedAsset; pipelines: string[] }[];
 		/** Set when a source has two things under one MRN, so that even one answer is no link. */
 		shared_mrn?: boolean;
-		/** The pipelines that read different things under that MRN, each of which needs a name of its own. */
-		unnamed?: string[];
+		/** What the two things are called, when that is not the name of the asset asked about. */
+		thing?: string;
+		/** The pipelines that read different things under that MRN, each of which needs a name of its own. One without an id sends its runs, so its settings are elsewhere. */
+		unnamed?: { id?: string; name: string }[];
 	}[];
 	places?: LinkPlace[];
 	said?: LinkPlace;
+	/** Where the address its source was reached at shows that it runs. Then the places are the others there are. */
+	found?: LinkPlace;
 }
 
 export interface LinkPlace {
 	scope: string;
 	pipelines: string[];
+	/** One the asset points at that something in this place answers to. */
+	identifier?: string;
 	/** Set when Marmot read nothing there itself: what it knows of the place was sent to it. */
 	sent?: boolean;
+	/** Who sent it, since a pipeline is called what they like. */
+	sent_by?: string[];
 	said_by?: string;
 	said_at?: string;
 }

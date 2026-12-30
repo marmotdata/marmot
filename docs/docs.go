@@ -27217,18 +27217,37 @@ const docTemplate = `{
                     "description": "SharedMRN is set when there is no link because the asset or one that answers stands for two things a source has under the same MRN.",
                     "type": "boolean"
                 },
+                "thing": {
+                    "description": "Thing is what the two things are called, or empty where they are called as the asset itself is.",
+                    "type": "string"
+                },
                 "unnamed": {
                     "description": "Unnamed are the pipelines that read different things under that MRN, when it was not one that found both. Each needs a name of its own for what it reads, such as its cluster's.",
                     "type": "array",
                     "items": {
-                        "type": "string"
+                        "$ref": "#/definitions/AssetLinkPipeline"
                     }
+                }
+            }
+        },
+        "AssetLinkPipeline": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
                 }
             }
         },
         "AssetLinkPlace": {
             "type": "object",
             "properties": {
+                "identifier": {
+                    "description": "Identifier is one the asset points at that something in this place answers to.",
+                    "type": "string"
+                },
                 "pipelines": {
                     "type": "array",
                     "items": {
@@ -27248,6 +27267,13 @@ const docTemplate = `{
                 "sent": {
                     "description": "Sent is set when this server read nothing there itself: what it knows of the place was sent to it.",
                     "type": "boolean"
+                },
+                "sent_by": {
+                    "description": "SentBy names who sent it, since a pipeline is called what they like.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -27261,6 +27287,14 @@ const docTemplate = `{
                         "$ref": "#/definitions/AssetLinkDoubt"
                     }
                 },
+                "found": {
+                    "description": "Found is where the address the source was reached at shows that it runs, when that decides.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/AssetLinkPlace"
+                        }
+                    ]
+                },
                 "links": {
                     "type": "array",
                     "items": {
@@ -27271,7 +27305,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "places": {
-                    "description": "Places are where something answers to what the asset points at, if its source runs there, those this server reads itself first. Nobody has said so yet, and nothing shows it.",
+                    "description": "Places are where something answers to what the asset points at, if its source runs there, those this server reads itself first and then the one each account sent first. Nobody has said so yet, and nothing shows it, or Found is set and these are the others.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/AssetLinkPlace"

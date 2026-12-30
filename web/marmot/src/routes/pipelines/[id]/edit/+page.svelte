@@ -415,6 +415,8 @@
 		[identities] = await Promise.all([serverIdentities(), fetchPlugins()]);
 		await fetchPipeline();
 		loading = false;
+		// An asset whose links wait for the name of a cluster links here for it
+		if (page.url.searchParams.get('name') === '1') focusField('cluster_name');
 		// A run that the source turned down links here for the steps
 		if (page.url.searchParams.get('steps') === '1') showSteps();
 		if (AWS_PLUGINS.includes(pluginId)) fetchAwsStatus();

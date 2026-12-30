@@ -92,8 +92,8 @@ func TestACardSaysNotLinkedAndNotPlacedToWhomItConcerns(t *testing.T) {
 	})
 	assert.Contains(t, text, `Not linked: "one" and "two" answer to "loki.example.com:443"`)
 	assert.Contains(t, text, "Not placed: ")
-	assert.Contains(t, cardWith(assetlinks.Links{Doubts: []assetlinks.Doubt{{Identifier: "c.a-b.svc:80", SharedMRN: true, Answers: []assetlinks.Answer{{Asset: assetlinks.Asset{Name: "a-b/c"}}}}}}), "Not linked: \"c.a-b.svc:80\" is named, but a source has two things with the same MRN")
-	assert.Contains(t, cardWith(assetlinks.Links{Doubts: []assetlinks.Doubt{{Identifier: "loki.monitoring.svc:80", SharedMRN: true, Unnamed: []string{"home", "la\nb"}, Answers: []assetlinks.Answer{{Asset: assetlinks.Asset{Name: "loki"}}}}}}), `Not linked: "loki.monitoring.svc:80" is named, but the pipelines "home" and "la b" read different things under one MRN.`)
+	assert.Contains(t, cardWith(assetlinks.Links{Doubts: []assetlinks.Doubt{{Identifier: "c.a-b.svc:80", SharedMRN: true, Answers: []assetlinks.Answer{{Asset: assetlinks.Asset{Name: "a-b/c"}}}}}}), `Not linked: one pipeline found two things called "Loki", so Marmot can't tell which one "c.a-b.svc:80" means.`)
+	assert.Contains(t, cardWith(assetlinks.Links{Doubts: []assetlinks.Doubt{{Identifier: "loki.monitoring.svc:80", SharedMRN: true, Unnamed: []assetlinks.Pipeline{{ID: "1", Name: "home"}, {Name: "la\nb"}}, Thing: "lo\nki", Answers: []assetlinks.Answer{{Asset: assetlinks.Asset{Name: "loki"}}}}}}), `Not linked: the pipelines "home" and "la b" found different things called "lo ki", so Marmot can't tell which one "loki.monitoring.svc:80" means.`)
 	assert.NotContains(t, text, "kubernetes:1")
 }
 

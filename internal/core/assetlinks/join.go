@@ -171,8 +171,8 @@ var heads = `
 		FROM (SELECT i.*, min(i.standing) OVER (PARTITION BY i.kind, i.value, i.scope) AS best FROM asset_identifiers i JOIN changed USING (kind, value) WHERE i.relation = '') a
 		WHERE standing = best GROUP BY kind, value, scope, standing)`
 
-// placeOf is, in SQL, the scope of a pointer %[1]s of a source at place %[2]s, or nothing where that isn't known. What a cluster read by this server shows goes before what somebody said, and that before what a cluster that was sent here shows.
-const placeOf = `COALESCE(NULLIF(%[1]s.scope, ''), CASE WHEN %[2]s.found_standing = 1 THEN NULLIF(%[2]s.found_scope, '') END, NULLIF(%[2]s.said_scope, ''), %[2]s.found_scope, '')`
+// placeOf is, in SQL, the scope of a pointer %[1]s of a source at place %[2]s, or nothing where that isn't known. What a cluster read by this server shows goes before what somebody said, unless they said it of just that, and both before what a cluster that was sent here shows.
+const placeOf = `COALESCE(NULLIF(%[1]s.scope, ''), CASE WHEN %[2]s.found_standing = 1 AND %[2]s.found_scope <> %[2]s.said_over THEN NULLIF(%[2]s.found_scope, '') END, NULLIF(%[2]s.said_scope, ''), %[2]s.found_scope, '')`
 
 var placeOfPointer = fmt.Sprintf(placeOf, "p", "pl")
 
@@ -264,18 +264,39 @@ type head struct {
 	Writers []string
 }
 
-// sameAccount reports whether one account sent both runs. The name of a pipeline and that of a zone may hold anything, so a writer that can be read in two ways is nobody's.
-func sameAccount(a, b string) bool {
-	account := func(writer string) string {
-		if strings.Count(writer, "#") != 1 {
-			return ""
-		}
-		_, owner, _ := strings.Cut(writer, "#")
-		owner, _, _ = strings.Cut(owner, "/")
-		return owner
+// sentBy is, in SQL, who sent the run that says i, or its schedule.
+const sentBy = `substring(i.writer FROM '#([^#/]*)(?:/[^#]*)?$')`
+
+// splitWriter splits a writer of runs into what it reads and who owns it. The name of a pipeline may hold a #, and a zone may not.
+func splitWriter(writer string) (reads, owner string) {
+	at := strings.LastIndex(writer, "#")
+	if at < 0 || !strings.Contains(writer[at:], ":") {
+		return writer, ""
 	}
-	return account(a) != "" && account(a) == account(b)
+	return writer[:at], writer[at+1:]
 }
+
+func pipelineOf(writer string) string {
+	reads, _ := splitWriter(writer)
+	reads = strings.TrimPrefix(reads, "run:")
+	return reads[:max(0, strings.LastIndex(reads, "/"))]
+}
+
+// accountOf is who sent a run, such as user:1, or empty for a schedule's. Where a name in it could make the writer read as another's it is nobody's.
+func accountOf(writer string) string {
+	if strings.Count(writer, "#") != 1 {
+		return ""
+	}
+	_, owner := splitWriter(writer)
+	owner, _, _ = strings.Cut(owner, "/")
+	if strings.HasPrefix(owner, "schedule:") {
+		return ""
+	}
+	return owner
+}
+
+// sameAccount reports whether one account sent both runs.
+func sameAccount(a, b string) bool { return accountOf(a) != "" && accountOf(a) == accountOf(b) }
 
 // placeFrom says in which scope a source runs that was reached at these addresses, and of which standing that is: the only one, of the best standing, where one thing answers to every IP address and to every name that means another thing elsewhere. It takes one of each: the same name is in every cluster, and the same private address on every other network.
 func placeFrom(reached []string, found []head) (string, Standing) {
