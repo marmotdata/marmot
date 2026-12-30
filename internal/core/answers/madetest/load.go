@@ -251,7 +251,7 @@ func (s *Services) check(ctx context.Context, c *Catalogue) error {
 		made[fmt.Sprintf("thing %s\x01%s\x01%s\x01%v\x01%v\x01%s", t.MRN, name, t.Type, t.New || t.Unseen || slices.Contains(c.Fresh, t.Provider), t.Placeholder, t.Address+t.from())] = true
 	}
 	for _, l := range c.Links {
-		made[fmt.Sprintf("link %s\x01%s\x01%s\x01%v", l.From.MRN, l.To.MRN, l.Relation, l.New || l.means == unsaid || l.From.Unseen || slices.Contains(c.Fresh, l.To.Provider) || slices.Contains(c.Fresh, l.From.Provider))] = true
+		made[fmt.Sprintf("link %s\x01%s\x01%s\x01%v", l.From.MRN, l.To.MRN, lineage.Relation(l.Relation), l.New || l.means == unsaid || l.From.Unseen || slices.Contains(c.Fresh, l.To.Provider) || slices.Contains(c.Fresh, l.From.Provider))] = true
 	}
 	var one string
 	if _, err := pgx.ForEachRow(rows, []any{&one}, func() error { note(one); return nil }); err != nil {

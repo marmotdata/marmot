@@ -195,7 +195,7 @@ func TestTheLineOfWhomToAskLeavesOutOnlyTheAddressesOfClosedAccounts(t *testing.
 			assert.Equal(t, line, strings.NewReplacer("It has no owner to ask in Marmot.", "Owners: none to ask in Marmot.", "It has no owner to ask. Say so rather than guessing; the owners of what feeds it may know more.", "Owners: none to ask about this asset; say so if an answer depends on it.").Replace(toAsk(t, ask("find_ownership", map[string]any{"asset_id": c.name}))), c.name)
 		}
 		found := ask("search", map[string]any{"query": c.name, "kinds": []string{"asset"}})
-		assert.Equal(t, c.line == "", strings.Contains(found, "no owner to ask"), "search and the card of %s differ: %s", c.name, found)
+		assert.Equal(t, c.line == "", strings.Contains(found, "- "+c.name+" (asset, Table) [no owner to ask]"), "search and the card of %s differ: %s", c.name, found)
 
 		// What the source says is shown as it says it
 		var inMetadata []string
