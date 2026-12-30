@@ -85,7 +85,7 @@ func TestDiscover(t *testing.T) {
 	tasksMRN := "mrn://asset/table/airtable/" + lower(baseOps) + "." + lower(tblTasks)
 	proj := assetByMRN(t, r, projMRN)
 	assert.Equal(t, "Projects", *proj.Name)
-	assert.Equal(t, "Every client project. One row per engagement.", *proj.Description)
+	assert.Nil(t, proj.Description, "Airtable does not say who may read it")
 	assert.Equal(t, map[string]any{
 		"table_id": tblProj, "base_id": baseOps, "base": "Operations", "primary_field": "Name", "text_closed_reason": closedReason,
 		"url": "https://airtable.com/" + baseOps + "/" + tblProj,

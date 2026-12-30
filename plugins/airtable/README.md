@@ -12,7 +12,7 @@ A base ID is the part of the base's URL that starts with `app`.
 
 ## Who may see the texts
 
-Airtable's metadata API does not say who may see a base. The plugin catalogues every base the token can see, with the long descriptions of its tables, so search and assistants do not read those texts, and the asset's `text_closed_reason` says what opens them. People still see them in Marmot. Use an account that sees only what everyone may, then turn on `include_limited`.
+Airtable's metadata API does not say who may see a base. The plugin catalogues every base the token can see, with the long descriptions of its tables, so search and assistants do not read those texts, and the asset's `text_closed_reason` says what opens them. People still see them in Marmot. An asset with a closed text gets no description made from it. Use an account that sees only what everyone may, then turn on `include_limited`.
 
 ## Limits
 

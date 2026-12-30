@@ -235,7 +235,11 @@ func (b *builder) table(baseID, baseName, baseMRN string, t *table, byID map[str
 	if slices.ContainsFunc(t.Fields, func(f field) bool { return f.Type == typeExternalSync }) {
 		md["synced"] = true
 	}
-	if !b.add(tableType, oneLine(t.Name), mrn, describe(t.Description), link, md) {
+	description := ""
+	if b.config.IncludeLimited {
+		description = describe(t.Description)
+	}
+	if !b.add(tableType, oneLine(t.Name), mrn, description, link, md) {
 		return nil
 	}
 	cols := columns(t, byID)
@@ -447,10 +451,10 @@ func (b *builder) edge(source, target, edgeType string, col *pluginsdk.ColumnEdg
 	}
 }
 
-// document keeps a description whole as documentation when the one-line description cannot hold it.
+// document keeps a description whole as documentation when the one-line description cannot hold it, or would show a closed text.
 func (b *builder) document(mrn, text string) {
 	text = strings.TrimSpace(stripControl(text))
-	if text == "" || text == describe(text) {
+	if text == "" || b.config.IncludeLimited && text == describe(text) {
 		return
 	}
 	b.result.Documentation = append(b.result.Documentation, pluginsdk.Documentation{
