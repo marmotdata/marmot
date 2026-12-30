@@ -99,6 +99,6 @@ func (s *service) recordIdentifiers(ctx context.Context, run *plugin.Run, writer
 		response.Warnings = append(response.Warnings, fmt.Sprintf("Some assets of this run stand for two things with the same MRN, so they are linked to nothing: %d in all.", len(shared)))
 	}
 	if dropped > 0 {
-		response.Warnings = append(response.Warnings, fmt.Sprintf("Some assets answer to or point at more than %d things. The rest was left out: %d in all.", assetlinks.MaxPerAsset, dropped))
+		response.Warnings = append(response.Warnings, fmt.Sprintf("Some assets answer to or point at more than %d things, or are sent by more than %d pipelines of one account. The rest was left out: %d in all.", assetlinks.MaxPerAsset, assetlinks.MaxPipelines, dropped))
 	}
 }

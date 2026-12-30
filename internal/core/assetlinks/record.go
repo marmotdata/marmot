@@ -3,11 +3,13 @@ package assetlinks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
@@ -26,10 +28,14 @@ const (
 const (
 	// MaxPerAsset is how many identifiers a run may give an asset to answer to, and how many to point at.
 	MaxPerAsset = 200
+	// MaxPipelines is how many pipelines of one account may say what an asset answers to and points at. Each is compared with all others, so that very many of them would hold up the links of everybody else.
+	MaxPipelines = 20
 	// maxReached is how many addresses of its source a run may name.
 	maxReached = 20
 	// assetsAtOnce is how many assets are written in one transaction.
 	assetsAtOnce = 500
+	// storeTries is how often one transaction is tried that waited for another which waited for it, where Postgres ends one of the two.
+	storeTries = 5
 	// pluginScope begins the scope of the objects a community plugin names, which nobody else may answer in.
 	pluginScope = "plugin:"
 )
@@ -117,7 +123,7 @@ func (r Run) rows(said Said) (rows []row, dropped int) {
 	return rows, dropped
 }
 
-// Record keeps what a run says of its assets in place of what the same writer said before, and returns how many identifiers were left out because an asset had too many. It says nothing of links, which would tell whoever sends a run what others' assets answer to.
+// Record keeps what a run says of its assets in place of what the same writer said before, and returns how many identifiers were left out because an asset had too many or was sent by too many pipelines. It says nothing of links, which would tell whoever sends a run what others' assets answer to.
 func (s *Service) Record(ctx context.Context, run Run) (int, error) {
 	dropped, wanted := 0, map[string][]row{}
 	ids := make([]string, 0, len(run.Assets))
@@ -148,35 +154,57 @@ func (s *Service) Record(ctx context.Context, run Run) (int, error) {
 	}
 	slices.Sort(ids)
 	for chunk := range slices.Chunk(ids, assetsAtOnce) {
-		if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return replace(ctx, tx, run.Writer, chunk, wanted) }); err != nil {
+		var over int
+		var err error
+		for range storeTries {
+			err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) (err error) {
+				over, err = replace(ctx, tx, run.Writer, chunk, wanted)
+				return err
+			})
+			var ended *pgconn.PgError
+			if !errors.As(err, &ended) || ended.Code != deadlock {
+				break
+			}
+		}
+		if err != nil {
 			return dropped, fmt.Errorf("storing identifiers: %w", err)
 		}
+		dropped += over
 	}
 	return dropped, nil
 }
 
-// replace changes only the rows that differ, so that a link whose ends stay the same keeps its day.
-func replace(ctx context.Context, tx pgx.Tx, writer string, assets []string, wanted map[string][]row) error {
+// replace changes only the rows that differ, so that a link whose ends stay the same keeps its day. It returns how many it left out, as an asset is sent by too many pipelines of the same account.
+func replace(ctx context.Context, tx pgx.Tx, writer string, assets []string, wanted map[string][]row) (dropped int, err error) {
 	rows, err := tx.Query(ctx, `SELECT id, asset_id, relation, evidence, kind, value, scope, unplaced, standing, shared FROM asset_identifiers WHERE writer = $1 AND asset_id = ANY($2)`, writer, assets)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	type stored struct {
 		id int64
 		row
 	}
-	was := map[row]stored{}
+	was, known := map[row]stored{}, map[string]bool{}
 	var n stored
 	if _, err := pgx.ForEachRow(rows, []any{&n.id, &n.asset, &n.relation, &n.evidence, &n.kind, &n.value, &n.scope, &n.unplaced, &n.standing, &n.shared}, func() error {
-		was[n.key()] = n
+		was[n.key()], known[n.asset] = n, true
 		return nil
 	}); err != nil {
-		return err
+		return 0, err
+	}
+	fresh := slices.DeleteFunc(slices.Clone(assets), func(id string) bool { return known[id] || len(wanted[id]) == 0 })
+	crowded, err := crowdedOf(ctx, tx, writer, fresh)
+	if err != nil {
+		return 0, err
 	}
 	var add [][]any
 	// other says something else under the same key
 	var gone, other []int64
 	for _, id := range assets {
+		if crowded[id] {
+			dropped += len(wanted[id])
+			continue
+		}
 		for _, r := range wanted[id] {
 			old, there := was[r.key()]
 			delete(was, r.key())
@@ -193,7 +221,7 @@ func replace(ctx context.Context, tx pgx.Tx, writer string, assets []string, wan
 		gone = append(gone, old.id)
 	}
 	if len(add)+len(gone) == 0 {
-		return nil
+		return dropped, nil
 	}
 	// Pipelines that read one source and share an asset take turns at it, since each has to see what the other says to know whether the two still mean one thing. A chunk holds few locks, as Postgres has room for some thousands.
 	if _, err := tx.Exec(ctx, `
@@ -201,16 +229,38 @@ func replace(ctx context.Context, tx pgx.Tx, writer string, assets []string, wan
 			SELECT DISTINCT hashtextextended('links ' || marmot_writer_source($1) || ' ' || (hashtext(o.asset_id) & 63), 0) AS turn
 			FROM (SELECT DISTINCT asset_id, writer FROM asset_identifiers WHERE asset_id = ANY($2) AND writer <> $1) o
 			WHERE marmot_writer_source(o.writer) = marmot_writer_source($1) ORDER BY turn) t`, writer, assets); err != nil {
-		return err
+		return 0, err
 	}
 	if err := forget(ctx, tx, other); err != nil {
-		return err
+		return 0, err
 	}
 	if err := store(ctx, tx, writer, add); err != nil {
-		return err
+		return 0, err
 	}
 	// Last, so that the asset is never without what this pipeline says of it, which would have what others say looked at again.
-	return forget(ctx, tx, gone)
+	return dropped, forget(ctx, tx, gone)
+}
+
+// crowdedOf returns those of the assets of which as many other pipelines of whoever sends as writer say something as may.
+func crowdedOf(ctx context.Context, tx pgx.Tx, writer string, assets []string) (map[string]bool, error) {
+	if len(assets) == 0 {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT asset_id FROM (SELECT DISTINCT asset_id, writer FROM asset_identifiers WHERE asset_id = ANY($2) AND writer <> $1) i
+		WHERE `+sentBy+` = (SELECT `+sentBy+` FROM (SELECT $1::text AS writer) i) GROUP BY asset_id HAVING count(*) >= $3`, writer, assets, MaxPipelines)
+	if err != nil {
+		return nil, fmt.Errorf("counting pipelines: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("counting pipelines: %w", err)
+	}
+	crowded := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		crowded[id] = true
+	}
+	return crowded, nil
 }
 
 func forget(ctx context.Context, tx pgx.Tx, ids []int64) error {

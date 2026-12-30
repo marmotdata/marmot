@@ -43,7 +43,7 @@ func TestAStreamOfPointersHoldsNothingBack(t *testing.T) {
 	_, err := f.Record(ctx, Run{Writer: writerOf("lab"), Standing: RanHere, Here: true, Assets: []Said{f.asset("lab-loki", "lab", []string{hub}, "")}})
 	require.NoError(t, err)
 	for i := range 12 {
-		_, err := f.joinSome(ctx, changesAtOnce)
+		_, _, err := f.joinSome(ctx, changesAtOnce)
 		require.NoError(t, err)
 		of := f.of(reader, last)
 		t.Logf("step %d: %d links left, the last chart is told to be served by %v, the hub serves %d (more %v)", i+1, f.number(`SELECT count(*) FROM asset_links`), ends(of), f.of(reader, "loki").Total, f.of(reader, "loki").More)
@@ -112,7 +112,7 @@ func TestATakeBackReachesTheLast(t *testing.T) {
 	require.NoError(t, joinAgain(ctx, tx, writerOf("grafana")))
 	require.NoError(t, tx.Commit(ctx))
 	for i := range 8 {
-		_, err := f.joinSome(ctx, changesAtOnce)
+		_, _, err := f.joinSome(ctx, changesAtOnce)
 		require.NoError(t, err)
 		id := fmt.Sprintf("m%d", i)
 		said := f.asset(id, id, nil, "", lokiName)

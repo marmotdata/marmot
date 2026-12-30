@@ -163,9 +163,8 @@ func (s *Service) of(ctx context.Context, viewer auth.Principal, assetID string)
 					SELECT p.*, l.made_at FROM (SELECT * FROM asset_links WHERE answer_id = i.id ORDER BY pointer_id OFFSET 0) l JOIN asset_identifiers p ON p.id = l.pointer_id WHERE `+bestPointer+` ORDER BY l.pointer_id LIMIT $2) p
 				WHERE i.asset_id = $1 AND i.relation = '' ORDER BY p.id LIMIT $2)),
 		changed AS (SELECT DISTINCT kind, value FROM stored),`+headsOfChanged+`,
-		pointers AS MATERIALIZED (
-			SELECT p.id, p.asset_id, p.kind, p.value, p.shared OR `+twoThings("p")+` AS shared, `+placeOfPointer+` AS place
-			FROM asset_identifiers p LEFT JOIN source_places pl ON pl.writer = p.writer WHERE p.id IN (SELECT id FROM stored)),
+		these AS MATERIALIZED (SELECT * FROM asset_identifiers WHERE id IN (SELECT id FROM stored)),
+		`+pointersIn("these")+`,
 		`+singleAnswer+`
 		SELECT DISTINCT ON (outgoing, relation, a.name, a.id) l.outgoing, l.relation, l.evidence, l.value, l.made_at, LEAST(pc.last_seen_at, ac.last_seen_at), a.id, a.mrn, a.name, a.type, a.providers
 		FROM stored l JOIN single ON single.id = l.id AND single.answering = l.answering
@@ -218,20 +217,23 @@ func (c candidate) twofold() bool { return c.shared || c.answersTwice || c.point
 // forManagers adds what only people who manage pipelines are told: which pointers have several answers, and where the source may run. A pointer one of whose answers they may not see is left out altogether. Where somebody said a source runs counts only while something there answers, so that a cluster made anew is asked about again.
 func (s *Service) forManagers(ctx context.Context, viewer auth.Principal, assetID string, out *Links) error {
 	rows, err := s.db.Query(ctx, `
-		SELECT p.id, i.id, i.nth, p.value, i.scope, i.writer, p.unplaced AND place = '' AS unplaced, i.scope NOT IN ('', place) AS elsewhere, l.pointer_id IS NOT NULL, p.shared, i.shared, `+twoThings("p")+`, `+twoThings("i")+`, i.standing <> 1, a.id, a.mrn, a.name, a.type, a.providers
-		FROM (
+		WITH pointing AS MATERIALIZED (
 			SELECT p.*, `+placeOfPointer+` AS place, p.unplaced AND `+placeOfPointer+` <> '' AND `+findDecides+` AS found
 			FROM asset_identifiers p LEFT JOIN LATERAL (
 				SELECT s.found_scope, s.found_standing, s.said_over, CASE WHEN EXISTS (SELECT 1 FROM asset_identifiers i WHERE i.relation = '' AND i.scope = s.said_scope) THEN s.said_scope ELSE '' END AS said_scope
 				FROM source_places s WHERE s.writer = p.writer) pl ON true
-			WHERE p.asset_id = $1 AND p.relation <> '' AND `+bestPointer+` ORDER BY p.id LIMIT $2) p
-		LEFT JOIN asset_links l ON l.pointer_id = p.id
-		CROSS JOIN LATERAL (
-			SELECT i.*, min(i.standing) OVER (PARTITION BY CASE WHEN i.scope NOT IN ('', place) THEN i.scope ELSE '' END) AS best, row_number() OVER (PARTITION BY i.standing, `+sentBy+` ORDER BY i.id) AS nth
-			FROM asset_identifiers i WHERE i.value = p.value AND i.kind = p.kind AND i.relation = '' AND (i.scope IN ('', place) OR p.unplaced AND place = '' OR p.found)
-			ORDER BY i.standing, nth, i.id LIMIT 100) i
+			WHERE p.asset_id = $1 AND p.relation <> '' AND `+bestPointer+` ORDER BY p.id LIMIT $2),
+		answering AS MATERIALIZED (
+			SELECT p.id AS pointer, i.* FROM pointing p CROSS JOIN LATERAL (
+				SELECT i.*, min(i.standing) OVER (PARTITION BY CASE WHEN i.scope NOT IN ('', p.place) THEN i.scope ELSE '' END) AS best, row_number() OVER (PARTITION BY i.standing, `+sentBy+` ORDER BY i.id) AS nth
+				FROM asset_identifiers i WHERE i.value = p.value AND i.kind = p.kind AND i.relation = '' AND (i.scope IN ('', p.place) OR p.unplaced AND p.place = '' OR p.found)
+				ORDER BY i.standing, nth, i.id LIMIT 100) i
+			WHERE i.standing = i.best),
+		`+clashing("clashing_pointers", "pointing")+`,
+		`+clashing("clashing_answers", "answering")+`
+		SELECT p.id, i.id, i.nth, p.value, i.scope, i.writer, p.unplaced AND p.place = '' AS unplaced, i.scope NOT IN ('', p.place) AS elsewhere, l.pointer_id IS NOT NULL, p.shared, i.shared, `+clashes("p", "clashing_pointers")+`, `+clashes("i", "clashing_answers")+`, i.standing <> 1, a.id, a.mrn, a.name, a.type, a.providers
+		FROM pointing p JOIN answering i ON i.pointer = p.id LEFT JOIN asset_links l ON l.pointer_id = p.id
 		JOIN assets a ON a.id = i.asset_id
-		WHERE i.standing = i.best
 		ORDER BY p.id, a.name, a.id, i.writer`, assetID, MaxPerAsset)
 	if err != nil {
 		return fmt.Errorf("reading who answers: %w", err)

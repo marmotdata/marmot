@@ -594,7 +594,7 @@ func TestVeryManyPointersAreJoinedInSteps(t *testing.T) {
 		require.NoError(t, f.db.QueryRow(ctx, sql).Scan(&n))
 		return n
 	}
-	_, err := f.joinSome(ctx, changesAtOnce)
+	_, _, err := f.joinSome(ctx, changesAtOnce)
 	require.NoError(t, err)
 	assert.Equal(t, pointersEach*changesAtOnce, count(`SELECT count(*) FROM asset_links`))
 	assert.Equal(t, 1, count(`SELECT count(*) FROM asset_identifier_changes WHERE after_pointer > 0`))

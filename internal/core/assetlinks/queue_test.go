@@ -209,7 +209,7 @@ func TestWhatIsHeldIsTakenOnceItIsLetGo(t *testing.T) {
 	_, err = first.Exec(ctx, look)
 	require.NoError(t, err)
 	require.Equal(t, 1, f.waiting())
-	taken, err := f.joinSome(ctx, changesAtOnce)
+	taken, _, err := f.joinSome(ctx, changesAtOnce)
 	require.NoError(t, err)
 	require.Zero(t, taken)
 	second, err := f.db.Begin(ctx)
@@ -217,7 +217,7 @@ func TestWhatIsHeldIsTakenOnceItIsLetGo(t *testing.T) {
 	_, err = second.Exec(ctx, look)
 	require.NoError(t, err)
 	require.NoError(t, first.Commit(ctx))
-	taken, err = f.joinSome(ctx, changesAtOnce)
+	taken, _, err = f.joinSome(ctx, changesAtOnce)
 	require.NoError(t, err)
 	assert.Equal(t, 1, taken)
 	require.NoError(t, second.Commit(ctx))
@@ -255,5 +255,139 @@ func TestManyAtOnceAfterVeryFew(t *testing.T) {
 	}
 	_, err = conn.Exec(ctx, `DELETE FROM asset_identifiers`)
 	require.NoError(t, err)
+	assert.Zero(t, f.waiting())
+}
+
+// hold has another transaction hold what names or answers to an address, as a pipeline does while it stores, until it is let go.
+func (f fixture) hold(value string) (letGo func()) {
+	f.t.Helper()
+	tx, err := f.db.Begin(context.Background())
+	require.NoError(f.t, err)
+	_, err = tx.Exec(context.Background(), `SELECT 1 FROM asset_identifiers WHERE value = $1 FOR UPDATE`, value)
+	require.NoError(f.t, err)
+	return func() { require.NoError(f.t, tx.Commit(context.Background())) }
+}
+
+// An address is being linked in steps when its answer changes, and then a pipeline holds it. Both the step that goes on and the one that begins again wait, and neither is forgotten.
+func TestNothingIsForgottenWhileItIsPutOff(t *testing.T) {
+	t.Parallel()
+	goesOn := `INSERT INTO asset_identifier_changes (kind, value, after_pointer) SELECT 'host', '` + hub + `', percentile_disc(0.5) WITHIN GROUP (ORDER BY id) FROM asset_identifiers WHERE relation <> ''`
+	begins := `INSERT INTO asset_identifier_changes (kind, value) VALUES ('host', '` + hub + `')`
+	for name, waiting := range map[string][]string{"the step first": {goesOn, begins}, "the change first": {begins, goesOn}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			f := newFixture(t, nil)
+			f.record("home", RanHere, nil, f.asset("loki", "home", []string{hub}, ""))
+			f.charts(300, "one")
+			f.exec(`DELETE FROM asset_identifier_changes`)
+			for _, sql := range waiting {
+				f.exec(sql)
+			}
+			letGo := f.hold(hub)
+			require.NoError(t, f.Join(ctx))
+			require.NotZero(t, f.waiting())
+			letGo()
+			require.Eventually(t, func() bool { return assert.NoError(t, f.Join(ctx)) && f.waiting() == 0 }, time.Minute, 200*time.Millisecond)
+			assert.Equal(t, 300, f.number(`SELECT count(*) FROM asset_links`))
+		})
+	}
+}
+
+// What a pipeline noted that isn't done yet comes before an address that can't be linked just now. Only the address waits.
+func TestOnlyWhatCouldNotBeLinkedIsPutOff(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	f.record("home", RanHere, nil, f.asset("loki", "home", []string{hub}, ""))
+	f.record("grafana", RanHere, nil, f.asset("ds", "grafana", nil, "", hub))
+	f.exec(`DELETE FROM asset_links`)
+	f.exec(`INSERT INTO asset_identifier_changes (kind, value) VALUES ('host', 'other.example.com:443'), ('host', '` + hub + `')`)
+	other, err := f.db.Begin(ctx)
+	require.NoError(t, err)
+	_, err = other.Exec(ctx, `SELECT marmot_look_again('{host}', '{other.example.com:443}')`)
+	require.NoError(t, err)
+	letGo := f.hold(hub)
+	require.NoError(t, f.Join(ctx))
+	assert.Equal(t, 1, f.number(`SELECT count(*) FROM asset_identifier_changes WHERE value = '`+hub+`' AND not_before > NOW()`))
+	assert.Equal(t, 1, f.number(`SELECT count(*) FROM asset_identifier_changes WHERE value = 'other.example.com:443' AND not_before <= NOW()`))
+	letGo()
+	require.NoError(t, other.Commit(ctx))
+}
+
+// A pipeline and the one who links wait for each other, and Postgres ends the pipeline's transaction, as it began to wait first. What it says is stored all the same.
+func TestAPipelineThatIsEndedStoresAnew(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	f.record("home", RanHere, nil, f.asset("one", "home", []string{"one.example.com:443"}, ""), f.asset("two", "home", []string{"two.example.com:443"}, ""))
+	hold := `SELECT 1 FROM asset_identifiers WHERE value = $1 FOR KEY SHARE`
+	links, err := f.db.Begin(ctx)
+	require.NoError(t, err)
+	_, err = links.Exec(ctx, `SET LOCAL lock_timeout = '`+lockTime+`'`)
+	require.NoError(t, err)
+	_, err = links.Exec(ctx, hold, "two.example.com:443")
+	require.NoError(t, err)
+	stored := make(chan error, 1)
+	go func() {
+		_, err := f.Record(ctx, Run{Writer: writerOf("home"), Standing: RanHere, Here: true, Assets: []Said{{AssetID: "one"}, {AssetID: "two"}}})
+		stored <- err
+	}()
+	time.Sleep(700 * time.Millisecond)
+	_, _ = links.Exec(ctx, hold, "one.example.com:443")
+	_ = links.Rollback(ctx)
+	require.NoError(t, <-stored)
+	assert.Zero(t, f.number(`SELECT count(*) FROM asset_identifiers`))
+}
+
+// One account sends an asset as very many pipelines, which are all compared with each other. Those it has too many of say nothing of it, and other accounts still do.
+func TestAnAccountSpeaksOfAnAssetAsSoManyPipelinesAtMost(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	f.asset("shared", "home", nil, "")
+	say := func(writer string, values ...string) int {
+		f.exec(`INSERT INTO asset_contributions (asset_id, writer, role) VALUES ('shared', $1, 'native') ON CONFLICT DO NOTHING`, writer)
+		said := Said{AssetID: "shared"}
+		for _, v := range values {
+			said.AnswersTo = append(said.AnswersTo, host(t, v))
+		}
+		dropped, err := f.Record(ctx, Run{Writer: writer, Standing: Pushed, Assets: []Said{said}})
+		require.NoError(t, err)
+		return dropped
+	}
+	writers := func() int { return f.number(`SELECT count(DISTINCT writer) FROM asset_identifiers`) }
+	for i := range MaxPipelines {
+		assert.Zero(t, say(fmt.Sprintf("run:p%d/test#user:mallory/zone%d", i, i), "a.example.com:443"))
+	}
+	assert.Equal(t, 2, say("run:more/test#user:mallory", "a.example.com:443", "b.example.com:443"))
+	assert.Equal(t, 1, say("run:more#user:ana/test#user:mallory", "a.example.com:443"), "a name is not an account")
+	assert.Equal(t, MaxPipelines, writers())
+	assert.Zero(t, say("run:p0/test#user:mallory/zone0", "a.example.com:443", "c.example.com:443"), "one that is there already says what it likes")
+	assert.Zero(t, say("run:theirs/test#user:ana", "a.example.com:443"))
+	assert.Equal(t, MaxPipelines+1, writers())
+	assert.Zero(t, say("run:p0/test#user:mallory/zone0"))
+	assert.Zero(t, say("run:more/test#user:mallory", "a.example.com:443"), "there is room again")
+}
+
+// As many pipelines of one account as may say very much of one asset, each something else. What others say is linked within seconds and doesn't wait for minutes.
+func TestManyPipelinesOfOneAssetHoldNobodyUp(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, nil)
+	f.asset("wide", "home", nil, "")
+	for i := range MaxPipelines {
+		writer := fmt.Sprintf("run:p%d/test#user:mallory", i)
+		f.exec(`INSERT INTO asset_contributions (asset_id, writer, role) VALUES ('wide', $1, 'native')`, writer)
+		said := Said{AssetID: "wide"}
+		for n := range MaxPerAsset {
+			said.AnswersTo = append(said.AnswersTo, host(t, fmt.Sprintf("h%d-%d.example.com:443", i, n)))
+		}
+		_, err := f.Record(context.Background(), Run{Writer: writer, Standing: Pushed, Assets: []Said{said}})
+		require.NoError(t, err)
+	}
+	require.GreaterOrEqual(t, f.waiting(), MaxPipelines*MaxPerAsset)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	require.NoError(t, f.Join(ctx))
 	assert.Zero(t, f.waiting())
 }
