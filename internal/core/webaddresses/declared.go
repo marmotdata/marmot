@@ -24,11 +24,13 @@ type Pointed struct {
 	// account tells accounts apart and is never shown, as it is taken from the texts.
 	account string
 	forms   []form
+	// repeated is how many assets have to name an address for it to say nothing.
+	repeated int
 }
 
-// Beside is what is told of a Pointed besides its counts. None of it is taken from a text.
+// Beside is what is told of a Pointed besides its counts. None of it is taken from what somebody without the right to run a pipeline wrote.
 type Beside struct {
-	// Providers are what the assets are from, and empty where one of them doesn't say.
+	// Providers are what the assets are from, as the run of a pipeline wrote it, and empty where one of them doesn't say. Whoever may write an asset can put any words there.
 	Providers []string
 	// Hosts are those of the declared forms, without the name of an account, most addresses first.
 	Hosts []string
@@ -49,7 +51,7 @@ type form struct {
 	account string
 }
 
-// Declared counts the assets that point at the declared places, by plugin and account, those with at least so many assets and addresses, most assets first. The warning at Places holds here as well.
+// Declared counts the assets that point at the declared places, by plugin and account, those with at least so many assets and addresses, most assets first. An address that so many assets name says nothing, as it stands under every page of a wiki or in a template, and is left out with the assets that name no other. The warning at Places holds here as well.
 func (r *Reader) Declared(ctx context.Context, declared map[string][]recognise.Address, things, addresses int) ([]Pointed, error) {
 	var found []Pointed
 	err := pgx.BeginTxFunc(ctx, r.db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
@@ -68,16 +70,16 @@ func (r *Reader) Declared(ctx context.Context, declared map[string][]recognise.A
 			return err
 		}
 		rows, err := tx.Query(ctx, `
-			SELECT plugin, account, things, addresses FROM (
-				SELECT plugin, account, count(DISTINCT asset_id) AS things, count(DISTINCT address) AS addresses FROM (`+hits+`) h GROUP BY plugin, account HAVING count(*) >= $8
-			) p WHERE things >= $8 AND addresses >= $9 ORDER BY things DESC, addresses DESC, plugin, account`, append(columnsOf(forms), things, addresses)...)
+			SELECT plugin, account, count(DISTINCT asset COLLATE "C") AS things, count(*) FILTER (WHERE nth = 1) AS addresses
+			FROM (`+telling+`) t, unnest(assets) WITH ORDINALITY u(asset, nth) GROUP BY plugin, account
+			HAVING count(DISTINCT asset COLLATE "C") >= $8 AND count(*) FILTER (WHERE nth = 1) >= $9 ORDER BY things DESC, addresses DESC, plugin, account`, append(columnsOf(forms), things, addresses)...)
 		if err != nil {
 			return err
 		}
 		var plugin, of, at int
 		var account string
 		_, err = pgx.ForEachRow(rows, []any{&plugin, &account, &of, &at}, func() error {
-			p := Pointed{Plugin: plugins[plugin], Things: of, Addresses: at, account: account}
+			p := Pointed{Plugin: plugins[plugin], Things: of, Addresses: at, account: account, repeated: things}
 			for _, f := range forms {
 				if f.plugin == plugin {
 					p.forms = append(p.forms, f)
@@ -101,13 +103,13 @@ func (r *Reader) Beside(ctx context.Context, p Pointed) (Beside, error) {
 		if err := readByPlace(ctx, tx); err != nil {
 			return err
 		}
-		args := append(columnsOf(p.forms), p.account)
+		args := append(columnsOf(p.forms), p.repeated, p.account)
 		var all bool
 		var lately *time.Time
 		if err := tx.QueryRow(ctx, `
-			SELECT COALESCE(array_agg(DISTINCT provider ORDER BY provider) FILTER (WHERE provider <> ''), '{}'), COALESCE(bool_and(provider <> ''), FALSE), max(lately) FROM (
-				SELECT COALESCE(a.providers[1], '') AS provider, max(GREATEST(a.updated_at, a.last_sync_at)) AS lately
-				FROM (SELECT DISTINCT asset_id FROM (`+hits+`) h WHERE account = $8) x JOIN assets a ON a.id = x.asset_id GROUP BY 1) y`, args...).Scan(&b.Providers, &all, &lately); err != nil {
+			SELECT array_agg(provider ORDER BY provider), COALESCE(bool_and(EXISTS (SELECT 1 FROM asset_contributions c WHERE c.asset_id = one AND c.writer LIKE 'run:%' AND c.fields->'providers' ? provider)), FALSE), max(lately) FROM (
+				SELECT COALESCE(a.providers[1], '') AS provider, min(a.id) AS one, max(GREATEST(a.updated_at, a.last_sync_at)) AS lately
+				FROM (SELECT DISTINCT unnest(assets) AS id FROM (`+telling+`) t WHERE account = $9) x JOIN assets a USING (id) GROUP BY 1) y`, args...).Scan(&b.Providers, &all, &lately); err != nil {
 			return err
 		}
 		if !all {
@@ -120,7 +122,7 @@ func (r *Reader) Beside(ctx context.Context, p Pointed) (Beside, error) {
 		if !slices.ContainsFunc(p.forms, func(f form) bool { return f.shown != p.forms[0].shown }) {
 			return nil
 		}
-		rows, err := tx.Query(ctx, `SELECT shown FROM (`+hits+`) h WHERE account = $8 GROUP BY shown ORDER BY count(DISTINCT address) DESC, shown`, args...)
+		rows, err := tx.Query(ctx, `SELECT shown FROM (`+telling+`) t WHERE account = $9 GROUP BY shown ORDER BY count(*) DESC, shown`, args...)
 		if err != nil {
 			return err
 		}
@@ -144,6 +146,9 @@ const hits = `
 	SELECT f.plugin, f.shown, p.asset_id, p.address, CASE f.by WHEN 1 THEN p.first::text WHEN 2 THEN p.second::text ELSE f.account END AS account
 	FROM unnest($1::int[], $2::text[], $3::text[], $4::bigint[], $5::bigint[], $6::int[], $7::text[]) f(plugin, host, shown, first, second, by, account)
 	JOIN asset_web_addresses p ON p.host = f.host COLLATE "C" AND p.first <> 0 AND p.second <> 0 AND (f.first = 0 OR p.first = f.first) AND (f.second = 0 OR p.second = f.second)`
+
+// telling are the addresses at a declared form that fewer than $8 assets name, each with those.
+const telling = `SELECT plugin, account, min(shown) AS shown, array_agg(asset_id) AS assets FROM (` + hits + `) h GROUP BY plugin, account, address HAVING count(*) < $8`
 
 func columnsOf(forms []form) []any {
 	var plugins, by []int

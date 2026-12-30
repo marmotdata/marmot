@@ -213,12 +213,12 @@ func (s *Service) open(ctx context.Context) (map[string][]recognise.Address, err
 	return open, nil
 }
 
-// WouldHelp returns the source to ask for now, or nil. It reads what was counted last, and what was connected or refused since is gone at once. It checks no rights: it tells of the whole catalog, so the caller makes sure that the person may connect a source and that no asset is closed to them.
+// WouldHelp returns the source to ask for now, or nil. It reads what was counted last, unless that was long ago and may no longer hold, and what was connected or refused since is gone at once. It checks no rights: it tells of the whole catalog, so the caller makes sure that the person may connect a source and that no asset is closed to them.
 func (s *Service) WouldHelp(ctx context.Context) (*WouldHelp, error) {
 	var stored []byte
 	err := s.db.QueryRow(ctx, `
 		SELECT s.value->'would_help' FROM instance_settings s, LATERAL (SELECT s.value->'would_help'->>'plugin_id' AS id) p
-		WHERE s.key = $1 AND p.id IS NOT NULL
+		WHERE s.key = $1 AND p.id IS NOT NULL AND (s.value->>'counted_at')::timestamptz > now() - interval '1 day'
 			AND NOT EXISTS (SELECT 1 FROM ingestion_schedules WHERE plugin_id = p.id)
 			AND NOT EXISTS (SELECT 1 FROM source_clues WHERE kind = 'ignored' AND (thing = 'plugin:' || p.id OR facts->>'plugin' = p.id))`, wouldHelpKey).Scan(&stored)
 	if errors.Is(err, pgx.ErrNoRows) {

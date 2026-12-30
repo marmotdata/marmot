@@ -66,7 +66,7 @@ Counts are dropped after 60 days unless a run renews them.
 
 ## A source that would help
 
-When at least 25 assets link to a place that a plugin reads, such as Google Drive, and nobody has connected it, Marmot says so at the top of **What Marmot learned** on Home. People who may manage pipelines and view every asset see it. **Don't suggest** stops it for everyone.
+When at least 25 assets link to a place that a plugin reads, such as Google Drive, and nobody has connected it, Marmot says so at the top of **What Marmot learned** on Home. A link that 25 or more assets repeat, such as one in a page footer, doesn't count. People who may manage pipelines and view every asset see it. **Don't suggest** stops it for everyone.
 
 ## With and without a model
 

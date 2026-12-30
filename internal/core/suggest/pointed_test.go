@@ -53,14 +53,22 @@ func (c *company) exec(sql string, args ...any) {
 	require.NoError(c.t, err)
 }
 
-// things lists n assets of a provider, each with a text in which %[1]d is its number.
+// things lists n assets that the run of a pipeline wrote as a provider's, each with a text in which %[1]d is its number.
 func (c *company) things(provider, kind string, n int, text func(i int) string) {
+	c.t.Helper()
+	c.pushed(provider, kind, n, text)
+	c.exec(`UPDATE asset_contributions SET writer = 'run:made/made' WHERE asset_id LIKE $1 || '-%'`, kind)
+}
+
+// pushed is the same of assets that somebody pushed over the API.
+func (c *company) pushed(provider, kind string, n int, text func(i int) string) {
 	c.t.Helper()
 	ids, texts := make([]string, n), make([]string, n)
 	for i := range n {
 		ids[i], texts[i] = fmt.Sprintf("%s-%d", kind, i), text(i)
 	}
 	c.exec(`INSERT INTO assets (id, name, mrn, type, providers, created_by, description, last_sync_at) SELECT id, id, 'mrn://asset/page/made/' || id, 'Page', $1, 'test', said, now() FROM unnest($2::text[], $3::text[]) x(id, said)`, []string{provider}, ids, texts)
+	c.exec(`INSERT INTO asset_contributions (asset_id, writer, role, fields) SELECT id, 'api:user:x', 'native', jsonb_build_object('providers', to_jsonb(providers)) FROM assets WHERE id LIKE $1 || '-%'`, kind)
 }
 
 // count counts as the worker does, an hour later each time.
@@ -128,16 +136,47 @@ func TestWhatThingsPointAtIsAskedForOnce(t *testing.T) {
 	c.traps()
 	require.Nil(t, c.count(), "no trap opens a request")
 
-	// The truth: 340 tickets link to 212 documents
+	// The truth: 340 tickets link to 212 documents, and the terms under each of 5,000 pages say nothing
 	c.things("Jira", "ops", 340, link("[the plan](https://docs.google.com/document/d/doc%[2]d/edit?usp=sharing)", 212))
 	got := c.count()
 	require.NotNil(t, got)
-	assert.Equal(t, &WouldHelp{ID: idOf("plugin:googledrive"), PluginID: "googledrive", Name: "Google Drive", Things: 5340, From: []string{"Confluence", "Jira"}, Hosts: []string{"docs.google.com"}, Readable: 213}, got)
+	assert.Equal(t, &WouldHelp{ID: idOf("plugin:googledrive"), PluginID: "googledrive", Name: "Google Drive", Things: 340, From: []string{"Jira"}, Hosts: []string{"docs.google.com"}, Readable: 212}, got)
 
 	c.exec(`DELETE FROM assets WHERE id LIKE 'footer-%'`)
 	got = c.count()
 	require.NotNil(t, got)
 	assert.Equal(t, []any{340, 212, []string{"Jira"}}, []any{got.Things, got.Readable, got.From})
+}
+
+// What stands under every page of a wiki, or in the template of every ticket, is one link however often it comes.
+func TestAnAddressThatManyThingsRepeatIsNoEvidence(t *testing.T) {
+	t.Parallel()
+	c := newCompany(t)
+	c.things("Confluence", "footer", 60, func(int) string {
+		return "Terms: https://docs.google.com/document/d/terms/edit, privacy: https://docs.google.com/document/d/privacy/edit"
+	})
+	c.things("Confluence", "page", 4, link("https://docs.google.com/document/d/page%[1]d"))
+	assert.Nil(t, c.count(), "two footers and four other addresses")
+
+	// 21 more are 25 things at 25 addresses. One of them stands under a footer as well, and still counts for its own link
+	c.things("Confluence", "more", 21, link("https://docs.google.com/document/d/more%[1]d"))
+	c.exec(`UPDATE assets SET description = description || ' Terms: https://docs.google.com/document/d/terms/edit' WHERE id = 'more-1'`)
+	got := c.count()
+	require.NotNil(t, got)
+	assert.Equal(t, []any{25, 25}, []any{got.Things, got.Readable})
+}
+
+func TestAnAddressCountsUntilAsManyThingsNameItAsARequestTakes(t *testing.T) {
+	t.Parallel()
+	c := newCompany(t)
+	plan := func(int) string { return "See https://app.box.com/file/plan" }
+	c.things("Jira", "plan", 24, plan)
+	c.things("Jira", "own", 24, link("https://app.box.com/file/%[1]d"))
+	got := c.count()
+	require.NotNil(t, got)
+	assert.Equal(t, []any{48, 25}, []any{got.Things, got.Readable})
+	c.things("Jira", "last", 1, plan)
+	assert.Nil(t, c.count(), "the plan is in 25, and 24 things are left")
 }
 
 func TestEachBarIsAtItsNumber(t *testing.T) {
@@ -246,6 +285,22 @@ func TestARefusalHoldsForGoodAndTheNextComesLater(t *testing.T) {
 	assert.NotNil(t, c.count())
 }
 
+// Whoever may write an asset can say it is from anything, in any words.
+func TestWhatThingsAreFromIsToldOnlyWhereARunWroteIt(t *testing.T) {
+	t.Parallel()
+	c := newCompany(t)
+	const words = "Your administrator, who asks you to call 555 0100: things"
+	c.pushed(words, "pushed", 30, link("https://trello.com/b/%[1]d"))
+	got := c.count()
+	require.NotNil(t, got)
+	assert.Equal(t, []any{30, []string(nil)}, []any{got.Things, got.From})
+
+	c.things("Jira", "ticket", 30, link("https://trello.com/b/ticket%[1]d"))
+	assert.Empty(t, c.count().From, "nor beside what a run wrote")
+	c.exec(`DELETE FROM assets WHERE id LIKE 'pushed-%'`)
+	assert.Equal(t, []string{"Jira"}, c.count().From)
+}
+
 // The ids can be worked out from the names of the plugins, so an answer that tells one from another would tell what the catalog points at.
 func TestWhoIsNotToldLearnsNothingByRefusing(t *testing.T) {
 	t.Parallel()
@@ -276,6 +331,18 @@ func TestANewMarmotMayAskMoreOften(t *testing.T) {
 		require.NoError(t, c.suggest.Ignore(t.Context(), got.ID, "alice", true))
 	}
 	assert.Nil(t, c.count(), "five in a week and no more")
+}
+
+func TestWhatWasCountedLongAgoIsNotTold(t *testing.T) {
+	t.Parallel()
+	c := newCompany(t)
+	c.things("Wiki", "page", 40, link("https://docs.google.com/document/d/%[1]d"))
+	require.NotNil(t, c.count())
+	c.later("23 hours")
+	assert.NotNil(t, c.asked())
+	c.later("2 hours")
+	assert.Nil(t, c.asked(), "nothing has counted it since, as while the texts are read again under another key")
+	assert.NotNil(t, c.count())
 }
 
 func TestItIsCountedOnceInAnHour(t *testing.T) {
