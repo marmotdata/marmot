@@ -274,15 +274,21 @@ func (a *ActionTools) find(ctx context.Context, by auth.Principal, in FindAction
 	return toolList("Tools for "+named(deref(found.Name)), tools), true
 }
 
-// pipelines lists the pipelines that have tools, to someone who may see pipelines.
+// pipelines lists the pipelines that have tools. Someone who may not see pipelines is told the names of those with a tool they may ask for, which asking for it needs, and nothing of the others.
 func (a *ActionTools) pipelines(ctx context.Context, by auth.Principal, before string) *mcpsdk.CallToolResult {
-	if !by.HasPermission("ingestion", "view") {
-		return textResult(before + "Give the id of an asset, or the name of a pipeline, to find tools for it.")
-	}
 	names, err := a.sources.WithTools(ctx)
 	if err != nil {
 		log.Warn().Err(err).Msg("Listing the pipelines with tools failed")
 		return unavailable("list the pipelines that have tools")
+	}
+	if !by.HasPermission("ingestion", "view") {
+		names = slices.DeleteFunc(names[:min(len(names), maxListedSource)], func(name string) bool {
+			tools, err := a.broker.ForPipeline(ctx, by, name)
+			return err != nil || len(tools) == 0
+		})
+		if len(names) == 0 {
+			return textResult(before + "Give the id of an asset, or the name of a pipeline, to find tools for it.")
+		}
 	}
 	if len(names) == 0 {
 		return textResult(before + "No pipeline has tools switched on. An administrator can switch them on for a pipeline in Marmot.")

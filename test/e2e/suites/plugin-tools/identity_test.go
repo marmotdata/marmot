@@ -55,6 +55,7 @@ func TestIdentity(t *testing.T) {
 		run  func(*testing.T)
 	}{
 		{"every read answers the same in chat and over MCP", w.sameAnswers},
+		{"a service account that may only view and use tools finds its way", w.findsItsWay},
 		{"an agent reads", w.agentReads},
 		{"calls at once", w.atOnce},
 		{"events stay off and say why", w.noEvents},
@@ -311,6 +312,34 @@ func (w *watched) sameAnswers(t *testing.T) {
 	}
 	if users := w.users(t); !strings.Contains(users, "pipeline:metrics") || strings.Contains(users, "metrics-stored") {
 		t.Errorf("Grafana's users: %s", users)
+	}
+}
+
+// findsItsWay is told no pipeline's name: the service account finds it, though it may not see pipelines, and then reads.
+func (w *watched) findsItsWay(t *testing.T) {
+	if got := w.reader.Do(t, http.MethodGet, "/api/v1/ingestion/schedules", nil); got.Status != http.StatusForbidden {
+		t.Fatalf("it may see pipelines: %d %s", got.Status, got.Body)
+	}
+	var found string
+	list := mcp(t, w.reader, "find_actions", map[string]any{})
+	for _, line := range strings.Split(list.text, "\n") {
+		if name, ok := strings.CutPrefix(line, "- "); ok && name == w.signsIn.Name {
+			found = name
+		}
+	}
+	if list.failed || found == "" {
+		t.Fatalf("find_actions does not name %s: %s", w.signsIn.Name, list.text)
+	}
+	for tool, read := range map[string]struct {
+		params map[string]any
+		want   string
+	}{
+		"query_metrics": {map[string]any{"datasource": "prom", "query": "up"}, "localhost:9090"},
+		"query_logs":    {map[string]any{"datasource": "loki", "query": `{app="orders"}`, "limit": 1}, "order 199"},
+	} {
+		if got := mcp(t, w.reader, "run_action", map[string]any{"pipeline": found, "tool": tool, "params": read.params}); got.failed || !strings.Contains(got.text, read.want) {
+			t.Errorf("%s: %s", tool, got.text)
+		}
 	}
 }
 

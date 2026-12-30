@@ -373,3 +373,24 @@ func TestRefusalsOfTheActionTools(t *testing.T) {
 		})
 	}
 }
+
+// Asking for a tool takes its pipeline's name, so whoever may ask is told it, and only of pipelines that would answer them.
+func TestWhoMayAskForAToolIsToldItsPipeline(t *testing.T) {
+	s, _ := actionServer(&stubBroker{}, &stubSources{})
+	said, failed := use(t, sessionFor(t, s, mayUse), "find_actions", nil)
+	require.False(t, failed, said)
+	assert.Contains(t, said, "staging", "someone who may see pipelines is told of each with tools on")
+
+	caller := stubPrincipal{permissions: map[string]bool{"assets:view": true, "tool:use": true}}
+	said, failed = use(t, sessionFor(t, s, caller), "find_actions", nil)
+	require.False(t, failed, said)
+	assert.Contains(t, said, "\n- prod")
+	assert.NotContains(t, said, "staging", "nothing there can be asked for")
+	said, _ = use(t, sessionFor(t, s, caller), "find_actions", map[string]any{"id": "orders"})
+	assert.Contains(t, said, "\n- prod", "an asset no tool is made for")
+
+	for _, missing := range []string{"assets:view", "tool:use"} {
+		p := stubPrincipal{permissions: map[string]bool{"assets:view": true, "tool:use": true, missing: false}}
+		assert.False(t, MayUseActions(p), missing)
+	}
+}
