@@ -38,6 +38,8 @@ const (
 	storeTries = 5
 	// pluginScope begins the scope of the objects a community plugin names, which nobody else may answer in.
 	pluginScope = "plugin:"
+	// besideScope begins the scope of a pointer that means the place where an address is answered, such as host:prometheus.monitoring.svc/9090. The source of a query knows which server it asks, and not which cluster that is.
+	besideScope = "host:"
 )
 
 // Said is what a run says of one asset.
@@ -85,7 +87,7 @@ func (r Run) answers(sent []pluginsdk.Identifier) []pluginsdk.Identifier {
 		}
 	}
 	return slices.DeleteFunc(clean, func(i pluginsdk.Identifier) bool {
-		if i.NeedsScope() && i.Scope == "" {
+		if i.NeedsScope() && i.Scope == "" || strings.HasPrefix(i.Scope, besideScope) {
 			return true
 		}
 		if r.Standing != Community {
@@ -118,7 +120,7 @@ func (r Run) rows(said Said) (rows []row, dropped int) {
 		add(row{kind: string(i.Kind), value: i.Value, scope: i.Scope})
 	}
 	for _, p := range pointers[:min(len(pointers), MaxPerAsset)] {
-		add(row{relation: string(p.Relation), evidence: string(p.Evidence), kind: string(p.Kind), value: p.Value, scope: p.Scope, unplaced: p.NeedsScope() && p.Scope == ""})
+		add(row{relation: string(p.Relation), evidence: string(p.Evidence), kind: string(p.Kind), value: p.Value, scope: p.Scope, unplaced: p.NeedsScope() && p.Scope == "" || strings.HasPrefix(p.Scope, besideScope)})
 	}
 	return rows, dropped
 }

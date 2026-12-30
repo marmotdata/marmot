@@ -400,6 +400,7 @@ Marmot links two assets when exactly one answers to what the other points at. Se
 Each returns `false` for a value it can't read, and leaves out user names, passwords and query strings. The SDK cleans everything again before it leaves the plugin.
 
 - **Scope**: private IP addresses, one-word names and names such as `loki.monitoring.svc` mean something in one place only. An asset that answers to one must say where with `In`, such as `address.In("kubernetes:" + clusterID)`. Use an ID that stays the same and differs between places. `NeedsScope` reports whether a value needs one.
+- **Names a query holds**: when your source knows which server a query asks but not which place that server is in, point at the object with the server as its scope, such as `namespace.In("host:loki.monitoring.svc/3100")`. Marmot looks for the object in the place where that address is answered, and links nothing when it can't tell.
 - **Where the source runs**: set `ReachedAt` on the result to the host in the settings and the IP address the connection went to. Marmot works out from them which cluster the source is in, so that the names it uses there can be followed.
 - **Limits**: 200 of each for an asset. What is over is left out, and the run says so.
 - **Community plugins**: an asset can answer to hosts the plugin connected to in the run and to objects, which Marmot keeps apart for each plugin. It can point at anything.

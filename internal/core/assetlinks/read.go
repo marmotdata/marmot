@@ -218,7 +218,7 @@ func (c candidate) twofold() bool { return c.shared || c.answersTwice || c.point
 func (s *Service) forManagers(ctx context.Context, viewer auth.Principal, assetID string, out *Links) error {
 	rows, err := s.db.Query(ctx, `
 		WITH pointing AS MATERIALIZED (
-			SELECT p.*, `+placeOfPointer+` AS place, p.unplaced AND `+placeOfPointer+` <> '' AND `+findDecides+` AS found
+			SELECT p.*, `+placeOfPointer+` AS place, `+besideOf+` AS beside, p.unplaced AND `+placeOfPointer+` <> '' AND `+findDecides+` AS found
 			FROM asset_identifiers p LEFT JOIN LATERAL (
 				SELECT s.found_scope, s.found_standing, s.said_over, CASE WHEN EXISTS (SELECT 1 FROM asset_identifiers i WHERE i.relation = '' AND i.scope = s.said_scope) THEN s.said_scope ELSE '' END AS said_scope
 				FROM source_places s WHERE s.writer = p.writer) pl ON true
@@ -227,6 +227,7 @@ func (s *Service) forManagers(ctx context.Context, viewer auth.Principal, assetI
 			SELECT p.id AS pointer, i.* FROM pointing p CROSS JOIN LATERAL (
 				SELECT i.*, min(i.standing) OVER (PARTITION BY CASE WHEN i.scope NOT IN ('', p.place) THEN i.scope ELSE '' END) AS best, row_number() OVER (PARTITION BY i.standing, `+sentBy+` ORDER BY i.id) AS nth
 				FROM asset_identifiers i WHERE i.value = p.value AND i.kind = p.kind AND i.relation = '' AND (i.scope IN ('', p.place) OR p.unplaced AND p.place = '' OR p.found)
+					AND (p.beside = '' OR EXISTS (SELECT 1 FROM asset_identifiers b WHERE b.value = p.beside AND b.kind = 'host' AND b.relation = '' AND b.scope = i.scope))
 				ORDER BY i.standing, nth, i.id LIMIT 100) i
 			WHERE i.standing = i.best),
 		`+clashing("clashing_pointers", "pointing")+`,

@@ -181,6 +181,9 @@ func (s *Service) joinSome(ctx context.Context, limit int) (taken int, last int6
 		if err := findPlaces(ctx, tx, kinds, values); err != nil {
 			return fmt.Errorf("working out where sources run: %w", err)
 		}
+		if err := joinBeside(ctx, tx, kinds, values, firsts); err != nil {
+			return fmt.Errorf("looking for what is only true beside an address: %w", err)
+		}
 		// Steps go on to the last pointer before they begin again, or whoever names an identifier every few seconds would keep the rest from ever being joined.
 		if _, err := tx.Exec(ctx, `INSERT INTO asset_identifier_changes (kind, value, after_pointer) SELECT kind, value, first FROM unnest($1::text[], $2::text[], $3::bigint[], $4::bigint[]) c(kind, value, first, after) WHERE first < after`, kinds, values, firsts, afters); err != nil {
 			return err
@@ -239,9 +242,12 @@ var headsOfChanged = `
 		SELECT h.kind, h.value, h.scope, h.standing, h.first, h.last || CASE WHEN (h.kind, h.value, h.scope) IN (SELECT kind, value, scope FROM twofold) THEN '+' ELSE '' END AS last, h.answer FROM single_heads h)`
 
 // placeOf is, in SQL, the scope of a pointer %[1]s of a source at place %[2]s, or nothing where that isn't known. What a cluster read by this server shows goes before what somebody said, unless they said it of just that, and both before what a cluster that was sent here shows.
-const placeOf = `COALESCE(NULLIF(%[1]s.scope, ''), CASE WHEN %[2]s.found_standing = 1 AND %[2]s.found_scope <> %[2]s.said_over THEN NULLIF(%[2]s.found_scope, '') END, NULLIF(%[2]s.said_scope, ''), %[2]s.found_scope, '')`
+const placeOf = `COALESCE(CASE WHEN NOT %[1]s.unplaced THEN NULLIF(%[1]s.scope, '') END, CASE WHEN %[2]s.found_standing = 1 AND %[2]s.found_scope <> %[2]s.said_over THEN NULLIF(%[2]s.found_scope, '') END, NULLIF(%[2]s.said_scope, ''), %[2]s.found_scope, '')`
 
 var placeOfPointer = fmt.Sprintf(placeOf, "p", "pl")
+
+// besideOf is, in SQL, the address that pointer p is only true beside, or nothing.
+const besideOf = `CASE WHEN p.unplaced AND p.scope <> '' THEN replace(substr(p.scope, length('` + besideScope + `') + 1), '/', ':') ELSE '' END`
 
 // unlink takes away every link to an asset that is no longer the only one to answer, before any step, so that none is told while it waits for its turn. One that holds in some places and not in others waits for the step of its pointer.
 // It reads the same of each identifier as heads does, in one pass, since a join with heads takes a look at all of them for each.
@@ -259,20 +265,26 @@ var unlink = `
 		SELECT id FROM everywhere WHERE several OR first <> asset_id OR COALESCE(its_best <= standing AND (its_several OR its_first <> asset_id), false))
 	DELETE FROM asset_links l USING wrong WHERE l.answer_id = wrong.id`
 
-// singleAnswer is, for each of the pointers, the one asset of the best standing that answers to it, everywhere or in its place.
+// singleAnswer is, for each of the pointers, the one asset of the best standing that answers to it, everywhere or in its place. One that names an address it is only true beside needs that to be answered in the same place and by nobody of a lower standing, or a sent cluster could vouch for what this server read.
 const singleAnswer = `
+	beside AS MATERIALIZED (
+		SELECT b.beside, b.place, v.standing FROM (SELECT DISTINCT beside, place FROM pointers WHERE beside <> '' AND place <> '') b
+		CROSS JOIN LATERAL (
+			SELECT i.standing, bool_and(i.scope = b.place) AS there FROM asset_identifiers i
+			WHERE i.value = b.beside AND i.kind = 'host' AND i.relation = '' AND i.scope IN ('', b.place) GROUP BY i.standing ORDER BY i.standing LIMIT 1) v
+		WHERE v.there),
 	answers AS (
-		SELECT p.id, p.asset_id, h.first, h.last, h.answer, h.standing, min(h.standing) OVER (PARTITION BY p.id) AS best
-		FROM pointers p JOIN heads h ON h.kind = p.kind AND h.value = p.value AND h.scope IN ('', p.place) WHERE NOT p.shared),
+		SELECT p.id, p.asset_id, h.first, h.last, h.answer, h.standing, min(h.standing) OVER (PARTITION BY p.id) AS best, p.beside = '' OR COALESCE(b.standing <= h.standing, false) AS there
+		FROM pointers p JOIN heads h ON h.kind = p.kind AND h.value = p.value AND h.scope IN ('', p.place) LEFT JOIN beside b ON b.beside = p.beside AND b.place = p.place WHERE NOT p.shared),
 	single AS (
-		SELECT id, min(answer) AS answer, min(first) AS answering FROM answers WHERE standing = best
+		SELECT id, min(answer) AS answer, min(first) AS answering FROM answers WHERE standing = best AND there
 		GROUP BY id, asset_id HAVING min(first) = max(last) AND min(first) <> asset_id)`
 
 // pointersIn is the part of a query that has the pointers in from with where each of them runs, and whether it means one of two things.
 func pointersIn(from string) string {
 	return clashing("clashing_pointers", from) + `,
 	pointers AS MATERIALIZED (
-		SELECT p.id, p.asset_id, p.kind, p.value, p.shared OR ` + clashes("p", "clashing_pointers") + ` AS shared, ` + placeOfPointer + ` AS place
+		SELECT p.id, p.asset_id, p.kind, p.value, p.shared OR ` + clashes("p", "clashing_pointers") + ` AS shared, ` + placeOfPointer + ` AS place, ` + besideOf + ` AS beside
 		FROM ` + from + ` p LEFT JOIN source_places pl ON pl.writer = p.writer)`
 }
 
@@ -347,9 +359,26 @@ func findPlaces(ctx context.Context, tx pgx.Tx, kinds, values []string) error {
 	return nil
 }
 
+// joinBeside has the pointers joined anew that are only true beside an address that changed. An address that is joined in steps has them joined at its first. Only sources that have a place are looked at, since they are few and the others have nothing joined.
+func joinBeside(ctx context.Context, tx pgx.Tx, kinds, values []string, firsts []int64) error {
+	var scopes []string
+	for i, kind := range kinds {
+		if kind == string(pluginsdk.IdentifierHost) && firsts[i] == 0 {
+			scopes = append(scopes, besideScope+strings.ReplaceAll(values[i], ":", "/"))
+		}
+	}
+	if len(scopes) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `SELECT marmot_look_again(array_agg(kind), array_agg(value)) FROM (
+		SELECT DISTINCT i.kind, i.value FROM source_places s JOIN asset_identifiers i ON i.writer = s.writer
+		WHERE (s.found_scope <> '' OR s.said_scope <> '') AND i.unplaced AND i.scope = ANY($1)) p`, scopes)
+	return err
+}
+
 // joinAgain has the pointers of a source joined anew that depend on where it runs.
 func joinAgain(ctx context.Context, tx pgx.Tx, writer string) error {
-	_, err := tx.Exec(ctx, `SELECT marmot_look_again(array_agg(kind), array_agg(value)) FROM asset_identifiers WHERE writer = $1 AND relation <> '' AND scope = ''`, writer)
+	_, err := tx.Exec(ctx, `SELECT marmot_look_again(array_agg(kind), array_agg(value)) FROM asset_identifiers WHERE writer = $1 AND relation <> '' AND (scope = '' OR unplaced)`, writer)
 	return err
 }
 
