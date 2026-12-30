@@ -158,6 +158,12 @@ type ClientService interface {
 	// GetAssetsIdentityIDContext get an assets identity.
 	GetAssetsIdentityIDContext(ctx context.Context, params *GetAssetsIdentityIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsIdentityIDOK, error)
 
+	// GetAssetsLinksID get links of an asset.
+	GetAssetsLinksID(params *GetAssetsLinksIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLinksIDOK, error)
+
+	// GetAssetsLinksIDContext get links of an asset.
+	GetAssetsLinksIDContext(ctx context.Context, params *GetAssetsLinksIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLinksIDOK, error)
+
 	// GetAssetsLookup lookup asset by type service and name query.
 	GetAssetsLookup(params *GetAssetsLookupParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLookupOK, error)
 
@@ -325,6 +331,12 @@ type ClientService interface {
 
 	// PutAssetsIDContext update an asset.
 	PutAssetsIDContext(ctx context.Context, params *PutAssetsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsIDOK, error)
+
+	// PutAssetsLinksIDPlace say where a source runs.
+	PutAssetsLinksIDPlace(params *PutAssetsLinksIDPlaceParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsLinksIDPlaceOK, error)
+
+	// PutAssetsLinksIDPlaceContext say where a source runs.
+	PutAssetsLinksIDPlaceContext(ctx context.Context, params *PutAssetsLinksIDPlaceParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsLinksIDPlaceOK, error)
 
 	// PutAssetsNotAboutPeopleID say that a table isnt about people.
 	PutAssetsNotAboutPeopleID(params *PutAssetsNotAboutPeopleIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsNotAboutPeopleIDOK, error)
@@ -1479,6 +1491,73 @@ func (a *Client) GetAssetsIdentityIDContext(ctx context.Context, params *GetAsse
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getAssetsIdentityID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// GetAssetsLinksID gets links of an asset.
+//
+// Get the assets of other sources this one is linked to: one of the two names the other by an exact address or identifier that only the other answers to. A link shows only to somebody who may view both assets. For people who manage pipelines, the answer also has the identifiers that more than one asset answers to, and where the source of the asset may run..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetAssetsLinksIDContext] instead.
+func (a *Client) GetAssetsLinksID(params *GetAssetsLinksIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLinksIDOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetAssetsLinksIDContext(ctx, params, authInfo, opts...)
+}
+
+// GetAssetsLinksIDContext gets links of an asset.
+//
+// Get the assets of other sources this one is linked to: one of the two names the other by an exact address or identifier that only the other answers to. A link shows only to somebody who may view both assets. For people who manage pipelines, the answer also has the identifiers that more than one asset answers to, and where the source of the asset may run..
+//
+// Do not use the deprecated [GetAssetsLinksIDParams.Context] with this method: it would be ignored.
+func (a *Client) GetAssetsLinksIDContext(ctx context.Context, params *GetAssetsLinksIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLinksIDOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAssetsLinksIDParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getAssetsLinksID",
+		Method:             "GET",
+		PathPattern:        "/api/v1/assets/links/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetAssetsLinksIDReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAssetsLinksIDOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getAssetsLinksID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -3355,6 +3434,73 @@ func (a *Client) PutAssetsIDContext(ctx context.Context, params *PutAssetsIDPara
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for putAssetsID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PutAssetsLinksIDPlace says where a source runs.
+//
+// Say which place the source of an asset runs in, such as the cluster its Grafana is in, when nothing shows it. Names and addresses that only mean something in that place are then linked. It holds for everything the same pipeline finds, until it is taken back with an empty scope..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PutAssetsLinksIDPlaceContext] instead.
+func (a *Client) PutAssetsLinksIDPlace(params *PutAssetsLinksIDPlaceParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsLinksIDPlaceOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PutAssetsLinksIDPlaceContext(ctx, params, authInfo, opts...)
+}
+
+// PutAssetsLinksIDPlaceContext says where a source runs.
+//
+// Say which place the source of an asset runs in, such as the cluster its Grafana is in, when nothing shows it. Names and addresses that only mean something in that place are then linked. It holds for everything the same pipeline finds, until it is taken back with an empty scope..
+//
+// Do not use the deprecated [PutAssetsLinksIDPlaceParams.Context] with this method: it would be ignored.
+func (a *Client) PutAssetsLinksIDPlaceContext(ctx context.Context, params *PutAssetsLinksIDPlaceParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsLinksIDPlaceOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPutAssetsLinksIDPlaceParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "putAssetsLinksIDPlace",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/assets/links/{id}/place",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PutAssetsLinksIDPlaceReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PutAssetsLinksIDPlaceOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for putAssetsLinksIDPlace: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

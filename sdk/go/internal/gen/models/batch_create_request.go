@@ -41,6 +41,9 @@ type BatchCreateRequest struct {
 	// Required: true
 	PipelineName *string `json:"pipeline_name"`
 
+	// ReachedAt are the addresses the run reached its source at, which show where the source runs.
+	ReachedAt []*PluginsdkIdentifier `json:"reached_at"`
+
 	// ReadInFull says that whatever is missing from this batch, apart from the parts in not_read, is really gone from the source. Without it a container that is sent empty, such as a database, keeps what earlier runs found in it, since that may not have been readable. Either way a type that the batch has none of keeps its assets when there were two or more, and a batch with no assets removes none.
 	ReadInFull bool `json:"read_in_full,omitempty"`
 
@@ -90,6 +93,10 @@ func (m *BatchCreateRequest) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validatePipelineName(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateReachedAt(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -278,6 +285,36 @@ func (m *BatchCreateRequest) validatePipelineName(formats strfmt.Registry) error
 	return nil
 }
 
+func (m *BatchCreateRequest) validateReachedAt(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.ReachedAt) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.ReachedAt); i++ {
+		if m.ReachedAt[i] == nil {
+			return validate.Required("reached_at"+"."+strconv.Itoa(i), "body", m.ReachedAt[i])
+		}
+
+		if m.ReachedAt[i] != nil {
+			if err := m.ReachedAt[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("reached_at" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("reached_at" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 func (m *BatchCreateRequest) validateRunHistory(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.RunHistory) { // not required
 		return nil
@@ -407,6 +444,10 @@ func (m *BatchCreateRequest) ContextValidate(ctx context.Context, formats strfmt
 	}
 
 	if err := m.contextValidateNotRead(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateReachedAt(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -562,6 +603,35 @@ func (m *BatchCreateRequest) contextValidateNotRead(ctx context.Context, formats
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("not_read" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *BatchCreateRequest) contextValidateReachedAt(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.ReachedAt); i++ {
+
+		if m.ReachedAt[i] != nil {
+
+			if typeutils.IsZero(m.ReachedAt[i]) { // not required
+				continue
+			}
+
+			if err := m.ReachedAt[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("reached_at" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("reached_at" + "." + strconv.Itoa(i))
 				}
 
 				return err

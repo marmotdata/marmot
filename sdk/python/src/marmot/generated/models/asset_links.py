@@ -33,11 +33,15 @@ class AssetLinks(BaseModel):
     doubts: list[AssetLinkDoubt] | None = Field(
         default=None, description="Doubts, Places and Said are only for whoever manages pipelines."
     )
+    found: AssetLinkPlace | None = Field(
+        default=None,
+        description="Found is where the address the source was reached at shows that it runs, when that decides.",
+    )
     links: list[AssetLink] | None = None
     more: StrictBool | None = None
     places: list[AssetLinkPlace] | None = Field(
         default=None,
-        description="Places are where something answers to what the asset points at, if its source runs there, those this server reads itself first. Nobody has said so yet, and nothing shows it.",
+        description="Places are where something answers to what the asset points at, if its source runs there, those this server reads itself first and then the one each account sent first. Nobody has said so yet, and nothing shows it, or Found is set and these are the others.",
     )
     said: AssetLinkPlace | None = Field(
         default=None,
@@ -47,7 +51,15 @@ class AssetLinks(BaseModel):
         default=None,
         description="Total counts the links this person may see, and More is set when there are more than it says.",
     )
-    __properties: ClassVar[list[str]] = ["doubts", "links", "more", "places", "said", "total"]
+    __properties: ClassVar[list[str]] = [
+        "doubts",
+        "found",
+        "links",
+        "more",
+        "places",
+        "said",
+        "total",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -92,6 +104,9 @@ class AssetLinks(BaseModel):
             for _item_doubts in self.doubts:
                 _items.append(_item_doubts.to_dict() if _item_doubts is not None else None)
             _dict["doubts"] = _items
+        # override the default output from pydantic by calling `to_dict()` of found
+        if self.found:
+            _dict["found"] = self.found.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in links (list)
         _items = []
         if self.links:
@@ -122,6 +137,9 @@ class AssetLinks(BaseModel):
             {
                 "doubts": [AssetLinkDoubt.from_dict(_item) for _item in obj["doubts"]]
                 if obj.get("doubts") is not None
+                else None,
+                "found": AssetLinkPlace.from_dict(obj["found"])
+                if obj.get("found") is not None
                 else None,
                 "links": [AssetLink.from_dict(_item) for _item in obj["links"]]
                 if obj.get("links") is not None

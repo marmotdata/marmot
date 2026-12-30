@@ -49,8 +49,11 @@ class TestAssetLinkDoubt(unittest.TestCase):
                     ],
                 identifier = '',
                 shared_mrn = True,
+                thing = '',
                 unnamed = [
-                    ''
+                    marmot.generated.models.asset_link_pipeline.AssetLinkPipeline(
+                        id = '',
+                        name = '', )
                     ]
             )
         else:

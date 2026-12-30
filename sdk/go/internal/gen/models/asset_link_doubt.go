@@ -28,8 +28,11 @@ type AssetLinkDoubt struct {
 	// SharedMRN is set when there is no link because the asset or one that answers stands for two things a source has under the same MRN.
 	SharedMrn bool `json:"shared_mrn,omitempty"`
 
+	// Thing is what the two things are called, or empty where they are called as the asset itself is.
+	Thing string `json:"thing,omitempty"`
+
 	// Unnamed are the pipelines that read different things under that MRN, when it was not one that found both. Each needs a name of its own for what it reads, such as its cluster's.
-	Unnamed []string `json:"unnamed"`
+	Unnamed []*AssetLinkPipeline `json:"unnamed"`
 }
 
 // Validate validates this asset link doubt
@@ -37,6 +40,10 @@ func (m *AssetLinkDoubt) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateAnswers(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateUnnamed(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -76,11 +83,45 @@ func (m *AssetLinkDoubt) validateAnswers(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *AssetLinkDoubt) validateUnnamed(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Unnamed) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Unnamed); i++ {
+		if m.Unnamed[i] == nil {
+			return validate.Required("unnamed"+"."+strconv.Itoa(i), "body", m.Unnamed[i])
+		}
+
+		if m.Unnamed[i] != nil {
+			if err := m.Unnamed[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("unnamed" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("unnamed" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 // ContextValidate validate this asset link doubt based on the context it is used
 func (m *AssetLinkDoubt) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.contextValidateAnswers(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateUnnamed(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -108,6 +149,35 @@ func (m *AssetLinkDoubt) contextValidateAnswers(ctx context.Context, formats str
 				ce := new(errors.CompositeError)
 				if stderrors.As(err, &ce) {
 					return ce.ValidateName("answers" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *AssetLinkDoubt) contextValidateUnnamed(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Unnamed); i++ {
+
+		if m.Unnamed[i] != nil {
+
+			if typeutils.IsZero(m.Unnamed[i]) { // not required
+				continue
+			}
+
+			if err := m.Unnamed[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("unnamed" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("unnamed" + "." + strconv.Itoa(i))
 				}
 
 				return err

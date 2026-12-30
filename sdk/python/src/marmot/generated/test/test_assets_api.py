@@ -227,6 +227,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         Get an asset's identity
         """
 
+    async def test_get_assets_links_id(self) -> None:
+        """Test case for get_assets_links_id
+
+        Get links of an asset
+        """
+
+    def test_get_assets_links_id_sync(self) -> None:
+        """Test case for get_assets_links_id (synchronous)
+
+        Get links of an asset
+        """
+
     async def test_get_assets_lookup(self) -> None:
         """Test case for get_assets_lookup
 
@@ -561,6 +573,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for put_assets_id (synchronous)
 
         Update an asset
+        """
+
+    async def test_put_assets_links_id_place(self) -> None:
+        """Test case for put_assets_links_id_place
+
+        Say where a source runs
+        """
+
+    def test_put_assets_links_id_place_sync(self) -> None:
+        """Test case for put_assets_links_id_place (synchronous)
+
+        Say where a source runs
         """
 
     async def test_put_assets_not_about_people_id(self) -> None:

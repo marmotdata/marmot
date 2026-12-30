@@ -65,6 +65,12 @@ __all__ = [
     "AssetExternalLink",
     "AssetHeldBy",
     "AssetIdentityResponse",
+    "AssetLink",
+    "AssetLinkAnswer",
+    "AssetLinkDoubt",
+    "AssetLinkPipeline",
+    "AssetLinkPlace",
+    "AssetLinks",
     "AssetOwnerMessageResponse",
     "AssetOwnersResponse",
     "AssetResponse",
@@ -343,6 +349,7 @@ __all__ = [
     "LineageResponse",
     "LineageResult",
     "LineageRun",
+    "LinkedAsset",
     "ListJobRunsResponse",
     "ListMembersResponse",
     "ListModelsResponse",
@@ -423,16 +430,21 @@ __all__ = [
     "PluginsdkAssetSchema",
     "PluginsdkCapability",
     "PluginsdkConfigField",
+    "PluginsdkEvidence",
     "PluginsdkFederatedSignIn",
     "PluginsdkFieldOption",
     "PluginsdkFieldType",
     "PluginsdkFileAccess",
     "PluginsdkFileRule",
     "PluginsdkHostSignIn",
+    "PluginsdkIdentifier",
+    "PluginsdkIdentifierKind",
     "PluginsdkNetworkRule",
     "PluginsdkParamType",
     "PluginsdkPermissionGrowth",
     "PluginsdkPermissions",
+    "PluginsdkPointer",
+    "PluginsdkRelation",
     "PluginsdkResources",
     "PluginsdkReversibility",
     "PluginsdkRiskTier",
@@ -524,6 +536,7 @@ __all__ = [
     "SandboxNeed",
     "SavedQuery",
     "SavedQueryInput",
+    "SayPlaceRequest",
     "Schedule",
     "SearchMatchedPassage",
     "SearchOwnersResponse",
@@ -755,6 +768,12 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.asset_external_link import AssetExternalLink
     from marmot.generated.models.asset_held_by import AssetHeldBy
     from marmot.generated.models.asset_identity_response import AssetIdentityResponse
+    from marmot.generated.models.asset_link import AssetLink
+    from marmot.generated.models.asset_link_answer import AssetLinkAnswer
+    from marmot.generated.models.asset_link_doubt import AssetLinkDoubt
+    from marmot.generated.models.asset_link_pipeline import AssetLinkPipeline
+    from marmot.generated.models.asset_link_place import AssetLinkPlace
+    from marmot.generated.models.asset_links import AssetLinks
     from marmot.generated.models.asset_owner_message_response import AssetOwnerMessageResponse
     from marmot.generated.models.asset_owners_response import AssetOwnersResponse
     from marmot.generated.models.asset_response import AssetResponse
@@ -1053,6 +1072,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.lineage_response import LineageResponse
     from marmot.generated.models.lineage_result import LineageResult
     from marmot.generated.models.lineage_run import LineageRun
+    from marmot.generated.models.linked_asset import LinkedAsset
     from marmot.generated.models.list_job_runs_response import ListJobRunsResponse
     from marmot.generated.models.list_members_response import ListMembersResponse
     from marmot.generated.models.list_models_response import ListModelsResponse
@@ -1137,16 +1157,21 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.pluginsdk_asset_schema import PluginsdkAssetSchema
     from marmot.generated.models.pluginsdk_capability import PluginsdkCapability
     from marmot.generated.models.pluginsdk_config_field import PluginsdkConfigField
+    from marmot.generated.models.pluginsdk_evidence import PluginsdkEvidence
     from marmot.generated.models.pluginsdk_federated_sign_in import PluginsdkFederatedSignIn
     from marmot.generated.models.pluginsdk_field_option import PluginsdkFieldOption
     from marmot.generated.models.pluginsdk_field_type import PluginsdkFieldType
     from marmot.generated.models.pluginsdk_file_access import PluginsdkFileAccess
     from marmot.generated.models.pluginsdk_file_rule import PluginsdkFileRule
     from marmot.generated.models.pluginsdk_host_sign_in import PluginsdkHostSignIn
+    from marmot.generated.models.pluginsdk_identifier import PluginsdkIdentifier
+    from marmot.generated.models.pluginsdk_identifier_kind import PluginsdkIdentifierKind
     from marmot.generated.models.pluginsdk_network_rule import PluginsdkNetworkRule
     from marmot.generated.models.pluginsdk_param_type import PluginsdkParamType
     from marmot.generated.models.pluginsdk_permission_growth import PluginsdkPermissionGrowth
     from marmot.generated.models.pluginsdk_permissions import PluginsdkPermissions
+    from marmot.generated.models.pluginsdk_pointer import PluginsdkPointer
+    from marmot.generated.models.pluginsdk_relation import PluginsdkRelation
     from marmot.generated.models.pluginsdk_resources import PluginsdkResources
     from marmot.generated.models.pluginsdk_reversibility import PluginsdkReversibility
     from marmot.generated.models.pluginsdk_risk_tier import PluginsdkRiskTier
@@ -1244,6 +1269,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.sandbox_need import SandboxNeed
     from marmot.generated.models.saved_query import SavedQuery
     from marmot.generated.models.saved_query_input import SavedQueryInput
+    from marmot.generated.models.say_place_request import SayPlaceRequest
     from marmot.generated.models.schedule import Schedule
     from marmot.generated.models.search_matched_passage import SearchMatchedPassage
     from marmot.generated.models.search_owners_response import SearchOwnersResponse
@@ -1478,6 +1504,12 @@ else:
         "AssetExternalLink": ".asset_external_link",
         "AssetHeldBy": ".asset_held_by",
         "AssetIdentityResponse": ".asset_identity_response",
+        "AssetLink": ".asset_link",
+        "AssetLinkAnswer": ".asset_link_answer",
+        "AssetLinkDoubt": ".asset_link_doubt",
+        "AssetLinkPipeline": ".asset_link_pipeline",
+        "AssetLinkPlace": ".asset_link_place",
+        "AssetLinks": ".asset_links",
         "AssetOwnerMessageResponse": ".asset_owner_message_response",
         "AssetOwnersResponse": ".asset_owners_response",
         "AssetResponse": ".asset_response",
@@ -1756,6 +1788,7 @@ else:
         "LineageResponse": ".lineage_response",
         "LineageResult": ".lineage_result",
         "LineageRun": ".lineage_run",
+        "LinkedAsset": ".linked_asset",
         "ListJobRunsResponse": ".list_job_runs_response",
         "ListMembersResponse": ".list_members_response",
         "ListModelsResponse": ".list_models_response",
@@ -1836,16 +1869,21 @@ else:
         "PluginsdkAssetSchema": ".pluginsdk_asset_schema",
         "PluginsdkCapability": ".pluginsdk_capability",
         "PluginsdkConfigField": ".pluginsdk_config_field",
+        "PluginsdkEvidence": ".pluginsdk_evidence",
         "PluginsdkFederatedSignIn": ".pluginsdk_federated_sign_in",
         "PluginsdkFieldOption": ".pluginsdk_field_option",
         "PluginsdkFieldType": ".pluginsdk_field_type",
         "PluginsdkFileAccess": ".pluginsdk_file_access",
         "PluginsdkFileRule": ".pluginsdk_file_rule",
         "PluginsdkHostSignIn": ".pluginsdk_host_sign_in",
+        "PluginsdkIdentifier": ".pluginsdk_identifier",
+        "PluginsdkIdentifierKind": ".pluginsdk_identifier_kind",
         "PluginsdkNetworkRule": ".pluginsdk_network_rule",
         "PluginsdkParamType": ".pluginsdk_param_type",
         "PluginsdkPermissionGrowth": ".pluginsdk_permission_growth",
         "PluginsdkPermissions": ".pluginsdk_permissions",
+        "PluginsdkPointer": ".pluginsdk_pointer",
+        "PluginsdkRelation": ".pluginsdk_relation",
         "PluginsdkResources": ".pluginsdk_resources",
         "PluginsdkReversibility": ".pluginsdk_reversibility",
         "PluginsdkRiskTier": ".pluginsdk_risk_tier",
@@ -1937,6 +1975,7 @@ else:
         "SandboxNeed": ".sandbox_need",
         "SavedQuery": ".saved_query",
         "SavedQueryInput": ".saved_query_input",
+        "SayPlaceRequest": ".say_place_request",
         "Schedule": ".schedule",
         "SearchMatchedPassage": ".search_matched_passage",
         "SearchOwnersResponse": ".search_owners_response",

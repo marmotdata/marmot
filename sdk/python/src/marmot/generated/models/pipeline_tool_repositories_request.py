@@ -16,28 +16,18 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 
-class AssetLinkPlace(BaseModel):
+class PipelineToolRepositoriesRequest(BaseModel):
     """
-    AssetLinkPlace
+    PipelineToolRepositoriesRequest
     """
 
-    pipelines: list[StrictStr] | None = None
-    said_at: StrictStr | None = None
-    said_by: StrictStr | None = Field(
-        default=None,
-        description="SaidBy names who said that the source runs here, and SaidAt is when.",
-    )
-    scope: StrictStr | None = None
-    sent: StrictBool | None = Field(
-        default=None,
-        description="Sent is set when this server read nothing there itself: what it knows of the place was sent to it.",
-    )
-    __properties: ClassVar[list[str]] = ["pipelines", "said_at", "said_by", "scope", "sent"]
+    connection: StrictStr
+    __properties: ClassVar[list[str]] = ["connection"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -56,7 +46,7 @@ class AssetLinkPlace(BaseModel):
 
     @classmethod
     def from_json(cls, json_str: str) -> Self | None:
-        """Create an instance of AssetLinkPlace from a JSON string"""
+        """Create an instance of PipelineToolRepositoriesRequest from a JSON string"""
         return cls.from_dict(json.loads(json_str))
 
     def to_dict(self) -> dict[str, Any]:
@@ -79,19 +69,11 @@ class AssetLinkPlace(BaseModel):
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
-        """Create an instance of AssetLinkPlace from a dict"""
+        """Create an instance of PipelineToolRepositoriesRequest from a dict"""
         if obj is None:
             return None
 
         if not isinstance(obj, dict):
             return cls.model_validate(obj)
 
-        return cls.model_validate(
-            {
-                "pipelines": obj.get("pipelines"),
-                "said_at": obj.get("said_at"),
-                "said_by": obj.get("said_by"),
-                "scope": obj.get("scope"),
-                "sent": obj.get("sent"),
-            }
-        )
+        return cls.model_validate({"connection": obj.get("connection")})

@@ -14,6 +14,9 @@ import (
 // swagger:model AssetLinkPlace
 type AssetLinkPlace struct {
 
+	// Identifier is one the asset points at that something in this place answers to.
+	Identifier string `json:"identifier,omitempty"`
+
 	// pipelines
 	Pipelines []string `json:"pipelines"`
 
@@ -28,6 +31,9 @@ type AssetLinkPlace struct {
 
 	// Sent is set when this server read nothing there itself: what it knows of the place was sent to it.
 	Sent bool `json:"sent,omitempty"`
+
+	// SentBy names who sent it, since a pipeline is called what they like.
+	SentBy []string `json:"sent_by"`
 }
 
 // Validate validates this asset link place

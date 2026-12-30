@@ -16,29 +16,21 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
-from marmot.generated.models.asset_link_answer import AssetLinkAnswer
 
-
-class AssetLinkDoubt(BaseModel):
+class PipelineToolRepository(BaseModel):
     """
-    AssetLinkDoubt
+    PipelineToolRepository
     """
 
-    answers: list[AssetLinkAnswer] | None = None
-    identifier: StrictStr | None = None
-    shared_mrn: StrictBool | None = Field(
-        default=None,
-        description="SharedMRN is set when there is no link because the asset or one that answers stands for two things a source has under the same MRN.",
-    )
-    unnamed: list[StrictStr] | None = Field(
-        default=None,
-        description="Unnamed are the pipelines that read different things under that MRN, when it was not one that found both. Each needs a name of its own for what it reads, such as its cluster's.",
-    )
-    __properties: ClassVar[list[str]] = ["answers", "identifier", "shared_mrn", "unnamed"]
+    chosen: StrictBool | None = None
+    id: StrictInt | None = None
+    name: StrictStr | None = None
+    private: StrictBool | None = None
+    __properties: ClassVar[list[str]] = ["chosen", "id", "name", "private"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -57,7 +49,7 @@ class AssetLinkDoubt(BaseModel):
 
     @classmethod
     def from_json(cls, json_str: str) -> Self | None:
-        """Create an instance of AssetLinkDoubt from a JSON string"""
+        """Create an instance of PipelineToolRepository from a JSON string"""
         return cls.from_dict(json.loads(json_str))
 
     def to_dict(self) -> dict[str, Any]:
@@ -72,22 +64,15 @@ class AssetLinkDoubt(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        _dict = self.model_dump(
+        return self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
-        # override the default output from pydantic by calling `to_dict()` of each item in answers (list)
-        _items = []
-        if self.answers:
-            for _item_answers in self.answers:
-                _items.append(_item_answers.to_dict() if _item_answers is not None else None)
-            _dict["answers"] = _items
-        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
-        """Create an instance of AssetLinkDoubt from a dict"""
+        """Create an instance of PipelineToolRepository from a dict"""
         if obj is None:
             return None
 
@@ -96,11 +81,9 @@ class AssetLinkDoubt(BaseModel):
 
         return cls.model_validate(
             {
-                "answers": [AssetLinkAnswer.from_dict(_item) for _item in obj["answers"]]
-                if obj.get("answers") is not None
-                else None,
-                "identifier": obj.get("identifier"),
-                "shared_mrn": obj.get("shared_mrn"),
-                "unnamed": obj.get("unnamed"),
+                "chosen": obj.get("chosen"),
+                "id": obj.get("id"),
+                "name": obj.get("name"),
+                "private": obj.get("private"),
             }
         )

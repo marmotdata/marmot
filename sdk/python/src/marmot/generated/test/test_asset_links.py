@@ -51,10 +51,25 @@ class TestAssetLinks(unittest.TestCase):
                             ],
                         identifier = '',
                         shared_mrn = True,
+                        thing = '',
                         unnamed = [
-                            ''
+                            marmot.generated.models.asset_link_pipeline.AssetLinkPipeline(
+                                id = '',
+                                name = '', )
                             ], )
                     ],
+                found = marmot.generated.models.asset_link_place.AssetLinkPlace(
+                    identifier = '',
+                    pipelines = [
+                        ''
+                        ],
+                    said_at = '',
+                    said_by = '',
+                    scope = '',
+                    sent = True,
+                    sent_by = [
+                        ''
+                        ], ),
                 links = [
                     marmot.generated.models.asset_link.AssetLink(
                         asset = marmot.generated.models.linked_asset.LinkedAsset(
@@ -75,22 +90,30 @@ class TestAssetLinks(unittest.TestCase):
                 more = True,
                 places = [
                     marmot.generated.models.asset_link_place.AssetLinkPlace(
+                        identifier = '',
                         pipelines = [
                             ''
                             ],
                         said_at = '',
                         said_by = '',
                         scope = '',
-                        sent = True, )
+                        sent = True,
+                        sent_by = [
+                            ''
+                            ], )
                     ],
                 said = marmot.generated.models.asset_link_place.AssetLinkPlace(
+                    identifier = '',
                     pipelines = [
                         ''
                         ],
                     said_at = '',
                     said_by = '',
                     scope = '',
-                    sent = True, ),
+                    sent = True,
+                    sent_by = [
+                        ''
+                        ], ),
                 total = 56
             )
         else:

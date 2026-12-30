@@ -22,13 +22,18 @@ type AssetLinks struct {
 	// Doubts, Places and Said are only for whoever manages pipelines.
 	Doubts []*AssetLinkDoubt `json:"doubts"`
 
+	// Found is where the address the source was reached at shows that it runs, when that decides.
+	Found struct {
+		AssetLinkPlace
+	} `json:"found,omitempty"`
+
 	// links
 	Links []*AssetLink `json:"links"`
 
 	// more
 	More bool `json:"more,omitempty"`
 
-	// Places are where something answers to what the asset points at, if its source runs there, those this server reads itself first. Nobody has said so yet, and nothing shows it.
+	// Places are where something answers to what the asset points at, if its source runs there, those this server reads itself first and then the one each account sent first. Nobody has said so yet, and nothing shows it, or Found is set and these are the others.
 	Places []*AssetLinkPlace `json:"places"`
 
 	// Said is where somebody said the source runs, for as long as nothing shows better.
@@ -45,6 +50,10 @@ func (m *AssetLinks) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateDoubts(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateFound(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -91,6 +100,14 @@ func (m *AssetLinks) validateDoubts(formats strfmt.Registry) error {
 			}
 		}
 
+	}
+
+	return nil
+}
+
+func (m *AssetLinks) validateFound(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Found) { // not required
+		return nil
 	}
 
 	return nil
@@ -172,6 +189,10 @@ func (m *AssetLinks) ContextValidate(ctx context.Context, formats strfmt.Registr
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateFound(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateLinks(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -215,6 +236,11 @@ func (m *AssetLinks) contextValidateDoubts(ctx context.Context, formats strfmt.R
 		}
 
 	}
+
+	return nil
+}
+
+func (m *AssetLinks) contextValidateFound(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

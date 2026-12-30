@@ -11,11 +11,11 @@ Do not edit the class manually.
 
 import unittest
 
-from marmot.generated.models.asset_link_place import AssetLinkPlace
+from marmot.generated.models.pipeline_tool_repository import PipelineToolRepository
 
 
-class TestAssetLinkPlace(unittest.TestCase):
-    """AssetLinkPlace unit test stubs"""
+class TestPipelineToolRepository(unittest.TestCase):
+    """PipelineToolRepository unit test stubs"""
 
     def setUp(self):
         pass
@@ -23,31 +23,28 @@ class TestAssetLinkPlace(unittest.TestCase):
     def tearDown(self):
         pass
 
-    def make_instance(self, include_optional) -> AssetLinkPlace:
-        """Test AssetLinkPlace
+    def make_instance(self, include_optional) -> PipelineToolRepository:
+        """Test PipelineToolRepository
         include_optional is a boolean, when False only required
         params are included, when True both required and
         optional params are included"""
-        # uncomment below to create an instance of `AssetLinkPlace`
+        # uncomment below to create an instance of `PipelineToolRepository`
         """
-        model = AssetLinkPlace()
+        model = PipelineToolRepository()
         if include_optional:
-            return AssetLinkPlace(
-                pipelines = [
-                    ''
-                    ],
-                said_at = '',
-                said_by = '',
-                scope = '',
-                sent = True
+            return PipelineToolRepository(
+                chosen = True,
+                id = 56,
+                name = '',
+                private = True
             )
         else:
-            return AssetLinkPlace(
+            return PipelineToolRepository(
         )
         """
 
-    def testAssetLinkPlace(self):
-        """Test AssetLinkPlace"""
+    def testPipelineToolRepository(self):
+        """Test PipelineToolRepository"""
         # inst_req_only = self.make_instance(include_optional=False)
         # inst_req_and_optional = self.make_instance(include_optional=True)
 
