@@ -159,6 +159,9 @@ func sensitiveText(text string) bool {
 // sensitiveLabel reports whether a tag or a glossary term marks data as sensitive.
 func sensitiveLabel(label string) bool { return saysSensitive(label) }
 
+// Protects reports whether a tag or a glossary term keeps the data it is on from a model that may not have sensitive data.
+func Protects(label string) bool { return sensitiveLabel(label) }
+
 // notToBeShared finds the instruction, at the start of what is said or after a sign or a please. Two rows that do not share a number are something else.
 var notToBeShared = regexp.MustCompile(`(?i)(?:^|please|[-–—.,!?:;\n(])[\s"'*_-]*(?:(?:do[\s_-]*not|don['’]?t|never)[\s_-]*(?:share|distribute)|not[\s_-]*to[\s_-]*be[\s_-]*(?:shared|distributed))\b`)
 

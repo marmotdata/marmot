@@ -231,3 +231,49 @@ func TestAPageOnNothingIsNotAskedFor(t *testing.T) {
 		}
 	}
 }
+
+// A change that takes away what kept data in is the moment to say so, and any other change says nothing of it.
+func TestClearingAMarkThatProtectsSaysSo(t *testing.T) {
+	api := readsAPI{
+		"/api/v1/assets/a1":                   `{"id":"a1","name":"people","tags":["pii","finance"]}`,
+		"/api/v1/assets/terms/a1":             `[{"term_id":"g1","term_name":"Confidential"},{"term_id":"g2","term_name":"Revenue"}]`,
+		"/api/v1/assets/field-annotations/a1": `{"annotations":[{"schema":"","path":"email","pii":true,"glossary_terms":[{"id":"g1","name":"Confidential"},{"id":"g2","name":"Revenue"}]},{"schema":"","path":"town","pii":false}]}`,
+		"/api/v1/glossary/g1":                 `{"id":"g1","name":"Confidential"}`,
+		"/api/v1/glossary/g2":                 `{"id":"g2","name":"Revenue"}`,
+	}
+	id := func(id string) map[string]string { return map[string]string{"id": id} }
+	column := func(v map[string]any) apiCall {
+		return apiCall{Operation: "putAssetsFieldAnnotationsID", PathParams: id("a1"), Body: body(v)}
+	}
+	for name, tc := range map[string]struct {
+		call apiCall
+		says bool
+	}{
+		"clear a column's mark":             {column(map[string]any{"path": "email", "pii": false}), true},
+		"clear a mark that is not there":    {column(map[string]any{"path": "town", "pii": false}), false},
+		"mark a column":                     {column(map[string]any{"path": "town", "pii": true}), false},
+		"take a column's protecting term":   {column(map[string]any{"path": "email", "glossary_term_ids": []string{"g2"}}), true},
+		"take a column's other term":        {column(map[string]any{"path": "email", "glossary_term_ids": []string{"g1"}}), false},
+		"describe a marked column":          {column(map[string]any{"path": "email", "description": "Where to write."}), false},
+		"remove a protecting tag":           {apiCall{Operation: "deleteAssetsTagsID", PathParams: id("a1"), Body: body(map[string]string{"tag": "pii"})}, true},
+		"remove another tag":                {apiCall{Operation: "deleteAssetsTagsID", PathParams: id("a1"), Body: body(map[string]string{"tag": "finance"})}, false},
+		"add a protecting tag":              {apiCall{Operation: "postAssetsTagsID", PathParams: id("a1"), Body: body(map[string]string{"tag": "gdpr"})}, false},
+		"replace the tags without it":       {apiCall{Operation: "putAssetsID", PathParams: id("a1"), Body: body(map[string]any{"tags": []string{"finance"}})}, true},
+		"replace the tags and keep it":      {apiCall{Operation: "putAssetsID", PathParams: id("a1"), Body: body(map[string]any{"tags": []string{"pii"}})}, false},
+		"unlink a protecting term":          {apiCall{Operation: "deleteAssetsTermsID", PathParams: id("a1"), Body: body(map[string]string{"term_id": "g1"})}, true},
+		"unlink another term":               {apiCall{Operation: "deleteAssetsTermsID", PathParams: id("a1"), Body: body(map[string]string{"term_id": "g2"})}, false},
+		"delete a protecting term":          {apiCall{Operation: "deleteGlossaryID", PathParams: id("g1")}, true},
+		"delete another term":               {apiCall{Operation: "deleteGlossaryID", PathParams: id("g2")}, false},
+		"rename a protecting term":          {apiCall{Operation: "putGlossaryID", PathParams: id("g1"), Body: body(map[string]string{"name": "Internal"})}, true},
+		"rename one so that it still does":  {apiCall{Operation: "putGlossaryID", PathParams: id("g1"), Body: body(map[string]string{"name": "Strictly confidential"})}, false},
+		"write a protecting term's meaning": {apiCall{Operation: "putGlossaryID", PathParams: id("g1"), Body: body(map[string]string{"definition": "Not for others."})}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, _ := describeFor(t, api, tc.call)
+			last := got.Changes[len(got.Changes)-1]
+			if said := last == (FieldChange{After: "Models outside your network may then be sent this data"}); said != tc.says {
+				t.Errorf("said = %v, want %v: %+v", said, tc.says, got.Changes)
+			}
+		})
+	}
+}

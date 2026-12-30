@@ -12,6 +12,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/marmotdata/marmot/internal/core/sensitivity"
 )
 
 // Display is what a change's card says: a sentence naming the change, the word on its approve button and one line per field it changes, with the value before and after. It is built from the request that runs and from what the person may read now, never from the model's words, so it cannot say something the request does not do.
@@ -46,7 +48,12 @@ type describer struct {
 	p      *preparedCall
 	params map[string]string
 	body   map[string]any
+	// opens is set for a change that takes away a personal data mark, a tag or a glossary term which kept data from models outside the network.
+	opens bool
 }
+
+// opened is said on the card of such a change.
+const opened = "Models outside your network may then be sent this data"
 
 // describeChange builds the card for a change and, where it can be put back by one allowed request, that request. Lookups run as the person, so a name they may not read is never shown.
 func describeChange(ctx context.Context, tr *transport, p *preparedCall, params map[string]string) (*Display, *apiCall) {
@@ -59,6 +66,9 @@ func describeChange(ctx context.Context, tr *transport, p *preparedCall, params 
 	if len(disp.Changes) > maxChangeLines && !disp.Whole {
 		more := len(disp.Changes) - (maxChangeLines - 1)
 		disp.Changes = append(disp.Changes[:maxChangeLines-1], FieldChange{After: fmt.Sprintf("%d more fields", more)})
+	}
+	if d.opens {
+		disp.Changes = append(disp.Changes, FieldChange{After: opened})
 	}
 	return disp, undo
 }
@@ -100,11 +110,15 @@ func (d *describer) describe() (*Display, *apiCall) {
 	case "postGlossary":
 		return d.create("glossary term", "Add term", "Added", "Add"), nil
 	case "putGlossaryID":
+		if n, ok := d.body["name"].(string); ok && !sensitivity.Protects(n) {
+			d.opens = sensitivity.Protects(d.termName(id))
+		}
 		return d.update("glossary term", "/api/v1/glossary/"+url.PathEscape(id))
 	case "deleteGlossaryID":
 		var total struct {
 			Total int `json:"total"`
 		}
+		d.opens = sensitivity.Protects(d.termName(id))
 		var affected []FieldChange
 		if d.get("/api/v1/assets/by-glossary-term/"+url.PathEscape(id)+"?limit=1", &total) && total.Total > 0 {
 			affected = append(affected, FieldChange{Field: "Assets", After: plural(total.Total, "loses this term", "lose this term")})
@@ -360,6 +374,7 @@ func (d *describer) assetTag(add bool) (*Display, *apiCall) {
 			undo = &apiCall{Operation: "deleteAssetsTagsID", PathParams: map[string]string{"id": d.params["id"]}, Body: mustJSON(map[string]string{"tag": tag})}
 		}
 	} else {
+		d.opens = sensitivity.Protects(tag)
 		disp = &Display{Title: "Remove the tag " + tag + " from " + a.name(), Verb: "Remove", DoneTitle: "Removed the tag " + tag + " from " + a.name()}
 		if known && had {
 			undo = &apiCall{Operation: "postAssetsTagsID", PathParams: map[string]string{"id": d.params["id"]}, Body: mustJSON(map[string]string{"tag": tag})}
@@ -388,6 +403,12 @@ func (d *describer) assetUpdate() (*Display, *apiCall) {
 		case "tags":
 			disp = &Display{Title: "Change the tags on " + a.name(), Verb: "Save", DoneTitle: "Changed the tags on " + a.name()}
 		}
+	}
+	if tags, ok := d.body["tags"]; ok {
+		d.opens = slices.ContainsFunc(asSlice(before["tags"]), func(t any) bool {
+			tag, _ := t.(string)
+			return sensitivity.Protects(tag) && !slices.Contains(asSlice(tags), t)
+		})
 	}
 	disp.Changes = diffFields(d.body, before, nil)
 	return disp, undoStrings("putAssetsID", map[string]string{"id": d.params["id"]}, d.body, before)
@@ -457,6 +478,7 @@ func (d *describer) assetTerms(add bool) (*Display, *apiCall) {
 				after = append(after, t.TermName)
 			}
 		}
+		d.opens = sensitivity.Protects(names[ids[0]])
 	}
 	change := FieldChange{Field: "Glossary terms", After: listOrNone(after)}
 	if known {
@@ -515,18 +537,25 @@ func (d *describer) fieldAnnotation() *Display {
 	}
 	known := d.get("/api/v1/assets/field-annotations/"+url.PathEscape(assetID), &current)
 	before := map[string]any{"pii": false, "certified": false, "description": "", "glossary_term_ids": []any{}}
+	marked := !known
+	kept, terms := d.body["glossary_term_ids"]
 	for _, an := range current.Annotations {
 		if an.Path == path && an.Schema == schema {
 			before["pii"], before["certified"] = an.PII, an.Certified
 			if an.Description != nil {
 				before["description"] = *an.Description
 			}
+			marked = an.PII
 			names := make([]any, 0, len(an.Terms))
 			for _, t := range an.Terms {
 				names = append(names, t.Name)
+				d.opens = d.opens || terms && sensitivity.Protects(t.Name) && !slices.Contains(asSlice(kept), any(t.ID))
 			}
 			before["glossary_term_ids"] = names
 		}
+	}
+	if on, said := d.body["pii"].(bool); said && !on && marked {
+		d.opens = true
 	}
 	var changes []FieldChange
 	set := map[string]bool{}
