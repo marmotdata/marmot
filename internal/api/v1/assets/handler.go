@@ -13,6 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/assetrule"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/notification"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/search"
 	"github.com/marmotdata/marmot/internal/core/sight"
@@ -45,6 +46,7 @@ type Handler struct {
 	search           search.Service
 	sight            sight.Sight
 	links            *assetlinks.Service
+	notices          *notification.Service
 }
 
 func NewHandler(
@@ -86,6 +88,12 @@ func (h *Handler) WithDetails(details *assetdetail.Store) *Handler {
 // WithSight sets which assets each reader may view. Without it whoever a route lets in may view them all.
 func (h *Handler) WithSight(s sight.Sight) *Handler {
 	h.sight = s
+	return h
+}
+
+// WithNotices tells the owners of a table what others say of it.
+func (h *Handler) WithNotices(notices *notification.Service) *Handler {
+	h.notices = notices
 	return h
 }
 

@@ -31,7 +31,7 @@ func (h *Handler) detailRoutes() []common.Route {
 	withAuth := common.WithAuth(h.userService, h.authService, h.config)
 	view := common.RequirePermission(h.userService, "assets", "view")
 	manage := common.RequirePermission(h.userService, "assets", "manage")
-	return append(h.notPeopleRoutes(withAuth, view), []common.Route{
+	return append(append(h.notPeopleRoutes(withAuth, view), h.replacedRoutes(withAuth, view, manage)...), []common.Route{
 		{Path: "/api/v1/assets/counts/{id}", Method: http.MethodGet, Handler: h.getTabCounts, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, view}},
 		{Path: "/api/v1/assets/field-annotations/{id}", Method: http.MethodGet, Handler: h.listFieldAnnotations, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, view}},
 		{Path: "/api/v1/assets/field-annotations/{id}", Method: http.MethodPut, Handler: h.setFieldAnnotation, Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, manage, view}},
@@ -220,6 +220,7 @@ type TableFactsResponse struct {
 	TableFacts  *tablefacts.Known        `json:"table_facts,omitempty"`
 	PointedFrom []tablefacts.PointedFrom `json:"pointed_from,omitempty"`
 	HeldBy      *HeldBy                  `json:"held_by,omitempty"`
+	Replaced    *asset.Replaced          `json:"replaced,omitempty"`
 } // @name TableFactsResponse
 
 // @Summary Turn off what Marmot counted
@@ -304,7 +305,11 @@ func (h *Handler) tableFacts(r *http.Request, a *asset.Asset) (TableFactsRespons
 	if h.details != nil {
 		out.HeldBy = h.heldBy(r, a)
 	}
-	return out, errors.Join(counted, joined, tested, known, pointed)
+	var replaced error
+	if !visitor {
+		out.Replaced, replaced = h.replaced(r, a)
+	}
+	return out, errors.Join(counted, joined, tested, known, pointed, replaced)
 }
 
 // changedFacts answers with what is told of a table after a change to it, or says what was wrong with that.
@@ -361,8 +366,8 @@ func (h *Handler) heldBy(r *http.Request, a *asset.Asset) *HeldBy {
 // changedSince is told whoever pressed a button that the table no longer has.
 const changedSince = "The table has changed since you opened this page. Reload it and look again."
 
-// notPeopleRoutes are for whoever decides which models may get personal data, since what they lift is what keeps a table's rows from the others. It is a decision of a person on the page, so no API key, app or agent may take it.
-func (h *Handler) notPeopleRoutes(withAuth, view func(http.HandlerFunc) http.HandlerFunc) []common.Route {
+// byPerson lets a person on the page through who may do something, and no API key, app or agent.
+func (h *Handler) byPerson(withAuth, view, may func(http.HandlerFunc) http.HandlerFunc) []func(http.HandlerFunc) http.HandlerFunc {
 	// Ask Marmot calls the API with the session of whoever it talks to
 	notAsked := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -373,9 +378,14 @@ func (h *Handler) notPeopleRoutes(withAuth, view func(http.HandlerFunc) http.Han
 			next(w, r)
 		}
 	}
-	may := []func(http.HandlerFunc) http.HandlerFunc{
-		withAuth, common.RequireJWTSession(""), notAsked, common.RequirePermission(h.userService, "models", "manage"), view, apiauth.RefuseAppTokens(h.authService),
+	return []func(http.HandlerFunc) http.HandlerFunc{
+		withAuth, common.RequireJWTSession(""), notAsked, may, view, apiauth.RefuseAppTokens(h.authService),
 	}
+}
+
+// notPeopleRoutes are for whoever decides which models may get personal data, since what they lift is what keeps a table's rows from the others.
+func (h *Handler) notPeopleRoutes(withAuth, view func(http.HandlerFunc) http.HandlerFunc) []common.Route {
+	may := h.byPerson(withAuth, view, common.RequirePermission(h.userService, "models", "manage"))
 	return []common.Route{
 		{Path: "/api/v1/assets/not-about-people/{id}", Method: http.MethodPut, Handler: h.sayNotPeople, Middleware: may},
 		{Path: "/api/v1/assets/not-about-people/{id}", Method: http.MethodDelete, Handler: h.takeBackNotPeople, Middleware: may},
