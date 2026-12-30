@@ -23,6 +23,7 @@ from typing_extensions import Self
 from marmot.generated.models.result_type import ResultType
 from marmot.generated.models.search_matched_passage import SearchMatchedPassage
 from marmot.generated.models.search_result_owner import SearchResultOwner
+from marmot.generated.models.search_result_span import SearchResultSpan
 
 
 class Result(BaseModel):
@@ -77,6 +78,10 @@ class Result(BaseModel):
     row_count: StrictInt | None = Field(
         default=None, description="RowCount is an asset's row count where its source reports one."
     )
+    span: SearchResultSpan | None = Field(
+        default=None,
+        description="Span is what the column that says what period a table's rows are about runs from and to, where Marmot read it.",
+    )
     stale: StrictBool | None = Field(
         default=None,
         description="Stale is set on assets: true when the pipeline that refreshes it has missed more than two runs' worth of time.",
@@ -101,6 +106,7 @@ class Result(BaseModel):
         "popularity",
         "rank",
         "row_count",
+        "span",
         "stale",
         "type",
         "updated_at",
@@ -153,6 +159,9 @@ class Result(BaseModel):
             for _item_owners in self.owners:
                 _items.append(_item_owners.to_dict() if _item_owners is not None else None)
             _dict["owners"] = _items
+        # override the default output from pydantic by calling `to_dict()` of span
+        if self.span:
+            _dict["span"] = self.span.to_dict()
         return _dict
 
     @classmethod
@@ -186,6 +195,9 @@ class Result(BaseModel):
                 "popularity": obj.get("popularity"),
                 "rank": obj.get("rank"),
                 "row_count": obj.get("row_count"),
+                "span": SearchResultSpan.from_dict(obj["span"])
+                if obj.get("span") is not None
+                else None,
                 "stale": obj.get("stale"),
                 "type": obj.get("type"),
                 "updated_at": obj.get("updated_at"),

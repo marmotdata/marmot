@@ -519,6 +519,8 @@ __all__ = [
     "RenameTaskRequest",
     "RenewRunRequest",
     "ReorderDataProductRulesRequest",
+    "RepeatedNumber",
+    "RepeatedRows",
     "ResolveCommunityPluginRequest",
     "ResolveCommunityUpdateRequest",
     "ResolveMRNResponse",
@@ -554,6 +556,7 @@ __all__ = [
     "SearchOwnersResponse",
     "SearchResponse",
     "SearchResultOwner",
+    "SearchResultSpan",
     "ServeKeyGeneration",
     "ServeRotateKeysRequest",
     "ServiceAccount",
@@ -1260,6 +1263,8 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.reorder_data_product_rules_request import (
         ReorderDataProductRulesRequest,
     )
+    from marmot.generated.models.repeated_number import RepeatedNumber
+    from marmot.generated.models.repeated_rows import RepeatedRows
     from marmot.generated.models.resolve_community_plugin_request import (
         ResolveCommunityPluginRequest,
     )
@@ -1299,6 +1304,7 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.search_owners_response import SearchOwnersResponse
     from marmot.generated.models.search_response import SearchResponse
     from marmot.generated.models.search_result_owner import SearchResultOwner
+    from marmot.generated.models.search_result_span import SearchResultSpan
     from marmot.generated.models.serve_key_generation import ServeKeyGeneration
     from marmot.generated.models.serve_rotate_keys_request import ServeRotateKeysRequest
     from marmot.generated.models.service_account import ServiceAccount
@@ -1982,6 +1988,8 @@ else:
         "RenameTaskRequest": ".rename_task_request",
         "RenewRunRequest": ".renew_run_request",
         "ReorderDataProductRulesRequest": ".reorder_data_product_rules_request",
+        "RepeatedNumber": ".repeated_number",
+        "RepeatedRows": ".repeated_rows",
         "ResolveCommunityPluginRequest": ".resolve_community_plugin_request",
         "ResolveCommunityUpdateRequest": ".resolve_community_update_request",
         "ResolveMRNResponse": ".resolve_mrn_response",
@@ -2017,6 +2025,7 @@ else:
         "SearchOwnersResponse": ".search_owners_response",
         "SearchResponse": ".search_response",
         "SearchResultOwner": ".search_result_owner",
+        "SearchResultSpan": ".search_result_span",
         "ServeKeyGeneration": ".serve_key_generation",
         "ServeRotateKeysRequest": ".serve_rotate_keys_request",
         "ServiceAccount": ".service_account",

@@ -69,6 +69,11 @@ type Result struct {
 	// RowCount is an asset's row count where its source reports one.
 	RowCount int64 `json:"row_count,omitempty"`
 
+	// Span is what the column that says what period a table's rows are about runs from and to, where Marmot read it.
+	Span struct {
+		SearchResultSpan
+	} `json:"span,omitempty"`
+
 	// Stale is set on assets: true when the pipeline that refreshes it has missed more than two runs' worth of time.
 	Stale bool `json:"stale,omitempty"`
 
@@ -91,6 +96,10 @@ func (m *Result) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateOwners(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateSpan(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -142,6 +151,14 @@ func (m *Result) validateOwners(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *Result) validateSpan(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Span) { // not required
+		return nil
+	}
+
+	return nil
+}
+
 func (m *Result) validateType(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Type) { // not required
 		return nil
@@ -172,6 +189,10 @@ func (m *Result) ContextValidate(ctx context.Context, formats strfmt.Registry) e
 	}
 
 	if err := m.contextValidateOwners(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateSpan(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -215,6 +236,11 @@ func (m *Result) contextValidateOwners(ctx context.Context, formats strfmt.Regis
 		}
 
 	}
+
+	return nil
+}
+
+func (m *Result) contextValidateSpan(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

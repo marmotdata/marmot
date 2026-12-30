@@ -21,6 +21,7 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.measured_value import MeasuredValue
+from marmot.generated.models.repeated_rows import RepeatedRows
 
 
 class ColumnFact(BaseModel):
@@ -31,8 +32,17 @@ class ColumnFact(BaseModel):
     checked_at: StrictStr | None = None
     column: StrictStr | None = None
     empty: StrictInt | None = None
+    first: StrictStr | None = Field(
+        default=None,
+        description="First and Last are the lowest and the highest value of a column that names a period or a day, as a statement writes them, a moment as its day in UTC.",
+    )
     id: StrictStr | None = Field(default=None, description="ID names the line for turning it off.")
+    last: StrictStr | None = None
     other_values: StrictInt | None = None
+    repeats: list[RepeatedRows] | None = Field(
+        default=None,
+        description="Repeats are values of the column whose rows add up to the same as other rows do.",
+    )
     rows: StrictInt | None = Field(
         default=None,
         description="Rows is how many the table had, and Empty how many of them had no value.",
@@ -49,8 +59,11 @@ class ColumnFact(BaseModel):
         "checked_at",
         "column",
         "empty",
+        "first",
         "id",
+        "last",
         "other_values",
+        "repeats",
         "rows",
         "source",
         "statement",
@@ -94,6 +107,12 @@ class ColumnFact(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of each item in repeats (list)
+        _items = []
+        if self.repeats:
+            for _item_repeats in self.repeats:
+                _items.append(_item_repeats.to_dict() if _item_repeats is not None else None)
+            _dict["repeats"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in values (list)
         _items = []
         if self.values:
@@ -116,8 +135,13 @@ class ColumnFact(BaseModel):
                 "checked_at": obj.get("checked_at"),
                 "column": obj.get("column"),
                 "empty": obj.get("empty"),
+                "first": obj.get("first"),
                 "id": obj.get("id"),
+                "last": obj.get("last"),
                 "other_values": obj.get("other_values"),
+                "repeats": [RepeatedRows.from_dict(_item) for _item in obj["repeats"]]
+                if obj.get("repeats") is not None
+                else None,
                 "rows": obj.get("rows"),
                 "source": obj.get("source"),
                 "statement": obj.get("statement"),

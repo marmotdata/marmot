@@ -28,11 +28,20 @@ type ColumnFact struct {
 	// empty
 	Empty int64 `json:"empty,omitempty"`
 
+	// First and Last are the lowest and the highest value of a column that names a period or a day, as a statement writes them, a moment as its day in UTC.
+	First string `json:"first,omitempty"`
+
 	// ID names the line for turning it off.
 	ID string `json:"id,omitempty"`
 
+	// last
+	Last string `json:"last,omitempty"`
+
 	// other values
 	OtherValues int64 `json:"other_values,omitempty"`
+
+	// Repeats are values of the column whose rows add up to the same as other rows do.
+	Repeats []*RepeatedRows `json:"repeats"`
 
 	// Rows is how many the table had, and Empty how many of them had no value.
 	Rows int64 `json:"rows,omitempty"`
@@ -51,6 +60,10 @@ type ColumnFact struct {
 func (m *ColumnFact) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateRepeats(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateValues(formats); err != nil {
 		res = append(res, err)
 	}
@@ -58,6 +71,36 @@ func (m *ColumnFact) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *ColumnFact) validateRepeats(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Repeats) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Repeats); i++ {
+		if m.Repeats[i] == nil {
+			return validate.Required("repeats"+"."+strconv.Itoa(i), "body", m.Repeats[i])
+		}
+
+		if m.Repeats[i] != nil {
+			if err := m.Repeats[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("repeats" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("repeats" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 
@@ -95,6 +138,10 @@ func (m *ColumnFact) validateValues(formats strfmt.Registry) error {
 func (m *ColumnFact) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateRepeats(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateValues(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -102,6 +149,35 @@ func (m *ColumnFact) ContextValidate(ctx context.Context, formats strfmt.Registr
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *ColumnFact) contextValidateRepeats(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Repeats); i++ {
+
+		if m.Repeats[i] != nil {
+
+			if typeutils.IsZero(m.Repeats[i]) { // not required
+				continue
+			}
+
+			if err := m.Repeats[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("repeats" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("repeats" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
 	return nil
 }
 

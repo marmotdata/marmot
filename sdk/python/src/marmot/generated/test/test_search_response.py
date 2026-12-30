@@ -93,6 +93,7 @@ class TestSearchResponse(unittest.TestCase):
                         popularity = 56,
                         rank = 1.337,
                         row_count = 56,
+                        span = null,
                         stale = True,
                         type = 'asset',
                         updated_at = '',

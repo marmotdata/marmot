@@ -2216,11 +2216,24 @@ definitions:
         type: string
       empty:
         type: integer
+      first:
+        description: First and Last are the lowest and the highest value of a column
+          that names a period or a day, as a statement writes them, a moment as its
+          day in UTC.
+        type: string
       id:
         description: ID names the line for turning it off.
         type: string
+      last:
+        type: string
       other_values:
         type: integer
+      repeats:
+        description: Repeats are values of the column whose rows add up to the same
+          as other rows do.
+        items:
+          $ref: '#/definitions/RepeatedRows'
+        type: array
       rows:
         description: Rows is how many the table had, and Empty how many of them had
           no value.
@@ -8492,6 +8505,59 @@ definitions:
     required:
     - rule_ids
     type: object
+  RepeatedNumber:
+    properties:
+      column:
+        type: string
+      of:
+        type: integer
+      periods:
+        type: integer
+    type: object
+  RepeatedRows:
+    properties:
+      checked_at:
+        type: string
+      differs:
+        items:
+          type: string
+        type: array
+      grain:
+        enum:
+        - year
+        - quarter
+        - month
+        type: string
+      id:
+        description: ID names the line for turning it off.
+        type: string
+      latest:
+        description: Latest is set when only the last periods were read, since the
+          table is too large.
+        type: boolean
+      period:
+        description: 'Period is the column that says which period a row is of, and
+          Grain what is taken for one: year, quarter or month.'
+        type: string
+      same:
+        description: Same are the numbers whose sums agree, and Differs those whose
+          sums don't.
+        items:
+          $ref: '#/definitions/RepeatedNumber'
+        type: array
+      source:
+        description: Source and Statement say what was run where.
+        type: string
+      statement:
+        type: string
+      value:
+        $ref: '#/definitions/MeasuredValue'
+      with:
+        allOf:
+        - $ref: '#/definitions/MeasuredValue'
+        description: With is the value the other rows have, or absent when they are
+          all others.
+    type: object
   ResolveCommunityPluginRequest:
     properties:
       identity:
@@ -8575,6 +8641,11 @@ definitions:
       row_count:
         description: RowCount is an asset's row count where its source reports one.
         type: integer
+      span:
+        allOf:
+        - $ref: '#/definitions/SearchResultSpan'
+        description: Span is what the column that says what period a table's rows
+          are about runs from and to, where Marmot read it.
       stale:
         description: 'Stale is set on assets: true when the pipeline that refreshes
           it has missed more than two runs'' worth of time.'
@@ -9178,6 +9249,15 @@ definitions:
         description: '"user" or "team"'
         type: string
       name:
+        type: string
+    type: object
+  SearchResultSpan:
+    properties:
+      column:
+        type: string
+      first:
+        type: string
+      last:
         type: string
     type: object
   ServeKeyGeneration:

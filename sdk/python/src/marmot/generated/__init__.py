@@ -568,6 +568,8 @@ __all__ = [
     "RenameTaskRequest",
     "RenewRunRequest",
     "ReorderDataProductRulesRequest",
+    "RepeatedNumber",
+    "RepeatedRows",
     "ResolveCommunityPluginRequest",
     "ResolveCommunityUpdateRequest",
     "ResolveMRNResponse",
@@ -603,6 +605,7 @@ __all__ = [
     "SearchOwnersResponse",
     "SearchResponse",
     "SearchResultOwner",
+    "SearchResultSpan",
     "ServeKeyGeneration",
     "ServeRotateKeysRequest",
     "ServiceAccount",
@@ -1808,6 +1811,8 @@ if _typing.TYPE_CHECKING:
     from marmot.generated.models.reorder_data_product_rules_request import (
         ReorderDataProductRulesRequest as ReorderDataProductRulesRequest,
     )
+    from marmot.generated.models.repeated_number import RepeatedNumber as RepeatedNumber
+    from marmot.generated.models.repeated_rows import RepeatedRows as RepeatedRows
     from marmot.generated.models.resolve_community_plugin_request import (
         ResolveCommunityPluginRequest as ResolveCommunityPluginRequest,
     )
@@ -1865,6 +1870,7 @@ if _typing.TYPE_CHECKING:
     )
     from marmot.generated.models.search_response import SearchResponse as SearchResponse
     from marmot.generated.models.search_result_owner import SearchResultOwner as SearchResultOwner
+    from marmot.generated.models.search_result_span import SearchResultSpan as SearchResultSpan
     from marmot.generated.models.serve_key_generation import (
         ServeKeyGeneration as ServeKeyGeneration,
     )
@@ -2725,6 +2731,8 @@ else:
         "RenameTaskRequest": ".models.rename_task_request",
         "RenewRunRequest": ".models.renew_run_request",
         "ReorderDataProductRulesRequest": ".models.reorder_data_product_rules_request",
+        "RepeatedNumber": ".models.repeated_number",
+        "RepeatedRows": ".models.repeated_rows",
         "ResolveCommunityPluginRequest": ".models.resolve_community_plugin_request",
         "ResolveCommunityUpdateRequest": ".models.resolve_community_update_request",
         "ResolveMRNResponse": ".models.resolve_mrn_response",
@@ -2760,6 +2768,7 @@ else:
         "SearchOwnersResponse": ".models.search_owners_response",
         "SearchResponse": ".models.search_response",
         "SearchResultOwner": ".models.search_result_owner",
+        "SearchResultSpan": ".models.search_result_span",
         "ServeKeyGeneration": ".models.serve_key_generation",
         "ServeRotateKeysRequest": ".models.serve_rotate_keys_request",
         "ServiceAccount": ".models.service_account",

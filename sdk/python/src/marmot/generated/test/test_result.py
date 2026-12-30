@@ -57,6 +57,10 @@ class TestResult(unittest.TestCase):
                 popularity = 56,
                 rank = 1.337,
                 row_count = 56,
+                span = marmot.generated.models.search_result_span.SearchResultSpan(
+                    column = '',
+                    first = '',
+                    last = '', ),
                 stale = True,
                 type = 'asset',
                 updated_at = '',

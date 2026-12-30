@@ -40,8 +40,33 @@ class TestAssetResponse(unittest.TestCase):
                         checked_at = '',
                         column = '',
                         empty = 56,
+                        first = '',
                         id = '',
+                        last = '',
                         other_values = 56,
+                        repeats = [
+                            marmot.generated.models.repeated_rows.RepeatedRows(
+                                checked_at = '',
+                                differs = [
+                                    ''
+                                    ],
+                                grain = 'year',
+                                id = '',
+                                latest = True,
+                                period = '',
+                                same = [
+                                    marmot.generated.models.repeated_number.RepeatedNumber(
+                                        column = '',
+                                        of = 56,
+                                        periods = 56, )
+                                    ],
+                                source = '',
+                                statement = '',
+                                value = marmot.generated.models.measured_value.MeasuredValue(
+                                    number = True,
+                                    rows = 56, ),
+                                with = null, )
+                            ],
                         rows = 56,
                         source = '',
                         statement = '',

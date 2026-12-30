@@ -30084,12 +30084,26 @@ const docTemplate = `{
                 "empty": {
                     "type": "integer"
                 },
+                "first": {
+                    "description": "First and Last are the lowest and the highest value of a column that names a period or a day, as a statement writes them, a moment as its day in UTC.",
+                    "type": "string"
+                },
                 "id": {
                     "description": "ID names the line for turning it off.",
                     "type": "string"
                 },
+                "last": {
+                    "type": "string"
+                },
                 "other_values": {
                     "type": "integer"
+                },
+                "repeats": {
+                    "description": "Repeats are values of the column whose rows add up to the same as other rows do.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/RepeatedRows"
+                    }
                 },
                 "rows": {
                     "description": "Rows is how many the table had, and Empty how many of them had no value.",
@@ -38694,6 +38708,79 @@ const docTemplate = `{
                 }
             }
         },
+        "RepeatedNumber": {
+            "type": "object",
+            "properties": {
+                "column": {
+                    "type": "string"
+                },
+                "of": {
+                    "type": "integer"
+                },
+                "periods": {
+                    "type": "integer"
+                }
+            }
+        },
+        "RepeatedRows": {
+            "type": "object",
+            "properties": {
+                "checked_at": {
+                    "type": "string"
+                },
+                "differs": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "grain": {
+                    "type": "string",
+                    "enum": [
+                        "year",
+                        "quarter",
+                        "month"
+                    ]
+                },
+                "id": {
+                    "description": "ID names the line for turning it off.",
+                    "type": "string"
+                },
+                "latest": {
+                    "description": "Latest is set when only the last periods were read, since the table is too large.",
+                    "type": "boolean"
+                },
+                "period": {
+                    "description": "Period is the column that says which period a row is of, and Grain what is taken for one: year, quarter or month.",
+                    "type": "string"
+                },
+                "same": {
+                    "description": "Same are the numbers whose sums agree, and Differs those whose sums don't.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/RepeatedNumber"
+                    }
+                },
+                "source": {
+                    "description": "Source and Statement say what was run where.",
+                    "type": "string"
+                },
+                "statement": {
+                    "type": "string"
+                },
+                "value": {
+                    "$ref": "#/definitions/MeasuredValue"
+                },
+                "with": {
+                    "description": "With is the value the other rows have, or absent when they are all others.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/MeasuredValue"
+                        }
+                    ]
+                }
+            }
+        },
         "ResolveCommunityPluginRequest": {
             "type": "object",
             "properties": {
@@ -38800,6 +38887,14 @@ const docTemplate = `{
                 "row_count": {
                     "description": "RowCount is an asset's row count where its source reports one.",
                     "type": "integer"
+                },
+                "span": {
+                    "description": "Span is what the column that says what period a table's rows are about runs from and to, where Marmot read it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/SearchResultSpan"
+                        }
+                    ]
                 },
                 "stale": {
                     "description": "Stale is set on assets: true when the pipeline that refreshes it has missed more than two runs' worth of time.",
@@ -39631,6 +39726,20 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "SearchResultSpan": {
+            "type": "object",
+            "properties": {
+                "column": {
+                    "type": "string"
+                },
+                "first": {
+                    "type": "string"
+                },
+                "last": {
                     "type": "string"
                 }
             }
