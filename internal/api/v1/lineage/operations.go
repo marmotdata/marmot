@@ -110,6 +110,10 @@ func (h *Handler) createDirectLineage(w http.ResponseWriter, r *http.Request) {
 			common.RespondError(w, http.StatusNotFound, "Source or target asset not found")
 			return
 		}
+		if errors.Is(err, lineage.ErrManyRelations) {
+			common.RespondError(w, http.StatusBadRequest, "These two assets already have too many links of unusual types. Use a type such as FEEDS or DEPENDS_ON, or delete one of them first")
+			return
+		}
 		common.RespondError(w, http.StatusInternalServerError, "Failed to create lineage")
 		return
 	}

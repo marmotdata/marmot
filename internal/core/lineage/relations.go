@@ -1,7 +1,9 @@
 package lineage
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 )
 
 // typeDirect is the type of an edge declared without one.
@@ -12,6 +14,21 @@ var flows = []string{"FEEDS", "PRODUCES", "CONSUMES", "DEPENDS_ON", "VIEW_OF", "
 
 // unmoved are the relations along which nothing goes.
 var unmoved = []string{"FOREIGN_KEY", "REFERENCES", "CONTAINS"}
+
+// maxOtherRelations is how many edges of types that Marmot doesn't know two assets may have. A type is whatever its sender writes, and every reader of the two goes through all of them.
+const maxOtherRelations = 20
+
+// ErrManyRelations says that two assets have as many edges of unknown types as they may.
+var ErrManyRelations = fmt.Errorf("two assets can have at most %d links of types that Marmot doesn't know", maxOtherRelations)
+
+func knownRelation(kind string) bool {
+	return slices.Contains(flows, kind) || slices.Contains(unmoved, kind)
+}
+
+// fits reports whether two assets with others edges of unknown types may have one more. A type that Marmot knows always fits, as does whatever a pipeline that it runs itself reads, so that nobody can crowd those out.
+func fits(kind, sender string, others int) bool {
+	return others < maxOtherRelations || knownRelation(kind) || strings.HasPrefix(sender, SentBySchedule)
+}
 
 // standing orders the edges between two assets, the one that says most of what goes between them first. What somebody declared comes before what was only observed.
 func standing(e LineageEdge) int {

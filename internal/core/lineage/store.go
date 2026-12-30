@@ -290,6 +290,9 @@ func (r *PostgresRepository) CreateDeclaredLineage(ctx context.Context, sourceMR
 			if err := r.ensureAssetsExist(ctx, tx, sourceMRN, targetMRN); err != nil {
 				return err
 			}
+			if !fits(pairs[0].kind, senderOf(ctx), s.others) {
+				return ErrManyRelations
+			}
 			var added newEdges
 			if outcome.EdgeID, err = added.add(edge, columns); err != nil {
 				return err

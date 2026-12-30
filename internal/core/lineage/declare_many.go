@@ -99,6 +99,8 @@ type storedPair struct {
 	// taken are the edges another declarer has, sent those that get another sender, and columns is whether the mappings differ.
 	taken, sent []string
 	columns     bool
+	// others is how many edges of types that Marmot doesn't know the two assets have.
+	others int
 }
 
 // DeclareLineages waits for other writers of the same edges first. Once it holds a lock on anything else it does not queue for what somebody else holds but leaves that out, so that it is no part of a deadlock, whose victim could be what a person saves.
@@ -133,6 +135,7 @@ func (r *PostgresRepository) DeclareLineages(ctx context.Context, edges []Declar
 
 		var changed changedEdges
 		var added newEdges
+		others := map[[2]string]int{}
 		for i, p := range pairs {
 			s, first := stored[i], edges[p.edges[0]]
 			outcome := DeclareOutcome{Existed: s.id != nil}
@@ -142,6 +145,13 @@ func (r *PostgresRepository) DeclareLineages(ctx context.Context, edges []Declar
 			case s.id == nil:
 				if !held[p.source] || !held[p.target] || p.source == p.target {
 					continue
+				}
+				between := [2]string{p.source, p.target}
+				if !fits(p.kind, senderOf(ctx), s.others+others[between]) {
+					continue
+				}
+				if !knownRelation(p.kind) {
+					others[between]++
 				}
 				if outcome.EdgeID, err = added.add(first, p.columns); err != nil {
 					return err
@@ -199,16 +209,17 @@ func lockPairs(ctx context.Context, tx pgx.Tx, pairs []*declaredPair, declaredBy
 				WHERE $5 <> '' AND o.source_mrn = u.s AND o.target_mrn = u.t AND `+relationSQL("o.type")+` = u.relation AND o.origin = 'declared' AND o.declared_by IS DISTINCT FROM $5),
 			ARRAY(SELECT o.id::text FROM lineage_edges o
 				WHERE o.source_mrn = u.s AND o.target_mrn = u.t AND `+relationSQL("o.type")+` = u.relation AND o.origin = 'declared' AND `+notesSender("o", "$6::text")+`),
-			u.c IS NOT NULL AND e.id IS NOT NULL AND e.column_lineage IS DISTINCT FROM u.c::jsonb
+			u.c IS NOT NULL AND e.id IS NOT NULL AND e.column_lineage IS DISTINCT FROM u.c::jsonb,
+			(SELECT count(*) FROM lineage_edges o WHERE e.id IS NULL AND o.source_mrn = u.s AND o.target_mrn = u.t AND o.origin = 'declared' AND `+relationSQL("o.type")+` <> ALL($7::text[]))
 		FROM (SELECT s, t, `+relationSQL("type")+` AS relation, c, n FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) WITH ORDINALITY AS sent(s, t, type, c, n)) u
 		LEFT JOIN LATERAL (SELECT f.id, f.column_lineage FROM lineage_edges f WHERE f.source_mrn = u.s AND f.target_mrn = u.t AND `+relationSQL("f.type")+` = u.relation
 			ORDER BY f.origin = 'declared' DESC, f.id LIMIT 1) e ON true
-		ORDER BY u.n`, sources, targets, kinds, columns, declaredBy, senderOf(ctx))
+		ORDER BY u.n`, sources, targets, kinds, columns, declaredBy, senderOf(ctx), slices.Concat(flows, unmoved))
 	if err != nil {
 		return nil, fmt.Errorf("reading edges: %w", err)
 	}
 	stored, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (s storedPair, err error) {
-		err = row.Scan(&s.id, &s.partitions, &s.taken, &s.sent, &s.columns)
+		err = row.Scan(&s.id, &s.partitions, &s.taken, &s.sent, &s.columns, &s.others)
 		return s, err
 	})
 	if err != nil {
