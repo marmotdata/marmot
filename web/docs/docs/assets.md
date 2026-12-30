@@ -36,6 +36,14 @@ An asset shows only the tabs that apply to it:
 
 **Query table** opens the table in [Query](query-data.md) with a starter query written in the source's dialect. It appears on tables for people who can query data.
 
+### Links to other systems
+
+Some pages open with what the asset is linked to in other systems, such as the Kubernetes Service that serves a Grafana data source. Marmot makes such a link by itself when one asset names an address and exactly one other asset answers to it. Each link says what shows it and when that was last read. When two assets answer to the same address, Marmot links neither. The same goes for two things in one source that share an [MRN](MRNs/index.md).
+
+A name such as `loki.monitoring.svc` means something only inside its own cluster. Marmot follows it when it can tell which cluster the source runs in, by the address the pipeline reached the source at. When it can't, people with `ingestion:manage` see a question on the asset's page and choose the cluster once for the whole pipeline.
+
+You see a link only when you may view both assets. A link is not [lineage](lineage.md): it moves no data and starts no agent or notification.
+
 ## Describe an asset
 
 Anyone with `assets:manage` can add to what the catalog says about an asset, alongside what its plugins record:

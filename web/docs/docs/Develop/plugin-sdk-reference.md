@@ -374,6 +374,50 @@ Marmot adds your plugin's description, metadata and tags to the asset only when 
 
 To only link to an asset another plugin owns, send the lineage edge without the asset. While the catalog doesn't hold the other asset, the run records the edge as `waiting` and still succeeds. The link appears on your plugin's first run after the owning plugin catalogs the asset, and goes when that asset goes.
 
+### Say what an asset is reached by and what it names
+
+Two plugins can describe two ends of one thing without knowing of each other: Grafana's data source has the address of a server, and Kubernetes has the Service behind that address. Say what an asset is reached or named by in `AnswersTo`, and what it names in `PointsAt`:
+
+```go
+if address, ok := pluginsdk.HostIdentifier("loki.example.com:3100"); ok {
+    service.AnswersTo = append(service.AnswersTo, address)
+}
+if address, ok := pluginsdk.HostIdentifier(dataSource.URL); ok {
+    asset.PointsAt = append(asset.PointsAt, address.As(pluginsdk.RelationServedBy, pluginsdk.EvidenceAddress))
+}
+```
+
+Marmot links two assets when exactly one answers to what the other points at. Send only what the source states, never a guess from a name.
+
+| Constructor | Takes |
+| --- | --- |
+| `HostIdentifier` | A host name or IP address with its port, or a URL |
+| `RepositoryIdentifier` | The address of a code repository, over HTTPS or SSH |
+| `ImageIdentifier` | A container image; its tag and digest are left out |
+| `VolumeIdentifier` | A server and a path it shares |
+| `ObjectIdentifier` | The levels of a name in its own system, such as `"namespace", "media"` |
+
+Each returns `false` for a value it can't read, and leaves out user names, passwords and query strings. The SDK cleans everything again before it leaves the plugin.
+
+- **Scope**: private IP addresses, one-word names and names such as `loki.monitoring.svc` mean something in one place only. An asset that answers to one must say where with `In`, such as `address.In("kubernetes:" + clusterID)`. Use an ID that stays the same and differs between places. `NeedsScope` reports whether a value needs one.
+- **Where the source runs**: set `ReachedAt` on the result to the host in the settings and the IP address the connection went to. Marmot works out from them which cluster the source is in, so that the names it uses there can be followed.
+- **Limits**: 200 of each for an asset. What is over is left out, and the run says so.
+- **Community plugins**: an asset can answer to hosts the plugin connected to in the run and to objects, which Marmot keeps apart for each plugin. It can point at anything.
+
+Marmot releases before these fields ignore them.
+
+### Keep secrets out of addresses
+
+An address in a source's settings can hold a user name, a password or a token. Clean it before you store it in metadata, a link or a description:
+
+| Function | Keeps |
+| --- | --- |
+| `CleanAddress(address, withPath)` | The scheme, host and port, and the path when you ask for it |
+| `CleanAddressesIn(text)` | The text, with every address in it cleaned |
+| `CleanWebLink(link)` | A link to a page with its query, without the settings named like a secret |
+
+Each returns an empty string for an address it can't read. Leave the address out then, and don't write it to a log or an error.
+
 ### Describe how your systems are told apart
 
 Two fields on `Meta` tell Marmot how your plugin's systems relate to others:
