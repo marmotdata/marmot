@@ -52,9 +52,11 @@ func newActions(db *pgxpool.Pool, runner *localrunner.Runner, hub actions.Hub, t
 		Starting:  runner.Starting,
 		SignsInAs: runner.SignsInAs,
 		ReadGap:   runner.ReadGap,
-		Tokens:    tokens,
-		OnBehalf:  origin.IsAssistant,
-		Announcer: announcer,
+
+		MayConnect: runner.MayConnect,
+		Tokens:     tokens,
+		OnBehalf:   origin.IsAssistant,
+		Announcer:  announcer,
 
 		ChatApprovals: fromChat,
 	})

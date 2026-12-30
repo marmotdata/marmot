@@ -17,17 +17,21 @@ import (
 	"github.com/marmotdata/marmot/internal/core/pipelinetools"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/workloadidentity"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
-// mintIdentity mints a token for the tool call the child names by its nonce. All else comes from the call as this server sent it and the pipeline as it is now: the call must be in flight here, its tool still on, and the pipeline still the one it was sent for with the same name and settings. Any refusal is errNoIdentity.
-func (r *Runner) mintIdentity(ctx context.Context, hub *pluginserve.Hub, nonce []byte, audience string) (string, error) {
-	refuse := func(why any) (string, error) { return "", fmt.Errorf("%w: %v", errNoIdentity, why) }
+// callInFlight is the tool call the child asks for a token for, with the pipeline as it is now and as its tools are given it. The call must be in flight here, its tool still on, and the pipeline still the one it was sent for with the same name and settings. Any refusal is no.
+func (r *Runner) callInFlight(ctx context.Context, take func([]byte) (pluginserve.ToolInFlight, bool), nonce []byte, no error) (pluginserve.ToolInFlight, *runs.Schedule, *pipeline, error) {
+	var call pluginserve.ToolInFlight
+	refuse := func(why any) (pluginserve.ToolInFlight, *runs.Schedule, *pipeline, error) {
+		return call, nil, nil, fmt.Errorf("%w: %v", no, why)
+	}
 	if err := r.sup.mayRoute(); err != nil {
 		return refuse(err)
 	}
-	call, ok := hub.TakeToolInFlight(nonce)
+	call, ok := take(nonce)
 	if !ok || call.Binding == nil {
 		return refuse("it names no call in flight to one of Marmot's own pipelines, or asks too often")
 	}
@@ -36,7 +40,7 @@ func (r *Runner) mintIdentity(ctx context.Context, hub *pluginserve.Hub, nonce [
 		return refuse(err)
 	}
 	if err != nil {
-		return "", err
+		return call, nil, nil, err
 	}
 	if schedule.Served() || schedule.Name != call.Source {
 		return refuse("the pipeline was renamed or is served from outside Marmot since the call was sent")
@@ -44,7 +48,7 @@ func (r *Runner) mintIdentity(ctx context.Context, hub *pluginserve.Hub, nonce [
 	if err := r.MayRunTool(ctx, call.Source, call.Tool); status.Code(err) == codes.PermissionDenied {
 		return refuse(err)
 	} else if err != nil {
-		return "", err
+		return call, nil, nil, err
 	}
 	p, err := r.pipelineFor(schedule, &pipelinetools.Settings{})
 	if err != nil {
@@ -52,11 +56,23 @@ func (r *Runner) mintIdentity(ctx context.Context, hub *pluginserve.Hub, nonce [
 	}
 	now, err := r.bindingOf(p)
 	if err != nil {
+		return call, nil, nil, err
+	}
+	if !now.Equal(call.Binding) {
+		return refuse("the pipeline's settings changed since the call was sent")
+	}
+	return call, schedule, p, nil
+}
+
+// mintIdentity mints a token for the tool call the child names by its nonce. All else comes from the call as this server sent it and the pipeline as it is now. Any refusal is errNoIdentity.
+func (r *Runner) mintIdentity(ctx context.Context, hub *pluginserve.Hub, nonce []byte, audience string) (string, error) {
+	call, schedule, p, err := r.callInFlight(ctx, hub.TakeToolInFlight, nonce, errNoIdentity)
+	if err != nil {
 		return "", err
 	}
 	bound := pluginsdk.Audience(p.Config)
-	if !now.Equal(call.Binding) || bound == "" || bound != audience {
-		return refuse("the pipeline's settings changed since the call was sent, or the token would be for another system than theirs")
+	if bound == "" || bound != audience {
+		return "", fmt.Errorf("%w: the token would be for another system than the pipeline's settings name", errNoIdentity)
 	}
 	token, err := runs.PipelineMinter(r.opts.Identity, schedule, workloadidentity.OperationTool, call.Actor)(ctx, bound)
 	if err != nil {
@@ -64,6 +80,68 @@ func (r *Runner) mintIdentity(ctx context.Context, hub *pluginserve.Hub, nonce [
 	}
 	r.minted.add(token)
 	return token, nil
+}
+
+// mintConnection is mintIdentity for a pipeline that signs in through a connection. The token is for the one repository the call names and ends with the call. A call is given one at most.
+func (r *Runner) mintConnection(ctx context.Context, hub *pluginserve.Hub, nonce []byte) (*pluginserve.ConnectionToken, error) {
+	call, schedule, p, err := r.callInFlight(ctx, hub.TakeConnectionInFlight, nonce, errNoConnection)
+	if err != nil {
+		return nil, err
+	}
+	if p.connected == nil || r.opts.Connections == nil {
+		return nil, fmt.Errorf("%w: the pipeline does not sign in through a connection", errNoConnection)
+	}
+	settings, err := r.tools.Get(ctx, schedule.ID)
+	if err != nil {
+		return nil, err
+	}
+	token, err := r.opts.Connections.ToolToken(ctx, p.connected, githubconnect.ToolCall{Pipeline: schedule.Name, Tool: call.Tool, Repo: call.Repo, Chosen: settings.PrivateRepos})
+	if err != nil {
+		return nil, err
+	}
+	// Known to whoever cleans the log before anyone else has it
+	r.minted.addUntil(token.Value, token.ExpiresAt)
+	if !call.WhenDone(token.Revoke) {
+		token.Revoke()
+		return nil, fmt.Errorf("%w: the call ended while its token was made", errNoConnection)
+	}
+	return &pluginserve.ConnectionToken{Value: token.Value, AppSlug: token.AppSlug}, nil
+}
+
+// MayConnect says why a call would be given no token, for a pipeline that signs in through a connection. For any other it is nil. The words for whoever asked are a *pipelinetools.Why.
+func (r *Runner) MayConnect(ctx context.Context, pipelineID, tool string, params map[string]any) error {
+	schedule, err := r.opts.Schedules.GetSchedule(ctx, pipelineID)
+	if err != nil || schedule.Served() || r.opts.Connections == nil {
+		return err
+	}
+	p, err := r.pipelineFor(schedule, &pipelinetools.Settings{})
+	if err != nil || p.connected == nil {
+		return err
+	}
+	settings, err := r.tools.Get(ctx, schedule.ID)
+	if err != nil {
+		return err
+	}
+	repo, _ := params["repo"].(string)
+	err = r.opts.Connections.CheckTool(ctx, p.connected, githubconnect.ToolCall{Pipeline: schedule.Name, Tool: tool, Repo: repo, Chosen: settings.PrivateRepos})
+	return pipelinetools.NoToken(err, pipelinetools.Why{Pipeline: schedule.Name, ID: schedule.ID, Tool: tool, Repo: repo})
+}
+
+// Repositories lists what tools could read through a pipeline's connection. Its error is a *githubconnect.Error for a connection that gives none.
+func (r *Runner) Repositories(ctx context.Context, schedule *runs.Schedule) ([]githubconnect.ToolRepository, error) {
+	p, err := r.pipelineFor(schedule, &pipelinetools.Settings{})
+	if err != nil {
+		return nil, err
+	}
+	return r.ConnectionRepositories(ctx, p.connected)
+}
+
+// ConnectionRepositories is Repositories for the decrypted settings of a pipeline nobody has saved yet.
+func (r *Runner) ConnectionRepositories(ctx context.Context, config map[string]any) ([]githubconnect.ToolRepository, error) {
+	if r.opts.Connections == nil || config == nil {
+		return nil, githubconnect.ErrNotAvailable
+	}
+	return r.opts.Connections.ToolRepositories(ctx, config)
 }
 
 // mintedTokens are the tokens the child was given that still work, so they can be taken out of its log: its plugins write there and the child knows a call's tokens only for that call.
@@ -99,6 +177,14 @@ func (m *mintedTokens) add(token string) {
 		signed = token
 	}
 	m.tokens = append(m.tokens, mintedToken{regexp.MustCompile(regexp.QuoteMeta(signed) + `[\w-]*`), expires})
+}
+
+// addUntil is add for a GitHub token, which works until expires.
+func (m *mintedTokens) addUntil(token string, expires time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.current()
+	m.tokens = append(m.tokens, mintedToken{pluginserve.GitHubTokenPattern(token), expires})
 }
 
 func (m *mintedTokens) clean(s string) string {

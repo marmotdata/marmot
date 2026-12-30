@@ -127,6 +127,8 @@ type Deps struct {
 	SignsInAs func(ctx context.Context, pipelineID string) (subject, pluginID string, err error)
 	// ReadGap is what the settings of a pipeline Marmot runs itself lack for a tool to read anything, empty when nothing does. Optional: without it the plugin says so itself.
 	ReadGap func(ctx context.Context, pipelineID, tool string) (plugin.ReadGap, error)
+	// MayConnect fails for a read a pipeline's GitHub connection would give no token, with a *pipelinetools.Why where there is something to do about it. Optional: without it the runner says so once the call is made.
+	MayConnect func(ctx context.Context, pipelineID, tool string, params map[string]any) error
 	// People says who may approve. Unset, it is the instance's own roles, teams and pipeline owners.
 	People    People
 	Announcer Announcer

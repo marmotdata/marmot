@@ -81,6 +81,8 @@ type rig struct {
 	pluginBin string
 	// identity mints for the servers, which have no issuer without it.
 	identity Identity
+	// connections gives their tools tokens for pipelines that sign in through a connection.
+	connections Connections
 }
 
 func newRig(t *testing.T) *rig {
@@ -117,7 +119,7 @@ func (r *rig) serverOpening(replica string, takeover time.Duration, open func(co
 	sas := serviceaccount.NewService(serviceaccount.NewPostgresRepository(r.db))
 	var runner *Runner
 	runner = New(Options{
-		Enabled: true, Replica: replica, DB: r.db, LockDSN: r.dsn(), Schedules: r.schedules, Encryptor: r.encryptor, Identity: r.identity,
+		Enabled: true, Replica: replica, DB: r.db, LockDSN: r.dsn(), Schedules: r.schedules, Encryptor: r.encryptor, Identity: r.identity, Connections: r.connections,
 		Held: func(ctx context.Context) (bool, error) {
 			if r.switchedBy != nil {
 				return r.switchedBy(ctx)

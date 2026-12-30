@@ -24,18 +24,24 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
 
 const (
 	enrolPath    = "/api/v1/query/serve/enrol"
 	identityPath = "/api/v1/query/serve/identity"
+	// connectionPath gives a call the token of a pipeline that signs in through a connection.
+	connectionPath = "/api/v1/query/serve/connection"
 	// maxIdentityBytes bounds an ask for a token, which holds a nonce and an audience.
 	maxIdentityBytes = 4 << 10
 	// maxEnrolBytes bounds an enrolment, which holds up to a hundred sources' manifests.
 	maxEnrolBytes = 32 << 20
 	apiKeyHeader  = "X-API-Key" //nolint:gosec // G101: a header's name
 )
+
+// errNoConnection refuses the local runner a connection's token, like errNoIdentity.
+var errNoConnection = errors.New("no GitHub token for this call")
 
 // errNoIdentity refuses the local runner a token. It says no more, since what it wraps is for the server's log.
 var errNoIdentity = errors.New("no identity token for this call")
@@ -50,6 +56,15 @@ type identityAnswer struct {
 	Token string `json:"token"`
 }
 
+type connectionAsk struct {
+	Nonce []byte `json:"nonce"`
+}
+
+type connectionAnswer struct {
+	Token   string `json:"token"`
+	AppSlug string `json:"app_slug,omitempty"`
+}
+
 // enrolServer is what the local runner calls, to enrol and to ask for a token during a tool call. It listens on loopback with a certificate made for it alone, whose hash the child is given, so the credential in the request reaches this process and no other user's that took the port.
 type enrolServer struct {
 	listener net.Listener
@@ -57,8 +72,8 @@ type enrolServer struct {
 	certSum  []byte
 }
 
-// startEnrolServer serves enrol and mint to whoever holds a key validate accepts.
-func startEnrolServer(validate func(ctx context.Context, key string) (*serviceaccount.ServiceAccount, error), enrol func(ctx context.Context, principal auth.Principal, credential auth.Credential, in pluginserve.EnrolInput) (*pluginserve.EnrolResult, error), mint pluginserve.MintIdentityFunc) (*enrolServer, error) {
+// startEnrolServer serves enrol, mint and connect to whoever holds a key validate accepts.
+func startEnrolServer(validate func(ctx context.Context, key string) (*serviceaccount.ServiceAccount, error), enrol func(ctx context.Context, principal auth.Principal, credential auth.Credential, in pluginserve.EnrolInput) (*pluginserve.EnrolResult, error), mint pluginserve.MintIdentityFunc, connect pluginserve.MintConnectionFunc) (*enrolServer, error) {
 	cert, err := loopbackCertificate()
 	if err != nil {
 		return nil, fmt.Errorf("making the local runner's enrolment certificate: %w", err)
@@ -126,6 +141,34 @@ func startEnrolServer(validate func(ctx context.Context, key string) (*serviceac
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
 			_ = json.NewEncoder(w).Encode(identityAnswer{Token: token})
+		}
+	})
+	mux.HandleFunc("POST "+connectionPath, func(w http.ResponseWriter, r *http.Request) {
+		if caller(w, r) == nil {
+			return
+		}
+		var ask connectionAsk
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxIdentityBytes)).Decode(&ask); err != nil {
+			http.Error(w, "the request does not decode", http.StatusBadRequest)
+			return
+		}
+		token, err := connect(r.Context(), ask.Nonce)
+		var refused *githubconnect.Error
+		switch {
+		case errors.As(err, &refused):
+			// Its words are for whoever asked for the tool, and name nobody
+			log.Info().Err(err).Msg("A tool call was given no GitHub token")
+			http.Error(w, refused.Message, http.StatusForbidden)
+		case errors.Is(err, errNoConnection):
+			log.Warn().Err(err).Msg("Refused the local runner a GitHub token")
+			http.Error(w, errNoConnection.Error(), http.StatusForbidden)
+		case err != nil:
+			log.Error().Err(err).Msg("Could not get the local runner a GitHub token")
+			http.Error(w, "Marmot could not get a GitHub token; its log says why", http.StatusInternalServerError)
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			_ = json.NewEncoder(w).Encode(connectionAnswer{Token: token.Value, AppSlug: token.AppSlug})
 		}
 	})
 	s := &enrolServer{
@@ -206,6 +249,14 @@ func pinnedClient(certSum []byte) *http.Client {
 	}
 }
 
+// answered is what the server said instead of what it was asked for.
+type answered struct {
+	status int
+	said   string
+}
+
+func (a *answered) Error() string { return fmt.Sprintf("Marmot answered %d: %s", a.status, a.said) }
+
 // post asks the server that started this runner for something with the runner's key.
 func post(ctx context.Context, client *http.Client, url, apiKey string, in, out any) error {
 	body, err := json.Marshal(in)
@@ -225,7 +276,7 @@ func post(ctx context.Context, client *http.Client, url, apiKey string, in, out 
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("Marmot answered %d: %s", resp.StatusCode, bytes.TrimSpace(msg))
+		return &answered{resp.StatusCode, string(bytes.TrimSpace(msg))}
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(out)
 }
@@ -254,5 +305,25 @@ func mintWith(url string, certSum []byte, apiKey string) pluginserve.MintIdentit
 			return "", errors.New("the answer holds no identity token")
 		}
 		return res.Token, nil
+	}
+}
+
+// connectWith asks for the token of a call to a pipeline that signs in through a connection.
+func connectWith(url string, certSum []byte, apiKey string) pluginserve.MintConnectionFunc {
+	client := pinnedClient(certSum)
+	return func(ctx context.Context, nonce []byte) (*pluginserve.ConnectionToken, error) {
+		var res connectionAnswer
+		err := post(ctx, client, url, apiKey, connectionAsk{Nonce: nonce}, &res)
+		var no *answered
+		if errors.As(err, &no) && no.said != "" {
+			return nil, errors.New(no.said)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if res.Token == "" {
+			return nil, errors.New("the answer holds no GitHub token")
+		}
+		return &pluginserve.ConnectionToken{Value: res.Token, AppSlug: res.AppSlug}, nil
 	}
 }

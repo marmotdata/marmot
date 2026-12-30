@@ -19,6 +19,9 @@ func PipelineSettings(scheduleID string) string {
 	return "/pipelines/" + url.PathEscape(scheduleID) + "/edit"
 }
 
+// Integrations is the page where an administrator sets up the GitHub App.
+const Integrations = "/settings/integrations"
+
 // Agents is the page that lists agents.
 const Agents = "/agents"
 

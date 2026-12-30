@@ -7,17 +7,20 @@ package localrunner
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -67,6 +70,13 @@ type Identity interface {
 	PipelineSubject(name, id string) string
 }
 
+// Connections gives tools tokens for pipelines that sign in through a connection. *githubconnect.Providers satisfies it.
+type Connections interface {
+	CheckTool(ctx context.Context, config map[string]any, call githubconnect.ToolCall) error
+	ToolToken(ctx context.Context, config map[string]any, call githubconnect.ToolCall) (*githubconnect.ToolToken, error)
+	ToolRepositories(ctx context.Context, config map[string]any) ([]githubconnect.ToolRepository, error)
+}
+
 // Options configures the local runner of one server.
 type Options struct {
 	// Enabled is plugins.local_runner.enabled.
@@ -81,6 +91,8 @@ type Options struct {
 	Encryptor *crypto.Encryptor
 	// Identity mints the tokens of pipelines that sign in with Marmot's identity. It is nil on a server without an issuer, and then their tools do not run.
 	Identity Identity
+	// Connections is nil on a server that connects to nothing, and then the tools of pipelines that sign in through a connection do not run.
+	Connections Connections
 	// Open starts the hub the child connects to, or returns the one already running. It is called only once something is switched on.
 	Open func(ctx context.Context) (*Serving, error)
 	// OpenOnEveryReplica has replicas without the lock open theirs too, so they can pass tools on to the one with it.
@@ -360,7 +372,7 @@ func (r *Runner) pipelineFor(schedule *runs.Schedule, settings *pipelinetools.Se
 	if err := settings.CheckNames(); err != nil {
 		return nil, err
 	}
-	_, binary, err := pipelinetools.Eligible(schedule)
+	meta, binary, err := pipelinetools.Eligible(schedule)
 	if err != nil {
 		return nil, err
 	}
@@ -371,12 +383,19 @@ func (r *Runner) pipelineFor(schedule *runs.Schedule, settings *pipelinetools.Se
 	if err := plugin.CheckConfigFiles(schedule.PluginID, schedule.Config); err != nil {
 		return nil, err
 	}
-	if schedule.PluginID == githubconnect.PluginID {
-		// Eligible leaves a connection here only beside an access token, which wins.
-		githubconnect.DeleteConfigKey(schedule.Config, githubconnect.ConnectionKey)
+	config, connected, err := r.withoutGrant(schedule)
+	if err != nil {
+		return nil, err
+	}
+	tools := settings.Tools
+	if connected != nil {
+		if len(settings.Triggers) > 0 {
+			return nil, pipelinetools.CanWatch(schedule)
+		}
+		tools = pipelinetools.OnlyReads(meta, tools)
 	}
 	// Written into the settings, so the child and the binding both have the audience the server mints for.
-	audience, err := plugin.BindIdentityAudience(schedule.PluginID, schedule.Config)
+	audience, err := plugin.BindIdentityAudience(schedule.PluginID, config)
 	switch {
 	case err != nil:
 		return nil, err
@@ -388,8 +407,38 @@ func (r *Runner) pipelineFor(schedule *runs.Schedule, settings *pipelinetools.Se
 	return &pipeline{
 		ID: schedule.ID, Name: schedule.Name, FormerNames: settings.FormerNames(schedule.Name), PluginID: schedule.PluginID,
 		PluginPath: binary.Path, PluginSHA256: binary.SHA256,
-		Config: schedule.Config, Tools: settings.Tools, Triggers: settings.Triggers,
+		Config: config, Tools: tools, Triggers: settings.Triggers, connected: connected,
 	}, nil
+}
+
+// connectionKeyPurpose names what the key that stands in for a grant is for.
+const connectionKeyPurpose = "marmot local runner connection v1"
+
+// withoutGrant is a pipeline's decrypted settings as its runner may have them. A grant stays in the server: in its place is a keyed digest, by which the runner knows to ask for a token and what was planned before somebody connected again no longer holds. connected is the settings with the grant, nil for a pipeline that signs in another way.
+func (r *Runner) withoutGrant(schedule *runs.Schedule) (config, connected map[string]any, err error) {
+	if schedule.PluginID != githubconnect.PluginID {
+		return schedule.Config, nil, nil
+	}
+	config = maps.Clone(schedule.Config)
+	if !githubconnect.UsesConnection(schedule.PluginID, schedule.Config) {
+		githubconnect.DeleteConfigKey(config, githubconnect.ConnectionKey)
+		return config, nil, nil
+	}
+	if r.opts.Encryptor == nil {
+		return nil, nil, errors.New("the local runner needs an encryption key")
+	}
+	key, err := r.opts.Encryptor.DeriveKey(connectionKeyPurpose)
+	if err != nil {
+		return nil, nil, err
+	}
+	mac := hmac.New(sha256.New, key)
+	for _, k := range slices.Sorted(maps.Keys(config)) {
+		if strings.EqualFold(k, githubconnect.ConnectionKey) {
+			_, _ = fmt.Fprintf(mac, "%s\x00%v\x00", k, config[k])
+		}
+	}
+	githubconnect.SetConfigKey(config, githubconnect.ConnectionKey, hex.EncodeToString(mac.Sum(nil)))
+	return config, schedule.Config, nil
 }
 
 // ReadGap is what the settings of a pipeline lack for a tool to read anything, empty when nothing does.
@@ -448,6 +497,8 @@ func (r *Runner) open(ctx context.Context) error {
 		return serving.Enroller.EnrolLocal(ctx, principal, credential, in, r.mayServe)
 	}, func(ctx context.Context, nonce []byte, audience string) (string, error) {
 		return r.mintIdentity(ctx, serving.Hub, nonce, audience)
+	}, func(ctx context.Context, nonce []byte) (*pluginserve.ConnectionToken, error) {
+		return r.mintConnection(ctx, serving.Hub, nonce)
 	})
 	if err != nil {
 		serving.Close()
@@ -559,6 +610,7 @@ func (r *Runner) prepare(ctx context.Context, w *wanted) (*frame, error) {
 		EnrolURL:         r.enrol.url(enrolPath),
 		EnrolCertSHA256:  r.enrol.certSum,
 		IdentityURL:      r.enrol.url(identityPath),
+		ConnectionURL:    r.enrol.url(connectionPath),
 		PolicyFile:       r.policyFile(),
 		Tier3Approvals:   r.opts.Tier3Approvals,
 		Audit:            *audit,

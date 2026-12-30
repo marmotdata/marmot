@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -99,7 +101,7 @@ func startProcess(command func() (*exec.Cmd, error), minted *mintedTokens) start
 		if cmd.Env == nil {
 			cmd.Env = os.Environ()
 		}
-		cmd.Env = plugin.EnvForPlugins(cmd.Env)
+		cmd.Env = withoutCrashDumps(plugin.EnvForPlugins(cmd.Env))
 		sockets, err := plugin.NewSocketDir()
 		if err != nil {
 			closeAll()
@@ -142,6 +144,11 @@ func startProcess(command func() (*exec.Cmd, error), minted *mintedTokens) start
 		go p.wait(&readers, outR, errR)
 		return p, nil
 	}
+}
+
+// withoutCrashDumps drops GOTRACEBACK, which can have a plugin that panics write out the memory of every goroutine or a core file. The child passes its environment on to its plugins.
+func withoutCrashDumps(env []string) []string {
+	return slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(strings.ToUpper(kv), "GOTRACEBACK=") })
 }
 
 // wait reaps the child, ends whatever it left behind and closes Done once its output is read.

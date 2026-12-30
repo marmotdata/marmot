@@ -14,6 +14,7 @@ import (
 	runService "github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/workloadidentity"
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/localrunner"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -33,7 +34,7 @@ type localRunnerSetup struct {
 	keyring *pluginserve.Keyring
 }
 
-func newLocalRunner(cfg *config.Config, db *pgxpool.Pool, schedules *runService.ScheduleService, encryptor *crypto.Encryptor, principals pluginserve.Principals, issuer *workloadidentity.Issuer) *localRunnerSetup {
+func newLocalRunner(cfg *config.Config, db *pgxpool.Pool, schedules *runService.ScheduleService, encryptor *crypto.Encryptor, principals pluginserve.Principals, issuer *workloadidentity.Issuer, connections *githubconnect.Providers) *localRunnerSetup {
 	s := &localRunnerSetup{cfg: cfg, db: db, schedules: schedules, encryptor: encryptor, principals: principals}
 	replica, err := os.Hostname()
 	if err != nil || replica == "" {
@@ -51,6 +52,7 @@ func newLocalRunner(cfg *config.Config, db *pgxpool.Pool, schedules *runService.
 		Schedules:          schedules,
 		Encryptor:          encryptor,
 		Identity:           minter,
+		Connections:        connections,
 		Open:               s.open,
 		OpenOnEveryReplica: s.reachesReplicas(),
 		Dir:                filepath.Dir(plugin.CacheDir()),

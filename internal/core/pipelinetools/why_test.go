@@ -13,6 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
@@ -50,14 +51,11 @@ func TestEachReasonIsOneSentenceAndOneThingToDo(t *testing.T) {
 		"missing": {Why{Cause: CauseMissing}, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`, "", ""},
 		"off": {Why{Cause: CauseOff, ID: "7", Reads: []string{"Read logs"}}, `Tools are switched off for pipeline "x", which could read: Read logs. An administrator can switch them on in its Tools tab.`,
 			`Tools are switched off for pipeline "x", which could read: Read logs. You can switch them on in its Tools tab.`, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
-		"one off":   {Why{Cause: CauseToolOff, ID: "7", Tool: "logs"}, `"logs" is switched off for pipeline "x". An administrator can switch it on in its Tools tab.`, `"logs" is switched off for pipeline "x". You can switch it on in its Tools tab.`, ""},
-		"no tool":   {Why{Cause: CauseNoTool, Tool: "logz"}, `Pipeline "x" has no tool "logz". Check its name.`, "", ""},
-		"starting":  {Why{Cause: CauseStarting}, `The runner for pipeline "x" is starting. Try again in a moment.`, "", ""},
-		"elsewhere": {Why{Cause: CauseAway}, `The runner that serves pipeline "x" from outside Marmot is not connected. Whoever runs it can start it.`, "", `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
-		"community": {Why{Cause: CauseNotEligible, Err: refuse(runs.Schedule{PluginID: "alice/thing"})}, `Tools cannot be switched on for pipeline "x": the tools of community plugins do not run on the local runner. No setting changes that.`, "", `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
-		"a connection": {Why{Cause: CauseNotEligible, Err: refuse(runs.Schedule{PluginID: "github", Config: map[string]any{"connection": "grant"}})},
-			`Tools cannot be switched on for pipeline "x": it signs in through a connection, which gives a new credential to each run, and the local runner cannot get one. An administrator can use an access token instead.`,
-			`Tools cannot be switched on for pipeline "x": it signs in through a connection, which gives a new credential to each run, and the local runner cannot get one. You can use an access token instead.`, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
+		"one off":               {Why{Cause: CauseToolOff, ID: "7", Tool: "logs"}, `"logs" is switched off for pipeline "x". An administrator can switch it on in its Tools tab.`, `"logs" is switched off for pipeline "x". You can switch it on in its Tools tab.`, ""},
+		"no tool":               {Why{Cause: CauseNoTool, Tool: "logz"}, `Pipeline "x" has no tool "logz". Check its name.`, "", ""},
+		"starting":              {Why{Cause: CauseStarting}, `The runner for pipeline "x" is starting. Try again in a moment.`, "", ""},
+		"elsewhere":             {Why{Cause: CauseAway}, `The runner that serves pipeline "x" from outside Marmot is not connected. Whoever runs it can start it.`, "", `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
+		"community":             {Why{Cause: CauseNotEligible, Err: refuse(runs.Schedule{PluginID: "alice/thing"})}, `Tools cannot be switched on for pipeline "x": the tools of community plugins do not run on the local runner. No setting changes that.`, "", `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
 		"queries off":           {Why{Cause: CauseQueriesOff}, `Queries are switched off for pipeline "x". An administrator can switch them on in its settings.`, `Queries are switched off for pipeline "x". You can switch them on in its settings.`, `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
 		"a switch":              {Why{Cause: CauseEmptyList, Tool: "t", ReadGap: plugin.ReadGap{Switch: "Read tickets"}}, `"t" reads nothing yet for pipeline "x", since "Read tickets" is off. An administrator can switch it on in the pipeline's settings.`, `"t" reads nothing yet for pipeline "x", since "Read tickets" is off. You can switch it on in the pipeline's settings.`, `"t" reads nothing yet for pipeline "x". An administrator can add what it may read in the pipeline's settings.`},
 		"queries off elsewhere": {Why{Cause: CauseQueriesOff, Served: true}, `Pipeline "x" is served from outside Marmot, and its runner did not report that it answers queries. If its plugin supports them, whoever runs it can update the runner and start it again.`, "", `There is no pipeline "x" that you can use. Check its name, or ask an administrator.`},
@@ -95,6 +93,49 @@ func TestEachReasonIsOneSentenceAndOneThingToDo(t *testing.T) {
 	assert.Equal(t, other, ToldTo(other, narrow))
 }
 
+func TestAConnectionThatGivesNoTokenSaysWhyAndWhatToDo(t *testing.T) {
+	none := `There is no repository "a" that tools may read for pipeline "x". Check its name, or ask whoever connected GitHub to add it.`
+	for name, tc := range map[string]struct {
+		refused           githubconnect.Error
+		person, may, page string
+	}{
+		"somebody has to connect again": {githubconnect.Error{Reason: githubconnect.ReasonConnectAgain},
+			`Tools cannot use the GitHub connection of pipeline "x" as it is. An administrator can connect it to GitHub again in its settings.`,
+			`Tools cannot use the GitHub connection of pipeline "x" as it is. You can connect it to GitHub again in its settings.`, "/pipelines/7/edit"},
+		"whoever connected left": {githubconnect.Error{Reason: githubconnect.ReasonPersonLost, Person: "ana"},
+			`Whoever connected pipeline "x" to GitHub can no longer read "a". An administrator can connect it to GitHub again in its settings.`,
+			`ana, who connected pipeline "x" to GitHub, can no longer read "a". You can connect it to GitHub again in its settings.`, "/pipelines/7/edit"},
+		"not connected": {githubconnect.Error{Reason: githubconnect.ReasonNotConnected}, none, none, "/pipelines/7/edit"},
+		"not chosen": {githubconnect.Error{Reason: githubconnect.ReasonNotChosen}, none,
+			`The private repository "a" is not one that tools may read for pipeline "x". You can choose it in its Tools tab.`, "/runs/7?tab=tools"},
+		"the App lacks": {githubconnect.Error{Reason: githubconnect.ReasonAppLacks, Missing: []string{"checks", "statuses"}},
+			`The GitHub App of pipeline "x" may not read checks and statuses. An administrator can allow it on GitHub, from Settings > Integrations.`,
+			`The GitHub App of pipeline "x" may not read checks and statuses. You can allow it on GitHub, from Settings > Integrations.`, "/settings/integrations"},
+		"not accepted": {githubconnect.Error{Reason: githubconnect.ReasonNotAccepted, Account: "acme", Missing: []string{"actions"}},
+			`The account that pipeline "x" reads has not accepted yet that its GitHub App reads actions. An owner of it can on GitHub, from Settings > Integrations.`,
+			`acme has not accepted yet that its GitHub App reads actions. An owner of it can on GitHub, from Settings > Integrations.`, "/settings/integrations"},
+		"another kind": {githubconnect.Error{Reason: githubconnect.ReasonUnsupported},
+			`Tools cannot use the GitHub connection of pipeline "x". An administrator can use an access token in its settings instead.`,
+			`Tools cannot use the GitHub connection of pipeline "x". You can use an access token in its settings instead.`, "/pipelines/7/edit"},
+	} {
+		var why *Why
+		require.ErrorAs(t, NoToken(&tc.refused, Why{Pipeline: "x", ID: "7", Tool: "read_file", Repo: "a"}), &why, name)
+		assert.Equal(t, tc.person, why.Error(), name)
+		assert.Equal(t, tc.may, why.For(manager).Error(), name)
+		page, label := why.For(manager).Page()
+		assert.Equal(t, tc.page, page, name)
+		assert.NotEmpty(t, label, name)
+		for _, by := range []auth.Principal{viewer, narrow, nil} {
+			assert.Equal(t, tc.person, why.For(by).Error(), name)
+			page, _ = why.For(by).Page()
+			assert.Empty(t, page, name)
+		}
+	}
+	passes := &githubconnect.Error{Reason: githubconnect.ReasonLimited, Message: "GitHub takes no more requests for a while"}
+	assert.Equal(t, error(passes), NoToken(passes, Why{}), "it is no setting's fault")
+	require.NoError(t, NoToken(nil, Why{}))
+}
+
 func TestExplainFindsWhatIsInTheWay(t *testing.T) {
 	db := pgtest.TempDB(t)
 	exec := func(sql string, args ...any) {
@@ -130,6 +171,11 @@ func TestExplainFindsWhatIsInTheWay(t *testing.T) {
 	assert.Equal(t, CauseNotEligible, ask("x", "scale").Cause)
 	_, err := Explain(t.Context(), db, Asked{Pipeline: "x", Eligible: func(context.Context, string) error { return errors.New("no database") }})
 	require.ErrorContains(t, err, "no database")
+	refused = nil
+	exec(`UPDATE ingestion_schedules SET plugin_id = 'github', config = '{"connection": "grant"}'`)
+	change := ask("x", "scale")
+	assert.Equal(t, `"scale" makes changes, and the GitHub connection of pipeline "x" only reads. You can use an access token in its settings instead.`, change.For(manager).Error())
+	assert.Equal(t, CauseToolOff, ask("x", "logs").Cause)
 	exec(`UPDATE ingestion_schedules SET served_by_type = 'user', served_by_id = gen_random_uuid()`)
 	assert.Equal(t, CauseAway, ask("x", "scale").Cause)
 }

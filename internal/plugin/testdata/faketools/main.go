@@ -31,6 +31,58 @@ type Config struct {
 	HoldFile string `json:"hold_file,omitempty"`
 	// TokenFile, when set, is where each call adds a line with the token of Marmot's identity it was given.
 	TokenFile string `json:"token_file,omitempty"`
+	// Owner, Connection and Token are what the GitHub plugin has, for the build that stands in for it.
+	Owner      string `json:"owner,omitempty"`
+	Connection string `json:"connection,omitempty" sensitive:"true"`
+	Token      string `json:"token,omitempty" sensitive:"true"`
+}
+
+// id is github in the build that stands in for the GitHub plugin, set with -ldflags.
+var id = "faketools"
+
+// readFile is the one tool of that build. It adds the token it was given to the file token_file names and then does what its path says, with the token in it.
+func readFile(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
+	token, _ := raw["token"].(string)
+	if connection, _ := raw["connection"].(string); connection != "" || token == "" {
+		return nil, errors.New("the plugin needs a token and no connection")
+	}
+	f, err := os.OpenFile(raw["token_file"].(string), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := f.WriteString(token + "\n"); err != nil {
+		return nil, err
+	}
+	if err := f.Close(); err != nil {
+		return nil, err
+	}
+	switch path := req.StringParam("path"); path {
+	case "error":
+		return nil, errors.New("401 for Bearer " + token)
+	case "panic":
+		panic("no way to read with " + token)
+	case "http":
+		fmt.Fprintf(stderr, "[ERROR] GET /repos/acme/a HTTP/1.1\r\nAuthorization: Bearer %s\r\n\r\nhttp dumped\n", token)
+	case "cut":
+		// Marmot shows so much of a line, and the token is where that ends. Then one so long that it is read in pieces, with the token where two of them meet.
+		for _, before := range []int{1000 - len(token)/2, 64<<10 - len(token)/2} {
+			fmt.Fprintf(stderr, "{\"level\":\"error\",\"message\":%q}\n", "cut "+strings.Repeat("x", before-5)+" "+token)
+		}
+	case "hold":
+		if err := hold(ctx, raw); err != nil {
+			return nil, err
+		}
+	case "limits":
+		limits, err := os.ReadFile("/proc/self/limits")
+		if err != nil {
+			return nil, err
+		}
+		_, core, _ := strings.Cut(string(limits), "Max core file size")
+		core, _, _ = strings.Cut(core, "\n")
+		_, traceback := os.LookupEnv("GOTRACEBACK")
+		return &pluginsdk.ToolResult{Target: "a", TargetKind: "github/file", Summary: fmt.Sprintf("core %s, traceback %v", strings.Fields(core)[:2], traceback)}, nil
+	}
+	return &pluginsdk.ToolResult{Target: "a", TargetKind: "github/file", Summary: "read with " + token}, nil
 }
 
 type Source struct{}
@@ -98,6 +150,16 @@ func (s *Source) Discover(context.Context, pluginsdk.RawConfig) (*pluginsdk.Disc
 
 // Tools offers set_count, whose description ends in a character no reader sees, for the test that Marmot shows a community plugin's tools cleaned, put_count, which can be undone, and drop_counter, which cannot and is of the highest risk. The last two hold to the value they were planned against.
 func (s *Source) Tools() []pluginsdk.ToolSpec {
+	if id == "github" {
+		return []pluginsdk.ToolSpec{{
+			Name: "read_file", Version: 1, Title: "Read file", Description: "Reads a file", Targets: []pluginsdk.TargetKind{"github/file"},
+			Reversibility: pluginsdk.ReversibilityReadOnly, Risk: pluginsdk.RiskRead,
+			Params: []pluginsdk.ToolParam{
+				{Name: "repo", Description: "The repository", Type: pluginsdk.ParamString, MaxLength: 100, Required: true},
+				{Name: "path", Description: "The file", Type: pluginsdk.ParamString, MaxLength: 100, Required: true},
+			},
+		}}
+	}
 	return []pluginsdk.ToolSpec{{
 		Name:          "set_count",
 		Version:       1,
@@ -183,6 +245,9 @@ func hold(ctx context.Context, raw pluginsdk.RawConfig) error {
 }
 
 func (s *Source) ExecuteTool(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
+	if req.Tool == "read_file" {
+		return readFile(ctx, raw, req)
+	}
 	count, _ := req.IntParam("count")
 	if err := begin(ctx, raw); err != nil {
 		return nil, err
@@ -247,7 +312,7 @@ func (s *Source) Watch(ctx context.Context, raw pluginsdk.RawConfig, trigger str
 func main() {
 	pluginsdk.Serve(&pluginsdk.ServeConfig{
 		Meta: pluginsdk.Meta{
-			ID:          "faketools",
+			ID:          id,
 			Name:        "Fake Actor",
 			Description: "Test plugin for the tool host",
 			Icon:        "faketools",

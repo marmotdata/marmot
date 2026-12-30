@@ -40,11 +40,25 @@ func (noEvents) Error() string {
 
 func (noEvents) Unwrap() error { return ErrNotEligible }
 
+// ErrNoConnectedEvents and errNoConnectedChanges are why a pipeline that signs in through a connection only reads. Both are ErrNotEligible.
+var (
+	ErrNoConnectedEvents  error = connectionReads("events cannot be switched on for this pipeline: it signs in through a GitHub connection, which only reads when somebody asks; use an access token to watch for events")
+	errNoConnectedChanges error = connectionReads("changes cannot be switched on for this pipeline: it signs in through a GitHub connection, which only reads; use an access token to make changes")
+)
+
+type connectionReads string
+
+func (e connectionReads) Error() string { return string(e) }
+
+func (connectionReads) Unwrap() error { return ErrNotEligible }
+
 const (
 	minCooldown = time.Minute
 	maxCooldown = 24 * time.Hour
 	// maxNames is how many names a pipeline may have had while something is on, which the database's trigger also knows.
 	maxNames = 20
+	// maxRepos is how many repositories one connection covers.
+	maxRepos = 500
 )
 
 // Trigger is one trigger switched on, with the parameters its plugin takes.
@@ -60,9 +74,11 @@ type Settings struct {
 	Tools      []string
 	Triggers   map[string]Trigger
 	// Names is every name the pipeline has had since something was first switched on, kept until everything is off again. Rules written for any of them still apply after the pipeline is renamed. The database adds to it as part of each rename.
-	Names     []string
-	UpdatedBy *string
-	UpdatedAt time.Time
+	Names []string
+	// PrivateRepos are the ids of the private repositories somebody chose for tools, for a pipeline that signs in through a GitHub connection.
+	PrivateRepos []int64
+	UpdatedBy    *string
+	UpdatedAt    time.Time
 }
 
 // FormerNames is Names without current, the pipeline's name now.
@@ -97,7 +113,7 @@ func NewStore(db *pgxpool.Pool, schedules Schedules) *Store {
 	return &Store{db: db, schedules: schedules}
 }
 
-const columns = `SELECT schedule_id::text, tools, triggers, names, updated_by::text, updated_at FROM pipeline_tools`
+const columns = `SELECT schedule_id::text, tools, triggers, names, private_repos, updated_by::text, updated_at FROM pipeline_tools`
 
 // Change is one save of what is switched on for a pipeline.
 type Change struct {
@@ -137,7 +153,7 @@ func (s *Store) ListEnabled(ctx context.Context) ([]*Settings, error) {
 func scan(row pgx.Row) (*Settings, error) {
 	var out Settings
 	var triggers []byte
-	if err := row.Scan(&out.ScheduleID, &out.Tools, &triggers, &out.Names, &out.UpdatedBy, &out.UpdatedAt); err != nil {
+	if err := row.Scan(&out.ScheduleID, &out.Tools, &triggers, &out.Names, &out.PrivateRepos, &out.UpdatedBy, &out.UpdatedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
@@ -151,15 +167,34 @@ func scan(row pgx.Row) (*Settings, error) {
 
 // Set replaces what is switched on for a pipeline. Switching everything off is always allowed; anything else needs a pipeline the local runner can serve, and tools and triggers its plugin has. Saves of one pipeline happen one after the other, so each record is given what the one before it left.
 func (s *Store) Set(ctx context.Context, scheduleID string, tools []string, triggers map[string]Trigger, updatedBy *string, records ...Record) (*Settings, error) {
-	return s.set(ctx, scheduleID, tools, triggers, updatedBy, false, records)
+	return s.Save(ctx, scheduleID, Selection{Tools: tools, Triggers: triggers}, updatedBy, records...)
 }
 
 // SetReads is Set for a switch that says it only lets people read: it refuses to switch on a tool that makes changes, or to switch on or change a trigger.
 func (s *Store) SetReads(ctx context.Context, scheduleID string, tools []string, triggers map[string]Trigger, updatedBy *string, records ...Record) (*Settings, error) {
-	return s.set(ctx, scheduleID, tools, triggers, updatedBy, true, records)
+	return s.Save(ctx, scheduleID, Selection{Tools: tools, Triggers: triggers, ReadsOnly: true}, updatedBy, records...)
 }
 
-func (s *Store) set(ctx context.Context, scheduleID string, tools []string, triggers map[string]Trigger, updatedBy *string, readsOnly bool, records []Record) (*Settings, error) {
+// Selection is everything that is on for a pipeline after a save.
+type Selection struct {
+	Tools    []string
+	Triggers map[string]Trigger
+	// PrivateRepos are the ids of the private repositories tools may read, nil to leave them as they are.
+	PrivateRepos []int64
+	// ReadsOnly refuses to switch on a tool that makes changes, or to switch on or change a trigger.
+	ReadsOnly bool
+}
+
+// Save is Set for a whole selection.
+func (s *Store) Save(ctx context.Context, scheduleID string, sel Selection, updatedBy *string, records ...Record) (*Settings, error) {
+	tools, triggers := sel.Tools, sel.Triggers
+	repos := slices.Compact(slices.Sorted(slices.Values(sel.PrivateRepos)))
+	if len(repos) > maxRepos || (len(repos) > 0 && repos[0] <= 0) {
+		return nil, fmt.Errorf("%w: choose at most %d repositories, by the ids GitHub gives them", ErrInvalid, maxRepos)
+	}
+	if sel.PrivateRepos != nil && repos == nil {
+		repos = []int64{}
+	}
 	schedule, err := s.schedules.GetSchedule(ctx, scheduleID)
 	if err != nil {
 		return nil, err
@@ -176,13 +211,13 @@ func (s *Store) set(ctx context.Context, scheduleID string, tools []string, trig
 		if meta, _, err = Eligible(schedule); err != nil {
 			return nil, err
 		}
-		if err := check(meta, tools, triggers); err != nil {
-			return nil, err
-		}
 		if len(triggers) > 0 {
 			if err := CanWatch(schedule); err != nil {
 				return nil, err
 			}
+		}
+		if err := check(meta, tools, triggers); err != nil {
+			return nil, err
 		}
 	}
 	data, err := json.Marshal(triggers)
@@ -202,18 +237,24 @@ func (s *Store) set(ctx context.Context, scheduleID string, tools []string, trig
 		if c.Was, err = get(ctx, tx, scheduleID); err != nil {
 			return err
 		}
-		if readsOnly {
+		if len(tools) > 0 && githubconnect.UsesConnection(schedule.PluginID, schedule.Config) {
+			// One that was on before the pipeline was connected may be sent back, though it stays unused
+			if addsOnlyReads(meta, c.Was, tools, nil) != nil {
+				return errNoConnectedChanges
+			}
+		}
+		if sel.ReadsOnly {
 			if err := addsOnlyReads(meta, c.Was, tools, triggers); err != nil {
 				return err
 			}
 		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO pipeline_tools AS was (schedule_id, tools, triggers, updated_by, names, updated_at)
-			SELECT id, $2, $3, $4, ARRAY[name::text], clock_timestamp() FROM ingestion_schedules WHERE id = $1
+			INSERT INTO pipeline_tools AS was (schedule_id, tools, triggers, updated_by, private_repos, names, updated_at)
+			SELECT id, $2, $3, $4, COALESCE($5, '{}'::bigint[]), ARRAY[name::text], clock_timestamp() FROM ingestion_schedules WHERE id = $1
 			ON CONFLICT (schedule_id) DO UPDATE SET
 				names = CASE WHEN cardinality(was.tools) > 0 OR was.triggers <> '{}'::jsonb THEN was.names ELSE EXCLUDED.names END,
-				tools = EXCLUDED.tools, triggers = EXCLUDED.triggers, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
-			scheduleID, tools, data, updatedBy); err != nil {
+				tools = EXCLUDED.tools, triggers = EXCLUDED.triggers, private_repos = COALESCE($5, was.private_repos), updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
+			scheduleID, tools, data, updatedBy, repos); err != nil {
 			return fmt.Errorf("saving a pipeline's tools: %w", err)
 		}
 		if c.Now, err = get(ctx, tx, scheduleID); err != nil {
@@ -235,8 +276,7 @@ func (s *Store) set(ctx context.Context, scheduleID string, tools []string, trig
 // addsOnlyReads fails when tools or triggers have anything that was not on before, but for tools that only read.
 func addsOnlyReads(meta pluginsdk.Meta, was *Settings, tools []string, triggers map[string]Trigger) error {
 	for _, name := range tools {
-		reads := slices.ContainsFunc(meta.Tools, func(t pluginsdk.ToolSpec) bool { return t.Name == name && t.ReadOnly() })
-		if !reads && !slices.Contains(was.Tools, name) {
+		if !readOnly(meta, name) && !slices.Contains(was.Tools, name) {
 			return fmt.Errorf("%w: %q makes changes, and this may switch on only tools that read", ErrInvalid, name)
 		}
 	}
@@ -330,8 +370,28 @@ func SignsInWithMarmot(schedule *runs.Schedule) bool {
 	return err == nil && audience != ""
 }
 
-// CanWatch returns ErrNoEvents for a pipeline that signs in with Marmot's own identity, whose tokens are each for one call.
+// OnlyReads leaves out the tools that make changes.
+func OnlyReads(meta pluginsdk.Meta, tools []string) []string {
+	return slices.DeleteFunc(slices.Clone(tools), func(name string) bool { return !readOnly(meta, name) })
+}
+
+func readOnly(meta pluginsdk.Meta, tool string) bool {
+	return slices.ContainsFunc(meta.Tools, func(t pluginsdk.ToolSpec) bool { return t.Name == tool && t.ReadOnly() })
+}
+
+// CanChange returns why no tool that makes changes runs for a pipeline, nil when nothing about the pipeline stands in the way.
+func CanChange(schedule *runs.Schedule) error {
+	if !schedule.Served() && githubconnect.UsesConnection(schedule.PluginID, schedule.Config) {
+		return errNoConnectedChanges
+	}
+	return nil
+}
+
+// CanWatch returns ErrNoEvents for a pipeline that signs in with Marmot's own identity and ErrNoConnectedEvents for one that does through a connection, whose tokens are each for one call.
 func CanWatch(schedule *runs.Schedule) error {
+	if githubconnect.UsesConnection(schedule.PluginID, schedule.Config) {
+		return ErrNoConnectedEvents
+	}
 	if audience, err := identityAudience(schedule); err != nil || audience != "" {
 		return ErrNoEvents
 	}
@@ -354,8 +414,6 @@ func Eligible(schedule *runs.Schedule) (pluginsdk.Meta, plugin.Binary, error) {
 		return refuse("a runner of your own serves it, and that runner's policy file says which tools are on", "")
 	case plugin.IsCommunityID(schedule.PluginID):
 		return refuse("the tools of community plugins do not run on the local runner", "")
-	case githubconnect.UsesConnection(schedule.PluginID, schedule.Config):
-		return refuse("it signs in through a connection, which gives a new credential to each run, and the local runner cannot get one", "use an access token instead")
 	}
 	if _, err := identityAudience(schedule); err != nil {
 		// The error can quote an address with a password in it
@@ -409,8 +467,9 @@ func (s *Store) ToolOn(ctx context.Context, pipeline, tool string) (bool, error)
 	if settings.CheckNames() != nil {
 		return false, nil
 	}
-	if _, _, err := Eligible(schedule); err != nil {
+	meta, _, err := Eligible(schedule)
+	if err != nil {
 		return false, nil //nolint:nilerr // a pipeline that cannot be served has nothing on
 	}
-	return true, nil
+	return CanChange(schedule) == nil || readOnly(meta, tool), nil
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/pipelinetools"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
@@ -69,21 +70,34 @@ func (s *Service) explain(ctx context.Context, pipeline, tool string) (*pipeline
 	}})
 }
 
-// mayReadSomething fails with a *pipelinetools.Why for a read that could see nothing, whatever it asks for.
+// mayReadSomething fails with a *pipelinetools.Why for a read that could see nothing: whatever it asks for, or in the repository it names.
 func (s *Service) mayReadSomething(ctx context.Context, p *Proposal) error {
-	if s.deps.ReadGap == nil || p.PipelineID == "" {
+	if p.PipelineID == "" {
 		return nil
 	}
-	gap, err := s.deps.ReadGap(ctx, p.PipelineID, p.Action)
-	if err != nil {
-		// The plugin still says it, only less well
-		log.Warn().Err(err).Str("pipeline", p.Source).Msg("Could not read what a pipeline's tools may read")
+	if s.deps.ReadGap != nil {
+		gap, err := s.deps.ReadGap(ctx, p.PipelineID, p.Action)
+		if err != nil {
+			// The plugin still says it, only less well
+			log.Warn().Err(err).Str("pipeline", p.Source).Msg("Could not read what a pipeline's tools may read")
+		} else if gap != (plugin.ReadGap{}) {
+			return &pipelinetools.Why{Cause: pipelinetools.CauseEmptyList, Pipeline: p.Source, ID: p.PipelineID, Tool: p.Action, ReadGap: gap}
+		}
+	}
+	if s.deps.MayConnect == nil {
 		return nil
 	}
-	if gap == (plugin.ReadGap{}) {
-		return nil
+	err := s.deps.MayConnect(ctx, p.PipelineID, p.Action, p.Params)
+	var refused *githubconnect.Error
+	switch {
+	case err == nil, errors.As(err, new(*pipelinetools.Why)):
+		return err
+	case errors.As(err, &refused):
+		return &Refusal{Message: "Nothing was read from pipeline " + fmt.Sprintf("%q", p.Source) + ": " + refused.Message + "."}
 	}
-	return &pipelinetools.Why{Cause: pipelinetools.CauseEmptyList, Pipeline: p.Source, ID: p.PipelineID, Tool: p.Action, ReadGap: gap}
+	// The runner asks again for the call itself, and gets no token if it still fails
+	log.Warn().Err(err).Str("pipeline", p.Source).Msg("Could not check a pipeline's connection")
+	return nil
 }
 
 // notServed says why nothing serves a pipeline's tools, as far as that can be told.

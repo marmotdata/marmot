@@ -32,6 +32,10 @@ type ToolHost interface {
 
 // Serve is the child: it reads what to serve from its standard input, serves it until it is asked to stop, lets what is running finish unless it is asked again, and reports to the server on its standard output. It ends at once, with every plugin it started, when its standard input closes, which is how it learns that the server is gone.
 func Serve(newHost func() (host ToolHost, querier pluginserve.Querier, stop func())) error {
+	// Before a plugin is started, which gets the same limit
+	if err := noCoreDumps(); err != nil {
+		return err
+	}
 	in, out := os.Stdin, os.Stdout
 	// Plugins inherit these variables, and neither pipe is theirs: one ends this process when it closes and the other is read as reports.
 	null, err := os.Open(os.DevNull)
@@ -162,6 +166,7 @@ func serveFrame(ctx context.Context, cutOff <-chan struct{}, f *frame, reports *
 		PluginTools:    host,
 		Watcher:        host,
 		MintIdentity:   mintWith(f.IdentityURL, f.EnrolCertSHA256, f.APIKey),
+		MintConnection: connectWith(f.ConnectionURL, f.EnrolCertSHA256, f.APIKey),
 		SpentIn:        f.Audit.SpentIn,
 		ApprovedAfter:  f.Audit.ApprovedAfter,
 		Drain:          restartDrain,

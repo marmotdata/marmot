@@ -154,7 +154,6 @@ func TestEligibleConfigSaysWhyBeforeThereIsAPipeline(t *testing.T) {
 	require.NoError(t, EligibleConfig("toolful", map[string]any{"audience": "sts.amazonaws.com"}), "Marmot's own identity")
 	for name, err := range map[string]error{
 		"an identity for no one": EligibleConfig("toolful", map[string]any{"audience": "https://nobody.example"}),
-		"a connection":           EligibleConfig("github", map[string]any{"connection": "set"}),
 		"no tools":               EligibleConfig("toolless", nil),
 		"a community one":        EligibleConfig("kelp/kelp", nil),
 		"not installed":          EligibleConfig("gone", nil),
@@ -336,8 +335,8 @@ func TestEligible(t *testing.T) {
 	}{
 		"stored credentials":           {runs.Schedule{PluginID: "toolful", Config: map[string]any{"password": "x"}}, ""},
 		"served elsewhere":             {runs.Schedule{PluginID: "toolful", ServedByType: &owner, ServedByID: &owner}, "a runner of your own"},
-		"a connection":                 {runs.Schedule{PluginID: "github", Config: map[string]any{"connection": "grant"}}, "through a connection"},
-		"a connection by another case": {runs.Schedule{PluginID: "github", Config: map[string]any{"Connection": "grant", "token": ""}}, "through a connection"},
+		"a connection":                 {runs.Schedule{PluginID: "github", Config: map[string]any{"connection": "grant"}}, ""},
+		"a connection by another case": {runs.Schedule{PluginID: "github", Config: map[string]any{"Connection": "grant", "token": ""}}, ""},
 		"a token beside a connection":  {runs.Schedule{PluginID: "github", Config: map[string]any{"connection": "grant", "token": "t"}}, ""},
 		"Marmot's identity":            {runs.Schedule{PluginID: "toolful", Config: map[string]any{"audience": "sts.amazonaws.com"}}, ""},
 		"an identity for no one":       {runs.Schedule{PluginID: "toolful", Config: map[string]any{"audience": "https://user:pw@elsewhere.example"}}, "Marmot's own identity"},
@@ -417,4 +416,81 @@ func TestEventsNeedASignInThatLasts(t *testing.T) {
 			assert.Empty(t, got.Triggers)
 		})
 	}
+}
+
+func TestAConnectionReadsAndDoesNotChangeOrWatch(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	schedules := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
+	store := NewStore(db, schedules)
+	s, err := schedules.CreateSchedule(ctx, "gh", "github", map[string]any{"owner": "acme", "connection": "grant"}, "", true, false, false, nil)
+	require.NoError(t, err)
+	on, err := store.SetReads(ctx, s.ID, []string{"logs"}, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"logs"}, on.Tools)
+
+	_, err = store.Set(ctx, s.ID, []string{"logs", "scale"}, nil, nil)
+	require.ErrorIs(t, err, ErrNotEligible)
+	assert.Contains(t, err.Error(), "connection")
+	assert.NotContains(t, err.Error(), "grant")
+	_, err = store.Set(ctx, s.ID, []string{"logs"}, map[string]Trigger{"unhealthy": {Params: map[string]any{"minutes": 5}}}, nil)
+	require.ErrorIs(t, err, ErrNotEligible)
+	assert.Contains(t, err.Error(), "events cannot be switched on")
+
+	// One switched on while the pipeline had a token of its own is not on once it is connected.
+	_, err = db.Exec(ctx, `UPDATE pipeline_tools SET tools = '{logs,scale}'`)
+	require.NoError(t, err)
+	for tool, want := range map[string]bool{"logs": true, "scale": false} {
+		got, err := store.ToolOn(ctx, "gh", tool)
+		require.NoError(t, err)
+		assert.Equal(t, want, got, tool)
+	}
+	// Nobody but the GitHub plugin itself.
+	require.ErrorContains(t, EligibleConfig("alice/github", map[string]any{"connection": "grant"}), "community plugins")
+}
+
+func TestPrivateRepositoriesAreReadOnlyOnceChosen(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	schedules := runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))
+	store := NewStore(db, schedules)
+	config := map[string]any{"owner": "acme", "connection": "grant"}
+	s, err := schedules.CreateSchedule(ctx, "gh", "github", config, "", true, false, false, nil)
+	require.NoError(t, err)
+	save := func(repos []int64, tools ...string) ([]int64, error) {
+		got, err := store.Save(ctx, s.ID, Selection{Tools: tools, PrivateRepos: repos, ReadsOnly: true}, nil)
+		if err != nil {
+			return nil, err
+		}
+		stored, err := store.Get(ctx, s.ID)
+		require.NoError(t, err)
+		assert.Equal(t, got.PrivateRepos, stored.PrivateRepos)
+		return got.PrivateRepos, nil
+	}
+	chosen, err := save(nil, "logs")
+	require.NoError(t, err)
+	assert.Empty(t, chosen, "none until somebody chooses")
+	chosen, err = save([]int64{11, 10, 11}, "logs")
+	require.NoError(t, err)
+	assert.Equal(t, []int64{10, 11}, chosen)
+	chosen, err = save(nil, "logs", "status")
+	require.NoError(t, err)
+	assert.Equal(t, []int64{10, 11}, chosen, "not said, so left as it was")
+	config["connection"] = "another"
+	_, err = schedules.UpdateSchedule(ctx, s.ID, "gh", "github", config, "", true, false, false)
+	require.NoError(t, err)
+	chosen, err = save(nil, "logs")
+	require.NoError(t, err)
+	assert.Equal(t, []int64{10, 11}, chosen, "connecting again adds none")
+	many := make([]int64, maxRepos+1)
+	for i := range many {
+		many[i] = int64(i + 1)
+	}
+	for _, wrong := range [][]int64{{0}, {-1, 5}, many} {
+		_, err = save(wrong, "logs")
+		require.ErrorIs(t, err, ErrInvalid)
+	}
+	chosen, err = save([]int64{}, "logs")
+	require.NoError(t, err)
+	assert.Empty(t, chosen)
 }

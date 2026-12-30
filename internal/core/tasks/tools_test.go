@@ -31,6 +31,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/tasks/agent"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 )
@@ -956,6 +957,7 @@ func TestARunHearsTheOneReason(t *testing.T) {
 	for _, why := range []*pipelinetools.Why{
 		{Cause: pipelinetools.CauseEmptyList, Pipeline: servedSource, Tool: "scale", ReadGap: plugin.ReadGap{List: "Projects"}},
 		{Cause: pipelinetools.CauseMissing, Pipeline: servedSource},
+		{Cause: pipelinetools.CauseConnection, Pipeline: servedSource, Repo: "a", Connection: &githubconnect.Error{Reason: githubconnect.ReasonPersonLost, Person: "ana-on-github"}},
 	} {
 		if got := denial(g.actionError(t.Context(), actions.EventReadRefused, task.Actions[0], fmt.Errorf("reading: %w", why))); got != why.Error() {
 			t.Errorf("told %q, not %q", got, why)

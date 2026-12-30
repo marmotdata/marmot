@@ -42,6 +42,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/serviceaccount"
 	"github.com/marmotdata/marmot/internal/core/settings"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/mcp"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -179,6 +180,8 @@ type standing struct {
 	refused  error
 	starting bool
 	gap      plugin.ReadGap
+	// connection is why a GitHub connection gives a call no token.
+	connection *githubconnect.Error
 }
 
 func (r *chatRig) ToolOn(_ context.Context, pipeline, tool string) (bool, error) {
@@ -224,6 +227,13 @@ func newChatRig(t *testing.T, replies ...any) *chatRig {
 			var name string
 			err := db.QueryRow(ctx, `SELECT name FROM ingestion_schedules WHERE id = $1`, id).Scan(&name)
 			return r.state[name].gap, err
+		},
+		MayConnect: func(ctx context.Context, id, tool string, params map[string]any) error {
+			var name string
+			if err := db.QueryRow(ctx, `SELECT name FROM ingestion_schedules WHERE id = $1`, id).Scan(&name); err != nil || r.state[name].connection == nil {
+				return err
+			}
+			return pipelinetools.NoToken(r.state[name].connection, pipelinetools.Why{Pipeline: name, ID: id, Tool: tool, Repo: "a"})
 		},
 		ChatApprovals: func(context.Context) (bool, error) { return r.fromChat, nil }})
 	for _, kind := range []actions.OriginKind{actions.OriginChatTurn, actions.OriginMCPCall} {
@@ -739,6 +749,37 @@ func TestWhyAReadIsNotPossibleIsSaidTheSameOnEveryRoad(t *testing.T) {
 		// json.Marshal writes > as an escape, and so does what the model is sent
 		assert.Contains(t, r.inChat("run_action", args), strings.Trim(string(inJSON), `"`), name)
 		assert.NotContains(t, person+key, "tools.", name)
+	}
+}
+
+// A GitHub connection that gives a call no token is one reason on every road, which names nobody to people who don't manage pipelines.
+func TestWhyAConnectionGivesNoTokenIsSaidTheSameOnEveryRoad(t *testing.T) {
+	r := newChatRig(t)
+	r.narrowKey()
+	for _, name := range []string{"again", "gone", "private", "busy"} {
+		r.exec(`INSERT INTO ingestion_schedules (name, plugin_id, cron_expression) VALUES ($1, 'kubernetes', '')`, name)
+		r.exec(`INSERT INTO pipeline_tools (schedule_id, tools) SELECT id, '{status}' FROM ingestion_schedules WHERE name = $1`, name)
+	}
+	r.state = map[string]standing{
+		"again":   {connection: &githubconnect.Error{Reason: githubconnect.ReasonConnectAgain}},
+		"gone":    {connection: &githubconnect.Error{Reason: githubconnect.ReasonPersonLost, Person: "ana-on-github"}},
+		"private": {connection: &githubconnect.Error{Reason: githubconnect.ReasonNotChosen}},
+		"busy":    {connection: &githubconnect.Error{Reason: githubconnect.ReasonLimited, Message: "GitHub takes no more requests for a while; try again later"}},
+	}
+	for name, tc := range map[string]struct{ pipeline, tool, says string }{
+		"a connection to make again":     {"again", "status", `Tools cannot use the GitHub connection of pipeline "again" as it is. An administrator can connect it to GitHub again in its settings.`},
+		"whoever connected left":         {"gone", "status", `Whoever connected pipeline "gone" to GitHub can no longer read "a". An administrator can connect it to GitHub again in its settings.`},
+		"a repository that isn't chosen": {"private", "status", `There is no repository "a" that tools may read for pipeline "private". Check its name, or ask whoever connected GitHub to add it.`},
+		"GitHub's limit":                 {"busy", "status", `Nothing was read from pipeline "busy": GitHub takes no more requests for a while; try again later.`},
+	} {
+		args := `{"pipeline":"` + tc.pipeline + `","tool":"` + tc.tool + `"}`
+		person, key := r.over("alice", "run_action", args), r.over("agents", "run_action", args)
+		assert.Contains(t, person, tc.says, name)
+		assert.Contains(t, key, tc.says, name)
+		inJSON, err := json.Marshal(tc.says)
+		require.NoError(t, err)
+		assert.Contains(t, r.inChat("run_action", args), strings.Trim(string(inJSON), `"`), name)
+		assert.NotContains(t, person+key, "ana-on-github", name)
 	}
 }
 

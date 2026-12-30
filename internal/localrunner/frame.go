@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	frameVersion = 5
+	frameVersion = 6
 	// maxFrame bounds what the child reads into memory. Pipelines' configs are a few kilobytes each.
 	maxFrame = 16 << 20
 )
@@ -27,6 +27,8 @@ type frame struct {
 	EnrolCertSHA256 []byte `json:"enrol_cert_sha256"`
 	// IdentityURL is where, on the same endpoint, the child asks for a token during a call to a pipeline that signs in with Marmot's identity.
 	IdentityURL string `json:"identity_url"`
+	// ConnectionURL is the same for a pipeline that signs in through a connection.
+	ConnectionURL string `json:"connection_url"`
 	// CAFingerprints are the serving CAs the child's first enrolment must include one of.
 	CAFingerprints   []string   `json:"ca_fingerprints"`
 	PolicyFile       string     `json:"policy_file"`
@@ -66,6 +68,9 @@ type pipeline struct {
 	Config       map[string]any                   `json:"config"`
 	Tools        []string                         `json:"tools"`
 	Triggers     map[string]pipelinetools.Trigger `json:"triggers"`
+
+	// connected is the pipeline's settings with its connection, for the server alone. Config has a digest in place of it.
+	connected map[string]any
 }
 
 // redactor takes the pipelines' credentials out of a text.

@@ -14,6 +14,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/consolepages"
 	"github.com/marmotdata/marmot/internal/core/dataquery"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/pluginserve"
 	"github.com/marmotdata/marmot/internal/safetext"
@@ -51,6 +52,8 @@ const (
 	CauseNoPlugin
 	// CauseSignIn is a system that did not accept the pipeline's own sign-in.
 	CauseSignIn
+	// CauseConnection is a GitHub connection that gives the call no token, for the reason in Connection.
+	CauseConnection
 )
 
 // Why is one reason and the one thing to do about it. It names an administrator as who can do it until For is told who asks.
@@ -68,10 +71,13 @@ type Why struct {
 	Plugin string
 	// Err is the reason a pipeline cannot have tools, an ErrNotEligible, the one its runner runs none, or what a system said of the sign-in.
 	Err error
+	// Connection is why a GitHub connection gives no token, and Repo the repository the call named.
+	Connection *githubconnect.Error
+	Repo       string
 	// Served is set for a pipeline whose plugin runs outside Marmot, which holds none of its settings.
 	Served bool
 
-	// hidden is set when whoever this is told to may not see pipelines, may when they can put it right, said when they may hear what the system said of a sign-in, which can name the account and address the pipeline uses.
+	// hidden is set when whoever this is told to may not see pipelines, may when they can put it right, said when they may hear what the system said of a sign-in, which can name the account and address the pipeline uses, or who connected it to GitHub.
 	hidden, may, said bool
 }
 
@@ -135,6 +141,9 @@ func (w *Why) Error() string {
 		}
 		return "The system behind pipeline " + name + " did not accept the account it signs in with. " + w.checkSignIn()
 	}
+	if w.Cause == CauseConnection {
+		return w.connection(name, who)
+	}
 	// The same whether it is not there or whoever asks may not hear that it is, so it must be true of both
 	return "There is no pipeline " + name + " that you can use. Check its name, or ask an administrator."
 }
@@ -168,11 +177,16 @@ func (w *Why) For(by auth.Principal) *Why {
 	case CauseSignIn:
 		// The rule for a run's error: connection detail is for whoever manages pipelines
 		told.may, told.said = manages && !w.Served, manages
+	case CauseConnection:
+		// Who connected GitHub, and which of its private repositories are only not chosen, are for those who manage pipelines
+		told.said, told.may = manages, manages && (w.Connection.Reason != githubconnect.ReasonNotChosen || by.HasPermission("tool", "manage"))
 	case CauseMissing, CauseOff, CauseToolOff, CauseNoTool, CauseNotEligible, CauseStarting, CauseNotRunning, CauseAway, CauseNoneServed, CauseNoQueries, CauseEmptyList:
 		told.may = manages && by.HasPermission("tool", "manage")
 	}
 	if by == nil || !by.HasPermission("ingestion", "view") {
 		switch w.Cause {
+		case CauseConnection:
+			told.ID = ""
 		case CauseMissing, CauseOff, CauseNotEligible, CauseAway, CauseNoneServed, CauseQueriesOff, CauseNoQueries, CauseNoPlugin:
 			// Err goes too, since it says why
 			told = Why{Cause: CauseMissing, Pipeline: w.Pipeline, hidden: true}
@@ -230,6 +244,8 @@ func (w *Why) Page() (path, label string) {
 	switch {
 	case w.inTools():
 		return consolepages.Pipeline(w.ID) + "?tab=tools", "Tools of " + w.Pipeline
+	case w.may && w.Cause == CauseConnection && (w.Connection.Reason == githubconnect.ReasonAppLacks || w.Connection.Reason == githubconnect.ReasonNotAccepted):
+		return consolepages.Integrations, "GitHub App"
 	case w.InSettings():
 		return consolepages.PipelineSettings(w.ID), "Settings of " + w.Pipeline
 	}
@@ -237,12 +253,12 @@ func (w *Why) Page() (path, label string) {
 }
 
 func (w *Why) inTools() bool {
-	return w.may && !w.hidden && w.ID != "" && (w.Cause == CauseOff || w.Cause == CauseToolOff)
+	return w.may && !w.hidden && w.ID != "" && (w.Cause == CauseOff || w.Cause == CauseToolOff || w.Cause == CauseConnection && w.Connection.Reason == githubconnect.ReasonNotChosen)
 }
 
 // InSettings reports whether whoever this was told to with For can put it right in the pipeline's settings.
 func (w *Why) InSettings() bool {
-	return w.may && !w.hidden && w.ID != "" && (w.Cause == CauseQueriesOff || w.Cause == CauseSignIn || w.Cause == CauseEmptyList)
+	return w.may && !w.hidden && w.ID != "" && (w.Cause == CauseQueriesOff || w.Cause == CauseSignIn || w.Cause == CauseEmptyList || w.Cause == CauseConnection && w.Connection.Reason != githubconnect.ReasonNotChosen)
 }
 
 // ToldTo is err for by: a Why in the words For gives, and any other error as it is.
@@ -252,6 +268,63 @@ func ToldTo(err error, by auth.Principal) error {
 		return err
 	}
 	return w.For(by)
+}
+
+// NoToken is why a connection gives a call no token as a Why made of about, err itself when it is something that passes, or nil.
+func NoToken(err error, about Why) error {
+	var refused *githubconnect.Error
+	if !errors.As(err, &refused) || refused.Reason == "" || refused.Reason == githubconnect.ReasonLimited {
+		return err
+	}
+	about.Cause, about.Connection = CauseConnection, refused
+	return &about
+}
+
+// connection words a CauseConnection. who starts with a person and "can".
+func (w *Why) connection(name, who string) string {
+	repo := fmt.Sprintf("%q", safetext.Truncate(safetext.Line(w.Repo), 100))
+	again := who + "connect it to GitHub again in its settings."
+	reason := w.Connection.Reason
+	if reason == githubconnect.ReasonNotChosen && !w.said {
+		reason = githubconnect.ReasonNotConnected
+	}
+	switch reason {
+	case githubconnect.ReasonPersonLost:
+		person := "Whoever connected pipeline " + name + " to GitHub"
+		if w.said && w.Connection.Person != "" {
+			person = safetext.Truncate(safetext.Line(w.Connection.Person), 100) + ", who connected pipeline " + name + " to GitHub,"
+		}
+		return person + " can no longer read " + repo + ". " + again
+	case githubconnect.ReasonNotChosen:
+		return "The private repository " + repo + " is not one that tools may read for pipeline " + name + ". " + who + "choose it in its Tools tab."
+	case githubconnect.ReasonNotConnected:
+		return "There is no repository " + repo + " that tools may read for pipeline " + name + ". Check its name, or ask whoever connected GitHub to add it."
+	case githubconnect.ReasonAppLacks:
+		return "The GitHub App of pipeline " + name + " may not read " + rights(w.Connection.Missing) + ". " + who + "allow it on GitHub, from Settings > Integrations."
+	case githubconnect.ReasonNotAccepted:
+		account := "The account that pipeline " + name + " reads"
+		if w.said && w.Connection.Account != "" {
+			account = safetext.Truncate(safetext.Line(w.Connection.Account), 100)
+		}
+		return account + " has not accepted yet that its GitHub App reads " + rights(w.Connection.Missing) + ". An owner of it can on GitHub, from Settings > Integrations."
+	case githubconnect.ReasonOnlyReads:
+		return fmt.Sprintf("%q makes changes, and the GitHub connection of pipeline %s only reads. %suse an access token in its settings instead.", w.Tool, name, who)
+	case githubconnect.ReasonUnsupported:
+		return "Tools cannot use the GitHub connection of pipeline " + name + ". " + who + "use an access token in its settings instead."
+	}
+	return "Tools cannot use the GitHub connection of pipeline " + name + " as it is. " + again
+}
+
+// rights names GitHub permissions as its settings do.
+func rights(names []string) string {
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i] = strings.ReplaceAll(n, "_", " ")
+	}
+	if len(out) < 2 {
+		return strings.Join(out, "")
+	}
+	return strings.Join(out[:len(out)-1], ", ") + " and " + out[len(out)-1]
 }
 
 // notEligible is a reason a pipeline cannot have tools and what would change that, empty when nothing does.
@@ -304,10 +377,11 @@ func Explain(ctx context.Context, db Querier, a Asked) (*Why, error) {
 		id, pluginID string
 		served       bool
 		tools        []string
+		config       map[string]any
 	)
 	err := db.QueryRow(ctx, `
-		SELECT s.id::text, s.plugin_id, s.served_by_id IS NOT NULL, COALESCE(t.tools, '{}')
-		FROM ingestion_schedules s LEFT JOIN pipeline_tools t ON t.schedule_id = s.id WHERE s.name = $1`, a.Pipeline).Scan(&id, &pluginID, &served, &tools)
+		SELECT s.id::text, s.plugin_id, s.served_by_id IS NOT NULL, COALESCE(t.tools, '{}'), s.config
+		FROM ingestion_schedules s LEFT JOIN pipeline_tools t ON t.schedule_id = s.id WHERE s.name = $1`, a.Pipeline).Scan(&id, &pluginID, &served, &tools, &config)
 	if errors.Is(err, pgx.ErrNoRows) {
 		w.Cause = CauseMissing
 		return w, nil
@@ -344,6 +418,8 @@ func Explain(ctx context.Context, db Querier, a Asked) (*Why, error) {
 		w.Cause, w.Reads = CauseOff, titles(meta)
 	case a.Tool != "" && len(meta.Tools) > 0 && !slices.ContainsFunc(meta.Tools, func(t pluginsdk.ToolSpec) bool { return t.Name == a.Tool }):
 		w.Cause = CauseNoTool
+	case a.Tool != "" && !readOnly(meta, a.Tool) && githubconnect.UsesConnection(pluginID, config):
+		w.Cause, w.Connection = CauseConnection, &githubconnect.Error{Reason: githubconnect.ReasonOnlyReads}
 	case a.Tool != "" && !slices.Contains(tools, a.Tool):
 		w.Cause = CauseToolOff
 	case starting:

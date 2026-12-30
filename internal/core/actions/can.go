@@ -90,7 +90,7 @@ var refusalCodes = []struct {
 // whyCodes are the codes of what stands in the way of a pipeline's tools.
 var whyCodes = map[pipelinetools.Cause]string{
 	pipelinetools.CauseMissing: "not_found", pipelinetools.CauseOff: "tool_off", pipelinetools.CauseToolOff: "tool_off", pipelinetools.CauseNoTool: "denied",
-	pipelinetools.CauseNotEligible: "not_eligible", pipelinetools.CauseStarting: CodeStarting, pipelinetools.CauseNotRunning: "refused", pipelinetools.CauseAway: "refused", pipelinetools.CauseNoneServed: "refused", pipelinetools.CauseEmptyList: "refused",
+	pipelinetools.CauseNotEligible: "not_eligible", pipelinetools.CauseStarting: CodeStarting, pipelinetools.CauseNotRunning: "refused", pipelinetools.CauseAway: "refused", pipelinetools.CauseNoneServed: "refused", pipelinetools.CauseEmptyList: "refused", pipelinetools.CauseConnection: "refused",
 }
 
 // CodeOf returns the code of an error from the service and its words. known is false for one whose words may not be shown, and then both are empty.
