@@ -86,6 +86,12 @@ func (h *Handler) WithLinks(links mcp.LinkReader) *Handler {
 	return h
 }
 
+// WithLineage passes the reader of lineage with those links in it through to the MCP tools.
+func (h *Handler) WithLineage(around mcp.LineageReader) *Handler {
+	h.mcpServer.WithLineage(around)
+	return h
+}
+
 // WithMeasured passes what Marmot counted in tables' columns through to the MCP tools.
 func (h *Handler) WithMeasured(measured *tablefacts.Reader) *Handler {
 	h.mcpServer.WithMeasured(measured)

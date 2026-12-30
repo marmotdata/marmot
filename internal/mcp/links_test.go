@@ -14,6 +14,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/lineage"
 )
 
 type fixedLinks struct {
@@ -115,4 +116,32 @@ func TestNoToolTakesIdentifiers(t *testing.T) {
 		assert.NotContains(t, string(text), "answers_to")
 		assert.NotContains(t, string(text), "points_at")
 	}
+}
+
+type fixedAround struct{ *lineage.LineageResponse }
+
+func (f fixedAround) Around(context.Context, auth.Principal, string, int, string) (*lineage.LineageResponse, error) {
+	return f.LineageResponse, nil
+}
+
+// What a card says an asset serves, lineage says as well, and a link that could not be made is told as that.
+func TestLineageTellsTheLinksACardTells(t *testing.T) {
+	loki := tableAsset(a1, "loki", "Service", "Kubernetes")
+	source := tableAsset("s", "Logs", "DataSource", "Grafana")
+	repo := tableAsset("r", "charts", "Repository", "GitHub")
+	tc := readContext(&readAssets{assets: []*asset.Asset{loki}})
+	tc.links = fixedLinks{Links: assetlinks.Links{Doubts: []assetlinks.Doubt{{Identifier: "h:1", Answers: []assetlinks.Answer{{Asset: assetlinks.Asset{Name: "one"}}, {Asset: assetlinks.Asset{Name: "two"}}}}}}}
+	tc.around = fixedAround{&lineage.LineageResponse{
+		Nodes: []lineage.LineageNode{{Asset: source, Depth: 1}, {Asset: repo, Depth: -1}},
+		Edges: []lineage.LineageEdge{{Source: *loki.MRN, Target: *source.MRN, Type: "SERVES"}, {Source: *repo.MRN, Target: *loki.MRN, Type: "DEPLOYED_AS"}},
+	}}
+	text, _ := must2[GetLineageOutput](t)(tc.getLineage(context.Background(), nil, GetLineageInput{ID: a1}))
+	assert.Contains(t, part(t, text, "DOWNSTREAM: loki feeds these (1):"), "; loki serves Logs")
+	assert.Contains(t, part(t, text, "LINKED WITHOUT DATA FLOW"), "; loki is deployed from charts")
+	assert.Contains(t, text, "\n- Not linked: \"one\" and \"two\" answer to \"h:1\"")
+	assert.Contains(t, text, "\n\nMarmot doesn't record these, so say unknown and not none: dashboards and alerts that watch it; ")
+
+	card := tc.assetCard(context.Background(), loki, 0)
+	assert.Contains(t, card, "; loki serves Logs")
+	assert.Contains(t, card, "Marmot doesn't record these")
 }

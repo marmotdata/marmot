@@ -919,7 +919,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 
 	authHandler := auth.NewHandler(authSvc, oauthManager, userSvc, config, oauthFositeProvider).WithMFA(totpService)
 
-	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithNotes(notesSvc).WithSourceTexts(sourceTexts).WithSignals(assetsignal.New(db)).WithColumnWords(assetdetail.NewStore(db)).WithMeasured(measured).WithLinks(links).
+	mcpHandler := mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithNotes(notesSvc).WithSourceTexts(sourceTexts).WithSignals(assetsignal.New(db)).WithColumnWords(assetdetail.NewStore(db)).WithMeasured(measured).WithLinks(links).WithLineage(assetlinks.NewLineage(lineageSvc, links)).
 		WithSight(func(viewer authService.Principal) tablefacts.Sees { return sight.ByMRN(db, assetSight, viewer) }).
 		WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService}).
 		WithTasks(server.agents, server.actions.service)
@@ -956,7 +956,7 @@ func newServer(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.
 		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetDetails).WithMeasured(measured).WithSignals(assetsignal.New(db)).WithIdentity(db).WithSearch(searchSvc).WithLinks(links).WithSight(assetSight),
 		users.NewHandler(userSvc, authSvc, config).WithMFA(totpService).WithTeams(teamSvc).WithSetup(setup),
 		authHandler,
-		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder).WithMeasured(measured),
+		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder).WithMeasured(measured).WithLinks(links),
 		mcpHandler,
 		metricsAPI.NewHandler(metricsService, userSvc, authSvc, config),
 		runs.NewHandler(runsSvc, userSvc, authSvc, scheduleSvc, config),

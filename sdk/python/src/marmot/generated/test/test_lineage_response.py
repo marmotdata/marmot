@@ -60,6 +60,7 @@ class TestLineageResponse(unittest.TestCase):
                         target = '',
                         type = '', )
                     ],
+                more_links = 56,
                 nodes = [
                     marmot.generated.models.lineage_node.LineageNode(
                         asset = marmot.generated.models.asset.Asset(

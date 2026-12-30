@@ -25,7 +25,7 @@
 	}: {
 		asset: Asset;
 		/** The lineage one step around the asset. */
-		edges: Pick<LineageEdge, 'source' | 'target' | 'type'>[];
+		edges: Pick<LineageEdge, 'source' | 'target' | 'type' | 'origin'>[];
 		assets: Asset[];
 	} = $props();
 

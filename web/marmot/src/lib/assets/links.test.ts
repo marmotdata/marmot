@@ -48,3 +48,8 @@ test('a table in its schema has nothing to tell, nor has what only moves data or
 	];
 	assert.deepEqual(neighbours('orders', [], edges, all), []);
 });
+
+test('a link that lineage has as well is told once', () => {
+	const edges = [{ ...edge('loki', 'Loki', 'RUNS'), origin: 'linked' as const }];
+	assert.deepEqual(hows(neighbours('loki', [link], edges, [asset('Loki')])), ['<served_by Loki']);
+});

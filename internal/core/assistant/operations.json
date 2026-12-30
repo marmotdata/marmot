@@ -3485,7 +3485,7 @@
     "path": "/api/v1/lineage/assets/{id}",
     "tag": "lineage",
     "summary": "Get asset lineage",
-    "description": "Get upstream and downstream lineage for a specific asset",
+    "description": "Get upstream and downstream lineage for a specific asset. Edges with the origin linked are links to assets of other sources that the caller may see, which Marmot made because one names the other.",
     "effect": "read",
     "covered": "get_lineage",
     "step": "Checked lineage",

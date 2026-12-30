@@ -67,7 +67,7 @@ const STRUCTURAL = ['DEPLOYS', 'EXPOSES', 'RUNS'];
 export function neighbours(
 	mrn: string,
 	links: AssetLink[],
-	edges: Pick<LineageEdge, 'source' | 'target' | 'type'>[],
+	edges: Pick<LineageEdge, 'source' | 'target' | 'type' | 'origin'>[],
 	assets: LinkedAsset[]
 ): Neighbour[] {
 	const found: Neighbour[] = links.map((link) => ({
@@ -79,6 +79,8 @@ export function neighbours(
 	const inside: Neighbour[] = [];
 	const seen = new Set<string>();
 	for (const e of edges) {
+		// Those are in links already
+		if (e.origin === 'linked') continue;
 		const type = (e.type ?? '').toUpperCase();
 		const other = byMrn.get(e.source === mrn ? e.target : e.source);
 		if (!other || other.mrn === mrn || (e.source !== mrn && e.target !== mrn)) continue;

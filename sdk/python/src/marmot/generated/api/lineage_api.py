@@ -376,7 +376,7 @@ class LineageApi:
     ) -> LineageResponse:
         """Get asset lineage
 
-        Get upstream and downstream lineage for a specific asset
+        Get upstream and downstream lineage for a specific asset. Edges with the origin linked are links to assets of other sources that the caller may see, which Marmot made because one names the other.
 
         :param id: Asset ID (required)
         :type id: UUID
@@ -459,7 +459,7 @@ class LineageApi:
     ) -> ApiResponse[LineageResponse]:
         """Get asset lineage
 
-        Get upstream and downstream lineage for a specific asset
+        Get upstream and downstream lineage for a specific asset. Edges with the origin linked are links to assets of other sources that the caller may see, which Marmot made because one names the other.
 
         :param id: Asset ID (required)
         :type id: UUID
@@ -542,7 +542,7 @@ class LineageApi:
     ) -> RESTResponseType:
         """Get asset lineage
 
-        Get upstream and downstream lineage for a specific asset
+        Get upstream and downstream lineage for a specific asset. Edges with the origin linked are links to assets of other sources that the caller may see, which Marmot made because one names the other.
 
         :param id: Asset ID (required)
         :type id: UUID

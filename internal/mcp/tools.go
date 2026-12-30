@@ -55,6 +55,7 @@ type ToolContext struct {
 	marks              sensitivity.FieldMarks
 	measured           *tablefacts.Reader
 	links              LinkReader
+	around             LineageReader
 	sight              func(auth.Principal) tablefacts.Sees
 	previewKey         []byte
 	signals            StaleChecker
@@ -775,6 +776,9 @@ func (tc *ToolContext) cardOf(ctx context.Context, a *asset.Asset, room int) (st
 	for _, key := range facts.KeyLines() {
 		b.WriteString("\n" + key)
 	}
+	if line := unrecordedOf(a); line != "" {
+		b.WriteString("\n" + line)
+	}
 	linked, linkedAt := tc.linkSection(ctx, a), b.Len()
 	b.WriteString(linked)
 
@@ -823,7 +827,7 @@ func (tc *ToolContext) cardOf(ctx context.Context, a *asset.Asset, room int) (st
 
 	lineageShown := false
 	if tc.lineageService != nil {
-		if resp, err := tc.lineageService.GetAssetLineage(ctx, a.ID, 2, "both"); err == nil && resp != nil {
+		if resp, err := tc.lineageAround(ctx, a.ID, 2, "both"); err == nil && resp != nil {
 			tc.recordLookup(ctx, lookups.CategoryLineage)
 			if s := lineageSection(resp, maxLineageInCard, a, "both"); s != "" {
 				after.WriteString("\n\n## Lineage (up to 2 hops, nearest first)\n" + s)
@@ -1879,7 +1883,7 @@ func (tc *ToolContext) traceLineage(ctx context.Context, _ *mcpsdk.CallToolReque
 	if a == nil {
 		return assetNotFound("trace_lineage", "id", ref, candidates), nil, nil
 	}
-	resp, err := tc.lineageService.GetAssetLineage(ctx, a.ID, depth, direction)
+	resp, err := tc.lineageAround(ctx, a.ID, depth, direction)
 	if err != nil {
 		log.Warn().Err(err).Msg("MCP trace_lineage failed")
 		return unavailable("read the lineage"), nil, nil
@@ -1893,6 +1897,10 @@ func (tc *ToolContext) traceLineage(ctx context.Context, _ *mcpsdk.CallToolReque
 		b.WriteString("\n\nNo lineage is recorded in that direction. That means none has been catalogued, not that nothing depends on it.")
 	} else {
 		b.WriteString("\n\n" + section)
+	}
+	b.WriteString(tc.doubtsOf(ctx, a))
+	if line := unrecordedOf(a); line != "" {
+		b.WriteString("\n\n" + line)
 	}
 	var next []step
 	if section != "" && depth < 10 {

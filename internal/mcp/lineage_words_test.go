@@ -79,7 +79,7 @@ func TestLineageSaysWhenLinksCarryNoData(t *testing.T) {
 		edges:       []lineage.LineageEdge{{Source: *orders.MRN, Target: *customers.MRN, Type: "FOREIGN_KEY"}},
 	}
 	text, _ := must2[GetLineageOutput](t)(tc.getLineage(context.Background(), nil, GetLineageInput{ID: a1, Direction: "downstream"}))
-	assert.Contains(t, text, "DOWNSTREAM: orders is not recorded as feeding anything.")
+	assert.Contains(t, text, "DOWNSTREAM: orders is not recorded as feeding anything, so say that this is not known.")
 	assert.NotContains(t, text, "UPSTREAM", "a side that was not asked for is not answered")
 	assert.Contains(t, text, "; orders has a foreign key to customers")
 }
@@ -165,7 +165,7 @@ func TestLinksThatMoveNoDataAreNotSaidToFeed(t *testing.T) {
 	assert.Contains(t, linked, "; apps deploys api")
 	assert.Contains(t, linked, "; api-svc exposes api")
 	assert.Contains(t, linked, "; nightly runs api")
-	assert.Contains(t, text, "UPSTREAM: nothing is recorded as feeding api.")
+	assert.Contains(t, text, "UPSTREAM: nothing is recorded as feeding api, so say that this is not known.")
 	assert.NotContains(t, text, " feeds ")
 }
 

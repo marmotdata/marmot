@@ -1040,7 +1040,7 @@ func (tc *ToolContext) getLineage(ctx context.Context, _ *mcpsdk.CallToolRequest
 	if a == nil {
 		return assetNotFound("get_lineage", "id", ref, candidates), GetLineageOutput{}, nil
 	}
-	resp, err := tc.lineageService.GetAssetLineage(ctx, a.ID, depth, direction)
+	resp, err := tc.lineageAround(ctx, a.ID, depth, direction)
 	if err != nil {
 		log.Warn().Err(err).Msg("MCP get_lineage failed")
 		return unavailable("read the lineage"), GetLineageOutput{}, nil
@@ -1055,6 +1055,10 @@ func (tc *ToolContext) getLineage(ctx context.Context, _ *mcpsdk.CallToolRequest
 		b.WriteString("\n\n" + out.Note)
 	} else {
 		b.WriteString("\n\n" + section)
+	}
+	b.WriteString(tc.doubtsOf(ctx, a))
+	if line := unrecordedOf(a); line != "" {
+		b.WriteString("\n\n" + line)
 	}
 	var next []step
 	if len(out.Nodes) > 0 && depth < 10 {

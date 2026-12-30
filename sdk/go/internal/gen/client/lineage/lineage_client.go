@@ -164,7 +164,7 @@ func (a *Client) DeleteLineageDirectIDContext(ctx context.Context, params *Delet
 
 // GetLineageAssetsID gets asset lineage.
 //
-// Get upstream and downstream lineage for a specific asset.
+// Get upstream and downstream lineage for a specific asset. Edges with the origin linked are links to assets of other sources that the caller may see, which Marmot made because one names the other..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -183,7 +183,7 @@ func (a *Client) GetLineageAssetsID(params *GetLineageAssetsIDParams, authInfo r
 
 // GetLineageAssetsIDContext gets asset lineage.
 //
-// Get upstream and downstream lineage for a specific asset.
+// Get upstream and downstream lineage for a specific asset. Edges with the origin linked are links to assets of other sources that the caller may see, which Marmot made because one names the other..
 //
 // Do not use the deprecated [GetLineageAssetsIDParams.Context] with this method: it would be ignored.
 func (a *Client) GetLineageAssetsIDContext(ctx context.Context, params *GetLineageAssetsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetLineageAssetsIDOK, error) {

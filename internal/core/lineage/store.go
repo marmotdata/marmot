@@ -56,6 +56,8 @@ type ObservedEdge struct {
 type LineageResponse struct {
 	Nodes []LineageNode `json:"nodes"`
 	Edges []LineageEdge `json:"edges"`
+	// MoreLinks is how many links between sources are left out, where one asset has very many.
+	MoreLinks int `json:"more_links,omitempty"`
 } // @name LineageResponse
 
 type LineageNode struct {

@@ -264,7 +264,8 @@
 				count: links,
 				formatted: formatNumber(links)
 			}),
-			m.lineage_caption_depth({ depth: formatNumber(depth) })
+			m.lineage_caption_depth({ depth: formatNumber(depth) }),
+			...(lineageData?.more_links ? [m.lineage_caption_links_left_out()] : [])
 		].join(' · ');
 	});
 
@@ -371,7 +372,11 @@
 		);
 		const edge = candidates.find((x) => edgeKind(x.type) === kind) ?? candidates[0];
 		if (!edge) return;
-		const links = linksOfLine(stored, edge);
+		if (edge.origin === 'linked') {
+			toasts.info(m.lineage_delete_linked());
+			return;
+		}
+		const links = linksOfLine(stored, edge).filter((l) => l.origin !== 'linked');
 		const count = links.length;
 		// A plugin or person declared one link on each partition, so they are deleted there.
 		if (links.some((l) => l.partition_links && !(l.partition && l.partition_links === 1))) {

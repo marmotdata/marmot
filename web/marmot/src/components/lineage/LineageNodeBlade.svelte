@@ -88,6 +88,13 @@
 		DEPLOYS: m.lineage_rel_deploys,
 		EXPOSES: m.lineage_rel_exposes,
 		RUNS: m.lineage_rel_runs,
+		SERVES: m.lineage_rel_serves,
+		WATCHED_BY: m.lineage_rel_watched_by,
+		STORES: m.lineage_rel_stores,
+		DEPLOYED_AS: m.lineage_rel_deployed_as,
+		BUILT_INTO: m.lineage_rel_built_into,
+		LEADS_TO: m.lineage_rel_leads_to,
+		SAME_AS: m.lineage_rel_same_as,
 		AGENT_LOOKUP: m.lineage_rel_looked_up
 	};
 
@@ -104,11 +111,13 @@
 	let recorded = $derived(
 		origins.size === 0
 			? ''
-			: origins.size > 1
-				? m.lineage_origin_both()
-				: origins.has('observed')
-					? m.lineage_origin_observed_word()
-					: m.lineage_origin_declared_word()
+			: origins.has('linked')
+				? m.lineage_origin_linked()
+				: origins.size > 1
+					? m.lineage_origin_both()
+					: origins.has('observed')
+						? m.lineage_origin_observed_word()
+						: m.lineage_origin_declared_word()
 	);
 	let observations = $derived(observedIn(edges));
 	let lastSeen = $derived(

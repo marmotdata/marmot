@@ -120,6 +120,27 @@ var ErrNotFound = errors.New("asset not found")
 
 // Of returns what an asset is linked to. It is the only way links are read, and leaves out every link whose other end the viewer may not see, without a trace of it.
 func (s *Service) Of(ctx context.Context, viewer auth.Principal, assetID string) (*Links, error) {
+	links, err := s.of(ctx, viewer, assetID)
+	if err != nil {
+		return nil, err
+	}
+	out := &Links{Total: min(len(links), counted), More: len(links) > counted}
+	out.Links = append([]Link{}, links[:min(len(links), Shown)]...)
+	if sight.IsVisitor(viewer) {
+		for i := range out.Links {
+			out.Links[i].Identifier = ""
+		}
+	}
+	if managesPipelines(viewer) {
+		if err := s.forManagers(ctx, viewer, assetID, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// of reads the links of an asset that viewer may see and that hold now, one more than are counted where there are that many each way. Their identifiers are not for visitors.
+func (s *Service) of(ctx context.Context, viewer auth.Principal, assetID string) ([]Link, error) {
 	if seen, err := s.sees.Sees(ctx, viewer, []string{assetID}); err != nil {
 		return nil, fmt.Errorf("reading who may view an asset: %w", err)
 	} else if !seen[assetID] {
@@ -171,20 +192,7 @@ func (s *Service) Of(ctx context.Context, viewer auth.Principal, assetID string)
 	if err != nil {
 		return nil, fmt.Errorf("reading who may view linked assets: %w", err)
 	}
-	links = slices.DeleteFunc(links, func(l Link) bool { return !seen[l.Asset.ID] })
-	out := &Links{Total: min(len(links), counted), More: len(links) > counted}
-	out.Links = append([]Link{}, links[:min(len(links), Shown)]...)
-	if sight.IsVisitor(viewer) {
-		for i := range out.Links {
-			out.Links[i].Identifier = ""
-		}
-	}
-	if managesPipelines(viewer) {
-		if err := s.forManagers(ctx, viewer, assetID, out); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
+	return slices.DeleteFunc(links, func(l Link) bool { return !seen[l.Asset.ID] }), nil
 }
 
 // candidate is an asset that would answer to a pointer, if the pointer's source ran in its scope.

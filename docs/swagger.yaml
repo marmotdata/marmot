@@ -5408,6 +5408,10 @@ definitions:
         items:
           $ref: '#/definitions/LineageEdge'
         type: array
+      more_links:
+        description: MoreLinks is how many links between sources are left out, where
+          one asset has very many.
+        type: integer
       nodes:
         items:
           $ref: '#/definitions/LineageNode'
@@ -20690,7 +20694,9 @@ paths:
     get:
       consumes:
       - application/json
-      description: Get upstream and downstream lineage for a specific asset
+      description: Get upstream and downstream lineage for a specific asset. Edges
+        with the origin linked are links to assets of other sources that the caller
+        may see, which Marmot made because one names the other.
       operationId: getLineageAssetsID
       parameters:
       - description: Asset ID

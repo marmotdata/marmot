@@ -25,7 +25,8 @@ export interface LineageEdge {
 	source: string;
 	target: string;
 	type: string;
-	origin?: 'declared' | 'observed';
+	/** A linked edge is a link between sources, which Marmot made itself. */
+	origin?: 'declared' | 'observed' | 'linked';
 	observation_count?: number;
 	last_seen_at?: string;
 	job_mrn?: string;
@@ -45,4 +46,6 @@ export interface LineageEdge {
 export interface LineageResponse {
 	nodes: LineageNode[];
 	edges: LineageEdge[];
+	/** How many links between sources are left out, where one asset has very many. */
+	more_links?: number;
 }

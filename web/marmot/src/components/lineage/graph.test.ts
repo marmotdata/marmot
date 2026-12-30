@@ -183,3 +183,13 @@ test('a service, a workload and what deploys it have no data flow and are not co
 		['REFERENCES', 'REFERENCES']
 	);
 });
+
+test('what serves an asset in another source flows to it, and what it is deployed from does not', () => {
+	const linked = { origin: 'linked' as const };
+	const edges = [
+		{ ...edge('loki', 'source', 'SERVES'), ...linked },
+		{ ...edge('repo', 'source', 'DEPLOYED_AS'), ...linked },
+		{ ...edge('source', 'copy', 'SAME_AS'), ...linked }
+	];
+	assert.deepEqual([...flowNeighbourIds(edges, 'source')], ['loki']);
+});

@@ -10,6 +10,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/assetlinks"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
@@ -175,7 +176,7 @@ func (h *Handler) deleteDirectLineage(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Get asset lineage
-// @Description Get upstream and downstream lineage for a specific asset
+// @Description Get upstream and downstream lineage for a specific asset. Edges with the origin linked are links to assets of other sources that the caller may see, which Marmot made because one names the other.
 // @Tags lineage
 // @Accept json
 // @Produce json
@@ -218,7 +219,8 @@ func (h *Handler) getAssetLineage(w http.ResponseWriter, r *http.Request) {
 
 	excludeTypes := parseEdgeTypes(r.URL.Query().Get("exclude_types"))
 
-	lineageResp, err := h.lineageService.GetAssetLineage(r.Context(), assetID, limit, direction)
+	viewer, _ := common.PrincipalFromContext(r.Context())
+	lineageResp, err := assetlinks.NewLineage(h.lineageService, h.links).Around(r.Context(), viewer, assetID, limit, direction)
 	if err != nil {
 		log.Error().Err(err).
 			Str("asset_id", assetID).
@@ -295,7 +297,7 @@ func withoutEdgeTypes(resp *lineage.LineageResponse, exclude map[string]bool, ro
 		}
 	}
 
-	return &lineage.LineageResponse{Nodes: nodes, Edges: edges}
+	return &lineage.LineageResponse{Nodes: nodes, Edges: edges, MoreLinks: resp.MoreLinks}
 }
 
 // declarerOf names the caller as the declarer of edges they add, so an edge added by hand or by a script reads as theirs.

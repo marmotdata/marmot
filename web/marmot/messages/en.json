@@ -3680,6 +3680,7 @@
 			}
 		}
 	],
+	"lineage_caption_links_left_out": "Some links to other sources are left out",
 	"lineage_caption_not_loaded": "Not loaded",
 	"lineage_cluster_asset_count": [
 		{
@@ -3731,6 +3732,7 @@
 	"lineage_delete_error": "The lineage edge could not be deleted. Try again.",
 	"lineage_delete_heading": "Delete this lineage edge?",
 	"lineage_delete_heading_several": "Delete these {count} lineage edges?",
+	"lineage_delete_linked": "Marmot made this link because one of the two names the other. It goes when the source no longer says so.",
 	"lineage_delete_on_partitions": "This edge stands for edges of the table's partitions. Open a partition from the table's contents and delete its edge there.",
 	"lineage_deleted": "Lineage edge deleted",
 	"lineage_deleted_several": "{count} lineage edges deleted",
@@ -3743,12 +3745,16 @@
 	"lineage_of": "Lineage of {name}",
 	"lineage_origin_both": "Declared and observed",
 	"lineage_origin_declared_word": "Declared",
+	"lineage_origin_linked": "By Marmot, as one names the other",
 	"lineage_origin_observed_word": "Observed",
+	"lineage_rel_built_into": "Is built into",
 	"lineage_rel_contains": "Contains",
+	"lineage_rel_deployed_as": "Is deployed as",
 	"lineage_rel_deploys": "Deploys",
 	"lineage_rel_exposes": "Exposes",
 	"lineage_rel_feeds": "Feeds",
 	"lineage_rel_foreign_key": "Has a key to",
+	"lineage_rel_leads_to": "Leads to",
 	"lineage_rel_looked_up": "Looked up",
 	"lineage_rel_produces": "Produces",
 	"lineage_rel_references": "References",
@@ -3763,6 +3769,10 @@
 			}
 		}
 	],
+	"lineage_rel_same_as": "Is the same as",
+	"lineage_rel_serves": "Serves",
+	"lineage_rel_stores": "Stores",
+	"lineage_rel_watched_by": "Is watched by",
 	"lineage_search_error": "The search failed. Try again.",
 	"lineage_search_hint": "Type a name to search the catalog.",
 	"lineage_search_label": "Search the catalog",

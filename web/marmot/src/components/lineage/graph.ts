@@ -33,8 +33,16 @@ export function edgeKind(type: string | undefined): LineageEdgeKind {
 	return ACTS.has(t) ? 'REFERENCES' : 'FEEDS';
 }
 
-// One thing deploys, exposes or runs another without moving data into it. The canvas has no kind for these, so it draws them as references.
-const ACTS = new Set<string>(['DEPLOYS', 'EXPOSES', 'RUNS']);
+// One thing deploys, exposes or runs another, is built or deployed from it, leads to it or is the same, without moving data into it. The canvas has no kind for these, so it draws them as references.
+const ACTS = new Set<string>([
+	'DEPLOYS',
+	'EXPOSES',
+	'RUNS',
+	'DEPLOYED_AS',
+	'BUILT_INTO',
+	'LEADS_TO',
+	'SAME_AS'
+]);
 
 // A workload runs an image and gives it nothing, but a job runs a pipeline, whose tables are then its work.
 const WORKLOADS = new Set([
@@ -176,6 +184,8 @@ export function containedByType(
 }
 
 function edgeOrigin(e: LineageEdge): LineageEdgeOrigin {
+	// The canvas has no origin for a link between sources. It hides what was observed when asked to, and these are facts
+	if (e.origin === 'linked') return 'declared';
 	if (e.origin) return e.origin;
 	return edgeKind(e.type) === 'AGENT_LOOKUP' ? 'observed' : 'declared';
 }

@@ -22,6 +22,11 @@ const (
 	edgeDeploys    = "DEPLOYS"
 	edgeExposes    = "EXPOSES"
 	edgeRuns       = "RUNS"
+	// Links between sources that move no data, as assetlinks has them
+	edgeDeployedAs = "DEPLOYED_AS"
+	edgeBuiltInto  = "BUILT_INTO"
+	edgeLeadsTo    = "LEADS_TO"
+	edgeSameAs     = "SAME_AS"
 )
 
 func edgeTypeOf(e lineage.LineageEdge) string { return strings.ToUpper(strings.TrimSpace(e.Type)) }
@@ -29,7 +34,7 @@ func edgeTypeOf(e lineage.LineageEdge) string { return strings.ToUpper(strings.T
 // movesData reports whether an edge is lineage in the plain sense: what the source holds ends up in the target.
 func movesData(e lineage.LineageEdge) bool {
 	switch edgeTypeOf(e) {
-	case edgeContains, edgeForeignKey, edgeReferences, edgeDeploys, edgeExposes:
+	case edgeContains, edgeForeignKey, edgeReferences, edgeDeploys, edgeExposes, edgeDeployedAs, edgeBuiltInto, edgeLeadsTo, edgeSameAs:
 		return false
 	case edgeRuns:
 		// A job runs a pipeline, whose tables are then its work. A workload runs an image and gives it nothing.
@@ -70,6 +75,20 @@ func edgeSentence(e lineage.LineageEdge, source, target string) string {
 		return source + " exposes " + target
 	case edgeRuns:
 		return source + " runs " + target
+	case edgeDeployedAs:
+		return target + " is deployed from " + source
+	case edgeBuiltInto:
+		return target + " is built from " + source
+	case edgeLeadsTo:
+		return source + " leads to " + target
+	case edgeSameAs:
+		return source + " is the same thing as " + target
+	case "SERVES":
+		return source + " serves " + target
+	case "WATCHED_BY":
+		return target + " watches " + source
+	case "STORES":
+		return target + " is stored on " + source
 	case "CONSUMES":
 		return target + " consumes " + source
 	case "USES":
@@ -305,18 +324,21 @@ func lineageSection(resp *lineage.LineageResponse, limit int, root *asset.Asset,
 	if len(up) > 0 {
 		write("UPSTREAM: these feed "+name, up)
 	} else if direction != "downstream" {
-		fmt.Fprintf(&b, "UPSTREAM: nothing is recorded as feeding %s.\n", name)
+		fmt.Fprintf(&b, "UPSTREAM: nothing is recorded as feeding %s, so say that this is not known.\n", name)
 	}
 	if len(down) > 0 {
 		write("DOWNSTREAM: "+name+" feeds these", down)
 	} else if direction != "upstream" {
-		fmt.Fprintf(&b, "DOWNSTREAM: %s is not recorded as feeding anything.\n", name)
+		fmt.Fprintf(&b, "DOWNSTREAM: %s is not recorded as feeding anything, so say that this is not known.\n", name)
 	}
 	if len(other) > 0 {
 		write("LINKED WITHOUT DATA FLOW: these neither feed "+name+" nor are fed by it", other)
 	}
 	if omitted := len(links) - shown; omitted > 0 {
 		fmt.Fprintf(&b, "%d more not shown.\n", omitted)
+	}
+	if resp.MoreLinks > 0 {
+		b.WriteString("Some links to other sources are left out, as there are very many, so these counts are too low.\n")
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
