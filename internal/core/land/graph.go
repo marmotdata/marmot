@@ -27,6 +27,10 @@ type item struct {
 	// inHand says that where it lies is worked out in this pass, and linked that what it names has been read. One that waited may lie only in a place that is born in this pass.
 	inHand, linked, waited bool
 
+	// n is how many things it stands for, where it is several that lie alike, and first and second are then the first words of theirs that say something.
+	n             int
+	first, second *word
+
 	settled  bool
 	lies     standing
 	chasing  bool
@@ -39,8 +43,34 @@ type row struct {
 	products, waits                                                  []string
 }
 
-// firstWord is the first word of its name.
-func (t *item) firstWord() string { return firstWord(t.path().own, "").stem }
+// word is the first word of its name but for one that is passed over.
+func (t *item) word(skip string) word {
+	switch {
+	case t.first == nil:
+		return firstWord(t.path().own, skip)
+	case skip != "" && t.first.stem == skip && t.second != nil:
+		return *t.second
+	}
+	return *t.first
+}
+
+func (t *item) firstWord() string { return t.word("").stem }
+
+// count is how many things it stands for.
+func (t *item) count() int {
+	if t.first == nil {
+		return 1
+	}
+	return t.n
+}
+
+func countAll(things []*item) int {
+	n := 0
+	for _, t := range things {
+		n += t.count()
+	}
+	return n
+}
 
 // asItWas says whether what its place was worked out from is what it was.
 func (t *item) asItWas() bool {

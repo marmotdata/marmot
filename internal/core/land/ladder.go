@@ -218,6 +218,9 @@ type ladder struct {
 	all int
 	// inner says that things are put in the places of a place.
 	inner bool
+	// gathered is set when the items are kins of things, and found are those that byNamed made of some.
+	gathered *gathering
+	found    []*item
 }
 
 func (l *ladder) seatOf(t *item) *seat {
@@ -259,7 +262,7 @@ func (p *place) held(things []*item) holdings {
 	for _, t := range things {
 		chain := p.below(t)
 		for _, key := range chain {
-			h.all[key]++
+			h.all[key] += t.count()
 		}
 		if len(chain) > 0 {
 			last[chain[len(chain)-1]] = chain[:len(chain)-1]
@@ -275,7 +278,8 @@ func (p *place) held(things []*item) holdings {
 
 // divide decides how the things of p are told apart: at the first level of the containers that gives enough places which hold half of them, better so that none holds more than half. Where no level does, the containers that hold too much are divided by words.
 func (l *ladder) divide(p *place, things []*item) {
-	p.touched, p.splitWith = true, len(things)
+	all := countAll(things)
+	p.touched, p.splitWith = true, all
 	depth := 0
 	for _, t := range things {
 		depth = max(depth, len(p.below(t)))
@@ -285,7 +289,7 @@ func (l *ladder) divide(p *place, things []*item) {
 		held, sizes := p.held(things), map[string]int{}
 		for _, t := range things {
 			if keys, _ := p.aims(t, held); len(keys) > 0 {
-				sizes[keys[0]]++
+				sizes[keys[0]] += t.count()
 			}
 		}
 		maps.DeleteFunc(sizes, func(_ string, n int) bool { return n < born })
@@ -300,7 +304,7 @@ func (l *ladder) divide(p *place, things []*item) {
 				for _, n := range sizes {
 					sum, largest = sum+n, max(largest, n)
 				}
-				if len(sizes) >= enough && sum*2 >= len(things) && (!even || largest*2 <= len(things)) {
+				if len(sizes) >= enough && sum*2 >= all && (!even || largest*2 <= all) {
 					return
 				}
 			}
@@ -320,7 +324,7 @@ func (l *ladder) divide(p *place, things []*item) {
 	}
 	for key, n := range sizes {
 		// A few things in one container say more by it than by their words.
-		if n >= enough*born && n*2 > len(things) || len(sizes) < enough && n > large {
+		if n >= enough*born && n*2 > all || len(sizes) < enough && n > large {
 			l.give(p, rungContainer, key, chains[key]).state = divided
 		}
 	}
@@ -363,7 +367,7 @@ func (l *ladder) put(ctx context.Context, p *place, things []*item) error {
 		for _, key := range slices.Sorted(maps.Keys(groups)) {
 			group := groups[key]
 			at := p.container(key)
-			if at == nil && len(group) >= born {
+			if at == nil && countAll(group) >= born {
 				chain := group[0].lies.chain
 				at = l.give(p, rungContainer, key, chain[:slices.Index(chain, key)+1])
 				name, err := l.spell(ctx, key, group[0])
@@ -391,7 +395,7 @@ func (l *ladder) put(ctx context.Context, p *place, things []*item) error {
 
 // byWords places things by the first word of their names. The words that most begin with come first, as many as are shown, and those that begin with another lie with the most particular thing they name there, before any more words make places.
 func (l *ladder) byWords(ctx context.Context, p *place, things []*item) error {
-	groups := map[string][]*item{}
+	groups, sizes := map[string][]*item{}, map[string]int{}
 	room := most
 	for _, k := range p.kids {
 		if k.rung == rungWord && k.state == live {
@@ -399,16 +403,17 @@ func (l *ladder) byWords(ctx context.Context, p *place, things []*item) error {
 		}
 	}
 	for _, t := range things {
-		stem := firstWord(t.path().own, p.skip()).stem
+		stem := t.word(p.skip()).stem
 		groups[stem] = append(groups[stem], t)
+		sizes[stem] += t.count()
 	}
 	bySize := slices.SortedFunc(maps.Keys(groups), func(a, b string) int {
-		return cmp.Or(cmp.Compare(len(groups[b]), len(groups[a])), cmp.Compare(a, b))
+		return cmp.Or(cmp.Compare(sizes[b], sizes[a]), cmp.Compare(a, b))
 	})
 	var left []*item
 	for _, stem := range bySize {
 		at := p.liveKid(rungWord, stem)
-		if at == nil && stem != "" && len(groups[stem]) >= born && room > 0 {
+		if at == nil && stem != "" && sizes[stem] >= born && room > 0 {
 			at = l.word(p, stem, groups[stem])
 			room--
 		}
@@ -427,12 +432,12 @@ func (l *ladder) byWords(ctx context.Context, p *place, things []*item) error {
 		return err
 	}
 	for _, stem := range bySize {
-		rest := slices.DeleteFunc(groups[stem], func(t *item) bool { return l.seatOf(t).in != nil })
+		rest := slices.DeleteFunc(groups[stem], func(t *item) bool { return l.seatOf(t).in != nil || t.count() == 0 })
 		if stem == "" || len(rest) == 0 {
 			continue
 		}
 		var at *place
-		if len(rest) >= born {
+		if countAll(rest) >= born {
 			at = l.word(p, stem, rest)
 		}
 		for _, t := range rest {
@@ -450,7 +455,7 @@ func (l *ladder) byWords(ctx context.Context, p *place, things []*item) error {
 func (l *ladder) word(p *place, stem string, things []*item) *place {
 	written := map[string]int{}
 	for _, t := range things {
-		written[firstWord(t.path().own, p.skip()).written]++
+		written[t.word(p.skip()).written] += t.count()
 	}
 	at := l.give(p, rungWord, stem, nil)
 	p.call(at, shownName(slices.SortedFunc(maps.Keys(written), func(a, b string) int {
@@ -461,6 +466,14 @@ func (l *ladder) word(p *place, stem string, things []*item) *place {
 
 // byNamed puts things with the most particular of the things they name that lie in a place of a word.
 func (l *ladder) byNamed(ctx context.Context, p *place, things []*item) error {
+	if !slices.ContainsFunc(slices.Collect(maps.Values(p.kids)), func(k *place) bool { return k.rung == rungWord && k.state == live }) {
+		return nil
+	}
+	if l.gathered != nil {
+		found, err := l.gathered.byNamed(ctx, l, p, things)
+		l.found = append(l.found, found...)
+		return err
+	}
 	things = slices.DeleteFunc(things, func(t *item) bool { return t.waited })
 	slices.SortFunc(things, byMRN)
 	if err := l.links(ctx, things); err != nil {
@@ -473,14 +486,8 @@ func (l *ladder) byNamed(ctx context.Context, p *place, things []*item) error {
 			if l.seatOf(t).in != nil {
 				continue
 			}
-			for _, n := range t.named {
-				at := l.seatOf(n).in
-				if n == t || at == nil || at.parent != p || at.rung != rungWord || at.state != live || n.namers*common > l.all {
-					continue
-				}
-				if hub := hubs[t]; hub == nil || cmp.Or(cmp.Compare(n.namers, hub.namers), byMRN(n, hub)) < 0 {
-					hubs[t] = n
-				}
+			if hub := l.hub(p, t); hub != nil {
+				hubs[t] = hub
 			}
 		}
 		for t, hub := range hubs {
@@ -489,6 +496,21 @@ func (l *ladder) byNamed(ctx context.Context, p *place, things []*item) error {
 		}
 	}
 	return nil
+}
+
+// hub returns the most particular of what a thing names that lies in a place of a word in p.
+func (l *ladder) hub(p *place, t *item) *item {
+	var hub *item
+	for _, n := range t.named {
+		at := l.seatOf(n).in
+		if n == t || at == nil || at.parent != p || at.rung != rungWord || at.state != live || n.namers*common > l.all {
+			continue
+		}
+		if hub == nil || cmp.Or(cmp.Compare(n.namers, hub.namers), byMRN(n, hub)) < 0 {
+			hub = n
+		}
+	}
+	return hub
 }
 
 // smallest returns the data product a thing lies in: of several, the one with the fewest things.
@@ -526,7 +548,7 @@ func (l *ladder) give(p *place, rung, key string, chain []string) *place {
 
 func (l *ladder) sit(t *item, at *place, rule string) {
 	*l.seatOf(t) = seat{in: at, rule: rule}
-	at.things++
+	at.things += t.count()
 	at.touched = true
 }
 

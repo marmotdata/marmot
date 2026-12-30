@@ -102,7 +102,7 @@ func (p *pass) run(ctx context.Context) (more bool, err error) {
 			return false, err
 		}
 	}
-	if err := p.write(ctx, false); err != nil {
+	if err := p.write(ctx, nil); err != nil {
 		return false, err
 	}
 	return drained == atOnce || p.land.state == growing && p.land.things >= 2*p.land.splitWith, nil
@@ -206,22 +206,19 @@ func (p *pass) anew(ctx context.Context) error {
 		k.end(open)
 	}
 	p.land.inside, p.land.tools = nil, map[string][]*place{}
-	if _, err := p.reader.readAll(ctx, nil, 0); err != nil {
+	g, err := gather(ctx, p.tx, p.reader, p.ladder.chains)
+	if err != nil {
 		return err
 	}
-	if err := p.ladder.lay(ctx, p.land, p.reader); err != nil {
+	p.ladder.names, p.ladder.gathered = g, g
+	if err := p.ladder.lay(ctx, p.land, g.kins); err != nil {
 		return err
 	}
 	p.land.state = growing
 	if p.land.things >= settled && len(p.land.living()) >= enough {
 		p.land.state = live
 	}
-	for _, t := range p.reader.byMRN {
-		if t.inHand {
-			p.inHand = append(p.inHand, t)
-		}
-	}
-	return p.write(ctx, true)
+	return p.write(ctx, g)
 }
 
 // end has a place and all in it fall apart.
@@ -232,17 +229,10 @@ func (p *place) end(as string) {
 	}
 }
 
-// lay places everything that was read in a land where nothing lies yet.
-func (l *ladder) lay(ctx context.Context, land *place, r *reader) error {
-	var things []*item
-	for _, t := range r.byMRN {
-		if t.ground() && !l.chains.of(t).part {
-			t.inHand = true
-			things = append(things, t)
-		}
-	}
-	slices.SortFunc(things, byMRN)
-	l.all = len(things)
+// lay places everything there is in a land where nothing lies yet.
+func (l *ladder) lay(ctx context.Context, land *place, things []*item) error {
+	things = slices.SortedFunc(slices.Values(things), byMRN)
+	l.all = countAll(things)
 	land.things, land.split = 0, nil
 	var free []*item
 	for _, t := range things {
@@ -251,20 +241,25 @@ func (l *ladder) lay(ctx context.Context, land *place, r *reader) error {
 		}
 	}
 	l.divide(land, free)
-	land.splitWith = len(things)
+	land.splitWith = l.all
 	if err := l.put(ctx, land, things); err != nil {
 		return err
 	}
 	in := map[*place][]*item{}
-	for _, t := range things {
+	for _, t := range append(things, l.found...) {
 		if t.counts() {
-			land.things++
+			land.things += t.count()
 		}
 		in[t.seat.in] = append(in[t.seat.in], t)
 	}
 	land.show()
 	l.inner = true
 	defer func() { l.inner = false }()
+	if l.gathered != nil {
+		if err := l.gathered.tell(ctx, in); err != nil {
+			return err
+		}
+	}
 	for _, k := range land.living() {
 		if k.things > large {
 			l.divide(k, in[k])
@@ -667,8 +662,8 @@ func (p *pass) waiting(ctx context.Context, at *place, things []*item) ([]*item,
 // errNoPlace is a fault of the pass itself.
 var errNoPlace = errors.New("a place holds fewer things than none")
 
-// write saves the places and things that are not as they were.
-func (p *pass) write(ctx context.Context, all bool) error {
+// write saves the places and things that are not as they were, or all that were gathered.
+func (p *pass) write(ctx context.Context, all *gathering) error {
 	b := &pgx.Batch{}
 	for _, k := range p.land.kids {
 		for _, in := range k.kids {
@@ -722,19 +717,19 @@ func (p *pass) write(ctx context.Context, all bool) error {
 	if err := p.tx.SendBatch(ctx, b).Close(); err != nil {
 		return fmt.Errorf("saving places: %w", err)
 	}
-	if all {
+	if all != nil {
 		if _, err := p.tx.Exec(ctx, `DELETE FROM land_members`); err != nil {
 			return fmt.Errorf("clearing where things lay: %w", err)
 		}
-	} else {
-		p.inHand = slices.DeleteFunc(p.inHand, func(t *item) bool { return t.was != nil && t.was.same(t.row()) })
-		ids := append(slices.Clone(p.lost), idsOf(p.inHand)...)
-		if len(ids) == 0 {
-			return nil
-		}
-		if _, err := p.tx.Exec(ctx, `DELETE FROM land_members WHERE asset_id = ANY($1)`, ids); err != nil {
-			return fmt.Errorf("clearing where things lay: %w", err)
-		}
+		return all.save(ctx)
+	}
+	p.inHand = slices.DeleteFunc(p.inHand, func(t *item) bool { return t.was != nil && t.was.same(t.row()) })
+	ids := append(slices.Clone(p.lost), idsOf(p.inHand)...)
+	if len(ids) == 0 {
+		return nil
+	}
+	if _, err := p.tx.Exec(ctx, `DELETE FROM land_members WHERE asset_id = ANY($1)`, ids); err != nil {
+		return fmt.Errorf("clearing where things lay: %w", err)
 	}
 	if _, err := p.tx.CopyFrom(ctx, pgx.Identifier{"land_members"}, []string{"asset_id", "place_id", "inner_id", "rule", "inner_rule", "through_id", "inner_through_id", "lies", "word", "products", "waits"},
 		pgx.CopyFromSlice(len(p.inHand), func(i int) ([]any, error) {

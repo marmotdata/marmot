@@ -58,7 +58,7 @@ func (r *reader) keep(t *item) {
 	r.byMRN[t.mrn], r.byID[t.id] = t, t
 }
 
-// readAll reads the whole catalog, or of it what sees lets through. It stops and returns false once that is more than limit things.
+// readAll reads of the catalog what sees lets through. It stops and returns false once that is more than limit things.
 func (r *reader) readAll(ctx context.Context, sees func(ids []string) (map[string]bool, error), limit int) (bool, error) {
 	r.whole = true
 	rows, err := r.db.Query(ctx, `SELECT id, name, mrn, type, is_stub FROM assets`)
@@ -93,10 +93,6 @@ func (r *reader) readAll(ctx context.Context, sees func(ids []string) (map[strin
 		if err := rows.Scan(&t.id, &t.name, &t.mrn, &t.kind, &t.stub); err != nil {
 			return false, fmt.Errorf("reading a thing: %w", err)
 		}
-		if sees == nil {
-			r.keep(t)
-			continue
-		}
 		if batch = append(batch, t); len(batch) == 5000 {
 			if err := flush(); err != nil {
 				return false, err
@@ -109,13 +105,11 @@ func (r *reader) readAll(ctx context.Context, sees func(ids []string) (map[strin
 	if err := rows.Err(); err != nil {
 		return false, fmt.Errorf("reading things: %w", err)
 	}
-	if sees != nil {
-		if err := flush(); err != nil {
-			return false, err
-		}
-		if ground > limit {
-			return false, nil
-		}
+	if err := flush(); err != nil {
+		return false, err
+	}
+	if ground > limit {
+		return false, nil
 	}
 	if err := r.edges(ctx, `SELECT source_mrn, target_mrn, type = '`+installs+`' FROM lineage_edges WHERE type IN ('`+contains+`', '`+installs+`') AND origin <> 'observed'`); err != nil {
 		return false, err

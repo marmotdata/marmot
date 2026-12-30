@@ -312,15 +312,14 @@ func (s *Store) part(ctx context.Context, viewer auth.Principal, secret string) 
 			p.tooMany = !few
 			return err
 		}
-		if err := (&ladder{names: r, chains: chains{}}).lay(ctx, p.land, r); err != nil {
-			return err
-		}
+		l := &ladder{names: r, chains: chains{}}
 		for _, t := range r.byID {
-			if t.inHand {
+			if t.ground() && !l.chains.of(t).part {
+				t.inHand = true
 				p.things = append(p.things, t)
 			}
 		}
-		return nil
+		return l.lay(ctx, p.land, p.things)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("working out the land that somebody sees: %w", err)
