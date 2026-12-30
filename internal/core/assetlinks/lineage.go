@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -16,8 +18,10 @@ import (
 const (
 	// drawn is how many assets one lineage has through links, each with a lineage of its own.
 	drawn = 200
-	// lookedAt is how many assets of one lineage have their links read, the nearest first.
+	// lookedAt is how many assets of one lineage have links that are told, the nearest first.
 	lookedAt = 50
+	// readFor is how long links are followed for one lineage, as each may lead to a long one.
+	readFor = 5 * time.Second
 )
 
 // Origin is the origin of an edge of lineage that is a link between sources, which nobody declared and nobody can delete.
@@ -80,12 +84,15 @@ func (s *Service) HaveLinks(ctx context.Context, ids []string) (map[string]bool,
 
 // Lineage reads the lineage around an asset together with the links between sources. Whoever tells what depends on something reads it here, so that all of them tell the same.
 type Lineage struct {
-	stored lineage.Service
-	links  *Service
+	stored  lineage.Service
+	links   *Service
+	readFor time.Duration
 }
 
 // NewLineage returns a reader of lineage. Without links it reads the lineage alone.
-func NewLineage(stored lineage.Service, links *Service) *Lineage { return &Lineage{stored, links} }
+func NewLineage(stored lineage.Service, links *Service) *Lineage {
+	return &Lineage{stored, links, readFor}
+}
 
 // Around returns up to depth steps of lineage on the sides that direction names, as viewer may see it. A link is followed like any other edge, and what is linked brings its own lineage along.
 func (l *Lineage) Around(ctx context.Context, viewer auth.Principal, assetID string, depth int, direction string) (*lineage.LineageResponse, error) {
@@ -98,6 +105,7 @@ func (l *Lineage) Around(ctx context.Context, viewer auth.Principal, assetID str
 		a.at[n.ID] = i
 	}
 	a.hold(resp.Edges)
+	told, until := 0, time.Now().Add(l.readFor)
 	for {
 		node, err := l.next(ctx, a)
 		if err != nil {
@@ -106,7 +114,7 @@ func (l *Lineage) Around(ctx context.Context, viewer auth.Principal, assetID str
 		if node == nil {
 			break
 		}
-		if len(a.looked) == lookedAt {
+		if time.Now().After(until) {
 			resp.MoreLinks++
 			break
 		}
@@ -118,6 +126,15 @@ func (l *Lineage) Around(ctx context.Context, viewer auth.Principal, assetID str
 		if err != nil {
 			return nil, err
 		}
+		if len(links) == 0 {
+			// Those it has are not for the viewer or hold no longer, which is told to nobody
+			continue
+		}
+		if told == lookedAt {
+			resp.MoreLinks++
+			break
+		}
+		told++
 		// The node may move when others are added
 		mrn, away := node.ID, node.Depth
 		for _, link := range links {
@@ -142,12 +159,12 @@ func (l *Lineage) Around(ctx context.Context, viewer auth.Principal, assetID str
 				if away > 0 && side == "upstream" || away < 0 && side == "downstream" || direction != "both" && direction != side {
 					continue
 				}
-				if a.drawn == drawn {
+				if a.drawn == drawn || time.Now().After(until) {
 					resp.MoreLinks++
 					continue
 				}
 				a.drawn++
-				if err := l.add(ctx, a, link.Asset.ID, side, abs(away)+1); err != nil {
+				if err := l.add(ctx, viewer, a, link.Asset.ID, side, abs(away)+1); err != nil {
 					return nil, err
 				}
 				if _, there := a.at[link.Asset.MRN]; !there {
@@ -206,14 +223,24 @@ func (l *Lineage) next(ctx context.Context, a *around) (*lineage.LineageNode, er
 }
 
 // add puts a linked asset into the lineage, steps away on a side, with the lineage that it has on that side itself.
-func (l *Lineage) add(ctx context.Context, a *around, assetID, side string, steps int) error {
-	more, err := l.stored.GetAssetLineage(ctx, assetID, max(a.depth-steps, 0), side)
-	if err != nil {
-		return err
-	}
+func (l *Lineage) add(ctx context.Context, viewer auth.Principal, a *around, assetID, side string, steps int) error {
 	sign := 1
 	if side == "upstream" {
 		sign = -1
+	}
+	left := max(a.depth-steps, 0)
+	more, err := l.brings(ctx, viewer, assetID, min(left, 1), side)
+	if err != nil {
+		return err
+	}
+	// Many that are linked often lead to the same, which is followed once
+	if left > 1 && slices.ContainsFunc(more.Nodes, func(n lineage.LineageNode) bool {
+		i, there := a.at[n.ID]
+		return n.Depth != 0 && (!there || a.Nodes[i].Depth*sign <= 0 || abs(a.Nodes[i].Depth) > steps+abs(n.Depth))
+	}) {
+		if more, err = l.brings(ctx, viewer, assetID, left, side); err != nil {
+			return err
+		}
 	}
 	for _, n := range more.Nodes {
 		n.Depth = sign * (steps + abs(n.Depth))
@@ -233,6 +260,47 @@ func (l *Lineage) add(ctx context.Context, a *around, assetID, side string, step
 	}
 	a.hold(more.Edges)
 	return nil
+}
+
+// brings reads the lineage that a linked asset brings along, without what viewer may not see and what is only there by way of it.
+func (l *Lineage) brings(ctx context.Context, viewer auth.Principal, assetID string, depth int, side string) (*lineage.LineageResponse, error) {
+	of, err := l.stored.GetAssetLineage(ctx, assetID, depth, side)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(of.Nodes))
+	for i, n := range of.Nodes {
+		ids[i] = n.Asset.ID
+	}
+	seen, err := l.links.sees.Sees(ctx, viewer, ids)
+	if err != nil {
+		return nil, fmt.Errorf("reading who may view linked assets: %w", err)
+	}
+	if !slices.ContainsFunc(ids, func(id string) bool { return !seen[id] }) {
+		return of, nil
+	}
+	hidden, beside, todo := map[string]bool{}, map[string][]string{}, []string{}
+	for _, n := range of.Nodes {
+		hidden[n.ID] = !seen[n.Asset.ID]
+		if n.Asset.ID == assetID {
+			todo = append(todo, n.ID)
+		}
+	}
+	for _, e := range of.Edges {
+		beside[e.Source], beside[e.Target] = append(beside[e.Source], e.Target), append(beside[e.Target], e.Source)
+	}
+	reached := map[string]bool{}
+	for len(todo) > 0 {
+		id := todo[0]
+		todo = todo[1:]
+		if !hidden[id] && !reached[id] {
+			reached[id] = true
+			todo = append(todo, beside[id]...)
+		}
+	}
+	of.Nodes = slices.DeleteFunc(of.Nodes, func(n lineage.LineageNode) bool { return !reached[n.ID] })
+	of.Edges = slices.DeleteFunc(of.Edges, func(e lineage.LineageEdge) bool { return !reached[e.Source] || !reached[e.Target] })
+	return of, nil
 }
 
 func abs(n int) int { return max(n, -n) }
