@@ -236,7 +236,7 @@ func (h *Handler) startRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Complete run
-// @Description Complete a run with results
+// @Description Complete a run with results. Only whoever started the run can complete it, with any key of the same account.
 // @Tags runs
 // @Accept json
 // @Produce json
@@ -244,6 +244,9 @@ func (h *Handler) startRun(w http.ResponseWriter, r *http.Request) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 200 {object} map[string]string
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse "Somebody else started the run"
+// @Failure 404 {object} common.ErrorResponse
 // @ID postRunsComplete
 // @Router /api/v1/runs/complete [post]
 func (h *Handler) completeRun(w http.ResponseWriter, r *http.Request) {
@@ -255,6 +258,9 @@ func (h *Handler) completeRun(w http.ResponseWriter, r *http.Request) {
 
 	// Whoever sends this may be on its way out, and only half of the end would leave the run going.
 	ctx := context.WithoutCancel(r.Context())
+	if req.RunID != "" && h.ownRun(w, r.WithContext(ctx), req.RunID) == nil {
+		return
+	}
 	err := h.runService.CompleteRun(ctx, req.RunID, req.Status, req.Summary, req.Error)
 	if err != nil {
 		respondRunError(w, r, "Failed to complete run", err)
@@ -295,7 +301,7 @@ func (h *Handler) completeRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Renew run
-// @Description Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.
+// @Description Say that a run is still going. Marmot fails a run that gave such a sign once 15 minutes pass without another, so send one every minute from the start on. Only whoever started the run can, with any key of the same account. A run that never gives one goes on until it is completed. Only a run that sends all it finds should give signs: once it is failed, the next run that gives signs removes what it sent and the next one doesn't.
 // @Tags runs
 // @Accept json
 // @Produce json
@@ -303,6 +309,7 @@ func (h *Handler) completeRun(w http.ResponseWriter, r *http.Request) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 200 {object} map[string]string
+// @Failure 403 {object} common.ErrorResponse "Somebody else started the run"
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 409 {object} common.ErrorResponse "The run has ended"
 // @ID postRunsRenew
@@ -311,6 +318,9 @@ func (h *Handler) renewRun(w http.ResponseWriter, r *http.Request) {
 	var req RenewRunRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	if !h.startedRun(w, r, req.RunID) {
 		return
 	}
 	if h.scheduleSvc != nil {
@@ -466,20 +476,10 @@ func runOwner(principal auth.Principal) string {
 	return string(principal.Type()) + ":" + principal.ID()
 }
 
-// startedRun reports whether the caller started the run, in any zone, and answers the request itself when not.
+// startedRun reports whether the caller started the run, in any zone, and it is still going, and answers the request itself when not.
 func (h *Handler) startedRun(w http.ResponseWriter, r *http.Request, runID string) bool {
-	principal, ok := common.PrincipalFromContext(r.Context())
-	if !ok {
-		common.RespondError(w, http.StatusUnauthorized, "Authentication required")
-		return false
-	}
-	run, err := h.runService.GetByRunID(r.Context(), runID)
-	if err != nil {
-		respondRunError(w, r, "Failed to get run", err)
-		return false
-	}
-	if owner := runOwner(principal); run.Owner != owner && !strings.HasPrefix(run.Owner, owner+"/") {
-		common.RespondError(w, http.StatusForbidden, "Only whoever started a run can send what it found. Start a run of your own, or use the account that started this one")
+	run := h.ownRun(w, r, runID)
+	if run == nil {
 		return false
 	}
 	if run.Status != plugin.StatusRunning {
@@ -487,6 +487,25 @@ func (h *Handler) startedRun(w http.ResponseWriter, r *http.Request, runID strin
 		return false
 	}
 	return true
+}
+
+// ownRun returns the run if the caller started it, in any zone, and otherwise answers the request itself and returns nil. What the server does to a run of its own never comes through here.
+func (h *Handler) ownRun(w http.ResponseWriter, r *http.Request, runID string) *plugin.Run {
+	principal, ok := common.PrincipalFromContext(r.Context())
+	if !ok {
+		common.RespondError(w, http.StatusUnauthorized, "Authentication required")
+		return nil
+	}
+	run, err := h.runService.GetByRunID(r.Context(), runID)
+	if err != nil {
+		respondRunError(w, r, "Failed to get run", err)
+		return nil
+	}
+	if owner := runOwner(principal); run.Owner != owner && !strings.HasPrefix(run.Owner, owner+"/") {
+		common.RespondError(w, http.StatusForbidden, "Only whoever started a run can send what it found, renew it or complete it. Start a run of your own, or use the account that started this one")
+		return nil
+	}
+	return run
 }
 
 // @Summary Destroy pipeline

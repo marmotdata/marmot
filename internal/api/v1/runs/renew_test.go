@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
@@ -19,7 +20,7 @@ func TestRenewRun_TellsARunThatEndedFromOneThatIsNotThere(t *testing.T) {
 	pool := pgtest.TempDB(t)
 	schedules := runs.NewScheduleService(runs.NewSchedulePostgresRepository(pool))
 	h := &Handler{runService: runs.NewService(runs.NewPostgresRepository(pool), nil, nil, nil, nil, nil), scheduleSvc: schedules}
-	run, err := h.runService.StartRunAs(t.Context(), "p", "postgresql", "ana", "user:ana", plugin.RawPluginConfig{})
+	run, err := h.runService.StartRunAs(t.Context(), "p", "postgresql", "ingest", "service_account:sa-1", plugin.RawPluginConfig{})
 	require.NoError(t, err)
 	job, err := schedules.CreateCLIJobRun(t.Context(), "p", "postgresql", run.ID, "ana")
 	require.NoError(t, err)
@@ -51,7 +52,7 @@ func TestCompleteRun_NotesAllOfTheEndThoughItsSenderHasGone(t *testing.T) {
 	require.NoError(t, err)
 	gone, leave := context.WithCancel(t.Context())
 	leave()
-	h.completeRun(httptest.NewRecorder(), httptest.NewRequestWithContext(gone, http.MethodPost, "/", strings.NewReader(`{"run_id":"`+run.RunID+`","status":"completed"}`)))
+	h.completeRun(httptest.NewRecorder(), httptest.NewRequestWithContext(context.WithValue(gone, common.PrincipalContextKey, person("ana")), http.MethodPost, "/", strings.NewReader(`{"run_id":"`+run.RunID+`","status":"completed"}`)))
 	job, err = schedules.GetJobRun(t.Context(), job.ID)
 	require.NoError(t, err)
 	assert.Equal(t, runs.JobStatusSucceeded, job.Status)

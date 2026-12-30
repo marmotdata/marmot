@@ -128,3 +128,48 @@ func TestPush_KeepsTheStoresErrorOutOfTheAnswer(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, code)
 	assert.NotContains(t, body.Error, "SQLSTATE")
 }
+
+// Renewing and completing are asked of the same account, also when another of its keys, or another pod of the operator, takes the run over.
+func TestRenewAndComplete_OnlyByWhoeverStartedTheRun(t *testing.T) {
+	for name, who := range map[string]func() auth.Principal{
+		"a person":          func() auth.Principal { return person("ana") },
+		"a service account": func() auth.Principal { return account("ci") },
+		"an operator's pod": auth.NewOperatorPrincipal,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newBatchEnv(t)
+			run := e.start(t, who(), `{"zone":"prod"}`)
+			end := `{"run_id":"` + run + `","status":"failed"}`
+			for _, as := range []auth.Principal{person("bob"), account("ana"), account("root", auth.AdminRoleName)} {
+				code, body := e.call(t, as, e.handler.renewRun, `{"run_id":"`+run+`"}`)
+				assert.Equal(t, http.StatusForbidden, code, body)
+				code, body = e.call(t, as, e.handler.completeRun, end)
+				assert.Equal(t, http.StatusForbidden, code, body)
+				assert.Contains(t, body, "Start a run of your own")
+			}
+			got, err := e.runs.GetByRunID(t.Context(), run)
+			require.NoError(t, err)
+			assert.Equal(t, plugin.StatusRunning, got.Status)
+
+			code, body := e.call(t, who(), e.handler.renewRun, `{"run_id":"`+run+`"}`)
+			assert.Equal(t, http.StatusOK, code, body)
+			code, body = e.call(t, who(), e.handler.completeRun, `{"run_id":"`+run+`","status":"completed"}`)
+			assert.Equal(t, http.StatusOK, code, body)
+			code, _ = e.call(t, who(), e.handler.renewRun, `{"run_id":"`+run+`"}`)
+			assert.Equal(t, http.StatusConflict, code)
+			code, _ = e.call(t, who(), e.handler.completeRun, `{"run_id":"`+run+`","status":"completed"}`)
+			assert.Equal(t, http.StatusBadRequest, code)
+		})
+	}
+}
+
+// A client that is on its way out still ends its run.
+func TestComplete_AfterTheCallerHasGone(t *testing.T) {
+	e := newBatchEnv(t)
+	run := e.start(t, person("ana"), `{}`)
+	ctx, cancel := context.WithCancel(context.WithValue(t.Context(), common.PrincipalContextKey, person("ana")))
+	cancel()
+	rec := httptest.NewRecorder()
+	e.handler.completeRun(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"run_id":"`+run+`","status":"cancelled"}`)).WithContext(ctx))
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}

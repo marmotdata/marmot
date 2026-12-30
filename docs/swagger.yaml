@@ -25420,7 +25420,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Complete a run with results
+      description: Complete a run with results. Only whoever started the run can complete
+        it, with any key of the same account.
       operationId: postRunsComplete
       parameters:
       - description: Complete run request
@@ -25438,6 +25439,18 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Somebody else started the run
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
       security:
       - ApiKeyAuth: []
       - BearerAuth: []
@@ -25450,9 +25463,10 @@ paths:
       - application/json
       description: 'Say that a run is still going. Marmot fails a run that gave such
         a sign once 15 minutes pass without another, so send one every minute from
-        the start on. A run that never gives one goes on until it is completed. Only
-        a run that sends all it finds should give signs: once it is failed, the next
-        run that gives signs removes what it sent and the next one doesn''t.'
+        the start on. Only whoever started the run can, with any key of the same account.
+        A run that never gives one goes on until it is completed. Only a run that
+        sends all it finds should give signs: once it is failed, the next run that
+        gives signs removes what it sent and the next one doesn''t.'
       operationId: postRunsRenew
       parameters:
       - description: Renew run request
@@ -25470,6 +25484,10 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "403":
+          description: Somebody else started the run
+          schema:
+            $ref: '#/definitions/ErrorResponse'
         "404":
           description: Not Found
           schema:
