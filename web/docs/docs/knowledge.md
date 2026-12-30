@@ -81,7 +81,7 @@ On any asset's page, **Knowledge that applies here** lists the entries that cove
 
 To see them all, select **See all** under the list. The page that opens lists every entry about the asset, and you can filter by kind, status, **How it applies** and **Owning team**.
 
-To look something up without starting from an asset, search from the Knowledge home or select **Browse all**. Search matches titles, summaries, details and write-ups, and finds words as you type them, so "expen pol" finds the expenses policy.
+To look something up without starting from an asset, search from the Knowledge home or select **Browse all**. Search matches titles, summaries, details, write-ups and [text from your sources](MCP/index.md#text-from-your-sources), and finds words as you type them, so "expen pol" finds the expenses policy.
 
 ## From the CLI
 

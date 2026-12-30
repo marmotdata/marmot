@@ -23,10 +23,10 @@ The server gives an assistant these tools:
 | Tool | What it answers |
 | --- | --- |
 | `search` | Searches assets, knowledge entries, glossary terms, data products and teams by words, kind, type, provider, tag or owner. Each result shows its owners, when it changed and whether it's stale, unowned or deprecated |
-| `fetch` | Reads anything by the id `search` returned, an MRN, a Marmot URL or an exact name, up to 10 at once. An asset comes with its owners, documentation pages, schema, lineage, data products and the knowledge that applies to it |
+| `fetch` | Reads anything by the id `search` returned, an MRN, a Marmot URL or an exact name, up to 10 at once. An asset comes with its owners, documentation pages, the text its source holds, schema, lineage, data products and the knowledge that applies to it |
 | `get_lineage` | What feeds an asset and what it feeds, nearest first, with containment and foreign keys listed apart |
 | `search_knowledge` | Finds policies, decisions, runbooks, incidents, guides, references, facts, brand voice, writing styles and design systems by words or kind, or every entry that applies to a repository, service or table |
-| `read_knowledge` | Reads one knowledge entry in full: status, owners, details, what it covers and its write-up |
+| `read_knowledge` | Reads one knowledge entry in full: status, owners, details, what it covers, its write-up and the text its source holds |
 | `create_knowledge` | Saves something to knowledge as a draft, after showing a preview the user approves |
 | `update_entity` | Changes an asset's summary, tags, owners or glossary terms, or a term's definition, after showing a preview the user approves. Owners and terms are given by name |
 | `list_queryable_sources`, `query_data` | Runs a read-only SQL statement against a source whose pipeline is set up to answer queries; see [data queries](../data-queries.md) |
@@ -54,6 +54,20 @@ Older tools stay available for integrations built on them: `discover_data`, `fin
 The tools that change the catalog are only listed for identities with `assets:manage`. Each one shows a preview and changes nothing until it's called again with the preview's `preview_id`, which works only for the same change, by the same identity, within 30 minutes and while the entity is unchanged. An identity without `assets:manage` still gets every read tool. Looking people up by username or ID, or filtering by a person as owner, needs one of `users:view`, `assets:manage`, `glossary:manage`, `teams:manage` or `ingestion:manage`, as the user and owner searches in the API do.
 
 The server also sends connected clients short instructions on which tool fits which question. They tell an assistant to check `search_knowledge` before it writes docs, copy, UI or code for your company, and to name the entries it relied on. An assistant that can save may offer once to save something worth keeping, and saves only after the user approves the preview. Entries saved this way start as drafts, and text that holds a key, or an address with a password in it, is refused. Most clients pass these instructions to the model without any setup.
+
+## Text from your sources
+
+`fetch` and `read_knowledge` give the text a plugin brought, such as a wiki page, an issue or a README, with its link and when it was last read. A long text comes in parts, and each answer says how to read on.
+
+They read the text of these plugins, which leave out what only some people may see at the source:
+
+- **Wikis and documents**: Atlassian (Confluence), Dropbox, Markdown and Outline
+- **Code and issues**: Atlassian (Jira), Gitea, GitHub and Linear
+- **Work and support**: Asana, Discourse, Freshdesk, monday.com, Trello and Zendesk
+
+For any other plugin the answer says that Marmot stores the text and can't tell who may see it, and gives the link to open it at the source. Its text isn't searched either. The same rule holds for Ask Marmot and for agents. Text added to an asset through the API is read, and the text of an asset marked as sensitive is not.
+
+After an upgrade, run your pipelines once. Until then, a page only some people may see that an older version of a plugin stored can still be read.
 
 ## Changes to your systems
 
