@@ -43,6 +43,7 @@
 		refusedLogin,
 		withoutDetails,
 		withoutSecrets,
+		hasRequired,
 		unshownErrors,
 		detectSourceType,
 		findsJoins,
@@ -187,7 +188,16 @@
 	let selectedPlugin = $derived(plugins.find((p) => p.id === selectedPluginId) ?? null);
 	let selectedReady = $derived(selectedPlugin !== null && isInstalled(selectedPlugin));
 	let queryCapable = $derived(selectedPlugin?.supports_query === true);
-	let reads = $derived(!!selectedPlugin?.tools?.some((t) => t.reversibility === 'read_only'));
+	// A source that answers queries has its own switch, so what its tools read is left to the Tools tab
+	let reads = $derived(
+		!queryCapable && !!selectedPlugin?.tools?.some((t) => t.reversibility === 'read_only')
+	);
+	// Before the connection is filled in, a reason about it would only get in the way
+	let mayRead = $derived(
+		canRead && canRead.code !== 'not_allowed' && !hasRequired(selectedPlugin?.config_spec, config)
+			? { allowed: false, reason: m.pipelines_read_fill() }
+			: canRead
+	);
 	// What decides whether this source can have tools, as text so that it is asked again only when it changed
 	let readQuestion = $derived(
 		step === 'configure' && reads && selectedPlugin
@@ -895,7 +905,7 @@
 			if (fromPaste) assistant.pasted = null;
 			const created: { id?: string } = await res.json().catch(() => ({}));
 
-			if (created.id && readLive && canRead?.allowed)
+			if (created.id && readLive && mayRead?.allowed)
 				await letRead(created.id).catch((e) =>
 					toasts.error(m.pipelines_read_failed({ reason: e instanceof Error ? e.message : '' }))
 				);
@@ -1230,10 +1240,9 @@
 								checkable={selectedPlugin?.checks_tables}
 								bills={selectedPluginId === 'bigquery'}
 								joins={findsJoins(selectedPluginId)}
-								queryable={queryCapable}
 								{reads}
 								bind:readLive
-								{canRead}
+								canRead={mayRead}
 							/>
 						{/if}
 						{@render fromLink()}
@@ -1246,7 +1255,7 @@
 								{fieldErrors}
 								{awsStatus}
 								fromLink={addressFromLink}
-								toolsOpen={readLive && canRead?.allowed}
+								toolsOpen={readLive && mayRead?.allowed}
 								onedit={onConfigEdit}
 								signIn={selectedPlugin.sign_in}
 								{identities}

@@ -22,6 +22,7 @@
 		emptyDraft,
 		inputFromDraft,
 		openForErrors,
+		readsUntraced,
 		validateDraft,
 		type DraftErrors,
 		type AgentDraft
@@ -35,7 +36,7 @@
 		type RunnerSource
 	} from '#lib/agents/served.ts';
 	import { popularTables, type AgentTable } from '#lib/agents/tables.ts';
-	import { loadModels, noModels } from '#lib/agents/models.ts';
+	import { heldModel, loadModels, noModels } from '#lib/agents/models.ts';
 	import { needsSwitchingOn } from '#lib/agents/switching.ts';
 	import type {
 		EventSource,
@@ -46,6 +47,8 @@
 	import ConnectSourceNote from './ConnectSourceNote.svelte';
 	import DraftComposer from './DraftComposer.svelte';
 	import DraftNotes from './DraftNotes.svelte';
+	import ToolResultsNotice from '#components/assistant/ToolResultsNotice.svelte';
+	import { assistant } from '#lib/assistant/state.svelte.ts';
 	import DraftQuestions from './DraftQuestions.svelte';
 	import SaveProblem from './SaveProblem.svelte';
 	import SwitchOnNote from './SwitchOnNote.svelte';
@@ -145,6 +148,18 @@
 	let questions = $derived<AgentDraftQuestion[]>(proposed?.questions ?? []);
 	let assumptions = $derived(proposed?.assumptions ?? []);
 	let dropped = $derived(proposed?.dropped ?? []);
+
+	// Said by the model it is about, before the first run stops on it
+	let heldOn = $derived(
+		readsUntraced(draft)
+			? heldModel(
+					models,
+					draft.modelConnectionId,
+					assistant.toolResultsHeldFrom,
+					assistant.agentsHeld
+				)
+			: undefined
+	);
 
 	const unsavedGuard = useUnsavedChangesGuard(() => !done && !saving && isDirty);
 
@@ -418,12 +433,16 @@
 
 		<DraftNotes
 			{assumptions}
-			dropped={[...dropped, ...(proposed?.model_warning ? [proposed.model_warning] : [])]}
+			dropped={[
+				...dropped,
+				...(proposed?.model_warning && !heldOn ? [proposed.model_warning] : [])
+			]}
 		/>
 		<div class="mm-visually-hidden" role="status">
 			{drafting ? m.agents_redrafting() : ''}
 		</div>
 
+		{#if heldOn}<ToolResultsNotice agent={heldOn} />{/if}
 		<SwitchOnNote {needs} />
 
 		<SaveProblem heading={m.agents_error_create()} {error} {refused} {errors} />

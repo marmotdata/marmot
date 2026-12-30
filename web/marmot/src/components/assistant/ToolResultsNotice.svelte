@@ -1,45 +1,57 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { auth } from '#lib/stores/auth.ts';
 	import { assistant } from '#lib/assistant/state.svelte.ts';
-	import { allowToolResults, getSensitiveData } from '#lib/models/api.ts';
+	import type { HeldModel } from '#lib/assistant/api.ts';
+	import { allowToolResults } from '#lib/models/api.ts';
 
 	interface Props {
 		/** Asks the question that stopped again, once the model may have what it needs. */
 		onagain?: () => void;
 		/** Says only why, for an answer that others have followed. */
 		brief?: boolean;
+		/** Stands where a source's tools are switched on, which agents use too. */
+		source?: boolean;
+		/** The model an agent runs on, in place of the one that answers in chat. */
+		agent?: HeldModel;
 	}
 
-	// Says that the model which answers is not given what tools return, where someone switches them on or an answer has stopped for it, and lets whoever manages models allow it there. Nothing shows while the model may have it.
-	let { onagain, brief = false }: Props = $props();
+	// Says that a model is not given what tools return, where someone switches them on, makes an agent that needs them or an answer has stopped for it, and lets whoever manages models allow it there. Nothing shows while the model may have it.
+	let { onagain, brief = false, source = false, agent }: Props = $props();
 
 	const mayAllow = $derived(auth.hasPermission('models', 'manage'));
-	/** Whether Marmot's configuration sets the rule, once it is known. */
-	let fixed = $state<boolean>();
 	let asking = $state(false);
 	let busy = $state(false);
 	let error = $state('');
+	let again = $state<HTMLElement>();
 
-	let why = $derived(
-		assistant.location === 'external'
-			? m.assistant_tools_held({ model: assistant.model })
-			: assistant.location === 'private'
-				? m.assistant_tools_held_private({ model: assistant.model })
-				: m.assistant_tools_held_unplaced({ model: assistant.model })
+	const chat = $derived<HeldModel | undefined>(
+		assistant.toolResultsHeld ? { name: assistant.model, location: assistant.location } : undefined
 	);
+	const held = $derived(agent ?? chat ?? (source ? assistant.agentsHeld : undefined));
+	const byAgents = $derived(!agent && !chat);
 
-	onMount(async () => {
-		if (brief) return;
-		void assistant.refresh();
-		if (!mayAllow) return;
-		try {
-			fixed = !!(await getSensitiveData('')).untraced_from_config;
-		} catch {
-			// Allowing says so if it can't be changed
-			fixed = false;
+	function sentence({ name: model, location }: HeldModel): string {
+		switch (location) {
+			case 'external':
+				return byAgents
+					? m.assistant_tools_held_agents({ model })
+					: m.assistant_tools_held({ model });
+			case 'private':
+				return byAgents
+					? m.assistant_tools_held_agents_private({ model })
+					: m.assistant_tools_held_private({ model });
+			default:
+				return byAgents
+					? m.assistant_tools_held_agents_unplaced({ model })
+					: m.assistant_tools_held_unplaced({ model });
 		}
+	}
+
+	onMount(() => {
+		if (!brief) void assistant.refresh();
 	});
 
 	async function allow() {
@@ -49,6 +61,9 @@
 			await allowToolResults(m.models_sensitive_error());
 			await assistant.refresh();
 			asking = false;
+			await tick();
+			// The dialog gives the focus back to a button that has gone
+			requestAnimationFrame(() => again?.focus());
 		} catch (e) {
 			error = e instanceof Error ? e.message : m.models_sensitive_error();
 		} finally {
@@ -57,14 +72,21 @@
 	}
 </script>
 
-{#if assistant.toolResultsHeld}
+{#if held}
 	<mm-callout tone="warning" compact>
-		{why}
-		{#if !brief && !mayAllow}
+		{sentence(held)}
+		{#if brief}
+			<!-- What can be done about it is said with the last answer -->
+		{:else if assistant.toolResultsFixed}
+			{#if mayAllow}
+				{m.models_default_from_config({ setting: 'models.sensitive_data.untraced' })}
+			{/if}
+		{:else if !mayAllow}
 			{m.assistant_tools_ask()}
-		{:else if !brief && fixed}
-			{m.models_default_from_config({ setting: 'models.sensitive_data.untraced' })}
-		{:else if !brief && fixed === false}
+		{:else}
+			{#if !held.location}
+				<mm-link href={resolve('/settings/models')}>{m.assistant_tools_check_location()}</mm-link>
+			{/if}
 			<mm-button
 				slot="actions"
 				size="sm"
@@ -80,7 +102,13 @@
 	</mm-callout>
 {:else if onagain}
 	<div>
-		<mm-button size="sm" variant="secondary" disabled={!assistant.ready} onclick={onagain}>
+		<mm-button
+			bind:this={again}
+			size="sm"
+			variant="secondary"
+			disabled={!assistant.ready}
+			onclick={onagain}
+		>
 			{m.assistant_tools_ask_again()}
 		</mm-button>
 	</div>
@@ -103,6 +131,7 @@
 		<mm-text block variant="dense">{m.assistant_tools_allow_intro()}</mm-text>
 		<ul>
 			<li>{m.assistant_tools_allow_results()}</li>
+			<li>{m.assistant_tools_allow_thread()}</li>
 			<li>{m.assistant_tools_allow_queries()}</li>
 			<li>{m.assistant_tools_allow_text()}</li>
 		</ul>

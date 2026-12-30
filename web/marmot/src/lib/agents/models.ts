@@ -1,5 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
 import type { AgentCapabilities } from './api.ts';
+import type { HeldModel } from '#lib/assistant/api.ts';
 import { getModelDefaults, listModels, type ModelConnection } from '#lib/models/api.ts';
 
 // The model connections an agent can run on. An agent names one or runs on the default for agents, and one whose own model was removed never moves to another without someone choosing it.
@@ -49,6 +50,18 @@ export function modelGap(caps: Pick<AgentCapabilities, 'enabled' | 'reason'> | n
 /** Agents are switched off on this instance. Without a model they can still be written, so that is not the same. */
 export function isSwitchedOff(caps: Pick<AgentCapabilities, 'enabled' | 'reason'>): boolean {
 	return !caps.enabled && !modelGap(caps);
+}
+
+/** The model an agent would run on, when it may not be sent what tools return. Someone who may not list the models still hears of the default. */
+export function heldModel(
+	models: AgentModels,
+	id: string,
+	from: string[],
+	byDefault: HeldModel | undefined
+): HeldModel | undefined {
+	const runsOn = models.connections.find((c) => c.id === (id || models.defaultId));
+	if (runsOn) return from.includes(runsOn.id) ? runsOn : undefined;
+	return id ? undefined : byDefault;
 }
 
 /** The connection an agent named has been removed. */

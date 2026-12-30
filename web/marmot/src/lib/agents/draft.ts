@@ -469,6 +469,18 @@ function wholeNumber(text: string, signed = false): number | null {
 	return Number.isSafeInteger(value) ? value : null;
 }
 
+/** Whether every run is told something Marmot can't trace, such as what a tool returned or an alert said. */
+export function readsUntraced(draft: AgentDraft): boolean {
+	const { kind, result } = draft.on;
+	return (
+		(draft.when === 'event' &&
+			(kind === 'alert' ||
+				kind === 'plugin' ||
+				(kind === 'pipelines' && result !== 'succeeded'))) ||
+		draft.actions.some((a) => a.risk === 0)
+	);
+}
+
 /**
  * What the form can tell is wrong before asking the server, keyed by field. The server validates
  * again and its answer is shown as it comes.

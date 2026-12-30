@@ -671,6 +671,17 @@ export function shouldHideField(
 	return !!field.show_when && !conditionHolds(field.show_when, configObj, rootConfig);
 }
 
+/** Whether everything a source needs before it can be asked anything has been filled in. */
+export function hasRequired(spec: ConfigField[] | null | undefined, config: ConfigObject): boolean {
+	return !spec?.some(
+		(f) =>
+			f.required &&
+			!f.hidden &&
+			!shouldHideField(f, config) &&
+			[undefined, null, ''].includes(config[f.name] as string)
+	);
+}
+
 // Plugins that read files say where from with source_type, which follows from the paths people type
 export function detectSourceType(spec: ConfigField[] | null | undefined, config: ConfigObject) {
 	if (!spec?.some((f) => f.name === 'source_type')) return;

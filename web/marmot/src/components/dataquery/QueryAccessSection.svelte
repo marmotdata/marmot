@@ -17,9 +17,7 @@
 		bills?: boolean;
 		/** Whether Marmot looks for joins between its tables too. */
 		joins?: boolean;
-		/** Whether the source answers queries. */
-		queryable?: boolean;
-		/** Whether the plugin has tools that read. */
+		/** Whether the source answers no queries and has tools that read, which this switches instead. */
 		reads?: boolean;
 		readLive?: boolean;
 		/** Whether reading can be switched on, and why not, once the server has said. */
@@ -34,7 +32,6 @@
 		counting = true,
 		bills = false,
 		joins = false,
-		queryable = true,
 		reads = false,
 		readLive = $bindable(false),
 		canRead = null
@@ -52,7 +49,7 @@
 	padding="default"
 >
 	<div class="mm-stack" style="--mm-gap: var(--space-4)">
-		{#if queryable}
+		{#if !reads}
 			<mm-switch
 				label={m.pipelines_query_switch_label()}
 				description={canManage
@@ -87,8 +84,7 @@
 					></mm-switch>
 				{/if}
 			{/if}
-		{/if}
-		{#if reads}
+		{:else}
 			<!-- Made afresh when it may be used, since a switch that was disabled can stay disabled -->
 			{#key canRead?.allowed}
 				<mm-switch
@@ -99,7 +95,7 @@
 					onmm-change={(e: CustomEvent<{ checked: boolean }>) => (readLive = e.detail.checked)}
 				></mm-switch>
 			{/key}
-			{#if reading}<ToolResultsNotice />{/if}
+			{#if reading}<ToolResultsNotice source />{/if}
 		{/if}
 	</div>
 </mm-panel>

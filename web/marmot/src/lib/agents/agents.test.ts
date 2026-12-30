@@ -39,13 +39,14 @@ const {
 	firstRunIsSafe,
 	inputFromDraft,
 	openForErrors,
+	readsUntraced,
 	validateDraft
 } = await import('./draft.ts');
 const { agentsQueryString, isFiltered, parseAgentsQuery, showsObserved } =
 	await import('./listQuery.ts');
 const { outcomeBadge } = await import('./format.ts');
 const { limitReached, modelOfMonth, spentWords } = await import('./month.ts');
-const { isSwitchedOff, modelGap } = await import('./models.ts');
+const { heldModel, isSwitchedOff, modelGap } = await import('./models.ts');
 const { accessWords, takeoverWords } = await import('./ownership.ts');
 const { costWords } = await import('./cost.ts');
 const { draftRefusal } = await import('./redraft.ts');
@@ -566,4 +567,39 @@ test('a run whose change waits says so, and one that failed says that first', as
 	assert.equal(outcomeBadge(run).label, 'Waiting for approval');
 	assert.equal(outcomeBadge({ ...run, waits_for_approval: false }).label, 'Partly done');
 	assert.equal(outcomeBadge({ ...run, status: 'failed', outcome: '' }).label, 'Failed');
+});
+
+test('the model an agent runs on is named when it may not have what tools return', () => {
+	const near = { id: 'near', name: 'Near', location: 'local' };
+	const far = { id: 'far', name: 'Far', location: 'external' };
+	const models = {
+		connections: [near, far],
+		defaultId: 'far',
+		known: true
+	} as unknown as Parameters<typeof heldModel>[0];
+	const none = { connections: [], defaultId: '', known: false };
+	assert.equal(heldModel(models, '', ['far'], undefined)?.name, 'Far');
+	assert.equal(heldModel(models, 'near', ['far'], { name: 'Far' }), undefined);
+	assert.equal(heldModel(models, '', [], undefined), undefined);
+	assert.equal(heldModel(none, '', ['far'], { name: 'Far' })?.name, 'Far');
+	assert.equal(heldModel(none, 'gone', ['far'], { name: 'Far' }), undefined);
+});
+
+test('an agent reads what Marmot cannot trace when a tool, an alert or a failed run tells it something', () => {
+	const on = (kind: string, result = '') => {
+		const draft = emptyDraft();
+		return {
+			...draft,
+			when: 'event' as const,
+			on: { ...draft.on, kind, result } as typeof draft.on
+		};
+	};
+	assert.equal(readsUntraced(emptyDraft()), false);
+	assert.equal(readsUntraced(on('alert')), true);
+	assert.equal(readsUntraced(on('catalogue')), false);
+	assert.equal(readsUntraced(on('pipelines')), true);
+	assert.equal(readsUntraced(on('pipelines', 'succeeded')), false);
+	assert.equal(readsUntraced({ ...on('alert'), when: 'manual' }), false);
+	const reads = [{ risk: 0 }] as unknown as ReturnType<typeof emptyDraft>['actions'];
+	assert.equal(readsUntraced({ ...emptyDraft(), actions: reads }), true);
 });

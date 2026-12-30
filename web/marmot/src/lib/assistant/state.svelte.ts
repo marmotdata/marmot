@@ -17,6 +17,7 @@ import {
 	type Action,
 	type Availability,
 	type Conversation,
+	type HeldModel,
 	type Message,
 	type PageContext,
 	type Shown,
@@ -40,6 +41,12 @@ class AssistantState {
 	limitReached = $state(false);
 	/** The model may not be sent what tools return, so an answer that needs it stops. */
 	toolResultsHeld = $state(false);
+	/** Marmot's configuration says which models may, so nobody can allow it here. */
+	toolResultsFixed = $state(false);
+	/** The ids of all model connections that may not. */
+	toolResultsHeldFrom = $state<string[]>([]);
+	/** The model agents run on by default, when it is one of them. */
+	agentsHeld = $state<HeldModel>();
 	/** Where the model runs, when someone has said. */
 	location = $state<'local' | 'private' | 'external'>();
 	open = $state(false);
@@ -111,6 +118,9 @@ class AssistantState {
 		this.availability = availability;
 		this.limitReached = status?.limit_reached ?? false;
 		this.toolResultsHeld = status?.tool_results_held ?? false;
+		this.toolResultsFixed = status?.tool_results_fixed ?? false;
+		this.toolResultsHeldFrom = status?.tool_results_held_from ?? [];
+		this.agentsHeld = status?.agents_held;
 		this.location = status?.location;
 		if (this.running) return;
 		if ((status?.model ?? '') !== this.model) this.connection = '';

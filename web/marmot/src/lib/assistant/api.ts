@@ -10,6 +10,12 @@ export interface PageContext {
 	detail?: string;
 }
 
+/** A model that may not be sent what tools return, and where it runs, as someone declared it. */
+export interface HeldModel {
+	name: string;
+	location?: 'local' | 'private' | 'external';
+}
+
 export interface AssistantStatus {
 	/** False when the assistant is there but can't answer yet; reason says why. */
 	available?: boolean;
@@ -19,6 +25,12 @@ export interface AssistantStatus {
 	model?: string;
 	/** The model may not be sent what tools return, so an answer that needs it stops. */
 	tool_results_held?: boolean;
+	/** Marmot's configuration says so, and nobody can allow it here. */
+	tool_results_fixed?: boolean;
+	/** The ids of all model connections that may not be sent it. */
+	tool_results_held_from?: string[];
+	/** The model agents run on by default, when it is one of them. */
+	agents_held?: HeldModel;
 	/** Where the model runs, as someone declared it. */
 	location?: 'local' | 'private' | 'external';
 	limit_reached?: boolean;

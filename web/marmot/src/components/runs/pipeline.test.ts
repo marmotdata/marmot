@@ -29,6 +29,7 @@ const {
 	FOLDED_GROUPS,
 	fieldNamedIn,
 	groupFields,
+	hasRequired,
 	holderOf,
 	openConfig,
 	refusedLogin,
@@ -361,4 +362,16 @@ test('a question about the settings says of a secret only that it is filled in',
 	});
 	assert.equal(config.token, 's3cret', 'what is saved stays as it was');
 	assert.deepEqual(withoutSecrets({ token: '' }, [secret]), { token: '' });
+});
+
+test('a connection is filled in once every field it needs and shows has a value', () => {
+	const host = { ...field('host'), required: true };
+	const port = { ...field('port', 'int'), required: true };
+	const key = { ...field('key'), required: true, show_when: { field: 'mode', value: 'key' } };
+	const spec = [host, port, key, field('note')];
+	assert.equal(hasRequired(spec, {}), false);
+	assert.equal(hasRequired(spec, { host: '', port: 0 }), false);
+	assert.equal(hasRequired(spec, { host: 'h', port: 0 }), true, 'zero is a value');
+	assert.equal(hasRequired(spec, { host: 'h', port: 1, mode: 'key' }), false);
+	assert.equal(hasRequired(null, {}), true);
 });

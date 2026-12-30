@@ -266,7 +266,7 @@
 									switchReads(e.detail.checked)}
 							></mm-switch>
 						{/key}
-						{#if reading}<ToolResultsNotice />{/if}
+						{#if reading}<ToolResultsNotice source />{/if}
 					</div>
 				{/if}
 				<mm-list aria-label={group.heading}>
