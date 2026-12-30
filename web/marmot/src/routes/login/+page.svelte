@@ -193,7 +193,10 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ username, password })
 			});
-			if (!response.ok) throw new Error(m.login_error_invalid_credentials());
+			if (!response.ok)
+				throw new Error(
+					response.status === 429 ? m.step_up_too_many() : m.login_error_invalid_credentials()
+				);
 			await proceed(await response.json());
 		} catch (err) {
 			error = err instanceof Error ? err.message : m.login_error_login_failed();

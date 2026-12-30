@@ -266,6 +266,19 @@ test('the sign-in form stays where it is when the setup check answers late or no
 	}
 });
 
+test('too many tries to sign in are not called a wrong password', async ({ browser }) => {
+	const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+	const page = await context.newPage();
+	await page.route('**/api/v1/users/login', (route) => route.fulfill({ status: 429, json: { error: 'no' } }));
+	await page.goto('/login');
+	await page.getByRole('textbox', { name: 'Username' }).fill('admin');
+	await page.getByRole('textbox', { name: 'Password' }).fill('the right password');
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(page.getByText('Too many tries. Wait a minute and try again.')).toBeVisible();
+	await expect(page.getByText('The username or password is incorrect.')).toHaveCount(0);
+	await context.close();
+});
+
 test('a long provider name stays in its button', async ({ browser }) => {
 	for (const name of ['The Northern Regional Identity Portal', 'x'.repeat(80)])
 		for (const width of [390, 1231]) {
