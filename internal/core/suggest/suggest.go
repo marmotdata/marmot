@@ -21,6 +21,7 @@ import (
 	"github.com/marmotdata/marmot/internal/fault"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/install"
+	"github.com/marmotdata/marmot/internal/plugin/recognise"
 )
 
 // ErrNotFound is returned for a suggestion that is not offered, or no longer.
@@ -44,10 +45,14 @@ type Service struct {
 	// answers is where Marmot's own database says that it answers.
 	answers func(context.Context) (ownDatabase, error)
 	known   recogniser
+	// pointers tells what the catalog points at, and addresses are the forms of the web addresses that core plugins read.
+	pointers  Pointers
+	addresses map[string][]recognise.Address
 }
 
 func NewService(db *pgxpool.Pool, manifest *install.Manifest, here Here) *Service {
-	return &Service{db: db, here: here, answers: func(ctx context.Context) (ownDatabase, error) { return whereItAnswers(ctx, db) }, known: recogniser{manifest: manifest, declarations: manifest.Declarations()}}
+	declared := manifest.Declarations()
+	return &Service{db: db, here: here, answers: func(ctx context.Context) (ownDatabase, error) { return whereItAnswers(ctx, db) }, known: recogniser{manifest: manifest, declarations: declared}, addresses: undoubted(declared)}
 }
 
 // whereItAnswers asks a database for the address and port its connection arrived at. In a container that is the container's own, whatever published port or name led there. Over a socket there is none.
@@ -323,6 +328,11 @@ func (s *Service) Ignore(ctx context.Context, id, by string) error {
 	offered, err := s.List(ctx)
 	if err != nil {
 		return err
+	}
+	if help, err := s.WouldHelp(ctx); err != nil {
+		return err
+	} else if help != nil {
+		offered = append(offered, Suggestion{ID: help.ID, PluginID: help.PluginID, key: pluginKey(help.PluginID)})
 	}
 	at := slices.IndexFunc(offered, func(o Suggestion) bool { return o.ID == id })
 	if at < 0 {
