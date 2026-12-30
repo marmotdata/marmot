@@ -247,6 +247,19 @@
                 "driveId": "b!FinanceDocs01",
                 "path": "/drives/b!FinanceDocs01/root:"
               }
+            },
+            {
+              "id": "01FOLDER0002",
+              "name": "Layoffs",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents/Layoffs",
+              "folder": {
+                "childCount": 2
+              },
+              "createdBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              }
             }
           ],
           "@odata.nextLink": "https://graph.microsoft.com/v1.0/drives/b!FinanceDocs01/items/root/children?$top=200&$skiptoken=UGFnZWQ9VFJVRQ"
@@ -520,6 +533,31 @@
               "title": "Data glossary",
               "description": "Terms we use",
               "webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages/Data-glossary.aspx",
+              "pageLayout": "article",
+              "publishingState": {
+                "level": "published",
+                "versionId": "2.0"
+              },
+              "createdBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              },
+              "lastModifiedBy": {
+                "user": {
+                  "displayName": "Ben Ode"
+                }
+              },
+              "createdDateTime": "2025-02-01T10:00:00Z",
+              "lastModifiedDateTime": "2026-11-01T10:00:00Z"
+            },
+            {
+              "@odata.type": "#microsoft.graph.sitePage",
+              "id": "22222222-3333-4444-8555-000000000002",
+              "name": "Pay-bands.aspx",
+              "title": "Pay bands",
+              "description": "What we pay",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages/Pay-bands.aspx",
               "pageLayout": "article",
               "publishingState": {
                 "level": "published",
@@ -866,6 +904,715 @@
         },
         "jsonBody": {
           "value": []
+        }
+      }
+    },
+    {
+      "name": "Layoffs folder",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinanceDocs01/items/01FOLDER0002/children",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "$top": {
+            "equalTo": "200"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "01FILE000003",
+              "name": "plan.docx",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents/Layoffs/plan.docx",
+              "file": {
+                "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              },
+              "createdBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              },
+              "lastModifiedBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              },
+              "createdDateTime": "2026-01-12T08:00:00Z",
+              "lastModifiedDateTime": "2026-01-13T08:00:00Z"
+            },
+            {
+              "id": "01FILE000004",
+              "name": "benefits.md",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents/Layoffs/benefits.md",
+              "file": {
+                "mimeType": "text/markdown"
+              },
+              "createdBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              },
+              "lastModifiedBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              },
+              "createdDateTime": "2026-01-12T08:00:00Z",
+              "lastModifiedDateTime": "2026-01-13T08:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Finance lists by URL",
+      "priority": 4,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/sites/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002/lists",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "$select": {
+            "equalTo": "id,webUrl,system"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "11111111-2222-4333-8444-0000000000aa",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages",
+              "system": {}
+            },
+            {
+              "id": "11111111-2222-4333-8444-000000000001",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/Lists/Datasets"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Finance page library",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/sites/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002/lists/11111111-2222-4333-8444-0000000000aa/drive",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "b!FinancePages01",
+          "name": "Site Pages",
+          "driveType": "documentLibrary"
+        }
+      }
+    },
+    {
+      "name": "Who may see the Finance library",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinanceDocs01/items/root/permissions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "3",
+              "roles": [
+                "owner"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "3",
+                  "displayName": "Finance Owners",
+                  "loginName": "Finance Owners"
+                }
+              }
+            },
+            {
+              "id": "5",
+              "roles": [
+                "write"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "5",
+                  "displayName": "Finance Members",
+                  "loginName": "Finance Members"
+                }
+              }
+            },
+            {
+              "id": "4",
+              "roles": [
+                "read"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "4",
+                  "displayName": "Finance Visitors",
+                  "loginName": "Finance Visitors"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Who may see the Finance page library",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinancePages01/items/root/permissions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "3",
+              "roles": [
+                "owner"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "3",
+                  "displayName": "Finance Owners",
+                  "loginName": "Finance Owners"
+                }
+              }
+            },
+            {
+              "id": "5",
+              "roles": [
+                "write"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "5",
+                  "displayName": "Finance Members",
+                  "loginName": "Finance Members"
+                }
+              }
+            },
+            {
+              "id": "4",
+              "roles": [
+                "read"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "4",
+                  "displayName": "Finance Visitors",
+                  "loginName": "Finance Visitors"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Who may see the Data Platform library",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!PlatformDocs01/items/root/permissions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "3",
+              "roles": [
+                "owner"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "3",
+                  "displayName": "Finance Owners",
+                  "loginName": "Finance Owners"
+                }
+              }
+            },
+            {
+              "id": "5",
+              "roles": [
+                "write"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "5",
+                  "displayName": "Finance Members",
+                  "loginName": "Finance Members"
+                }
+              }
+            },
+            {
+              "id": "4",
+              "roles": [
+                "read"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "4",
+                  "displayName": "Finance Visitors",
+                  "loginName": "Finance Visitors"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Who may see the Datasets list",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/sites/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002/lists/11111111-2222-4333-8444-000000000001/permissions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "3",
+              "roles": [
+                "owner"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "3",
+                  "displayName": "Finance Owners",
+                  "loginName": "Finance Owners"
+                }
+              }
+            },
+            {
+              "id": "5",
+              "roles": [
+                "write"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "5",
+                  "displayName": "Finance Members",
+                  "loginName": "Finance Members"
+                }
+              }
+            },
+            {
+              "id": "4",
+              "roles": [
+                "read"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "4",
+                  "displayName": "Finance Visitors",
+                  "loginName": "Finance Visitors"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Finance library, with what has permissions of its own",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinanceDocs01/root/delta",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          },
+          "Prefer": {
+            "equalTo": "hierarchicalsharing"
+          }
+        },
+        "queryParameters": {
+          "$select": {
+            "equalTo": "id,name,parentReference,root,shared,deleted"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "01ROOT",
+              "name": "root",
+              "root": {},
+              "shared": {},
+              "parentReference": {
+                "driveId": "b!FinanceDocs01"
+              }
+            },
+            {
+              "id": "01FOLDER0001",
+              "name": "Reports",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "id": "01ROOT"
+              }
+            },
+            {
+              "id": "01FILE000001",
+              "name": "README.md",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "id": "01ROOT"
+              }
+            },
+            {
+              "id": "01FILE000002",
+              "name": "q4-summary.docx",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "id": "01FOLDER0001"
+              }
+            },
+            {
+              "id": "01FOLDER0002",
+              "name": "Layoffs",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "id": "01ROOT"
+              },
+              "shared": {}
+            },
+            {
+              "id": "01FILE000003",
+              "name": "plan.docx",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "id": "01FOLDER0002"
+              }
+            },
+            {
+              "id": "01FILE000004",
+              "name": "benefits.md",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "id": "01FOLDER0002"
+              },
+              "shared": {}
+            }
+          ],
+          "@odata.deltaLink": "https://graph.microsoft.com/v1.0/drives/b!FinanceDocs01/root/delta?token=e2e"
+        }
+      }
+    },
+    {
+      "name": "Finance page library, with what has permissions of its own",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinancePages01/root/delta",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          },
+          "Prefer": {
+            "equalTo": "hierarchicalsharing"
+          }
+        },
+        "queryParameters": {
+          "$select": {
+            "equalTo": "id,name,parentReference,root,shared,deleted"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "01ROOT",
+              "name": "root",
+              "root": {},
+              "shared": {},
+              "parentReference": {
+                "driveId": "b!FinancePages01"
+              }
+            },
+            {
+              "id": "01PAGE000001",
+              "name": "Data-glossary.aspx",
+              "parentReference": {
+                "driveId": "b!FinancePages01",
+                "id": "01ROOT"
+              }
+            },
+            {
+              "id": "01PAGE000002",
+              "name": "Pay-bands.aspx",
+              "parentReference": {
+                "driveId": "b!FinancePages01",
+                "id": "01ROOT"
+              },
+              "shared": {}
+            }
+          ],
+          "@odata.deltaLink": "https://graph.microsoft.com/v1.0/drives/b!FinancePages01/root/delta?token=e2e"
+        }
+      }
+    },
+    {
+      "name": "Who may see Layoffs",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinanceDocs01/items/01FOLDER0002/permissions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "3",
+              "roles": [
+                "owner"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "3",
+                  "displayName": "Finance Owners",
+                  "loginName": "Finance Owners"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Who may see benefits.md",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinanceDocs01/items/01FILE000004/permissions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "3",
+              "roles": [
+                "owner"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "3",
+                  "displayName": "Finance Owners",
+                  "loginName": "Finance Owners"
+                }
+              }
+            },
+            {
+              "id": "5",
+              "roles": [
+                "write"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "5",
+                  "displayName": "Finance Members",
+                  "loginName": "Finance Members"
+                }
+              }
+            },
+            {
+              "id": "4",
+              "roles": [
+                "read"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "4",
+                  "displayName": "Finance Visitors",
+                  "loginName": "Finance Visitors"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Who may see Pay bands",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinancePages01/items/01PAGE000002/permissions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "3",
+              "roles": [
+                "owner"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "3",
+                  "displayName": "Finance Owners",
+                  "loginName": "Finance Owners"
+                }
+              }
+            },
+            {
+              "id": "5",
+              "roles": [
+                "write"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "5",
+                  "displayName": "Finance Members",
+                  "loginName": "Finance Members"
+                }
+              }
+            }
+          ]
         }
       }
     }

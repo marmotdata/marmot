@@ -96,7 +96,7 @@ type Config struct {
 
 	Sites  []string `json:"sites,omitempty" label:"Sites" description:"SharePoint sites to catalog, by URL such as https://contoso.sharepoint.com/sites/Finance or by site ID."`
 	Teams  []string `json:"teams,omitempty" label:"Teams" description:"IDs of the Microsoft Teams teams to catalog, with their channels."`
-	Drives []string `json:"drives,omitempty" group:"Discovery" label:"Other drives" description:"IDs of other drives to catalog, such as a person's OneDrive."`
+	Drives []string `json:"drives,omitempty" group:"Discovery" label:"Other drives" description:"IDs of other document libraries to catalog. A OneDrive is its owner's alone, so it needs include_limited."`
 
 	IncludeFiles       bool `json:"include_files" group:"Discovery" label:"Folders and files" description:"Catalog the folders and files in each document library." default:"true"`
 	IncludeLists       bool `json:"include_lists" group:"Discovery" label:"Lists" description:"Catalog each site's lists, with their columns." default:"true"`
@@ -104,6 +104,8 @@ type Config struct {
 	IncludePageContent bool `json:"include_page_content" group:"Discovery" label:"Page content as documentation" description:"Attach the text of each site page to it as documentation, up to 128 KiB per page." default:"true"`
 	IncludeTeamSites   bool `json:"include_team_sites" group:"Discovery" label:"Team sites" description:"Catalog the SharePoint site of each team, where its channel files are kept." default:"true"`
 	IncludeOwners      bool `json:"include_owners" group:"Discovery" label:"Owners" description:"Set the owners of teams and group sites from the Microsoft 365 group's owners, and of files, pages and lists from their author." default:"true"`
+
+	IncludeLimited bool `json:"include_limited" group:"Discovery" label:"Content only some may see" description:"Also catalog the libraries, folders, files, lists and pages that only some of a site's people may see, and OneDrives. Everyone who can view assets in Marmot then sees them, and the tools read them. Private and shared channels and unpublished pages stay out."`
 
 	MaxFiles int `json:"max_files,omitempty" group:"Advanced" label:"Most files" description:"Stop listing folders and files after this many in one run. A run that reaches it logs a warning, and what lies beyond is not catalogued." default:"10000" validate:"omitempty,min=1,max=200000"`
 

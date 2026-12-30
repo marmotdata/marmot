@@ -125,7 +125,52 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, rt.status, rt.body)
 		return
 	}
+	if body := f.permissions(key); body != "" {
+		writeJSON(w, 200, body)
+		return
+	}
 	writeJSON(w, 404, `{"error":{"code":"itemNotFound","message":"The resource could not be found."}}`)
+}
+
+const (
+	testPagesList = "11111111-2222-4333-8444-0000000000aa"
+	pagesDrive    = "b!Pages"
+	itemPerms     = "/permissions"
+	deltaQuery    = "/root/delta?$select=id,name,parentReference,root,shared,deleted"
+	driveQuery    = "?$select=id,driveType,sharepointIds"
+	ownersGrant   = `{"id":"o","roles":["owner"],"grantedToV2":{"siteGroup":{"id":"3","displayName":"Finance Owners"}}}`
+	membersGrant  = `{"id":"m","roles":["write"],"grantedToV2":{"siteGroup":{"id":"5","displayName":"Finance Members"}}}`
+	visitorsGrant = `{"id":"v","roles":["read"],"grantedToV2":{"siteGroup":{"id":"4","displayName":"Finance Visitors"}}}`
+	paulaGrant    = `{"id":"p","roles":["write"],"grantedToV2":{"user":{"id":"u9","displayName":"Paula"},"siteUser":{"id":"19","loginName":"paula"}}}`
+	appGrant      = `{"id":"a","roles":["owner"],"grantedToIdentitiesV2":[{"application":{"id":"app","displayName":"Marmot"}}]}`
+	orgLink       = `{"id":"l","roles":["read"],"link":{"scope":"organization","type":"view"}}`
+)
+
+// value is a collection of the given elements.
+func value(elements ...string) string { return `{"value":[` + strings.Join(elements, ",") + `]}` }
+
+// permissions answers what the plugin asks to learn who may see something, for whatever a test does not set: a site whose libraries, lists and pages are open to its owners, members and visitors.
+func (f *fake) permissions(key string) string {
+	path, get := strings.CutPrefix(key, "GET ")
+	switch {
+	case !get:
+		return ""
+	case strings.HasSuffix(path, itemPerms):
+		return value(ownersGrant, membersGrant, visitorsGrant)
+	case strings.HasSuffix(path, deltaQuery):
+		return `{"value":[{"id":"01ROOT","name":"root","root":{},"shared":{}}],"@odata.deltaLink":"` + f.srv.URL + `/v1.0/drives/x/root/delta?token=d"}`
+	case strings.HasSuffix(path, "/lists?$select=id,webUrl,system"):
+		return value(`{"id":"` + testPagesList + `","webUrl":"https://contoso.sharepoint.com/sites/Finance/SitePages"}`)
+	case strings.HasSuffix(path, "/lists/"+testPagesList+"/drive"):
+		return `{"id":"` + pagesDrive + `"}`
+	case strings.HasPrefix(path, "/drives/"+pagesDrive+"/root:/"):
+		return `{"id":"01PAGEFILE01"}`
+	case strings.HasPrefix(path, "/drives/") && strings.HasSuffix(path, driveQuery):
+		return `{"driveType":"documentLibrary","sharepointIds":{"siteId":"7a1b2c3d-0000-4000-8000-000000000001","webId":"7a1b2c3d-0000-4000-8000-000000000002","siteUrl":"https://contoso.sharepoint.com/sites/Finance"}}`
+	case path == "/sites/"+testSite+"/drives":
+		return value(`{"id":"` + testDrive + `","driveType":"documentLibrary"}`)
+	}
+	return ""
 }
 
 func (f *fake) saw(req string) bool {

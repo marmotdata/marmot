@@ -2,6 +2,7 @@ package sharepoint
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -37,7 +38,7 @@ func TriggerSpecs() []pluginsdk.TriggerSpec {
 	return []pluginsdk.TriggerSpec{
 		{
 			Name: triggerNewFile, Version: 1, Title: "New file",
-			Description: "Fires once for each file added, after the watch starts, to the libraries named, in any of their folders. Polls each library's changes every interval_minutes.",
+			Description: "Fires once for each file added, after the watch starts, to the libraries named, in any of their folders. Files that only some people may see are left out unless the pipeline includes them. Polls each library's changes every interval_minutes.",
 			Targets:     []pluginsdk.TargetKind{kindFile},
 			Conditions:  []string{conditionNewFile},
 			Params: []pluginsdk.ToolParam{
@@ -82,7 +83,7 @@ func (s *Source) Watch(ctx context.Context, rawConfig pluginsdk.RawConfig, trigg
 	if s.watchInterval > 0 {
 		every = s.watchInterval
 	}
-	w := &watch{client: c, since: time.Now().UTC(), emitted: map[string]bool{}, links: map[string]string{}, emit: emit}
+	w := &watch{client: c, includeLimited: config.IncludeLimited, since: time.Now().UTC(), emitted: map[string]bool{}, links: map[string]string{}, emit: emit}
 	var poll func(context.Context) error
 	if trigger == triggerNewFile {
 		libraries, _ := params["libraries"].([]string)
@@ -125,9 +126,11 @@ func (s *Source) Watch(ctx context.Context, rawConfig pluginsdk.RawConfig, trigg
 }
 
 type watch struct {
-	client  *client
-	since   time.Time
-	emitted map[string]bool
+	client *client
+	// includeLimited reports files that only some may see too.
+	includeLimited bool
+	since          time.Time
+	emitted        map[string]bool
 	// links holds each watched drive's or channel's delta link, where the next poll starts.
 	links map[string]string
 	emit  func(pluginsdk.TriggerEvent) error
@@ -135,11 +138,11 @@ type watch struct {
 
 func fatal(err error) bool {
 	s := statusOf(err)
-	return s == http.StatusUnauthorized || s == http.StatusForbidden || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+	return errors.Is(err, errBlind) || s == http.StatusUnauthorized || s == http.StatusForbidden || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
-// delta follows a delta query from start to its delta link and returns the elements and that link.
-func delta[T any](ctx context.Context, c *client, start string) ([]T, string, error) {
+// delta follows a delta query from start to its delta link, sending the headers with each request, and returns the elements and that link.
+func delta[T any](ctx context.Context, c *client, start string, headers map[string]string) ([]T, string, error) {
 	var all []T
 	next := start
 	for page := 0; page < maxPages; page++ {
@@ -148,8 +151,12 @@ func delta[T any](ctx context.Context, c *client, start string) ([]T, string, er
 			NextLink  string `json:"@odata.nextLink"`
 			DeltaLink string `json:"@odata.deltaLink"`
 		}
-		if _, err := c.do(ctx, http.MethodGet, next, nil, &out); err != nil {
+		_, raw, err := c.send(ctx, request{method: http.MethodGet, path: next, headers: headers})
+		if err != nil {
 			return nil, "", err
+		}
+		if err := json.Unmarshal(raw, &out); err != nil {
+			return nil, "", fmt.Errorf("GET %s: decoding the response: %w", redactPath(start), err)
 		}
 		all = append(all, out.Value...)
 		if out.DeltaLink != "" {
@@ -165,10 +172,21 @@ func delta[T any](ctx context.Context, c *client, start string) ([]T, string, er
 
 // pollFiles reads each library's changes since the last poll. The first poll asks only for the current position, so files already there are never reported. A library that cannot be read is logged and tried again at the next poll, except when Graph refuses the plugin's identity, which polling again will not fix.
 func (w *watch) pollFiles(ctx context.Context, libraries []string) error {
+	// Who may see a file is asked for again in each poll.
+	limits := newLimits(w.client, false)
 	for _, drive := range libraries {
 		link, ok := w.links[drive]
 		if !ok {
-			_, deltaLink, err := delta[driveItem](ctx, w.client, "/drives/"+drive+"/root/delta?token=latest")
+			if !w.includeLimited {
+				if _, err := limits.library(ctx, drive, ""); err != nil {
+					if fatal(err) {
+						return err
+					}
+					log.Warn().Err(err).Str("drive", drive).Msg("Could not start watching a library; trying again at the next poll")
+					continue
+				}
+			}
+			_, deltaLink, err := delta[driveItem](ctx, w.client, "/drives/"+drive+"/root/delta?token=latest", nil)
 			if err != nil {
 				if fatal(err) {
 					return err
@@ -179,7 +197,7 @@ func (w *watch) pollFiles(ctx context.Context, libraries []string) error {
 			w.links[drive] = deltaLink
 			continue
 		}
-		items, deltaLink, err := delta[driveItem](ctx, w.client, link)
+		items, deltaLink, err := delta[driveItem](ctx, w.client, link, nil)
 		if err != nil {
 			if statusOf(err) == http.StatusGone {
 				// The delta link expired; start again from the current position.
@@ -192,7 +210,7 @@ func (w *watch) pollFiles(ctx context.Context, libraries []string) error {
 			log.Warn().Err(err).Str("drive", drive).Msg("Could not read a library's changes; trying again at the next poll")
 			continue
 		}
-		w.links[drive] = deltaLink
+		unread := false
 		for i := range items {
 			item := &items[i]
 			if item.File == nil || item.Deleted != nil || !itemIDPattern.MatchString(item.ID) || w.emitted[drive+"/"+item.ID] {
@@ -201,6 +219,20 @@ func (w *watch) pollFiles(ctx context.Context, libraries []string) error {
 			created, err := time.Parse(time.RFC3339Nano, item.CreatedDateTime)
 			if err != nil || created.Before(w.since) {
 				continue
+			}
+			if !w.includeLimited {
+				limited, err := limits.file(ctx, drive, item.ID)
+				if err != nil {
+					if fatal(err) {
+						return err
+					}
+					log.Warn().Err(err).Str("drive", drive).Msg("Could not read who may see a new file; trying again at the next poll")
+					unread = true
+					continue
+				}
+				if limited {
+					continue
+				}
 			}
 			facts := map[string]any{
 				"condition": conditionNewFile,
@@ -229,6 +261,9 @@ func (w *watch) pollFiles(ctx context.Context, libraries []string) error {
 			}
 			w.emitted[drive+"/"+item.ID] = true
 		}
+		if !unread {
+			w.links[drive] = deltaLink
+		}
 	}
 	return ctx.Err()
 }
@@ -242,7 +277,7 @@ func (w *watch) pollMessages(ctx context.Context, channels, keywords []string) e
 		if !ok {
 			start = "/teams/" + team + "/channels/" + ch + "/messages/delta?$filter=lastModifiedDateTime%20gt%20" + w.since.Format("2006-01-02T15:04:05Z")
 		}
-		messages, deltaLink, err := delta[chatMessage](ctx, w.client, start)
+		messages, deltaLink, err := delta[chatMessage](ctx, w.client, start, nil)
 		if err != nil {
 			if statusOf(err) == http.StatusGone {
 				delete(w.links, ref)

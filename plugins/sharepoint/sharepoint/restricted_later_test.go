@@ -66,11 +66,28 @@ func TestRecordWhatIsRestrictedLater(t *testing.T) {
 	pages := func(level string) {
 		var list []string
 		for _, id := range []string{testPage, strings.Replace(testPage, "2222", "3333", 1)} {
-			list = append(list, `{"id": "`+id+`", "name": "Plans.aspx", "title": "Plans for spring", "publishingState": {"level": "`+level+`"}}`)
+			list = append(list, `{"id": "`+id+`", "name": "Plans.aspx", "title": "Plans for spring", "webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages/Plans.aspx", "publishingState": {"level": "`+level+`"}}`)
 			f.on("GET /sites/"+testSite+"/pages/"+id+"/microsoft.graph.sitePage?$expand=canvasLayout", 200, list[len(list)-1])
 		}
 		f.on("GET /sites/"+testSite+"/pages/microsoft.graph.sitePage", 200, `{"value": [`+strings.Join(list, ",")+`]}`)
 	}
 	pages("published")
 	recordRuns(t, "every page", run, func() { pages("draft") })
+
+	f = financeSite(t)
+	f.tree(reports)
+	finance := func() (*pluginsdk.DiscoveryResult, error) {
+		return f.source().Discover(pluginsdk.AcceptNotRead(t.Context()), financeConfig(nil))
+	}
+	recordRuns(t, "a folder and the file in it", finance, func() { f.grant(testDrive, reports, ownersGrant) })
+	f.grant(testDrive, reports, ownersGrant, membersGrant, visitorsGrant)
+	f.tree(summary)
+	recordRuns(t, "the only file of a folder", finance, func() { f.grant(testDrive, summary, ownersGrant) })
+	f.tree()
+	recordRuns(t, "a library with all it holds, a page and a list", finance, func() {
+		f.tree(pageFile)
+		f.grant(testDrive, "root", ownersGrant)
+		f.grant(pagesDrive, pageFile, ownersGrant)
+		f.on("GET /sites/"+testSite+"/lists/"+testList+itemPerms, 200, value(ownersGrant))
+	})
 }

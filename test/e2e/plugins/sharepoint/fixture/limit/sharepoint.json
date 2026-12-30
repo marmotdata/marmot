@@ -1,0 +1,151 @@
+{
+  "mappings": [
+    {
+      "name": "Finance library with Reports limited",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinanceDocs01/root/delta",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          },
+          "Prefer": {
+            "equalTo": "hierarchicalsharing"
+          }
+        },
+        "queryParameters": {
+          "$select": {
+            "equalTo": "id,name,parentReference,root,shared,deleted"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "01ROOT",
+              "name": "root",
+              "root": {},
+              "shared": {},
+              "parentReference": {
+                "driveId": "b!FinanceDocs01"
+              }
+            },
+            {
+              "id": "01FOLDER0001",
+              "name": "Reports",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "id": "01ROOT"
+              },
+              "shared": {}
+            },
+            {
+              "id": "01FILE000001",
+              "name": "README.md",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "id": "01ROOT"
+              }
+            },
+            {
+              "id": "01FILE000002",
+              "name": "q4-summary.docx",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "id": "01FOLDER0001"
+              }
+            },
+            {
+              "id": "01FOLDER0002",
+              "name": "Layoffs",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "id": "01ROOT"
+              },
+              "shared": {}
+            },
+            {
+              "id": "01FILE000003",
+              "name": "plan.docx",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "id": "01FOLDER0002"
+              }
+            },
+            {
+              "id": "01FILE000004",
+              "name": "benefits.md",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "id": "01FOLDER0002"
+              },
+              "shared": {}
+            }
+          ],
+          "@odata.deltaLink": "https://graph.microsoft.com/v1.0/drives/b!FinanceDocs01/root/delta?token=e2e"
+        }
+      }
+    },
+    {
+      "name": "Who may see Reports",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinanceDocs01/items/01FOLDER0001/permissions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "3",
+              "roles": [
+                "owner"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "3",
+                  "displayName": "Finance Owners",
+                  "loginName": "Finance Owners"
+                }
+              }
+            },
+            {
+              "id": "5",
+              "roles": [
+                "write"
+              ],
+              "grantedToV2": {
+                "siteGroup": {
+                  "id": "5",
+                  "displayName": "Finance Members",
+                  "loginName": "Finance Members"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -92,7 +92,7 @@ const (
 func (f *fake) readRoutes(site, drive, team, channel string) {
 	f.on("GET /drives/"+drive+"/items/01FILE000009", 200, `{"id":"01FILE000009","name":"offer.txt","file":{"mimeType":"text/plain"}}`)
 	f.on("GET /drives/"+drive+"/items/01FILE000009/content", 200, "raw:We buy Initech")
-	f.on("GET /sites/"+site+"/pages/"+testPage+"/microsoft.graph.sitePage?$expand=canvasLayout", 200, `{"id":"`+testPage+`","title":"Pay bands","publishingState":{"level":"published"}}`)
+	f.on("GET /sites/"+site+"/pages/"+testPage+"/microsoft.graph.sitePage?$expand=canvasLayout", 200, `{"id":"`+testPage+`","title":"Pay bands","webUrl":"https://contoso.sharepoint.com/sites/Finance/SitePages/Pay-bands.aspx","publishingState":{"level":"published"}}`)
 	f.on("GET /teams/"+team+"/channels/"+channel, 200, `{"id":"`+channel+`","displayName":"General","membershipType":"standard"}`)
 	f.on("GET /teams/"+team+"/channels/"+channel+"/messages?$top=20", 200, `{"value":[{"id":"1","messageType":"message","body":{"contentType":"text","content":"Layoffs in May"}}]}`)
 }

@@ -10,8 +10,10 @@
     "addLists (include_lists default true): GET /sites/<id>/lists; documentLibrary and hidden lists are skipped; columns from GET /sites/<id>/lists/<list>/columns without the hidden Content Type: column_name (displayName), data_type from the facet (text TEXT, personOrGroup USER, choice CHOICE, number NUMBER, dateTime DATETIME), ordinal_position counting visible columns, internal_name, is_nullable = !required, comment when described, read_only only when true; metadata list_id, site_id, site, template, column_count 5, created_by, owners [creator], url; CONTAINS site->list. The Data Platform site has no lists",
     "addPages (include_pages default true): GET /sites/<id>/pages/microsoft.graph.sitePage; metadata page_id, site_id, site, file_name, page_layout, author, modified_by, owners [author], url; publishingState and timestamps are not read; include_page_content (default true) reads GET .../pages/<id>/microsoft.graph.sitePage?$$expand=canvasLayout and attaches the text web parts as documentation, which expected.json does not compare; CONTAINS site->page",
     "addTeam: GET /teams/<id>, GET /teams/<id>/channels, GET /groups/<id>/owners (Chen Wu), and include_team_sites (default true) GET /groups/<id>/sites/root, catalogued by addSite with group_id from its drive's owner group (the team) and the cached owners; team metadata team_id, visibility, site_id, owners, url; is_archived false is left out by putIf, summary is not read; channels: channel_id, team_id, team, membership_type, created_at, url; the private Incidents channel is left out; CONTAINS team->site and team->each standard channel",
-    "Every asset gets the pipeline's e2e tag; descriptions where Graph has one; 11 assets and 9 CONTAINS edges, all between catalogued assets, so no unresolved lineage",
-    "Removal: fixture/remove serves the Finance library root without README.md; web/docs/docs/MRNs/index.md says an asset a pipeline stops seeing is withdrawn and deleted when nothing else describes it, with its edges"
+    "Limits (limited.go, include_limited default false): GET /drives/<id>/items/root/permissions for the Finance library and its page library (found through GET /sites/<id>/lists?$$select=id,webUrl,system and /lists/<id>/drive) and for the Data Platform library each give owners, members and visitors, so all three are open, as is the Datasets list by its /permissions; the delta listing with Prefer: hierarchicalsharing marks Layoffs, benefits.md and Pay-bands.aspx with a shared facet; Layoffs lets in owners alone, so it and plan.docx, which inherits, are left out; benefits.md lets everyone in, so it hangs on the library (CONTAINS library->benefits.md) without path and url, which name Layoffs; Pay bands leaves out visitors, so the page is left out",
+    "Every asset gets the pipeline's e2e tag; descriptions where Graph has one; 12 assets and 10 CONTAINS edges, all between catalogued assets, so no unresolved lineage",
+    "Removal: fixture/remove serves the Finance library root without README.md; web/docs/docs/MRNs/index.md says an asset a pipeline stops seeing is withdrawn and deleted when nothing else describes it, with its edges",
+    "Limiting: fixture/limit marks Reports and gives it owners and members alone, so Reports and q4-summary.docx, which inherits, are withdrawn"
   ],
   "assets": [
     {
@@ -132,6 +134,31 @@
           "Ana Lopez"
         ],
         "url": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents/Reports/q4-summary.docx"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/sharepoint@${ZONE}/b!financedocs01.01file000004",
+      "type": "File",
+      "name": "benefits.md",
+      "providers": [
+        "SharePoint"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "drive_id": "b!FinanceDocs01",
+        "item_id": "01FILE000004",
+        "mime_type": "text/markdown",
+        "file_type": "Document",
+        "author": "Ana Lopez",
+        "modified_by": "Ana Lopez",
+        "created_at": "2026-01-12T08:00:00Z",
+        "modified_at": "2026-01-13T08:00:00Z",
+        "owners": [
+          "Ana Lopez"
+        ]
       }
     },
     {
@@ -325,6 +352,11 @@
       "type": "CONTAINS"
     },
     {
+      "source": "mrn://asset/library/sharepoint@${ZONE}/b!financedocs01",
+      "target": "mrn://asset/file/sharepoint@${ZONE}/b!financedocs01.01file000004",
+      "type": "CONTAINS"
+    },
+    {
       "source": "mrn://asset/folder/sharepoint@${ZONE}/b!financedocs01.01folder0001",
       "target": "mrn://asset/file/sharepoint@${ZONE}/b!financedocs01.01file000002",
       "type": "CONTAINS"
@@ -356,7 +388,7 @@
     }
   ],
   "run": {
-    "assets_created": 11,
-    "lineage_created": 9
+    "assets_created": 12,
+    "lineage_created": 10
   }
 }

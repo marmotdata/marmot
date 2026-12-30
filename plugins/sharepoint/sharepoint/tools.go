@@ -192,6 +192,7 @@ func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig,
 type engine struct {
 	config *Config
 	client *client
+	limits *limits
 	origin string
 }
 
@@ -205,7 +206,7 @@ func (s *Source) engine(ctx context.Context, rawConfig pluginsdk.RawConfig, req 
 	if err != nil {
 		return nil, err
 	}
-	return &engine{config: config, client: c, origin: req.Origin}, nil
+	return &engine{config: config, client: c, limits: newLimits(c, false), origin: req.Origin}, nil
 }
 
 // fingerprint is a precondition over the state a plan looked at.
@@ -392,6 +393,22 @@ func (e *engine) itemByID(ctx context.Context, drive, id string) (*driveItem, er
 	return &item, nil
 }
 
+// hidden reports whether only some may see an item, which the tools then answer for as if it were not there.
+func (e *engine) hidden(ctx context.Context, drive string, item *driveItem) (bool, error) {
+	if e.config.IncludeLimited || item == nil {
+		return false, nil
+	}
+	return e.limits.file(ctx, drive, item.ID)
+}
+
+// notFoundOr is err, or that there is no such thing.
+func notFoundOr(err error, what string) error {
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("%s: %w", what, ErrNotFound)
+}
+
 // download reads a file's content, following Graph's redirect to the download URL, which carries its own short-lived authorisation.
 func (e *engine) download(ctx context.Context, drive, id string, limit int64) ([]byte, error) {
 	_, raw, err := e.client.send(ctx, request{method: http.MethodGet, path: "/drives/" + drive + "/items/" + id + "/content", limit: limit})
@@ -475,6 +492,11 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 		if err != nil {
 			return nil, err
 		}
+		if hidden, err := e.hidden(ctx, drive, item); err != nil {
+			return nil, err
+		} else if hidden {
+			item = nil
+		}
 		target := fileTarget(drive, p)
 		if req.Tool == toolCreateMarkdown {
 			if item != nil {
@@ -545,8 +567,14 @@ func (e *engine) plan(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 			return nil, err
 		}
 		item, err := e.itemByID(ctx, drive, id)
+		if absent(err) {
+			return nil, notFoundOr(nil, "file "+id)
+		}
 		if err != nil {
 			return nil, err
+		}
+		if hidden, err := e.hidden(ctx, drive, item); err != nil || hidden {
+			return nil, notFoundOr(err, "file "+id)
 		}
 		if item.File == nil || !isMarkdown(item.Name) {
 			return nil, fmt.Errorf("file %s is not a Markdown file: %w", id, ErrNotReady)
@@ -723,6 +751,9 @@ func (e *engine) readFile(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 	if err != nil {
 		return nil, err
 	}
+	if hidden, err := e.hidden(ctx, drive, item); err != nil || hidden {
+		return nil, notFoundOr(err, "file "+id)
+	}
 	if item.File == nil {
 		return nil, fmt.Errorf("item %s is not a file: %w", id, ErrUnsupported)
 	}
@@ -836,6 +867,11 @@ func (e *engine) readPage(ctx context.Context, req pluginsdk.ToolRequest) (*plug
 	if err != nil || !page.published() {
 		return nil, fmt.Errorf("page %s: %w", pageID, ErrNotFound)
 	}
+	if !e.config.IncludeLimited {
+		if limited, err := e.limits.page(ctx, siteID, page); err != nil || limited {
+			return nil, notFoundOr(err, "page "+pageID)
+		}
+	}
 	text := page.text()
 	return &pluginsdk.ToolResult{
 		Target: "page/" + siteID + "/" + pageID, TargetKind: kindPage,
@@ -898,7 +934,7 @@ func wireError(err error) error {
 		return err
 	}
 	switch {
-	case errors.Is(err, ErrStale), errors.Is(err, ErrNotReady), errors.Is(err, errConnectionNotExchanged):
+	case errors.Is(err, ErrStale), errors.Is(err, ErrNotReady), errors.Is(err, errConnectionNotExchanged), errors.Is(err, errBlind):
 		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, ErrOutOfScope):
 		return status.Error(codes.PermissionDenied, err.Error())
