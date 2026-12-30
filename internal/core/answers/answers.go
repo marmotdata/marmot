@@ -29,14 +29,14 @@ const (
 	Stops Question = "stops"
 	// What asks what a thing is and what it hangs together with.
 	What Question = "what"
-	// Changed asks where a thing is changed.
-	Changed Question = "changed"
+	// WhereChanged asks where a thing is changed, and not what changed lately.
+	WhereChanged Question = "where_changed"
 	// Waits asks what is installed after a thing.
 	Waits Question = "waits"
 )
 
 // Questions are all that can be asked.
-var Questions = []Question{Stops, What, Changed, Waits}
+var Questions = []Question{Stops, What, WhereChanged, Waits}
 
 // What an answer says, each a sentence for whoever shows it to word.
 const (
@@ -85,6 +85,8 @@ const (
 	NotLately = "not_read_lately"
 	// NotAcross says that something here is linked to a thing of another source, which an answer doesn't follow.
 	NotAcross = "other_sources"
+	// NotRecorded is something people ask of such a thing that its source doesn't tell Marmot, so that none found is not none.
+	NotRecorded = "not_recorded"
 )
 
 const (
@@ -145,8 +147,10 @@ type NotLooked struct {
 	At string `json:"at,omitempty"`
 	// Relation is the name of a relation that wasn't followed.
 	Relation string `json:"relation,omitempty"`
-	Source   string `json:"source,omitempty"`
-	Day      string `json:"day,omitempty"`
+	// What isn't recorded: watched_by, reached_at, called_by, used_by or deployed_to.
+	What   string `json:"what,omitempty"`
+	Source string `json:"source,omitempty"`
+	Day    string `json:"day,omitempty"`
 } // @name AnswerNotLooked
 
 // Next is a question that follows from an answer.
@@ -272,7 +276,8 @@ func (a *answering) answer(ctx context.Context, about string) error {
 		return &NotFound{Near: things(near)}
 	}
 	if ask {
-		more := len(found) >= maxNamesakes
+		more := len(found) > maxNamesakes
+		found = found[:min(len(found), maxNamesakes)]
 		a.Says = Sentence{Code: SaysWhich, Counts: map[string]Count{ListWhich: {N: len(found), More: more}}}
 		a.list(ListWhich, found, more)
 		a.gaps()
@@ -284,7 +289,7 @@ func (a *answering) answer(ctx context.Context, about string) error {
 		err = a.stops(ctx)
 	case What:
 		err = a.what(ctx)
-	case Changed:
+	case WhereChanged:
 		err = a.changed(ctx)
 	case Waits:
 		err = a.waits(ctx)
@@ -310,7 +315,11 @@ func (a *answering) answer(ctx context.Context, about string) error {
 }
 
 func (a *answering) stops(ctx context.Context) error {
-	s, err := a.spreadFrom(ctx, a.about)
+	around, err := a.holding(ctx, a.about)
+	if err != nil {
+		return err
+	}
+	s, err := a.spreadFrom(ctx, a.about, around)
 	if err != nil {
 		return err
 	}
@@ -318,6 +327,8 @@ func (a *answering) stops(ctx context.Context) error {
 	var stops, parts []node
 	for _, m := range s.reached {
 		switch {
+		case around[m.mrn]:
+			continue
 		case m.own:
 			parts = append(parts, m.node)
 		case m.told:
@@ -327,6 +338,9 @@ func (a *answering) stops(ctx context.Context) error {
 	}
 	partly := make([]Thing, 0, len(s.partly))
 	for _, p := range s.partly {
+		if around[p.mrn] {
+			continue
+		}
 		t := thing(p.node)
 		t.Lost, t.Of = p.lost, &p.total
 		partly = append(partly, t)
@@ -341,7 +355,13 @@ func (a *answering) stops(ctx context.Context) error {
 		a.Lists = append(a.Lists, List{Code: ListPartly, Total: Count{len(partly), more}, Things: partly[:min(len(partly), a.shown)]})
 	}
 	a.list(ListParts, parts, more)
-	first, then, stopped, err := a.waitsFor(ctx, a.about)
+	own := append(slices.Clone(a.about), parts...)
+	installed, cut, err := a.beside(ctx, own, fromSource, installs, origin)
+	if err != nil {
+		return err
+	}
+	a.list(ListInstalls, installed, cut)
+	first, then, stopped, err := a.waitsFor(ctx, own, fromSource)
 	if err != nil {
 		return err
 	}
@@ -351,6 +371,10 @@ func (a *answering) stops(ctx context.Context) error {
 }
 
 func (a *answering) what(ctx context.Context) error {
+	around, err := a.holding(ctx, a.about)
+	if err != nil {
+		return err
+	}
 	in := func(code string, whole bool, reads ...func() ([]node, bool, error)) error {
 		var found []node
 		var more bool
@@ -367,8 +391,14 @@ func (a *answering) what(ctx context.Context) error {
 				return err
 			}
 		}
+		if code == ListNeeds || code == ListNeededBy {
+			found = slices.DeleteFunc(found, func(n node) bool { return around[n.mrn] })
+		}
 		if more {
 			a.stopped = cmp.Or(a.stopped, stoppedThings)
+		}
+		if code != ListInstalls && code != ListInstalledBy {
+			a.used = append(a.used, found...)
 		}
 		a.Says.Counts[code] = Count{len(found), more}
 		a.list(code, found, more)
@@ -377,46 +407,52 @@ func (a *answering) what(ctx context.Context) error {
 	near := func(at []node, from side, want ...meaning) func() ([]node, bool, error) {
 		return func() ([]node, bool, error) { return a.beside(ctx, at, from, want...) }
 	}
-	// What a table's partitions are linked to, the table is
-	with := slices.Clone(a.about)
-	if slices.ContainsFunc(a.about, func(n node) bool { return n.partitioned }) {
-		parts, _, err := a.beside(ctx, a.about, fromSource, contains)
-		if err != nil {
-			return err
-		}
-		with = append(with, slices.DeleteFunc(parts, func(n node) bool { return !strings.EqualFold(n.kind, "Table") })...)
+	// What reads a table in a schema needs the schema
+	with, more, err := a.partsOf(ctx, a.about)
+	if err != nil {
+		return err
 	}
+	if more {
+		a.stopped = stoppedThings
+	}
+	a.used = slices.Clone(with)
 	a.Says.Code = SaysIs
 	return errors.Join(
 		in(ListIn, false, near(a.about, fromTarget, contains)),
 		in(ListParts, false, near(a.about, fromSource, contains)),
 		in(ListInstalledBy, false, near(a.about, fromTarget, installs)),
 		in(ListInstalls, false, near(a.about, fromSource, installs)),
-		in(ListNeeds, true, near(with, fromTarget, targetNeeds), near(with, fromSource, sourceNeeds, sourceNeedsAll)),
-		in(ListNeededBy, true, near(with, fromSource, targetNeeds), near(with, fromTarget, sourceNeeds, sourceNeedsAll)),
+		in(ListNeeds, true, near(with, fromTarget, targetNeeds, origin), near(with, fromSource, sourceNeeds, sourceNeedsAll)),
+		in(ListNeededBy, true, near(with, fromSource, targetNeeds, origin), near(with, fromTarget, sourceNeeds, sourceNeedsAll)),
 		a.lookedAt(ctx, with),
 	)
 }
 
-// lookedAt counts the agents that looked at a thing, for those who may see agents. Who queried it is not told.
+// lookedAt lists the agents that looked at a thing, for those who may see agents. Who queried it is not told.
 func (a *answering) lookedAt(ctx context.Context, at []node) error {
 	if !a.agents {
 		return nil
 	}
 	seen := map[string]bool{}
+	var agents []node
 	more := false
 	err := a.links(ctx, at, fromSource, []string{agentLookup}, false, func(l link) bool {
+		if seen[l.far.mrn] || !strings.EqualFold(l.far.kind, "Agent") {
+			return true
+		}
+		if more = len(agents) == a.limits.things; more {
+			return false
+		}
 		seen[l.far.mrn] = true
-		more = len(seen) > a.limits.things
-		return !more
+		agents = append(agents, l.far)
+		return true
 	})
 	if errors.Is(err, errLate) {
 		more, err = a.all, nil
 	}
-	if len(seen) > 0 {
-		total := Count{min(len(seen), a.limits.things), more}
-		a.Says.Counts[ListAgents] = total
-		a.Lists = append(a.Lists, List{Code: ListAgents, Total: total, Things: []Thing{}})
+	if len(agents) > 0 {
+		a.Says.Counts[ListAgents] = Count{len(agents), more}
+		a.list(ListAgents, agents, more)
 	}
 	return err
 }
@@ -459,6 +495,10 @@ func (a *answering) changed(ctx context.Context) error {
 		managers, origins = append(managers, by...), append(origins, from...)
 		at = slices.Concat(by, from)
 	}
+	// Nobody changes a thing in the repository its chart comes from
+	origins = slices.DeleteFunc(origins, func(n node) bool {
+		return !strings.EqualFold(n.kind, "Repository") && !strings.EqualFold(n.kind, "GitRepository")
+	})
 	writers, cut, err := a.beside(ctx, a.about, fromTarget, targetNeeds)
 	if err != nil {
 		return err
@@ -470,7 +510,7 @@ func (a *answering) changed(ctx context.Context) error {
 	if more || cut {
 		a.stopped = stoppedThings
 	}
-	a.used = append(append(a.used, managers...), origins...)
+	a.used = append(append(append(a.used, managers...), origins...), jobs...)
 
 	a.Says.Counts = map[string]Count{ListInstalledBy: {len(managers), more}, ListDefinedIn: {len(origins), more}, ListWrittenBy: {len(jobs), cut}}
 	switch {
@@ -551,15 +591,24 @@ func (a *answering) pipelines(ctx context.Context) error {
 }
 
 func (a *answering) waits(ctx context.Context) error {
-	first, then, stopped, err := a.waitsFor(ctx, a.about)
+	own, cut, err := a.partsOf(ctx, a.about)
 	if err != nil {
 		return err
 	}
-	a.stopped = stopped
-	before, cut, err := a.beside(ctx, a.about, fromTarget, waits)
+	first, then, stopped, err := a.waitsFor(ctx, own, fromSource)
 	if err != nil {
 		return err
 	}
+	before, further, stoppedBefore, err := a.waitsFor(ctx, own, fromTarget)
+	if err != nil {
+		return err
+	}
+	before = append(before, further...)
+	a.stopped = cmp.Or(stopped, stoppedBefore)
+	if cut {
+		a.stopped = cmp.Or(a.stopped, stoppedThings)
+	}
+	cut = stoppedBefore != ""
 	a.used = append(append(append(a.used, first...), then...), before...)
 	a.Says = Sentence{Code: SaysWaits, Counts: map[string]Count{ListWaitsFirst: {len(first), stopped != "" && len(then) == 0}, ListWaitsThen: {len(then), stopped != ""}, ListWaitsFor: {len(before), cut}}}
 	if len(first) == 0 && stopped == "" {
@@ -589,6 +638,17 @@ func (a *answering) gaps() {
 		a.NotLooked = append(a.NotLooked, NotLooked{Code: NotAllSeen})
 	} else if a.stopped != "" {
 		a.NotLooked = append(a.NotLooked, NotLooked{Code: NotFurther, At: a.stopped})
+	}
+	if a.Question == Stops || a.Question == What {
+		told := map[string]bool{}
+		for _, n := range a.about {
+			for _, what := range Unrecorded(n.providers, n.kind) {
+				if !told[what] {
+					told[what] = true
+					a.NotLooked = append(a.NotLooked, NotLooked{Code: NotRecorded, What: what})
+				}
+			}
+		}
 	}
 }
 

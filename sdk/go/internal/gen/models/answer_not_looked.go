@@ -28,6 +28,9 @@ type AnswerNotLooked struct {
 
 	// source
 	Source string `json:"source,omitempty"`
+
+	// What isn't recorded: watched_by, reached_at, called_by, used_by or deployed_to.
+	What string `json:"what,omitempty"`
 }
 
 // Validate validates this answer not looked

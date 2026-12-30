@@ -37,7 +37,8 @@ class TestAnswerNotLooked(unittest.TestCase):
                 code = '',
                 day = '',
                 relation = '',
-                source = ''
+                source = '',
+                what = ''
             )
         else:
             return AnswerNotLooked(

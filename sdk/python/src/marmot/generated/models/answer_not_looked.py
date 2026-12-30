@@ -35,7 +35,11 @@ class AnswerNotLooked(BaseModel):
         default=None, description="Relation is the name of a relation that wasn't followed."
     )
     source: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["at", "code", "day", "relation", "source"]
+    what: StrictStr | None = Field(
+        default=None,
+        description="What isn't recorded: watched_by, reached_at, called_by, used_by or deployed_to.",
+    )
+    __properties: ClassVar[list[str]] = ["at", "code", "day", "relation", "source", "what"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -91,5 +95,6 @@ class AnswerNotLooked(BaseModel):
                 "day": obj.get("day"),
                 "relation": obj.get("relation"),
                 "source": obj.get("source"),
+                "what": obj.get("what"),
             }
         )

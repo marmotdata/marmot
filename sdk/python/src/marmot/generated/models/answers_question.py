@@ -27,7 +27,7 @@ class AnswersQuestion(str, Enum):
     """
     Stops = "stops"
     What = "what"
-    Changed = "changed"
+    WhereChanged = "where_changed"
     Waits = "waits"
 
     @classmethod

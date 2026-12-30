@@ -81,7 +81,8 @@ class TestAnswer(unittest.TestCase):
                         code = '',
                         day = '',
                         relation = '',
-                        source = '', )
+                        source = '',
+                        what = '', )
                     ],
                 question = 'stops',
                 says = marmot.generated.models.answer_sentence.AnswerSentence(

@@ -48,11 +48,11 @@ type reader struct {
 	by map[string]time.Time
 }
 
-// open is the SQL for what may be told of at all, by the alias of the asset: no fact that nobody has confirmed, and no asset that stands for an agent to those who may not see agents. It is a part of every read, so that a limit counts only what is told.
+// open is the SQL for what may be told of at all, by the alias of the asset: no fact that nobody has confirmed, and no asset that stands for an agent to those who may not see agents, which its task may not name yet. It is a part of every read, so that a limit counts only what is told.
 func (r *reader) open(alias string) string {
 	sql := fmt.Sprintf(`NOT (%[1]s.is_stub AND EXISTS (SELECT 1 FROM knowledge_entries unconfirmed WHERE unconfirmed.asset_id = %[1]s.id AND unconfirmed.confirm_by IS NOT NULL))`, alias)
 	if !r.agents {
-		sql += fmt.Sprintf(` AND NOT EXISTS (SELECT 1 FROM tasks standing WHERE standing.asset_id = %s.id)`, alias)
+		sql += fmt.Sprintf(` AND NOT (%[1]s.type = 'Agent' AND 'Marmot' = ANY(COALESCE(%[1]s.providers, '{}'))) AND NOT EXISTS (SELECT 1 FROM tasks standing WHERE standing.asset_id = %[1]s.id)`, alias)
 	}
 	return sql
 }
@@ -212,15 +212,59 @@ func (r *reader) totals(ctx context.Context, of []node, relation string) (map[st
 		})
 		return out, err
 	}
-	for _, c := range of {
-		parts := map[string]bool{}
-		if err := r.links(ctx, []node{c}, fromSource, []string{relation}, false, func(l link) bool {
-			parts[l.far.mrn] = true
-			return len(parts) <= r.limits.things
-		}); err != nil {
-			return out, err
-		}
-		out[c.mrn] = Count{N: min(len(parts), r.limits.things), More: len(parts) > r.limits.things}
+	return out, r.totalsSeen(ctx, of, relation, out)
+}
+
+// partsAtOnce is how many times a page of links is read of parts that are only counted, of which nothing but the id is needed.
+const partsAtOnce = 5
+
+// totalsSeen counts the parts that somebody sees who may not see everything. Many containers share a page, since asking for each by itself what they may see would take most of the time an answer has.
+func (r *reader) totalsSeen(ctx context.Context, of []node, relation string, out map[string]Count) error {
+	sql := fmt.Sprintf(`
+		SELECT s.n, e.id, e.target_mrn FROM unnest($1::text[]) WITH ORDINALITY AS s(mrn, n) CROSS JOIN LATERAL (
+			SELECT DISTINCT a.id, e.target_mrn FROM lineage_edges e JOIN assets a ON a.mrn = e.target_mrn
+			WHERE e.source_mrn = s.mrn AND e.target_mrn <> s.mrn AND COALESCE(%s = $2, false) AND e.target_mrn > CASE s.n WHEN 1 THEN $3 ELSE '' END AND %s
+			ORDER BY e.target_mrn, a.id LIMIT $4
+		) e ORDER BY s.n, e.target_mrn LIMIT $4`, relationOf, r.open("a"))
+	mrns := make([]string, len(of))
+	for i, n := range of {
+		mrns[i] = n.mrn
 	}
-	return out, nil
+	page, most := r.limits.page*partsAtOnce, r.limits.things+1
+	after, seen := "", make([]int, len(of))
+	for first := 0; first < len(of); {
+		var (
+			n    int
+			id   string
+			ids  []string
+			held []int
+		)
+		if err := r.query(ctx, sql, []any{mrns[first:], relation, after, page}, []any{&n, &id, &after}, func() {
+			ids, held = append(ids, id), append(held, first+n-1)
+		}); err != nil {
+			return fmt.Errorf("counting parts: %w", err)
+		}
+		sees, err := r.sees(ctx, ids)
+		if err != nil {
+			return err
+		}
+		for i, id := range ids {
+			if sees[id] {
+				seen[held[i]]++
+			}
+		}
+		upTo := len(of)
+		if len(ids) == page {
+			upTo = held[page-1]
+		}
+		if upTo < len(of) && seen[upTo] >= most {
+			// Enough of this one, however many more it has
+			upTo, after = upTo+1, ""
+		}
+		for i := first; i < upTo; i++ {
+			out[of[i].mrn] = Count{N: min(seen[i], r.limits.things), More: seen[i] >= most}
+		}
+		first = upTo
+	}
+	return nil
 }

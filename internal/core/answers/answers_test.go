@@ -151,15 +151,15 @@ func TestOneRelationMeansTwoThings(t *testing.T) {
 
 	a := w.ask(Stops, "certs")
 	assert.Equal(t, SaysStopsNothing, a.Says.Code)
-	assert.Equal(t, []string{"deployment-issuer"}, ids(a, ListParts), "what it puts there is a part of it")
+	assert.Equal(t, []string{"deployment-issuer"}, ids(a, ListInstalls), "what it put there runs on")
 	assert.Equal(t, []string{"kustomization-ingress"}, ids(a, ListWaitsFirst), "kept apart from what stops")
 	assert.Equal(t, []string{"view-orders_daily"}, ids(w.ask(Stops, "orders"), ListStops))
 
 	a = w.ask(Waits, "certs")
-	assert.Equal(t, Sentence{SaysWaits, map[string]Count{ListWaitsFirst: {N: 1}, ListWaitsThen: {N: 2}, ListWaitsFor: {N: 1}}}, a.Says)
+	assert.Equal(t, Sentence{SaysWaits, map[string]Count{ListWaitsFirst: {N: 1}, ListWaitsThen: {N: 2}, ListWaitsFor: {N: 2}}}, a.Says)
 	assert.Equal(t, []string{"kustomization-ingress"}, ids(a, ListWaitsFirst))
 	assert.Equal(t, []string{"kustomization-apps", "kustomization-last"}, ids(a, ListWaitsThen), "a loop of waits ends")
-	assert.Equal(t, []string{"kustomization-apps"}, ids(a, ListWaitsFor))
+	assert.Equal(t, []string{"kustomization-apps", "kustomization-ingress"}, ids(a, ListWaitsFor), "at any distance")
 
 	a = w.ask(Waits, "issuer")
 	assert.Equal(t, SaysWaitsNothing, a.Says.Code)
@@ -188,6 +188,50 @@ func TestAContainerIsLostWithTheLastOfItsParts(t *testing.T) {
 	a = w.ask(Stops, "sales")
 	assert.Len(t, ids(a, ListParts), 7)
 	assert.Empty(t, ids(a, ListStops), "its own parts are not what stops with it")
+}
+
+// Many containers are counted together for somebody who may not see everything, whatever share of their parts is closed and wherever a page ends.
+func TestPartsOfManyContainersAreCounted(t *testing.T) {
+	const containers, most = 30, 20
+	w := newWorld(t, nil)
+	w.exec(`INSERT INTO assets (id, name, mrn, type, providers, metadata, created_by) SELECT k || i, k || i, 'mrn://asset/test/test/' || k || i, 'Table', '{Test}', '{}', 't' FROM unnest(ARRAY['c', 'p']) k, generate_series(1, 30) i`)
+	// Container i has parts 1 to i, each linked twice
+	w.exec(`WITH e AS (INSERT INTO lineage_events (event_id, event_time, event_type, event_data) SELECT gen_random_uuid(), now(), 'DIRECT', '{}' FROM generate_series(1, 2) RETURNING event_id)
+		INSERT INTO lineage_edges (id, source_mrn, target_mrn, event_id, type, origin) SELECT gen_random_uuid(), 'mrn://asset/test/test/c' || c, 'mrn://asset/test/test/p' || p, e.event_id, 'CONTAINS', 'declared' FROM e, generate_series(1, 30) c, generate_series(1, c) p`)
+	var of []node
+	for i := range containers {
+		of = append(of, node{mrn: fmt.Sprintf("mrn://asset/test/test/c%d", i+1)})
+	}
+	for _, page := range []int{1, 2, 3, 200} {
+		for _, every := range []int{1, 3, containers + 1} {
+			calls := 0
+			r := &reader{agents: true, limits: limits{things: most, page: page}, until: time.Now().Add(time.Minute), sees: func(_ context.Context, ids []string) (map[string]bool, error) {
+				calls++
+				seen := map[string]bool{}
+				for _, id := range ids {
+					var n int
+					_, err := fmt.Sscanf(id, "p%d", &n)
+					seen[id] = err == nil && n%every != 0
+				}
+				return seen, nil
+			}}
+			tx, err := w.db.Begin(t.Context())
+			require.NoError(t, err)
+			r.tx = tx
+			got, err := r.totals(t.Context(), of, "CONTAINS")
+			require.NoError(t, err)
+			require.NoError(t, tx.Rollback(t.Context()))
+			want := map[string]Count{}
+			for i, c := range of {
+				seen := i + 1 - (i+1)/every
+				want[c.mrn] = Count{N: min(seen, most), More: seen > most}
+			}
+			assert.Equal(t, want, got, "%d a page, every %d closed", page, every)
+			if page == 200 {
+				assert.Equal(t, 1, calls)
+			}
+		}
+	}
 }
 
 // A table's partitions are the table: they are walked through and never named beside it.
@@ -288,6 +332,10 @@ func TestVeryManyOfOneName(t *testing.T) {
 	w.exec(`INSERT INTO assets (id, name, mrn, type, providers, metadata, created_by) SELECT 'x' || i, 's' || i || '.orders', 'mrn://asset/test/test/x' || i, 'Table', '{Test}', '{}', 't' FROM generate_series(1, 120) i`)
 	a := w.ask(Stops, "orders")
 	assert.Equal(t, Count{N: maxNamesakes, More: true}, a.Says.Counts[ListWhich])
+	assert.Len(t, ids(a, ListWhich), maxNamesakes)
+	w.exec(`DELETE FROM assets WHERE id > 'x' AND substr(id, 2)::int > $1`, maxNamesakes)
+	a = w.ask(Stops, "orders")
+	assert.Equal(t, Count{N: maxNamesakes}, a.Says.Counts[ListWhich], "exactly so many are not more")
 }
 
 func TestARelationNobodyKnowsIsNamedAndNotFollowed(t *testing.T) {
@@ -324,6 +372,39 @@ func TestLimits(t *testing.T) {
 	assert.NotContains(t, gapsOf(a), "stopped steps")
 }
 
+// What a cluster installed runs on when the release or the repository it came from stops, and is told of apart.
+func TestWhatIsInstalledRunsOn(t *testing.T) {
+	w := newWorld(t, nil)
+	w.thing("GitRepository", "fleet", "Kubernetes")
+	w.thing("HelmRepository", "charts", "Kubernetes")
+	w.thing("Kustomization", "apps", "Kubernetes")
+	w.thing("HelmRelease", "web", "Kubernetes")
+	w.thing("Deployment", "server", "Kubernetes")
+	w.link("gitrepository-fleet", "FEEDS", "kustomization-apps")
+	w.link("helmrepository-charts", "FEEDS", "helmrelease-web")
+	w.link("kustomization-apps", "DEPLOYS", "helmrelease-web")
+	w.link("helmrelease-web", "DEPLOYS", "deployment-server")
+	for about, installed := range map[string]string{"fleet": "kustomization-apps", "charts": "helmrelease-web", "apps": "helmrelease-web", "web": "deployment-server"} {
+		a := w.ask(Stops, about)
+		assert.Equal(t, SaysStopsNothing, a.Says.Code, about)
+		assert.Equal(t, []string{installed}, ids(a, ListInstalls), about)
+	}
+	assert.Equal(t, []string{"helmrepository-charts"}, ids(w.ask(What, "web"), ListNeeds), "a release needs its charts to be installed anew")
+	assert.Equal(t, []string{"gitrepository-fleet"}, ids(w.ask(WhereChanged, "server"), ListDefinedIn), "nobody changes it in the charts' repository")
+}
+
+// A pod's deployment starts another, and a table that is lost doesn't take what else needs its schema along.
+func TestWhatAThingIsInDoesNotStopWithIt(t *testing.T) {
+	w := newWorld(t, nil)
+	w.things("Service", "front")
+	w.things("Deployment", "server")
+	w.things("Pod", "server-1")
+	w.link("service-front", "EXPOSES", "deployment-server")
+	w.link("deployment-server", "CONTAINS", "pod-server-1")
+	assert.Equal(t, SaysStopsNothing, w.ask(Stops, "server-1").Says.Code)
+	assert.Equal(t, []string{"service-front"}, ids(w.ask(Stops, "server"), ListStops))
+}
+
 func TestWhereAThingIsChanged(t *testing.T) {
 	w := newWorld(t, nil)
 	w.thing("GitRepository", "fleet", "Kubernetes")
@@ -344,7 +425,7 @@ func TestWhereAThingIsChanged(t *testing.T) {
 	w.exec(`INSERT INTO asset_schedules (asset_id, schedule_id, updated_at) VALUES ('table-orders', '11111111-1111-1111-1111-111111111111', now() - interval '3 days')`)
 	w.exec(`UPDATE lineage_edges SET declared_by = 'warehouse' WHERE target_mrn = 'mrn://asset/test/test/table-orders'`)
 
-	a := w.ask(Changed, "web-server-x")
+	a := w.ask(WhereChanged, "web-server-x")
 	assert.Equal(t, SaysChangedAt, a.Says.Code)
 	assert.Equal(t, []string{"helmrelease-web", "kustomization-apps"}, ids(a, ListInstalledBy))
 	require.Equal(t, []string{"gitrepository-fleet"}, ids(a, ListDefinedIn))
@@ -356,11 +437,11 @@ func TestWhereAThingIsChanged(t *testing.T) {
 	assert.Equal(t, SaysStopsNothing, w.ask(Stops, "fleet").Says.Code, "what runs goes on without what it is installed from")
 
 	visitor := auth.NewUserPrincipal(&user.User{ID: "anonymous", Username: "anonymous", Roles: []user.Role{{Name: "user"}}})
-	a = w.askAs(visitor, Changed, "web-server-x")
+	a = w.askAs(visitor, WhereChanged, "web-server-x")
 	require.Equal(t, []string{"gitrepository-fleet"}, ids(a, ListDefinedIn))
 	assert.Empty(t, a.Lists[1].Things[0].Address)
 
-	a = w.ask(Changed, "orders")
+	a = w.ask(WhereChanged, "orders")
 	assert.Equal(t, SaysWrittenBy, a.Says.Code)
 	assert.Equal(t, []string{"model-orders_model"}, ids(a, ListWrittenBy), "what it reads is not what writes it")
 	assert.Empty(t, ids(a, ListPipelines))
@@ -369,9 +450,9 @@ func TestWhereAThingIsChanged(t *testing.T) {
 	assert.Equal(t, "postgresql", a.Known[0].Source)
 	assert.Contains(t, gapsOf(a), NotLately)
 	pipelines := auth.NewServiceAccountPrincipal("p", "p", nil, []string{"assets:view", "ingestion:view"})
-	a = w.askAs(pipelines, Changed, "orders")
+	a = w.askAs(pipelines, WhereChanged, "orders")
 	assert.Equal(t, []string{"11111111-1111-1111-1111-111111111111"}, ids(a, ListPipelines))
-	assert.Equal(t, SaysNotKnown, w.ask(Changed, "raw").Says.Code)
+	assert.Equal(t, SaysNotKnown, w.ask(WhereChanged, "raw").Says.Code)
 }
 
 func TestWhoLookedIsCountedOnlyForThoseWhoSeeAgents(t *testing.T) {
@@ -390,7 +471,7 @@ func TestWhoLookedIsCountedOnlyForThoseWhoSeeAgents(t *testing.T) {
 	seesAgents := auth.NewServiceAccountPrincipal("p", "p", nil, []string{"assets:view", "tasks:view"})
 	a = w.askAs(seesAgents, What, "salaries")
 	assert.Equal(t, Count{N: 2}, a.Says.Counts[ListAgents])
-	assert.Empty(t, ids(a, ListAgents))
+	assert.Equal(t, []string{"agent-helper", "agent-payroll-bot"}, ids(a, ListAgents))
 	assert.Equal(t, "agent-helper", w.askAs(seesAgents, What, "helper").About[0].ID)
 }
 
@@ -448,22 +529,10 @@ func twin(t *testing.T, hide bool) world {
 // To somebody some things are closed to, the catalog is one in which they never were: every answer is the same, byte for byte.
 func TestWhatIsHiddenLeavesNoTrace(t *testing.T) {
 	with, without := twin(t, true), twin(t, false)
-	told := func(w world, q Question, about string) string {
-		a, err := w.Ask(t.Context(), everybody, q, about, 20)
-		var missing *NotFound
-		if errors.As(err, &missing) {
-			out, _ := json.Marshal(missing)
-			return "not found " + string(out)
-		}
-		require.NoError(t, err)
-		out, err := json.Marshal(a)
-		require.NoError(t, err)
-		return string(out)
-	}
 	for _, name := range []string{"a", "b", "c", "s", "p1", "p6", "p7", "vault", "k", "waiter", "secret-repo", "many", "twice", "nothing", "hidden", "x1-hidden.many",
 		"mrn://asset/test/test/table-b", "mrn://asset/test/test/table-a", "mrn://asset/test/test/none"} {
 		for _, q := range Questions {
-			assert.Equal(t, told(without, q, name), told(with, q, name), "%s %s", q, name)
+			assert.Equal(t, tell(t, without, q, name), tell(t, with, q, name), "%s %s", q, name)
 		}
 	}
 	a := with.ask(Stops, "a")
@@ -473,6 +542,67 @@ func TestWhatIsHiddenLeavesNoTrace(t *testing.T) {
 	assert.Contains(t, gapsOf(with.ask(What, "p5")), NotAllSeen, "said of a thing with nothing hidden around it too")
 	assert.Equal(t, "table-x9-many", with.ask(What, "many").About[0].ID, "ten hidden ones of its name don't hide it")
 	assert.Equal(t, "table-one-twice", with.ask(What, "twice").About[0].ID)
+}
+
+// slowly is a sight that takes its time over every page.
+type slowly struct {
+	closed
+	each time.Duration
+}
+
+func (s slowly) Sees(ctx context.Context, p auth.Principal, ids []string) (map[string]bool, error) {
+	time.Sleep(s.each)
+	return s.closed.Sees(ctx, p, ids)
+}
+
+// Reading past what is hidden takes time, and neither that nor its running out shows.
+func TestTimeSpentOnHiddenThingsIsNotToldOf(t *testing.T) {
+	crowd := func(n int) world {
+		hidden := closed{}
+		w := newWorld(t, slowly{hidden, 10 * time.Millisecond})
+		w.things("Table", "hub", "x.same", "y.same")
+		w.things("View", "aa")
+		w.link("table-hub", "FEEDS", "view-aa")
+		w.link("table-hub", "RIDDLE", "view-aa")
+		for i := range n {
+			view, schema := w.thing("View", fmt.Sprintf("h%03d.layoffs", i)), w.thing("Schema", fmt.Sprintf("h%03d.vault", i))
+			hidden[view], hidden[schema] = true, true
+			w.link("table-hub", "FEEDS", view)
+			w.link(schema, "CONTAINS", "table-x-same")
+		}
+		w.limits.page, w.limits.time = 2, 400*time.Millisecond
+		return w
+	}
+	with, without := crowd(120), crowd(0)
+	for _, q := range Questions {
+		for _, about := range []string{"hub", "layoffs", "aa", "same", "x.same"} {
+			assert.Equal(t, tell(t, without, q, about), tell(t, with, q, about), "%s %s", q, about)
+		}
+	}
+}
+
+func TestOddWordsAreAnswered(t *testing.T) {
+	w := newWorld(t, nil)
+	w.things("Table", "a", "s3://bucket/key", "0123456789abcdef0123456789abcdef", "100%_x")
+	for _, about := range []string{"\xff\xfe", "a\xc3", "%", "_", "'", "\\", "(((((", "mrn://", "mrn://asset/\xff", "://", "mrn://asset/a/b@host=x:y/z", "s3://bucket/key", "0123456789abcdef0123456789abcdef", "{", "\u202ea", "a ", "A", strings.Repeat("a", maxName), strings.Repeat("a", 2*maxName)} {
+		tell(t, w, What, about)
+	}
+	assert.Equal(t, "table-a", w.ask(What, "A").About[0].ID)
+}
+
+// tell is all that somebody is told, an answer or why there is none.
+func tell(t *testing.T, w world, q Question, about string) string {
+	t.Helper()
+	a, err := w.Ask(t.Context(), everybody, q, about, 20)
+	var missing *NotFound
+	if errors.As(err, &missing) {
+		out, _ := json.Marshal(missing)
+		return "not found " + string(out)
+	}
+	require.NoError(t, err)
+	out, err := json.Marshal(a)
+	require.NoError(t, err)
+	return string(out)
 }
 
 func TestSuggestedFactsAreNeverToldOf(t *testing.T) {
@@ -622,11 +752,11 @@ func TestTimeRunsOut(t *testing.T) {
 	err = r.query(t.Context(), `SELECT pg_sleep(5)::text`, nil, []any{new(string)}, func() {})
 	require.ErrorIs(t, err, errLate)
 	r.until = time.Now().Add(-time.Second)
-	s, err := r.spreadFrom(t.Context(), []node{{id: "table-a", mrn: "mrn://asset/test/test/table-a", kind: "Table"}})
+	s, err := r.spreadFrom(t.Context(), []node{{id: "table-a", mrn: "mrn://asset/test/test/table-a", kind: "Table"}}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, stoppedTime, s.stopped)
 	r.until = time.Now().Add(time.Minute)
-	s, err = r.spreadFrom(t.Context(), []node{{id: "table-a", mrn: "mrn://asset/test/test/table-a", kind: "Table"}})
+	s, err = r.spreadFrom(t.Context(), []node{{id: "table-a", mrn: "mrn://asset/test/test/table-a", kind: "Table"}}, nil)
 	require.NoError(t, err)
 	assert.Len(t, s.reached, 1, "the transaction goes on")
 }
@@ -649,7 +779,7 @@ func TestAJobAndAWorkloadRunDifferentThings(t *testing.T) {
 	for _, name := range []string{"api", "nightly"} {
 		a := w.ask(Stops, name)
 		assert.Equal(t, SaysStopsNothing, a.Says.Code, name)
-		assert.Equal(t, []string{NotOnlyRead}, gapsOf(a), name)
+		assert.Equal(t, []string{NotOnlyRead, NotRecorded}, slices.Compact(gapsOf(a)), name)
 	}
 }
 

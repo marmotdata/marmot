@@ -640,7 +640,7 @@ const downstream = await client.lineage.downstream(assetId, { depth: 2 });
 |---|---|
 | `stops` | What stops working when the asset does |
 | `what` | What the asset is part of, needs and is needed by |
-| `changed` | Where the asset is changed, such as the release that installs it |
+| `where_changed` | Where the asset is changed, such as the release that installs it |
 | `waits` | What is installed after it |
 
 ```bash
@@ -649,7 +649,7 @@ curl -G https://marmot.example.com/api/v1/answers \
   -d question=stops -d about=analytics.public.orders
 ```
 
-Each list has a `total` of everything found and names the first 20 assets, or up to 500 with `shown`. `not_looked_at` says what the answer leaves out, such as a relation Marmot doesn't know or a source it hasn't read lately. When several unrelated assets have the name, `about` is empty and the answer lists them so you can ask again with an ID.
+Each list has a `total` of everything found and names the first 20 assets, or up to 500 with `shown`. `not_looked_at` says what the answer leaves out, such as a relation Marmot doesn't know, a source it hasn't read lately or what the source doesn't tell it, like which dashboards watch a service. When several unrelated assets have the name, `about` is empty and the answer lists them so you can ask again with an ID.
 
 ### Write edges
 

@@ -1683,7 +1683,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Ask what stops working when an asset stops (stops), what it is and hangs together with (what), where it is changed (changed) or what is installed after it (waits). The answer is data: codes, counts and lists of assets, with where it comes from and what wasn't looked at. A name matches as a whole or by its last part, whatever its case. When unrelated assets have the same name the answer has no about and lists them, so that you can ask again with the id of one. Every answer counts only what you may view.",
+                "description": "Ask what stops working when an asset stops (stops), what it is and hangs together with (what), where it is changed, such as the release or repository it is installed from, and not what changed lately (where_changed) or what is installed after it (waits). The answer is data: codes, counts and lists of assets, with where it comes from and what wasn't looked at. A name matches as a whole or by its last part, whatever its case. When unrelated assets have the same name the answer has no about and lists them, so that you can ask again with the id of one. Every answer counts only what you may view.",
                 "produces": [
                     "application/json"
                 ],
@@ -1697,7 +1697,7 @@ const docTemplate = `{
                         "enum": [
                             "stops",
                             "what",
-                            "changed",
+                            "where_changed",
                             "waits"
                         ],
                         "type": "string",
@@ -27053,6 +27053,10 @@ const docTemplate = `{
                 },
                 "source": {
                     "type": "string"
+                },
+                "what": {
+                    "description": "What isn't recorded: watched_by, reached_at, called_by, used_by or deployed_to.",
+                    "type": "string"
                 }
             }
         },
@@ -43776,13 +43780,13 @@ const docTemplate = `{
             "enum": [
                 "stops",
                 "what",
-                "changed",
+                "where_changed",
                 "waits"
             ],
             "x-enum-varnames": [
                 "Stops",
                 "What",
-                "Changed",
+                "WhereChanged",
                 "Waits"
             ]
         },

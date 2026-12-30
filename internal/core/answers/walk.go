@@ -50,8 +50,8 @@ type container struct {
 	counted bool
 }
 
-// spreadFrom follows a stop from some things to all that stop with them. It goes on past a container only once all that is in it is lost, and doesn't take a board's other charts along when the board loses one thing it reads.
-func (r *reader) spreadFrom(ctx context.Context, about []node) (*spread, error) {
+// spreadFrom follows a stop from some things to all that stop with them. It goes on past a container only once all that is in it is lost, and doesn't take a board's other charts along when the board loses one thing it reads. What the things themselves are in, around them, is left out: the deployment of a pod starts another.
+func (r *reader) spreadFrom(ctx context.Context, about []node, around map[string]bool) (*spread, error) {
 	s := &spread{at: map[string]*met{}}
 	for _, n := range about {
 		s.at[n.mrn] = &met{node: n, own: true}
@@ -80,7 +80,7 @@ func (r *reader) spreadFrom(ctx context.Context, about []node) (*spread, error) 
 	step := 0
 	for ; len(at) > 0 && s.stopped == ""; step++ {
 		var next []node
-		err := r.links(ctx, at, fromSource, relationsFor(targetNeeds, contains, installs), false, func(l link) bool {
+		err := r.links(ctx, at, fromSource, relationsFor(targetNeeds, contains), false, func(l link) bool {
 			from := s.at[l.near.mrn]
 			switch meaningOf(l.relation, l.near, l.far) {
 			case targetNeeds:
@@ -103,12 +103,6 @@ func (r *reader) spreadFrom(ctx context.Context, about []node) (*spread, error) 
 				if l.near.partitioned && strings.EqualFold(l.far.kind, "Table") {
 					s.at[l.far.mrn].told = false
 				}
-			case installs:
-				if passesBy(l.relation, l.far) {
-					return true
-				}
-				r.rest(l)
-				return add(&next, l.far, from.own)
 			}
 			return true
 		})
@@ -122,7 +116,7 @@ func (r *reader) spreadFrom(ctx context.Context, about []node) (*spread, error) 
 					if l.far.partitioned && strings.EqualFold(l.near.kind, "Table") {
 						s.at[l.near.mrn].told = false
 					}
-					if s.at[l.far.mrn] != nil {
+					if s.at[l.far.mrn] != nil || around[l.far.mrn] && l.relation != "EXPOSES" {
 						return true
 					}
 					c := holding[l.relation+l.far.mrn]
@@ -218,8 +212,63 @@ func isBoard(n node) bool {
 	return slices.ContainsFunc(boards, func(b string) bool { return strings.EqualFold(b, n.kind) })
 }
 
-// waitsFor follows the order of an install from some things to all that come after them.
-func (r *reader) waitsFor(ctx context.Context, about []node) (first, then []node, stopped string, err error) {
+// partsOf returns some things and all that is in them, at any depth.
+func (r *reader) partsOf(ctx context.Context, about []node) (all []node, more bool, err error) {
+	all, at := slices.Clone(about), about
+	seen := map[string]bool{}
+	for _, n := range about {
+		seen[n.mrn] = true
+	}
+	for len(at) > 0 && !more {
+		var next []node
+		err := r.links(ctx, at, fromSource, relationsFor(contains), false, func(l link) bool {
+			if seen[l.far.mrn] || meaningOf(l.relation, l.near, l.far) != contains {
+				return true
+			}
+			if more = len(all) == r.limits.things; more {
+				return false
+			}
+			r.rest(l)
+			seen[l.far.mrn] = true
+			all, next = append(all, l.far), append(next, l.far)
+			return true
+		})
+		if errors.Is(err, errLate) {
+			return all, r.all, nil
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		at = next
+	}
+	return all, more, nil
+}
+
+// holding returns all that some things are in, at any depth, by MRN. An answer about a part doesn't name them: that its schema has lost a table is what the question said.
+func (r *reader) holding(ctx context.Context, about []node) (map[string]bool, error) {
+	met := map[string]bool{}
+	for at := about; len(at) > 0 && len(met) < r.limits.things; {
+		var next []node
+		err := r.links(ctx, at, fromTarget, relationsFor(contains), false, func(l link) bool {
+			if !met[l.far.mrn] && meaningOf(l.relation, l.far, l.near) == contains {
+				met[l.far.mrn] = true
+				next = append(next, l.far)
+			}
+			return len(met) < r.limits.things
+		})
+		if errors.Is(err, errLate) {
+			return met, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		at = next
+	}
+	return met, nil
+}
+
+// waitsFor follows the order of an install from some things to all that come after them, or from the other side to all that come before.
+func (r *reader) waitsFor(ctx context.Context, about []node, from side) (first, then []node, stopped string, err error) {
 	seen := map[string]bool{}
 	for _, n := range about {
 		seen[n.mrn] = true
@@ -227,8 +276,12 @@ func (r *reader) waitsFor(ctx context.Context, about []node) (first, then []node
 	at := about
 	for step := 0; len(at) > 0; step++ {
 		var next []node
-		err := r.links(ctx, at, fromSource, relationsFor(waits), false, func(l link) bool {
-			if seen[l.far.mrn] || meaningOf(l.relation, l.near, l.far) != waits {
+		err := r.links(ctx, at, from, relationsFor(waits), false, func(l link) bool {
+			source, target := l.near, l.far
+			if from == fromTarget {
+				source, target = target, source
+			}
+			if seen[l.far.mrn] || meaningOf(l.relation, source, target) != waits {
 				return true
 			}
 			if len(first)+len(then)+len(next) == r.limits.things {

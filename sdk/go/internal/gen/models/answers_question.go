@@ -33,8 +33,8 @@ const (
 	// AnswersQuestionWhat captures enum value "what"
 	AnswersQuestionWhat AnswersQuestion = "what"
 
-	// AnswersQuestionChanged captures enum value "changed"
-	AnswersQuestionChanged AnswersQuestion = "changed"
+	// AnswersQuestionWhereChanged captures enum value "where_changed"
+	AnswersQuestionWhereChanged AnswersQuestion = "where_changed"
 
 	// AnswersQuestionWaits captures enum value "waits"
 	AnswersQuestionWaits AnswersQuestion = "waits"
@@ -45,7 +45,7 @@ var answersQuestionEnum []any
 
 func init() {
 	var res []AnswersQuestion
-	if err := json.Unmarshal([]byte(`["stops","what","changed","waits"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["stops","what","where_changed","waits"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {

@@ -24,7 +24,7 @@ const (
 	sourceNeedsAll
 	// contains is a target that is a part of its source: it stops with it, and the source once all its parts have.
 	contains
-	// installs is a target that its source puts there and takes away. The source goes on without it.
+	// installs is a target that its source puts there and takes away. Each goes on when the other only stops.
 	installs
 	// waits is a target that is installed after its source and runs on without it.
 	waits

@@ -17,7 +17,9 @@ const (
 	maxNear      = 5
 	// maxClimb is how many levels of containers two things of one name may be apart and still be one inside the other.
 	maxClimb = 10
-	maxName  = 500
+	// maxName is how long a name to look for may be, and maxNearName one for which names like it are looked for, which takes a comparison with each
+	maxName     = 10000
+	maxNearName = 500
 )
 
 // find returns the things a question is about. A name that is no thing's own returns none, with the names near it; one that several unrelated things have returns them all and says so.
@@ -43,6 +45,8 @@ func (r *reader) find(ctx context.Context, about string) (found []node, ask bool
 		return nil, false, nil, err
 	}
 	switch {
+	case len(named) == 0 && len(about) > maxNearName:
+		return nil, false, nil, nil
 	case len(named) == 0:
 		near, err = r.nodes(ctx, `
 			SELECT `+nodeColumns+` FROM search_index i JOIN assets a ON a.id = i.entity_id
@@ -56,10 +60,11 @@ func (r *reader) find(ctx context.Context, about string) (found []node, ask bool
 	case len(named) == 1:
 		return named, false, nil, nil
 	case len(named) > maxNamesakes:
-		return named[:maxNamesakes], true, nil, nil
+		return named, true, nil, nil
 	}
 	family, err := r.family(ctx, named)
-	if err != nil {
+	// What took long may be hidden, so one who asks is shown the names and never told of the time
+	if err != nil && !errors.Is(err, errLate) {
 		return nil, false, nil, err
 	}
 	if family == nil {
