@@ -236,6 +236,9 @@ func (s *PostgresStore) RecordMetrics(ctx context.Context, metrics []Metric) err
 // READ METHODS (From pre-computed aggregates)
 // =============================================================================
 
+// viewsInCatalog leaves out, in SQL, the views of assets that are gone, as they are kept with the asset's name, which may be closed to whoever asks.
+const viewsInCatalog = `(metric_name <> 'asset_views_total' OR EXISTS (SELECT 1 FROM assets a WHERE a.id = labels->>'asset_id'))`
+
 // GetMetrics returns raw metric data points by unnesting arrays.
 func (s *PostgresStore) GetMetrics(ctx context.Context, opts QueryOptions) ([]Metric, error) {
 	query := `
@@ -245,7 +248,7 @@ func (s *PostgresStore) GetMetrics(ctx context.Context, opts QueryOptions) ([]Me
 		WHERE day >= $1::date AND day <= $2::date
 		  AND hour >= date_trunc('hour', $1::timestamptz)
 		  AND hour <= date_trunc('hour', $2::timestamptz)
-		  AND t >= $1 AND t <= $2`
+		  AND t >= $1 AND t <= $2 AND ` + viewsInCatalog
 
 	args := []interface{}{opts.TimeRange.Start, opts.TimeRange.End}
 	argNum := 3
@@ -323,7 +326,7 @@ func (s *PostgresStore) GetAggregatedMetrics(ctx context.Context, opts QueryOpti
 		FROM metrics_timeseries
 		WHERE day >= $1::date AND day <= $2::date
 		  AND hour >= date_trunc('hour', $1::timestamptz)
-		  AND hour <= $2::timestamptz`,
+		  AND hour <= $2::timestamptz AND `+viewsInCatalog,
 		bucketExpr, bucketExpr)
 
 	args := []interface{}{opts.TimeRange.Start, opts.TimeRange.End, bucketSize}
