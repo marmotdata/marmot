@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -212,6 +213,24 @@ type whyless struct {
 
 func (w whyless) Query(context.Context, auth.Principal, dataquery.QueryInput, string) (*dataquery.QueryResult, error) {
 	return nil, w.err
+}
+
+// A key that may not see pipelines gets the same words, and the same way on, for a source that is switched off as for one that is not there.
+func TestASourceSwitchedOffReadsAsMissingToWhoMayNotSeeIt(t *testing.T) {
+	key := auth.NewServiceAccountPrincipal("1", "key", nil, []string{"assets:view", "assets:query"})
+	var said []string
+	for _, why := range []*pipelinetools.Why{{Cause: pipelinetools.CauseMissing}, {Cause: pipelinetools.CauseQueriesOff}, {Cause: pipelinetools.CauseQueriesOff, Served: true}, {Cause: pipelinetools.CauseNoQueries, Plugin: "Kafka", Served: true}} {
+		why.Pipeline, why.ID = "wharehouse", "7"
+		tc := &ToolContext{queryService: whyless{err: why.For(key)}, principal: key}
+		res, _, err := tc.queryData(t.Context(), nil, QueryDataInput{Source: "wharehouse", Statement: "SELECT 1"})
+		require.NoError(t, err)
+		answer, err := json.Marshal(res)
+		require.NoError(t, err)
+		said = append(said, string(answer))
+	}
+	for _, s := range said {
+		assert.Equal(t, said[0], s)
+	}
 }
 
 func TestAWrongSourceNameLeadsToTheRightOnes(t *testing.T) {

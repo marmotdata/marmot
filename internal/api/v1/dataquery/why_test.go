@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -84,10 +86,10 @@ func TestTheQueryPageHearsWhyASourceAnswersNothing(t *testing.T) {
 	assert.NoError(t, p.WhyNoQueries(context.Background(), person, "off", dataquery.ErrPluginsLoading), "which goes away by itself")
 }
 
-// hasNothing lets everyone query and shows them no table of any source.
-type hasNothing struct{}
+// hasNothing shows nobody a table of any source, and lets them query as far as admits.
+type hasNothing struct{ admits bool }
 
-func (hasNothing) Admits(context.Context, auth.Principal) bool { return true }
+func (a hasNothing) Admits(context.Context, auth.Principal) bool { return a.admits }
 
 func (hasNothing) Authorize(context.Context, auth.Principal, *dataquery.Source, []string) (dataquery.Decision, error) {
 	return dataquery.Decision{Reason: "no grant"}, nil
@@ -97,21 +99,41 @@ func (hasNothing) Visible(context.Context, auth.Principal) (dataquery.Visibility
 	return dataquery.Visibility{Assets: func(string, int) (string, []any) { return "FALSE", nil }}, nil
 }
 
-func TestListingTheTablesOfASourceTellsNobodyThatItIsThere(t *testing.T) {
+// itsOwn is what differs between any two refusals.
+var itsOwn = regexp.MustCompile(`"(query_id|decided_at)":"[^"]*"`)
+
+func TestNeitherAQueryNorAListOfTablesTellsThatASourceIsThere(t *testing.T) {
 	db := pgtest.TempDB(t)
 	registry := plugin.GetRegistry()
 	require.NoError(t, registry.Register(pluginsdk.Meta{ID: "listsasked", Name: "Asks", SupportsQuery: true}, nil))
 	t.Cleanup(func() { registry.RemoveCore("listsasked") })
 	_, err := db.Exec(t.Context(), `INSERT INTO ingestion_schedules (name, plugin_id, cron_expression, queryable, served_by_type, served_by_id) VALUES
-		('off', 'listsasked', '', false, NULL, NULL), ('on', 'listsasked', '', true, NULL, NULL), ('elsewhere', 'listsasked', '', false, 'user', gen_random_uuid())`)
+		('is-off', 'listsasked', '', false, NULL, NULL), ('is-on', 'listsasked', '', true, NULL, NULL), ('elsewhere', 'listsasked', '', false, 'user', gen_random_uuid())`)
 	require.NoError(t, err)
-	svc := dataquery.NewService(dataquery.NewPostgresRepository(db), NewScheduleSourceProvider(runs.NewScheduleService(runs.NewSchedulePostgresRepository(db))), nil, nil, nil, nil, dataquery.Options{MaxRowsDefault: 10, MaxRowsCap: 10, Authorizer: hasNothing{}})
-	key := auth.NewServiceAccountPrincipal("2", "key", nil, []string{"assets:view"})
-	for _, name := range []string{"none", "off", "on", "elsewhere"} {
-		_, err := svc.ListSourceTables(t.Context(), key, name, "", 0)
-		rec := httptest.NewRecorder()
-		respondServiceError(rec, err)
-		assert.Equal(t, http.StatusNotFound, rec.Code, name)
-		assert.JSONEq(t, `{"error":"There is no pipeline \"`+name+`\" that you can use. Check its name, or ask an administrator.","code":"source_unavailable"}`, rec.Body.String())
+	provider := NewScheduleSourceProvider(runs.NewScheduleService(runs.NewSchedulePostgresRepository(db)))
+	key := auth.NewServiceAccountPrincipal("2", "key", nil, []string{"assets:view", "assets:query"})
+	for _, admits := range []bool{true, false} {
+		svc := dataquery.NewService(dataquery.NewPostgresRepository(db), provider, nil, nil, nil, nil, dataquery.Options{MaxRowsDefault: 10, MaxRowsCap: 10, Authorizer: hasNothing{admits}})
+		answer := func(name string, query bool) string {
+			var err error
+			if query {
+				_, err = svc.Query(t.Context(), key, dataquery.QueryInput{Source: name, Statement: "SELECT 1"}, dataquery.ClientAPI)
+			} else {
+				_, err = svc.ListSourceTables(t.Context(), key, name, "", 0)
+			}
+			rec := httptest.NewRecorder()
+			respondServiceError(rec, err)
+			return strconv.Itoa(rec.Code) + " " + itsOwn.ReplaceAllString(strings.ReplaceAll(rec.Body.String(), name, "N"), "")
+		}
+		for _, query := range []bool{false, true} {
+			missing := answer("nowhere", query)
+			for _, name := range []string{"is-off", "elsewhere", "is-on"} {
+				if name == "is-on" && query && admits {
+					// Its plugin is asked then, and this one has no code to ask
+					continue
+				}
+				assert.Equal(t, missing, answer(name, query), "%s, admits %v, query %v", name, admits, query)
+			}
+		}
 	}
 }
